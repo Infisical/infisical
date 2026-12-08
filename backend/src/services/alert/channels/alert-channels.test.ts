@@ -1,6 +1,11 @@
 import { validateHeaderValue } from "node:http";
 
-import { safeRequest } from "@app/lib/validator";
+import { render } from "@react-email/components";
+import React from "react";
+
+import { BadRequestError } from "@app/lib/errors";
+import { PRIVATE_ADDRESS_REFUSED_MESSAGE, safeRequest } from "@app/lib/validator";
+import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotificationTemplate";
 
 import {
   AlertChannelType,
@@ -27,6 +32,12 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   initLogger: () => {}
 }));
+
+const { configState } = vi.hoisted(() => ({
+  configState: { isCloud: false, ALERT_WEBHOOK_ALLOW_HTTP: false, ALERT_WEBHOOK_ALLOW_INTERNAL_IP: false }
+}));
+
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => configState }));
 
 vi.mock("@app/lib/validator", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/validator")>()),
@@ -69,12 +80,165 @@ const samplePayload = (): TAlertPayload => ({
   ]
 });
 
+const slackAppDeps = () => ({
+  kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
+  slackIntegrationDAL: { findByIdWithWorkflowIntegrationDetails: vi.fn() }
+});
+
 const baseCtx = () => ({
   channelId: "chan-1",
   payload: samplePayload(),
   deps: {
-    smtpService: { sendMail: async () => undefined }
+    smtpService: { sendMail: async () => undefined },
+    ...slackAppDeps()
   }
+});
+
+const CERT_A_URL = "https://app.infisical.com/organizations/org-1/cert-manager/certificates/cert-a";
+
+const payloadWithFirstItemUrl = (): TAlertPayload => {
+  const payload = samplePayload();
+  payload.items[0].url = CERT_A_URL;
+  return payload;
+};
+
+const captureEmailSubstitutions = async (payload: TAlertPayload) => {
+  let substitutions: object | undefined;
+  await sendEmailNotification({
+    ...baseCtx(),
+    payload,
+    config: {},
+    recipient: { email: "user@example.com" },
+    deps: {
+      ...slackAppDeps(),
+      smtpService: {
+        sendMail: async (opts: { substitutions: object }) => {
+          substitutions = opts.substitutions;
+        }
+      }
+    }
+  });
+  return substitutions;
+};
+
+describe("item links", () => {
+  test("email links an item's title only when the item has a url, and keeps the overview button", async () => {
+    const html = await render(
+      React.createElement(AlertNotificationTemplate, {
+        ...(await captureEmailSubstitutions(payloadWithFirstItemUrl())),
+        siteUrl: "https://app.infisical.com"
+      } as React.ComponentProps<typeof AlertNotificationTemplate>)
+    );
+    expect(html).toContain(`href="${CERT_A_URL}"`);
+    expect(html).toContain(">api.prod.example.com</a>");
+    expect(html).not.toContain(">web.example.com</a>");
+    expect(html).toContain('href="https://app.infisical.com/inventory"');
+  });
+
+  test("slack links an item's name only when the item has a url, and keeps the overview button", () => {
+    const blocks = buildSlackPayload(payloadWithFirstItemUrl()).attachments?.[0].blocks ?? [];
+    const names = blocks.flatMap((block) =>
+      block.type === "section" && "fields" in block && block.fields ? [block.fields[0].text] : []
+    );
+    expect(names).toEqual([`*Name:*\n<${CERT_A_URL}|api.prod.example.com>`, "*Name:*\nweb.example.com"]);
+    expect(JSON.stringify(blocks.find((block) => block.type === "actions"))).toContain(
+      '"url":"https://app.infisical.com/inventory"'
+    );
+  });
+
+  test("slack still escapes a linked name", () => {
+    const payload = payloadWithFirstItemUrl();
+    payload.items[0].title = "<!channel> a&b";
+    const fields = buildSlackPayload(payload).attachments?.[0].blocks.find(
+      (block) => block.type === "section" && "fields" in block
+    );
+    expect(JSON.stringify(fields)).toContain(`<${CERT_A_URL}|&lt;!channel&gt; a&amp;b>`);
+  });
+
+  test("webhook includes the url on the items that have one", () => {
+    const { items } = buildWebhookPayload(payloadWithFirstItemUrl()).data;
+    expect(items[0].url).toBe(CERT_A_URL);
+    expect(items[1]).not.toHaveProperty("url");
+  });
+});
+
+describe("alert description", () => {
+  const withDescription = (description: string): TAlertPayload => {
+    const payload = samplePayload();
+    payload.alert.description = description;
+    return payload;
+  };
+
+  const renderEmail = async (payload: TAlertPayload) =>
+    render(
+      React.createElement(AlertNotificationTemplate, {
+        ...(await captureEmailSubstitutions(payload)),
+        siteUrl: "https://app.infisical.com"
+      } as React.ComponentProps<typeof AlertNotificationTemplate>)
+    );
+
+  test.each(["\r\n", "\n"])(
+    "email shows the description below the summary, keeping %j line breaks",
+    async (lineBreak) => {
+      const html = await renderEmail(withDescription(`Renew it before Friday.${lineBreak}Then tell #pki-ops.`));
+      expect(html).toMatch(/Renew it before Friday\.<br\s*\/?>Then tell #pki-ops\./);
+      // Without it, one long URL widens the whole email past a phone screen.
+      expect(html).toMatch(/overflow-wrap:anywhere[^>]*>Renew it before Friday/);
+
+      // The summary is also the email's preview text, so the body copy is its last occurrence.
+      const descriptionAt = html.indexOf("Renew it before Friday.");
+      expect(html.lastIndexOf(samplePayload().summary)).toBeLessThan(descriptionAt);
+      expect(descriptionAt).toBeLessThan(html.indexOf(samplePayload().items[0].title));
+    }
+  );
+
+  test("email escapes markup in the description", async () => {
+    const escaped = await renderEmail(withDescription("<b>x</b>"));
+    expect(escaped).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(escaped).not.toContain("<b>x</b>");
+  });
+
+  test("email sends no description when the alert has none", async () => {
+    const substitutions: { summary?: unknown; description?: unknown } | undefined =
+      await captureEmailSubstitutions(samplePayload());
+    expect(substitutions?.summary).toBe(samplePayload().summary);
+    expect(substitutions?.description).toBeUndefined();
+  });
+
+  test("slack shows the description verbatim in a plain_text block right after the summary", () => {
+    const blocks = buildSlackPayload(withDescription("*bold* & <x>")).attachments?.[0].blocks ?? [];
+    expect(blocks[1]).toEqual({ type: "section", text: { type: "plain_text", text: "*bold* & <x>", emoji: true } });
+  });
+
+  test("slack puts the description, escaped, in the top-level text that previews and screen readers get", () => {
+    const { summary } = samplePayload();
+    const { text } = buildSlackPayload(withDescription("Renew it.\n<!channel> & co"));
+    expect(text?.endsWith(`${summary}\nRenew it.\n&lt;!channel&gt; &amp; co`)).toBe(true);
+    expect(buildSlackPayload(samplePayload()).text?.endsWith(summary)).toBe(true);
+  });
+
+  test("slack adds no block when the alert has no description", () => {
+    const withBlock = buildSlackPayload(withDescription("Page the on-call.")).attachments?.[0].blocks ?? [];
+    const without = buildSlackPayload(samplePayload()).attachments?.[0].blocks ?? [];
+    expect(without).toEqual([withBlock[0], ...withBlock.slice(2)]);
+  });
+
+  test("webhook carries the description on data.alert, and omits the key without one", () => {
+    expect(buildWebhookPayload(withDescription("Page the on-call.")).data.alert.description).toBe("Page the on-call.");
+    expect(buildWebhookPayload(samplePayload()).data.alert.description).toBeUndefined();
+  });
+
+  test("pagerduty carries the description in custom_details, and omits the key without one", () => {
+    const payload = withDescription("Page the on-call.");
+    expect(buildPagerDutyEvent(payload, payload.items[0], "a".repeat(32)).payload.custom_details.description).toBe(
+      "Page the on-call."
+    );
+
+    const plain = samplePayload();
+    expect(
+      buildPagerDutyEvent(plain, plain.items[0], "a".repeat(32)).payload.custom_details.description
+    ).toBeUndefined();
+  });
 });
 
 describe("alert channel registry", () => {
@@ -432,6 +596,76 @@ describe("sendWebhookNotification", () => {
   });
 });
 
+describe("webhook alert self-hosting flags", () => {
+  beforeEach(() => {
+    configState.isCloud = false;
+    configState.ALERT_WEBHOOK_ALLOW_HTTP = false;
+    configState.ALERT_WEBHOOK_ALLOW_INTERNAL_IP = false;
+  });
+
+  const schemeError = (url: string) =>
+    WebhookChannelConfigSchema.safeParse({ url }).error?.issues.map((issue) => issue.message);
+
+  test("refuses HTTP by default and names the flag on self-hosted", () => {
+    expect(schemeError("http://example.com/hook")).toEqual([expect.stringContaining("'ALERT_WEBHOOK_ALLOW_HTTP'")]);
+  });
+
+  test("refuses HTTP on Cloud without mentioning environment variables", () => {
+    configState.isCloud = true;
+    expect(schemeError("http://example.com/hook")).toEqual(["Webhook URL must use HTTPS."]);
+  });
+
+  test("accepts HTTP with ALERT_WEBHOOK_ALLOW_HTTP, but no other scheme", () => {
+    configState.ALERT_WEBHOOK_ALLOW_HTTP = true;
+    expect(WebhookChannelConfigSchema.safeParse({ url: "http://example.com/hook" }).success).toBe(true);
+    expect(WebhookChannelConfigSchema.safeParse({ url: "ftp://example.com/hook" }).success).toBe(false);
+  });
+
+  test("leaves Slack strict with both flags on", () => {
+    configState.ALERT_WEBHOOK_ALLOW_HTTP = true;
+    configState.ALERT_WEBHOOK_ALLOW_INTERNAL_IP = true;
+    expect(SlackChannelConfigSchema.safeParse({ webhookUrl: "http://hooks.slack.com/services/T/B/x" }).success).toBe(
+      false
+    );
+  });
+
+  test("passes ALERT_WEBHOOK_ALLOW_INTERNAL_IP to the request", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+    configState.ALERT_WEBHOOK_ALLOW_INTERNAL_IP = true;
+    await sendWebhookNotification({ ...baseCtx(), config: { url: "https://example.com/hook" } });
+    expect(post.mock.calls[0][2]).toMatchObject({ allowPrivateIps: true });
+  });
+
+  test("names ALERT_WEBHOOK_ALLOW_INTERNAL_IP when a private address is refused on self-hosted", async () => {
+    vi.mocked(safeRequest.post).mockRejectedValueOnce(
+      new BadRequestError({ message: PRIVATE_ADDRESS_REFUSED_MESSAGE })
+    );
+    await expect(
+      sendWebhookNotification({ ...baseCtx(), config: { url: "https://internal.example/hook" } })
+    ).rejects.toThrow(/'ALERT_WEBHOOK_ALLOW_INTERNAL_IP'/);
+  });
+
+  test("does not mention environment variables for a refused private address on Cloud", async () => {
+    configState.isCloud = true;
+    vi.mocked(safeRequest.post).mockRejectedValueOnce(
+      new BadRequestError({ message: PRIVATE_ADDRESS_REFUSED_MESSAGE })
+    );
+    await expect(
+      sendWebhookNotification({ ...baseCtx(), config: { url: "https://internal.example/hook" } })
+    ).rejects.toThrow("Webhook URL points to a private or local address, which is not allowed.");
+  });
+
+  test("fails a stored HTTP channel readably once the HTTP flag is off", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+    const result = sendWebhookNotification({ ...baseCtx(), config: { url: "http://example.com/hook" } });
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(/^Webhook URL must use HTTPS\. If you are self-hosting/);
+    expect(post).not.toHaveBeenCalled();
+  });
+});
+
 describe("SlackChannelConfigSchema webhook allowlist", () => {
   test("rejects a lookalike host", () => {
     expect(SlackChannelConfigSchema.safeParse({ webhookUrl: "https://hooks.slack.com.evil.com/x" }).success).toBe(
@@ -504,6 +738,7 @@ describe("sendEmailNotification (directed)", () => {
       config: {},
       recipient: { email: "user@example.com" },
       deps: {
+        ...slackAppDeps(),
         smtpService: {
           sendMail: async (opts: { substitutions: object }) => {
             substitutions = opts.substitutions as { items: unknown[]; remainingCount: number };
@@ -525,6 +760,7 @@ describe("sendEmailNotification (directed)", () => {
       config: {},
       recipient: { email: "user@example.com" },
       deps: {
+        ...slackAppDeps(),
         smtpService: {
           sendMail: async (opts: { substitutions: object }) => {
             substitutions = opts.substitutions as { items: unknown[]; remainingCount: number };

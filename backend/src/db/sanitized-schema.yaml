@@ -43,6 +43,25 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_delegation_subjects
+    source: public.agent_vault_delegation_subjects
+    columns:
+      - id
+      - delegationId
+      - membershipId
+      - createdAt
+
+  - name: agent_vault_delegations
+    source: public.agent_vault_delegations
+    columns:
+      - id
+      - projectId
+      - identityId
+      - membershipId
+      - scope
+      - createdAt
+      - updatedAt
+
   - name: agent_vault_personal_values
     source: public.agent_vault_personal_values
     columns:
@@ -85,10 +104,14 @@ tables:
     columns:
       - id
       - accessBundleId
+      - projectId
+      - sessionId
       - hostPattern
       - credentialType
       - allowedMethods
       - allowedPathPrefixes
+      - allowedTools
+      - type
       - memberProvidedFields
       - createdAt
       - updatedAt
@@ -100,6 +123,19 @@ tables:
       - sessionId
       - accessBundleId
       - createdAt
+
+  - name: agent_vault_session_inline_services
+    source: public.agent_vault_session_inline_services
+    columns:
+      - id
+      - sessionId
+      - type
+      - hostPattern
+      - credentialType
+      - allowedMethods
+      - allowedPathPrefixes
+      - createdAt
+      - updatedAt
 
   - name: agent_vault_session_log_configs
     source: public.agent_vault_session_log_configs
@@ -119,8 +155,56 @@ tables:
       - userId
       - identityId
       - actorType
+      - onBehalfOfUserId
       - expiresAt
       - revokedAt
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_stats
+    source: public.agent_vault_session_stats
+    columns:
+      - sessionId
+      - requests
+      - brokered
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_llm_usage
+    source: public.agent_vault_session_llm_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - model
+      - speed
+      - serviceTier
+      - inferenceGeo
+      - promptBand
+      - requests
+      - inputTokens
+      - outputTokens
+      - cacheReadInputTokens
+      - cacheWrite5mInputTokens
+      - cacheWrite1hInputTokens
+      - cacheWrite30mInputTokens
+      - cacheWrite12hInputTokens
+      - calls
+      - unpricedCalls
+      - webSearchRequests
+      - estimatedCostNanoUsd
+      - unpricedRequests
+      - createdAt
+      - updatedAt
+
+  - name: agent_vault_session_llm_unknown_usage
+    source: public.agent_vault_session_llm_unknown_usage
+    columns:
+      - id
+      - sessionId
+      - provider
+      - reason
+      - requests
       - createdAt
       - updatedAt
 
@@ -151,6 +235,35 @@ tables:
       - gatewayId
       - projectId
 
+  - name: approval_policies
+    source: public.approval_policies
+    columns:
+      - id
+      - projectId
+      - organizationId
+      - type
+      - name
+      - isActive
+      - maxRequestTtl
+      - conditions
+      - constraints
+      - createdAt
+      - updatedAt
+      - bypassForMachineIdentities
+      - enforcementLevel
+      - scopeType
+      - scopeId
+
+  - name: approval_policy_secret_environments
+    source: public.approval_policy_secret_environments
+    columns:
+      - id
+      - policyId
+      - envId
+      - secretPath
+      - createdAt
+      - updatedAt
+
   - name: approval_requests
     source: public.approval_requests
     columns:
@@ -168,6 +281,7 @@ tables:
       - expiresAt
       - createdAt
       - updatedAt
+      - autoApprovedAt
 
   - name: certificate_authorities
     source: public.certificate_authorities
@@ -292,6 +406,67 @@ tables:
       - status
       - statusDetails
       - kmsKeyId
+
+  - name: folder_checkpoint_resources
+    source: public.folder_checkpoint_resources
+    columns:
+      - id
+      - folderCheckpointId
+      - secretVersionId
+      - folderVersionId
+      - createdAt
+      - updatedAt
+
+  - name: folder_checkpoints
+    source: public.folder_checkpoints
+    columns:
+      - id
+      - folderCommitId
+      - createdAt
+      - updatedAt
+
+  - name: folder_commit_changes
+    source: public.folder_commit_changes
+    columns:
+      - id
+      - folderCommitId
+      - changeType
+      - isUpdate
+      - secretVersionId
+      - folderVersionId
+      - createdAt
+      - updatedAt
+
+  - name: folder_commits
+    source: public.folder_commits
+    columns:
+      - id
+      - commitId
+      - actorMetadata
+      - actorType
+      - message
+      - folderId
+      - envId
+      - createdAt
+      - updatedAt
+
+  - name: folder_tree_checkpoint_resources
+    source: public.folder_tree_checkpoint_resources
+    columns:
+      - id
+      - folderTreeCheckpointId
+      - folderId
+      - folderCommitId
+      - createdAt
+      - updatedAt
+
+  - name: folder_tree_checkpoints
+    source: public.folder_tree_checkpoints
+    columns:
+      - id
+      - folderCommitId
+      - createdAt
+      - updatedAt
 
   - name: gateways_v2
     source: public.gateways_v2
@@ -558,6 +733,23 @@ tables:
       - lockoutDurationSeconds
       - lockoutCounterResetSeconds
 
+  - name: integration_auths
+    source: public.integration_auths
+    columns:
+      - id
+      - integration
+      - teamId
+      - url
+      - namespace
+      - accountId
+      - accessExpiresAt
+      - metadata
+      - algorithm
+      - keyEncoding
+      - projectId
+      - createdAt
+      - updatedAt
+
   - name: integrations
     source: public.integrations
     columns:
@@ -758,7 +950,7 @@ tables:
       - kmsDefaultKeyId
       - defaultMembershipRole
       - enforceMfa
-      - selectedMfaMethod
+      - allowedMfaMethods
       - allowSecretSharingOutsideOrganization
       - shouldUseNewPrivilegeSystem
       - privilegeUpgradeInitiatedByUsername
@@ -778,6 +970,9 @@ tables:
       - rootOrgId
       - blockDuplicateSecretSyncDestinations
       - requireGatewayPools
+      - aiConnectionId
+      - aiModel
+      - mcpEnabled
 
   - name: pam_accounts
     source: public.pam_accounts
@@ -885,6 +1080,17 @@ tables:
       - lastRemoveMessage
       - lastRemovedAt
 
+  - name: project_bots
+    source: public.project_bots
+    columns:
+      - id
+      - name
+      - projectId
+      - isActive
+      - senderId
+      - createdAt
+      - updatedAt
+
   - name: project_environments
     source: public.project_environments
     columns:
@@ -895,6 +1101,7 @@ tables:
       - projectId
       - createdAt
       - updatedAt
+      - deleteAfter
 
   - name: project_gateways
     source: public.project_gateways
@@ -902,6 +1109,16 @@ tables:
       - id
       - projectId
       - gatewayId
+      - createdAt
+      - updatedAt
+
+  - name: project_keys
+    source: public.project_keys
+    columns:
+      - id
+      - projectId
+      - receiverId
+      - senderId
       - createdAt
       - updatedAt
 
@@ -968,6 +1185,7 @@ tables:
       - showSnapshotsLegacy
       - defaultProduct
       - secretDetectionIgnoreValues
+      - deleteAfter
 
   - name: relays
     source: public.relays
@@ -993,6 +1211,26 @@ tables:
       - createdAt
       - updatedAt
       - fromDate
+
+  - name: resource_metadata
+    source: public.resource_metadata
+    columns:
+      - id
+      - key
+      - orgId
+      - userId
+      - identityId
+      - secretId
+      - dynamicSecretId
+      - certificateId
+      - certificateRequestId
+      - certificateRequestCreatedAt
+      - pamResourceId
+      - pamAccountId
+      - pamDomainId
+      - agentVaultSessionId
+      - createdAt
+      - updatedAt
 
   - name: roles
     source: public.roles
@@ -1050,6 +1288,26 @@ tables:
       - statusChangedByUserId
       - bypassReason
 
+  - name: secret_blind_indexes
+    source: public.secret_blind_indexes
+    columns:
+      - id
+      - projectId
+      - createdAt
+      - updatedAt
+
+  - name: secret_folder_versions
+    source: public.secret_folder_versions
+    columns:
+      - id
+      - name
+      - version
+      - createdAt
+      - updatedAt
+      - envId
+      - folderId
+      - description
+
   - name: secret_folders
     source: public.secret_folders
     columns:
@@ -1080,6 +1338,16 @@ tables:
       - replicationStatus
       - lastReplicated
       - isReserved
+
+  - name: secret_references_v2
+    source: public.secret_references_v2
+    columns:
+      - id
+      - environment
+      - secretPath
+      - secretKey
+      - secretId
+      - targetProjectSlug
 
   - name: secret_rotations
     source: public.secret_rotations
@@ -1139,6 +1407,18 @@ tables:
       - isScanNewCommitsEnabled
       - isDiscoveryEnabled
 
+  - name: secret_scanning_finding_locations
+    source: public.secret_scanning_finding_locations
+    columns:
+      - id
+      - findingId
+      - resourceId
+      - scanId
+      - fingerprint
+      - rule
+      - details
+      - createdAt
+
   - name: secret_scanning_findings
     source: public.secret_scanning_findings
     columns:
@@ -1155,6 +1435,7 @@ tables:
       - fingerprint
       - details
       - scanId
+      - lastDetectedAt
       - createdAt
       - updatedAt
 
@@ -1247,6 +1528,56 @@ tables:
       - projectId
       - createdByActorType
 
+  - name: secret_validation_rules
+    source: public.secret_validation_rules
+    columns:
+      - id
+      - name
+      - description
+      - projectId
+      - envId
+      - secretPath
+      - type
+      - isActive
+      - createdAt
+      - updatedAt
+
+  - name: secret_versions
+    source: public.secret_versions
+    columns:
+      - id
+      - version
+      - type
+      - folderId
+      - secretId
+      - envId
+      - createdAt
+      - updatedAt
+
+  - name: secret_versions_v2
+    source: public.secret_versions_v2
+    columns:
+      - id
+      - version
+      - type
+      - key
+      - reminderNote
+      - reminderRepeatDays
+      - skipMultilineEncoding
+      - metadata
+      - secretId
+      - folderId
+      - userId
+      - createdAt
+      - updatedAt
+      - userActorId
+      - identityActorId
+      - actorType
+      - parentVersionId
+      - isRedacted
+      - redactedAt
+      - redactedByUserId
+
   - name: secrets
     source: public.secrets
     columns:
@@ -1294,6 +1625,23 @@ tables:
       - createdBy
       - projectId
       - expiryNotificationSent
+
+  - name: totp_configs
+    source: public.totp_configs
+    columns:
+      - id
+      - userId
+      - isVerified
+      - createdAt
+      - updatedAt
+
+  - name: user_encryption_keys
+    source: public.user_encryption_keys
+    columns:
+      - id
+      - userId
+      - encryptionVersion
+      - serverEncryptedPrivateKeyEncoding
 
   - name: user_group_membership
     source: public.user_group_membership

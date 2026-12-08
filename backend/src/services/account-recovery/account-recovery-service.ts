@@ -1,4 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
+import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
@@ -13,7 +14,6 @@ import {
   emailDispatchRequestCounter
 } from "@app/lib/telemetry/metrics";
 import { isAliasedEmail, normalizeEmail, sanitizeEmail } from "@app/lib/validator";
-import { AuthMethod, AuthTokenType } from "@app/services/auth/auth-type";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TokenType } from "@app/services/auth-token/auth-token-types";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
@@ -196,12 +196,12 @@ export const accountRecoveryServiceFactory = ({
     } catch {
       // If we were going to reject anyway, throw the generic message.
       // If the user was valid but the token failed, same generic message.
-      throw new Error("Invalid or expired verification request");
+      throw new BadRequestError({ message: "Invalid or expired verification request" });
     }
 
     // Reject *after* the constant-time token validation work.
     if (shouldReject) {
-      throw new Error("Invalid or expired verification request");
+      throw new BadRequestError({ message: "Invalid or expired verification request" });
     }
 
     await emailDispatchGuard.clearMailboxThrottle({

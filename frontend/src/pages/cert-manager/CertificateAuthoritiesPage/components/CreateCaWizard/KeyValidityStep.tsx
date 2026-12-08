@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Controller, UseFormReturn } from "react-hook-form";
 
 import { AppConnectionOptionContent } from "@app/components/app-connections";
+import { useConnectionCreation } from "@app/components/app-connections/useConnectionCreation";
 import {
   PostQuantumCertificatesUpgradeIntent,
   useUpgradeGate
@@ -36,7 +37,6 @@ import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers";
 import { CreateHsmConnectorWizard } from "@app/pages/cert-manager/SettingsPage/components/HsmConnectorsTab/CreateHsmConnectorWizard";
 
-import { useConnectionCreation } from "../CaInstallCertModal/useConnectionCreation";
 import { CaWizardForm } from "./schemas";
 import { HsmConnectorOption, isKeyAlgorithmSupportedByKeySource } from "./types";
 
@@ -113,7 +113,7 @@ export const KeyValidityStep = ({
                       form.getValues("keyAlgorithm")
                     )
                   ) {
-                    form.setValue("keyAlgorithm", CertKeyAlgorithm.ECDSA_P256, {
+                    form.setValue("keyAlgorithm", CertKeyAlgorithm.ECDSA_P384, {
                       shouldValidate: true
                     });
                   }
@@ -317,10 +317,7 @@ export const KeyValidityStep = ({
                     })}
                   </SelectContent>
                 </Select>
-                <FieldDescription>
-                  Algorithm and size of the CA key pair.
-                  {isHsm && " HSM-backed CAs support RSA and ECDSA only."}
-                </FieldDescription>
+                <FieldDescription>Algorithm of the CA key pair.</FieldDescription>
                 <FieldError errors={[error]} />
               </FieldContent>
             </Field>

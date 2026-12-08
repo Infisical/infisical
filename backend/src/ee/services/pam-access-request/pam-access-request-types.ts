@@ -1,13 +1,17 @@
+import { ActorType } from "@app/lib/auth/actor-types";
+import { TActorInput } from "@app/lib/types";
 import { ApprovalRequestApprovalDecision, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
+import {
+  TAutoApprovalConfig,
+  TAutoApprovalInputValue
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 
 import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
-import { TActorContext } from "../pam/pam-permission";
 
 export type TGetApprovalConfigurationDTO = {
   folderId: string;
   projectId: string;
-} & TActorContext;
+} & TActorInput;
 
 export type TPamNotificationConfigInput = {
   workflowIntegrationId: string;
@@ -24,13 +28,18 @@ export type TSetApprovalConfigurationDTO = {
   // undefined leaves existing configs unchanged so older clients that only manage steps can't wipe them
   notificationConfigs?: TPamNotificationConfigInput[];
   breakGlassUsers?: { type: ApproverType; id: string }[];
-} & TActorContext;
+  // undefined leaves the stored rules unchanged
+  autoApproval?: TAutoApprovalConfig;
+  emailApproversOnRequest?: boolean;
+  // undefined leaves the stored settings unchanged; a null integration turns Slack DMs off
+  slackApprovers?: TPamSlackApproversConfig;
+} & TActorInput;
 
 export type TBreakGlassAccessRequestDTO = {
   requestId: string;
   projectId: string;
   bypassReason: string;
-} & TActorContext;
+} & TActorInput;
 
 export type TCreateAccessRequestDTO = {
   breakGlass?: boolean;
@@ -40,7 +49,9 @@ export type TCreateAccessRequestDTO = {
   reason?: string;
   duration: string;
   accessType?: PamAccessType;
-} & TActorContext;
+  autoApprovalInputs?: TAutoApprovalInputValue[];
+  deviceVerificationId?: string;
+} & TActorInput;
 
 export type TListAccessRequestsDTO = {
   projectId: string;
@@ -48,28 +59,28 @@ export type TListAccessRequestsDTO = {
   status?: string;
   offset?: number;
   limit?: number;
-} & TActorContext;
+} & TActorInput;
 
 export type TListPendingMyApprovalDTO = {
   projectId: string;
   folderId?: string;
-} & TActorContext;
+} & TActorInput;
 
 export type TGetAccessRequestCountDTO = {
   projectId: string;
-} & TActorContext;
+} & TActorInput;
 
 export type TReviewAccessRequestDTO = {
   requestId: string;
   projectId: string;
   status: ApprovalRequestApprovalDecision;
   comment?: string;
-} & TActorContext;
+} & TActorInput;
 
 export type TRevokeAccessRequestDTO = {
   requestId: string;
   projectId: string;
-} & TActorContext;
+} & TActorInput;
 
 // Requests and grants key their actor by user OR machine identity, never both
 export type TAccessRequestActor = {
@@ -90,10 +101,23 @@ export type TPamAccessRequestData = {
   reason?: string;
   duration: string;
   accessType?: PamAccessType;
+  deviceVerificationId?: string;
 };
 
 export type TGetAccountApproversDTO = {
   accountId: string;
   projectId: string;
   accessType?: PamAccessType;
-} & TActorContext;
+} & TActorInput;
+
+export type TPamSlackApproversConfig = {
+  workflowIntegrationId: string | null;
+  allowDecisions: boolean;
+};
+
+export type TGetSlackApproverMatchesDTO = {
+  folderId: string;
+  projectId: string;
+  workflowIntegrationId: string;
+  approvers: { type: ApproverType; id: string }[];
+} & TActorInput;

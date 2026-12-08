@@ -1,19 +1,19 @@
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { ADCSConnectionMethod, TADCSConnectionAuth } from "@app/services/app-connection/adcs";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 
 export type TAdcsResolvedConnection = {
-  credentials: { host: string; username: string; password: string };
   gatewayId: string | null;
   gatewayPoolId: string | null;
-};
+} & TADCSConnectionAuth;
 
 export const getAdcsConnectionCredentials = async (
   appConnectionId: string,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">
+  kmsDataKeyService: TKmsDataKeyService
 ): Promise<TAdcsResolvedConnection> => {
   const appConnection = await appConnectionDAL.findById(appConnectionId);
   if (!appConnection) {
@@ -28,16 +28,24 @@ export const getAdcsConnectionCredentials = async (
     throw new BadRequestError({ message: "App connection has no stored credentials" });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
+  const { method } = appConnection;
+  if (method !== ADCSConnectionMethod.UsernamePassword && method !== ADCSConnectionMethod.Kerberos) {
+    throw new BadRequestError({
+      message: `ADCS connection with ID '${appConnectionId}' uses unsupported method '${method}'`
+    });
+  }
+
+  const credentials = await decryptAppConnectionCredentials({
     orgId: appConnection.orgId,
-    kmsService,
+    kmsDataKeyService,
     encryptedCredentials: appConnection.encryptedCredentials,
     projectId: appConnection.projectId
-  })) as { host: string; username: string; password: string };
+  });
 
   return {
+    method,
     credentials,
     gatewayId: appConnection.gatewayId ?? null,
     gatewayPoolId: appConnection.gatewayPoolId ?? null
-  };
+  } as TAdcsResolvedConnection;
 };

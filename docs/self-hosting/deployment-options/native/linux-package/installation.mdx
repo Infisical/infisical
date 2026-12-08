@@ -43,7 +43,7 @@ Please ensure you have the following before beginning installation of Infisical:
       sudo apt-get update && sudo apt-get install -y infisical-core
       ```
 
-      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported.
+      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported. The base64 `ENCRYPTION_KEY` in the configuration example below requires Infisical v0.167.18 or later.
 
   </Tab>
     <Tab title="RedHat/CentOS/Amazon Linux">
@@ -63,7 +63,7 @@ Please ensure you have the following before beginning installation of Infisical:
       sudo yum install infisical-core
       ```
 
-      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported.
+      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported. The base64 `ENCRYPTION_KEY` in the configuration example below requires Infisical v0.167.18 or later.
       
     </Tab>
   </Tabs>
@@ -79,7 +79,7 @@ Please ensure you have the following before beginning installation of Infisical:
 
   ```ruby
   # Important: Replace with secure values in production
-  infisical_core['ENCRYPTION_KEY'] = '6c1fe4e407b8911c104518103505b218'
+  infisical_core['ENCRYPTION_KEY'] = 'UbChdPj0wRvylLT0eGqDdJdyHmT8/CKnaKpKO01p+kY='
   infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
 
   # Example database connection strings

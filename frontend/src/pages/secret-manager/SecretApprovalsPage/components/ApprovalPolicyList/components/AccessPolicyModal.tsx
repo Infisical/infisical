@@ -18,6 +18,14 @@ import { createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
   AlertTitle,
   Badge,
   Button,
@@ -38,11 +46,15 @@ import {
   ItemMedia,
   ItemSeparator,
   SecretPathInput,
+  Separator,
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Toggle,
   Tooltip,
   TooltipContent,
@@ -63,11 +75,36 @@ import {
   TAccessApprovalPolicy,
   TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType as AutoApprovalApproverType
+} from "@app/hooks/api/approvalPolicies";
+import { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals";
 import { TGroupMembership } from "@app/hooks/api/groups/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import { onRequestError } from "@app/hooks/api/reactQuery";
+import { fetchSecretApprovalPolicyImports } from "@app/hooks/api/secretApproval";
+import {
+  TSecretApprovalPolicy,
+  TSecretApprovalPolicyImport
+} from "@app/hooks/api/secretApproval/types";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 import { TWorkspaceUser } from "@app/hooks/api/users/types";
+import { AutoApprovalBuilder } from "@app/pages/pam/components/auto-approval/AutoApprovalBuilder";
+import {
+  isRuleComplete,
+  serializeAutoApprovalDraft,
+  TAutoApprovalDraft,
+  toAutoApprovalConfig,
+  toAutoApprovalDraft,
+  toRequesterCheckValue,
+  TRequesterCheckOptions
+} from "@app/pages/pam/components/auto-approval/autoApprovalDraft";
+import {
+  TAutoApprovalSource,
+  useAutoApprovalCatalog
+} from "@app/pages/pam/components/auto-approval/autoApprovalSource";
 
 import {
   approvalPolicyFormSchema,
@@ -76,6 +113,7 @@ import {
 } from "./approvalPolicyFormSchema";
 import { groupApproversBySequence } from "./approvalPolicyRowUtils";
 import { ApproverOption, ApproverOptionData } from "./ApproverOption";
+import { DelegatedApprovalFields } from "./DelegatedApprovalFields";
 
 const getApproverOptionValue = (option: ApproverOptionData) =>
   `${option.type}-${option.id ?? option.username ?? ""}`;
@@ -120,6 +158,21 @@ const formatMemberEmailCreateLabel = (input: string, options: readonly ApproverO
 const hasOptionId = (option: ApproverOptionData): option is ApproverOptionData & { id: string } =>
   Boolean(option.id);
 
+const getEmptyApprovalStep = () => ({ approvals: 1, user: [], group: [] });
+
+const withFallbackApprovalStep = <T,>(steps: T[]) =>
+  steps.length ? steps : [getEmptyApprovalStep()];
+
+const hasAutoApproval = (draft: TAutoApprovalDraft) =>
+  draft.inputs.length > 0 || draft.rules.length > 0;
+
+const toDelegatedApprovalInput = (
+  delegatedApproval: TApprovalPolicyFormSchema["delegatedApproval"]
+): TDelegatedApprovalPolicyInput | undefined =>
+  delegatedApproval?.type && delegatedApproval.connectionId
+    ? { type: delegatedApproval.type, connectionId: delegatedApproval.connectionId }
+    : undefined;
+
 type Props = {
   isOpen?: boolean;
   initialPolicyType?: PolicyType;
@@ -156,6 +209,7 @@ const Form = ({
   onRequestClose: () => void;
 }) => {
   const [draggedItem, setDraggedItem] = useState<number | null>(null);
+  const [directImports, setDirectImports] = useState<TSecretApprovalPolicyImport[] | null>(null);
   const [dragOverItem, setDragOverItem] = useState<number | null>(null);
   const editFormValues = useMemo<TApprovalPolicyFormSchema | undefined>(
     () =>
@@ -191,9 +245,15 @@ const Form = ({
             approvals: editValues.approvals,
             allowedSelfApprovals: editValues.allowedSelfApprovals,
             bypassForMachineIdentities: editValues.bypassForMachineIdentities ?? true,
+            enforceOnSecretImports: editValues.enforceOnSecretImports ?? false,
             maxTimePeriod: editValues.maxTimePeriod,
             requestExpirationTime: editValues.requestExpirationTime,
-            sequenceApprovers: groupApproversBySequence(editValues.approvers, editValues.approvals)
+            requireJustification: editValues.requireJustification ?? false,
+            sequenceApprovers: withFallbackApprovalStep(
+              groupApproversBySequence(editValues.approvers, editValues.approvals)
+            ),
+            isDelegated: Boolean(editValues.delegatedApproval),
+            delegatedApproval: editValues.delegatedApproval ?? {}
           } as TApprovalPolicyFormSchema)
         : undefined,
     [editValues]
@@ -214,12 +274,37 @@ const Form = ({
       ? {
           policyType: initialPolicyType ?? PolicyType.ChangePolicy,
           secretPath: "/",
-          sequenceApprovers: [{ approvals: 1 }]
+          sequenceApprovers: [{ approvals: 1 }],
+          isDelegated: false
         }
       : undefined
   });
 
-  useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
+  const savedAutoApprovalDraft = useMemo(
+    () => toAutoApprovalDraft(editValues?.autoApproval),
+    [editValues]
+  );
+  const isAutoApprovalSaved = hasAutoApproval(savedAutoApprovalDraft);
+  const [autoApprovalDraft, setAutoApprovalDraft] = useState(savedAutoApprovalDraft);
+  const [isAutoApprovalOn, setIsAutoApprovalOn] = useState(isAutoApprovalSaved);
+  const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
+
+  useEffect(() => {
+    setAutoApprovalDraft(savedAutoApprovalDraft);
+    setIsAutoApprovalOn(hasAutoApproval(savedAutoApprovalDraft));
+    setShowAutoApprovalErrors(false);
+  }, [savedAutoApprovalDraft]);
+
+  const isAutoApprovalDirty =
+    isAutoApprovalOn !== isAutoApprovalSaved ||
+    (isAutoApprovalOn &&
+      serializeAutoApprovalDraft(autoApprovalDraft) !==
+        serializeAutoApprovalDraft(savedAutoApprovalDraft));
+
+  useEffect(
+    () => onDirtyChange(isDirty || isAutoApprovalDirty),
+    [isDirty, isAutoApprovalDirty, onDirtyChange]
+  );
   useEffect(() => onSubmittingChange(isSubmitting), [isSubmitting, onSubmittingChange]);
 
   const sequenceApproversFieldArray = useFieldArray({
@@ -231,6 +316,30 @@ const Form = ({
 
   const availableEnvironments = currentProject?.environments || [];
   const isAccessPolicyType = watch("policyType") === PolicyType.AccessPolicy;
+
+  const autoApprovalSource = useMemo<TAutoApprovalSource>(
+    () => ({
+      policyType: ApprovalPolicyType.SecretChange,
+      scope: ApprovalPolicyScope.Project,
+      scopeId: projectId
+    }),
+    [projectId]
+  );
+  const { data: autoApprovalCatalog } = useAutoApprovalCatalog(
+    autoApprovalSource,
+    !isAccessPolicyType && isAutoApprovalOn
+  );
+
+  // An update that leaves autoApproval out keeps the stored rules, and empty lists clear them
+  const getAutoApprovalInput = () => {
+    if (!isEditMode) {
+      return isAutoApprovalOn && hasAutoApproval(autoApprovalDraft)
+        ? toAutoApprovalConfig(autoApprovalDraft)
+        : undefined;
+    }
+    if (!isAutoApprovalOn) return isAutoApprovalSaved ? { inputs: [], rules: [] } : undefined;
+    return isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined;
+  };
 
   const { mutateAsync: createAccessApprovalPolicy } = useCreateAccessApprovalPolicy();
   const { mutateAsync: updateAccessApprovalPolicy } = useUpdateAccessApprovalPolicy();
@@ -262,6 +371,25 @@ const Form = ({
           .replace(/-+$/, "");
   const bypasserCount = (formUserBypassers || []).length + (formGroupBypassers || []).length;
   const allowedSelfApprovals = watch("allowedSelfApprovals");
+  const isDelegatedMode = isAccessPolicyType && watch("isDelegated");
+  const isLegacyApprovalPolicy = Boolean(editValues) && editValues?.delegatedApproval === undefined;
+
+  const getWorkflowDescription = () => {
+    if (isLegacyApprovalPolicy)
+      return "This policy cannot use an external approval system. Create a new policy to use one.";
+
+    return isDelegatedMode
+      ? "Requests under this policy cannot be approved in Infisical."
+      : "Requests are reviewed by Infisical approvers in this project.";
+  };
+
+  const handleWorkflowChange = (isDelegated: boolean, onChange: (value: boolean) => void) => {
+    onChange(isDelegated);
+
+    if (!isDelegated && !sequenceApproversFieldArray.fields.length) {
+      sequenceApproversFieldArray.append(getEmptyApprovalStep());
+    }
+  };
 
   const handleCreatePolicy = async ({
     environments,
@@ -270,19 +398,34 @@ const Form = ({
     groupBypassers,
     userBypassers,
     sequenceApprovers,
+    isDelegated,
+    delegatedApproval,
+    enforceOnSecretImports,
     ...data
-  }: TApprovalPolicyFormSchema) => {
-    if (!projectId) return;
+  }: TApprovalPolicyFormSchema): Promise<{ changePolicy?: TSecretApprovalPolicy } | undefined> => {
+    if (!projectId) return undefined;
 
     const bypassers = [...userBypassers, ...groupBypassers];
+    let changePolicy: TSecretApprovalPolicy | undefined;
 
     if (data.policyType === PolicyType.ChangePolicy) {
-      await createSecretApprovalPolicy({
+      ({ approval: changePolicy } = await createSecretApprovalPolicy({
         ...data,
+        enforceOnSecretImports,
         approvers: [...userApprovers, ...groupApprovers],
         bypassers: bypassers.length > 0 ? bypassers : undefined,
         environments: environments.map((env) => env.slug),
-        projectId: currentProject?.id || ""
+        projectId: currentProject?.id || "",
+        autoApproval: getAutoApprovalInput()
+      }));
+    } else if (isDelegated) {
+      await createAccessApprovalPolicy({
+        ...data,
+        enforcementLevel: EnforcementLevel.Hard,
+        allowedSelfApprovals: false,
+        delegatedApproval: toDelegatedApprovalInput(delegatedApproval),
+        environments: environments.map((env) => env.slug),
+        projectSlug
       });
     } else {
       await createAccessApprovalPolicy({
@@ -305,7 +448,7 @@ const Form = ({
       type: "success",
       text: "Successfully created policy"
     });
-    onToggle(false);
+    return { changePolicy };
   };
 
   const handleUpdatePolicy = async ({
@@ -315,21 +458,37 @@ const Form = ({
     userBypassers,
     groupBypassers,
     sequenceApprovers,
+    isDelegated,
+    delegatedApproval,
+    enforceOnSecretImports,
     ...data
-  }: TApprovalPolicyFormSchema) => {
-    if (!projectId || !projectSlug) return;
-    if (!editValues?.id) return;
+  }: TApprovalPolicyFormSchema): Promise<{ changePolicy?: TSecretApprovalPolicy } | undefined> => {
+    if (!projectId || !projectSlug) return undefined;
+    if (!editValues?.id) return undefined;
 
     const bypassers = [...userBypassers, ...groupBypassers];
+    let changePolicy: TSecretApprovalPolicy | undefined;
 
     if (data.policyType === PolicyType.ChangePolicy) {
-      await updateSecretApprovalPolicy({
+      ({ approval: changePolicy } = await updateSecretApprovalPolicy({
         id: editValues?.id,
         ...data,
+        enforceOnSecretImports,
         approvers: [...userApprovers, ...groupApprovers],
         bypassers: bypassers.length > 0 ? bypassers : undefined,
         projectId: currentProject?.id || "",
-        environments: environments.map((env) => env.slug)
+        environments: environments.map((env) => env.slug),
+        autoApproval: getAutoApprovalInput()
+      }));
+    } else if (isDelegated) {
+      await updateAccessApprovalPolicy({
+        id: editValues?.id,
+        ...data,
+        enforcementLevel: EnforcementLevel.Hard,
+        allowedSelfApprovals: false,
+        delegatedApproval: toDelegatedApprovalInput(delegatedApproval),
+        environments: environments.map((env) => env.slug),
+        projectSlug
       });
     } else {
       await updateAccessApprovalPolicy({
@@ -346,6 +505,7 @@ const Form = ({
         })),
         bypassers: bypassers.length > 0 ? bypassers : undefined,
         environments: environments.map((env) => env.slug),
+        delegatedApproval: editValues.delegatedApproval ? null : undefined,
         projectSlug
       });
     }
@@ -353,16 +513,46 @@ const Form = ({
       type: "success",
       text: "Successfully updated policy"
     });
-    onToggle(false);
+    return { changePolicy };
+  };
+
+  // Imports that still read their source directly are not converted when the policy starts requiring approval
+  // for imported secrets, so once it is saved the admin is shown which ones to recreate.
+  const showDirectImports = async (policy: TSecretApprovalPolicy) => {
+    try {
+      const imports = await fetchSecretApprovalPolicyImports({
+        policyId: policy.id,
+        isReplication: false
+      });
+      if (!imports.length) return false;
+      setDirectImports(imports);
+      return true;
+    } catch (error) {
+      console.error(error);
+      createNotification({
+        type: "warning",
+        text: "The policy was saved, but the imports that ignore it couldn't be listed. Check this path's imports and recreate any that read their source directly."
+      });
+      return false;
+    }
   };
 
   const handleFormSubmit = async (data: TApprovalPolicyFormSchema) => {
+    if (
+      data.policyType === PolicyType.ChangePolicy &&
+      isAutoApprovalOn &&
+      autoApprovalDraft.rules.some(
+        (rule) => !isRuleComplete(rule, autoApprovalCatalog?.connections)
+      )
+    ) {
+      setShowAutoApprovalErrors(true);
+      createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
+      return;
+    }
+
+    let saved: Awaited<ReturnType<typeof handleCreatePolicy>>;
     try {
-      if (isEditMode) {
-        await handleUpdatePolicy(data);
-      } else {
-        await handleCreatePolicy(data);
-      }
+      saved = isEditMode ? await handleUpdatePolicy(data) : await handleCreatePolicy(data);
     } catch (error) {
       const serverResponse = axios.isAxiosError(error) ? error.response?.data : undefined;
       const message = serverResponse?.message;
@@ -377,7 +567,13 @@ const Form = ({
       }
 
       if (serverResponse?.error === ApiErrorTypes.BadRequestError) onRequestError(error);
+      return;
     }
+    if (!saved) return;
+
+    if (saved.changePolicy?.enforceOnSecretImports && (await showDirectImports(saved.changePolicy)))
+      return;
+    onToggle(false);
   };
 
   const memberOptions = useMemo<ApproverOptionData[]>(
@@ -405,6 +601,24 @@ const Form = ({
   const approverOptions = useMemo<ApproverOptionData[]>(
     () => [...memberOptions, ...(groupOptions ?? [])],
     [memberOptions, groupOptions]
+  );
+
+  const requesterOptions = useMemo<TRequesterCheckOptions>(
+    () => [
+      ...groups.map(({ group }) => ({
+        value: toRequesterCheckValue(AutoApprovalApproverType.Group, group.id),
+        label: group.name,
+        subtitle: "Group",
+        kind: AutoApprovalApproverType.Group
+      })),
+      ...members.map((member) => ({
+        value: toRequesterCheckValue(AutoApprovalApproverType.User, member.user.id),
+        label: getMemberLabel(member),
+        subtitle: member.user.username,
+        kind: AutoApprovalApproverType.User
+      }))
+    ],
+    [members, groups]
   );
 
   const memberById = useMemo(
@@ -642,6 +856,30 @@ const Form = ({
     />
   );
 
+  const requireJustificationField = (
+    <Controller
+      control={control}
+      name="requireJustification"
+      render={({ field: { value, onChange } }) => (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldTitle>Require Justification</FieldTitle>
+            <FieldDescription>
+              Requesters must add a justification explaining why they need access
+            </FieldDescription>
+          </FieldContent>
+          <Toggle
+            id="require-justification"
+            aria-label="Require justification"
+            variant="project"
+            checked={value ?? false}
+            onCheckedChange={onChange}
+          />
+        </Field>
+      )}
+    />
+  );
+
   return (
     <form
       onSubmit={handleSubmit(handleFormSubmit)}
@@ -873,280 +1111,435 @@ const Form = ({
             )}
           />
         )}
-        <div>
-          <p className="text-sm font-medium text-foreground">Approvers</p>
-          <p className="text-xs text-muted">
-            Select readable members or groups, or enter an exact project member email.
-          </p>
-        </div>
-        {isAccessPolicyType ? (
+        {isAccessPolicyType && (
           <>
-            {sequenceApproversFieldArray.fields.length === 1 ? (
-              <div className="flex items-start gap-3">
-                <Field className="min-w-0 flex-1">
-                  <FieldLabel>Approvers</FieldLabel>
-                  <FieldContent>
-                    {renderApproverSelect(0)}
-                    <FieldError
-                      errors={[
-                        errors.sequenceApprovers?.[0]?.user,
-                        errors.sequenceApprovers?.[0]?.group
-                      ]}
-                    />
-                  </FieldContent>
-                </Field>
-                <Field className="w-28">
-                  <FieldLabel>Min. Approvals</FieldLabel>
-                  <FieldContent>{renderMinApprovals(0, "h-9 w-full")}</FieldContent>
-                </Field>
+            <Separator />
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">Approval Workflow</p>
+                <p className="text-xs text-muted">
+                  Configure how requests under this policy are approved.
+                </p>
               </div>
-            ) : (
-              <ItemGroup className="max-h-[12rem] thin-scrollbar shrink-0 gap-0 overflow-y-auto rounded-lg border border-border bg-container">
-                {sequenceApproversFieldArray.fields.map((el, index) => (
-                  <Fragment key={el.id}>
-                    {index > 0 && <ItemSeparator className="m-0" />}
-                    <Item
-                      onDragOver={(e) => handleDragOver(e, index)}
-                      onDrop={handleDrop}
-                      className={twMerge(
-                        "rounded-none border-0",
-                        dragOverItem === index && "bg-container-hover",
-                        draggedItem === index && "opacity-50"
-                      )}
-                    >
-                      <ItemMedia>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <IconButton
-                              type="button"
-                              draggable
-                              aria-label={`Reorder step ${index + 1}`}
-                              variant="ghost-muted"
-                              size="xs"
-                              onDragStart={(e) => handleDragStart(e, index)}
-                              onDragEnd={handleDragEnd}
-                              onKeyDown={(event) => handleReorderKeyDown(event, index)}
-                              className="cursor-move"
-                            >
-                              <GripVerticalIcon />
-                            </IconButton>
-                          </TooltipTrigger>
-                          <TooltipContent>Drag or use arrow keys to reorder</TooltipContent>
-                        </Tooltip>
-                        <Badge variant="neutral">Step {index + 1}</Badge>
-                      </ItemMedia>
-                      <ItemContent className="min-w-0">
-                        {renderApproverSelect(index)}
-                        <FieldError
-                          errors={[
-                            errors.sequenceApprovers?.[index]?.user,
-                            errors.sequenceApprovers?.[index]?.group
-                          ]}
-                        />
-                      </ItemContent>
-                      <ItemActions>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs text-muted">Min</span>
-                          {renderMinApprovals(index, "h-8 w-14")}
-                        </div>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <IconButton
-                              aria-label="Remove step"
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => sequenceApproversFieldArray.remove(index)}
-                              className="text-danger hover:text-danger"
-                            >
-                              <Trash2Icon />
-                            </IconButton>
-                          </TooltipTrigger>
-                          <TooltipContent>Remove Step</TooltipContent>
-                        </Tooltip>
-                      </ItemActions>
-                    </Item>
-                  </Fragment>
-                ))}
-              </ItemGroup>
-            )}
-            <div>
-              <Button
-                size="xs"
-                variant="outline"
-                type="button"
-                onClick={() =>
-                  sequenceApproversFieldArray.append({
-                    approvals: 1,
-                    user: [],
-                    group: []
-                  })
-                }
-              >
-                <PlusIcon />
-                Add Step
-              </Button>
-              <FieldError errors={[errors.sequenceApprovers]} />
+              <Controller
+                control={control}
+                name="isDelegated"
+                render={({ field: { value, onChange } }) => (
+                  <Tabs
+                    value={value ? "external" : "infisical"}
+                    onValueChange={(next) => handleWorkflowChange(next === "external", onChange)}
+                  >
+                    <TabsList variant="filled" className="w-full" aria-label="Approval workflow">
+                      <TabsTrigger value="infisical">Infisical</TabsTrigger>
+                      <TabsTrigger value="external" disabled={isLegacyApprovalPolicy}>
+                        External Approval System
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
+              />
+              <p className="text-xs text-muted">{getWorkflowDescription()}</p>
             </div>
           </>
-        ) : (
-          <Field>
-            <FieldLabel>Approvers</FieldLabel>
-            <FieldContent>
-              <Combobox
-                multiple
-                aria-label="Approvers"
-                placeholder="Select approvers or enter a member email..."
-                options={approverOptions}
-                getOptionValue={getApproverOptionValue}
-                getOptionLabel={getApproverOptionLabel}
-                getOptionKeywords={getApproverOptionKeywords}
-                renderOption={renderApproverOption}
-                isOptionDisabled={(option) =>
-                  option.type === ApproverType.User && option.isOrgMembershipActive === false
-                }
-                value={selectedPolicyApprovers}
-                onValueChange={updatePolicyApprovers}
-                creation={{
-                  isValid: (input, { options, selectedOptions }) =>
-                    canAddMemberEmail(input, [...selectedOptions, ...options]),
-                  isDuplicate: () => false,
-                  formatLabel: (input) =>
-                    formatMemberEmailCreateLabel(input, [
-                      ...selectedPolicyApprovers,
-                      ...approverOptions
-                    ]),
-                  emptyLabel: MEMBER_EMAIL_HINT,
-                  onCreate: (input) =>
-                    updatePolicyApprovers([
-                      ...selectedPolicyApprovers,
-                      getManualMemberOption(input, ApproverType.User)
-                    ])
-                }}
-                isError={Boolean(errors.userApprovers || errors.groupApprovers)}
-              />
-              <FieldError errors={[errors.userApprovers, errors.groupApprovers]} />
-            </FieldContent>
-          </Field>
         )}
-        <Controller
-          control={control}
-          name="allowedSelfApprovals"
-          defaultValue
-          render={({ field: { value, onChange } }) => (
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldTitle>Self Approvals</FieldTitle>
-                <FieldDescription>Allow approvers to review their own requests</FieldDescription>
-              </FieldContent>
-              <Toggle
-                id="self-approvals"
-                aria-label="Allow self approvals"
-                variant="project"
-                checked={value}
-                onCheckedChange={onChange}
-              />
-            </Field>
-          )}
-        />
-        {!isAccessPolicyType && (
-          <Controller
-            control={control}
-            name="bypassForMachineIdentities"
-            render={({ field: { value, onChange } }) => (
-              <Field orientation="horizontal">
+        {isDelegatedMode ? (
+          <>
+            {requireJustificationField}
+            <DelegatedApprovalFields control={control} watch={watch} setValue={setValue} />
+          </>
+        ) : (
+          <>
+            <div>
+              <p className="text-sm font-medium text-foreground">Approvers</p>
+              <p className="text-xs text-muted">
+                Select readable members or groups, or enter an exact project member email.
+              </p>
+            </div>
+            {isAccessPolicyType ? (
+              <>
+                {sequenceApproversFieldArray.fields.length === 1 ? (
+                  <div className="flex items-start gap-3">
+                    <Field className="min-w-0 flex-1">
+                      <FieldLabel>Approvers</FieldLabel>
+                      <FieldContent>
+                        {renderApproverSelect(0)}
+                        <FieldError
+                          errors={[
+                            errors.sequenceApprovers?.[0]?.user,
+                            errors.sequenceApprovers?.[0]?.group
+                          ]}
+                        />
+                      </FieldContent>
+                    </Field>
+                    <Field className="w-28">
+                      <FieldLabel>Min. Approvals</FieldLabel>
+                      <FieldContent>{renderMinApprovals(0, "h-9 w-full")}</FieldContent>
+                    </Field>
+                  </div>
+                ) : (
+                  <ItemGroup className="max-h-[12rem] thin-scrollbar shrink-0 gap-0 overflow-y-auto rounded-lg border border-border bg-container">
+                    {sequenceApproversFieldArray.fields.map((el, index) => (
+                      <Fragment key={el.id}>
+                        {index > 0 && <ItemSeparator className="m-0" />}
+                        <Item
+                          onDragOver={(e) => handleDragOver(e, index)}
+                          onDrop={handleDrop}
+                          className={twMerge(
+                            "rounded-none border-0",
+                            dragOverItem === index && "bg-container-hover",
+                            draggedItem === index && "opacity-50"
+                          )}
+                        >
+                          <ItemMedia>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <IconButton
+                                  type="button"
+                                  draggable
+                                  aria-label={`Reorder step ${index + 1}`}
+                                  variant="ghost-muted"
+                                  size="xs"
+                                  onDragStart={(e) => handleDragStart(e, index)}
+                                  onDragEnd={handleDragEnd}
+                                  onKeyDown={(event) => handleReorderKeyDown(event, index)}
+                                  className="cursor-move"
+                                >
+                                  <GripVerticalIcon />
+                                </IconButton>
+                              </TooltipTrigger>
+                              <TooltipContent>Drag or use arrow keys to reorder</TooltipContent>
+                            </Tooltip>
+                            <Badge variant="neutral">Step {index + 1}</Badge>
+                          </ItemMedia>
+                          <ItemContent className="min-w-0">
+                            {renderApproverSelect(index)}
+                            <FieldError
+                              errors={[
+                                errors.sequenceApprovers?.[index]?.user,
+                                errors.sequenceApprovers?.[index]?.group
+                              ]}
+                            />
+                          </ItemContent>
+                          <ItemActions>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs text-muted">Min</span>
+                              {renderMinApprovals(index, "h-8 w-14")}
+                            </div>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <IconButton
+                                  aria-label="Remove step"
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => sequenceApproversFieldArray.remove(index)}
+                                  className="text-danger hover:text-danger"
+                                >
+                                  <Trash2Icon />
+                                </IconButton>
+                              </TooltipTrigger>
+                              <TooltipContent>Remove Step</TooltipContent>
+                            </Tooltip>
+                          </ItemActions>
+                        </Item>
+                      </Fragment>
+                    ))}
+                  </ItemGroup>
+                )}
+                <div>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    type="button"
+                    onClick={() =>
+                      sequenceApproversFieldArray.append({
+                        approvals: 1,
+                        user: [],
+                        group: []
+                      })
+                    }
+                  >
+                    <PlusIcon />
+                    Add Step
+                  </Button>
+                  <FieldError errors={[errors.sequenceApprovers]} />
+                </div>
+              </>
+            ) : (
+              <Field>
+                <FieldLabel>Approvers</FieldLabel>
                 <FieldContent>
-                  <FieldTitle>Bypass Approval for Machine Identities</FieldTitle>
-                  <FieldDescription>
-                    When enabled, machine identities can modify secrets without requiring approval
-                  </FieldDescription>
+                  <Combobox
+                    multiple
+                    aria-label="Approvers"
+                    placeholder="Select approvers or enter a member email..."
+                    options={approverOptions}
+                    getOptionValue={getApproverOptionValue}
+                    getOptionLabel={getApproverOptionLabel}
+                    getOptionKeywords={getApproverOptionKeywords}
+                    renderOption={renderApproverOption}
+                    isOptionDisabled={(option) =>
+                      option.type === ApproverType.User && option.isOrgMembershipActive === false
+                    }
+                    value={selectedPolicyApprovers}
+                    onValueChange={updatePolicyApprovers}
+                    creation={{
+                      isValid: (input, { options, selectedOptions }) =>
+                        canAddMemberEmail(input, [...selectedOptions, ...options]),
+                      isDuplicate: () => false,
+                      formatLabel: (input) =>
+                        formatMemberEmailCreateLabel(input, [
+                          ...selectedPolicyApprovers,
+                          ...approverOptions
+                        ]),
+                      emptyLabel: MEMBER_EMAIL_HINT,
+                      onCreate: (input) =>
+                        updatePolicyApprovers([
+                          ...selectedPolicyApprovers,
+                          getManualMemberOption(input, ApproverType.User)
+                        ])
+                    }}
+                    isError={Boolean(errors.userApprovers || errors.groupApprovers)}
+                  />
+                  <FieldError errors={[errors.userApprovers, errors.groupApprovers]} />
                 </FieldContent>
-                <Toggle
-                  id="bypass-machine-identities"
-                  aria-label="Bypass approval for machine identities"
-                  variant="project"
-                  checked={value}
-                  onCheckedChange={onChange}
-                />
               </Field>
             )}
-          />
-        )}
-        <Controller
-          control={control}
-          name="enforcementLevel"
-          defaultValue={EnforcementLevel.Hard}
-          render={({ field: { value, onChange } }) => (
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldTitle>Bypass Approvals</FieldTitle>
-                <FieldDescription>
-                  Allow certain users to bypass policy in break-glass situations
-                </FieldDescription>
-              </FieldContent>
-              <Toggle
-                id="bypass-approvals"
-                aria-label="Allow approval bypass"
-                variant="project"
-                checked={value === EnforcementLevel.Soft}
-                onCheckedChange={(v) => onChange(v ? EnforcementLevel.Soft : EnforcementLevel.Hard)}
+            <Controller
+              control={control}
+              name="allowedSelfApprovals"
+              defaultValue
+              render={({ field: { value, onChange } }) => (
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>Self Approvals</FieldTitle>
+                    <FieldDescription>
+                      Allow approvers to review their own requests
+                    </FieldDescription>
+                  </FieldContent>
+                  <Toggle
+                    id="self-approvals"
+                    aria-label="Allow self approvals"
+                    variant="project"
+                    checked={value}
+                    onCheckedChange={onChange}
+                  />
+                </Field>
+              )}
+            />
+            {!isAccessPolicyType && (
+              <Controller
+                control={control}
+                name="enforceOnSecretImports"
+                render={({ field: { value, onChange } }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldTitle>Require Approval for Imported Secrets</FieldTitle>
+                      <FieldDescription>
+                        Imports from this project into this path need approval to change their
+                        values.
+                      </FieldDescription>
+                    </FieldContent>
+                    <Toggle
+                      id="enforce-import-replication"
+                      aria-label="Require approval for imported secrets"
+                      variant="project"
+                      checked={value}
+                      onCheckedChange={onChange}
+                    />
+                  </Field>
+                )}
               />
-            </Field>
-          )}
-        />
-        {enforcementLevel === EnforcementLevel.Soft && (
-          <>
-            <Field>
-              <FieldLabel>Bypassers</FieldLabel>
-              <FieldContent>
-                <Combobox
-                  multiple
-                  aria-label="Bypassers"
-                  placeholder="Select bypassers or enter a member email..."
-                  options={bypasserOptions}
-                  getOptionValue={getApproverOptionValue}
-                  getOptionLabel={getApproverOptionLabel}
-                  getOptionKeywords={getApproverOptionKeywords}
-                  renderOption={renderApproverOption}
-                  isOptionDisabled={(option) =>
-                    option.type === BypasserType.User && option.isOrgMembershipActive === false
-                  }
-                  value={selectedPolicyBypassers}
-                  onValueChange={updatePolicyBypassers}
-                  creation={{
-                    isValid: (input, { options, selectedOptions }) =>
-                      canAddMemberEmail(input, [...selectedOptions, ...options]),
-                    isDuplicate: () => false,
-                    formatLabel: (input) =>
-                      formatMemberEmailCreateLabel(input, [
-                        ...selectedPolicyBypassers,
-                        ...bypasserOptions
-                      ]),
-                    emptyLabel: MEMBER_EMAIL_HINT,
-                    onCreate: (input) =>
-                      updatePolicyBypassers([
-                        ...selectedPolicyBypassers,
-                        getManualMemberOption(input, BypasserType.User)
-                      ])
-                  }}
-                  isError={Boolean(errors.userBypassers || errors.groupBypassers)}
-                />
-                <FieldError errors={[errors.userBypassers, errors.groupBypassers]} />
-              </FieldContent>
-            </Field>
-
-            {bypasserCount <= 0 && (
-              <Alert variant="warning">
-                <TriangleAlertIcon />
-                <AlertDescription>
-                  {isAccessPolicyType && allowedSelfApprovals === false
-                    ? "Self approvals are off, so nobody can bypass this policy until you select bypassers."
-                    : "Not selecting specific users or groups will allow anyone to bypass this policy."}
-                </AlertDescription>
-              </Alert>
             )}
+            {!isAccessPolicyType && (
+              <Controller
+                control={control}
+                name="bypassForMachineIdentities"
+                render={({ field: { value, onChange } }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldTitle>Bypass Approval for Machine Identities</FieldTitle>
+                      <FieldDescription>
+                        When enabled, machine identities can modify secrets without requiring
+                        approval
+                      </FieldDescription>
+                    </FieldContent>
+                    <Toggle
+                      id="bypass-machine-identities"
+                      aria-label="Bypass approval for machine identities"
+                      variant="project"
+                      checked={value}
+                      onCheckedChange={onChange}
+                    />
+                  </Field>
+                )}
+              />
+            )}
+            <Controller
+              control={control}
+              name="enforcementLevel"
+              defaultValue={EnforcementLevel.Hard}
+              render={({ field: { value, onChange } }) => (
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>Bypass Approvals</FieldTitle>
+                    <FieldDescription>
+                      Allow certain users to bypass policy in break-glass situations
+                    </FieldDescription>
+                  </FieldContent>
+                  <Toggle
+                    id="bypass-approvals"
+                    aria-label="Allow approval bypass"
+                    variant="project"
+                    checked={value === EnforcementLevel.Soft}
+                    onCheckedChange={(v) =>
+                      onChange(v ? EnforcementLevel.Soft : EnforcementLevel.Hard)
+                    }
+                  />
+                </Field>
+              )}
+            />
+            {enforcementLevel === EnforcementLevel.Soft && (
+              <>
+                <Field>
+                  <FieldLabel>Bypassers</FieldLabel>
+                  <FieldContent>
+                    <Combobox
+                      multiple
+                      aria-label="Bypassers"
+                      placeholder="Select bypassers or enter a member email..."
+                      options={bypasserOptions}
+                      getOptionValue={getApproverOptionValue}
+                      getOptionLabel={getApproverOptionLabel}
+                      getOptionKeywords={getApproverOptionKeywords}
+                      renderOption={renderApproverOption}
+                      isOptionDisabled={(option) =>
+                        option.type === BypasserType.User && option.isOrgMembershipActive === false
+                      }
+                      value={selectedPolicyBypassers}
+                      onValueChange={updatePolicyBypassers}
+                      creation={{
+                        isValid: (input, { options, selectedOptions }) =>
+                          canAddMemberEmail(input, [...selectedOptions, ...options]),
+                        isDuplicate: () => false,
+                        formatLabel: (input) =>
+                          formatMemberEmailCreateLabel(input, [
+                            ...selectedPolicyBypassers,
+                            ...bypasserOptions
+                          ]),
+                        emptyLabel: MEMBER_EMAIL_HINT,
+                        onCreate: (input) =>
+                          updatePolicyBypassers([
+                            ...selectedPolicyBypassers,
+                            getManualMemberOption(input, BypasserType.User)
+                          ])
+                      }}
+                      isError={Boolean(errors.userBypassers || errors.groupBypassers)}
+                    />
+                    <FieldError errors={[errors.userBypassers, errors.groupBypassers]} />
+                  </FieldContent>
+                </Field>
+
+                {bypasserCount <= 0 && (
+                  <Alert variant="warning">
+                    <TriangleAlertIcon />
+                    <AlertDescription>
+                      {isAccessPolicyType && allowedSelfApprovals === false
+                        ? "Self approvals are off, so nobody can bypass this policy until you select bypassers."
+                        : "Not selecting specific users or groups will allow anyone to bypass this policy."}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </>
+            )}
+            {!isAccessPolicyType && (
+              <>
+                <Separator />
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>Auto-Approval</FieldTitle>
+                    <FieldDescription>
+                      Approve requests automatically when they pass every condition of a rule.
+                      Requests that don&apos;t pass go to the approvers above, and the bypass
+                      settings still apply to them.
+                    </FieldDescription>
+                  </FieldContent>
+                  <Toggle
+                    id="auto-approval"
+                    aria-label="Auto-approval"
+                    variant="project"
+                    checked={isAutoApprovalOn}
+                    onCheckedChange={setIsAutoApprovalOn}
+                  />
+                </Field>
+                {isAutoApprovalOn && (
+                  <>
+                    <AutoApprovalBuilder
+                      source={autoApprovalSource}
+                      draft={autoApprovalDraft}
+                      onChange={setAutoApprovalDraft}
+                      showErrors={showAutoApprovalErrors}
+                      requesterOptions={requesterOptions}
+                      fieldsDescription="Fields on the change request form, such as a Jira ticket. Rules check what requesters enter."
+                      emptyRulesText="No rules added. Every request waits for the approvers above."
+                    />
+                    <Alert>
+                      <InfoIcon />
+                      <AlertDescription>
+                        Auto-approval approves the change request but never merges it. The requester
+                        merges it themselves when ready.
+                      </AlertDescription>
+                    </Alert>
+                  </>
+                )}
+              </>
+            )}
+            {isAccessPolicyType && requireJustificationField}
           </>
         )}
       </div>
+      <AlertDialog
+        open={Boolean(directImports)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setDirectImports(null);
+          onToggle(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <TriangleAlertIcon className="text-warning" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Recreate Imports That Ignore This Policy</AlertDialogTitle>
+            <AlertDialogDescription>
+              The policy was saved.{" "}
+              {directImports?.length === 1
+                ? "This import reads its source directly"
+                : `These ${directImports?.length} imports read their source directly`}
+              , so changes to their values won&apos;t need approval. Recreate each one as an import
+              that respects approval policies, and delete the old one after the new import&apos;s
+              first change request is merged.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="flex max-h-60 flex-col overflow-y-auto rounded-md border border-border text-sm">
+            {directImports?.map((secretImport) => (
+              <li
+                key={secretImport.id}
+                className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2 last:border-b-0"
+              >
+                <Badge variant="neutral">{secretImport.environment.name}</Badge>
+                <span className="font-mono text-xs">{secretImport.secretPath}</span>
+                <span className="text-muted">imports</span>
+                <Badge variant="neutral">{secretImport.sourceEnvironment.name}</Badge>
+                <span className="font-mono text-xs">{secretImport.sourceSecretPath}</span>
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogAction variant="project">Done</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <SheetFooter className="justify-end border-t">
         <Button onClick={onRequestClose} variant="outline" type="button" isDisabled={isSubmitting}>
           Close

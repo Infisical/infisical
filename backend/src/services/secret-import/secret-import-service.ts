@@ -1,40 +1,49 @@
 import path from "node:path";
 
-import { ForbiddenError, subject } from "@casl/ability";
+import { Knex } from "knex";
 
-import { ActionProjectType, TableName } from "@app/db/schemas";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
-import {
-  hasSecretReadValueOrDescribePermission,
-  throwIfMissingSecretReadValueOrDescribePermission
-} from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TableName } from "@app/db/schemas";
+import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-service";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
+import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-fns";
+import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { canonicalizeSecretPath } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
-import { TKmsServiceFactory } from "../kms/kms-service";
-import { KmsDataKey } from "../kms/kms-types";
 import { TOrgDALFactory } from "../org/org-dal";
-import { TProjectDALFactory } from "../project/project-dal";
 import { TProjectBotServiceFactory } from "../project-bot/project-bot-service";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
+import { TProjectDALFactory } from "../project/project-dal";
+import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { FolderModifiedEventV1 } from "../secret-folder/secret-folder-events";
+import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
+import { recursivelyGetSecretPaths } from "../secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretDALFactory } from "../secret/secret-dal";
 import { decryptSecretRaw } from "../secret/secret-fns";
 import { TSecretQueueFactory } from "../secret/secret-queue";
-import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
-import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
-import { recursivelyGetSecretPaths } from "../secret-v2-bridge/secret-v2-bridge-fns";
 import { TSecretImportDALFactory } from "./secret-import-dal";
-import { fnSecretsFromImports, fnSecretsV2FromImports } from "./secret-import-fns";
+import { SecretImportModifiedEventV1 } from "./secret-import-events";
+import {
+  countImportedSecrets,
+  fnSecretsFromImports,
+  fnSecretsV2FromImports,
+  getImportedSecretsSizeKey
+} from "./secret-import-fns";
 import {
   TCreateSecretImportDTO,
   TDeleteSecretImportDTO,
@@ -47,30 +56,42 @@ import {
 
 type TSecretImportServiceFactoryDep = {
   secretImportDAL: TSecretImportDALFactory;
+  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
   folderDAL: TSecretFolderDALFactory;
+  eventEmitter: TEventEmitter;
   secretDAL: Pick<TSecretDALFactory, "find">;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "findByFolderIds" | "invalidateSecretCacheByProjectId">;
+  secretV2BridgeDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "find" | "findByFolderIds" | "invalidateSecretCacheByProjectId" | "countKeysNotInFolder"
+  >;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus" | "findById">;
   projectEnvDAL: TProjectEnvDALFactory;
   projectFolderGrantDAL: Pick<TProjectFolderGrantDALFactory, "findOne" | "find">;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  secretsPermissionService: TSecretsPermissionService;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "replicateSecrets">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  licenseService: TLicenseService;
+  kmsDataKeyService: TKmsDataKeyService;
 };
 
 const ERR_SEC_IMP_NOT_FOUND = new BadRequestError({ message: "Secret import not found" });
+const ERR_NON_REPLICATION_IMPORT_UNDER_POLICY = (policyName: string) =>
+  new BadRequestError({
+    message: `The change policy '${policyName}' requires approval for imported secrets in this folder, so imports from this project must respect approval policies. Create an import that respects approval policies instead.`
+  });
 
 export type TSecretImportServiceFactory = ReturnType<typeof secretImportServiceFactory>;
 
 export const secretImportServiceFactory = ({
   secretImportDAL,
+  secretChangePolicyService,
+  eventEmitter,
   projectEnvDAL,
   projectFolderGrantDAL,
   orgDAL,
-  permissionService,
+  secretsPermissionService,
   folderDAL,
   projectDAL,
   secretDAL,
@@ -78,7 +99,8 @@ export const secretImportServiceFactory = ({
   licenseService,
   projectBotService,
   secretV2BridgeDAL,
-  kmsService
+  kmsDataKeyService,
+  keyStore
 }: TSecretImportServiceFactoryDep) => {
   const $annotateCrossProjectImports = async <
     T extends { id: string; importEnv: { id: string; projectId?: string | null }; importPath: string }
@@ -123,39 +145,100 @@ export const secretImportServiceFactory = ({
     return imports.map((imp) => ({ ...imp, isAccessRevoked: revokedIds.has(imp.id) }));
   };
 
+  const $emitImportModified = (
+    secretImportId: string,
+    scope: { projectId: string; environment: string; secretPath: string },
+    modificationType: EventModificationType,
+    tx: Knex
+  ) => eventEmitter.emit([SecretImportModifiedEventV1.build({ secretImportId, ...scope, modificationType })], tx);
+
+  // A second import of the same source adds nothing the first does not. A direct and a replicated import of one source
+  // may coexist: replacing a direct import with a replicated one under a change policy adds the replicated import
+  // before the direct one is removed. The folder lock serializes creates and repoints in the folder, so two concurrent
+  // requests cannot both pass; rows written before this rule stay as they are.
+  const $assertSourceNotImported = async (
+    {
+      folderId,
+      folderPath,
+      sourceEnv,
+      sourcePath,
+      isReplication,
+      excludeImportId
+    }: {
+      folderId: string;
+      folderPath: string;
+      sourceEnv: { id: string; slug: string };
+      sourcePath: string;
+      isReplication: boolean;
+      excludeImportId?: string;
+    },
+    tx: Knex
+  ) => {
+    await folderDAL.lockFoldersForUpdate([folderId], tx);
+    const canonicalSourcePath = canonicalizeSecretPath(sourcePath);
+    const imports = await secretImportDAL.findIncludingExpired(folderId, tx);
+    const duplicate = imports.some(
+      (imp) =>
+        !imp.isReserved &&
+        imp.id !== excludeImportId &&
+        Boolean(imp.isReplication) === isReplication &&
+        imp.importEnv === sourceEnv.id &&
+        canonicalizeSecretPath(imp.importPath) === canonicalSourcePath
+    );
+    if (duplicate) {
+      throw new ConflictError({
+        message: `Folder '${folderPath}' already ${isReplication ? "replicates" : "imports"} secrets from '${canonicalSourcePath}' in environment '${sourceEnv.slug}'. Use the existing import instead of adding another.`
+      });
+    }
+  };
+
+  // a rename can carry the folder under a policy between the request's first read and the write. renames lock every
+  // folder they move, so locking this one orders the two, and the path read after the lock is where the import lands.
+  // a rename that commits after this transaction sees the import and refuses itself (findDirectImportEnteringEnforcedPath).
+  const $assertDirectImportAllowedInFolder = async (
+    projectId: string,
+    environment: string,
+    folderId: string,
+    tx: Knex
+  ) => {
+    await folderDAL.lockFoldersForUpdate([folderId], tx);
+    const [folderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId], tx);
+    if (!folderWithPath) {
+      throw new NotFoundError({ message: `Failed to retrieve path for folder with ID '${folderId}'` });
+    }
+    const policy = await secretChangePolicyService.getSecretApprovalPolicy(
+      projectId,
+      environment,
+      folderWithPath.path,
+      tx
+    );
+    if (policy?.enforceOnSecretImports) throw ERR_NON_REPLICATION_IMPORT_UNDER_POLICY(policy.name);
+  };
+
   const createImport = async ({
     environment,
     data,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     projectId,
     isReplication,
     path: secretPath
   }: TCreateSecretImportDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     // check if user has permission to import into destination path
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Create,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionActions.Create,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
+    });
 
     const sourceProjectId = data.sourceProjectId ?? projectId;
     const isCrossProjectImport = sourceProjectId !== projectId;
 
     if (isCrossProjectImport) {
-      const plan = await licenseService.getPlan(actorOrgId);
-      const org = await orgDAL.findOrgById(actorOrgId);
-      if (!plan.crossProjectSecretSharing || !org?.allowCrossProjectSecretSharing) {
+      const plan = await licenseService.getPlan(actor.org.id);
+      const org = await orgDAL.findOrgById(actor.org.id);
+      if (!plan.has(PlanFeature.CrossProjectSecretSharing) || !org?.allowCrossProjectSecretSharing) {
         throw new ForbiddenRequestError({
           message: "Cross-project secret sharing is not enabled for this organization"
         });
@@ -164,7 +247,7 @@ export const secretImportServiceFactory = ({
       const sourceProject = await requestMemoize(requestMemoKeys.projectFindById(sourceProjectId), () =>
         projectDAL.findById(sourceProjectId)
       );
-      if (!sourceProject || sourceProject.orgId !== actorOrgId) {
+      if (!sourceProject || sourceProject.orgId !== actor.org.id) {
         throw new NotFoundError({ message: "Source project not found" });
       }
 
@@ -184,7 +267,7 @@ export const secretImportServiceFactory = ({
       }
     } else {
       // check if user has permission to import from target path
-      throwIfMissingSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.DescribeSecret, {
+      SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret, {
         environment: data.environment,
         secretPath: data.path
       });
@@ -197,8 +280,8 @@ export const secretImportServiceFactory = ({
         });
       }
 
-      const plan = await licenseService.getPlan(actorOrgId);
-      if (!plan.secretApproval) {
+      const plan = await licenseService.getPlan(actor.org.id);
+      if (!plan.has(PlanFeature.SecretApproval)) {
         throw new BadRequestError({
           message: "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
         });
@@ -234,7 +317,29 @@ export const secretImportServiceFactory = ({
       if (existingImport) throw new BadRequestError({ message: `Cyclic import not allowed` });
     }
 
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const secImport = await secretImportDAL.transaction(async (tx) => {
+      await $assertSourceNotImported(
+        {
+          folderId: folder.id,
+          folderPath: secretPath,
+          sourceEnv: importEnv,
+          sourcePath: data.path,
+          isReplication: Boolean(isReplication)
+        },
+        tx
+      );
+      if (resourceLimits.max(ResourceLimit.ImportsPerFolder) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ImportsPerFolder,
+          used: await secretImportDAL.countByFolderId(folder.id, tx),
+          describe: (max) =>
+            `Folder '${secretPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
+        });
+      }
+      if (!isReplication && !isCrossProjectImport) {
+        await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
+      }
       const lastPos = await secretImportDAL.findLastImportPosition(folder.id, tx);
       const doc = await secretImportDAL.create(
         {
@@ -258,30 +363,37 @@ export const secretImportServiceFactory = ({
           tx
         );
       }
+
+      await $emitImportModified(
+        doc.id,
+        { projectId, environment, secretPath: folder.path },
+        EventModificationType.Created,
+        tx
+      );
       return doc;
     });
 
     if (secImport.isReplication && sourceFolder) {
       await secretQueueService.replicateSecrets({
         secretPath: secImport.importPath,
-        orgId: actorOrgId,
+        orgId: actor.org.id,
         projectId,
         environmentSlug: importEnv.slug,
         environmentName: importEnv.name,
         pickOnlyImportIds: [secImport.id],
-        actorId,
-        actor
+        actorId: actor.principal.id,
+        actor: actor.principal.type
       });
     } else {
       // TODO: check if I need to change anything here.
       await secretQueueService.syncSecrets({
         secretPath,
-        orgId: actorOrgId,
+        orgId: actor.org.id,
         projectId,
         environmentSlug: environment,
         environmentName: folder.environment.name,
-        actorId,
-        actor,
+        actorId: actor.principal.id,
+        actor: actor.principal.type,
         events: [
           {
             type: ProjectEvents.SecretImportMutation,
@@ -302,25 +414,16 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     data,
     id
   }: TUpdateSecretImportDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Edit,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionActions.Edit,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
+    });
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder) {
@@ -341,10 +444,14 @@ export const secretImportServiceFactory = ({
       });
     }
 
+    const isSourceChanging =
+      (data.environment !== undefined && importedEnv.id !== secImpDoc.importEnv) ||
+      (data.path !== undefined && data.path !== secImpDoc.importPath);
+
     // check if user has permission to import from target path when source is changing
     if (data.environment || data.path) {
       const newSourcePath = data.path || secImpDoc.importPath;
-      throwIfMissingSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.DescribeSecret, {
+      SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret, {
         environment: importedEnv.slug,
         secretPath: newSourcePath
       });
@@ -365,6 +472,32 @@ export const secretImportServiceFactory = ({
     }
 
     const updatedSecImport = await secretImportDAL.transaction(async (tx) => {
+      if (data.environment || data.path) {
+        // The row read before the transaction can come from a lagging replica, and the write below keeps whichever of
+        // environment and path the request leaves out, so the source it will save is read here, after the lock.
+        await folderDAL.lockFoldersForUpdate([folder.id], tx);
+        const current = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
+        if (!current) throw ERR_SEC_IMP_NOT_FOUND;
+        const nextEnvId = data.environment ? importedEnv.id : current.importEnv;
+        const nextPath = data.path || current.importPath;
+        const nextEnv = nextEnvId === importedEnv.id ? importedEnv : await projectEnvDAL.findById(nextEnvId, tx);
+        if (nextEnv && (nextEnvId !== current.importEnv || nextPath !== current.importPath)) {
+          await $assertSourceNotImported(
+            {
+              folderId: folder.id,
+              folderPath: secretPath,
+              sourceEnv: nextEnv,
+              sourcePath: nextPath,
+              isReplication: Boolean(current.isReplication),
+              excludeImportId: id
+            },
+            tx
+          );
+        }
+      }
+      if (isSourceChanging && !secImpDoc.isReplication && importedEnv.projectId === projectId) {
+        await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
+      }
       const secImp = await secretImportDAL.findOne({ folderId: folder.id, id });
       if (!secImp) throw ERR_SEC_IMP_NOT_FOUND;
 
@@ -383,7 +516,7 @@ export const secretImportServiceFactory = ({
           const pairIds = new Set([secImp.id, ...(reservedImport ? [reservedImport.id] : [])]);
 
           // Fetch all imports for this folder in position order.
-          const allImports = await secretImportDAL.find({ folderId: folder.id }, tx);
+          const allImports = await secretImportDAL.findIncludingExpired(folder.id, tx);
           const otherImports = allImports
             .filter((imp) => !pairIds.has(imp.id))
             .sort((a, b) => Number(a.position) - Number(b.position));
@@ -446,6 +579,13 @@ export const secretImportServiceFactory = ({
         },
         tx
       );
+
+      await $emitImportModified(
+        doc.id,
+        { projectId, environment, secretPath: folder.path },
+        EventModificationType.Updated,
+        tx
+      );
       return doc;
     });
 
@@ -453,29 +593,14 @@ export const secretImportServiceFactory = ({
     return { ...updatedSecImport, importEnv: importedEnv };
   };
 
-  const deleteImport = async ({
-    path: secretPath,
-    environment,
-    projectId,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    id
-  }: TDeleteSecretImportDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+  const deleteImport = async ({ path: secretPath, environment, projectId, actor, id }: TDeleteSecretImportDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Delete,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionActions.Delete,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
+    });
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder)
@@ -500,11 +625,30 @@ export const secretImportServiceFactory = ({
             tx
           );
           await folderDAL.deleteById(replicatedFolder.id, tx);
+          await eventEmitter.emit(
+            [
+              FolderModifiedEventV1.build({
+                folderId: replicatedFolder.id,
+                projectId,
+                environment,
+                secretPath: replicatedFolder.path,
+                modificationType: EventModificationType.Deleted
+              })
+            ],
+            tx
+          );
         }
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 2, tx);
       } else {
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1, tx);
       }
+
+      await $emitImportModified(
+        doc.id,
+        { projectId, environment, secretPath: folder.path },
+        EventModificationType.Deleted,
+        tx
+      );
 
       const importEnv = await projectEnvDAL.findById(doc.importEnv);
       if (!importEnv) {
@@ -517,12 +661,12 @@ export const secretImportServiceFactory = ({
 
     await secretQueueService.syncSecrets({
       secretPath,
-      orgId: actorOrgId,
+      orgId: actor.org.id,
       projectId,
       environmentSlug: environment,
       environmentName: folder.environment.name,
-      actor,
-      actorId,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
       events: [
         {
           type: ProjectEvents.SecretImportMutation,
@@ -540,30 +684,21 @@ export const secretImportServiceFactory = ({
   const resyncSecretImportReplication = async ({
     environment,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     projectId,
     path: secretPath,
     id: secretImportDocId
   }: TResyncSecretImportReplicationDTO) => {
-    const { permission, memberships } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     // check if user has permission to import into destination  path
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Edit,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionActions.Edit,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
+    });
 
-    const plan = await licenseService.getPlan(actorOrgId);
-    if (!plan.secretApproval) {
+    const plan = await licenseService.getPlan(actor.org.id);
+    if (!plan.has(PlanFeature.SecretApproval)) {
       throw new BadRequestError({
         message: "Failed to create secret replication due to plan restriction. Upgrade plan to create replication."
       });
@@ -586,7 +721,7 @@ export const secretImportServiceFactory = ({
     if (!secretImportDoc.isReplication) throw new BadRequestError({ message: "Import is not in replication mode" });
 
     // check if user has permission to import from target path
-    throwIfMissingSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.DescribeSecret, {
+    SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret, {
       environment: secretImportDoc.importEnv.slug,
       secretPath: secretImportDoc.importPath
     });
@@ -599,16 +734,21 @@ export const secretImportServiceFactory = ({
       secretImportDoc.importPath
     );
 
-    if (memberships?.length && sourceFolder) {
+    if (permission.memberships.length && sourceFolder) {
+      await keyStore.setItemWithExpiry(
+        KeyStorePrefixes.SecretImportReplicationRunning(secretImportDoc.id),
+        KeyStoreTtls.SecretImportReplicationRunningInSeconds,
+        SECRET_IMPORT_REPLICATION_QUEUED
+      );
       await secretQueueService.replicateSecrets({
-        orgId: actorOrgId,
+        orgId: actor.org.id,
         secretPath: secretImportDoc.importPath,
         projectId,
         environmentSlug: secretImportDoc.importEnv.slug,
         environmentName: secretImportDoc.importEnv.name,
         pickOnlyImportIds: [secretImportDoc.id],
-        actorId,
-        actor
+        actorId: actor.principal.id,
+        actor: actor.principal.type
       });
     }
 
@@ -620,23 +760,14 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     search
   }: TGetSecretImportsDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionActions.Read,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder)
@@ -645,7 +776,7 @@ export const secretImportServiceFactory = ({
       });
 
     const allImports = await secretImportDAL.find({ folderId: folder.id, search });
-    const accessible = await $annotateCrossProjectImports(allImports, projectId, actorOrgId);
+    const accessible = await $annotateCrossProjectImports(allImports, projectId, actor.org.id);
     return accessible.length;
   };
 
@@ -654,26 +785,17 @@ export const secretImportServiceFactory = ({
     environments,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     search
   }: Omit<TGetSecretImportsDTO, "environment"> & { environments: string[] }) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     const filteredEnvironments = [];
     for (const environment of environments) {
       if (
-        permission.can(
-          ProjectPermissionActions.Read,
-          subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-        )
+        permission.can({
+          action: ProjectPermissionActions.Read,
+          subject: ProjectPermissionSub.SecretImports,
+          fields: { environment, secretPath }
+        })
       ) {
         filteredEnvironments.push(environment);
       }
@@ -683,10 +805,11 @@ export const secretImportServiceFactory = ({
     }
 
     for (const environment of filteredEnvironments) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionActions.Read,
-        subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-      );
+      permission.assert({
+        action: ProjectPermissionActions.Read,
+        subject: ProjectPermissionSub.SecretImports,
+        fields: { environment, secretPath }
+      });
     }
 
     const folders = await folderDAL.findBySecretPathMultiEnv(projectId, environments, secretPath);
@@ -698,7 +821,7 @@ export const secretImportServiceFactory = ({
     const importArrays = await Promise.all(
       folders.map(async (folder) => {
         const imports = await secretImportDAL.find({ folderId: folder.id, search });
-        return $annotateCrossProjectImports(imports, projectId, actorOrgId);
+        return $annotateCrossProjectImports(imports, projectId, actor.org.id);
       })
     );
 
@@ -716,25 +839,16 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     search,
     limit,
     offset
   }: TGetSecretImportsDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionActions.Read,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
 
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder)
@@ -743,16 +857,10 @@ export const secretImportServiceFactory = ({
       });
 
     const secImports = await secretImportDAL.find({ folderId: folder.id, search, limit, offset });
-    return $annotateCrossProjectImports(secImports, projectId, actorOrgId);
+    return $annotateCrossProjectImports(secImports, projectId, actor.org.id);
   };
 
-  const getImportById = async ({
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
-    id: importId
-  }: TGetSecretImportByIdDTO) => {
+  const getImportById = async ({ actor, id: importId }: TGetSecretImportByIdDTO) => {
     const importDoc = await secretImportDAL.findById(importId);
 
     if (!importDoc) {
@@ -773,22 +881,16 @@ export const secretImportServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: folder.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: folder.projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      subject(ProjectPermissionSub.SecretImports, {
+    permission.assert({
+      action: ProjectPermissionActions.Read,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: {
         environment: folder.environment.envSlug,
         secretPath: folderWithPath.path
-      })
-    );
+      }
+    });
 
     const importIntoEnv = await projectEnvDAL.findOne({
       projectId: folder.projectId,
@@ -818,22 +920,14 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorAuthMethod,
-    actorId,
-    actorOrgId
+    secretReadSlot
   }: TGetSecretsFromImportDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionActions.Read,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder) return [];
     // this will already order by position
@@ -842,17 +936,33 @@ export const secretImportServiceFactory = ({
       await $annotateCrossProjectImports(
         await secretImportDAL.find({ folderId: folder.id, isReplication: false }),
         projectId,
-        actorOrgId
+        actor.org.id
       )
     ).filter((imp) => !imp.isAccessRevoked);
     const allowedImports = secretImports.filter((el) =>
-      hasSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.ReadValue, {
+      SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
         environment: el.importEnv.projectId && el.importEnv.projectId !== projectId ? environment : el.importEnv.slug,
         secretPath: el.importEnv.projectId && el.importEnv.projectId !== projectId ? secretPath : el.importPath
       })
     );
 
-    return fnSecretsFromImports({ allowedImports, folderDAL, secretDAL, secretImportDAL });
+    const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+      const importedSecrets = await fnSecretsFromImports({
+        allowedImports,
+        folderDAL,
+        secretDAL,
+        secretImportDAL,
+        onSecretsLoaded: reportSize
+      });
+      reportSize(countImportedSecrets(importedSecrets));
+      return importedSecrets;
+    };
+
+    return secretReadSlot
+      ? secretReadSlot(loadSecrets, {
+          sizeKey: getImportedSecretsSizeKey("imports", { projectId, environment, secretPath })
+        })
+      : loadSecrets();
   };
 
   const getRawSecretsFromImports = async ({
@@ -860,22 +970,14 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorAuthMethod,
-    actorId,
-    actorOrgId
+    secretReadSlot
   }: TGetSecretsFromImportDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionActions.Read,
+      subject: ProjectPermissionSub.SecretImports,
+      fields: { environment, secretPath }
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-    );
     const folder = await folderDAL.findBySecretPath(projectId, environment, secretPath);
     if (!folder) return [];
     // this will already order by position
@@ -884,39 +986,45 @@ export const secretImportServiceFactory = ({
       await $annotateCrossProjectImports(
         await secretImportDAL.find({ folderId: folder.id, isReplication: false }),
         projectId,
-        actorOrgId
+        actor.org.id
       )
     ).filter((imp) => !imp.isAccessRevoked);
 
     const { botKey, shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+    const sizeKey = getImportedSecretsSizeKey("imports-raw", { projectId, environment, secretPath });
     if (shouldUseSecretV2Bridge) {
-      const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
+      const { decryptor: secretManagerDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.SecretManager,
         projectId
       });
-      const importedSecrets = await fnSecretsV2FromImports({
-        secretImports,
-        folderDAL,
-        viewSecretValue: true,
-        secretDAL: secretV2BridgeDAL,
-        secretImportDAL,
-        decryptor: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : ""),
-        importAccessScopeByFolderId: new Map([[folder.id, { environment, secretPath }]]),
-        hasSecretAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
-          hasSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.ReadValue, {
-            environment: expandEnvironment,
-            secretPath: expandSecretPath,
-            secretName: expandSecretKey,
-            secretTags: expandSecretTags
-          }),
-        projectId,
-        projectFolderGrantDAL,
-        actorOrgId,
-        orgDAL,
-        kmsService
-      });
+      const loadSecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+        const importedSecrets = await fnSecretsV2FromImports({
+          secretImports,
+          folderDAL,
+          viewSecretValue: true,
+          secretDAL: secretV2BridgeDAL,
+          secretImportDAL,
+          decryptor: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : ""),
+          importAccessScopeByFolderId: new Map([[folder.id, { environment, secretPath }]]),
+          hasSecretAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
+            SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
+              environment: expandEnvironment,
+              secretPath: expandSecretPath,
+              secretName: expandSecretKey,
+              secretTags: expandSecretTags
+            }),
+          projectId,
+          projectFolderGrantDAL,
+          actorOrgId: actor.org.id,
+          orgDAL,
+          kmsDataKeyService,
+          onSecretsLoaded: reportSize
+        });
+        reportSize(countImportedSecrets(importedSecrets));
+        return importedSecrets;
+      };
 
-      return importedSecrets;
+      return secretReadSlot ? secretReadSlot(loadSecrets, { sizeKey }) : loadSecrets();
     }
 
     if (!botKey)
@@ -926,26 +1034,32 @@ export const secretImportServiceFactory = ({
       });
 
     const allowedImports = secretImports.filter((el) =>
-      hasSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.ReadValue, {
+      SecretReadAccess.can(permission, ProjectPermissionSecretActions.ReadValue, {
         environment: el.importEnv.slug,
         secretPath: el.importPath
       })
     );
-    const importedSecrets = await fnSecretsFromImports({
-      allowedImports,
-      folderDAL,
-      secretDAL,
-      secretImportDAL
-    });
-    return importedSecrets.map((el) => ({
-      ...el,
-      secrets: el.secrets.map((encryptedSecret) =>
-        decryptSecretRaw(
-          { ...encryptedSecret, workspace: projectId, environment, secretPath, secretValueHidden: false },
-          botKey
+    const loadLegacySecrets = async (reportSize: (secretCount: number) => void = () => {}) => {
+      const importedSecrets = await fnSecretsFromImports({
+        allowedImports,
+        folderDAL,
+        secretDAL,
+        secretImportDAL,
+        onSecretsLoaded: reportSize
+      });
+      reportSize(countImportedSecrets(importedSecrets));
+      return importedSecrets.map((el) => ({
+        ...el,
+        secrets: el.secrets.map((encryptedSecret) =>
+          decryptSecretRaw(
+            { ...encryptedSecret, workspace: projectId, environment, secretPath, secretValueHidden: false },
+            botKey
+          )
         )
-      )
-    }));
+      }));
+    };
+
+    return secretReadSlot ? secretReadSlot(loadLegacySecrets, { sizeKey }) : loadLegacySecrets();
   };
 
   const getImportsMultiEnv = async ({
@@ -953,28 +1067,20 @@ export const secretImportServiceFactory = ({
     environments,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     search,
     limit,
-    offset
-  }: Omit<TGetSecretImportsDTO, "environment"> & { environments: string[] }) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    offset,
+    includeImportDetails = false
+  }: Omit<TGetSecretImportsDTO, "environment"> & { environments: string[]; includeImportDetails?: boolean }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     const filteredEnvironments = [];
     for (const environment of environments) {
       if (
-        permission.can(
-          ProjectPermissionActions.Read,
-          subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-        )
+        permission.can({
+          action: ProjectPermissionActions.Read,
+          subject: ProjectPermissionSub.SecretImports,
+          fields: { environment, secretPath }
+        })
       ) {
         filteredEnvironments.push(environment);
       }
@@ -992,14 +1098,82 @@ export const secretImportServiceFactory = ({
     const secImportsArrays = await Promise.all(
       folders.map(async (folder) => {
         const imports = await secretImportDAL.find({ folderId: folder.id, search, limit, offset });
-        const annotated = await $annotateCrossProjectImports(imports, projectId, actorOrgId);
+        const annotated = await $annotateCrossProjectImports(imports, projectId, actor.org.id);
         return annotated.map((importItem) => ({
           ...importItem,
           environment: folder.environment.slug
         }));
       })
     );
-    return secImportsArrays.flat();
+    const imports = secImportsArrays.flat();
+    if (!includeImportDetails || !imports.length) return imports;
+
+    const sourceFolders = await folderDAL.findByManySecretPath(
+      imports.map((imp) => ({ envId: imp.importEnv.id, secretPath: imp.importPath }))
+    );
+    const { shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+    const countableSourceFolderIds = imports.map((imp, idx) => {
+      const sourceFolder = sourceFolders[idx];
+      if (!shouldUseSecretV2Bridge || !sourceFolder || imp.isAccessRevoked) return undefined;
+      const canDescribeDestination = SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+        environment: imp.environment,
+        secretPath
+      });
+      if (!canDescribeDestination) return undefined;
+      const isCrossProject = Boolean(imp.importEnv.projectId) && imp.importEnv.projectId !== projectId;
+      const canDescribeSource =
+        isCrossProject ||
+        SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+          environment: imp.importEnv.slug,
+          secretPath: imp.importPath
+        });
+      return canDescribeSource ? sourceFolder.id : undefined;
+    });
+    // Imported secrets also include the source folder's own imports, except across projects, which resolve one level.
+    const sourceFolderIdsWithImports = new Set(
+      await secretImportDAL.findFolderIdsWithImports(
+        imports.flatMap((imp, idx) => {
+          const sourceFolderId = countableSourceFolderIds[idx];
+          return sourceFolderId && imp.importEnv.projectId === projectId ? [sourceFolderId] : [];
+        })
+      )
+    );
+    const hasNestedImports = imports.map((imp, idx) => {
+      const sourceFolderId = countableSourceFolderIds[idx];
+      return Boolean(
+        sourceFolderId && imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId)
+      );
+    });
+    hasNestedImports.forEach((isNested, idx) => {
+      if (isNested) countableSourceFolderIds[idx] = undefined;
+    });
+    const countPairs = imports.flatMap((imp, idx) => {
+      const sourceFolderId = countableSourceFolderIds[idx];
+      return sourceFolderId ? [{ sourceFolderId, destinationFolderId: imp.folderId }] : [];
+    });
+    const counts = await secretV2BridgeDAL.countKeysNotInFolder(countPairs);
+    const countByPair = new Map(
+      counts.map(({ sourceFolderId, destinationFolderId, count }) => [
+        `${sourceFolderId}:${destinationFolderId}`,
+        count
+      ])
+    );
+    const running = await Promise.all(
+      imports.map((imp) =>
+        imp.isReplication ? keyStore.getItem(KeyStorePrefixes.SecretImportReplicationRunning(imp.id)) : null
+      )
+    );
+
+    return imports.map((imp, idx) => {
+      const sourceFolderId = countableSourceFolderIds[idx];
+      return {
+        ...imp,
+        isSourceMissing: !sourceFolders[idx],
+        isReplicationRunning: Boolean(imp.isReplication && running[idx]),
+        hasNestedImports: hasNestedImports[idx],
+        importedSecretCount: sourceFolderId ? (countByPair.get(`${sourceFolderId}:${imp.folderId}`) ?? 0) : undefined
+      };
+    });
   };
 
   const getFolderIsImportedBy = async ({
@@ -1007,26 +1181,17 @@ export const secretImportServiceFactory = ({
     environment,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     secrets
   }: TGetSecretImportsDTO & {
     secrets: { secretKey: string; secretValue: string; id: string }[] | undefined;
   }) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     if (
-      permission.cannot(
-        ProjectPermissionActions.Read,
-        subject(ProjectPermissionSub.SecretImports, { environment, secretPath })
-      )
+      permission.cannot({
+        action: ProjectPermissionActions.Read,
+        subject: ProjectPermissionSub.SecretImports,
+        fields: { environment, secretPath }
+      })
     ) {
       return [];
     }
@@ -1049,7 +1214,7 @@ export const secretImportServiceFactory = ({
     let crossProjItems = importedBy.filter((el) => el.projectSlug);
 
     if (crossProjItems.length) {
-      const importedByOrg = await orgDAL.findOrgById(actorOrgId);
+      const importedByOrg = await orgDAL.findOrgById(actor.org.id);
       if (!(importedByOrg?.allowCrossProjectSecretSharing ?? false)) {
         crossProjItems = [];
       } else {
@@ -1148,7 +1313,9 @@ export const secretImportServiceFactory = ({
             }));
         }) || [];
     if (locallyReferenced.length > 0) {
-      const existingEnvIndex = result.findIndex((item) => item.environment.slug === environment);
+      const existingEnvIndex = result.findIndex(
+        (item) => !("project" in item) && item.environment.slug === environment
+      );
 
       if (existingEnvIndex >= 0) {
         const existingFolderIndex = result[existingEnvIndex].folders.findIndex(

@@ -1,4 +1,4 @@
-export type TPamRecordingStorageBackend = "postgres" | "aws-s3";
+export type TPamRecordingStorageBackend = "postgres" | "aws-s3" | "azure-blob";
 
 export type TPamPlaybackChunk = {
   chunkIndex: number;
@@ -17,6 +17,7 @@ export type TPamSessionPlayback = {
   sessionKey: string;
   projectId: string;
   storageBackend: TPamRecordingStorageBackend;
+  playbackLinkError: string | null;
   chunks: TPamPlaybackChunk[];
 };
 

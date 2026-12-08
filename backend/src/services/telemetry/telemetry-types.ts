@@ -2,6 +2,7 @@ import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schem
 import {
   AgentVaultCredentialType,
   AgentVaultMemberType,
+  AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import {
@@ -22,7 +23,6 @@ import {
   UserActor
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
-import { ProxiedServiceSubstitutionSurface } from "@app/ee/services/proxied-service/proxied-service-enums";
 import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
@@ -30,325 +30,17 @@ import {
   SecretScanningFindingStatus,
   SecretScanningScanType
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
+import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import { WebhookType } from "@app/services/webhook/webhook-types";
 
 export type HubSpotSignupMethod = AuthMethod | "invite";
 
-export enum PostHogEventTypes {
-  SecretPush = "secrets pushed",
-  SecretPulled = "secrets pulled",
-  SecretCreated = "secrets added",
-  SecretUpdated = "secrets modified",
-  SecretDeleted = "secrets deleted",
-  AdminInit = "admin initialization",
-  UserSignedUp = "User Signed Up",
-  SignupProductSelected = "Signup Product Selected",
-  SignupProductsSubmitted = "Signup Products Submitted",
-  SignupLaunchDestinationSelected = "Signup Launch Destination Selected",
-  SignupAttributionProvided = "Signup Attribution Provided",
-  UserLoginV2 = "User Login V2",
-  SecretRotated = "secrets rotated",
-  SecretScannerFull = "historical cloud secret scan",
-  SecretScannerPush = "cloud secret scan",
-  ProjectCreated = "Project Created",
-  IntegrationCreated = "Integration Created",
-  IntegrationSynced = "Integration Synced",
-  IntegrationDeleted = "Integration Deleted",
-  MachineIdentityCreated = "Machine Identity Created",
-  MachineIdentityUpdated = "Machine Identity Updated",
-  MachineIdentityDeleted = "Machine Identity Deleted",
-  MachineIdentityLogin = "Machine Identity Login",
-  MachineIdentityAuthMethodAttached = "Machine Identity Auth Method Attached",
-  MachineIdentityAuthMethodUpdated = "Machine Identity Auth Method Updated",
-  MachineIdentityAuthMethodRevoked = "Machine Identity Auth Method Revoked",
-  MachineIdentityClientSecretCreated = "Machine Identity Client Secret Created",
-  MachineIdentityClientSecretRevoked = "Machine Identity Client Secret Revoked",
-  MachineIdentityTokenCreated = "Machine Identity Token Created",
-  MachineIdentityTokenRevoked = "Machine Identity Token Revoked",
-  UserOrgInvitation = "User Org Invitation",
-  TelemetryInstanceStats = "Self Hosted Instance Stats",
-  SecretRequestCreated = "Secret Request Created",
-  SecretRequestDeleted = "Secret Request Deleted",
-  SignCert = "Sign PKI Certificate",
-  IssueCert = "Issue PKI Certificate",
-  InvalidateCache = "Invalidate Cache",
-  NotificationUpdated = "Notification Updated",
-  SecretApprovalPolicyCreated = "Secret Approval Policy Created",
-  SecretApprovalPolicyDeleted = "Secret Approval Policy Deleted",
-  SecretApprovalRequestSubmitted = "Secret Approval Request Submitted",
-  SecretApprovalRequestReviewed = "Secret Approval Request Reviewed",
-  SecretApprovalRequestStatusChanged = "Secret Approval Request Status Changed",
-  SecretApprovalRequestMerged = "Secret Approval Request Merged",
-  AccessApprovalPolicyCreated = "Access Approval Policy Created",
-  AccessApprovalPolicyDeleted = "Access Approval Policy Deleted",
-  AccessApprovalRequestCreated = "Access Approval Request Created",
-  AccessApprovalRequestReviewed = "Access Approval Request Reviewed",
-  SecretSyncCreated = "Secret Sync Created",
-  SecretSyncUpdated = "Secret Sync Updated",
-  SecretSyncDeleted = "Secret Sync Deleted",
-  DynamicSecretCreated = "Dynamic Secret Created",
-  DynamicSecretDeleted = "Dynamic Secret Deleted",
-  DynamicSecretLeaseCreated = "Dynamic Secret Lease Created",
-  DynamicSecretLeaseRenewed = "Dynamic Secret Lease Renewed",
-  SecretFolderCreated = "Secret Folder Created",
-  SecretImportCreated = "Secret Import Created",
-  SecretShared = "Secret Shared",
-  SharedSecretViewed = "Shared Secret Viewed",
-  SecretRollbackPerformed = "Secret Rollback Performed",
-  SecretRevertPerformed = "Secret Revert Performed",
-  WebhookCreated = "Webhook Created",
-  SecretReminderCreated = "Secret Reminder Created",
-  EnvironmentCreated = "Environment Created",
-  SSOConfigured = "SSO Configured",
-  AppConnectionCreated = "App Connection Created",
-  AppConnectionDeleted = "App Connection Deleted",
-  SecretRotationV2Created = "Secret Rotation V2 Created",
-  SecretRotationV2Updated = "Secret Rotation V2 Updated",
-  SecretRotationV2Deleted = "Secret Rotation V2 Deleted",
-  SecretRotationV2Executed = "Secret Rotation V2 Executed",
-  GatewayCertExchanged = "Gateway Cert Exchanged",
-  PamAccountTemplateCreated = "PAM Account Template Created",
-  PamAccountTemplateUpdated = "PAM Account Template Updated",
-  PamAccountTemplateDeleted = "PAM Account Template Deleted",
-  PamFolderCreated = "PAM Folder Created",
-  PamFolderUpdated = "PAM Folder Updated",
-  PamFolderDeleted = "PAM Folder Deleted",
-  PamAccountCreated = "PAM Account Created",
-  PamAccountUpdated = "PAM Account Updated",
-  PamAccountDeleted = "PAM Account Deleted",
-  PamAccountAccessed = "PAM Account Accessed",
-  PamDiscoverySourceCreated = "PAM Discovery Source Created",
-  PamDiscoverySourceUpdated = "PAM Discovery Source Updated",
-  PamDiscoverySourceDeleted = "PAM Discovery Source Deleted",
-  PamDiscoveryScanTriggered = "PAM Discovery Scan Triggered",
-  PamDiscoveredAccountsImported = "PAM Discovered Accounts Imported",
-  PamSessionStarted = "PAM Session Started",
-  PamSessionEnded = "PAM Session Ended",
-  PamSessionTerminated = "PAM Session Terminated",
-  PamProductMemberAdded = "PAM Product Member Added",
-  PamProductMemberUpdated = "PAM Product Member Updated",
-  PamProductMemberRemoved = "PAM Product Member Removed",
-  PamFolderMemberAdded = "PAM Folder Member Added",
-  PamFolderMemberUpdated = "PAM Folder Member Updated",
-  PamFolderMemberRemoved = "PAM Folder Member Removed",
-  PamAccountMemberAdded = "PAM Account Member Added",
-  PamAccountMemberUpdated = "PAM Account Member Updated",
-  PamAccountMemberRemoved = "PAM Account Member Removed",
-  PamAccountRotationConfigured = "PAM Account Rotation Configured",
-  PamAccountRotated = "PAM Account Rotated",
-  PamAccessRequestCreated = "PAM Access Request Created",
-  PamAccessRequestReviewed = "PAM Access Request Reviewed",
-  PamAccessRequestBrokeGlass = "PAM Access Request Broke Glass",
-  PamAccessGrantRevoked = "PAM Access Grant Revoked",
-
-  ResourceAuthMethodLogin = "Resource Auth Method Login",
-  ResourceAuthMethodUpdated = "Resource Auth Method Updated",
-
-  HoneyTokenCreated = "Honey Token Created",
-  HoneyTokenUpdated = "Honey Token Updated",
-  HoneyTokenRevoked = "Honey Token Revoked",
-  HoneyTokenReset = "Honey Token Reset",
-  HoneyTokenTriggered = "Honey Token Triggered",
-
-  // PKI / Certificate Manager events
-  CaCreated = "CA Created",
-  CaUpdated = "CA Updated",
-  CaDeleted = "CA Deleted",
-  CaRenewed = "CA Renewed",
-  CertificatePolicyCreated = "Certificate Policy Created",
-  CertificatePolicyUpdated = "Certificate Policy Updated",
-  CertificatePolicyDeleted = "Certificate Policy Deleted",
-  CertificateProfileCreated = "Certificate Profile Created",
-  CertificateProfileUpdated = "Certificate Profile Updated",
-  CertificateProfileDeleted = "Certificate Profile Deleted",
-  PkiApplicationCreated = "PKI Application Created",
-  PkiApplicationUpdated = "PKI Application Updated",
-  PkiApplicationDeleted = "PKI Application Deleted",
-  PkiApplicationMemberAdded = "PKI Application Member Added",
-  PkiApplicationMemberUpdated = "PKI Application Member Updated",
-  PkiApplicationMemberRemoved = "PKI Application Member Removed",
-  PkiApplicationProfileAttached = "PKI Application Profile Attached",
-  PkiApplicationProfileDetached = "PKI Application Profile Detached",
-  EnrollmentMethodConfigured = "Enrollment Method Configured",
-  EnrollmentMethodRemoved = "Enrollment Method Removed",
-  CertificateRevoked = "Certificate Revoked",
-  CertificateRenewed = "Certificate Renewed",
-  CertificateAutoRenewalFailed = "Certificate Auto-Renewal Failed",
-  CertificateUpdated = "Certificate Updated",
-  CertificateDeleted = "Certificate Deleted",
-  CertificateExported = "Certificate Exported",
-  CertManagerProjectExported = "Cert Manager Project Exported",
-  CertificateImported = "Certificate Imported",
-  CertificatePrivateKeyDownloaded = "Certificate Private Key Downloaded",
-  CertificateRequestCreated = "Certificate Request Created",
-  PkiSyncCreated = "PKI Sync Created",
-  PkiSyncUpdated = "PKI Sync Updated",
-  PkiSyncDeleted = "PKI Sync Deleted",
-  PkiSyncExecuted = "PKI Sync Executed",
-  PkiAlertCreated = "PKI Alert Created",
-  PkiAlertUpdated = "PKI Alert Updated",
-  PkiAlertDeleted = "PKI Alert Deleted",
-  PkiApprovalPolicyCreated = "PKI Approval Policy Created",
-  PkiApprovalPolicyUpdated = "PKI Approval Policy Updated",
-  PkiApprovalPolicyDeleted = "PKI Approval Policy Deleted",
-  PkiApprovalRequestCreated = "PKI Approval Request Created",
-  PkiApprovalRequestReviewed = "PKI Approval Request Reviewed",
-  PkiDiscoveryCreated = "PKI Discovery Created",
-  PkiDiscoveryUpdated = "PKI Discovery Updated",
-  PkiDiscoveryScanTriggered = "PKI Discovery Scan Triggered",
-  PkiDiscoveryScanCompleted = "PKI Discovery Scan Completed",
-  PkiDiscoveryDeleted = "PKI Discovery Deleted",
-  SignerCreated = "Signer Created",
-  SignerUpdated = "Signer Updated",
-  SignerDeleted = "Signer Deleted",
-  SignerMemberAdded = "Signer Member Added",
-  SignerMemberUpdated = "Signer Member Updated",
-  SignerMemberRemoved = "Signer Member Removed",
-  CodeSigningOperation = "Code Signing Operation",
-  CertManagerMemberAdded = "Cert Manager Member Added",
-  CertManagerMemberUpdated = "Cert Manager Member Updated",
-  CertManagerMemberRemoved = "Cert Manager Member Removed",
-  CertificateCleanupConfigured = "Certificate Cleanup Configured",
-  CertificateCleanupCompleted = "Certificate Cleanup Completed",
-
-  CustomRoleCreated = "Custom Role Created",
-  CustomRoleUpdated = "Custom Role Updated",
-  CustomRoleDeleted = "Custom Role Deleted",
-  OrgMembershipRoleUpdated = "Org Membership Role Updated",
-  OrgMembershipDeleted = "Org Membership Deleted",
-  ProjectMembershipCreated = "Project Membership Created",
-  ProjectMembershipRoleUpdated = "Project Membership Role Updated",
-  ProjectMembershipDeleted = "Project Membership Deleted",
-  FolderAccessGrantCreated = "Folder Access Grant Created",
-  FolderAccessGrantUpdated = "Folder Access Grant Updated",
-  FolderAccessGrantDeleted = "Folder Access Grant Deleted",
-  OrganizationCreated = "Organization Created",
-  SubOrganizationCreated = "Sub Organization Created",
-
-  // CMEK
-  CmekCreated = "CMEK Created",
-  CmekEncrypt = "CMEK Encrypt",
-  CmekDecrypt = "CMEK Decrypt",
-
-  // Secret Scanning v2
-  SecretScanningDataSourceCreated = "Secret Scanning Data Source Created",
-  SecretScanningResourcesAdded = "Secret Scanning Resources Added",
-  SecretScanningScanCompleted = "Secret Scanning Scan Completed",
-  SecretScanningFindingClosed = "Secret Scanning Finding Closed",
-
-  // Groups
-  GroupCreated = "Group Created",
-  GroupUpdated = "Group Updated",
-  GroupDeleted = "Group Deleted",
-  GroupMemberAdded = "Group Member Added",
-  GroupMemberRemoved = "Group Member Removed",
-  GroupAddedToProject = "Group Added to Project",
-
-  // Secret Tags
-  SecretTagCreated = "Secret Tag Created",
-  SecretTagUpdated = "Secret Tag Updated",
-  SecretTagDeleted = "Secret Tag Deleted",
-
-  // Project Templates
-  ProjectTemplateCreated = "Project Template Created",
-  ProjectTemplateUpdated = "Project Template Updated",
-  ProjectTemplateDeleted = "Project Template Deleted",
-  ProjectTemplateApplied = "Project Template Applied",
-
-  // KMIP
-  KmipClientCreated = "KMIP Client Created",
-  KmipClientUpdated = "KMIP Client Updated",
-  KmipClientDeleted = "KMIP Client Deleted",
-  KmipOperation = "KMIP Operation",
-
-  // Audit Logs
-  AuditLogsViewed = "Audit Logs Viewed",
-
-  // Audit Log Streams
-  AuditLogStreamCreated = "Audit Log Stream Created",
-  AuditLogStreamUpdated = "Audit Log Stream Updated",
-  AuditLogStreamDeleted = "Audit Log Stream Deleted",
-
-  // Email Domains
-  EmailDomainCreated = "Email Domain Created",
-  EmailDomainVerified = "Email Domain Verified",
-  EmailDomainDeleted = "Email Domain Deleted",
-
-  // External Migrations
-  ExternalMigrationCreated = "External Migration Created",
-
-  // GitHub Org Sync
-  GitHubOrgSyncConfigured = "GitHub Org Sync Configured",
-  GitHubOrgSyncUpdated = "GitHub Org Sync Updated",
-  GitHubOrgSyncDeleted = "GitHub Org Sync Deleted",
-  GitHubOrgSyncExecuted = "GitHub Org Sync Executed",
-
-  // Secret Validation Rules
-  SecretValidationRuleCreated = "Secret Validation Rule Created",
-  SecretValidationRuleUpdated = "Secret Validation Rule Updated",
-  SecretValidationRuleDeleted = "Secret Validation Rule Deleted",
-
-  // Lifecycle gaps
-  SecretSyncFailed = "Secret Sync Failed",
-  SecretFolderUpdated = "Secret Folder Updated",
-  SecretFolderDeleted = "Secret Folder Deleted",
-  SecretImportUpdated = "Secret Import Updated",
-  SecretImportDeleted = "Secret Import Deleted",
-  WebhookUpdated = "Webhook Updated",
-  WebhookDeleted = "Webhook Deleted",
-  EnvironmentUpdated = "Environment Updated",
-  EnvironmentDeleted = "Environment Deleted",
-  AppConnectionUpdated = "App Connection Updated",
-  DynamicSecretUpdated = "Dynamic Secret Updated",
-  DynamicSecretLeaseRevoked = "Dynamic Secret Lease Revoked",
-  SecretApprovalPolicyUpdated = "Secret Approval Policy Updated",
-  AccessApprovalPolicyUpdated = "Access Approval Policy Updated",
-  SecretRotationV2Failed = "Secret Rotation V2 Failed",
-
-  // Billing
-  BillingCheckoutSessionCreated = "Billing Checkout Session Created",
-  BillingProductActivated = "Billing Product Activated",
-  BillingPlanUpgraded = "Billing Plan Upgraded",
-
-  // Agent Proxy
-  ProxiedServiceCreated = "Proxied Service Created",
-
-  // Agent Vault
-  AgentVaultAccessBundleCreated = "Agent Vault Access Bundle Created",
-  AgentVaultAccessBundleUpdated = "Agent Vault Access Bundle Updated",
-  AgentVaultAccessBundleDeleted = "Agent Vault Access Bundle Deleted",
-  AgentVaultServiceCreated = "Agent Vault Service Created",
-  AgentVaultServiceUpdated = "Agent Vault Service Updated",
-  AgentVaultServiceDeleted = "Agent Vault Service Deleted",
-  AgentVaultVariableCreated = "Agent Vault Variable Created",
-  AgentVaultVariableUpdated = "Agent Vault Variable Updated",
-  AgentVaultVariableDeleted = "Agent Vault Variable Deleted",
-  AgentVaultAccessBundleMemberAdded = "Agent Vault Access Bundle Member Added",
-  AgentVaultAccessBundleMemberRemoved = "Agent Vault Access Bundle Member Removed",
-  AgentVaultSessionCreated = "Agent Vault Session Created",
-  AgentVaultSessionRevoked = "Agent Vault Session Revoked",
-  AgentVaultSessionLogSettingsUpdated = "Agent Vault Session Log Settings Updated",
-  AgentVaultProxyRegistered = "Agent Vault Proxy Registered",
-  AgentVaultProxyUpdated = "Agent Vault Proxy Updated",
-  AgentVaultProxyDeleted = "Agent Vault Proxy Deleted",
-  AgentVaultProxyAccessRevoked = "Agent Vault Proxy Access Revoked",
-  AgentVaultProxyTokenRotated = "Agent Vault Proxy Token Rotated",
-  AgentVaultSessionLogChunkAccepted = "Agent Vault Session Log Chunk Accepted",
-  AgentVaultProductMemberAdded = "Agent Vault Product Member Added",
-  AgentVaultProductMemberUpdated = "Agent Vault Product Member Updated",
-  AgentVaultProductMemberRemoved = "Agent Vault Product Member Removed",
-
-  // Billing trials. Cloud-only: the self-hosted license backend rejects startTrial outright.
-  // "awaiting_card" gets its own event rather than an outcome property on TrialStarted, because it
-  // does NOT grant a trial; a "Trial Started" that never started would poison every funnel built on it.
-  TrialStarted = "Trial Started",
-  TrialCardRequired = "Trial Card Required"
-}
+export { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 
 export type TSecretModifiedEvent = {
   event:
@@ -704,7 +396,6 @@ export type TTelemetryInstanceStatsEvent = {
 export type TSecretRequestCreatedEvent = {
   event: PostHogEventTypes.SecretRequestCreated;
   properties: {
-    secretRequestId: string;
     organizationId: string;
     secretRequestName?: string;
   };
@@ -713,7 +404,6 @@ export type TSecretRequestCreatedEvent = {
 export type TSecretRequestDeletedEvent = {
   event: PostHogEventTypes.SecretRequestDeleted;
   properties: {
-    secretRequestId: string;
     organizationId: string;
   };
 };
@@ -795,8 +485,16 @@ export type TSecretSharedEvent = {
 export type TSharedSecretViewedEvent = {
   event: PostHogEventTypes.SharedSecretViewed;
   properties: {
-    sharedSecretId: string;
     accessType: SecretSharingAccessType;
+  };
+};
+
+export type TSharedSecretLinkOpenedEvent = {
+  event: PostHogEventTypes.SharedSecretLinkOpened;
+  properties: {
+    accessType: SecretSharingAccessType;
+    expiresAt: string;
+    hasPassword: boolean;
   };
 };
 
@@ -859,6 +557,7 @@ export type TSecretApprovalPolicyCreatedEvent = {
     secretPath: string;
     approvals: number;
     enforcementLevel: EnforcementLevel;
+    enforceOnSecretImports?: boolean;
   };
 };
 
@@ -908,6 +607,16 @@ export type TSecretApprovalRequestMergedEvent = {
     projectId: string;
     requestSlug: string;
     timeToMergeSeconds?: number;
+  };
+};
+
+export type TSecretApprovalRequestAutoApprovalSubmittedEvent = {
+  event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted;
+  properties: {
+    requestId: string;
+    projectId: string;
+    isApproved: boolean;
+    numberOfInputs: number;
   };
 };
 
@@ -1298,6 +1007,7 @@ export type THoneyTokenCreatedEvent = {
   properties: {
     honeyTokenId: string;
     type: string;
+    managedBy: string;
     projectId: string;
     environment: string;
     secretPath: string;
@@ -1322,6 +1032,15 @@ export type THoneyTokenRevokedEvent = {
   };
 };
 
+export type THoneyTokenDeletedEvent = {
+  event: PostHogEventTypes.HoneyTokenDeleted;
+  properties: {
+    honeyTokenId: string;
+    type: string;
+    projectId: string;
+  };
+};
+
 export type THoneyTokenResetEvent = {
   event: PostHogEventTypes.HoneyTokenReset;
   properties: {
@@ -1335,6 +1054,7 @@ export type THoneyTokenTriggeredEvent = {
   event: PostHogEventTypes.HoneyTokenTriggered;
   properties: {
     type: string;
+    managedBy: string;
   };
 };
 
@@ -1923,6 +1643,7 @@ export type TFolderAccessGrantEvent = {
     actorType: ActorType.USER | ActorType.IDENTITY;
     permission: SecretFolderRole;
     isTemporary: boolean;
+    isPermissionRecursive: boolean;
   };
 };
 
@@ -2376,6 +2097,7 @@ export type TSecretApprovalPolicyUpdatedEvent = {
   properties: {
     policyId: string;
     projectId?: string;
+    enforceOnSecretImports?: boolean;
   };
 };
 
@@ -2393,20 +2115,6 @@ export type TSecretRotationV2FailedEvent = {
     rotationId: string;
     type: SecretRotation;
     projectId: string;
-  };
-};
-
-export type TProxiedServiceCreatedEvent = {
-  event: PostHogEventTypes.ProxiedServiceCreated;
-  properties: {
-    projectId: string;
-    headerRewriteCount: number;
-    substitutionCount: number;
-    substitutionSurfaces: ProxiedServiceSubstitutionSurface[];
-    hostPatternCount: number;
-    usesDynamicSecret: boolean;
-    usesBasicAuth: boolean;
-    isEnabled: boolean;
   };
 };
 
@@ -2463,12 +2171,15 @@ export type TAgentVaultAccessBundleDeletedEvent = {
 export type TAgentVaultServiceCreatedEvent = {
   event: PostHogEventTypes.AgentVaultServiceCreated;
   properties: TAgentVaultEventBase & {
-    accessBundleId: string;
+    // The access bundles it was added to in the same request.
+    accessBundleCount: number;
     serviceId: string;
+    serviceType: AgentVaultServiceType;
     credentialType: AgentVaultCredentialType;
     hostPatternCount: number;
     allowedMethodCount: number;
     allowedPathPrefixCount: number;
+    allowedToolCount: number;
     customHeaderCount: number;
     substitutionCount: number;
     variableReferenceCount: number;
@@ -2478,12 +2189,13 @@ export type TAgentVaultServiceCreatedEvent = {
 export type TAgentVaultServiceUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultServiceUpdated;
   properties: TAgentVaultEventBase & {
-    accessBundleId: string;
     serviceId: string;
+    serviceType: AgentVaultServiceType;
     credentialType: AgentVaultCredentialType;
     hostPatternCount: number;
     allowedMethodCount: number;
     allowedPathPrefixCount: number;
+    allowedToolCount: number;
     customHeaderCount: number;
     substitutionCount: number;
     variableReferenceCount: number;
@@ -2492,12 +2204,19 @@ export type TAgentVaultServiceUpdatedEvent = {
 
 export type TAgentVaultServiceDeletedEvent = {
   event: PostHogEventTypes.AgentVaultServiceDeleted;
-  properties: TAgentVaultEventBase & { accessBundleId: string; serviceId: string };
+  properties: TAgentVaultEventBase & { serviceId: string };
 };
 
 export type TAgentVaultVariableCreatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableCreated;
-  properties: TAgentVaultEventBase & { variableId: string; scope: string };
+  // type: text or oauth.
+  properties: TAgentVaultEventBase & { variableId: string; scope: string; type: string };
+};
+
+// Backend-owned: an OAuth variable that got tokens. method: sign-in, reconnect or import.
+export type TAgentVaultOauthVariableConnectedEvent = {
+  event: PostHogEventTypes.AgentVaultOauthVariableConnected;
+  properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
 export type TAgentVaultVariableUpdatedEvent = {
@@ -2516,6 +2235,59 @@ export type TAgentVaultVariableDeletedEvent = {
   properties: TAgentVaultEventBase & { variableId: string; scope: string };
 };
 
+// sizeBucket keeps the size a breakdown.
+type TAgentVaultSkillContentProperties = {
+  skillId: string;
+  fileCount: number;
+  sizeBucket: string;
+};
+
+export type TAgentVaultSkillCreatedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillCreated;
+  properties: TAgentVaultEventBase & TAgentVaultSkillContentProperties;
+};
+
+export type TAgentVaultSkillVersionPublishedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillVersionPublished;
+  properties: TAgentVaultEventBase & TAgentVaultSkillContentProperties & { version: number; isRestore: boolean };
+};
+
+export type TAgentVaultSkillDeletedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillDeleted;
+  properties: TAgentVaultEventBase & { skillId: string; removedBundleCount: number };
+};
+
+export type TAgentVaultAccessBundleSkillAddedEvent = {
+  event: PostHogEventTypes.AgentVaultAccessBundleSkillAdded;
+  properties: TAgentVaultEventBase & { skillId: string; accessBundleId: string };
+};
+
+export type TAgentVaultAccessBundleSkillRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultAccessBundleSkillRemoved;
+  properties: TAgentVaultEventBase & { skillId: string; accessBundleId: string };
+};
+
+export type TAgentVaultAccessBundleServiceAddedEvent = {
+  event: PostHogEventTypes.AgentVaultAccessBundleServiceAdded;
+  properties: TAgentVaultEventBase & { serviceId: string; accessBundleId: string; serviceType: string };
+};
+
+export type TAgentVaultAccessBundleServiceRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultAccessBundleServiceRemoved;
+  properties: TAgentVaultEventBase & { serviceId: string; accessBundleId: string; serviceType: string };
+};
+
+// Fired once per agent start by the route the CLI calls with a session token, which has no request actor.
+export type TAgentVaultSkillsDeliveredEvent = {
+  event: PostHogEventTypes.AgentVaultSkillsDelivered;
+  properties: {
+    orgId: string;
+    channel: string;
+    actorType: string;
+    skillCount: number;
+  };
+};
+
 export type TAgentVaultAccessBundleMemberAddedEvent = {
   event: PostHogEventTypes.AgentVaultAccessBundleMemberAdded;
   properties: TAgentVaultEventBase & { accessBundleId: string; memberType: AgentVaultMemberType };
@@ -2530,8 +2302,16 @@ export type TAgentVaultSessionCreatedEvent = {
   event: PostHogEventTypes.AgentVaultSessionCreated;
   properties: TAgentVaultEventBase & {
     sessionId: string;
-    accessBundleId: string;
+    // Null for a session started without an access bundle.
+    accessBundleId: string | null;
+    inlineServiceCount: number;
+    namedServiceCount: number;
+    inlineSkillCount: number;
+    namedSkillCount: number;
+    // How many metadata entries the session was created with. Never the keys or values.
+    metadataCount: number;
     ttlSeconds: number | null;
+    isOnBehalfOfUser: boolean;
   };
 };
 
@@ -2583,7 +2363,8 @@ export type TAgentVaultProxyTokenRotatedEvent = {
 };
 
 // Sent per upload link a proxy is given, and aggregated (POSTHOG_AGGREGATED_EVENTS), so bytes and records sum per org.
-// records is the proxy's own count, unchecked, and missing from CLIs that don't send it.
+// records is the proxy's own count, unchecked, and missing from CLIs that don't send it. The per-decision counts
+// (brokered, passthrough, blocked, error) are sent only when they add up to records, so ratios divide by their sum.
 export type TAgentVaultSessionLogChunkAcceptedEvent = {
   event: PostHogEventTypes.AgentVaultSessionLogChunkAccepted;
   properties: {
@@ -2591,7 +2372,30 @@ export type TAgentVaultSessionLogChunkAcceptedEvent = {
     storageType: ObjectStorageType;
     bytes: number;
     records?: number;
+    brokered?: number;
+    passthrough?: number;
+    blocked?: number;
+    error?: number;
   };
+};
+
+type TAgentVaultFreeUsageThresholdProperties = {
+  // The root org, whose count sub-orgs share.
+  orgId: string;
+  // YYYY-MM, UTC.
+  month: string;
+  limit: number;
+  threshold: "warning" | "limit";
+};
+
+export type TAgentVaultFreeUsageWarningReachedEvent = {
+  event: PostHogEventTypes.AgentVaultFreeUsageWarningReached;
+  properties: TAgentVaultFreeUsageThresholdProperties;
+};
+
+export type TAgentVaultFreeLimitReachedEvent = {
+  event: PostHogEventTypes.AgentVaultFreeLimitReached;
+  properties: TAgentVaultFreeUsageThresholdProperties;
 };
 
 export type TAgentVaultProductMemberAddedEvent = {
@@ -2609,6 +2413,17 @@ export type TAgentVaultProductMemberRemovedEvent = {
   properties: TAgentVaultEventBase & { memberType: AgentVaultMemberType };
 };
 
+// Counts only: a delegation's users and groups are never sent.
+export type TAgentVaultDelegationSetEvent = {
+  event: PostHogEventTypes.AgentVaultDelegationSet;
+  properties: TAgentVaultEventBase & { scope: string; userCount: number; groupCount: number };
+};
+
+export type TAgentVaultDelegationDeletedEvent = {
+  event: PostHogEventTypes.AgentVaultDelegationDeleted;
+  properties: TAgentVaultEventBase & { scope: string; userCount: number; groupCount: number };
+};
+
 export type TAgentVaultPostHogEvent =
   | TAgentVaultAccessBundleCreatedEvent
   | TAgentVaultAccessBundleUpdatedEvent
@@ -2619,6 +2434,15 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableCreatedEvent
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
+  | TAgentVaultOauthVariableConnectedEvent
+  | TAgentVaultSkillCreatedEvent
+  | TAgentVaultSkillVersionPublishedEvent
+  | TAgentVaultSkillDeletedEvent
+  | TAgentVaultAccessBundleSkillAddedEvent
+  | TAgentVaultAccessBundleSkillRemovedEvent
+  | TAgentVaultAccessBundleServiceAddedEvent
+  | TAgentVaultAccessBundleServiceRemovedEvent
+  | TAgentVaultSkillsDeliveredEvent
   | TAgentVaultAccessBundleMemberAddedEvent
   | TAgentVaultAccessBundleMemberRemovedEvent
   | TAgentVaultSessionCreatedEvent
@@ -2632,12 +2456,19 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultSessionLogChunkAcceptedEvent
   | TAgentVaultProductMemberAddedEvent
   | TAgentVaultProductMemberUpdatedEvent
-  | TAgentVaultProductMemberRemovedEvent;
+  | TAgentVaultProductMemberRemovedEvent
+  | TAgentVaultDelegationSetEvent
+  | TAgentVaultDelegationDeletedEvent
+  | TAgentVaultFreeUsageWarningReachedEvent
+  | TAgentVaultFreeLimitReachedEvent;
 
-export type TAgentVaultActorPostHogEvent = Exclude<TAgentVaultPostHogEvent, TAgentVaultSessionLogChunkAcceptedEvent>;
+export type TAgentVaultActorPostHogEvent = Exclude<
+  TAgentVaultPostHogEvent,
+  TAgentVaultSessionLogChunkAcceptedEvent | TAgentVaultSkillsDeliveredEvent
+>;
 
 // A trial is burned per PRODUCT, not per (product, plan): the trial-history gate discards plan_key
-// (see licenseV2Service.getOverview), and the license server 409s a repeat. So TrialStarted fires at
+// (see TrialHistory.productKeys in the Billing domain), and the license server 409s a repeat. So TrialStarted fires at
 // most once per (org, product) for the lifetime of the org. TrialCardRequired carries no such
 // guarantee: abandoning the card-setup checkout grants nothing and retrying is safe, so the same org
 // can emit it repeatedly for one product. Anything consuming these downstream must account for that.
@@ -2717,6 +2548,7 @@ export type TPostHogEvent = {
   | TSecretApprovalRequestReviewedEvent
   | TSecretApprovalRequestStatusChangedEvent
   | TSecretApprovalRequestMergedEvent
+  | TSecretApprovalRequestAutoApprovalSubmittedEvent
   | TAccessApprovalPolicyCreatedEvent
   | TAccessApprovalPolicyDeletedEvent
   | TAccessApprovalRequestCreatedEvent
@@ -2732,6 +2564,7 @@ export type TPostHogEvent = {
   | TSecretImportCreatedEvent
   | TSecretSharedEvent
   | TSharedSecretViewedEvent
+  | TSharedSecretLinkOpenedEvent
   | TSecretRollbackPerformedEvent
   | TSecretRevertPerformedEvent
   | TWebhookCreatedEvent
@@ -2767,6 +2600,7 @@ export type TPostHogEvent = {
   | THoneyTokenCreatedEvent
   | THoneyTokenUpdatedEvent
   | THoneyTokenRevokedEvent
+  | THoneyTokenDeletedEvent
   | THoneyTokenResetEvent
   | THoneyTokenTriggeredEvent
   | TCaCreatedEvent
@@ -2886,7 +2720,6 @@ export type TPostHogEvent = {
   | TSecretApprovalPolicyUpdatedEvent
   | TAccessApprovalPolicyUpdatedEvent
   | TSecretRotationV2FailedEvent
-  | TProxiedServiceCreatedEvent
   | TBillingCheckoutSessionCreatedEvent
   | TBillingProductActivatedEvent
   | TBillingPlanUpgradedEvent

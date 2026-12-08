@@ -75,21 +75,6 @@ export type ProjectDeletedEnv = ProjectEnv & {
 
 export type ProjectTag = { id: string; name: string; slug: string };
 
-export type NameWorkspaceSecretsDTO = {
-  projectId: string;
-  secretsToUpdate: {
-    secretName: string;
-    secretId: string;
-  }[];
-};
-
-export type TGetUpgradeProjectStatusDTO = {
-  projectId: string;
-  onSuccess?: (data?: { status: string }) => void;
-  enabled?: boolean;
-  refetchInterval?: number;
-};
-
 // mutation dto
 export type CreateWorkspaceDTO = {
   projectName: string;
@@ -118,7 +103,20 @@ export type UpdateAuditLogsRetentionDTO = { projectId: string; auditLogsRetentio
 export type ToggleAutoCapitalizationDTO = { projectID: string; state: boolean };
 export type ToggleDeleteProjectProtectionDTO = { projectID: string; state: boolean };
 
-export type DeleteWorkspaceDTO = { projectID: string };
+export type DeleteWorkspaceDTO = { projectID: string; hardDelete?: boolean };
+
+export type RestoreProjectDTO = { projectId: string };
+
+export type PermanentlyDeleteProjectDTO = { projectId: string };
+
+export type DeletedProject = {
+  id: string;
+  name: string;
+  type: ProjectType;
+  deleteAfter: string;
+  softDeletedAt: string;
+  deletedBy: ProjectDeletedEnvActor | null;
+};
 
 export type CreateEnvironmentDTO = {
   projectId: string;
@@ -241,4 +239,12 @@ export type TGetIdentityPermissionAuditResponse = {
 
 export type TMyPendingProjectAccessRequestsResponse = {
   requests: { projectId: string; createdAt: string }[];
+};
+
+export type TListActorProjectMembershipsParams = {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  orderDirection?: OrderByDirection;
+  excludeProjectType?: ProjectType;
 };

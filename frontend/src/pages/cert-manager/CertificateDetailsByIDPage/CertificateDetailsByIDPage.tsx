@@ -1,12 +1,14 @@
-import { Helmet } from "react-helmet";
+import { Fragment } from "react";
 import { subject } from "@casl/ability";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
+import { PageTitle } from "@app/components/PageTitle";
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   AccessRestrictedDialog,
+  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +39,8 @@ import {
   useGetCertificateById,
   useUpdateRenewalConfig
 } from "@app/hooks/api";
+import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
+import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
@@ -50,7 +54,9 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { ApplicationTab } from "@app/pages/cert-manager/ApplicationDetailsByIDPage/application-tabs";
 
+import { BlockedActionTooltip } from "../CertificatesPage/components/BlockedActionTooltip";
 import { CertificateCertModal } from "../CertificatesPage/components/CertificateCertModal";
+import { CertificateDeletionSyncImpact } from "../CertificatesPage/components/CertificateDeletionSyncImpact";
 import {
   CertificateExportModal,
   ExportOptions
@@ -60,11 +66,22 @@ import { CertificateManageRenewalModal } from "../CertificatesPage/components/Ce
 import { CertificateRenewalModal } from "../CertificatesPage/components/CertificateRenewalModal";
 import { CertificateRevocationModal } from "../CertificatesPage/components/CertificateRevocationModal";
 import {
-  getCertificateDeletionBlockReason,
+  canRenewOnExistingKeyPair,
+  canRevokeAfterDeletion,
+  CERTIFICATE_ACTION_APPROVALS,
+  DELETED_CERTIFICATE_NO_ACTIONS,
+  getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateActionMenuState,
+  getCertificateDeletionTitle,
+  getCertificateDeletionToast,
+  getCertificateDeletionWarning,
+  getPendingRequestLink,
+  getRenewNowState,
   isExpiringWithinOneDay,
-  isManagedCertificate,
-  RENEWAL_UNAVAILABLE_NO_PROFILE
+  isManagedCertificate
 } from "../CertificatesPage/components/CertificatesTable.utils";
+import { useCertificateHoldingSyncs } from "../CertificatesPage/components/useCertificateHoldingSyncs";
 import {
   CertificateDetailsSection,
   CertificateInstallationsSection,
@@ -74,7 +91,6 @@ import {
 const Page = () => {
   const { currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const navigate = useNavigate();
   const params = useParams({
     from: ROUTE_PATHS.CertManager.CertificateDetailsByIDPage.id
   });
@@ -107,6 +123,13 @@ const Page = () => {
   const { data: appPermissionData } = useGetPkiApplicationPermissions(
     certificate?.applicationId ?? ""
   );
+  const actionApprovalData = useCertificateActionApprovalData(certificate?.applicationId);
+
+  const { holdingSyncs, isLoadingHoldingSyncs } = useCertificateHoldingSyncs({
+    certificateId: certificate?.id,
+    applicationId: certificate?.applicationId,
+    isEnabled: popUp.deleteCertificate.isOpen
+  });
 
   if (isLoading) {
     return <PageLoader />;
@@ -115,33 +138,16 @@ const Page = () => {
   const onDeleteCertificateSubmit = async () => {
     if (!currentProject?.id || !certificate) return;
 
-    await deleteCert({
+    const response = await deleteCert({
       id: certificate.id
     });
 
     createNotification({
-      text: "Successfully deleted certificate",
+      text: getCertificateDeletionToast(response),
       type: "success"
     });
 
     handlePopUpClose("deleteCertificate");
-    if (fromApplication) {
-      navigate({
-        to: "/organizations/$orgId/cert-manager/applications/$applicationName",
-        params: {
-          orgId: currentOrg.id,
-          applicationName: fromApplication
-        },
-        search: { selectedTab: ApplicationTab.Certificates }
-      });
-    } else {
-      navigate({
-        to: "/organizations/$orgId/cert-manager/inventory",
-        params: {
-          orgId: currentOrg.id
-        }
-      });
-    }
   };
 
   const handleCertificateExport = async (
@@ -206,6 +212,14 @@ const Page = () => {
     Boolean(certificate?.caId) &&
     (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES));
 
+  const isDeleted = Boolean(certificate?.deletedAt);
+  const isRevocableAfterDeletion = certificate ? canRevokeAfterDeletion(certificate, caType) : true;
+  const canOfferRevoke =
+    supportsRevocation &&
+    !isRevoked &&
+    (!isDeleted || isRevocableAfterDeletion) &&
+    !(isInventoryView && certificate?.applicationId);
+
   const handleDisableAutoRenewal = async () => {
     if (!certificate) return;
 
@@ -232,36 +246,83 @@ const Page = () => {
 
   const canReadCertificate = Boolean(
     certSubject &&
-      (permission.can(ProjectPermissionCertificateActions.Read, certSubject) ||
-        appPermissionData?.permission?.can(
-          PkiApplicationResourceActions.Read,
-          PkiApplicationResourceSub.Certificates
-        ))
-  );
-  const canEditCertificate = Boolean(
-    certSubject &&
-      (permission.can(ProjectPermissionCertificateActions.Edit, certSubject) ||
-        appPermissionData?.permission?.can(
-          PkiApplicationResourceActions.Edit,
-          PkiApplicationResourceSub.Certificates
-        ))
-  );
-  const canDeleteCertificate = Boolean(
-    certSubject &&
-      (permission.can(ProjectPermissionCertificateActions.Delete, certSubject) ||
-        appPermissionData?.permission?.can(
-          PkiApplicationResourceActions.Delete,
-          PkiApplicationResourceSub.Certificates
-        ))
-  );
-  const canEditPkiSyncs =
-    permission.can(ProjectPermissionPkiSyncActions.Edit, ProjectPermissionSub.PkiSyncs) ||
-    Boolean(
+    (permission.can(ProjectPermissionCertificateActions.Read, certSubject) ||
       appPermissionData?.permission?.can(
-        PkiApplicationResourceActions.Edit,
-        PkiApplicationResourceSub.PkiSyncs
-      )
-    );
+        PkiApplicationResourceActions.Read,
+        PkiApplicationResourceSub.Certificates
+      ))
+  );
+  const getActionApproval = (policyType: TCertificateActionPolicyType) => {
+    const { pending, policyProfileNames } = actionApprovalData[policyType];
+    const pendingRequest = certificate ? pending?.get(certificate.id) : undefined;
+    const approval = getCertificateActionApproval({
+      policyType,
+      certificate: certificate ?? {},
+      pendingRequest,
+      policyProfileNames
+    });
+    const { noun, pastParticiple } = CERTIFICATE_ACTION_APPROVALS[policyType];
+    return {
+      ...approval,
+      noun,
+      pastParticiple,
+      requestLink:
+        approval.isPending && pendingRequest
+          ? getPendingRequestLink(currentProject, policyType, pendingRequest.id)
+          : undefined
+    };
+  };
+  const revocation = getActionApproval(ApprovalPolicyType.CertRevocation);
+  const deletion = getActionApproval(ApprovalPolicyType.CertDeletion);
+  const shownPendingActions = [revocation, deletion].flatMap(({ requestLink, ...action }) =>
+    requestLink ? [{ ...action, requestLink }] : []
+  );
+  const blockingPendingActions = shownPendingActions.filter(
+    ({ showsPendingNote }) => showsPendingNote
+  );
+  const applicationAccess = certificate?.applicationId
+    ? getApplicationCertificateAccess({
+        applicationName: certificate.applicationName ?? "this application",
+        permission: appPermissionData?.permission,
+        isRevocationApprovalRequired: revocation.isApprovalRequired,
+        isDeletionApprovalRequired: deletion.isApprovalRequired
+      })
+    : undefined;
+  const canEditCertificate = applicationAccess
+    ? applicationAccess.canEdit
+    : Boolean(certSubject && permission.can(ProjectPermissionCertificateActions.Edit, certSubject));
+  const canRenewCertificate = applicationAccess ? applicationAccess.canRenew : canEditCertificate;
+  const hasDeletePermission = applicationAccess
+    ? applicationAccess.hasDeletePermission
+    : Boolean(
+        certSubject && permission.can(ProjectPermissionCertificateActions.Delete, certSubject)
+      );
+  const canDeleteCertificate = applicationAccess
+    ? applicationAccess.canDelete
+    : hasDeletePermission;
+  const canRevokeCertificate = applicationAccess
+    ? applicationAccess.canRevoke
+    : hasDeletePermission;
+  const canEditPkiSyncs = applicationAccess
+    ? applicationAccess.canManagePkiSyncs
+    : permission.can(ProjectPermissionPkiSyncActions.Edit, ProjectPermissionSub.PkiSyncs);
+  const revokeMenu = getCertificateActionMenuState({
+    canAct: canRevokeCertificate,
+    approval: revocation,
+    accessBlockedReason: applicationAccess?.revokeBlockedReason
+  });
+  const deleteMenu = getCertificateActionMenuState({
+    canAct: canDeleteCertificate,
+    approval: deletion,
+    accessBlockedReason: applicationAccess?.deleteBlockedReason
+  });
+  const pendingActionBadges = shownPendingActions.length
+    ? shownPendingActions.map(({ pendingLabel, requestLink }) => (
+        <Badge key={pendingLabel} variant="warning" asChild>
+          <Link {...requestLink}>{pendingLabel}</Link>
+        </Badge>
+      ))
+    : null;
 
   let certificateBackLink = (
     <Link
@@ -328,184 +389,234 @@ const Page = () => {
         <PageHeader
           backLink={certificateBackLink}
           scope={ProjectType.CertificateManager}
-          description="View certificate details"
-          title={displayName}
+          description={
+            blockingPendingActions.length
+              ? blockingPendingActions.map(
+                  ({ noun, pastParticiple, requestLink, replacesRequestReason }, index) => (
+                    <Fragment key={noun}>
+                      {index > 0 && " "}
+                      This certificate isn&apos;t {pastParticiple} until its{" "}
+                      <Link
+                        {...requestLink}
+                        className="text-foreground underline underline-offset-2 hover:text-project"
+                      >
+                        {noun} request
+                      </Link>{" "}
+                      is approved.
+                      {replacesRequestReason && ` ${replacesRequestReason}`}
+                    </Fragment>
+                  )
+                )
+              : "View certificate details"
+          }
+          title={
+            pendingActionBadges ? (
+              // The h1 truncates as one line after its 26px scope icon (plus mr-3), so this box gets the rest
+              // of the width; at max-w-full it overflows and the h1 replaces the whole title with an ellipsis.
+              <span className="inline-flex max-w-[calc(100%-2.375rem)] items-center gap-x-3 align-bottom">
+                <span
+                  className="min-w-0 truncate underline decoration-project/90 underline-offset-4"
+                  title={displayName}
+                >
+                  {displayName}
+                </span>
+                {pendingActionBadges}
+              </span>
+            ) : (
+              displayName
+            )
+          }
         >
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                Options
-                <EllipsisIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                isDisabled={!canReadCertificate}
-                onClick={() =>
-                  handlePopUpOpen("certificateExport", {
-                    certificateId: certificate.id,
-                    serialNumber: certificate.serialNumber
-                  })
-                }
-              >
-                Export Certificate
-              </DropdownMenuItem>
-              {!isInventoryView &&
-                certificate.profileId &&
-                certificate.hasPrivateKey !== false &&
-                !certificate.renewedByCertificateId &&
-                !isRevoked &&
-                !isExpired &&
-                !hasFailed &&
-                !isExpiringWithinDay && (
+          {isDeleted && !canOfferRevoke ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button variant="outline" isDisabled>
+                    Options
+                    <EllipsisIcon />
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{DELETED_CERTIFICATE_NO_ACTIONS}</TooltipContent>
+            </Tooltip>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline">
+                  Options
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {!isDeleted && (
                   <DropdownMenuItem
-                    isDisabled={!canEditCertificate}
-                    onClick={() => {
-                      const notAfterDate = new Date(certificate.notAfter);
-                      const notBeforeDate = certificate.notBefore
-                        ? new Date(certificate.notBefore)
-                        : new Date(notAfterDate.getTime() - 365 * 24 * 60 * 60 * 1000);
-                      const ttlDays = Math.max(
-                        1,
-                        Math.ceil(
-                          (notAfterDate.getTime() - notBeforeDate.getTime()) / (24 * 60 * 60 * 1000)
-                        )
-                      );
-                      handlePopUpOpen("manageRenewal", {
+                    isDisabled={!canReadCertificate}
+                    onClick={() =>
+                      handlePopUpOpen("certificateExport", {
                         certificateId: certificate.id,
-                        commonName: displayName,
-                        profileId: certificate.profileId,
-                        renewBeforeDays: certificate.renewBeforeDays,
-                        ttlDays,
-                        notAfter: certificate.notAfter,
-                        renewalError: certificate.renewalError,
-                        renewedFromCertificateId: certificate.renewedFromCertificateId,
-                        renewedByCertificateId: certificate.renewedByCertificateId
-                      });
-                    }}
+                        serialNumber: certificate.serialNumber
+                      })
+                    }
                   >
-                    {isAutoRenewalEnabled ? "Manage Auto-Renewal" : "Enable Auto-Renewal"}
+                    Export Certificate
                   </DropdownMenuItem>
                 )}
-              {!isInventoryView &&
-                certificate.profileId &&
-                certificate.hasPrivateKey !== false &&
-                !certificate.renewedByCertificateId &&
-                !isRevoked &&
-                !isExpired &&
-                !isExpiringWithinDay &&
-                isAutoRenewalEnabled && (
-                  <DropdownMenuItem
-                    isDisabled={!canEditCertificate}
-                    onClick={handleDisableAutoRenewal}
-                  >
-                    Disable Auto-Renewal
-                  </DropdownMenuItem>
-                )}
-              {(() => {
-                const isRenewable =
-                  !isInventoryView &&
+                {!isInventoryView &&
+                  !isDeleted &&
+                  certificate.profileId &&
+                  canRenewOnExistingKeyPair(certificate) &&
                   !certificate.renewedByCertificateId &&
                   !isRevoked &&
-                  !isExpired;
+                  !isExpired &&
+                  !hasFailed &&
+                  !isExpiringWithinDay && (
+                    <BlockedActionTooltip reason={applicationAccess?.editBlockedReason}>
+                      <DropdownMenuItem
+                        isDisabled={!canEditCertificate}
+                        isDisabledFocusable={Boolean(applicationAccess?.editBlockedReason)}
+                        onClick={() => {
+                          const notAfterDate = new Date(certificate.notAfter);
+                          const notBeforeDate = certificate.notBefore
+                            ? new Date(certificate.notBefore)
+                            : new Date(notAfterDate.getTime() - 365 * 24 * 60 * 60 * 1000);
+                          const ttlDays = Math.max(
+                            1,
+                            Math.ceil(
+                              (notAfterDate.getTime() - notBeforeDate.getTime()) /
+                                (24 * 60 * 60 * 1000)
+                            )
+                          );
+                          handlePopUpOpen("manageRenewal", {
+                            certificateId: certificate.id,
+                            commonName: displayName,
+                            profileId: certificate.profileId,
+                            renewBeforeDays: certificate.renewBeforeDays,
+                            ttlDays,
+                            notAfter: certificate.notAfter,
+                            renewalError: certificate.renewalError,
+                            renewedFromCertificateId: certificate.renewedFromCertificateId,
+                            renewedByCertificateId: certificate.renewedByCertificateId
+                          });
+                        }}
+                      >
+                        {isAutoRenewalEnabled ? "Manage Auto-Renewal" : "Enable Auto-Renewal"}
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                  )}
+                {!isInventoryView &&
+                  !isDeleted &&
+                  certificate.profileId &&
+                  canRenewOnExistingKeyPair(certificate) &&
+                  !certificate.renewedByCertificateId &&
+                  !isRevoked &&
+                  !isExpired &&
+                  !isExpiringWithinDay &&
+                  isAutoRenewalEnabled && (
+                    <BlockedActionTooltip reason={applicationAccess?.editBlockedReason}>
+                      <DropdownMenuItem
+                        isDisabled={!canEditCertificate}
+                        isDisabledFocusable={Boolean(applicationAccess?.editBlockedReason)}
+                        onClick={handleDisableAutoRenewal}
+                      >
+                        Disable Auto-Renewal
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                  )}
+                {(() => {
+                  const isRenewable =
+                    !isInventoryView &&
+                    !isDeleted &&
+                    !certificate.renewedByCertificateId &&
+                    !isRevoked &&
+                    !isExpired;
 
-                if (!isRenewable) return null;
+                  if (!isRenewable) return null;
 
-                const profileMissing = !certificate.profileId;
-                if (profileMissing && !isManagedCertificate(certificate)) return null;
+                  if (!certificate.profileId && !isManagedCertificate(certificate)) return null;
 
-                const item = (
-                  <DropdownMenuItem
-                    isDisabled={!canEditCertificate || profileMissing}
-                    onClick={() =>
-                      handlePopUpOpen("renewCertificate", {
-                        certificateId: certificate.id,
-                        commonName: displayName
-                      })
-                    }
-                  >
-                    Renew Now
-                  </DropdownMenuItem>
-                );
-
-                if (!profileMissing) return item;
-
-                return (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div>{item}</div>
-                    </TooltipTrigger>
-                    <TooltipContent side="left" sideOffset={20} className="max-w-72">
-                      {RENEWAL_UNAVAILABLE_NO_PROFILE}
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              })()}
-              {!isInventoryView &&
-                certificate.status === CertStatus.ACTIVE &&
-                !certificate.renewedByCertificateId &&
-                certificate.source === CertSource.Issued && (
-                  <DropdownMenuItem
-                    isDisabled={!canEditPkiSyncs}
-                    onClick={() =>
-                      handlePopUpOpen("managePkiSyncs", {
-                        certificateId: certificate.id,
-                        commonName: displayName
-                      })
-                    }
-                  >
-                    Manage PKI Syncs
-                  </DropdownMenuItem>
-                )}
-              {supportsRevocation &&
-                !isRevoked &&
-                !(isInventoryView && certificate.applicationId) && (
-                  <DropdownMenuItem
-                    isDisabled={!canDeleteCertificate}
-                    onClick={() =>
-                      handlePopUpOpen("revokeCertificate", {
-                        certificateId: certificate.id
-                      })
-                    }
-                  >
-                    Revoke Certificate
-                  </DropdownMenuItem>
-                )}
-              {!(isInventoryView && certificate.applicationId) &&
-                (() => {
-                  const deletionBlockReason = getCertificateDeletionBlockReason(
+                  const renewNow = getRenewNowState({
                     certificate,
-                    supportsRevocation
-                  );
+                    canRenew: canRenewCertificate,
+                    permissionBlockedReason: applicationAccess?.renewBlockedReason
+                  });
 
-                  const item = (
+                  return (
+                    <BlockedActionTooltip reason={renewNow.reason}>
+                      <DropdownMenuItem
+                        isDisabled={renewNow.isDisabled}
+                        isDisabledFocusable={Boolean(renewNow.reason)}
+                        onClick={() =>
+                          handlePopUpOpen("renewCertificate", {
+                            certificateId: certificate.id,
+                            commonName: displayName,
+                            canRevoke: hasDeletePermission
+                          })
+                        }
+                      >
+                        Renew Now
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                  );
+                })()}
+                {!isInventoryView &&
+                  !isDeleted &&
+                  certificate.status === CertStatus.ACTIVE &&
+                  !certificate.renewedByCertificateId &&
+                  certificate.source === CertSource.Issued && (
+                    <BlockedActionTooltip reason={applicationAccess?.managePkiSyncsBlockedReason}>
+                      <DropdownMenuItem
+                        isDisabled={!canEditPkiSyncs}
+                        isDisabledFocusable={Boolean(
+                          applicationAccess?.managePkiSyncsBlockedReason
+                        )}
+                        onClick={() =>
+                          handlePopUpOpen("managePkiSyncs", {
+                            certificateId: certificate.id,
+                            commonName: displayName
+                          })
+                        }
+                      >
+                        Manage PKI Syncs
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                  )}
+                {canOfferRevoke && (
+                  <BlockedActionTooltip reason={revokeMenu.reason}>
+                    <DropdownMenuItem
+                      isDisabled={revokeMenu.isDisabled}
+                      isDisabledFocusable={revokeMenu.isDisabledFocusable}
+                      onClick={() =>
+                        handlePopUpOpen("revokeCertificate", {
+                          certificateId: certificate.id,
+                          isRevocationApprovalRequired: revocation.isApprovalRequired
+                        })
+                      }
+                    >
+                      Revoke Certificate
+                    </DropdownMenuItem>
+                  </BlockedActionTooltip>
+                )}
+                {!isDeleted && !(isInventoryView && certificate.applicationId) && (
+                  <BlockedActionTooltip reason={deleteMenu.reason}>
                     <DropdownMenuItem
                       variant="danger"
-                      isDisabled={!canDeleteCertificate || Boolean(deletionBlockReason)}
+                      isDisabled={deleteMenu.isDisabled}
+                      isDisabledFocusable={deleteMenu.isDisabledFocusable}
                       onClick={() => handlePopUpOpen("deleteCertificate")}
                     >
                       Delete Certificate
                     </DropdownMenuItem>
-                  );
-
-                  if (!deletionBlockReason) return item;
-
-                  return (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div>{item}</div>
-                      </TooltipTrigger>
-                      <TooltipContent side="left" sideOffset={20} className="max-w-72">
-                        {deletionBlockReason}
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })()}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  </BlockedActionTooltip>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </PageHeader>
         <div className="flex flex-col gap-5 lg:flex-row">
-          <CertificateOverviewSection certificateId={certificate.id} />
+          <CertificateOverviewSection
+            certificateId={certificate.id}
+            pendingActionBadges={pendingActionBadges}
+          />
           <div className="flex min-w-0 flex-1 flex-col gap-y-5">
             <CertificateDetailsSection certificateId={certificate.id} />
             <CertificateInstallationsSection certificateId={certificate.id} />
@@ -542,10 +653,22 @@ const Page = () => {
       />
       <ConfirmationAlertDialog
         isOpen={popUp.deleteCertificate.isOpen}
-        title="Are you sure you want to delete this certificate?"
-        description="This action cannot be undone. The certificate will be permanently deleted."
+        title={certificate ? getCertificateDeletionTitle(certificate) : "Delete Certificate?"}
+        description={
+          <>
+            {getCertificateDeletionWarning(
+              certificate,
+              supportsRevocation,
+              isRevocableAfterDeletion,
+              deletion.isApprovalRequired
+            )}
+            <CertificateDeletionSyncImpact holdingSyncs={holdingSyncs} />
+          </>
+        }
         onOpenChange={(isOpen) => handlePopUpToggle("deleteCertificate", isOpen)}
+        isPending={isLoadingHoldingSyncs}
         confirmKey="confirm"
+        confirmLabel={deletion.isApprovalRequired ? "Request Deletion" : undefined}
         onConfirm={onDeleteCertificateSubmit}
       />
     </div>
@@ -555,10 +678,8 @@ const Page = () => {
 export const CertificateDetailsByIDPage = () => {
   return (
     <>
-      <Helmet>
-        <title>Certificate Details</title>
-        <link rel="icon" href="/infisical.ico" />
-      </Helmet>
+      <PageTitle title="Certificate Details" />
+      <link rel="icon" href="/infisical.ico" />
       <Page />
     </>
   );

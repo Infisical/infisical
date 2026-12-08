@@ -1,3 +1,9 @@
+import {
+  TAutoApprovalConfig,
+  TAutoApprovalConfigResponse,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome
+} from "../../approvalPolicies/types";
 import { OrderByDirection } from "../../generic/types";
 import {
   PamAccessRequestDecision,
@@ -53,6 +59,8 @@ export type TPamDiscoveryRun = {
   newCount: number;
   dependencyCount?: number | null;
   newDependencyCount?: number | null;
+  skippedAccountCount?: number | null;
+  skippedDependencyCount?: number | null;
   errorMessage?: string | null;
   machineErrors?: { machine: string; error: string }[] | null;
   startedAt?: string | null;
@@ -122,14 +130,23 @@ export type TTriggerPamDiscoveryScanDTO = { sourceId: string; discoveryType: Pam
 export type TImportPamDiscoveredAccountsDTO = {
   sourceId: string;
   folderId: string;
-  accounts: { discoveredAccountId: string; templateId: string; name?: string }[];
+  accounts: {
+    discoveredAccountId: string;
+    templateId: string;
+    name?: string;
+    rotationAccountId?: string;
+  }[];
 };
 
 export type TImportPamDiscoveredAccountResult = {
   discoveredAccountId: string;
   status: string;
   accountId?: string;
+  name?: string;
   message?: string;
+  rotationAccountId?: string;
+  rotationStatus?: PamRotationStatus;
+  rotationMessage?: string;
 };
 
 export type PamFolderPermissionSet = [
@@ -160,6 +177,8 @@ export type TPamFieldDescriptor = {
   showWhen?: TPamFieldCondition;
   forceWhen?: { when: TPamFieldCondition; value: string | number | boolean; reason: string }[];
   tooltip?: string;
+  description?: string;
+  descriptionWhen?: TPamFieldCondition;
 };
 
 export type TPamPolicyDescriptor = {
@@ -201,6 +220,7 @@ export const accountTypeRequiresRecording = (type: PamAccountType): boolean =>
 
 export type TPamAccountSettingsOverrides = {
   recordingS3Config?: { bucket: string; region?: string; keyPrefix?: string };
+  recordingAzureBlobConfig?: { container: string; keyPrefix?: string };
 };
 
 export type TPamAccount = {
@@ -240,6 +260,7 @@ export type TGetPamAccountCredentialsDTO = {
   accountId: string;
   reason?: string;
   mfaSessionId?: string;
+  deviceVerificationId?: string;
 };
 
 export type TPamFolder = {
@@ -353,6 +374,7 @@ export type TAccessiblePamAccount = {
   canLaunch: boolean;
   requiresApproval?: boolean;
   requireReason?: boolean;
+  requireDevicePosture?: boolean;
   accessStatus?: PamAccessStatus;
   grantId?: string | null;
   grantExpiresAt?: string | null;
@@ -360,6 +382,7 @@ export type TAccessiblePamAccount = {
   // site that quietly omitted them is what stopped the break-glass action from ever rendering.
   pendingRequestId: string | null;
   canBreakGlass: boolean;
+  maxAccessDurationSeconds: number | null;
   credentialAccessStatus?: PamAccessStatus;
   credentialPendingRequestId?: string | null;
   disabledReason?: string | null;
@@ -738,11 +761,15 @@ export type TPamAccessRequest = {
   folderName?: string;
   host?: string;
   accessType?: PamAccessType;
+  maxAccessDurationSeconds?: number | null;
   grantId?: string | null;
   grantExpiresAt?: string | null;
+  grantCreatedAt?: string | null;
   grantStatus?: string | null;
   isBreakGlass?: boolean;
   bypassReason?: string | null;
+  autoApprovedAt?: string | null;
+  autoApproval?: TAutoApprovalOutcome | null;
 };
 
 export type TPamNotificationConfig = {
@@ -761,6 +788,32 @@ export type TPamApprovalConfig = {
     integrationSlug: string;
   })[];
   breakGlassUsers: { type: PamApproverType; id: string }[];
+  autoApproval: TAutoApprovalConfigResponse;
+  emailApproversOnRequest: boolean;
+  slackApprovers: TPamSlackApproversConfig & { integrationSlug: string | null };
+};
+
+export type TPamSlackApproversConfig = {
+  workflowIntegrationId: string | null;
+  allowDecisions: boolean;
+};
+
+export enum SlackDirectMessageReadiness {
+  Ready = "ready",
+  NeedsReconnect = "needs-reconnect",
+  InstanceNotConfigured = "instance-not-configured"
+}
+
+export type TPamSlackApproverMatches = {
+  readiness: SlackDirectMessageReadiness;
+  approvers: {
+    type: PamApproverType;
+    id: string;
+    matched: number;
+    total: number;
+    checked: boolean;
+    slackHandle: string | null;
+  }[];
 };
 
 export type TPamAccessGrant = {
@@ -783,6 +836,8 @@ export type TCreatePamAccessRequestDTO = {
   reason?: string;
   duration: string;
   accessType?: PamAccessType;
+  autoApprovalInputs?: TAutoApprovalInputValue[];
+  deviceVerificationId?: string;
 };
 
 export type TReviewPamAccessRequestDTO = {
@@ -800,6 +855,10 @@ export type TBreakGlassPamAccessRequestDTO = {
   bypassReason: string;
 };
 
+export type TCancelPamAccessRequestDTO = {
+  requestId: string;
+};
+
 export type TSetPamApprovalConfigDTO = {
   folderId: string;
   steps: {
@@ -807,4 +866,31 @@ export type TSetPamApprovalConfigDTO = {
   }[];
   notificationConfigs?: TPamNotificationConfig[];
   breakGlassUsers?: { type: PamApproverType; id: string }[];
+  // Omit to leave the folder's auto-approval rules unchanged
+  autoApproval?: TAutoApprovalConfig;
+  emailApproversOnRequest?: boolean;
+  slackApprovers?: TPamSlackApproversConfig;
+};
+
+export const PAM_DEVICE_VERIFICATION_REQUIRED = "DEVICE_VERIFICATION_REQUIRED";
+
+export enum PamDeviceVerificationStatus {
+  Pending = "pending",
+  Passed = "passed",
+  Failed = "failed",
+  Error = "error",
+  Expired = "expired"
+}
+
+export type TPamDeviceVerificationTicket = {
+  id: string;
+  code: string;
+  expiresAt: string;
+};
+
+export type TPamDeviceVerification = {
+  id: string;
+  status: PamDeviceVerificationStatus;
+  message?: string;
+  validForSeconds?: number;
 };

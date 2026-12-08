@@ -44,7 +44,10 @@ export enum ApiErrorTypes {
   UnauthorizedError = "UnauthorizedError",
   ForbiddenError = "PermissionDenied",
   CustomForbiddenError = "ForbiddenError",
-  RateLimitError = "RateLimitExceeded"
+  RateLimitError = "RateLimitExceeded",
+  NotFoundError = "NotFound",
+  AccountBlocked = "AccountBlocked",
+  OrganizationBlocked = "OrganizationBlocked"
 }
 
 export type TApiErrors =
@@ -65,6 +68,12 @@ export type TApiErrors =
       error: ApiErrorTypes.ForbiddenError;
       message: string;
       details: PureAbility["rules"];
+      statusCode: 403;
+    }
+  | {
+      reqId: string;
+      error: ApiErrorTypes.AccountBlocked | ApiErrorTypes.OrganizationBlocked;
+      message: string;
       statusCode: 403;
     }
   | {

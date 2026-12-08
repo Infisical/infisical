@@ -1,0 +1,106 @@
+---
+title: "Lease credentials"
+description: "Lease credentials from a dynamic secret with the Python SDK."
+---
+
+`client.dynamic_secrets.leases.create()` leases credentials from a [dynamic secret](/documentation/platform/dynamic-secrets/overview). Each lease gives your application its own credentials, which Infisical revokes when the lease expires or when you [revoke the lease](/sdks/languages/python/dynamic-secrets/revoke-lease).
+
+To find the project slug, open the project, go to **Administration** > **Settings**, and copy the **Project slug**.
+
+## Parameters
+
+<ResponseField name="dynamic_secret_name" type="str" required>
+  The name of the dynamic secret.
+</ResponseField>
+
+<ResponseField name="project_slug" type="str" required>
+  The slug of the project.
+</ResponseField>
+
+<ResponseField name="environment_slug" type="str" required>
+  The slug of the environment, such as `dev`.
+</ResponseField>
+
+<ResponseField name="path" type="str" default="/">
+  The path of the folder that the dynamic secret is in.
+</ResponseField>
+
+<ResponseField name="ttl" type="str">
+  How long the credentials stay valid, such as `30m` or `2h`. Defaults to the dynamic secret's default TTL, and can't be longer than its max TTL.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="CreateLeaseResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="data" type="Any">
+      The credentials. The keys depend on the dynamic secret's provider, such as `DB_USERNAME` and `DB_PASSWORD` for a SQL database.
+    </ResponseField>
+    <ResponseField name="lease" type="DynamicSecretLease">
+      The lease, with its `id` and its expiry time in `expireAt`.
+    </ResponseField>
+    <ResponseField name="dynamicSecret" type="DynamicSecret">
+      The dynamic secret that the credentials come from.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.dynamic_secrets.leases.create(
+    dynamic_secret_name="postgres-readonly",
+    project_slug="<project-slug>",
+    environment_slug="dev",
+)
+
+username = response.data["DB_USERNAME"]
+password = response.data["DB_PASSWORD"]
+```
+
+```python With a TTL
+response = client.dynamic_secrets.leases.create(
+    dynamic_secret_name="postgres-readonly",
+    project_slug="<project-slug>",
+    environment_slug="dev",
+    path="/backend",
+    ttl="30m",
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "data": {
+    "DB_USERNAME": "inf_a8f3k2",
+    "DB_PASSWORD": "<password>"
+  },
+  "lease": {
+    "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+    "version": 1,
+    "externalEntityId": "inf_a8f3k2",
+    "expireAt": "2026-12-02T11:30:00.000Z",
+    "status": null,
+    "statusDetails": null,
+    "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+    "createdAt": "2026-12-02T11:00:00.000Z",
+    "updatedAt": "2026-12-02T11:00:00.000Z"
+  },
+  "dynamicSecret": {
+    "id": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+    "name": "postgres-readonly",
+    "type": "sql-database",
+    "defaultTTL": "1h",
+    "maxTTL": "24h",
+    "folderId": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+    "version": 1,
+    "createdAt": "2026-11-20T08:15:42.000Z",
+    "updatedAt": "2026-11-20T08:15:42.000Z"
+  }
+}
+```
+
+</ResponseExample>

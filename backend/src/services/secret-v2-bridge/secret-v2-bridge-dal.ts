@@ -16,28 +16,10 @@ import {
   TFindOpt
 } from "@app/lib/knex";
 import { OrderByDirection } from "@app/lib/types";
-import { SecretSortField } from "@app/services/secret/secret-types";
 import type { TFindSecretsByFolderIdsFilter } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
+import { SecretSortField } from "@app/services/secret/secret-types";
 
-export const SecretServiceCacheKeys = {
-  get productKey() {
-    return `${ProjectType.SecretManager}`;
-  },
-  getSecretDalVersion: (projectId: string) => {
-    return `${SecretServiceCacheKeys.productKey}:${projectId}:${TableName.SecretV2}-dal-version`;
-  },
-  getSecretsOfServiceLayer: (arg: {
-    projectId: string;
-    version: number;
-    actorId: string;
-    permissionFingerprint: string;
-    permissionHash: string;
-    requestParamsHash: string;
-  }) => {
-    const { projectId, version, actorId, permissionFingerprint, permissionHash, requestParamsHash } = arg;
-    return `${SecretServiceCacheKeys.productKey}:${projectId}:${TableName.SecretV2}-dal:v${version}:get-secrets-service-layer-bin:${actorId}-${permissionFingerprint}-${permissionHash}-${requestParamsHash}`;
-  }
-};
+import { SECRET_CIPHERTEXT_OVERHEAD_BYTES, TFolderBytes } from "./secret-size-limit-fns";
 
 export type TSecretV2BridgeDALFactory = ReturnType<typeof secretV2BridgeDALFactory>;
 interface TSecretV2DalArg {
@@ -48,11 +30,22 @@ interface TSecretV2DalArg {
 export const SECRET_DAL_TTL = () => applyJitter(10 * 60, 2 * 60);
 export const SECRET_DAL_VERSION_TTL = "15m";
 export const MAX_SECRET_CACHE_BYTES = 25 * 1024 * 1024;
+export const LARGE_SECRET_CACHE_LOG_BYTES = 1024 * 1024;
+
+const SECRET_V2_COLUMNS = Object.keys(SecretsV2Schema.shape) as (keyof TSecretsV2)[];
+
+// Same output as SecretsV2Schema.parse for a row selected with selectAllTableCols, without parsing every row.
+const pickSecretV2Columns = (row: TSecretsV2) => {
+  const secret: Record<string, unknown> = {};
+  for (const column of SECRET_V2_COLUMNS) secret[column] = row[column];
+  return secret as TSecretsV2;
+};
+
 export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
   const secretOrm = ormify(db, TableName.SecretV2);
 
   const invalidateSecretCacheByProjectId = async (projectId: string, tx?: Knex) => {
-    const secretDalVersionKey = SecretServiceCacheKeys.getSecretDalVersion(projectId);
+    const secretDalVersionKey = KeyStorePrefixes.SecretDalVersion(projectId);
     await keyStore.pgIncrementBy(secretDalVersionKey, { incr: 1, tx, expiry: SECRET_DAL_VERSION_TTL });
     await keyStore.deleteItem(KeyStorePrefixes.SecretEtag(projectId, utcDayStamp()));
 
@@ -67,7 +60,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     const stamp = utcDayStamp();
     await Promise.all(
       targetGrants.map(async ({ targetProjectId }) => {
-        const targetVersionKey = SecretServiceCacheKeys.getSecretDalVersion(targetProjectId);
+        const targetVersionKey = KeyStorePrefixes.SecretDalVersion(targetProjectId);
         await keyStore.pgIncrementBy(targetVersionKey, { incr: 1, tx, expiry: SECRET_DAL_VERSION_TTL });
         await keyStore.deleteItem(KeyStorePrefixes.SecretEtag(targetProjectId, stamp));
       })
@@ -203,7 +196,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
         key: "id",
         parentMapper: (el) => ({
           _id: el.id,
-          ...SecretsV2Schema.parse(el),
+          ...pickSecretV2Columns(el),
           isHoneyTokenSecret: Boolean(el.honeyTokenId),
           rotationId: el.rotationId,
           isRotatedSecret: Boolean(el.rotationId),
@@ -578,6 +571,50 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
   };
 
   // get unique secret count by folder IDs
+  // Reads the primary without a transaction, since it guards a write and a lagging replica would undercount.
+  const sumSecretBytesInFolder = async (folderId: string, tx?: Knex): Promise<TFolderBytes> => {
+    try {
+      const conn = tx || db.primaryNode();
+      const fieldBytes = (column: string) =>
+        `GREATEST(COALESCE(octet_length(${column}), 0) - ${SECRET_CIPHERTEXT_OVERHEAD_BYTES}, 0)`;
+      const owner = (table: string) =>
+        `CASE WHEN "${table}"."type" = '${SecretType.Personal}' THEN "${table}"."userId" END`;
+      // Metadata is stored and returned per secret, so it counts like the value.
+      const [secretRows, metadataRows] = (await Promise.all([
+        conn(TableName.SecretV2)
+          .where({ folderId })
+          .select(
+            db.raw(`${owner(TableName.SecretV2)} AS "personalUserId"`),
+            db.raw(
+              `COALESCE(SUM(octet_length("key") + ${fieldBytes(`"encryptedValue"`)} + ${fieldBytes(`"encryptedComment"`)}), 0)::bigint AS "total"`
+            )
+          )
+          .groupByRaw(owner(TableName.SecretV2)),
+        conn(TableName.ResourceMetadata)
+          .join(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.ResourceMetadata}.secretId`)
+          .where(`${TableName.SecretV2}.folderId`, folderId)
+          .select(
+            db.raw(`${owner(TableName.SecretV2)} AS "personalUserId"`),
+            db.raw(
+              `COALESCE(SUM(octet_length("${TableName.ResourceMetadata}"."key") + COALESCE(octet_length("${TableName.ResourceMetadata}"."value"), 0) + ${fieldBytes(`"${TableName.ResourceMetadata}"."encryptedValue"`)}), 0)::bigint AS "total"`
+            )
+          )
+          .groupByRaw(owner(TableName.SecretV2))
+      ])) as unknown as { personalUserId: string | null; total: string | number }[][];
+      const bytes: TFolderBytes = { shared: 0, personalByUserId: {} };
+      for (const { personalUserId, total } of [...secretRows, ...metadataRows]) {
+        if (personalUserId) {
+          bytes.personalByUserId[personalUserId] = (bytes.personalByUserId[personalUserId] ?? 0) + Number(total);
+        } else {
+          bytes.shared += Number(total);
+        }
+      }
+      return bytes;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "sum secret bytes in folder" });
+    }
+  };
+
   const countByFolderIds = async (
     folderIds: string[],
     userId?: string,
@@ -636,6 +673,42 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
       return Number(secrets[0]?.count ?? 0);
     } catch (error) {
       throw new DatabaseError({ error, name: "get folder secret count" });
+    }
+  };
+
+  const countKeysNotInFolder = async (
+    pairs: { sourceFolderId: string; destinationFolderId: string }[],
+    tx?: Knex
+  ): Promise<{ sourceFolderId: string; destinationFolderId: string; count: number }[]> => {
+    if (!pairs.length) return [];
+    try {
+      const conn = tx || db.replicaNode();
+      const rows = await conn
+        .from(
+          conn.raw(
+            `(values ${pairs.map(() => "(?::uuid, ?::uuid)").join(", ")}) as pairs("sourceFolderId", "destinationFolderId")`,
+            pairs.flatMap(({ sourceFolderId, destinationFolderId }) => [sourceFolderId, destinationFolderId])
+          )
+        )
+        .join(`${TableName.SecretV2} as source`, "source.folderId", "pairs.sourceFolderId")
+        .where("source.type", SecretType.Shared)
+        .whereNotExists((qb) => {
+          void qb
+            .select(conn.raw("1"))
+            .from(`${TableName.SecretV2} as destination`)
+            .whereRaw('destination."folderId" = pairs."destinationFolderId"')
+            .whereRaw("destination.key = source.key")
+            .where("destination.type", SecretType.Shared);
+        })
+        .groupBy("pairs.sourceFolderId", "pairs.destinationFolderId")
+        .select(
+          "pairs.sourceFolderId",
+          "pairs.destinationFolderId",
+          conn.raw("count(distinct source.key)::int as count")
+        );
+      return rows as { sourceFolderId: string; destinationFolderId: string; count: number }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "count imported secret keys" });
     }
   };
 
@@ -704,6 +777,19 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
       return secrets.map((secret) => ({ ...secret, tagSlugs: tagsBySecretId.get(secret.id) ?? [] }));
     } catch (error) {
       throw new DatabaseError({ error, name: "findMetadataByFolderIds" });
+    }
+  };
+
+  const findFolderIdsWithSecrets = async (folderIds: string[], tx?: Knex) => {
+    try {
+      if (!folderIds.length) return [];
+      const docs = await (tx || db.replicaNode())(TableName.SecretV2)
+        .whereIn("folderId", folderIds)
+        .whereNull("userId")
+        .distinct("folderId");
+      return (docs as { folderId: string }[]).map((doc) => doc.folderId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find folder ids with secrets" });
     }
   };
 
@@ -808,7 +894,6 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
             void bd.whereNull(`${TableName.SecretRotationV2SecretMapping}.secretId`);
           }
         })
-        // Always order by key (name) to match the Go sidecar's ordering.
         // Secondary order by createdAt+id for deterministic tag/metadata order with LEFT JOINs.
         .orderBy("key", filters?.orderDirection ?? OrderByDirection.ASC)
         .orderBy(`${TableName.ResourceMetadata}.createdAt`, "asc", "first")
@@ -895,7 +980,7 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
         key: "id",
         parentMapper: (el) => ({
           _id: el.id,
-          ...SecretsV2Schema.parse(el),
+          ...pickSecretV2Columns(el),
           isHoneyTokenSecret: Boolean(el.honeyTokenId),
           rotationId: el.rotationId,
           isRotatedSecret: Boolean(el.rotationId)
@@ -927,6 +1012,38 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
       return data;
     } catch (error) {
       throw new DatabaseError({ error, name: "get all secret" });
+    }
+  };
+
+  const findSharedKeyInFolders = async ({ folderIds, key }: { folderIds: string[]; key: string }) => {
+    try {
+      const rows = await db
+        .replicaNode()(TableName.SecretV2)
+        .where(`${TableName.SecretV2}.key`, key)
+        .where(`${TableName.SecretV2}.type`, SecretType.Shared)
+        .whereIn(`${TableName.SecretV2}.folderId`, folderIds)
+        .leftJoin(
+          TableName.SecretV2JnTag,
+          `${TableName.SecretV2}.id`,
+          `${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`
+        )
+        .leftJoin(
+          TableName.SecretTag,
+          `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`,
+          `${TableName.SecretTag}.id`
+        )
+        .select(db.ref("folderId").withSchema(TableName.SecretV2))
+        .select(db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug"));
+
+      const tagSlugsByFolderId = new Map<string, string[]>();
+      rows.forEach(({ folderId, tagSlug }) => {
+        const tagSlugs = tagSlugsByFolderId.get(folderId) ?? [];
+        if (tagSlug) tagSlugs.push(tagSlug);
+        tagSlugsByFolderId.set(folderId, tagSlugs);
+      });
+      return Array.from(tagSlugsByFolderId, ([folderId, tagSlugs]) => ({ folderId, tagSlugs }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find shared secret key in folders" });
     }
   };
 
@@ -1057,6 +1174,53 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     }
   };
 
+  // The pairs travel as two array parameters rather than one condition each, because a single secret value can hold
+  // more references than Postgres accepts bind parameters (65,535).
+  const findTagsByFolderKeys = async (locations: { folderId: string; key: string }[], tx?: Knex) => {
+    if (!locations.length) return [];
+    try {
+      const docs = await (tx || db.replicaNode())(TableName.SecretV2)
+        .whereRaw(`(??, ??) IN (SELECT * FROM unnest(?::uuid[], ?::text[]))`, [
+          `${TableName.SecretV2}.folderId`,
+          `${TableName.SecretV2}.key`,
+          locations.map(({ folderId }) => folderId),
+          locations.map(({ key }) => key)
+        ])
+        .leftJoin(
+          TableName.SecretV2JnTag,
+          `${TableName.SecretV2}.id`,
+          `${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`
+        )
+        .leftJoin(
+          TableName.SecretTag,
+          `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`,
+          `${TableName.SecretTag}.id`
+        )
+        .select(
+          db.ref("id").withSchema(TableName.SecretV2),
+          db.ref("folderId").withSchema(TableName.SecretV2),
+          db.ref("key").withSchema(TableName.SecretV2),
+          db.ref("id").withSchema(TableName.SecretTag).as("tagId"),
+          db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug")
+        );
+
+      return sqlNestRelationships({
+        data: docs,
+        key: "id",
+        parentMapper: ({ id, folderId, key }) => ({ id, folderId, key }),
+        childrenMapper: [
+          {
+            key: "tagId",
+            label: "tags" as const,
+            mapper: ({ tagSlug: slug }) => ({ slug })
+          }
+        ]
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindTagsByFolderKeys" });
+    }
+  };
+
   const upsertSecretReferences = async (
     data: {
       secretId: string;
@@ -1110,6 +1274,25 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
       return docs;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindReferencedSecretReferences" });
+    }
+  };
+
+  const findSecretReferencesByProjectId = async (projectId: string, tx?: Knex) => {
+    try {
+      const docs = await (tx || db.replicaNode())(TableName.SecretReferenceV2)
+        .whereNull(`${TableName.SecretReferenceV2}.targetProjectSlug`)
+        .join(TableName.SecretV2, `${TableName.SecretV2}.id`, `${TableName.SecretReferenceV2}.secretId`)
+        .join(TableName.SecretFolder, `${TableName.SecretV2}.folderId`, `${TableName.SecretFolder}.id`)
+        .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
+        .where("projectId", projectId)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
+        .select(selectAllTableCols(TableName.SecretReferenceV2))
+        .select("folderId")
+        .select(db.ref("userId").withSchema(TableName.SecretV2));
+
+      return docs;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindSecretReferencesByProjectId" });
     }
   };
 
@@ -1825,14 +2008,20 @@ export const secretV2BridgeDALFactory = ({ db, keyStore }: TSecretV2DalArg) => {
     findOneWithTags,
     findByFolderId,
     findByFolderIds,
+    findFolderIdsWithSecrets,
     findMetadataByFolderIds,
     findBySecretKeys,
+    findSharedKeyInFolders,
     upsertSecretReferences,
+    findTagsByFolderKeys,
     findReferencedSecretReferences,
+    findSecretReferencesByProjectId,
     findAllProjectSecretValues,
     findSecretsInFolderAfter,
     batchSetBlindIndexes,
     countByFolderIds,
+    sumSecretBytesInFolder,
+    countKeysNotInFolder,
     findStaleByProject,
     countStaleByProject,
     countByProject,

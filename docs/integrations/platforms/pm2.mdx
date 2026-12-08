@@ -1,6 +1,7 @@
 ---
 title: "Inject secrets into a PM2 app"
 sidebarTitle: "PM2"
+icon: "/images/integrations/logos/pm2.png"
 description: "How to use Infisical to inject environment variables and secrets with PM2 into a Node.js app."
 ---
 
@@ -24,7 +25,7 @@ infisical init
 <CodeGroup>
 
 ```bash infisical-run.sh
-infisical sm run -- npm start
+infisical secrets-manager run -- npm start
 ```
 
 ```js infisical-run.js

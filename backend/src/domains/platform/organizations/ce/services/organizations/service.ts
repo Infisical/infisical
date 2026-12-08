@@ -1,0 +1,183 @@
+import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import { isUserPrincipal } from "@app/lib/auth/principal";
+
+import { OrgLevel } from "../../models/org-level";
+import {
+  TBillableActorStore,
+  TIdentityOwnership,
+  TListRootOrganizationsQuery,
+  TOrganization,
+  TOrganizationName,
+  TOrganizationPage,
+  TOrganizationRow,
+  TOrganizationStore,
+  TOrganizationsStores,
+  TOrganizationWithSubOrgs,
+  TUserOrganization
+} from "../dependencies";
+import { TOrgPermissionService } from "../org-permission/service";
+import { OrganizationsTransaction, TOrganizationsTransaction } from "./organizations-transaction";
+
+// An org's root never changes, so cache it for the process. Capped so long-lived pods don't grow forever.
+const ROOT_ORG_CACHE_LIMIT = 10_000;
+
+export type TOrganizationDetails = TOrganizationRow & { pamProjectId: string | null };
+
+export type TOrganizationsService = {
+  // Null when the org doesn't exist.
+  findRootOrgId(orgId: string): Promise<string | null>;
+  // Falls back to the org itself when it doesn't exist.
+  resolveRootOrgId(orgId: string): Promise<string>;
+  // Not cached: name and slug can change.
+  findOrganization(orgId: string): Promise<TOrganization | null>;
+  // The org's root and every org under it, whichever org of the tree is given.
+  listOrgTreeNames(orgId: string): Promise<TOrganizationName[]>;
+  // Every org on the instance, for reads that span it (self-hosted usage).
+  listAllOrgNames(): Promise<TOrganizationName[]>;
+  listRootOrganizations(query: TListRootOrganizationsQuery): Promise<TOrganizationPage>;
+  // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
+  countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
+  getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TIdentityOwnership[]>;
+  // Name and slug in one statement. Null when it doesn't exist.
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
+  // The actor's org (root or sub-org). orgId only picks the permission.
+  getOrganization(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationDetails>;
+  // Root orgs only. Invitations are left out.
+  listUserOrganizations(userId: string): Promise<TUserOrganization[]>;
+  listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]>;
+  // One-way: denials are only recorded on the new privilege system.
+  upgradePrivilegeSystem(input: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow>;
+  // For a limit check that must be atomic with its write, and for org create and delete, whose legacy orchestrators
+  // (product bootstraps, other domains' cleanup) still own the transaction.
+  within(tx: TTransaction): TOrganizationsTransaction;
+};
+
+export class OrganizationsService implements TOrganizationsService {
+  private readonly rootOrgIds = new Map<string, string>();
+
+  constructor(
+    private readonly organizationStore: TOrganizationStore,
+    private readonly billableActorStore: TBillableActorStore,
+    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>,
+    private readonly membershipService: TMembershipService,
+    private readonly eventEmitterService: TEventEmitterService,
+    private readonly orgPermissionService: TOrgPermissionService,
+    // JWT_REFRESH_LIFETIME. Used when the org sets no session lifetime.
+    private readonly defaultUserTokenExpiration: string
+  ) {}
+
+  async findRootOrgId(orgId: string): Promise<string | null> {
+    const cached = this.rootOrgIds.get(orgId);
+    if (cached) return cached;
+    const root = await this.organizationStore.findRootOrgId(orgId);
+    if (!root) return null;
+    if (this.rootOrgIds.size >= ROOT_ORG_CACHE_LIMIT) {
+      const oldest = this.rootOrgIds.keys().next().value;
+      if (oldest !== undefined) this.rootOrgIds.delete(oldest);
+    }
+    this.rootOrgIds.set(orgId, root);
+    return root;
+  }
+
+  async resolveRootOrgId(orgId: string): Promise<string> {
+    return (await this.findRootOrgId(orgId)) ?? orgId;
+  }
+
+  findOrganization(orgId: string): Promise<TOrganization | null> {
+    return this.organizationStore.findById(orgId);
+  }
+
+  listOrgTreeNames(orgId: string) {
+    return this.organizationStore.listOrgTreeNames(orgId);
+  }
+
+  listAllOrgNames() {
+    return this.organizationStore.listAllOrgNames();
+  }
+
+  listRootOrganizations(query: TListRootOrganizationsQuery) {
+    return this.organizationStore.listRootOrganizations(query);
+  }
+
+  countBillableOrgActors(orgId: string | null) {
+    return this.billableActorStore.countBillableOrgActors(orgId);
+  }
+
+  getBillableIdentityOwnershipBreakdown(orgId: string | null) {
+    return this.billableActorStore.getBillableIdentityOwnershipBreakdown(orgId);
+  }
+
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
+    return this.organizationStore.renameSubOrganization(id, changes);
+  }
+
+  async getOrganization({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationDetails> {
+    await this.orgPermissionService.getOrgPermission({ actor, orgId });
+    const { rootOrgId, id: actorOrgId } = actor.org;
+
+    const rootOrg = await this.organizationStore.findRootWithAuthMethod(rootOrgId);
+    if (!rootOrg) throw new EntityNotFoundError({ message: `Organization with ID '${rootOrgId}' not found` });
+
+    let organization: TOrganizationRow = rootOrg;
+    if (OrgLevel.of(actor.org).isSubOrg()) {
+      const subOrg = await this.organizationStore.findSubOrg(rootOrgId, actorOrgId);
+      if (!subOrg) throw new EntityNotFoundError({ message: `Sub-organization with ID '${actorOrgId}' not found` });
+      organization = subOrg;
+    }
+
+    return {
+      ...organization,
+      userTokenExpiration: organization.userTokenExpiration || this.defaultUserTokenExpiration,
+      pamProjectId: await this.organizationStore.findLatestPamProjectId(organization.id)
+    };
+  }
+
+  async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
+    const organizations = await this.organizationStore.listUserOrganizations(userId);
+    return organizations.filter((organization) => organization.userStatus !== OrgMembershipStatus.Invited);
+  }
+
+  listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {
+    return this.organizationStore.listUserOrganizationsWithSubOrgs(userId);
+  }
+
+  async upgradePrivilegeSystem({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<TOrganizationRow> {
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    if (!permission.hasRole({ slug: OrgMembershipRole.Admin })) {
+      throw new PermissionDeniedError({
+        message: "Insufficient privileges - only the organization admin can upgrade the privilege system."
+      });
+    }
+    const { principal } = actor;
+    if (!isUserPrincipal(principal)) {
+      throw new EntityNotFoundError({ message: `User with ID '${principal.id}' not found` });
+    }
+
+    const upgraded = await this.organizationStore.markPrivilegeSystemUpgraded(actor.org.id, {
+      initiatedByUsername: principal.username,
+      at: new Date()
+    });
+    if (upgraded) return upgraded;
+    if (await this.organizationStore.findById(actor.org.id)) {
+      throw new RuleViolationError({ message: "Privilege system already upgraded" });
+    }
+    throw new EntityNotFoundError({ message: `Organization with ID '${actor.org.id}' not found` });
+  }
+
+  within(tx: TTransaction): TOrganizationsTransaction {
+    return new OrganizationsTransaction(
+      this.transactionRunner.within(tx),
+      this.membershipService.within(tx),
+      this.eventEmitterService.within(tx)
+    );
+  }
+}

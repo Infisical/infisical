@@ -1,13 +1,23 @@
-import { describe, expect, it } from "vitest";
+import * as x509 from "@peculiar/x509";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CaType } from "../certificate-authority/certificate-authority-enums";
 import {
   CertExtendedKeyUsageType,
   CertKeyUsageType,
   CertSubjectAlternativeNameType
 } from "../certificate-common/certificate-constants";
 import { extractCertificateRequestFromCSR } from "../certificate-common/certificate-csr-utils";
-import { TCertificateProfileDefaults } from "../certificate-profile/certificate-profile-types";
-import { applyProfileDefaults } from "./certificate-v3-fns";
+import { RequestReference } from "../certificate-policy/certificate-policy-fns";
+import { EnrollmentType, TCertificateProfileDefaults } from "../certificate-profile/certificate-profile-types";
+import {
+  applyCommonNameDefaultSan,
+  applyIssuerNameOverride,
+  applyProfileDefaults,
+  describeExternalCaValidityRetry,
+  getCommonNameCopySubjectAltNames,
+  resolveEffectiveTtl
+} from "./certificate-v3-fns";
 
 const BARE_CSR = `-----BEGIN CERTIFICATE REQUEST-----
 MIICjjCCAXYCAQAwGzEZMBcGA1UEAwwQc2hvcC5leGFtcGxlLmNvbTCCASIwDQYJ
@@ -86,6 +96,132 @@ const TLS_DEFAULTS: TCertificateProfileDefaults = {
 
 const forCsr = (csr: string, defaults: TCertificateProfileDefaults | null) =>
   applyProfileDefaults(extractCertificateRequestFromCSR(csr), defaults);
+
+describe("resolveEffectiveTtl", () => {
+  it("reads m in the policy maximum as months, as the policy does when the profile is saved", () => {
+    expect(resolveEffectiveTtl({ profileDefaultTtlDays: 30, policyMaxValidity: "1m", flowDefaultTtl: "90d" })).toBe(
+      "30d"
+    );
+    expect(() =>
+      resolveEffectiveTtl({ profileDefaultTtlDays: 31, policyMaxValidity: "1m", flowDefaultTtl: "90d" })
+    ).toThrow();
+  });
+
+  describe("with validity dates and no request TTL", () => {
+    const notBefore = new Date("2027-01-01T00:00:00Z");
+    const thirtyDaysLater = new Date("2027-01-31T00:00:00Z");
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: notBefore, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("uses the span, in days when it is whole days", () => {
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter: thirtyDaysLater } })).toBe(
+        "30d"
+      );
+    });
+
+    it("keeps a partial day exact", () => {
+      const notAfter = new Date("2027-01-02T12:30:00Z");
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter } })).toBe("2190m");
+    });
+
+    it("measures from now when only notAfter is given", () => {
+      const notAfter = new Date("2027-01-11T00:00:00Z");
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter } })).toBe("10d");
+    });
+
+    it("records 30 days from now as 30d, not 29 days, though now has moved on a little since the request was made", () => {
+      vi.setSystemTime(notBefore.getTime() + 5);
+      expect(resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter: thirtyDaysLater } })).toBe("30d");
+    });
+
+    it("ranks the dates above the profile default, since the certificate is signed with them", () => {
+      expect(
+        resolveEffectiveTtl({
+          profileDefaultTtlDays: 7,
+          flowDefaultTtl: "",
+          validityDates: { notBefore, notAfter: thirtyDaysLater }
+        })
+      ).toBe("30d");
+    });
+
+    it("keeps the request TTL first", () => {
+      expect(
+        resolveEffectiveTtl({
+          requestTtl: "12h",
+          flowDefaultTtl: "",
+          validityDates: { notBefore, notAfter: thirtyDaysLater }
+        })
+      ).toBe("12h");
+    });
+
+    it("refuses a notAfter that is not after notBefore", () => {
+      vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+      const notAfter = new Date("2026-12-31T00:00:00Z");
+      expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore, notAfter } })).toThrow(
+        "notAfter (2026-12-31T00:00:00.000Z) must be after notBefore (2027-01-01T00:00:00.000Z)."
+      );
+    });
+
+    it.each([
+      ["with notBefore", { notBefore: new Date("2026-12-01T00:00:00Z") }],
+      ["without notBefore", {}]
+    ])("refuses a notAfter in the past, %s", (_label, dates) => {
+      const notAfter = new Date("2026-12-31T00:00:00Z");
+      expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notAfter, ...dates } })).toThrow(
+        "notAfter (2026-12-31T00:00:00.000Z) must be in the future. The server's current time is 2027-01-01T00:00:00.000Z."
+      );
+    });
+  });
+
+  it("names notAfter in the error only for flows that accept dates", () => {
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: {} })).toThrow("Pass ttl or notAfter");
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "", validityDates: { notBefore: new Date() } })).toThrow(
+      "Add notAfter, replace notBefore with ttl, or set a default TTL on the certificate profile."
+    );
+    expect(() => resolveEffectiveTtl({ flowDefaultTtl: "" })).toThrow(
+      "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile."
+    );
+  });
+});
+
+describe("describeExternalCaValidityRetry", () => {
+  const retry = (caType: CaType, profileDefaultTtlDays?: number) =>
+    describeExternalCaValidityRetry({ caType, profileDefaultTtlDays });
+
+  it.each([
+    [CaType.DIGICERT, undefined, "Remove them and pass ttl."],
+    [CaType.DIGICERT, 30, "Remove them and pass ttl, or leave ttl out to use the profile's default TTL."],
+    [CaType.AZURE_AD_CS, undefined, "Remove them and pass ttl."],
+    [
+      CaType.AWS_ACM_PUBLIC_CA,
+      30,
+      'Remove them and pass ttl "198d". AWS Certificate Manager issues every certificate for 198 days.'
+    ],
+    [
+      CaType.AWS_ACM_PUBLIC_CA,
+      198,
+      'Remove them and pass ttl "198d", or leave ttl out to use the profile\'s default TTL. AWS Certificate Manager issues every certificate for 198 days.'
+    ],
+    [
+      CaType.ADCS,
+      undefined,
+      "Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl."
+    ],
+    [CaType.ADCS, 30, "Remove them. Microsoft ADCS takes the validity from its certificate template."]
+  ])("advises a %s profile with default TTL %s days to: %s", (caType, defaultDays, expected) => {
+    expect(retry(caType, defaultDays)).toBe(expected);
+  });
+
+  it("names no other certificate authority's limits", () => {
+    expect(retry(CaType.DIGICERT, 30)).not.toMatch(/AWS|ADCS/);
+  });
+});
 
 describe("applyProfileDefaults", () => {
   it("fills in key usages the CSR omits, so a required-usage policy is satisfied", () => {
@@ -196,6 +332,15 @@ describe("applyProfileDefaults", () => {
     expect(request.validity).toEqual({ ttl: "47d" });
   });
 
+  it("never copies the common name reference itself into the request as a SAN", () => {
+    const request = applyProfileDefaults(
+      { commonName: "app.example.com", altNames: [] as { type: string; value: string }[] },
+      { subjectAltNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: RequestReference.CommonName }] }
+    );
+
+    expect(request.altNames).toEqual([]);
+  });
+
   it("keeps the resolved validity and SANs when no defaults exist", () => {
     const request = applyProfileDefaults(
       { ...extractCertificateRequestFromCSR(BARE_CSR), validity: { ttl: "47d" } },
@@ -206,5 +351,171 @@ describe("applyProfileDefaults", () => {
     expect(request.subjectAlternativeNames).toEqual([
       { type: CertSubjectAlternativeNameType.DNS_NAME, value: "shop.example.com" }
     ]);
+  });
+});
+
+describe("applyIssuerNameOverride", () => {
+  const issuerNameOverride = {
+    commonName: "laptop01.corp.example.com",
+    altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "laptop01.corp.example.com" }]
+  };
+  const csrRequest = {
+    commonName: "anything",
+    keyUsages: [CertKeyUsageType.DIGITAL_SIGNATURE],
+    extendedKeyUsages: [CertExtendedKeyUsageType.CODE_SIGNING]
+  };
+
+  it("takes key usages from the profile when it sets them, so the computer cannot pick its own", () => {
+    const profileDefaults = {
+      keyUsages: [CertKeyUsageType.KEY_ENCIPHERMENT],
+      extendedKeyUsages: [CertExtendedKeyUsageType.CLIENT_AUTH]
+    };
+
+    const result = applyProfileDefaults(
+      applyIssuerNameOverride(csrRequest, issuerNameOverride, profileDefaults),
+      profileDefaults
+    );
+
+    expect(result.keyUsages).toEqual([CertKeyUsageType.KEY_ENCIPHERMENT]);
+    expect(result.extendedKeyUsages).toEqual([CertExtendedKeyUsageType.CLIENT_AUTH]);
+    expect(result.commonName).toBe("laptop01.corp.example.com");
+  });
+
+  it("never takes the subject from the request, so a domain computer cannot pick its own organization or unit", () => {
+    const result = applyProfileDefaults(
+      applyIssuerNameOverride(
+        { ...csrRequest, organization: "Attacker Inc", organizationalUnit: "Domain Admins", country: "XX" },
+        issuerNameOverride,
+        {}
+      ),
+      { organization: "Example Corp" }
+    );
+
+    expect(result.commonName).toBe("laptop01.corp.example.com");
+    expect(result.organization).toBe("Example Corp");
+    expect(result.organizationalUnit).toBeUndefined();
+    expect(result.country).toBeUndefined();
+  });
+
+  it("keeps the request's key usages when the profile sets none", () => {
+    const result = applyProfileDefaults(applyIssuerNameOverride(csrRequest, issuerNameOverride, {}), {});
+
+    expect(result.keyUsages).toEqual([CertKeyUsageType.DIGITAL_SIGNATURE]);
+    expect(result.extendedKeyUsages).toEqual([CertExtendedKeyUsageType.CODE_SIGNING]);
+  });
+});
+
+describe("applyCommonNameDefaultSan", () => {
+  const dns = (value: string) => ({ type: CertSubjectAlternativeNameType.DNS_NAME, value });
+  const commonNameDefault = (...types: CertSubjectAlternativeNameType[]): TCertificateProfileDefaults => ({
+    subjectAltNames: types.map((type) => ({ type, value: RequestReference.CommonName }))
+  });
+  const apply = (overrides: Partial<Parameters<typeof applyCommonNameDefaultSan>[0]>) =>
+    applyCommonNameDefaultSan({
+      defaults: commonNameDefault(CertSubjectAlternativeNameType.DNS_NAME),
+      enrollmentType: EnrollmentType.API,
+      commonName: "app.example.com",
+      ...overrides
+    }).subjectAlternativeNames;
+
+  it("adds nothing when the request lists its own SANs, like every other default SAN", () => {
+    expect(apply({ subjectAlternativeNames: [dns("other.example.com")] })).toEqual([dns("other.example.com")]);
+  });
+
+  it("adds the common name after the profile's other default SANs when the request listed none", () => {
+    expect(
+      apply({ subjectAlternativeNames: [dns("static.example.com")], requestedSubjectAlternativeNames: [] })
+    ).toEqual([dns("static.example.com"), dns("app.example.com")]);
+  });
+
+  it("does not add the common name again when a default SAN already equals it in another case", () => {
+    expect(apply({ subjectAlternativeNames: [dns("APP.example.com")], requestedSubjectAlternativeNames: [] })).toEqual([
+      dns("APP.example.com")
+    ]);
+  });
+
+  it("adds nothing when the common name is not a valid value for the default's SAN type", () => {
+    expect(apply({ commonName: "John Smith" })).toBeUndefined();
+    expect(apply({ commonName: "café.example.com" })).toBeUndefined();
+  });
+
+  it("accepts the DNS names a hand-typed DNS SAN accepts: underscores and a trailing dot", () => {
+    expect(apply({ commonName: "host_a.corp.local" })).toEqual([dns("host_a.corp.local")]);
+    expect(apply({ commonName: "app.example.com." })).toEqual([dns("app.example.com.")]);
+    expect(apply({ commonName: "host.123" })).toEqual([dns("host.123")]);
+  });
+
+  it("treats a trailing dot as the same DNS name, so the common name is not added twice", () => {
+    expect(
+      apply({
+        commonName: "app.example.com.",
+        subjectAlternativeNames: [dns("app.example.com")],
+        requestedSubjectAlternativeNames: []
+      })
+    ).toEqual([dns("app.example.com")]);
+  });
+
+  it("adds nothing when the CA signs the CSR as sent", () => {
+    expect(apply({ isCsrSignedAsSent: true })).toBeUndefined();
+  });
+
+  it("on ACME copies only the CSR's own common name and only into DNS or IP SANs", () => {
+    const acme = { enrollmentType: EnrollmentType.ACME, commonName: "profile-default.example.com" };
+
+    expect(apply({ ...acme, csrCommonName: "app.example.com" })).toEqual([dns("app.example.com")]);
+    expect(apply(acme)).toBeUndefined();
+    expect(
+      apply({
+        ...acme,
+        defaults: commonNameDefault(CertSubjectAlternativeNameType.EMAIL),
+        csrCommonName: "user@example.com"
+      })
+    ).toBeUndefined();
+  });
+});
+
+describe("getCommonNameCopySubjectAltNames", () => {
+  beforeAll(() => {
+    x509.cryptoProvider.set(globalThis.crypto);
+  });
+
+  const csrPem = async (name: string, sans: x509.JsonGeneralName[] = []) => {
+    const keys = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name,
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" },
+      extensions: sans.length ? [new x509.SubjectAlternativeNameExtension(sans)] : []
+    });
+    return csr.toString("pem");
+  };
+  const sanNames = (extension: x509.Extension | null) =>
+    extension ? new x509.SubjectAlternativeNameExtension(extension.rawData).names.toJSON() : null;
+
+  it("rebuilds the common name copies on the issued certificate, whatever the profile defaults are now", async () => {
+    const issued = new x509.SubjectAlternativeNameExtension([{ type: "dns", value: "device.example.com" }]);
+
+    const copies = getCommonNameCopySubjectAltNames({
+      issuedSubjectAltNames: issued,
+      enrollmentType: EnrollmentType.EST,
+      csr: await csrPem("CN=device.example.com")
+    });
+
+    expect(sanNames(copies)).toEqual([{ type: "dns", value: "device.example.com" }]);
+  });
+
+  it("returns nothing when the CSR lists its own SANs", async () => {
+    const issued = new x509.SubjectAlternativeNameExtension([{ type: "dns", value: "device.example.com" }]);
+
+    const copies = getCommonNameCopySubjectAltNames({
+      issuedSubjectAltNames: issued,
+      enrollmentType: EnrollmentType.EST,
+      csr: await csrPem("CN=device.example.com", [{ type: "dns", value: "other.example.com" }])
+    });
+
+    expect(copies).toBeNull();
   });
 });

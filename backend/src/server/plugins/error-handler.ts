@@ -1,6 +1,6 @@
 import { ForbiddenError, PureAbility } from "@casl/ability";
 import { requestContext } from "@fastify/request-context";
-import { errorCodes, FastifyError } from "fastify";
+import { errorCodes, FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import fastifyPlugin from "fastify-plugin";
 import jwt from "jsonwebtoken";
 import { ZodError } from "zod";
@@ -23,6 +23,7 @@ import {
   PolicyViolationError,
   RateLimitError,
   ScimRequestError,
+  ServerBusyError,
   UnauthorizedError
 } from "@app/lib/errors";
 import { classifyError } from "@app/lib/errors/classify";
@@ -35,6 +36,7 @@ import {
   rateLimitExceededCounter,
   shouldRecordHighCardinalityMetrics
 } from "@app/lib/telemetry/metrics";
+import { toHttpError } from "@app/server/lib/domain-errors";
 import { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "@app/services/oauth-client/oauth-token-error";
 
 enum JWTErrors {
@@ -52,6 +54,7 @@ enum HttpStatusCodes {
   UnprocessableContent = 422,
   // eslint-disable-next-line @typescript-eslint/no-shadow
   InternalServerError = 500,
+  ServiceUnavailable = 503,
   GatewayTimeout = 504,
   TooManyRequests = 429,
   // Non-standard (nginx convention). The client is gone, so this only reaches logs and metrics.
@@ -97,7 +100,7 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
     });
   });
 
-  server.setErrorHandler((error: Error, req, res) => {
+  const respond = (error: Error, req: FastifyRequest, res: FastifyReply) => {
     // Expected client errors don't need stack traces. Log them without the Error object to
     // avoid stack serialization; keep full-stack logging for unexpected / server errors.
     const isExpectedClientError =
@@ -114,6 +117,7 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
       (error instanceof OauthTokenError && error.statusCode < HttpStatusCodes.InternalServerError) ||
       error instanceof RateLimitError ||
       error instanceof DailyQuotaExceededError ||
+      error instanceof ServerBusyError ||
       error instanceof PolicyViolationError ||
       (error instanceof ScimRequestError && error.status < 500) ||
       (error instanceof AcmeError && error.status < 500) ||
@@ -131,7 +135,7 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
           method: req.method,
           orgId: req.auth?.orgId,
           realIp: req.realIp,
-          actor: req.auth?.actor,
+          actor: req.auth?.actorType,
           details: (error as { details?: unknown }).details
         },
         `client error: ${error.name}`
@@ -352,6 +356,13 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
         message: error.message,
         error: error.name
       });
+    } else if (error instanceof ServerBusyError) {
+      void res.status(HttpStatusCodes.ServiceUnavailable).send({
+        reqId: req.id,
+        statusCode: HttpStatusCodes.ServiceUnavailable,
+        message: error.message,
+        error: error.name
+      });
     } else if (error instanceof ScimRequestError) {
       void res.status(error.status).send({
         reqId: req.id,
@@ -441,5 +452,7 @@ export const fastifyErrHandler = fastifyPlugin(async (server: FastifyZodProvider
         message: "Something went wrong"
       });
     }
-  });
+  };
+
+  server.setErrorHandler((error: Error, req, res) => respond(toHttpError(error), req, res));
 });

@@ -23,7 +23,11 @@ import {
   Field,
   FieldContent,
   FieldError,
-  FieldLabel
+  FieldLabel,
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import {
   OrgPermissionMemberActions,
@@ -40,22 +44,23 @@ import { getProjectLabel, hidesProjects } from "@app/helpers/project";
 import { useScopeVariant } from "@app/hooks";
 import {
   useAddUserToWsNonE2EE,
+  useGetAvailableProjectUsers,
   useGetOrgUsers,
   useGetProjectRoles,
   useGetWorkspaceUsers
 } from "@app/hooks/api";
 import { ProjectVersion } from "@app/hooks/api/projects/types";
+import { TAvailableProjectUser } from "@app/hooks/api/users/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 import { filterByGrantConditions, getMemberAssignRoleConditions } from "@app/lib/fn/permission";
-import { getRequesterStatus } from "@app/lib/fn/requesterStatus";
+import { useProjectRoleCreation } from "@app/pages/project/RoleDetailsBySlugPage/components/useProjectRoleCreation";
 
 const addMemberFormSchema = z.object({
   orgMemberships: z
     .array(
       z.object({
         label: z.string().trim(),
-        value: z.string().trim(),
-        isNewInvitee: z.boolean().optional()
+        value: z.string().trim()
       })
     )
     .min(1),
@@ -63,6 +68,9 @@ const addMemberFormSchema = z.object({
 });
 
 type TAddMemberForm = z.infer<typeof addMemberFormSchema>;
+
+const getUserLabel = ({ firstName, lastName, email, username }: TAvailableProjectUser) =>
+  firstName && lastName ? `${firstName} ${lastName}` : firstName || lastName || email || username;
 
 type Props = {
   popUp: UsePopUpState<["addMember"]>;
@@ -94,15 +102,16 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
     refetch: refetchMembers
   } = useGetWorkspaceUsers(projectId);
   const {
-    data: orgUsers,
-    isPending: isOrgUsersLoading,
-    isError: isOrgUsersError,
-    refetch: refetchOrgUsers
-  } = useGetOrgUsers(orgId);
+    data: availableUsers,
+    isPending: isAvailableUsersLoading,
+    isError: isAvailableUsersError,
+    refetch: refetchAvailableUsers
+  } = useGetAvailableProjectUsers(projectId, currentProject?.type);
 
   const {
     data: roles,
     isPending: isRolesLoading,
+    isFetching: isRolesFetching,
     isError: isRolesError,
     refetch: refetchRoles
   } = useGetProjectRoles(currentProject?.id || "", currentProject?.type);
@@ -115,8 +124,11 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
     OrgPermissionMemberActions.Create,
     OrgPermissionSubjects.Member
   );
-  const isReferenceDataLoading = isMembersLoading || isOrgUsersLoading || isRolesLoading;
-  const hasReferenceDataError = isMembersError || isOrgUsersError || isRolesError;
+  const { data: orgUsers } = useGetOrgUsers(orgId, {
+    enabled: orgPermission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)
+  });
+  const isReferenceDataLoading = isMembersLoading || isAvailableUsersLoading || isRolesLoading;
+  const hasReferenceDataError = isMembersError || isAvailableUsersError || isRolesError;
 
   const assignRoleConditions = useMemo(
     () => getMemberAssignRoleConditions(projectPermission),
@@ -147,6 +159,9 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
 
   const { mutateAsync: addUserToProject } = useAddUserToWsNonE2EE();
 
+  const { creation: roleCreation, upgradeGate: roleUpgradeGate } =
+    useProjectRoleCreation<TAddMemberForm["projectRoleSlugs"][number]>();
+
   useEffect(() => {
     if (requesterEmail) {
       handlePopUpToggle("addMember", true);
@@ -158,56 +173,19 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
     if (!currentProject) return;
     if (!currentOrg?.id) return;
 
-    const existingMembers = orgMemberships.filter((membership) => !membership.isNewInvitee);
-    const newInvitees = orgMemberships
-      .filter((membership) => membership.isNewInvitee)
-      .map((membership) => membership.value);
-
-    const selectedMembers = existingMembers.map((orgMembership) =>
-      orgUsers?.find((orgUser) => orgUser.id === orgMembership.value)
-    );
-
-    if (!selectedMembers) return;
-
     if (currentProject.version === ProjectVersion.V1) {
       createNotification({
         type: "error",
         text: "Please upgrade your project to invite new members to the project."
       });
     } else {
-      const inviteeEmails = selectedMembers
-        .map((member) => {
-          if (!member) return null;
-
-          if (member.user.username) {
-            return member.user.username;
-          }
-
-          if (member.user.email) {
-            return member.user.email;
-          }
-
-          return null;
-        })
-        .filter(Boolean) as string[];
-
-      if (inviteeEmails.length !== selectedMembers.length) {
-        createNotification({
-          text: `Failed to add users to ${projectsHidden ? productLabel : "project"}. One or more users were invalid.`,
-          type: "error"
-        });
-        return;
-      }
-
-      if (newInvitees.length || inviteeEmails.length) {
-        await addUserToProject({
-          usernames: [...inviteeEmails, ...newInvitees],
-          orgId,
-          projectId: currentProject.id,
-          projectType: currentProject.type,
-          roleSlugs: projectRoleSlugs.map((role) => role.slug)
-        });
-      }
+      await addUserToProject({
+        usernames: orgMemberships.map((membership) => membership.value),
+        orgId,
+        projectId: currentProject.id,
+        projectType: currentProject.type,
+        roleSlugs: projectRoleSlugs.map((role) => role.slug)
+      });
     }
     createNotification({
       text: `Successfully added user to ${projectsHidden ? productLabel : "the project"}`,
@@ -224,29 +202,35 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
 
   const { append } = useFieldArray<TAddMemberForm>({ control, name: "orgMemberships" });
   const projectInviteList = useMemo(() => {
-    const wsUserUsernames = new Map();
-    members?.forEach((member) => {
-      wsUserUsernames.set(member.user.username, true);
-    });
-    const list = (orgUsers || [])
-      .filter(({ user: u }) => !wsUserUsernames.has(u.username))
-      .map(({ id, inviteEmail, user: { firstName, lastName, email } }) => ({
-        value: id,
-        label:
-          firstName && lastName
-            ? `${firstName} ${lastName}`
-            : firstName || lastName || email || inviteEmail
-      }));
+    const wsUserUsernames = new Set(members?.map((member) => member.user.username));
+    const list = (availableUsers || []).map((user) => ({
+      value: user.username,
+      label: getUserLabel(user)
+    }));
 
-    const requesterStatus = getRequesterStatus(requesterEmail, orgUsers, wsUserUsernames);
-    if (!requesterStatus.isProjectUser && requesterStatus.userId) {
-      setValue("orgMemberships", [
-        { value: requesterStatus.userId, label: requesterStatus.userLabel }
-      ]);
+    const requester = requesterEmail
+      ? availableUsers?.find((user) => user.username === requesterEmail)
+      : undefined;
+    const requesterStatus = {
+      isProjectUser: Boolean(requesterEmail) && wsUserUsernames.has(requesterEmail as string),
+      userId: requester?.id,
+      userLabel: requester ? getUserLabel(requester) : "",
+      hasRequester: Boolean(requester)
+    };
+    if (!requesterStatus.isProjectUser && requester) {
+      setValue("orgMemberships", [{ value: requester.username, label: requesterStatus.userLabel }]);
     }
 
-    return { list, requesterStatus };
-  }, [orgUsers, members]);
+    const knownUsernames = new Set([
+      ...wsUserUsernames,
+      ...(availableUsers || []).flatMap((user) => [user.username, user.email].filter(Boolean)),
+      ...(orgUsers || []).flatMap(({ user, inviteEmail }) =>
+        [user?.username, user?.email, inviteEmail].filter(Boolean)
+      )
+    ]);
+
+    return { list, requesterStatus, knownUsernames };
+  }, [availableUsers, members, orgUsers]);
 
   const selectedOrgMemberships = watch("orgMemberships");
   const selectedRoleSlugs = watch("projectRoleSlugs");
@@ -291,7 +275,7 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
                   size="xs"
                   variant="danger"
                   onClick={() =>
-                    Promise.all([refetchMembers(), refetchOrgUsers(), refetchRoles()]).catch(
+                    Promise.all([refetchMembers(), refetchAvailableUsers(), refetchRoles()]).catch(
                       () => undefined
                     )
                   }
@@ -323,29 +307,14 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
                       }
                       creation={{
                         mode: "inline",
-                        onCreate: (inputValue) =>
-                          append({ label: inputValue, value: inputValue, isNewInvitee: true }),
+                        onCreate: (inputValue) => append({ label: inputValue, value: inputValue }),
                         formatLabel: (inputValue) => `Invite "${inputValue}"`,
                         emptyLabel:
                           "Invite new users to your organization by typing out their email address.",
                         isValid: (input) =>
                           Boolean(input) &&
                           isValidEmail(input) &&
-                          !orgUsers
-                            ?.flatMap(({ user }) => {
-                              const emails: string[] = [];
-
-                              if (user.email) {
-                                emails.push(user.email);
-                              }
-
-                              if (user.username) {
-                                emails.push(user.username);
-                              }
-
-                              return emails;
-                            })
-                            .includes(input)
+                          !projectInviteList.knownUsernames.has(input)
                       }}
                       placeholder="Add one or more users..."
                       searchAriaLabel="Search users"
@@ -387,7 +356,7 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
             render={({ field: { onChange, value }, fieldState: { error } }) => (
               <Field>
                 <FieldLabel className="sr-only">Select roles</FieldLabel>
-                <FieldContent>
+                <FieldContent className="flex-row items-center gap-2">
                   <Combobox
                     options={filteredRoles}
                     renderOption={(option) => <RoleOptionContent role={option} />}
@@ -399,10 +368,24 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
                     getOptionValue={(option) => option.slug}
                     getOptionKeywords={(option) => [option.slug]}
                     getOptionLabel={(option) => option.name}
+                    creation={roleCreation}
                     isError={Boolean(error)}
                     isLoading={isReferenceDataLoading}
                     isDisabled={!canAddMembers || hasReferenceDataError}
                   />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <IconButton
+                        variant="outline"
+                        aria-label="Refresh roles"
+                        isDisabled={isRolesFetching}
+                        onClick={() => refetchRoles()}
+                      >
+                        <RefreshCwIcon className={isRolesFetching ? "animate-spin" : undefined} />
+                      </IconButton>
+                    </TooltipTrigger>
+                    <TooltipContent>Refresh Roles</TooltipContent>
+                  </Tooltip>
                 </FieldContent>
                 <FieldError>{error?.message}</FieldError>
               </Field>
@@ -417,7 +400,7 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
           )}
           {requesterEmail &&
             !projectInviteList.requesterStatus.isProjectUser &&
-            projectInviteList.requesterStatus.userId && (
+            projectInviteList.requesterStatus.hasRequester && (
               <Alert>
                 <AlertDescription>
                   <p>
@@ -452,6 +435,7 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
             </Button>
           </DialogFooter>
         </form>
+        {roleUpgradeGate}
       </DialogContent>
     </Dialog>
   );

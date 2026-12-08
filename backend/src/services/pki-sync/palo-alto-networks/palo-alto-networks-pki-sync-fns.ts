@@ -7,6 +7,7 @@ import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gatewa
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { escapeXml } from "@app/lib/xml";
 import {
   describePanOsError,
   getConfigRoot,
@@ -19,10 +20,10 @@ import {
   withPanOsClient
 } from "@app/services/app-connection/palo-alto-networks/palo-alto-networks-connection-fns";
 import { TPaloAltoNetworksConnection } from "@app/services/app-connection/palo-alto-networks/palo-alto-networks-connection-types";
-import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { splitPemChain } from "@app/services/certificate/certificate-fns";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { splitPemChain } from "@app/services/certificate/certificate-fns";
 import { TCertificateMap, TPkiSyncRemovalOptions } from "@app/services/pki-sync/pki-sync-types";
 
 import {
@@ -72,14 +73,6 @@ const MAX_COMMIT_DESCRIPTION_LENGTH = 255;
 
 const hasSyncMetadataFlag = (record: TCertificateSyncs, flag: string) =>
   Boolean((record.syncMetadata as Record<string, unknown> | null)?.[flag]);
-
-const escapeXml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
 
 const getFingerprint = (pem: string) => {
   try {

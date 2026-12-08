@@ -9,6 +9,14 @@ import { BadRequestError } from "@app/lib/errors";
 import { netbiosFromDomainFqdn } from "@app/lib/ldap/ldap-search-fns";
 
 import {
+  PamAccountSettingsOverridesSchema,
+  PamTemplateSettingsSchema
+} from "../pam-account-template/pam-account-template-schemas";
+import {
+  isExternalRecordingBackend,
+  PAM_RECORDING_BACKEND_DETAILS
+} from "../pam-session-recording/pam-recording-backends";
+import {
   GcpServiceAccountAuthMethod,
   PamAccountType,
   PamPostgresAuthMethod,
@@ -16,11 +24,6 @@ import {
   PamSshAuthMethod
 } from "../pam/pam-enums";
 import { getApplicablePolicies, PamPolicyDescriptorSchema } from "../pam/pam-policies";
-import {
-  PamAccountSettingsOverridesSchema,
-  PamTemplateSettingsSchema
-} from "../pam-account-template/pam-account-template-schemas";
-import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 
 const resolveSrv = promisify(dns.resolveSrv);
 
@@ -108,19 +111,40 @@ export const ORACLE_MAX_PASSWORD_LENGTH = 30;
 
 export const ORACLE_MIN_GATEWAY_VERSION = "v0.43.133";
 
+const isControlCharacter = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0;
+  return code < 32 || code === 127;
+};
+
+// 63 is PostgreSQL's identifier limit. The name is sent in the session's startup message, where a control character
+// (a NUL most of all) would corrupt the packet.
+const postgresDefaultSchema = boundedOptionalString(63).refine(
+  (value) => value === undefined || !Array.from(value).some(isControlCharacter),
+  "Default Schema can't contain control characters"
+);
+
+const postgresDefaultSchemaHint = {
+  label: "Default Schema",
+  tooltip:
+    "The schema Web Access sessions open in, entered exactly as named (case-sensitive). Leave it empty to open public."
+};
+
+const postgresConnectionDetails = z.object({
+  host: z.string().trim().min(1).max(255),
+  port: z.coerce.number(),
+  database: z.string().trim().min(1).max(255),
+  schema: postgresDefaultSchema,
+  sslEnabled: z.boolean(),
+  sslRejectUnauthorized: z.boolean(),
+  sslCertificate: optionalTrimmedString
+});
+
 export const ACCOUNT_TYPE_CONFIGS = {
   [PamAccountType.Postgres]: {
     name: "PostgreSQL",
     icon: "Postgres.png",
     connectionStringSchemes: ["postgres", "postgresql"],
-    connectionDetails: z.object({
-      host: z.string().trim().min(1).max(255),
-      port: z.coerce.number(),
-      database: z.string().trim().min(1).max(255),
-      sslEnabled: z.boolean(),
-      sslRejectUnauthorized: z.boolean(),
-      sslCertificate: optionalTrimmedString
-    }),
+    connectionDetails: postgresConnectionDetails,
     credentials: withLegacyAuthMethod(
       PamAccountType.Postgres,
       z.discriminatedUnion("authMethod", [
@@ -155,6 +179,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     }),
     ui: {
       port: { defaultValue: 5432 },
+      schema: postgresDefaultSchemaHint,
       authMethod: {
         label: "Auth Method",
         defaultValue: PamPostgresAuthMethod.Password,
@@ -196,6 +221,42 @@ export const ACCOUNT_TYPE_CONFIGS = {
         showWhen: { field: "sslEnabled", equals: true },
         tooltip:
           "The CA certificate used to verify the server. Amazon RDS and Aurora publish one per region, e.g. https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem"
+      },
+      password: { widget: PamFieldWidget.Password, secret: true }
+    }
+  },
+
+  [PamAccountType.CockroachDB]: {
+    name: "CockroachDB",
+    icon: "CockroachDB.png",
+    connectionStringSchemes: ["postgres", "postgresql"],
+    connectionDetails: postgresConnectionDetails.extend({
+      port: z.coerce.number().int().min(1).max(65535),
+      sslCertificate: boundedOptionalString(10_240)
+    }),
+    credentials: z.object({
+      username: z.string().trim().min(1).max(63),
+      password: z
+        .string()
+        .trim()
+        .max(256)
+        .transform((v) => v || undefined)
+        .optional()
+    }),
+    sanitizedCredentials: z.object({ username: z.string() }),
+    ui: {
+      port: { defaultValue: 26257 },
+      schema: postgresDefaultSchemaHint,
+      sslEnabled: { label: "SSL Enabled", defaultValue: true },
+      sslRejectUnauthorized: {
+        label: "Reject Unauthorized",
+        defaultValue: true,
+        showWhen: { field: "sslEnabled", equals: true }
+      },
+      sslCertificate: {
+        label: "SSL Certificate",
+        widget: PamFieldWidget.Textarea,
+        showWhen: { field: "sslEnabled", equals: true }
       },
       password: { widget: PamFieldWidget.Password, secret: true }
     }
@@ -780,7 +841,12 @@ export const ACCOUNT_TYPE_CONFIGS = {
       authMethod: z.string()
     }),
     ui: {
-      serviceAccountEmail: { label: "Service Account Email" },
+      serviceAccountEmail: {
+        label: "Service Account Email",
+        description:
+          'The service account ID must end with "{{organizationIdPrefix}}", e.g. service-account-{{organizationIdPrefix}}@my-project.iam.gserviceaccount.com',
+        descriptionWhen: { field: "credentials.authMethod", equals: GcpServiceAccountAuthMethod.Impersonation }
+      },
       authMethod: {
         label: "Auth Method",
         tooltip:
@@ -992,6 +1058,8 @@ export const ACCOUNT_TYPE_CONFIGS = {
           showWhen?: TFieldConditionHint;
           forceWhen?: readonly TFieldForcedRuleHint[];
           tooltip?: string;
+          description?: string;
+          descriptionWhen?: TFieldConditionHint;
           options?: { label: string; value: string; docsUrl?: string }[];
         }
       >;
@@ -1011,6 +1079,7 @@ export type TWindowsAdConnectionDetails = z.infer<
 
 export const SQL_ROTATABLE_ACCOUNT_TYPES = [
   PamAccountType.Postgres,
+  PamAccountType.CockroachDB,
   PamAccountType.MySQL,
   PamAccountType.MsSQL,
   PamAccountType.OracleDB
@@ -1043,6 +1112,53 @@ const getAccountTypeConfig = (accountType: PamAccountType | string) => {
   return config;
 };
 
+// Room for a full CA bundle such as the AWS RDS global bundle.
+export const MAX_ACCOUNT_CA_CERTIFICATE_LENGTH = 262_144;
+
+const ACCOUNT_INPUT_MAX_LENGTHS: Record<string, number> = {
+  username: 256,
+  password: 256,
+  sslCertificate: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  winrmCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapTlsServerName: 255
+};
+const ACCOUNT_INPUT_PORT_FIELDS = new Set(["port", "rdpPort", "winrmPort"]);
+const ACCOUNT_INPUT_MAX_HOSTS = 50;
+
+// Stored rows are re-parsed with these schemas (sessions, rotation, heartbeat): bound request bodies only.
+export const boundAccountInput = <T extends z.ZodTypeAny>(schema: T) =>
+  z.ZodEffects.create(schema, {
+    type: "refinement",
+    refinement: (value: unknown, ctx) => {
+      if (!value || typeof value !== "object") return;
+      Object.entries(value as Record<string, unknown>).forEach(([field, fieldValue]) => {
+        const maxLength = ACCOUNT_INPUT_MAX_LENGTHS[field];
+        if (maxLength && typeof fieldValue === "string" && fieldValue.length > maxLength) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must be at most ${maxLength} characters`
+          });
+        }
+        if (
+          ACCOUNT_INPUT_PORT_FIELDS.has(field) &&
+          typeof fieldValue === "number" &&
+          (!Number.isInteger(fieldValue) || fieldValue < 1 || fieldValue > 65535)
+        ) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: "Must be a port from 1 to 65535" });
+        }
+        if (field === "hosts" && Array.isArray(fieldValue) && fieldValue.length > ACCOUNT_INPUT_MAX_HOSTS) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must list at most ${ACCOUNT_INPUT_MAX_HOSTS} hosts`
+          });
+        }
+      });
+    }
+  });
+
 export const validateConnectionDetails = (accountType: PamAccountType, data: unknown) => {
   return getAccountTypeConfig(accountType).connectionDetails.parse(data) as z.output<
     (typeof ACCOUNT_TYPE_CONFIGS)[TSupportedAccountType]["connectionDetails"]
@@ -1073,6 +1189,7 @@ export const extractGatewayTarget = async (
   switch (accountType) {
     case PamAccountType.SSH:
     case PamAccountType.Postgres:
+    case PamAccountType.CockroachDB:
     case PamAccountType.MySQL:
     case PamAccountType.MsSQL:
     case PamAccountType.OracleDB:
@@ -1125,7 +1242,7 @@ export const extractGatewayTarget = async (
     case PamAccountType.GcpServiceAccount:
       return { host: "googleapis.com", port: 443 };
     case PamAccountType.AwsIam:
-      throw new Error("AWS IAM accounts do not use gateway routing");
+      return { host: "amazonaws.com", port: 443 };
     case PamAccountType.Snowflake:
       return { host: `${(validated as { account: string }).account}.snowflakecomputing.com`, port: 443 };
     case PamAccountType.AzureCli:
@@ -1158,9 +1275,14 @@ export const resolveSelectedHost = (
   return requestedHost || hosts[0];
 };
 
-// The account type the gateway sees. Windows AD is brokered through the Windows RDP protocol
+// The account type the gateway sees: Windows AD rides its RDP protocol, CockroachDB its Postgres protocol
+const GATEWAY_ACCOUNT_TYPE_ALIASES: Partial<Record<PamAccountType, PamAccountType>> = {
+  [PamAccountType.WindowsAd]: PamAccountType.Windows,
+  [PamAccountType.CockroachDB]: PamAccountType.Postgres
+};
+
 export const resolveGatewayAccountType = (accountType: PamAccountType): PamAccountType =>
-  accountType === PamAccountType.WindowsAd ? PamAccountType.Windows : accountType;
+  GATEWAY_ACCOUNT_TYPE_ALIASES[accountType] ?? accountType;
 
 export const gatewaySupportsAccountType = (
   accountType: PamAccountType,
@@ -1283,10 +1405,12 @@ export const getAccountAccessibilityIssues = (account: {
     const overridesParsed = PamAccountSettingsOverridesSchema.safeParse(account.settingsOverrides ?? {});
     const parsedOverrides = overridesParsed.success ? overridesParsed.data : null;
 
+    const backend = parsedTemplateSettings?.recordingStorageBackend;
+    const settingsKey = isExternalRecordingBackend(backend) ? PAM_RECORDING_BACKEND_DETAILS[backend].settingsKey : null;
     const hasRecordingConfig = Boolean(
-      parsedTemplateSettings?.recordingStorageBackend === PamRecordingStorageBackend.AwsS3 &&
-        (account.recordingConnectionId || account.templateRecordingConnectionId) &&
-        (parsedOverrides?.recordingS3Config || parsedTemplateSettings?.recordingS3Config)
+      settingsKey &&
+      (account.recordingConnectionId || account.templateRecordingConnectionId) &&
+      (parsedOverrides?.[settingsKey] || parsedTemplateSettings?.[settingsKey])
     );
     if (!hasRecordingConfig) issues.push(PamAccountAccessibilityIssue.NoRecordingConfig);
   }
@@ -1344,7 +1468,13 @@ export const PamFieldDescriptorSchema = z.object({
     .optional(),
 
   // Info tooltip shown next to the label
-  tooltip: z.string().optional()
+  tooltip: z.string().optional(),
+
+  // Help text shown under the field
+  description: z.string().optional(),
+
+  // Only show the description when the referenced field equals this value
+  descriptionWhen: PamFieldConditionSchema.optional()
 });
 
 type PamFieldDescriptor = z.infer<typeof PamFieldDescriptorSchema>;
@@ -1374,6 +1504,8 @@ type TFieldUiHint = {
   showWhen?: TFieldConditionHint;
   forceWhen?: readonly TFieldForcedRuleHint[];
   tooltip?: string;
+  description?: string;
+  descriptionWhen?: TFieldConditionHint;
   options?: { label: string; value: string; docsUrl?: string }[];
 };
 
@@ -1440,7 +1572,9 @@ const describeField = (
     ...(hint.defaultValue !== undefined ? { defaultValue: hint.defaultValue } : {}),
     ...(resolvedShowWhen ? { showWhen: resolvedShowWhen } : {}),
     ...(hint.forceWhen ? { forceWhen: [...hint.forceWhen] } : {}),
-    ...(hint.tooltip ? { tooltip: hint.tooltip } : {})
+    ...(hint.tooltip ? { tooltip: hint.tooltip } : {}),
+    ...(hint.description ? { description: hint.description } : {}),
+    ...(hint.descriptionWhen ? { descriptionWhen: hint.descriptionWhen } : {})
   };
 };
 

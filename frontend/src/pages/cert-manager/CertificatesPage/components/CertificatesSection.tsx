@@ -28,6 +28,7 @@ import { usePopUp } from "@app/hooks/usePopUp";
 
 import { PkiDocsUrls } from "../../pki-docs-urls";
 import { CertificateCertModal } from "./CertificateCertModal";
+import { CertificateDeletionSyncImpact } from "./CertificateDeletionSyncImpact";
 import { CertificateExportModal, ExportOptions } from "./CertificateExportModal";
 import { CertificateImportSheet } from "./CertificateImportSheet";
 import { CertificateManagePkiSyncsModal } from "./CertificateManagePkiSyncsModal";
@@ -35,7 +36,13 @@ import { CertificateManageRenewalModal } from "./CertificateManageRenewalModal";
 import { CertificateRenewalModal } from "./CertificateRenewalModal";
 import { CertificateRevocationModal } from "./CertificateRevocationModal";
 import { CertificatesTable } from "./CertificatesTable";
+import {
+  getCertificateDeletionTitle,
+  getCertificateDeletionToast,
+  getCertificateDeletionWarning
+} from "./CertificatesTable.utils";
 import type { FilterRule } from "./inventory-types";
+import { useCertificateHoldingSyncs } from "./useCertificateHoldingSyncs";
 
 type CertificatesSectionProps = {
   externalFilter?: {
@@ -80,12 +87,12 @@ export const CertificatesSection = ({
   const onRemoveCertificateSubmit = async (id: string) => {
     if (!currentProject?.slug) return;
 
-    await deleteCert({
+    const response = await deleteCert({
       id
     });
 
     createNotification({
-      text: "Successfully deleted certificate",
+      text: getCertificateDeletionToast(response),
       type: "success"
     });
 
@@ -135,6 +142,29 @@ export const CertificatesSection = ({
       }
     }
   };
+
+  const deleteCertificateData = popUp?.deleteCertificate?.data as
+    | {
+        commonName: string;
+        altNames?: string | null;
+        friendlyName?: string | null;
+        serialNumber: string;
+        status: string;
+        notAfter: string;
+        hasPrivateKey?: boolean;
+        canRevoke?: boolean;
+        isRevocableAfterDeletion?: boolean;
+        isDeletionApprovalRequired?: boolean;
+        certificateId?: string;
+        applicationId?: string | null;
+      }
+    | undefined;
+
+  const { holdingSyncs, isLoadingHoldingSyncs } = useCertificateHoldingSyncs({
+    certificateId: deleteCertificateData?.certificateId,
+    applicationId: deleteCertificateData?.applicationId ?? applicationId,
+    isEnabled: popUp.deleteCertificate.isOpen
+  });
 
   return (
     <Card className="mb-6">
@@ -214,12 +244,28 @@ export const CertificatesSection = ({
         />
         <ConfirmationAlertDialog
           isOpen={popUp.deleteCertificate.isOpen}
-          title={`Are you sure you want to remove the certificate ${
-            (popUp?.deleteCertificate?.data as { commonName: string })?.commonName || ""
-          }?`}
-          description="This action cannot be undone."
+          title={
+            deleteCertificateData
+              ? getCertificateDeletionTitle(deleteCertificateData)
+              : "Delete Certificate?"
+          }
+          description={
+            <>
+              {getCertificateDeletionWarning(
+                deleteCertificateData,
+                deleteCertificateData?.canRevoke,
+                deleteCertificateData?.isRevocableAfterDeletion,
+                deleteCertificateData?.isDeletionApprovalRequired
+              )}
+              <CertificateDeletionSyncImpact holdingSyncs={holdingSyncs} />
+            </>
+          }
           onOpenChange={(isOpen) => handlePopUpToggle("deleteCertificate", isOpen)}
+          isPending={isLoadingHoldingSyncs}
           confirmKey="confirm"
+          confirmLabel={
+            deleteCertificateData?.isDeletionApprovalRequired ? "Request Deletion" : undefined
+          }
           onConfirm={() =>
             onRemoveCertificateSubmit(
               (popUp?.deleteCertificate?.data as { certificateId: string })?.certificateId

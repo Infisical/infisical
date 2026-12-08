@@ -1,23 +1,28 @@
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
+import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { THoneyTokenCleanupQueueFactory } from "@app/ee/services/honey-token/honey-token-cleanup-queue";
+import { TPamDeviceVerificationDALFactory } from "@app/ee/services/pam-device-posture/pam-device-verification-dal";
 import { TScepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { TScimServiceFactory } from "@app/ee/services/scim/scim-types";
 import { TKeyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import { TUserNotificationDALFactory } from "@app/services/notification/user-notification-dal";
 
-import { TApprovalRequestDALFactory, TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
+import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
+import { TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
 import { TIdentityAccessTokenRevocationDALFactory } from "../identity-access-token/identity-access-token-revocation-dal";
 import { TIdentityUaClientSecretDALFactory } from "../identity-ua/identity-ua-client-secret-dal";
 import { TOrgServiceFactory } from "../org/org-service";
-import { TSecretVersionDALFactory } from "../secret/secret-version-dal";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretSharingDALFactory } from "../secret-sharing/secret-sharing-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
+import { TSecretVersionDALFactory } from "../secret/secret-version-dal";
 import { TServiceTokenServiceFactory } from "../service-token/service-token-service";
 
 type TDailyResourceCleanUpQueueServiceFactoryDep = {
@@ -33,13 +38,17 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   serviceTokenService: Pick<TServiceTokenServiceFactory, "notifyExpiringTokens">;
   cronJob: TCronJobFactory;
   orgService: TOrgServiceFactory;
-  userNotificationDAL: Pick<TUserNotificationDALFactory, "pruneNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
   scimService: Pick<TScimServiceFactory, "notifyExpiringTokens">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "markExpiredRequests">;
+  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "expireOverdueRequests">;
   approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "markExpiredGrants">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "markExpiredApprovalRequests">;
   scepTransactionDAL: Pick<TScepTransactionDALFactory, "pruneExpiredTransactions">;
+  pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "pruneExpired">;
+  honeyTokenCleanupQueue: Pick<THoneyTokenCleanupQueueFactory, "queueFolderlessHoneyTokenCleanup">;
+  agentVaultSessionInlineServiceDAL: Pick<TAgentVaultSessionInlineServiceDALFactory, "deleteSecretsOfEndedSessions">;
+  agentVaultSessionInlineSkillDAL: Pick<TAgentVaultSessionInlineSkillDALFactory, "deleteFilesOfEndedSessions">;
 };
 
 export type TDailyResourceCleanUpQueueServiceFactory = ReturnType<typeof dailyResourceCleanUpQueueServiceFactory>;
@@ -58,12 +67,16 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   serviceTokenService,
   scimService,
   orgService,
-  userNotificationDAL,
+  inAppNotificationService,
   keyValueStoreDAL,
-  approvalRequestDAL,
+  approvalPolicyService,
   approvalRequestGrantsDAL,
   certificateRequestDAL,
-  scepTransactionDAL
+  scepTransactionDAL,
+  pamDeviceVerificationDAL,
+  honeyTokenCleanupQueue,
+  agentVaultSessionInlineServiceDAL,
+  agentVaultSessionInlineSkillDAL
 }: TDailyResourceCleanUpQueueServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -92,9 +105,10 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         await identityUniversalAuthClientSecretDAL.removeExpiredClientSecrets();
         await secretSharingDAL.pruneExpiredSharedSecrets();
         await secretSharingDAL.pruneExpiredSecretRequests();
-        await userNotificationDAL.pruneNotifications();
+        await inAppNotificationService.pruneExpiredNotifications();
         await keyValueStoreDAL.pruneExpiredKeys();
         await scepTransactionDAL.pruneExpiredTransactions();
+        await pamDeviceVerificationDAL.pruneExpired();
         await identityAccessTokenRevocationDAL.removeExpiredRevocations();
       }
     });
@@ -154,11 +168,15 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       handler: async () => {
         logger.info(`cron[${CronJobName.FrequentResourceCleanup}]: task started`);
         await identityAccessTokenDAL.removeExpiredTokens();
-        const newlyExpired = await approvalRequestDAL.markExpiredRequests();
+        const newlyExpired = await approvalPolicyService.expireOverdueRequests();
         if (newlyExpired > 0) {
           await certificateRequestDAL.markExpiredApprovalRequests();
         }
         await approvalRequestGrantsDAL.markExpiredGrants();
+        await honeyTokenCleanupQueue.queueFolderlessHoneyTokenCleanup();
+        // Revoke deletes them at once, so this catches sessions that expired or lost their owner within the hour.
+        await agentVaultSessionInlineServiceDAL.deleteSecretsOfEndedSessions();
+        await agentVaultSessionInlineSkillDAL.deleteFilesOfEndedSessions();
       }
     });
   };

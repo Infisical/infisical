@@ -1,19 +1,20 @@
 import RE2 from "re2";
 
 import { SecretType, TSecretImports, TSecrets, TSecretsV2 } from "@app/db/schemas";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
 
-import { TKmsServiceFactory } from "../kms/kms-service";
-import { KmsDataKey } from "../kms/kms-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
+import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { throwIfAnySettledExpansionTooLarge } from "../secret-v2-bridge/secret-reference-fns";
+import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretDALFactory } from "../secret/secret-dal";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { PersonalOverridesBehavior, SecretsOrderBy } from "../secret/secret-types";
-import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
-import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretImportDALFactory } from "./secret-import-dal";
 
 type TSecretImportSecrets = {
@@ -42,6 +43,7 @@ type TSecretImportSecretsV2 = {
     name: string;
   };
   id: string;
+  importId: string;
   folderId: string | undefined;
   importFolderId: string;
   crossProjectImport: boolean;
@@ -65,7 +67,7 @@ type TSecretImportSecretsV2 = {
   })[];
 };
 
-const LEVEL_BREAK = 10;
+export const LEVEL_BREAK = 10;
 const getImportUniqKey = (envSlug: string, path: string) => `${envSlug}=${path}`;
 const RESERVED_IMPORT_REGEX = new RE2("/__reserve_replication_([a-f0-9-]{36})");
 
@@ -82,7 +84,7 @@ export const processReservedImports = async <
 >(
   imports: T[],
   secretImportDAL: Pick<TSecretImportDALFactory, "findByIds">
-): Promise<T[]> => {
+): Promise<(T & { replicationImportId?: string })[]> => {
   const reservedImportIds: string[] = [];
 
   imports.forEach((secretImport) => {
@@ -124,7 +126,8 @@ export const processReservedImports = async <
             return {
               ...secretImport,
               importPath: referencedDetails.importPath,
-              importEnv: referencedDetails.importEnv
+              importEnv: referencedDetails.importEnv,
+              replicationImportId: referencedImportId
             };
           }
         }
@@ -135,6 +138,15 @@ export const processReservedImports = async <
     return imports;
   }
 };
+
+export const countImportedSecrets = (imports: { secrets: unknown[] }[]) =>
+  imports.reduce((count, { secrets }) => count + secrets.length, 0);
+
+export const getImportedSecretsSizeKey = (
+  kind: "imports" | "imports-raw" | "secret-by-name",
+  { projectId, environment, secretPath }: { projectId: string; environment: string; secretPath: string }
+) => `${projectId}:${generateCacheKeyFromData({ kind, environment, secretPath })}`;
+
 export const fnSecretsFromImports = async ({
   allowedImports: possibleCyclicImports,
   folderDAL,
@@ -142,7 +154,8 @@ export const fnSecretsFromImports = async ({
   secretImportDAL,
   depth = 0,
   cyclicDetector = new Set(),
-  abortSignal
+  abortSignal,
+  onSecretsLoaded
 }: {
   allowedImports: (Omit<TSecretImports, "importEnv"> & {
     importEnv: { id: string; slug: string; name: string };
@@ -153,6 +166,7 @@ export const fnSecretsFromImports = async ({
   depth?: number;
   cyclicDetector?: Set<string>;
   abortSignal?: AbortSignal;
+  onSecretsLoaded?: (loadedSecretCount: number) => void;
 }) => {
   // avoid going more than a depth
   if (depth >= LEVEL_BREAK) return [];
@@ -194,6 +208,7 @@ export const fnSecretsFromImports = async ({
       sort: [["id", "asc"]]
     }
   );
+  onSecretsLoaded?.(importedSecrets.length);
 
   const importedSecretsGroupByFolderId = groupBy(importedSecrets, (i) => i.folderId);
 
@@ -212,7 +227,8 @@ export const fnSecretsFromImports = async ({
       secretDAL,
       depth: depth + 1,
       cyclicDetector,
-      abortSignal
+      abortSignal,
+      onSecretsLoaded: (deeperSecretCount) => onSecretsLoaded?.(importedSecrets.length + deeperSecretCount)
     });
   }
   const secretsFromdeeperImportGroupedByFolderId = groupBy(secretsFromDeeperImports, (i) => i.importFolderId);
@@ -259,10 +275,11 @@ export const fnSecretsV2FromImports = async ({
   personalOverridesBehavior,
   projectId,
   projectFolderGrantDAL,
-  kmsService,
+  kmsDataKeyService,
   actorOrgId,
   orgDAL,
-  abortSignal
+  abortSignal,
+  onSecretsLoaded
 }: {
   secretImports: (Omit<TSecretImports, "importEnv"> & {
     importEnv: { id: string; slug: string; name: string; projectId?: string };
@@ -286,15 +303,18 @@ export const fnSecretsV2FromImports = async ({
   personalOverridesBehavior?: PersonalOverridesBehavior;
   projectId?: string;
   projectFolderGrantDAL?: Pick<TProjectFolderGrantDALFactory, "find">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   actorOrgId: string;
   abortSignal?: AbortSignal;
+  // Called with the running total of rows loaded, after each import level loads and before it is decrypted
+  onSecretsLoaded?: (loadedSecretCount: number) => void;
 }) => {
   const cyclicDetector = new Set();
+  let loadedSecretCount = 0;
   // Cache decryptors per source project to avoid redundant KMS calls across loop iterations
   const projectDecryptors = new Map<string, (value?: Buffer | null) => string>();
   const getProjectDecryptor = async (sourceProjectId: string) => {
-    const { decryptor: sourceDecryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor: sourceDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId: sourceProjectId
     });
@@ -392,6 +412,9 @@ export const fnSecretsV2FromImports = async ({
       );
     }
 
+    loadedSecretCount += importedSecrets.length;
+    onSecretsLoaded?.(loadedSecretCount);
+
     const importedSecretsGroupByFolderId = groupBy(importedSecrets, (i) => i.folderId);
 
     const processedBatchImports = await processReservedImports(uniqueImports, secretImportDAL);
@@ -441,7 +464,7 @@ export const fnSecretsV2FromImports = async ({
     const deeperImportsGroupByFolderId = groupBy(deeperImports, (i) => i.folderId);
 
     const isFirstIteration = !processedImports.length;
-    processedBatchImports.forEach(({ importPath, importEnv, id, folderId, isReserved }, i) => {
+    processedBatchImports.forEach(({ importPath, importEnv, id, folderId, isReserved, replicationImportId }, i) => {
       const sourceImportFolder = importedFolderGroupBySourceImport[`${importEnv.id}-${importPath}`]?.[0];
 
       const isCrossProject =
@@ -511,6 +534,9 @@ export const fnSecretsV2FromImports = async ({
           environmentInfo: importEnv,
           folderId: importedFolders?.[i]?.id,
           id,
+          // The import the user sees: a replication import's values come through its reserved row, which reports
+          // the same source environment and path as a regular import of that source.
+          importId: replicationImportId ?? id,
           importFolderId: folderId,
           secrets: secretsWithDuplicate,
           crossProjectImport: isCrossProject
@@ -544,9 +570,11 @@ export const fnSecretsV2FromImports = async ({
         );
       })
     );
-    throwIfAnySettledClientClosed(
-      settledImports.flatMap((outerResult) => (outerResult.status === "fulfilled" ? outerResult.value : [outerResult]))
+    const settledResults = settledImports.flatMap((outerResult) =>
+      outerResult.status === "fulfilled" ? outerResult.value : [outerResult]
     );
+    throwIfAnySettledClientClosed(settledResults);
+    throwIfAnySettledExpansionTooLarge(settledResults);
   }
 
   return processedImports;

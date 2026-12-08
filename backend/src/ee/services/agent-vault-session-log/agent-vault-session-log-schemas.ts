@@ -5,6 +5,7 @@ import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { keyPrefixSchema, s3BucketNameSchema } from "@app/services/object-storage/object-storage-path-fns";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
+import { AgentVaultSessionLogLlmUsageSchema } from "../agent-vault-llm-usage/agent-vault-llm-usage-schemas";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_REGEX,
   AGENT_VAULT_SESSION_LOG_MAX_CHUNK_BYTES,
@@ -17,6 +18,8 @@ const CiphertextSha256Schema = z
   .string()
   .regex(/^[A-Za-z0-9+/]{43}$/, "Must be a SHA-256 digest as unpadded base64")
   .describe(AGENT_VAULT.SESSION_LOGS.ciphertextSha256);
+
+const DecisionCountSchema = z.number().int().min(0).max(AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS);
 
 export const AgentVaultSessionLogChunkCreateSchema = z.object({
   chunkId: z
@@ -38,6 +41,16 @@ export const AgentVaultSessionLogChunkCreateSchema = z.object({
     .max(AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS)
     .optional()
     .describe(AGENT_VAULT.SESSION_LOGS.recordCount),
+  decisionCounts: z
+    .object({
+      brokered: DecisionCountSchema.describe(AGENT_VAULT.SESSION_LOGS.brokeredCount),
+      passthrough: DecisionCountSchema.describe(AGENT_VAULT.SESSION_LOGS.passthroughCount),
+      blocked: DecisionCountSchema.describe(AGENT_VAULT.SESSION_LOGS.blockedCount),
+      error: DecisionCountSchema.describe(AGENT_VAULT.SESSION_LOGS.errorCount)
+    })
+    .optional()
+    .describe(AGENT_VAULT.SESSION_LOGS.decisionCounts),
+  llmUsage: AgentVaultSessionLogLlmUsageSchema,
   iv: z.string().max(64).optional().describe(AGENT_VAULT.SESSION_LOGS.legacyIv)
 });
 

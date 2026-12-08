@@ -14,7 +14,8 @@ export const CertificateAuthoritiesSchema = z.object({
   projectId: z.string(),
   status: z.string(),
   enableDirectIssuance: z.boolean().default(true),
-  name: z.string()
+  name: z.string(),
+  hasDeleteProtection: z.boolean().default(false)
 });
 
 export type TCertificateAuthorities = z.infer<typeof CertificateAuthoritiesSchema>;

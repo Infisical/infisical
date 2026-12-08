@@ -1,9 +1,14 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, PluginOption } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import wasm from "vite-plugin-wasm";
 import tsconfigPaths from "vite-tsconfig-paths";
+
+import { v4BundleFence } from "./scripts/v4-bundle-fence";
 
 const virtualRouteFileChangeReloadPlugin: PluginOption = {
   name: "watch-config-restart",
@@ -18,6 +23,37 @@ const virtualRouteFileChangeReloadPlugin: PluginOption = {
   }
 };
 
+// Locale files keep fixed URLs and are served immutable, so their URL carries a content hash
+// or browsers keep translations that predate newly added keys.
+const hashLocales = () => {
+  const localesDir = path.resolve(__dirname, "public/locales");
+  const hash = createHash("sha256");
+  readdirSync(localesDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .sort()
+    .forEach((file) => {
+      hash.update(path.relative(localesDir, file));
+      hash.update(readFileSync(file));
+    });
+  return hash.digest("hex").slice(0, 12);
+};
+
+const reactScanPlugin = (enabled: boolean): PluginOption => ({
+  name: "react-scan",
+  apply: "serve",
+  transformIndexHtml() {
+    if (!enabled) return [];
+    return [
+      {
+        tag: "script",
+        attrs: { type: "module", src: "/src/dev/reactScan.ts" },
+        injectTo: "head"
+      }
+    ];
+  }
+});
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
@@ -29,6 +65,9 @@ export default defineConfig(({ mode }) => {
   ).replaceAll(".", "-");
 
   return {
+    define: {
+      INFISICAL_LOCALES_HASH: JSON.stringify(hashLocales())
+    },
     server: {
       allowedHosts,
       host: true,
@@ -105,7 +144,9 @@ export default defineConfig(({ mode }) => {
         virtualRouteConfig: "./src/routes.ts"
       }),
       react(),
-      virtualRouteFileChangeReloadPlugin
+      reactScanPlugin(env.VITE_REACT_SCAN === "true"),
+      virtualRouteFileChangeReloadPlugin,
+      v4BundleFence()
     ]
   };
 });

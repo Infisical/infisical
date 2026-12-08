@@ -1,18 +1,22 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import { requestContext } from "@fastify/request-context";
 import { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import https from "https";
 import picomatch from "picomatch";
 import RE2 from "re2";
 
-import {
-  AccessScope,
-  ActionProjectType,
-  IdentityAuthMethod,
-  OrganizationActionScope,
-  TIdentityKubernetesAuthsUpdate
-} from "@app/db/schemas";
+import { AccessScope, IdentityAuthMethod, TIdentityKubernetesAuthsUpdate } from "@app/db/schemas";
 import { TIdentityAuthTemplates } from "@app/db/schemas/identity-auth-templates";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
+  OrgPermissionIdentityActions,
+  OrgPermissionMachineIdentityAuthTemplateActions,
+  OrgPermissionSubjects
+} from "@app/domains/platform/organizations/ce/module";
+import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
 import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -23,17 +27,8 @@ import { TIdentityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-
 import { IdentityAuthTemplateMethod } from "@app/ee/services/identity-auth-template/identity-auth-template-enums";
 import { assertTemplateUnchangedForLink } from "@app/ee/services/identity-auth-template/identity-auth-template-fns";
 import { TKubernetesTemplateFields } from "@app/ee/services/identity-auth-template/identity-auth-template-types";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
-import {
-  OrgPermissionGatewayActions,
-  OrgPermissionGatewayPoolActions,
-  OrgPermissionIdentityActions,
-  OrgPermissionMachineIdentityAuthTemplateActions,
-  OrgPermissionSubjects
-} from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
@@ -41,6 +36,7 @@ import { getMissingGatewayMessage, getRetiredGatewayMessage } from "@app/lib/gat
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayHttpProxyActions, GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -53,19 +49,15 @@ import {
 } from "@app/lib/telemetry/metrics";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
 import {
   emitIdentityAuthMethodChanged,
   IdentityAuthMethodChange
 } from "@app/services/identity/identity-auth-method-events";
 
-import { ActorType } from "../auth/auth-type";
-import { assertIdentityAuthAccessAllowed } from "../identity/identity-auth-permission-fns";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TIdentityAccessTokenDALFactory } from "../identity-access-token/identity-access-token-dal";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
-import { TKmsServiceFactory } from "../kms/kms-service";
-import { KmsDataKey } from "../kms/kms-types";
+import { assertIdentityAuthAccessAllowed, TIdentityAuthPermissionDeps } from "../identity/identity-auth-permission-fns";
+import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { recordIdentityLastLoginDebounced } from "../membership-identity/membership-identity-fns";
 import { TOrgDALFactory } from "../org/org-dal";
@@ -112,12 +104,9 @@ type TIdentityKubernetesAuthServiceFactoryDep = {
   identityAuthTemplateDAL: Pick<TIdentityAuthTemplateDALFactory, "findByIdAndOrgId" | "findByIdForShare">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "findOne" | "update" | "getIdentityById">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
-  permissionService: Pick<
-    TPermissionServiceFactory,
-    "getOrgPermission" | "getProjectPermission" | "getActorGrantAbilities"
-  >;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  licenseService: TLicenseService;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
   gatewayV2Service: TGatewayV2ServiceFactory;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "pickHealthyGateway" | "runWithPoolFailover">;
@@ -128,7 +117,7 @@ type TIdentityKubernetesAuthServiceFactoryDep = {
     "issueIdentityAccessToken" | "revokeTokensForIdentityAuthMethod" | "invalidateTrustedIpsCache"
   >;
   eventEmitter: TEventEmitter;
-};
+} & TIdentityAuthPermissionDeps;
 
 export type TIdentityKubernetesAuthServiceFactory = ReturnType<typeof identityKubernetesAuthServiceFactory>;
 
@@ -152,17 +141,28 @@ export const identityKubernetesAuthServiceFactory = ({
   membershipIdentityDAL,
   keyStore,
   identityAccessTokenDAL,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
+  secretsPermissionService,
+  actorGrantsService,
   licenseService,
+  instanceConfigService,
   gatewayV2Service,
   gatewayV2DAL,
-  kmsService,
+  kmsDataKeyService,
   gatewayPoolService,
   gatewayPoolDAL,
   orgDAL,
   identityAccessTokenService,
   eventEmitter
 }: TIdentityKubernetesAuthServiceFactoryDep) => {
+  const identityAuthPermissionDeps = {
+    orgPermissionService,
+    projectPermissionService,
+    secretsPermissionService,
+    actorGrantsService
+  };
+
   const $gatewayProxyWrapper = async <T>(
     inputs: {
       gatewayId?: string;
@@ -347,7 +347,7 @@ export const identityKubernetesAuthServiceFactory = ({
     let subOrganizationId = isSubOrgIdentity ? org.id : null;
 
     try {
-      const { decryptor } = await kmsService.createCipherPairWithDataKey({
+      const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
         type: KmsDataKey.Organization,
         orgId: identity.orgId
       });
@@ -818,10 +818,7 @@ export const identityKubernetesAuthServiceFactory = ({
       accessTokenMaxTTL,
       accessTokenNumUsesLimit,
       accessTokenTrustedIps,
-      actorId,
-      actorAuthMethod,
       actor,
-      actorOrgId,
       isActorSuperAdmin
     } = dto;
     let { gatewayId, gatewayPoolId, kubernetesHost, caCert, verifyTlsCertificate, tokenReviewerJwt, allowedAudience } =
@@ -834,12 +831,12 @@ export const identityKubernetesAuthServiceFactory = ({
     const identityMembershipOrg = await membershipIdentityDAL.getIdentityById({
       scopeData: {
         scope: AccessScope.Organization,
-        orgId: actorOrgId
+        orgId: actor.org.id
       },
       identityId
     });
     if (!identityMembershipOrg) throw new NotFoundError({ message: `Failed to find identity with ID ${identityId}` });
-    if (identityMembershipOrg.identity.orgId !== actorOrgId) {
+    if (identityMembershipOrg.identity.orgId !== actor.org.id) {
       throw new ForbiddenRequestError({ message: "Sub organization not authorized to access this identity" });
     }
 
@@ -853,48 +850,39 @@ export const identityKubernetesAuthServiceFactory = ({
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }
 
-    await assertIdentityAuthAccessAllowed(
-      { permissionService, orgDAL },
-      {
-        identityId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        projectId: identityMembershipOrg.identity.projectId,
-        action: OrgPermissionIdentityActions.EditAuth,
-        baseMessage: "Failed to add kubernetes auth to identity with more privileged role",
-        actor,
-        actorId,
-        actorAuthMethod,
-        actorOrgId
-      }
-    );
+    await assertIdentityAuthAccessAllowed(identityAuthPermissionDeps, {
+      identityId,
+      identityName: identityMembershipOrg.identity.name,
+      orgId: identityMembershipOrg.scopeOrgId,
+      projectId: identityMembershipOrg.identity.projectId,
+      action: OrgPermissionIdentityActions.EditAuth,
+      baseMessage: "Failed to add kubernetes auth to identity with more privileged role",
+      actor
+    });
 
     const plan = await licenseService.getPlan(identityMembershipOrg.scopeOrgId);
-    const { encryptor, decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: identityMembershipOrg.scopeOrgId
     });
 
     let template: TIdentityAuthTemplates | undefined;
     if (templateId) {
-      if (!plan.machineIdentityAuthTemplates) {
+      if (!plan.has(PlanFeature.MachineIdentityAuthTemplates)) {
         throw new BadRequestError({
           message:
             "Failed to use identity auth template due to plan restriction. Upgrade plan to access machine identity auth templates."
         });
       }
 
-      const { permission: orgPermission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
+      const orgPermission = await orgPermissionService.getOrgPermission({
         actor,
-        actorId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        actorAuthMethod,
-        actorOrgId
+        orgId: identityMembershipOrg.scopeOrgId
       });
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates,
-        OrgPermissionSubjects.MachineIdentityAuthTemplate
-      );
+      orgPermission.assert({
+        action: OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates,
+        subject: OrgPermissionSubjects.MachineIdentityAuthTemplate
+      });
 
       template = await identityAuthTemplateDAL.findByIdAndOrgId(templateId, identityMembershipOrg.scopeOrgId);
       if (!template || template.authMethod !== IdentityAuthTemplateMethod.KUBERNETES) {
@@ -935,7 +923,7 @@ export const identityKubernetesAuthServiceFactory = ({
 
     const reformattedAccessTokenTrustedIps = accessTokenTrustedIps.map((accessTokenTrustedIp) => {
       if (
-        !plan.ipAllowlisting &&
+        !plan.has(PlanFeature.IpAllowlisting) &&
         accessTokenTrustedIp.ipAddress !== "0.0.0.0/0" &&
         accessTokenTrustedIp.ipAddress !== "::/0"
       )
@@ -965,7 +953,7 @@ export const identityKubernetesAuthServiceFactory = ({
     const resolvedVerifyTlsCertificate = verifyTlsCertificate ?? Boolean(caCert);
 
     if (gatewayId) {
-      if (!plan.gateway) {
+      if (!plan.has(PlanFeature.Gateway)) {
         throw new BadRequestError({
           message:
             "Your current plan does not support gateway usage with identity k8s auth. Please upgrade your plan or contact Infisical Sales for assistance."
@@ -980,18 +968,14 @@ export const identityKubernetesAuthServiceFactory = ({
       // when the gateway comes from a template, attaching the gateway was authorized at
       // template authoring time, so the actor only needs the attach-template permission
       if (!template) {
-        const { permission: orgPermission } = await permissionService.getOrgPermission({
-          scope: OrganizationActionScope.Any,
+        const orgPermission = await orgPermissionService.getOrgPermission({
           actor,
-          actorId,
-          orgId: identityMembershipOrg.scopeOrgId,
-          actorAuthMethod,
-          actorOrgId
+          orgId: identityMembershipOrg.scopeOrgId
         });
-        ForbiddenError.from(orgPermission).throwUnlessCan(
-          OrgPermissionGatewayActions.AttachGateways,
-          OrgPermissionSubjects.Gateway
-        );
+        orgPermission.assert({
+          action: OrgPermissionGatewayActions.AttachGateways,
+          subject: OrgPermissionSubjects.Gateway
+        });
       }
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
       await assertIndividualGatewayAllowed({
@@ -1020,25 +1004,21 @@ export const identityKubernetesAuthServiceFactory = ({
         }
       }
     } else if (gatewayPoolId) {
-      if (!plan.gatewayPool) {
+      if (!plan.has(PlanFeature.GatewayPool)) {
         throw new BadRequestError({
           message: "Your current plan does not support gateway pools. Please upgrade to an Enterprise plan."
         });
       }
 
       if (!template) {
-        const { permission: orgPermission } = await permissionService.getOrgPermission({
-          scope: OrganizationActionScope.Any,
+        const orgPermission = await orgPermissionService.getOrgPermission({
           actor,
-          actorId,
-          orgId: identityMembershipOrg.scopeOrgId,
-          actorAuthMethod,
-          actorOrgId
+          orgId: identityMembershipOrg.scopeOrgId
         });
-        ForbiddenError.from(orgPermission).throwUnlessCan(
-          OrgPermissionGatewayPoolActions.AttachGatewayPools,
-          OrgPermissionSubjects.GatewayPool
-        );
+        orgPermission.assert({
+          action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+          subject: OrgPermissionSubjects.GatewayPool
+        });
       }
 
       const pool = await gatewayPoolDAL.findById(gatewayPoolId);
@@ -1082,7 +1062,7 @@ export const identityKubernetesAuthServiceFactory = ({
       }
     }
 
-    await validateIdentityUpdateForSuperAdminPrivileges(identityId, isActorSuperAdmin);
+    await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, identityId, isActorSuperAdmin);
 
     let resolvedGatewayV2Id: string | null | undefined = null;
     if (!gatewayPoolId && gatewayId) {
@@ -1124,8 +1104,8 @@ export const identityKubernetesAuthServiceFactory = ({
           membership: identityMembershipOrg,
           authMethod: IdentityAuthMethod.KUBERNETES_AUTH,
           change: IdentityAuthMethodChange.Added,
-          actor,
-          actorId
+          actor: actor.principal.type,
+          actorId: actor.principal.id
         },
         tx
       );
@@ -1136,9 +1116,8 @@ export const identityKubernetesAuthServiceFactory = ({
     return {
       ...identityKubernetesAuth,
       caCert: caCert ?? "",
-      // a template's reviewer JWT is an org-scoped write-only credential; identity-level
-      // readers must not be able to recover it through the identity endpoints
-      tokenReviewerJwt: template ? "" : tokenReviewerJwt,
+      tokenReviewerJwt: "",
+      hasTokenReviewerJwt: Boolean(identityKubernetesAuth.encryptedKubernetesTokenReviewerJwt),
       orgId: identityMembershipOrg.scopeOrgId,
       gatewayId: identityKubernetesAuth.gatewayV2Id
     };
@@ -1154,10 +1133,7 @@ export const identityKubernetesAuthServiceFactory = ({
       accessTokenMaxTTL,
       accessTokenNumUsesLimit,
       accessTokenTrustedIps,
-      actorId,
-      actorAuthMethod,
       actor,
-      actorOrgId,
       isActorSuperAdmin
     } = dto;
     let { kubernetesHost, caCert, verifyTlsCertificate, tokenReviewerJwt, allowedAudience, gatewayId, gatewayPoolId } =
@@ -1165,17 +1141,17 @@ export const identityKubernetesAuthServiceFactory = ({
     let { tokenReviewMode } = dto;
     // "" (the schema trims) matches neither persistence branch below, so the stored JWT
     // survives it; it must read as "no change" everywhere else too, or it would slip past
-    // the template-JWT host-change guard while the stored credential stays live
+    // the stored-JWT host-change guard while the stored credential stays live
     if (tokenReviewerJwt === "") tokenReviewerJwt = undefined;
     const identityMembershipOrg = await membershipIdentityDAL.getIdentityById({
       scopeData: {
         scope: AccessScope.Organization,
-        orgId: actorOrgId
+        orgId: actor.org.id
       },
       identityId
     });
     if (!identityMembershipOrg) throw new NotFoundError({ message: `Failed to find identity with ID ${identityId}` });
-    if (identityMembershipOrg.identity.orgId !== actorOrgId) {
+    if (identityMembershipOrg.identity.orgId !== actor.org.id) {
       throw new ForbiddenRequestError({ message: "Sub organization not authorized to access this identity" });
     }
 
@@ -1195,23 +1171,18 @@ export const identityKubernetesAuthServiceFactory = ({
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }
 
-    await assertIdentityAuthAccessAllowed(
-      { permissionService, orgDAL },
-      {
-        identityId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        projectId: identityMembershipOrg.identity.projectId,
-        action: OrgPermissionIdentityActions.EditAuth,
-        baseMessage: "Failed to update kubernetes auth of identity with more privileged role",
-        actor,
-        actorId,
-        actorAuthMethod,
-        actorOrgId
-      }
-    );
+    await assertIdentityAuthAccessAllowed(identityAuthPermissionDeps, {
+      identityId,
+      identityName: identityMembershipOrg.identity.name,
+      orgId: identityMembershipOrg.scopeOrgId,
+      projectId: identityMembershipOrg.identity.projectId,
+      action: OrgPermissionIdentityActions.EditAuth,
+      baseMessage: "Failed to update kubernetes auth of identity with more privileged role",
+      actor
+    });
 
     const plan = await licenseService.getPlan(identityMembershipOrg.scopeOrgId);
-    const { encryptor, decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: identityMembershipOrg.scopeOrgId
     });
@@ -1221,25 +1192,21 @@ export const identityKubernetesAuthServiceFactory = ({
     // link CHANGE requires the attach-template permission; a re-assert must stay editable
     // for actors that hold identity EditAuth alone
     if (templateId && templateId !== identityKubernetesAuth.templateId) {
-      if (!plan.machineIdentityAuthTemplates) {
+      if (!plan.has(PlanFeature.MachineIdentityAuthTemplates)) {
         throw new BadRequestError({
           message:
             "Failed to use identity auth template due to plan restriction. Upgrade plan to access machine identity auth templates."
         });
       }
 
-      const { permission: orgPermission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
+      const orgPermission = await orgPermissionService.getOrgPermission({
         actor,
-        actorId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        actorAuthMethod,
-        actorOrgId
+        orgId: identityMembershipOrg.scopeOrgId
       });
-      ForbiddenError.from(orgPermission).throwUnlessCan(
-        OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates,
-        OrgPermissionSubjects.MachineIdentityAuthTemplate
-      );
+      orgPermission.assert({
+        action: OrgPermissionMachineIdentityAuthTemplateActions.AttachTemplates,
+        subject: OrgPermissionSubjects.MachineIdentityAuthTemplate
+      });
 
       template = await identityAuthTemplateDAL.findByIdAndOrgId(templateId, identityMembershipOrg.scopeOrgId);
       if (!template || template.authMethod !== IdentityAuthTemplateMethod.KUBERNETES) {
@@ -1292,23 +1259,20 @@ export const identityKubernetesAuthServiceFactory = ({
       }
     }
 
-    // a template-sourced reviewer JWT stays write-only to the caller, so it must only ever
-    // travel to the destination, and over the trust, that the template chose. unlinking
-    // deliberately leaves the credential in place to keep login working, which would otherwise
-    // let an actor with identity EditAuth (plus AttachGateways, for the gateway fields) repoint
-    // the connection and have the unauthenticated login endpoint deliver the JWT to a server or
-    // gateway they control, or downgrade TLS trust to intercept it in transit. keyed on the
-    // provenance flag rather than on the unlink itself, so a repoint in a later request is caught
-    // too. every field below decides where or how the JWT is sent; the host alone is not enough
-    // (a gateway tunnels it in API mode, and CA/verify settings guard it on the wire)
-    if (!template && identityKubernetesAuth.isTokenReviewerJwtTemplateSourced && tokenReviewerJwt === undefined) {
-      // includes the retired v1 column: unlinking a v1-pinned gateway still repoints where
-      // the template-sourced reviewer JWT would be sent
+    // the stored JWT is write-only, so changing where or over what trust it is sent must resupply it;
+    // otherwise an EditAuth actor could repoint the connection and have login deliver it to a server they control
+    if (!template && identityKubernetesAuth.encryptedKubernetesTokenReviewerJwt && tokenReviewerJwt === undefined) {
+      // compare what the write below persists: sending either gateway field rewrites both columns, and the
+      // retired v1 column counts, so unlinking a v1-pinned gateway still repoints where the stored JWT is sent
       const storedGatewayId = identityKubernetesAuth.gatewayV2Id ?? identityKubernetesAuth.gatewayId ?? null;
+      const storedGatewayPoolId = identityKubernetesAuth.gatewayPoolId ?? null;
+      const changesGateway = gatewayId !== undefined || gatewayPoolId !== undefined;
+      const nextGatewayId = changesGateway ? (!gatewayPoolId && gatewayId) || null : storedGatewayId;
+      const nextGatewayPoolId = changesGateway ? (gatewayPoolId ?? null) : storedGatewayPoolId;
       const repointsConnection =
         (kubernetesHost !== undefined && kubernetesHost !== identityKubernetesAuth.kubernetesHost) ||
-        (gatewayId !== undefined && (gatewayId ?? null) !== storedGatewayId) ||
-        (gatewayPoolId !== undefined && (gatewayPoolId ?? null) !== (identityKubernetesAuth.gatewayPoolId ?? null)) ||
+        nextGatewayId !== storedGatewayId ||
+        nextGatewayPoolId !== storedGatewayPoolId ||
         (verifyTlsCertificate !== undefined && verifyTlsCertificate !== identityKubernetesAuth.verifyTlsCertificate) ||
         (caCert !== undefined &&
           caCert !==
@@ -1317,15 +1281,16 @@ export const identityKubernetesAuthServiceFactory = ({
               : ""));
       if (repointsConnection) {
         throw new BadRequestError({
-          message:
-            "This identity still uses the token reviewer JWT copied from its auth template, so its Kubernetes connection settings (host, gateway, gateway pool, CA certificate, or TLS verification) cannot be changed. Supply your own tokenReviewerJwt with this change, or set tokenReviewerJwt to null to remove the stored one."
+          message: identityKubernetesAuth.isTokenReviewerJwtTemplateSourced
+            ? "This identity still uses the token reviewer JWT copied from its auth template, so its Kubernetes connection settings (host, gateway, gateway pool, CA certificate, or TLS verification) cannot be changed. Supply your own tokenReviewerJwt with this change, or set tokenReviewerJwt to null to remove the stored one."
+            : "Changing the Kubernetes host, gateway, gateway pool, CA certificate, or TLS verification requires supplying tokenReviewerJwt, because the stored token reviewer JWT cannot be read back. Send the reviewer JWT with this change, or set tokenReviewerJwt to null to remove the stored one."
         });
       }
     }
 
     const reformattedAccessTokenTrustedIps = accessTokenTrustedIps?.map((accessTokenTrustedIp) => {
       if (
-        !plan.ipAllowlisting &&
+        !plan.has(PlanFeature.IpAllowlisting) &&
         accessTokenTrustedIp.ipAddress !== "0.0.0.0/0" &&
         accessTokenTrustedIp.ipAddress !== "::/0"
       )
@@ -1341,7 +1306,7 @@ export const identityKubernetesAuthServiceFactory = ({
     });
 
     if (gatewayId) {
-      if (!plan.gateway) {
+      if (!plan.has(PlanFeature.Gateway)) {
         throw new BadRequestError({
           message:
             "Your current plan does not support gateway usage with identity k8s auth. Please upgrade your plan or contact Infisical Sales for assistance."
@@ -1355,18 +1320,14 @@ export const identityKubernetesAuthServiceFactory = ({
       }
 
       if (!template) {
-        const { permission: orgPermission } = await permissionService.getOrgPermission({
-          scope: OrganizationActionScope.Any,
+        const orgPermission = await orgPermissionService.getOrgPermission({
           actor,
-          actorId,
-          orgId: identityMembershipOrg.scopeOrgId,
-          actorAuthMethod,
-          actorOrgId
+          orgId: identityMembershipOrg.scopeOrgId
         });
-        ForbiddenError.from(orgPermission).throwUnlessCan(
-          OrgPermissionGatewayActions.AttachGateways,
-          OrgPermissionSubjects.Gateway
-        );
+        orgPermission.assert({
+          action: OrgPermissionGatewayActions.AttachGateways,
+          subject: OrgPermissionSubjects.Gateway
+        });
       }
       // A template's gateway can predate the org's pool requirement, so it is checked here as well.
       await assertIndividualGatewayAllowed({
@@ -1380,24 +1341,20 @@ export const identityKubernetesAuthServiceFactory = ({
 
     // Handle gateway pool permission check
     if (gatewayPoolId) {
-      if (!plan.gatewayPool) {
+      if (!plan.has(PlanFeature.GatewayPool)) {
         throw new BadRequestError({
           message: "Your current plan does not support gateway pools. Please upgrade to an Enterprise plan."
         });
       }
       if (!template) {
-        const { permission: orgPermission } = await permissionService.getOrgPermission({
-          scope: OrganizationActionScope.Any,
+        const orgPermission = await orgPermissionService.getOrgPermission({
           actor,
-          actorId,
-          orgId: identityMembershipOrg.scopeOrgId,
-          actorAuthMethod,
-          actorOrgId
+          orgId: identityMembershipOrg.scopeOrgId
         });
-        ForbiddenError.from(orgPermission).throwUnlessCan(
-          OrgPermissionGatewayPoolActions.AttachGatewayPools,
-          OrgPermissionSubjects.GatewayPool
-        );
+        orgPermission.assert({
+          action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+          subject: OrgPermissionSubjects.GatewayPool
+        });
       }
 
       const pool = await gatewayPoolDAL.findById(gatewayPoolId);
@@ -1406,7 +1363,7 @@ export const identityKubernetesAuthServiceFactory = ({
       }
     }
 
-    await validateIdentityUpdateForSuperAdminPrivileges(identityId, isActorSuperAdmin);
+    await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, identityId, isActorSuperAdmin);
 
     // Strict check to see if gateway ID is undefined. It should update the gateway ID to null if its strictly set to null.
     const shouldUpdateGatewayId = Boolean(gatewayId !== undefined || gatewayPoolId !== undefined);
@@ -1597,8 +1554,8 @@ export const identityKubernetesAuthServiceFactory = ({
           membership: identityMembershipOrg,
           authMethod: IdentityAuthMethod.KUBERNETES_AUTH,
           change: IdentityAuthMethodChange.Updated,
-          actor,
-          actorId
+          actor: actor.principal.type,
+          actorId: actor.principal.id
         },
         tx
       );
@@ -1611,41 +1568,27 @@ export const identityKubernetesAuthServiceFactory = ({
         }).toString()
       : "";
 
-    const updatedTokenReviewerJwt =
-      !updatedKubernetesAuth.templateId &&
-      !updatedKubernetesAuth.isTokenReviewerJwtTemplateSourced &&
-      updatedKubernetesAuth.encryptedKubernetesTokenReviewerJwt
-        ? decryptor({
-            cipherTextBlob: updatedKubernetesAuth.encryptedKubernetesTokenReviewerJwt
-          }).toString()
-        : "";
-
     await identityAccessTokenService.invalidateTrustedIpsCache(identityId, IdentityAuthMethod.KUBERNETES_AUTH);
     return {
       ...updatedKubernetesAuth,
       orgId: identityMembershipOrg.scopeOrgId,
       caCert: updatedCACert,
-      tokenReviewerJwt: updatedTokenReviewerJwt,
+      tokenReviewerJwt: "",
+      hasTokenReviewerJwt: Boolean(updatedKubernetesAuth.encryptedKubernetesTokenReviewerJwt),
       gatewayId: updatedKubernetesAuth.gatewayV2Id
     };
   };
 
-  const getKubernetesAuth = async ({
-    identityId,
-    actorId,
-    actor,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetKubernetesAuthDTO) => {
+  const getKubernetesAuth = async ({ identityId, actor }: TGetKubernetesAuthDTO) => {
     const identityMembershipOrg = await membershipIdentityDAL.getIdentityById({
       scopeData: {
         scope: AccessScope.Organization,
-        orgId: actorOrgId
+        orgId: actor.org.id
       },
       identityId
     });
     if (!identityMembershipOrg) throw new NotFoundError({ message: `Failed to find identity with ID ${identityId}` });
-    if (identityMembershipOrg.identity.orgId !== actorOrgId) {
+    if (identityMembershipOrg.identity.orgId !== actor.org.id) {
       throw new ForbiddenRequestError({ message: "Sub organization not authorized to access this identity" });
     }
 
@@ -1661,31 +1604,24 @@ export const identityKubernetesAuthServiceFactory = ({
     }
 
     if (identityMembershipOrg.identity.projectId) {
-      const { permission } = await permissionService.getProjectPermission({
-        actionProjectType: ActionProjectType.Any,
+      const permission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
-        projectId: identityMembershipOrg.identity.projectId,
-        actorAuthMethod,
-        actorOrgId
+        projectId: identityMembershipOrg.identity.projectId
       });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionIdentityActions.Read,
-        subject(ProjectPermissionSub.Identity, { identityId })
-      );
-    } else {
-      const { permission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
-        actor,
-        actorId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        actorAuthMethod,
-        actorOrgId
+      permission.assert({
+        action: ProjectPermissionIdentityActions.Read,
+        subject: ProjectPermissionSub.Identity,
+        fields: { identityId }
       });
-      ForbiddenError.from(permission).throwUnlessCan(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity);
+    } else {
+      const permission = await orgPermissionService.getOrgPermission({
+        actor,
+        orgId: identityMembershipOrg.scopeOrgId
+      });
+      permission.assert({ action: OrgPermissionIdentityActions.Read, subject: OrgPermissionSubjects.Identity });
     }
-    const { decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: identityMembershipOrg.scopeOrgId
     });
@@ -1695,47 +1631,26 @@ export const identityKubernetesAuthServiceFactory = ({
       caCert = decryptor({ cipherTextBlob: identityKubernetesAuth.encryptedKubernetesCaCertificate }).toString();
     }
 
-    // a template's reviewer JWT is an org-scoped write-only credential copied onto the
-    // identity row; identity-level readers must not be able to recover it, including
-    // after an unlink (the copied credential keeps its template provenance). Manually
-    // configured identities keep read-back (the caller supplied that value themselves).
-    let tokenReviewerJwt = "";
-    if (
-      !identityKubernetesAuth.templateId &&
-      !identityKubernetesAuth.isTokenReviewerJwtTemplateSourced &&
-      identityKubernetesAuth.encryptedKubernetesTokenReviewerJwt
-    ) {
-      tokenReviewerJwt = decryptor({
-        cipherTextBlob: identityKubernetesAuth.encryptedKubernetesTokenReviewerJwt
-      }).toString();
-    }
-
     return {
       ...identityKubernetesAuth,
       caCert,
-      tokenReviewerJwt,
+      tokenReviewerJwt: "",
+      hasTokenReviewerJwt: Boolean(identityKubernetesAuth.encryptedKubernetesTokenReviewerJwt),
       orgId: identityMembershipOrg.scopeOrgId,
       gatewayId: identityKubernetesAuth.gatewayV2Id
     };
   };
 
-  const revokeIdentityKubernetesAuth = async ({
-    identityId,
-    actorId,
-    actor,
-    actorAuthMethod,
-    actorOrgId,
-    isActorSuperAdmin
-  }: TRevokeKubernetesAuthDTO) => {
+  const revokeIdentityKubernetesAuth = async ({ identityId, actor, isActorSuperAdmin }: TRevokeKubernetesAuthDTO) => {
     const identityMembershipOrg = await membershipIdentityDAL.getIdentityById({
       scopeData: {
         scope: AccessScope.Organization,
-        orgId: actorOrgId
+        orgId: actor.org.id
       },
       identityId
     });
     if (!identityMembershipOrg) throw new NotFoundError({ message: `Failed to find identity with ID ${identityId}` });
-    if (identityMembershipOrg.identity.orgId !== actorOrgId) {
+    if (identityMembershipOrg.identity.orgId !== actor.org.id) {
       throw new ForbiddenRequestError({ message: "Sub organization not authorized to access this identity" });
     }
 
@@ -1744,22 +1659,17 @@ export const identityKubernetesAuthServiceFactory = ({
         message: "The identity does not have kubernetes auth"
       });
     }
-    await assertIdentityAuthAccessAllowed(
-      { permissionService, orgDAL },
-      {
-        identityId,
-        orgId: identityMembershipOrg.scopeOrgId,
-        projectId: identityMembershipOrg.identity.projectId,
-        action: OrgPermissionIdentityActions.RevokeAuth,
-        baseMessage: "Failed to revoke kubernetes auth of identity with more privileged role",
-        actor,
-        actorId,
-        actorAuthMethod,
-        actorOrgId
-      }
-    );
+    await assertIdentityAuthAccessAllowed(identityAuthPermissionDeps, {
+      identityId,
+      identityName: identityMembershipOrg.identity.name,
+      orgId: identityMembershipOrg.scopeOrgId,
+      projectId: identityMembershipOrg.identity.projectId,
+      action: OrgPermissionIdentityActions.RevokeAuth,
+      baseMessage: "Failed to revoke kubernetes auth of identity with more privileged role",
+      actor
+    });
 
-    await validateIdentityUpdateForSuperAdminPrivileges(identityId, isActorSuperAdmin);
+    await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, identityId, isActorSuperAdmin);
     const revokedIdentityKubernetesAuth = await identityKubernetesAuthDAL.transaction(async (tx) => {
       const deletedKubernetesAuth = await identityKubernetesAuthDAL.delete({ identityId }, tx);
       await identityAccessTokenDAL.delete({ identityId, authMethod: IdentityAuthMethod.KUBERNETES_AUTH }, tx);
@@ -1769,8 +1679,8 @@ export const identityKubernetesAuthServiceFactory = ({
           membership: identityMembershipOrg,
           authMethod: IdentityAuthMethod.KUBERNETES_AUTH,
           change: IdentityAuthMethodChange.Removed,
-          actor,
-          actorId
+          actor: actor.principal.type,
+          actorId: actor.principal.id
         },
         tx
       );

@@ -3,8 +3,20 @@ export {
   matchesAllowedEmailDomain,
   normalizeAllowedEmailDomains
 } from "./email-domain-matcher";
-export type { TValidatedHost } from "./safe-request";
-export { buildSsrfSafeAgent, safeRequest } from "./safe-request";
+export type { TSsrfSafeUrl, TValidatedHost } from "./safe-request";
+export {
+  buildSsrfSafeAgent,
+  buildSsrfSafeJwksFetcher,
+  buildSsrfSafeUrl,
+  buildUncachedSsrfSafeAgent,
+  buildUrlForValidatedHost,
+  lookupFromCheckedAddresses,
+  pickValidatedAddress,
+  PRIVATE_ADDRESS_REFUSED_MESSAGE,
+  safeRequest,
+  ssrfSafeLookup,
+  validateAndPinUrl
+} from "./safe-request";
 export {
   isAliasedEmail,
   isDisposableEmail,
@@ -25,6 +37,7 @@ export {
 } from "./validate-smb";
 export {
   blockLocalAndPrivateIpAddresses,
+  isValidAzureAppConfigurationUrl,
   isValidAzureKeyVaultUrl,
   ssrfSafeGet,
   ssrfSafePost,

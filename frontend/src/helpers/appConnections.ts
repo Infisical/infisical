@@ -27,6 +27,7 @@ import {
   DaytonaConnectionMethod,
   DbtConnectionMethod,
   DevinConnectionMethod,
+  SentinelOneConnectionMethod,
   FlyioConnectionMethod,
   GcpConnectionMethod,
   GitHubConnectionMethod,
@@ -54,14 +55,18 @@ import {
 } from "@app/hooks/api/appConnections/types";
 import { AdcsConnectionMethod } from "@app/hooks/api/appConnections/types/adcs-connection";
 import { AnthropicConnectionMethod } from "@app/hooks/api/appConnections/types/anthropic-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { ChecklyConnectionMethod } from "@app/hooks/api/appConnections/types/checkly-connection";
 import { ChefConnectionMethod } from "@app/hooks/api/appConnections/types/chef-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
+import { ClickHouseConnectionMethod } from "@app/hooks/api/appConnections/types/clickhouse-connection";
 import { Cloud66ConnectionMethod } from "@app/hooks/api/appConnections/types/cloud-66-connection";
 import { ConvexConnectionMethod } from "@app/hooks/api/appConnections/types/convex-connection";
+import { CoolifyConnectionMethod } from "@app/hooks/api/appConnections/types/coolify-connection";
 import { DatadogConnectionMethod } from "@app/hooks/api/appConnections/types/datadog-connection";
 import { DigiCertConnectionMethod } from "@app/hooks/api/appConnections/types/digicert-connection";
 import { DigitalOceanConnectionMethod } from "@app/hooks/api/appConnections/types/digital-ocean";
@@ -73,10 +78,14 @@ import { FireworksConnectionMethod } from "@app/hooks/api/appConnections/types/f
 import { GoDaddyConnectionMethod } from "@app/hooks/api/appConnections/types/godaddy-connection";
 import { HasuraCloudConnectionMethod } from "@app/hooks/api/appConnections/types/hasura-cloud-connection";
 import { HerokuConnectionMethod } from "@app/hooks/api/appConnections/types/heroku-connection";
-import { HpeIloConnectionMethod } from "@app/hooks/api/appConnections/types/hpe-ilo-connection";
+import { ImpervaConnectionMethod } from "@app/hooks/api/appConnections/types/imperva-connection";
+import { IncidentIoConnectionMethod } from "@app/hooks/api/appConnections/types/incident-io-connection";
+import { JenkinsConnectionMethod } from "@app/hooks/api/appConnections/types/jenkins-connection";
+import { JiraConnectionMethod } from "@app/hooks/api/appConnections/types/jira-connection";
 import { KeeperConnectionMethod } from "@app/hooks/api/appConnections/types/keeper-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
 import { LaravelForgeConnectionMethod } from "@app/hooks/api/appConnections/types/laravel-forge-connection";
+import { LinearConnectionMethod } from "@app/hooks/api/appConnections/types/linear-connection";
 import { LiteLLMConnectionMethod } from "@app/hooks/api/appConnections/types/litellm-connection";
 import { MicrosoftIntuneConnectionMethod } from "@app/hooks/api/appConnections/types/microsoft-intune-connection";
 import { NetlifyConnectionMethod } from "@app/hooks/api/appConnections/types/netlify-connection";
@@ -92,10 +101,13 @@ import { PaloAltoNetworksConnectionMethod } from "@app/hooks/api/appConnections/
 import { PortainerConnectionMethod } from "@app/hooks/api/appConnections/types/portainer-connection";
 import { PowerDnsConnectionMethod } from "@app/hooks/api/appConnections/types/powerdns-connection";
 import { RailwayConnectionMethod } from "@app/hooks/api/appConnections/types/railway-connection";
+import { RedfishConnectionMethod } from "@app/hooks/api/appConnections/types/redfish-connection";
 import { RenderConnectionMethod } from "@app/hooks/api/appConnections/types/render-connection";
+import { Rfc2136ConnectionMethod } from "@app/hooks/api/appConnections/types/rfc2136-connection";
 import { RundeckConnectionMethod } from "@app/hooks/api/appConnections/types/rundeck-connection";
 import { S3CompatibleConnectionMethod } from "@app/hooks/api/appConnections/types/s3-compatible-connection";
 import { SalesforceConnectionMethod } from "@app/hooks/api/appConnections/types/salesforce-connection";
+import { ServiceNowConnectionMethod } from "@app/hooks/api/appConnections/types/servicenow-connection";
 import { SmbConnectionMethod } from "@app/hooks/api/appConnections/types/smb-connection";
 import { SnowflakeConnectionMethod } from "@app/hooks/api/appConnections/types/snowflake-connection";
 import { SpaceliftConnectionMethod } from "@app/hooks/api/appConnections/types/spacelift-connection";
@@ -146,7 +158,7 @@ export const APP_CONNECTION_MAP: Record<
     name: "GCP",
     image: "Google Cloud Platform.png",
     category: "GOOGLE CLOUD",
-    description: "Authenticate via service account impersonation."
+    description: "Authenticate via workload identity federation or service account impersonation."
   },
   [AppConnection.AzureKeyVault]: {
     name: "Azure Key Vault",
@@ -346,6 +358,13 @@ export const APP_CONNECTION_MAP: Record<
     category: "DNS",
     description: "Manage DNS records on a self-hosted PowerDNS server."
   },
+  [AppConnection.Rfc2136]: {
+    name: "DNS Server (RFC 2136)",
+    image: "DNS Server.svg",
+    aliases: ["bind", "knot", "tsig", "nsupdate", "dynamic dns"],
+    category: "DNS",
+    description: "Manage DNS records on your own DNS server, such as BIND or Knot, with a TSIG key."
+  },
   [AppConnection.UltraDNS]: {
     name: "UltraDNS",
     image: "UltraDNS.png",
@@ -417,6 +436,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "MongoDB.png",
     category: "DATABASE",
     description: "Connect to a MongoDB database."
+  },
+  [AppConnection.ClickHouse]: {
+    name: "ClickHouse",
+    image: "ClickHouse.png",
+    category: "DATABASE",
+    description: "Connect to a ClickHouse database."
   },
   [AppConnection.LaravelForge]: {
     name: "Laravel Forge",
@@ -536,6 +561,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "NETWORKING",
     description: "Connect to a Palo Alto Networks firewall or Panorama."
   },
+  [AppConnection.Imperva]: {
+    name: "Imperva",
+    image: "Imperva.png",
+    category: "NETWORKING",
+    description: "Manage websites protected by Imperva Cloud WAF."
+  },
   [AppConnection.KempLoadMaster]: {
     name: "Kemp LoadMaster",
     image: "Kemp LoadMaster.png",
@@ -567,7 +598,7 @@ export const APP_CONNECTION_MAP: Record<
     description: "GraphQL API and data access for Hasura Cloud."
   },
   [AppConnection.OVH]: {
-    name: "OVH Cloud",
+    name: "OVHcloud",
     image: "OVH.png",
     category: "CLOUD",
     description: "Account and service access for OVHcloud."
@@ -578,6 +609,12 @@ export const APP_CONNECTION_MAP: Record<
     size: 55,
     category: "AI",
     description: "Manage Devin API access."
+  },
+  [AppConnection.SentinelOne]: {
+    name: "SentinelOne",
+    image: "SentinelOne.png",
+    category: "SECURITY",
+    description: "Check device posture with SentinelOne before PAM access."
   },
   [AppConnection.Ona]: {
     name: "Ona",
@@ -628,11 +665,11 @@ export const APP_CONNECTION_MAP: Record<
     category: "NETWORKING",
     description: "Manage an F5 BIG-IP appliance."
   },
-  [AppConnection.HpeIloRedFish]: {
-    name: "HPE iLO",
-    image: "HPE iLO.png",
+  [AppConnection.Redfish]: {
+    name: "Redfish",
+    image: "Redfish.png",
     category: "INFRASTRUCTURE",
-    description: "Manage an HPE iLO server through the Redfish API."
+    description: "Manage a server through its Redfish API, such as HPE iLO."
   },
   [AppConnection.Convex]: {
     name: "Convex",
@@ -682,12 +719,62 @@ export const APP_CONNECTION_MAP: Record<
     category: "PLATFORM",
     description: "Organization secret access for Daytona sandboxes."
   },
+  [AppConnection.ServiceNow]: {
+    name: "ServiceNow",
+    image: "ServiceNow.png",
+    category: "PLATFORM",
+    description: "Route access requests through ServiceNow approvals.",
+    enterprise: true
+  },
   [AppConnection.S3Compatible]: {
     name: "S3-Compatible Storage",
     image: "S3 Compatible.svg",
     aliases: ["aws s3", "cloudflare r2", "google cloud storage", "gcs", "oracle", "oci"],
     category: "STORAGE",
     description: "Connect to AWS S3, Cloudflare R2, Google Cloud Storage or OCI Object Storage."
+  },
+  [AppConnection.AzureBlobStorage]: {
+    name: "Azure Blob Storage",
+    image: "Microsoft Azure.png",
+    aliases: ["azure storage", "blob"],
+    category: "STORAGE",
+    description: "Store PAM session recordings in an Azure storage account."
+  },
+  [AppConnection.Jira]: {
+    name: "Jira",
+    image: "Jira.svg",
+    category: "PRODUCTIVITY",
+    description: "Atlassian Jira Cloud and Data Center."
+  },
+  [AppConnection.IncidentIo]: {
+    name: "incident.io",
+    image: "incident.io.png",
+    category: "MONITORING",
+    description: "On-call schedules for PAM auto-approval."
+  },
+  [AppConnection.Linear]: {
+    name: "Linear",
+    image: "Linear.svg",
+    category: "PRODUCTIVITY",
+    description: "Linear issues for PAM auto-approval."
+  },
+  [AppConnection.Jenkins]: {
+    name: "Jenkins",
+    image: "Jenkins.png",
+    category: "CI/CD",
+    description: "Credentials and folder access for Jenkins."
+  },
+  [AppConnection.Coolify]: {
+    name: "Coolify",
+    image: "Coolify.png",
+    category: "HOSTING",
+    description: "Application, service and database access for Coolify."
+  },
+  [AppConnection.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Cluster secret access for Buildkite."
   }
 };
 
@@ -752,13 +839,40 @@ export const POPULAR_APP_CONNECTIONS: AppConnection[] = [
   AppConnection.Vercel
 ];
 
-export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) => {
+// Created before it can be verified, so creating it is a step of the form rather than the end of it
+export const isFederatedAppConnection = ({
+  app,
+  method
+}: Pick<TAppConnection, "app" | "method">) => {
+  switch (method) {
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDNSConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
+      return true;
+    default:
+      return app === AppConnection.GCP && method === GcpConnectionMethod.WorkloadIdentityFederation;
+  }
+};
+
+// ADCS shares its "username-password" value with other apps, so its NTLM label needs the app to be known.
+export const getAppConnectionMethodDetails = (
+  method: TAppConnection["method"],
+  app?: AppConnection
+) => {
+  if (app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword) {
+    return { name: "NTLM", icon: LockIcon };
+  }
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
       return { name: "GitHub App", icon: GithubIcon };
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:
+    case JiraConnectionMethod.PersonalAccessToken:
       return { name: "Personal Access Token", icon: KeyRoundIcon };
     case AzureKeyVaultConnectionMethod.OAuth:
     case AzureAppConfigurationConnectionMethod.OAuth:
@@ -773,11 +887,14 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AwsConnectionMethod.AccessKey:
     case OCIConnectionMethod.AccessKey:
     case S3CompatibleConnectionMethod.AccessKey:
+    case AzureBlobStorageConnectionMethod.AccessKey:
       return { name: "Access Key", icon: KeyRoundIcon };
     case AwsConnectionMethod.AssumeRole:
       return { name: "Assume Role", icon: UserIcon };
     case GcpConnectionMethod.ServiceAccountImpersonation:
       return { name: "Service Account Impersonation", icon: UserIcon };
+    case GcpConnectionMethod.WorkloadIdentityFederation:
+      return { name: "Workload Identity Federation", icon: IdCardIcon };
     case DatabricksConnectionMethod.ServicePrincipal:
       return { name: "Service Principal", icon: UserIcon };
     case CamundaConnectionMethod.ClientCredentials:
@@ -790,6 +907,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case BitbucketConnectionMethod.ApiToken:
     case ZabbixConnectionMethod.ApiToken:
     case DigitalOceanConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
     case NorthflankConnectionMethod.ApiToken:
     case OktaConnectionMethod.ApiToken:
     case LaravelForgeConnectionMethod.ApiToken:
@@ -799,6 +917,10 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case DopplerConnectionMethod.ApiToken:
     case RundeckConnectionMethod.ApiToken:
     case PortainerConnectionMethod.ApiToken:
+    case JiraConnectionMethod.ApiToken:
+    case JenkinsConnectionMethod.ApiToken:
+    case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
       return { name: "API Token", icon: KeyRoundIcon };
     case VenafiConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
@@ -810,8 +932,11 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AdcsConnectionMethod.UsernamePassword:
     case RedisConnectionMethod.UsernameAndPassword:
     case MongoDBConnectionMethod.UsernameAndPassword:
+    case ClickHouseConnectionMethod.UsernameAndPassword:
     case UltraDNSConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case AdcsConnectionMethod.Kerberos:
+      return { name: "Kerberos", icon: KeyRoundIcon };
     case SnowflakeConnectionMethod.UsernameAndToken:
       return { name: "Username & Token", icon: KeyRoundIcon };
     case HCVaultConnectionMethod.AccessToken:
@@ -856,9 +981,14 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case DaytonaConnectionMethod.ApiKey:
     case PowerDnsConnectionMethod.ApiKey:
     case KeeperConnectionMethod.ApiKey:
+    case IncidentIoConnectionMethod.ApiKey:
+    case LinearConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
     case ChefConnectionMethod.UserKey:
       return { name: "User Key", icon: KeyRoundIcon };
+    case Rfc2136ConnectionMethod.TsigKey:
+      return { name: "TSIG Key", icon: KeyRoundIcon };
+    case AzureBlobStorageConnectionMethod.ClientSecret:
     case AzureClientSecretsConnectionMethod.ClientSecret:
     case AzureAppConfigurationConnectionMethod.ClientSecret:
     case AzureKeyVaultConnectionMethod.ClientSecret:
@@ -867,6 +997,13 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AzureClientSecretsConnectionMethod.Certificate:
     case AzureKeyVaultConnectionMethod.Certificate:
       return { name: "Certificate", icon: FileBadgeIcon };
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+    case AzureAppConfigurationConnectionMethod.ManagedIdentity:
+    case AzureClientSecretsConnectionMethod.ManagedIdentity:
+    case AzureDevOpsConnectionMethod.ManagedIdentity:
+    case AzureDNSConnectionMethod.ManagedIdentity:
+    case AzureEntraIdConnectionMethod.ManagedIdentity:
+      return { name: "Managed Identity", icon: IdCardIcon };
     case DNSMadeEasyConnectionMethod.APIKeySecret:
     case SpaceliftConnectionMethod.ApiKeySecret:
       return { name: "API Key & Secret", icon: KeyRoundIcon };
@@ -893,12 +1030,16 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case KempLoadMasterConnectionMethod.BasicAuth:
     case NutanixPrismCentralConnectionMethod.BasicAuth:
     case F5BigIpConnectionMethod.BasicAuth:
-    case HpeIloConnectionMethod.BasicAuth:
+    case RedfishConnectionMethod.BasicAuth:
+    case ServiceNowConnectionMethod.BasicAuth:
       return { name: "Basic Auth", icon: LockIcon };
     case NutanixPrismCentralConnectionMethod.ApiKey:
+    case ImpervaConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
     case OVHConnectionMethod.Certificate:
       return { name: "Certificate", icon: FileBadgeIcon };
+    case OVHConnectionMethod.Token:
+      return { name: "Token", icon: KeyRoundIcon };
     default:
       throw new Error(`Unhandled App Connection Method: ${method}`);
   }
@@ -938,6 +1079,7 @@ export const AWS_REGIONS = [
 
 export const CSRF_TOKEN_STORAGE_KEY = "latestCSRFToken";
 export const GITHUB_CONNECTION_FORM_STORAGE_KEY = "githubConnectionFormData";
+export const V4_CONNECTION_REDIRECT_STORAGE_KEY = "v4-app-connection-redirect";
 
 export const buildGitHubHostUrl = (host?: string | null) =>
   host && host.trim().length > 0 ? `https://${host.trim()}` : "https://github.com";

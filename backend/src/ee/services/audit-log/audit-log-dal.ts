@@ -4,13 +4,12 @@ import { v4 as uuidv4 } from "uuid";
 
 import { TDbClient } from "@app/db";
 import { TableName, TAuditLogs, TAuditLogsInsert } from "@app/db/schemas";
-import { getConfig } from "@app/lib/config/env";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
 import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 
+import { getCertificateFilterMatchers, TAuditLogCertificateFilter } from "./audit-log-certificate-filter";
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
 type TAggregateQuery = {
@@ -21,10 +20,10 @@ type TAggregateQuery = {
   endDate: string;
 };
 
-export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "find"> {
+export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "find" | "create"> {
+  create: (data: TAuditLogsInsert, isPostgresStorageDisabled: boolean) => Promise<TAuditLogs>;
   pruneAuditLog: () => Promise<void>;
   getApproximateRowCount: () => Promise<number>;
-  batchCreate: (logs: TAuditLogsInsert[]) => Promise<void>;
   find: (
     arg: Omit<TFindQuery, "actor" | "eventType"> & {
       actorId?: string | undefined;
@@ -35,6 +34,7 @@ export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "
       excludeEventType?: EventType[] | undefined;
       eventMetadata?: Record<string, string> | undefined;
       pamScope?: TPamAuditLogScope | undefined;
+      certificateFilter?: TAuditLogCertificateFilter | undefined;
     },
     tx?: knex.Knex
   ) => Promise<TAuditLogs[]>;
@@ -71,7 +71,6 @@ export type TPamAuditLogScope = {
 const QUERY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 const AUDIT_LOG_PRUNE_BATCH_SIZE = 10000;
 const MAX_RETRY_ON_FAILURE = 3;
-const AUDIT_LOG_BATCH_INSERT_CHUNK_SIZE = 1000;
 
 export const auditLogDALFactory = (db: TDbClient) => {
   const auditLogOrm = ormify(db, TableName.AuditLog);
@@ -93,7 +92,8 @@ export const auditLogDALFactory = (db: TDbClient) => {
       eventType,
       excludeEventType,
       eventMetadata,
-      pamScope
+      pamScope,
+      certificateFilter
     },
     tx
   ) => {
@@ -172,6 +172,55 @@ export const auditLogDALFactory = (db: TDbClient) => {
       if (eventMetadata && Object.keys(eventMetadata).length) {
         Object.entries(eventMetadata).forEach(([key, value]) => {
           void sqlQuery.whereRaw(`"eventMetadata" @> jsonb_build_object(?::text, ?::text)`, [key, value]);
+        });
+      }
+
+      // Keys are compile-time constants from the catalog, so they are inlined. Each list of values is bound as one JSON
+      // array, so a common name shared by many certificates can't run past the bind parameter limit.
+      if (certificateFilter) {
+        const metaColumn = `"${TableName.AuditLog}"."eventMetadata"`;
+        const jsonArray = (values: string[]) => JSON.stringify(values);
+        const arrayItems = (key: string) =>
+          `jsonb_array_elements(CASE WHEN jsonb_typeof(${metaColumn}->'${key}') = 'array' THEN ${metaColumn}->'${key}' ELSE '[]'::jsonb END)`;
+        const matchers = getCertificateFilterMatchers(certificateFilter);
+
+        void sqlQuery.where((certificateScope) => {
+          matchers.forEach((matcher) => {
+            switch (matcher.kind) {
+              case "value":
+                void certificateScope.orWhereRaw(
+                  `${metaColumn}->>'${matcher.key}' IN (SELECT jsonb_array_elements_text(?::jsonb))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "list":
+                void certificateScope.orWhereRaw(
+                  `jsonb_exists_any(${metaColumn}->'${matcher.key}', ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "objectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE item->>'${matcher.field}' IN (SELECT jsonb_array_elements_text(?::jsonb)))`,
+                  [jsonArray(matcher.values)]
+                );
+                break;
+              case "caseInsensitiveValue":
+                void certificateScope.orWhereRaw(`lower(${metaColumn}->>'${matcher.key}') = ?`, [matcher.value]);
+                break;
+              case "caseInsensitiveObjectList":
+                void certificateScope.orWhereRaw(
+                  `EXISTS (SELECT 1 FROM ${arrayItems(matcher.key)} AS item WHERE lower(item->>'${matcher.field}') = ?)`,
+                  [matcher.value]
+                );
+                break;
+              default:
+                break;
+            }
+          });
+          if (!matchers.length) {
+            void certificateScope.whereRaw("1 = 0");
+          }
         });
       }
 
@@ -302,35 +351,17 @@ export const auditLogDALFactory = (db: TDbClient) => {
     }
   };
 
-  const create: TAuditLogDALFactory["create"] = async (tx) => {
-    const config = getConfig();
-
-    if (config.DISABLE_POSTGRES_AUDIT_LOG_STORAGE) {
+  const create: TAuditLogDALFactory["create"] = async (data, isPostgresStorageDisabled) => {
+    if (isPostgresStorageDisabled) {
       return {
-        ...tx,
+        ...data,
         id: uuidv4(),
         createdAt: new Date(),
         updatedAt: new Date()
       };
     }
 
-    return auditLogOrm.create(tx);
-  };
-
-  const batchCreate: TAuditLogDALFactory["batchCreate"] = async (logs) => {
-    if (logs.length === 0) return;
-    if (getConfig().DISABLE_POSTGRES_AUDIT_LOG_STORAGE) return;
-
-    try {
-      await db.transaction(async (tx) => {
-        for (const chunk of chunkArray(logs, AUDIT_LOG_BATCH_INSERT_CHUNK_SIZE)) {
-          // eslint-disable-next-line no-await-in-loop
-          await tx(TableName.AuditLog).insert(chunk).onConflict().ignore();
-        }
-      });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "auditLogBulkInsert" });
-    }
+    return auditLogOrm.create(data);
   };
 
   const countByDateAndActor = async (
@@ -433,7 +464,6 @@ export const auditLogDALFactory = (db: TDbClient) => {
   return {
     ...auditLogOrm,
     create,
-    batchCreate,
     pruneAuditLog,
     getApproximateRowCount,
     find,

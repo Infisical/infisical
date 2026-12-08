@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   CopyIcon,
@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import {
+  CustomRolesUpgradeIntent,
+  FolderAccessControlsUpgradeIntent,
+  UpgradeGate
+} from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -39,6 +44,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
   Pagination,
+  RowLink,
   Skeleton,
   Table,
   TableBody,
@@ -48,8 +54,14 @@ import {
   TableRow,
   type TableSortDirection
 } from "@app/components/v3";
-import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app/context";
-import { getProjectBaseURL, hidesProjects } from "@app/helpers/project";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  useOrganization,
+  useProject,
+  useSubscription
+} from "@app/context";
+import { getInstancePinningLink, getProjectBaseURL, hidesProjects } from "@app/helpers/project";
 import { isCustomProjectRole } from "@app/helpers/roles";
 import {
   getUserTablePreference,
@@ -78,16 +90,29 @@ type RoleSortState = {
 
 export const ProjectRoleList = () => {
   const scopeVariant = useScopeVariant();
-  const navigate = useNavigate();
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
     "role",
     "deleteRole",
-    "duplicateRole"
+    "duplicateRole",
+    "upgradePlan",
+    "folderAccessUpgrade"
   ] as const);
   const { currentProject } = useProject();
+  const { currentOrg } = useOrganization();
+  const { subscription } = useSubscription();
   const projectId = currentProject?.id || "";
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
   const projectsHidden = hidesProjects(currentProject?.type);
+  const canOfferFolderAccess =
+    currentProject?.type === ProjectType.SecretManager && !subscription?.secretsFolderRbac;
+  const navigate = useNavigate();
+  const shouldOpenCreateRole = useSearch({ strict: false, select: (el) => el?.createRole });
+
+  useEffect(() => {
+    if (!shouldOpenCreateRole) return;
+    handlePopUpOpen(subscription && !subscription.rbac ? "upgradePlan" : "role");
+    navigate({ to: ".", search: (prev) => ({ ...prev, createRole: false }), replace: true });
+  }, [shouldOpenCreateRole]);
 
   const { data: roles, isPending: isRolesLoading } = useGetProjectRoles(
     projectId,
@@ -97,7 +122,7 @@ export const ProjectRoleList = () => {
   const { mutateAsync: deleteRole, isPending: isDeletingRole } = useDeleteProjectRole();
 
   const handleRoleDelete = async () => {
-    const { id, name } = popUp?.deleteRole?.data as TProjectRole;
+    const { id, name } = popUp.deleteRole.data as TProjectRole;
     await deleteRole({
       projectId,
       projectType: currentProject?.type,
@@ -196,11 +221,13 @@ export const ProjectRoleList = () => {
                 {(isAllowed) => (
                   <Button
                     variant={scopeVariant}
-                    onClick={() => handlePopUpOpen("role")}
+                    onClick={() =>
+                      handlePopUpOpen(subscription && !subscription.rbac ? "upgradePlan" : "role")
+                    }
                     isDisabled={!isAllowed}
                   >
                     <PlusIcon />
-                    {projectsHidden ? "Add Role" : "Add Project Role"}
+                    {projectsHidden ? "Add Role" : "Create Custom Project Role"}
                   </Button>
                 )}
               </ProjectPermissionCan>
@@ -324,27 +351,22 @@ export const ProjectRoleList = () => {
                       slug as ProjectMembershipRole
                     );
 
-                    const navigateToRole = () =>
-                      navigate({
+                    const roleLink =
+                      getInstancePinningLink(currentOrg.id, currentProject, `roles/${slug}`) ??
+                      ({
                         to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug`,
                         params: {
+                          orgId: currentOrg.id,
                           projectId: currentProject.id,
                           roleSlug: slug
                         }
-                      });
+                      } as const);
 
                     return (
-                      <TableRow
-                        key={`role-list-${id}`}
-                        tabIndex={0}
-                        aria-label={`View ${name}`}
-                        onClick={navigateToRole}
-                        onKeyDown={(event) => {
-                          if (event.target !== event.currentTarget || event.key !== "Enter") return;
-                          navigateToRole();
-                        }}
-                      >
-                        <TableCell isTruncatable>{name}</TableCell>
+                      <TableRow key={`role-list-${id}`} linked>
+                        <TableCell isTruncatable>
+                          <RowLink {...roleLink}>{name}</RowLink>
+                        </TableCell>
                         <TableCell isTruncatable>{slug}</TableCell>
                         <TableCell>
                           <Badge variant="ghost">
@@ -379,15 +401,11 @@ export const ProjectRoleList = () => {
                                 a={ProjectPermissionSub.Role}
                               >
                                 {(isAllowed) => (
-                                  <DropdownMenuItem
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      navigateToRole();
-                                    }}
-                                    isDisabled={!isAllowed}
-                                  >
-                                    {isNonMutatable ? <EyeIcon /> : <PencilIcon />}
-                                    {`${isNonMutatable ? "View" : "Edit"} Role`}
+                                  <DropdownMenuItem asChild isDisabled={!isAllowed}>
+                                    <Link {...roleLink}>
+                                      {isNonMutatable ? <EyeIcon /> : <PencilIcon />}
+                                      {`${isNonMutatable ? "View" : "Edit"} Role`}
+                                    </Link>
                                   </DropdownMenuItem>
                                 )}
                               </ProjectPermissionCan>
@@ -467,6 +485,35 @@ export const ProjectRoleList = () => {
         isOpen={popUp.duplicateRole.isOpen}
         onOpenChange={(isOpen) => handlePopUpToggle("duplicateRole", isOpen)}
         roleSlug={(popUp?.duplicateRole?.data as TProjectRole)?.slug}
+      />
+      <UpgradeGate
+        paywallKey="project.role"
+        isOpen={popUp.upgradePlan.isOpen}
+        onOpenChange={(open) => handlePopUpToggle("upgradePlan", open)}
+        intent={{
+          ...CustomRolesUpgradeIntent,
+          isEnterpriseFeature: false
+        }}
+        alternative={
+          canOfferFolderAccess
+            ? {
+                title: "Only Need Folder-Level Access?",
+                description:
+                  "Folder access controls grant users and machine identities access to specific environments and folders without a custom role. They're included with Secrets Management Pro.",
+                actionLabel: "View Pro Plan",
+                onSelect: () => {
+                  handlePopUpToggle("upgradePlan", false);
+                  handlePopUpOpen("folderAccessUpgrade");
+                }
+              }
+            : undefined
+        }
+      />
+      <UpgradeGate
+        paywallKey="project.role.folder-access"
+        isOpen={popUp.folderAccessUpgrade.isOpen}
+        onOpenChange={(open) => handlePopUpToggle("folderAccessUpgrade", open)}
+        intent={FolderAccessControlsUpgradeIntent}
       />
     </>
   );

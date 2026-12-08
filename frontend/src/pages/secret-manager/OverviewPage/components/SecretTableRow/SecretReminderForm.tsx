@@ -48,7 +48,7 @@ import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders";
 import { reminderKeys } from "@app/hooks/api/reminders/queries";
 import { Reminder } from "@app/hooks/api/reminders/types";
-import { secretKeys } from "@app/hooks/api/secrets/queries";
+import { invalidateProjectSecrets } from "@app/hooks/api/secrets/queries";
 import { ChannelsField } from "@app/views/Alerts";
 
 const MIN_REPEAT_DAYS = 1;
@@ -119,6 +119,7 @@ type Props = {
 
   reminder?: Reminder;
   onClose?: () => void;
+  onSaved?: (isEmpty: boolean) => void;
 };
 
 export const SecretReminderForm = ({
@@ -127,7 +128,8 @@ export const SecretReminderForm = ({
   environment,
   secretPath,
   reminder,
-  onClose
+  onClose,
+  onSaved
 }: Props) => {
   const queryClient = useQueryClient();
   const { projectId, currentProject } = useProject();
@@ -220,9 +222,7 @@ export const SecretReminderForm = ({
     queryClient.invalidateQueries({
       queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
     });
-    queryClient.invalidateQueries({
-      queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
-    });
+    invalidateProjectSecrets(queryClient, { projectId, environment, secretPath });
     queryClient.invalidateQueries({
       queryKey: reminderKeys.getReminder(secretId)
     });
@@ -263,6 +263,7 @@ export const SecretReminderForm = ({
     });
 
     reset();
+    onSaved?.(false);
     onClose?.();
   };
 
@@ -270,6 +271,7 @@ export const SecretReminderForm = ({
     await deleteReminder({ reminderId: reminder?.id || "", secretId });
     invalidateQueries();
     reset();
+    onSaved?.(true);
     onClose?.();
 
     createNotification({

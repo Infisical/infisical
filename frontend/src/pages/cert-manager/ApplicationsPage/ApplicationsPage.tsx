@@ -1,8 +1,15 @@
 import { useState } from "react";
-import { Helmet } from "react-helmet";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { InfoIcon, MoreHorizontalIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  InfoIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  SearchIcon,
+  SlidersHorizontalIcon
+} from "lucide-react";
+import { twMerge } from "tailwind-merge";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   Button,
   Card,
@@ -21,28 +28,40 @@ import {
   EmptyHeader,
   EmptyTitle,
   IconButton,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   PageHeader,
   PageLoader,
   Pagination,
   ResourceIcon,
+  RowLink,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableSortDirection,
   Tooltip,
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useProjectPermission } from "@app/context";
+import { useProject, useProjectPermission } from "@app/context";
+import { getInstancePinningLink } from "@app/helpers/project";
 import {
   getUserTablePreference,
   PreferenceKey,
   setUserTablePreference
 } from "@app/helpers/userTablePreferences";
-import { TPkiApplication, useListPkiApplications } from "@app/hooks/api/pkiApplications";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
+import {
+  PkiApplicationOrderBy,
+  TPkiApplication,
+  useListPkiApplications
+} from "@app/hooks/api/pkiApplications";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { useDebounce } from "@app/hooks/useDebounce";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
@@ -53,14 +72,23 @@ import { PkiApplicationModal } from "./components/PkiApplicationModal";
 const APPLICATIONS_TABLE = "pkiApplicationsTable";
 
 export const ApplicationsPage = () => {
-  const { orgId } = useParams({ strict: false });
-  const navigate = useNavigate();
+  const { currentProject } = useProject();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(() =>
     getUserTablePreference(APPLICATIONS_TABLE, PreferenceKey.PerPage, 20)
   );
+  const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebounce(search, 300);
+  const [orderBy, setOrderBy] = useState(PkiApplicationOrderBy.CreatedAt);
+  const [orderDirection, setOrderDirection] = useState(OrderByDirection.DESC);
   const offset = (page - 1) * perPage;
-  const { data, isPending } = useListPkiApplications({ limit: perPage, offset });
+  const { data, isPending } = useListPkiApplications({
+    limit: perPage,
+    offset,
+    search: debouncedSearch || undefined,
+    orderBy,
+    orderDirection
+  });
   const applications = data?.applications;
   const totalCount = data?.total ?? 0;
 
@@ -70,6 +98,34 @@ export const ApplicationsPage = () => {
     setPerPage(newPerPage);
     setUserTablePreference(APPLICATIONS_TABLE, PreferenceKey.PerPage, newPerPage);
   };
+
+  const getSortDirection = (column: PkiApplicationOrderBy): TableSortDirection => {
+    if (orderBy !== column) return "none";
+    return orderDirection === OrderByDirection.ASC ? "ascending" : "descending";
+  };
+
+  const handleSortChange = (column: PkiApplicationOrderBy, direction: TableSortDirection) => {
+    setOrderBy(column);
+    setOrderDirection(direction === "descending" ? OrderByDirection.DESC : OrderByDirection.ASC);
+    setPage(1);
+  };
+
+  const renderSortableHead = (column: PkiApplicationOrderBy, label: string, className: string) => (
+    <TableHead
+      className={className}
+      sortDirection={getSortDirection(column)}
+      onSortChange={(direction) => handleSortChange(column, direction)}
+    >
+      {label}
+      <ChevronDownIcon
+        className={twMerge(
+          "size-3 transition-transform",
+          getSortDirection(column) === "descending" && "rotate-180",
+          orderBy !== column && "opacity-30"
+        )}
+      />
+    </TableHead>
+  );
 
   const { hasProjectRole } = useProjectPermission();
   const canCreateApplication = hasProjectRole("admin");
@@ -86,9 +142,13 @@ export const ApplicationsPage = () => {
       return (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>No existing applications</EmptyTitle>
+            <EmptyTitle>
+              {debouncedSearch ? "No applications match search" : "No existing applications"}
+            </EmptyTitle>
             <EmptyDescription>
-              Create an application to issue certificates for a workload
+              {debouncedSearch
+                ? "Try adjusting your search"
+                : "Create an application to issue certificates for a workload"}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -98,33 +158,37 @@ export const ApplicationsPage = () => {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-full">Name</TableHead>
-            <TableHead className="whitespace-nowrap">Profiles</TableHead>
-            <TableHead className="whitespace-nowrap">Members</TableHead>
-            <TableHead className="whitespace-nowrap">Certificates</TableHead>
-            <TableHead className="whitespace-nowrap">Created</TableHead>
+            {renderSortableHead(PkiApplicationOrderBy.Name, "Name", "w-full")}
+            {renderSortableHead(
+              PkiApplicationOrderBy.ProfileCount,
+              "Profiles",
+              "whitespace-nowrap"
+            )}
+            {renderSortableHead(PkiApplicationOrderBy.MemberCount, "Members", "whitespace-nowrap")}
+            {renderSortableHead(
+              PkiApplicationOrderBy.CertificateCount,
+              "Certificates",
+              "whitespace-nowrap"
+            )}
+            {renderSortableHead(PkiApplicationOrderBy.CreatedAt, "Created", "whitespace-nowrap")}
             <TableHead className="w-5" />
           </TableRow>
         </TableHeader>
         <TableBody>
           {applications.map((app) => (
-            <TableRow
-              key={app.id}
-              className="cursor-pointer"
-              onClick={() =>
-                navigate({
-                  to: "/organizations/$orgId/cert-manager/applications/$applicationName",
-                  params: {
-                    orgId: orgId ?? "",
-                    applicationName: app.name
-                  }
-                })
-              }
-            >
+            <TableRow key={app.id} linked>
               <TableCell className="w-full">
                 <div className="flex items-center gap-x-2 font-mono">
                   <ResourceIcon className="size-4 shrink-0 text-project" />
-                  <span>{app.name}</span>
+                  <RowLink
+                    {...getInstancePinningLink(
+                      currentProject.orgId,
+                      currentProject,
+                      `applications/${app.name}`
+                    )!}
+                  >
+                    {app.name}
+                  </RowLink>
                   {app.description?.length ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -174,9 +238,7 @@ export const ApplicationsPage = () => {
 
   return (
     <>
-      <Helmet>
-        <title>Applications</title>
-      </Helmet>
+      <PageTitle title="Applications" />
       <div className="h-full bg-page">
         <div className="mx-auto flex flex-col text-foreground-inverse">
           <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -207,6 +269,21 @@ export const ApplicationsPage = () => {
                 ) : null}
               </CardHeader>
               <CardContent>
+                <InputGroup className="mb-4">
+                  <InputGroupAddon>
+                    <SearchIcon />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Search applications..."
+                    aria-label="Search applications"
+                    maxLength={255}
+                  />
+                </InputGroup>
                 {renderApplications()}
                 {totalCount > 0 ? (
                   <Pagination

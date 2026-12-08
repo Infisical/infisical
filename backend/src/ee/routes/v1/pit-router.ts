@@ -3,16 +3,17 @@ import { z } from "zod";
 
 import { SecretApprovalRequestsSchema, SecretFoldersSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
-import { SecretNameSchema } from "@app/server/lib/schemas";
+import { SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG, SecretNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { commitChangesResponseSchema, resourceChangeSchema } from "@app/services/folder-commit/folder-commit-schemas";
-import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { SecretMetadataInputSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { limitSecretBatchSize } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const commitChangeSummarySchema = z.object({
@@ -100,6 +101,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getFolderCommitsCount",
       querystring: z.object({
         environment: z.string().trim(),
         path: z.string().trim().default("/").transform(removeTrailingSlash),
@@ -115,10 +117,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.getCommitsCount({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         environment: req.query.environment,
         path: req.query.path
@@ -149,6 +148,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listFolderCommits",
       querystring: folderScopeQuerySchema.extend({
         offset: z.coerce.number().min(0).default(0),
         limit: z.coerce.number().min(1).max(100).default(20),
@@ -180,10 +180,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.getCommitsForFolder({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         environment: req.query.environment,
         path: req.query.path,
@@ -232,6 +229,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listFolderCommitAuthors",
       querystring: folderScopeQuerySchema,
       response: {
         200: z.object({
@@ -242,10 +240,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.getCommitAuthorsForFolder({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         environment: req.query.environment,
         path: req.query.path
@@ -276,6 +271,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getFolderCommitChanges",
       params: z.object({
         commitId: z.string().trim()
       }),
@@ -289,10 +285,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.getCommitChanges({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         commitId: req.params.commitId
       });
@@ -321,6 +314,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "compareFolderCommit",
       params: z.object({
         commitId: z.string().trim()
       }),
@@ -343,10 +337,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const { diffs, environment, folderPath } = await server.services.pit.compareCommitChanges({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         commitId: req.params.commitId,
         folderId: req.query.folderId,
@@ -381,6 +372,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "rollbackFolderCommit",
       params: z.object({
         commitId: z.string().trim()
       }),
@@ -403,10 +395,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.rollbackToCommit({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.body.projectId,
         commitId: req.params.commitId,
         folderId: req.body.folderId,
@@ -433,7 +422,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretRollbackPerformed,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           projectId: req.body.projectId,
           environment: req.body.environment,
@@ -455,6 +444,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "revertFolderCommit",
       params: z.object({
         commitId: z.string().trim()
       }),
@@ -474,10 +464,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.revertCommit({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.body.projectId,
         commitId: req.params.commitId
       });
@@ -499,7 +486,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
         .sendPostHogEvents({
           event: PostHogEventTypes.SecretRevertPerformed,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             projectId: req.body.projectId,
             commitId: req.params.commitId,
@@ -520,6 +507,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getFolderStateAtCommit",
       params: z.object({
         commitId: z.string().trim()
       }),
@@ -534,10 +522,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.getFolderStateAtCommit({
-        actor: req.permission?.type,
-        actorId: req.permission?.id,
-        actorOrgId: req.permission?.orgId,
-        actorAuthMethod: req.permission?.authMethod,
+        actor: req.actor,
         projectId: req.query.projectId,
         commitId: req.params.commitId
       });
@@ -567,6 +552,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     },
     schema: {
       hide: true,
+      operationId: "createBatchFolderCommit",
       description: "Commit changes",
       security: [
         {
@@ -580,21 +566,26 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
         message: z.string().trim().max(255).optional(),
         changes: z.object({
           secrets: z.object({
-            create: z
-              .array(
+            create: limitSecretBatchSize(
+              z.array(
                 z.object({
                   secretKey: SecretNameSchema,
                   secretValue: z.string().transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim())),
-                  secretComment: z.string().trim().optional().default(""),
+                  secretComment: z
+                    .string()
+                    .trim()
+                    .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                    .optional()
+                    .default(""),
                   skipMultilineEncoding: z.boolean().optional(),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+                  secretMetadata: SecretMetadataInputSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
-              .optional(),
-            update: z
-              .array(
+            ).optional(),
+            update: limitSecretBatchSize(
+              z.array(
                 z.object({
                   secretKey: SecretNameSchema,
                   newSecretName: SecretNameSchema.optional(),
@@ -602,17 +593,22 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .string()
                     .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
                     .optional(),
-                  secretComment: z.string().trim().optional().default(""),
+                  secretComment: z
+                    .string()
+                    .trim()
+                    .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                    .optional()
+                    .default(""),
                   skipMultilineEncoding: z
                     .boolean()
                     .nullish()
                     .transform((val) => (val === null ? false : val)),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+                  secretMetadata: SecretMetadataInputSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
-              .optional(),
+            ).optional(),
             delete: z
               .array(
                 z.object({
@@ -685,10 +681,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const result = await server.services.pit.processNewCommitRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         projectId: req.body.projectId,
         environment: req.body.environment,
         secretPath: req.body.secretPath,
@@ -707,6 +700,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
           metadata: {
             commitId: result.commitId,
             approvalId: result.approval?.id,
+            approvalSlug: result.approval?.slug,
             projectId: req.body.projectId,
             environment: req.body.environment,
             secretPath: req.body.secretPath,
@@ -718,7 +712,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
       for await (const event of result.secretMutationEvents) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.body.projectId,
           event
         });
@@ -731,7 +725,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
             server.services.telemetry.sendPostHogEvents({
               event: PostHogEventTypes.SecretFolderCreated,
               distinctId: getTelemetryDistinctId(req),
-              organizationId: req.permission.orgId,
+              organizationId: req.actor.orgId,
               properties: {
                 projectId: req.body.projectId,
                 environment: req.body.environment,

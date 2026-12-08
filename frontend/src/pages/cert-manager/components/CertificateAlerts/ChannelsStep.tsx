@@ -32,6 +32,7 @@ import {
 type TChannelField = FieldArrayWithId<TCertificateAlertForm, "channels">;
 
 const ENTERPRISE_CHANNEL_TYPES = [
+  AlertChannelType.SlackApp,
   AlertChannelType.Slack,
   AlertChannelType.Webhook,
   AlertChannelType.PagerDuty
@@ -178,6 +179,8 @@ export const ChannelsStep = ({
           canRemove
           onRemove={() => onRemove(index)}
           renderRecipients={(props) => <EmailRecipientsField {...props} members={members} />}
+          getAlertDescription={() => form.getValues("description")?.trim()}
+          validateAlertDescription={() => form.trigger("description")}
         />
       ))}
     </div>

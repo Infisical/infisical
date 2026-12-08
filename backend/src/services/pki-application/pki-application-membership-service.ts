@@ -1,17 +1,19 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
+import {
+  ApplicationPermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ProjectPermissionMemberActions } from "@app/domains/platform/projects/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionMemberActions } from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionApplicationActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
@@ -32,10 +34,11 @@ import {
 } from "./pki-application-types";
 
 type TPkiApplicationMembershipServiceFactoryDep = {
+  orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById" | "find">;
   membershipDAL: Pick<TMembershipDALFactory, "create" | "findById" | "find" | "deleteById" | "transaction">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
-  permissionService: Pick<TPermissionServiceFactory, "getResourcePermission">;
+  applicationPermissionService: TApplicationPermissionService;
   userDAL: Pick<TUserDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
@@ -63,13 +66,14 @@ export const pkiApplicationMembershipServiceFactory = ({
   pkiApplicationDAL,
   membershipDAL,
   membershipRoleDAL,
-  permissionService,
+  applicationPermissionService,
   userDAL,
   identityDAL,
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
-  approvalPolicyDAL
+  approvalPolicyDAL,
+  orgDAL
 }: TPkiApplicationMembershipServiceFactoryDep) => {
   const $projectGroupIds = async (projectId: string, tx?: Knex): Promise<string[]> => {
     const projectMemberships = await membershipDAL.find(
@@ -164,34 +168,30 @@ export const pkiApplicationMembershipServiceFactory = ({
     else if (actor.identityId) where.actorIdentityId = actor.identityId;
     else if (actor.groupId) where.actorGroupId = actor.groupId;
 
-    const orgMembership = await membershipDAL.find(where);
-    if (!orgMembership.length) {
+    const [orgMembership] = await membershipDAL.find(where);
+    if (orgMembership && !orgMembership.isActive) {
       throw new BadRequestError({
-        message: "The actor is not a member of this organization. Invite them to the organization first."
+        message: "The actor is deactivated in this organization. Reactivate them before granting them access."
       });
     }
-    return orgMembership[0];
+    if (orgMembership) return;
+
+    if (actor.userId || actor.identityId) {
+      const withAccess = await orgDAL.findActorsWithActiveOrgAccess({
+        orgId,
+        userIds: actor.userId ? [actor.userId] : [],
+        identityIds: actor.identityId ? [actor.identityId] : []
+      });
+      if (withAccess.userIds.size || withAccess.identityIds.size) return;
+    }
+
+    throw new BadRequestError({
+      message: "The actor is not a member of this organization. Invite them to the organization first."
+    });
   };
 
-  const $loadResourcePermission = (
-    applicationId: string,
-    projectId: string,
-    ctx: {
-      actor: TAddApplicationMemberDTO["actor"];
-      actorId: string;
-      actorAuthMethod: TAddApplicationMemberDTO["actorAuthMethod"];
-      actorOrgId?: string;
-    }
-  ) =>
-    permissionService.getResourcePermission({
-      actor: ctx.actor,
-      actorId: ctx.actorId,
-      projectId,
-      resourceType: ResourceType.CertificateApplication,
-      resourceId: applicationId,
-      actorAuthMethod: ctx.actorAuthMethod,
-      actorOrgId: ctx.actorOrgId
-    });
+  const $loadResourcePermission = (applicationId: string, projectId: string, actor: TActorContext) =>
+    applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
 
   const addMember = async ({
     applicationId,
@@ -200,21 +200,13 @@ export const pkiApplicationMembershipServiceFactory = ({
     groupId,
     role,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TAddApplicationMemberDTO): Promise<TApplicationMember> => {
     const application = await $loadApplicationOrThrow(applicationId, projectId);
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Create, ResourcePermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Create, subject: ApplicationPermissionSub.Member });
 
     if (!isBuiltInApplicationRole(role)) {
       throw new BadRequestError({
@@ -222,7 +214,7 @@ export const pkiApplicationMembershipServiceFactory = ({
       });
     }
 
-    const orgMembership = await $assertActorPresentInOrg(actorOrgId, { userId, identityId, groupId });
+    await $assertActorPresentInOrg(actor.org.id, { userId, identityId, groupId });
 
     const membership = await membershipDAL.transaction(async (tx) => {
       const existingAppMembershipFilter: Record<string, unknown> = {
@@ -270,10 +262,15 @@ export const pkiApplicationMembershipServiceFactory = ({
         });
       }
 
+      await lockAndAssertActiveOrgAccess(
+        { orgDAL, orgId: actor.org.id, userIds: userId ? [userId] : [], identityIds: identityId ? [identityId] : [] },
+        tx
+      );
+
       const newMembership = await membershipDAL.create(
         {
           scope: RESOURCE_SCOPE,
-          scopeOrgId: orgMembership.scopeOrgId,
+          scopeOrgId: actor.org.id,
           scopeProjectId: projectId,
           actorUserId: userId ?? null,
           actorIdentityId: identityId ?? null,
@@ -314,24 +311,16 @@ export const pkiApplicationMembershipServiceFactory = ({
     applicationId,
     kind,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TListApplicationMembersDTO): Promise<TApplicationMember[]> => {
     await $loadApplicationOrThrow(applicationId, projectId);
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Read,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Read,
+      subject: ApplicationPermissionSub.Application
+    });
 
     const memberships = await membershipDAL.find({
       scope: RESOURCE_SCOPE,
@@ -443,21 +432,13 @@ export const pkiApplicationMembershipServiceFactory = ({
     memberId,
     role,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TUpdateApplicationMemberRoleDTO): Promise<TApplicationMember> => {
     const application = await $loadApplicationOrThrow(applicationId, projectId);
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Edit, ResourcePermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Edit, subject: ApplicationPermissionSub.Member });
 
     if (!isBuiltInApplicationRole(role)) {
       throw new BadRequestError({
@@ -510,10 +491,7 @@ export const pkiApplicationMembershipServiceFactory = ({
     kind,
     memberId,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TRemoveApplicationMemberDTO): Promise<{
     membershipId: string;
     applicationId: string;
@@ -525,14 +503,9 @@ export const pkiApplicationMembershipServiceFactory = ({
   }> => {
     const application = await $loadApplicationOrThrow(applicationId, projectId);
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Delete, ResourcePermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Delete, subject: ApplicationPermissionSub.Member });
 
     const membership = await $findMembershipByMember(applicationId, projectId, kind, memberId);
     const details = await $buildMemberDetails(membership);
@@ -569,9 +542,6 @@ export const pkiApplicationMembershipServiceFactory = ({
     applicationId,
     projectId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     userIds,
     emails,
     role
@@ -588,14 +558,9 @@ export const pkiApplicationMembershipServiceFactory = ({
 
     await $loadApplicationOrThrow(applicationId, projectId);
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Create, ResourcePermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Create, subject: ApplicationPermissionSub.Member });
 
     const usersByEmail = emails.length ? await userDAL.find({ $in: { username: emails } }) : [];
     const userByEmail = new Map<string, (typeof usersByEmail)[number]>();
@@ -658,10 +623,7 @@ export const pkiApplicationMembershipServiceFactory = ({
           userId: t.userId,
           role,
           projectId,
-          actor,
-          actorId,
-          actorAuthMethod,
-          actorOrgId
+          actor
         });
         memberships.push(m);
         alreadyAttached.add(t.userId);

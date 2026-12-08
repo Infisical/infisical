@@ -42,6 +42,37 @@ Root CA (offline, long-lived)
   Keep your root CA offline or use it as little as possible. Create one or more intermediate CAs to issue day-to-day certificates, so a compromised intermediate CA doesn't expose the root.
 </Info>
 
+## Delete protection
+
+Turn on **Delete Protection** for a CA you can't afford to lose by mistake. While it's on, the CA can't be deleted from the UI or the API, so turn it off before you delete the CA. You can turn it on when you create a CA, or change it later:
+
+<Tabs>
+  <Tab title="Internal CA">
+    <Steps>
+      <Step>
+        Open the CA from the **Certificate Authorities** page and select the edit icon on its **Details** card.
+      </Step>
+      <Step>
+        Turn **Delete Protection** on or off and select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="External CA">
+    <Steps>
+      <Step>
+        On the **Certificate Authorities** page, open the **External** tab.
+      </Step>
+      <Step>
+        Open the CA's options menu and select **Enable Delete Protection** or **Disable Delete Protection**.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Warning>
+  Deleting your organization still removes all of its CAs, including protected ones. So does deleting a legacy entry under **Organization Settings** > **Products** > **Certificate Manager**.
+</Warning>
+
 ## Next steps
 
 <Steps>

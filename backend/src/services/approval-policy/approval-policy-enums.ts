@@ -2,19 +2,29 @@ export enum ApprovalNotificationEvent {
   Requested = "requested",
   Approved = "approved",
   Rejected = "rejected",
-  Bypassed = "bypassed"
+  Bypassed = "bypassed",
+  AutoApproved = "auto-approved",
+  ApprovedActionFailed = "approved-action-failed"
+}
+
+export enum ApprovalRequestClosure {
+  Cancelled = "cancelled",
+  Expired = "expired"
 }
 
 export enum ApprovalAuditAction {
   RequestCreated = "request-created",
   RequestReviewed = "request-reviewed",
   RequestBypassed = "request-bypassed",
+  RequestAutoApproved = "request-auto-approved",
   GrantRevoked = "grant-revoked"
 }
 
 export enum ApprovalPolicyType {
   PamAccess = "pam-access",
   CertRequest = "cert-request",
+  CertRevocation = "cert-revocation",
+  CertDeletion = "cert-deletion",
   CertCodeSigning = "cert-code-signing",
   SecretChange = "secret-change",
   SecretAccess = "secret-access"
@@ -62,4 +72,9 @@ export enum ApprovalRequestGrantStatus {
 export enum EnforcementLevel {
   Hard = "hard",
   Soft = "soft"
+}
+
+export enum CertRequestPolicyOperation {
+  Issuance = "issuance",
+  Renewal = "renewal"
 }

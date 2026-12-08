@@ -6,7 +6,10 @@ import { TReactQueryOptions } from "@app/types/reactQuery";
 import {
   TGetSecretApprovalPoliciesDTO,
   TGetSecretApprovalPolicyOfBoardDTO,
-  TSecretApprovalPolicy
+  TListSecretApprovalPolicyImportsDTO,
+  TSecretApprovalBoardPolicy,
+  TSecretApprovalPolicy,
+  TSecretApprovalPolicyImport
 } from "./types";
 
 export const secretApprovalKeys = {
@@ -36,12 +39,23 @@ export const useGetSecretApprovalPolicies = ({
     enabled: Boolean(projectId) && (options?.enabled ?? true)
   });
 
-const fetchApprovalPolicyOfABoard = async (
+export const fetchSecretApprovalPolicyImports = async ({
+  policyId,
+  isReplication
+}: TListSecretApprovalPolicyImportsDTO) => {
+  const { data } = await apiRequest.get<{ imports: TSecretApprovalPolicyImport[] }>(
+    `/api/v2/secret-approvals/${policyId}/imports`,
+    { params: { isReplication } }
+  );
+  return data.imports;
+};
+
+export const fetchApprovalPolicyOfABoard = async (
   projectId: string,
   environment: string,
   secretPath: string
 ) => {
-  const { data } = await apiRequest.get<{ policy: TSecretApprovalPolicy }>(
+  const { data } = await apiRequest.get<{ policy: TSecretApprovalBoardPolicy }>(
     "/api/v2/secret-approvals/board",
     { params: { projectId, environment, secretPath } }
   );

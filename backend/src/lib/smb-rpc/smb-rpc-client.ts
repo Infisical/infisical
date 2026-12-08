@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { isIP } from "net";
 import RE2 from "re2";
 
 import {
@@ -12,6 +13,8 @@ import {
 export interface SmbRpcConfig {
   host: string;
   port: number;
+  // Address to connect to; the host is still used as the server name
+  ipAddress?: string;
   adminUser: string;
   adminPassword: string;
   domain?: string;
@@ -63,6 +66,12 @@ const validatePort = (port: number): void => {
   }
 };
 
+const validateIpAddress = (ipAddress: string | undefined): void => {
+  if (ipAddress !== undefined && !isIP(ipAddress)) {
+    throw new Error("IP address is invalid");
+  }
+};
+
 /**
  * Validate admin username to prevent command injection
  */
@@ -99,6 +108,7 @@ const validatePassword = (password: string): void => {
 const validateConfig = (config: SmbRpcConfig): void => {
   validateHost(config.host);
   validatePort(config.port);
+  validateIpAddress(config.ipAddress);
   validateAdminUsername(config.adminUser);
   validatePassword(config.adminPassword);
   validateDomainInput(config.domain);
@@ -116,6 +126,13 @@ const buildTarget = (config: SmbRpcConfig): string => {
  */
 const buildPortArgs = (config: SmbRpcConfig): string[] => {
   return ["-p", String(config.port)];
+};
+
+/**
+ * Build args that set the address to connect to, keeping the host as the server name
+ */
+const buildAddressArgs = (config: SmbRpcConfig): string[] => {
+  return config.ipAddress ? ["-I", config.ipAddress] : [];
 };
 
 /**
@@ -220,7 +237,13 @@ const testSmbConnection = async (config: SmbRpcConfig): Promise<void> => {
   // Validate all inputs before use to prevent command injection
   validateConfig(config);
 
-  const args = ["-L", buildTarget(config), ...buildPortArgs(config), ...buildAuthArgs(config)];
+  const args = [
+    "-L",
+    buildTarget(config),
+    ...buildAddressArgs(config),
+    ...buildPortArgs(config),
+    ...buildAuthArgs(config)
+  ];
   const env = buildAuthEnv(config);
 
   const { stdout, stderr, exitCode } = await executeCommand("smbclient", args, env);
@@ -283,7 +306,14 @@ export const changeWindowsPassword = async (
   const escapedPassword = escapePasswordForRpc(newPassword);
   const rpcCommand = `setuserinfo2 ${targetUser} 23 '${escapedPassword}'`;
 
-  const args = [buildTarget(config), ...buildPortArgs(config), ...buildAuthArgs(config), "-c", rpcCommand];
+  const args = [
+    buildTarget(config),
+    ...buildAddressArgs(config),
+    ...buildPortArgs(config),
+    ...buildAuthArgs(config),
+    "-c",
+    rpcCommand
+  ];
   const env = buildAuthEnv(config);
 
   const { stdout, stderr, exitCode } = await executeCommand("rpcclient", args, env);
@@ -308,11 +338,13 @@ export const verifyWindowsCredentials = async (
   port: number,
   username: string,
   password: string,
-  domain?: string
+  domain?: string,
+  ipAddress?: string
 ): Promise<void> => {
   const config: SmbRpcConfig = {
     host,
     port,
+    ipAddress,
     adminUser: username,
     adminPassword: password,
     domain

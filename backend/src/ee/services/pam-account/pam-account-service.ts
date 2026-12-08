@@ -1,36 +1,57 @@
-import { createMongoAbility, ForbiddenError, MongoAbility, MongoQuery, RawRuleOf } from "@casl/ability";
-import { packRules } from "@casl/ability/extra";
-
 import { RESOURCE_SCOPE, ResourceType, TPamAccountTemplates } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import {
+  PamResourcePermissionActions,
+  PamResourcePermissionSet,
+  PamResourcePermissionSub,
+  TPamPermissionService
+} from "@app/domains/pam/pam/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { PlanLimit, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { ProjectResourcePermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ResourcePermissionPamResourceActions,
-  ResourcePermissionSet,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
-import { conditionsMatcher } from "@app/lib/casl";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
+import { TActorInput } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { ApprovalAccessStatus } from "@app/services/approval-policy/approval-policy-types";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TMfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
+import { TUserServiceFactory } from "@app/services/user/user-service";
 
 import { testBuiltConnectionWithGateway } from "../gateway-v2/gateway-v2-fns";
+import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
+import {
+  HEARTBEAT_PAUSED_FOR_ROUTING_CHANGE,
+  pausesHeartbeatForRoutingChange
+} from "../pam-account-heartbeat/pam-heartbeat-fns";
+import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
+import {
+  PamTemplateSettingsSchema,
+  TPamAccountSettingsOverrides
+} from "../pam-account-template/pam-account-template-schemas";
+import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
+import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
+import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
+import { isExternalRecordingBackend } from "../pam-session-recording/pam-recording-backends";
+import { getTemplateRecordingBackend } from "../pam-session-recording/pam-recording-config-fns";
+import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
+import { terminatePamSessions } from "../pam-session/pam-session-fns";
 import {
   accountTypeSupportsSessionLogMasking,
   PamAccessType,
@@ -45,32 +66,18 @@ import {
   accountAccessAllows,
   checkAccountAccess,
   checkFolderPermission,
-  getAccountPermissionRulesMap,
-  getResourceIdsWithActions,
-  TActorContext,
   verifyProductMembership
 } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import {
-  getInheritedRecordingS3Config,
   mintCorsProbeUrl,
-  resolveOverridesS3Config,
+  resolveOverridesRecordingConfig,
   validateGatewayAttachment,
   validateRecordingConnection
 } from "../pam/pam-validators";
-import { TPamAccessRequestServiceFactory } from "../pam-access-request/pam-access-request-service";
-import {
-  HEARTBEAT_PAUSED_FOR_ROUTING_CHANGE,
-  pausesHeartbeatForRoutingChange
-} from "../pam-account-heartbeat/pam-heartbeat-fns";
-import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
-import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
-import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
-import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
-import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
-import { terminatePamSessions } from "../pam-session/pam-session-fns";
 import {
   buildGatewayConnectionTest,
+  checksNewDefaultSchemaWithStoredCredential,
   CLOUD_CONNECTION_VALIDATORS,
   testVerifiesCredential
 } from "./pam-account-connection-test";
@@ -108,33 +115,36 @@ import {
 } from "./pam-account-types";
 
 type TPamAccountServiceFactoryDep = {
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
   pamAccountDAL: TPamAccountDALFactory;
-  pamFolderDAL: Pick<TPamFolderDALFactory, "findById">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "findById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "delete" | "findResourceMembershipsForActor">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "delete" | "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   pamDiscoverySourceDAL: Pick<TPamDiscoverySourceDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findOrgById" | "findById">;
+  userService: Pick<TUserServiceFactory, "getEnrolledMfaMethods">;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "findRootOrgDetails">;
   mfaSessionService: Pick<
     TMfaSessionServiceFactory,
     "createMfaSession" | "getMfaSession" | "deleteMfaSession" | "sendMfaCode"
   >;
-  permissionService: Pick<
-    TPermissionServiceFactory,
-    "getProjectPermission" | "getResourcePermission" | "getOrgPermission"
-  >;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
+  pamPermissionService: TPamPermissionService;
+  kmsDataKeyService: TKmsDataKeyService;
+  instanceConfigService: TInstanceConfigService;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne" | "find">;
   gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "findHealthyGatewaysByPoolId">;
   gatewayV2Service: Pick<
     TGatewayV2ServiceFactory,
     "getPlatformConnectionDetailsByGatewayId" | "getPAMConnectionDetails"
   >;
+  eventBusService: Pick<TEventBusService, "publish">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId"
+    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg"
   >;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
   pamAccessRequestService: Pick<
@@ -145,7 +155,7 @@ type TPamAccountServiceFactoryDep = {
     | "cleanupAccountResources"
     | "checkGrant"
   >;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan">;
+  licenseService: TLicenseService;
 };
 
 const assertOraclePasswordIsUsable = (accountType: PamAccountType, credentials: unknown) => {
@@ -213,17 +223,21 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     userDAL,
     orgDAL,
     mfaSessionService,
-    permissionService,
-    kmsService,
+    userService,
+    projectPermissionService,
+    pamPermissionService,
+    kmsDataKeyService,
     gatewayV2Service,
+    eventBusService,
     gatewayPoolService,
     gatewayPoolMembershipDAL,
     gatewayV2DAL,
-    licenseService
+    licenseService,
+    instanceConfigService
   } = deps;
 
   const getProjectCipher = async (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const encrypt = async (projectId: string, data: Record<string, unknown>) => {
     const { encryptor } = await getProjectCipher(projectId);
@@ -314,10 +328,10 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
   };
 
   const verifyMembership = (projectId: string, ctx: TActorContext) =>
-    verifyProductMembership(permissionService, projectId, ctx);
+    verifyProductMembership(projectPermissionService, projectId, ctx);
 
   const checkFolder = (folderId: string, projectId: string, ctx: TActorContext) =>
-    checkFolderPermission(permissionService, folderId, projectId, ctx);
+    checkFolderPermission(pamPermissionService, folderId, projectId, ctx);
 
   const list = async ({
     projectId,
@@ -325,17 +339,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     templateId,
     accountType,
     search,
-    ...ctx
-  }: TListPamAccountsDTO & TActorContext) => {
+    filterByAction,
+    actor: ctx
+  }: TListPamAccountsDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
 
-    const { folderIds, accountIds } = await getResourceIdsWithActions(
-      membershipDAL,
-      membershipRoleDAL,
+    const { folderIds, accountIds } = await pamPermissionService.getResourceIdsWithActions({
+      actor: ctx,
       projectId,
-      { allOf: [ResourcePermissionPamResourceActions.ReadAccounts] },
-      ctx
-    );
+      actions: { allOf: [PamResourcePermissionActions.ReadAccounts, ...(filterByAction ? [filterByAction] : [])] }
+    });
     if (folderIds.length === 0 && accountIds.length === 0) return [];
 
     const { accounts } = await pamAccountDAL.findAccessible(projectId, folderIds, accountIds, {
@@ -373,12 +386,12 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       permissionsByAccountId
     ] = await Promise.all([
       deps.pamAccessRequestService.getAccessStatusBatch(
-        { actorId: ctx.actorId, actor: ctx.actor },
+        { actorId: ctx.principal.id, actor: ctx.principal.type },
         accountIdsRequiringApproval,
         projectId
       ),
       deps.pamAccessRequestService.getAccessStatusBatch(
-        { actorId: ctx.actorId, actor: ctx.actor },
+        { actorId: ctx.principal.id, actor: ctx.principal.type },
         accountIdsRequiringApproval,
         projectId,
         PamAccessType.Credential
@@ -386,29 +399,40 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       deps.pamAccessRequestService.getFolderPolicyConfigured(folderIdsRequiringApproval),
       deps.pamAccessRequestService.getBreakGlassUserFolders(
         folderIdsRequiringApproval,
-        { actorId: ctx.actorId, actor: ctx.actor },
-        ctx.actorOrgId
+        { actorId: ctx.principal.id, actor: ctx.principal.type },
+        ctx.org.id
       ),
       // Resolve every account's effective permissions in one membership fetch
-      getAccountPermissionRulesMap(
-        membershipDAL,
-        membershipRoleDAL,
+      pamPermissionService.getAccountPermissionRules({
+        actor: ctx,
         projectId,
-        accounts.map((a) => ({ id: a.id, folderId: a.folderId })),
-        ctx
-      )
+        accounts: accounts.map((a) => ({ id: a.id, folderId: a.folderId }))
+      })
     ]);
 
-    const maskingDegraded = await $resolveMaskingDegraded(ctx.actorOrgId, accounts);
+    const maskingDegraded = await $resolveMaskingDegraded(ctx.org.id, accounts);
 
     return accounts.map((a, idx) => {
       const { accessibilityIssues, isAccessible } = computeAccessibility(a);
-      const { requiresApproval, requireReason, allowBreakGlass } = resolveAccessControls(a.templatePolicies);
-      if (requiresApproval && a.folderId && !foldersWithApprovalPolicy.has(a.folderId)) {
-        accessibilityIssues.push(PamAccountAccessibilityIssue.NoApprovalConfig);
-      }
+      const { requiresApproval, requireReason, allowBreakGlass, allowAutoApproval, maxAccessDurationSeconds } =
+        resolveAccessControls(a.templatePolicies);
       const statusEntry = accessStatusMap.get(a.id);
       const credentialStatusEntry = credentialAccessStatusMap.get(a.id);
+      const canBreakGlass = allowBreakGlass && !!a.folderId && breakGlassFolders.has(a.folderId);
+      const hasGrant =
+        statusEntry?.accessStatus === ApprovalAccessStatus.Granted ||
+        credentialStatusEntry?.accessStatus === ApprovalAccessStatus.Granted;
+      // Break-glass users and current grant holders can still reach a folder whose approvers and rules can't
+      // grant this account; only new requests are blocked
+      if (
+        requiresApproval &&
+        a.folderId &&
+        !canBreakGlass &&
+        !hasGrant &&
+        !foldersWithApprovalPolicy.isConfiguredFor(a.folderId, allowAutoApproval)
+      ) {
+        accessibilityIssues.push(PamAccountAccessibilityIssue.NoApprovalConfig);
+      }
       return {
         id: a.id,
         name: a.name,
@@ -431,12 +455,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         requiresApproval,
         supportsCredentialReveal: revealableById.get(a.id) ?? false,
         requireReason,
+        maxAccessDurationSeconds,
+        requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
         accessStatus: requiresApproval
           ? (statusEntry?.accessStatus ?? ApprovalAccessStatus.None)
           : ApprovalAccessStatus.None,
         grantExpiresAt: statusEntry?.grantExpiresAt ?? null,
         pendingRequestId: statusEntry?.pendingRequestId ?? null,
-        canBreakGlass: allowBreakGlass && !!a.folderId && breakGlassFolders.has(a.folderId),
+        canBreakGlass,
         credentialAccessStatus: requiresApproval
           ? (credentialStatusEntry?.accessStatus ?? ApprovalAccessStatus.None)
           : ApprovalAccessStatus.None,
@@ -452,17 +478,17 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     accountId: string,
     folderId: string | null | undefined,
     projectId: string,
-    action: ResourcePermissionPamResourceActions,
+    action: PamResourcePermissionActions,
     ctx: TActorContext
-  ) => checkAccountAccess(permissionService, accountId, folderId, projectId, action, ctx);
+  ) => checkAccountAccess(pamPermissionService, accountId, folderId, projectId, action, ctx);
 
-  const getById = async ({ accountId, projectId, ...ctx }: TGetPamAccountDTO & TActorContext) => {
+  const getById = async ({ accountId, projectId, actor: ctx }: TGetPamAccountDTO & TActorInput) => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account || account.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
 
-    await checkAccount(accountId, account.folderId, projectId, ResourcePermissionPamResourceActions.ReadAccounts, ctx);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ReadAccounts, ctx);
 
     const connectionDetails = await decrypt(projectId, account.encryptedConnectionDetails);
     const credentials = sanitizeCredentials(
@@ -503,8 +529,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     reason,
     mfaSessionId,
     tokenVersionId,
-    ...ctx
-  }: TGetPamAccountCredentialsDTO & TActorContext) => {
+    deviceVerificationId,
+    actor: ctx
+  }: TGetPamAccountCredentialsDTO & TActorInput) => {
     await verifyMembership(projectId, ctx);
 
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
@@ -512,13 +539,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
 
-    await checkAccount(
-      accountId,
-      account.folderId,
-      projectId,
-      ResourcePermissionPamResourceActions.ViewCredentials,
-      ctx
-    );
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ViewCredentials, ctx);
 
     const accountType = account.accountType as PamAccountType;
     const policy = resolveAccessControls(account.templatePolicies);
@@ -527,8 +548,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     let grantExpiresAt: Date | null = null;
     if (policy.requiresApproval) {
       const grant = await deps.pamAccessRequestService.checkGrant({
-        actorId: ctx.actorId,
-        actor: ctx.actor,
+        actorId: ctx.principal.id,
+        actor: ctx.principal.type,
         accountId: account.id,
         accountFolderId: account.folderId,
         projectId,
@@ -540,7 +561,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Approval is required to view this account's credentials"
         });
       }
-
       if (grant.expiresAt) {
         if (new Date(grant.expiresAt).getTime() <= Date.now()) {
           throw new ForbiddenRequestError({
@@ -559,18 +579,26 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
+    const { grant: deviceGrant } = await deps.pamDevicePostureService.enforce({
+      account,
+      accessType: PamAccessType.Credential,
+      deviceVerificationId,
+      actor: ctx
+    });
+    if (deviceGrant) grantExpiresAt = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt) : null;
+
     if (policy.requireMfa) {
-      if (ctx.actor !== ActorType.USER) {
+      if (ctx.principal.type !== ActorType.USER) {
         throw new ForbiddenRequestError({
           message:
             "This account requires MFA verification, which machine identities cannot perform. Remove the MFA policy from the account's template to allow machine identity access."
         });
       }
       await enforceMfa(
-        { mfaSessionService, orgDAL, userDAL },
+        { mfaSessionService, orgDAL, userDAL, userService },
         {
-          userId: ctx.actorId,
-          orgId: ctx.actorOrgId,
+          userId: ctx.principal.id,
+          orgId: ctx.org.id,
           actorEmail,
           accountId: account.id,
           mfaSessionId,
@@ -615,7 +643,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const validateCloud = CLOUD_CONNECTION_VALIDATORS[accountType];
     if (validateCloud) {
       try {
-        await validateCloud({ connectionDetails, credentials, orgId });
+        await validateCloud({ connectionDetails, credentials, orgId, instanceConfigService });
       } catch (err) {
         throw new BadRequestError({
           message: `Connection test failed: ${err instanceof Error ? err.message : "unable to validate credentials"}`
@@ -623,6 +651,12 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       }
       return true;
     }
+
+    await gatewayPoolService.assertGatewayBindingInOrg({
+      gatewayId: gateway.gatewayId ?? gateway.templateGatewayId,
+      gatewayPoolId: gateway.gatewayPoolId ?? gateway.templateGatewayPoolId,
+      orgId
+    });
 
     const effectiveGatewayId = gateway.gatewayId ?? gateway.templateGatewayId;
     const gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
@@ -652,7 +686,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
-    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId);
+    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId, {
+      checkDefaultSchema: true
+    });
     if (!test) return false;
 
     const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);
@@ -679,16 +715,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     recordingConnectionId,
     settingsOverrides,
     skipConnectionTest,
-    ...ctx
-  }: TCreatePamAccountDTO & TActorContext) => {
-    const { permission } = await checkFolder(folderId, projectId, ctx);
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionPamResourceActions.CreateAccounts,
-      ResourcePermissionSub.PamResource
-    );
+    actor: ctx
+  }: TCreatePamAccountDTO & TActorInput) => {
+    const permission = await checkFolder(folderId, projectId, ctx);
+    permission.assert({
+      action: PamResourcePermissionActions.CreateAccounts,
+      subject: PamResourcePermissionSub.PamResource
+    });
 
-    const plan = await licenseService.getPlan(ctx.actorOrgId);
-    if (typeof plan.pam === "boolean" && !plan.pam) {
+    const plan = await licenseService.getPlan(ctx.org.id);
+    if (!plan.allows(PlanProduct.Pam)) {
       throw new BadRequestError({
         message: "PAM is not available on your current plan. Please upgrade to continue."
       });
@@ -696,19 +732,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
 
     if (
       (accountType === PamAccountType.Windows || accountType === PamAccountType.WindowsAd) &&
-      typeof plan.enterprisePamAccount === "boolean" &&
-      !plan.enterprisePamAccount
+      !plan.allows(PlanProduct.PamEnterpriseAccounts)
     ) {
       throw new BadRequestError({
         message: "Windows PAM accounts are not available on your current plan. Please upgrade to continue."
       });
     }
 
-    // maxPamAccounts is uncapped by default (null); only enforce a cap when the plan configures a numeric
-    // limit. Counted org-wide right before creation.
-    if (typeof plan.maxPamAccounts === "number") {
-      const currentPamAccountCount = await pamAccountDAL.countByOrgId(ctx.actorOrgId);
-      if (currentPamAccountCount >= plan.maxPamAccounts) {
+    if (plan.isLimited(PlanLimit.PamAccounts)) {
+      const currentPamAccountCount = await pamAccountDAL.countByOrgId(ctx.org.id);
+      if (plan.exceeds(PlanLimit.PamAccounts, currentPamAccountCount)) {
         throw new BadRequestError({
           name: "PAM_ACCOUNT_LIMIT_REACHED",
           message: "Failed to create PAM account due to plan limit reached. Upgrade plan to add more PAM accounts."
@@ -719,6 +752,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const folder = await pamFolderDAL.findById(folderId);
     if (!folder || folder.projectId !== projectId) {
       throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+
+    const resourceLimits = resourceLimitsForPlan(plan);
+    if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamAccountsPerFolder,
+        used: await pamFolderDAL.countAccountsByFolderId(folderId),
+        describe: (max) =>
+          `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or create the account in another folder.`
+      });
     }
 
     const template = await pamAccountTemplateDAL.findById(templateId);
@@ -735,18 +778,19 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     await validateGatewayAttachment(
       deps,
       effectiveGatewayId,
-      effectiveGatewayId ? null : (gatewayPoolId ?? template.gatewayPoolId),
+      gatewayPoolId ?? (effectiveGatewayId ? null : template.gatewayPoolId),
       ctx,
       { inheritedFrom: gatewayId ? undefined : `Account template '${template.name}'` }
     );
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
-    const resolvedS3Config = await resolveOverridesS3Config(
+    const resolvedRecordingConfig = await resolveOverridesRecordingConfig(
       deps,
+      template.settings,
       settingsOverrides,
       recordingConnectionId ?? template.recordingConnectionId,
       ctx,
-      recordingConnectionId ? getInheritedRecordingS3Config(settingsOverrides, template.settings) : undefined
+      { inheritLocation: Boolean(recordingConnectionId) }
     );
 
     const forced = applyForcedFields(accountType, {
@@ -771,7 +815,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           templateGatewayId: template.gatewayId,
           templateGatewayPoolId: template.gatewayPoolId
         },
-        ctx.actorOrgId
+        ctx.org.id
       );
     }
 
@@ -810,7 +854,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         return created;
       });
 
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
 
       return {
         id: account.id,
@@ -861,8 +905,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     gatewayPoolId,
     recordingConnectionId,
     settingsOverrides,
-    ...ctx
-  }: TUpdatePamAccountDTO & TActorContext) => {
+    actor: ctx
+  }: TUpdatePamAccountDTO & TActorInput) => {
     const existing = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!existing || existing.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
@@ -874,7 +918,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
-    await checkAccount(accountId, existing.folderId, projectId, ResourcePermissionPamResourceActions.EditAccounts, ctx);
+    await checkAccount(accountId, existing.folderId, projectId, PamResourcePermissionActions.EditAccounts, ctx);
 
     if (folderId) {
       const folder = await pamFolderDAL.findById(folderId);
@@ -885,11 +929,21 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       // roles cascade to the accounts inside, so EditAccounts alone must not relocate an account into a
       // folder where the actor would gain ViewCredentials/LaunchSessions.
       if (folderId !== existing.folderId) {
-        const { permission } = await checkFolder(folderId, projectId, ctx);
-        ForbiddenError.from(permission).throwUnlessCan(
-          ResourcePermissionPamResourceActions.CreateAccounts,
-          ResourcePermissionSub.PamResource
-        );
+        const permission = await checkFolder(folderId, projectId, ctx);
+        permission.assert({
+          action: PamResourcePermissionActions.CreateAccounts,
+          subject: PamResourcePermissionSub.PamResource
+        });
+
+        const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+        if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+          resourceLimits.assertWithin({
+            limit: ResourceLimit.PamAccountsPerFolder,
+            used: await pamFolderDAL.countAccountsByFolderId(folderId),
+            describe: (max) =>
+              `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or move the account to another folder.`
+          });
+        }
       }
     }
 
@@ -907,8 +961,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       // A template carries governance settings (e.g. requiresApproval) and is product-admin-managed, so
       // re-pointing an account's template is an admin-only action to prevent bypassing those controls.
       if (templateId !== existing.templateId) {
-        const { hasRole } = await verifyMembership(projectId, ctx);
-        if (!hasRole(PamProductRole.Admin)) {
+        const productPermission = await verifyMembership(projectId, ctx);
+        if (!productPermission.hasRole({ slug: PamProductRole.Admin })) {
           throw new ForbiddenRequestError({ message: "Only PAM admins can change an account's template" });
         }
       }
@@ -926,7 +980,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       await validateGatewayAttachment(
         deps,
         effectiveGatewayId,
-        effectiveGatewayId ? null : (nextGatewayPoolId ?? nextTemplateGatewayPoolId),
+        gatewayPoolId ?? (effectiveGatewayId ? null : (nextGatewayPoolId ?? nextTemplateGatewayPoolId)),
         ctx,
         {
           previousGatewayId: existing.gatewayId ?? existing.templateGatewayId,
@@ -936,18 +990,22 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
-    const resolvedS3Config = await resolveOverridesS3Config(
+    // A template that stores externally may not fit the account's saved connection and overrides
+    const movedToExternalTemplate =
+      Boolean(template) &&
+      templateId !== existing.templateId &&
+      isExternalRecordingBackend(getTemplateRecordingBackend(template?.settings));
+    const accountConnectionId =
+      recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId;
+    const resolvedRecordingConfig = await resolveOverridesRecordingConfig(
       deps,
-      settingsOverrides,
-      (recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId) ??
-        existing.templateRecordingConnectionId,
+      template ? template.settings : existing.templateSettings,
+      (recordingConnectionId || movedToExternalTemplate) && settingsOverrides === undefined
+        ? (existing.settingsOverrides as TPamAccountSettingsOverrides | null)
+        : settingsOverrides,
+      accountConnectionId ?? (template ? template.recordingConnectionId : existing.templateRecordingConnectionId),
       ctx,
-      recordingConnectionId
-        ? getInheritedRecordingS3Config(
-            settingsOverrides === undefined ? existing.settingsOverrides : settingsOverrides,
-            template ? template.settings : existing.templateSettings
-          )
-        : undefined
+      { inheritLocation: Boolean(recordingConnectionId) || (movedToExternalTemplate && Boolean(accountConnectionId)) }
     );
 
     const updateData: Record<string, unknown> = {};
@@ -967,6 +1025,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     let connectionTargetChanged = false;
     let effectiveConnectionDetails: Record<string, unknown> | null = null;
     let effectiveCredentials: Record<string, unknown> | null = null;
+    let previousSchema: string | undefined;
+    let nextSchema: string | undefined;
 
     if (connectionDetails || credentials) {
       const existingConnectionDetails = await decrypt(projectId, existing.encryptedConnectionDetails);
@@ -998,8 +1058,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         host?: string;
         port?: number;
         nativePort?: number;
+        schema?: string;
       };
-      const newConn = effectiveConnectionDetails as { host?: string; port?: number; nativePort?: number };
+      const newConn = effectiveConnectionDetails as {
+        host?: string;
+        port?: number;
+        nativePort?: number;
+        schema?: string;
+      };
+      previousSchema = oldConn.schema;
+      nextSchema = newConn.schema;
       // Re-pointing nativePort sends the stored credential somewhere new on the next heartbeat.
       if (oldConn.host !== newConn.host || oldConn.port !== newConn.port || oldConn.nativePort !== newConn.nativePort)
         connectionTargetChanged = true;
@@ -1022,6 +1090,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       updateData.rotationAccountId = null;
     }
 
+    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
+
     let credentialVerified = false;
     // re-test whenever the connection could have changed
     if (
@@ -1040,6 +1110,18 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       if (!testCredentials && CLOUD_CONNECTION_VALIDATORS[accountType]) {
         testCredentials = validateCredentials(accountType, await decrypt(projectId, existing.encryptedCredentials));
       }
+      if (
+        effectiveCredentials &&
+        !credentialSecretSupplied &&
+        !principalChanged &&
+        checksNewDefaultSchemaWithStoredCredential({
+          previousSchema,
+          nextSchema,
+          targetChanged: routingChanged || (templateId !== undefined && templateId !== existing.templateId)
+        })
+      ) {
+        testCredentials = effectiveCredentials;
+      }
       credentialVerified = await assertConnectionOk(
         accountType,
         testConnectionDetails,
@@ -1050,21 +1132,19 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           templateGatewayId: template ? template.gatewayId : existing.templateGatewayId,
           templateGatewayPoolId: template ? template.gatewayPoolId : existing.templateGatewayPoolId
         },
-        ctx.actorOrgId
+        ctx.org.id
       );
     }
-
-    const credentialSecretSupplied = suppliesCredentialSecret(accountType, credentials);
 
     // Only asked when it can change the outcome, so an ordinary edit costs no extra permission read.
     const actorCanViewCredentials =
       routingChanged && !credentialSecretSupplied
         ? await accountAccessAllows(
-            permissionService,
+            pamPermissionService,
             accountId,
             existing.folderId,
             projectId,
-            ResourcePermissionPamResourceActions.ViewCredentials,
+            PamResourcePermissionActions.ViewCredentials,
             ctx
           )
         : true;
@@ -1112,7 +1192,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         }
         return updated;
       });
-      const corsProbeUrl = resolvedS3Config ? await mintCorsProbeUrl(resolvedS3Config) : null;
+      const corsProbeUrl = resolvedRecordingConfig ? await mintCorsProbeUrl(resolvedRecordingConfig) : null;
       return { ...account, corsProbeUrl };
     } catch (err) {
       if (err instanceof DatabaseError) {
@@ -1130,19 +1210,13 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
   };
 
-  const deleteAccount = async ({ accountId, projectId, ...ctx }: TDeletePamAccountDTO & TActorContext) => {
+  const deleteAccount = async ({ accountId, projectId, actor: ctx }: TDeletePamAccountDTO & TActorInput) => {
     const existing = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!existing || existing.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
 
-    await checkAccount(
-      accountId,
-      existing.folderId,
-      projectId,
-      ResourcePermissionPamResourceActions.DeleteAccounts,
-      ctx
-    );
+    await checkAccount(accountId, existing.folderId, projectId, PamResourcePermissionActions.DeleteAccounts, ctx);
 
     try {
       // Every session cancellation this delete triggers is held back until COMMIT: the delete can still
@@ -1168,7 +1242,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         await pamAccountDAL.updateById(accountId, { rotationAccountId: null }, tx);
 
         const sendGrantCancellations = await deps.pamAccessRequestService.cleanupAccountResources(
-          { accountId, folderId: existing.folderId, projectId, actorId: ctx.actorId },
+          { accountId, folderId: existing.folderId, projectId, actorId: ctx.principal.id },
           tx
         );
 
@@ -1183,13 +1257,14 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
 
         let sendSweepCancellations: (() => void) | undefined;
         if (liveSessions.length > 0) {
-          const actor = await userDAL.findById(ctx.actorId, tx);
+          const actor = await userDAL.findById(ctx.principal.id, tx);
           sendSweepCancellations = await terminatePamSessions({
             sessions: liveSessions,
-            actorId: ctx.actorId,
+            actorId: ctx.principal.id,
             actorEmail: actor?.email ?? "",
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }
@@ -1217,7 +1292,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
                 dependent.id,
                 dependent.folderId,
                 projectId,
-                ResourcePermissionPamResourceActions.ReadAccounts,
+                PamResourcePermissionActions.ReadAccounts,
                 ctx
               )
                 .then(() => true)
@@ -1239,9 +1314,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
         const sources = await pamDiscoverySourceDAL.find({ credentialAccountId: accountId });
         if (sources.length) {
           // Discovery is Admin-only, so a non-admin gets the count rather than the source names.
-          const { hasRole } = await verifyMembership(projectId, ctx);
+          const productPermission = await verifyMembership(projectId, ctx);
           const plural = sources.length > 1;
-          const subject = hasRole(PamProductRole.Admin)
+          const subject = productPermission.hasRole({ slug: PamProductRole.Admin })
             ? `discovery source${plural ? "s" : ""} ${sources.map((source) => `'${source.name}'`).join(", ")}`
             : `${sources.length} discovery source${plural ? "s" : ""}`;
           throw new BadRequestError({
@@ -1267,26 +1342,22 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     search,
     folderId,
     accountType,
-    ...ctx
-  }: TListAccessibleAccountsDTO & TActorContext & { offset?: number; limit?: number }) => {
+    actor: ctx
+  }: TListAccessibleAccountsDTO & TActorInput & { offset?: number; limit?: number }) => {
     await verifyMembership(projectId, ctx);
 
-    const { folderIds, accountIds } = await getResourceIdsWithActions(
-      membershipDAL,
-      membershipRoleDAL,
+    const { folderIds, accountIds } = await pamPermissionService.getResourceIdsWithActions({
+      actor: ctx,
       projectId,
-      { allOf: [ResourcePermissionPamResourceActions.ReadAccounts] },
-      ctx
-    );
+      actions: { allOf: [PamResourcePermissionActions.ReadAccounts] }
+    });
     if (folderIds.length === 0 && accountIds.length === 0) return { accounts: [], totalCount: 0 };
 
-    const launchScopes = await getResourceIdsWithActions(
-      membershipDAL,
-      membershipRoleDAL,
+    const launchScopes = await pamPermissionService.getResourceIdsWithActions({
+      actor: ctx,
       projectId,
-      { allOf: [ResourcePermissionPamResourceActions.LaunchSessions] },
-      ctx
-    );
+      actions: { allOf: [PamResourcePermissionActions.LaunchSessions] }
+    });
     const launchFolderIds = new Set(launchScopes.folderIds);
     const launchAccountIds = new Set(launchScopes.accountIds);
 
@@ -1309,25 +1380,35 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     ];
     const [accessStatusMap, foldersWithApprovalPolicy, breakGlassFolders] = await Promise.all([
       deps.pamAccessRequestService.getAccessStatusBatch(
-        { actorId: ctx.actorId, actor: ctx.actor },
+        { actorId: ctx.principal.id, actor: ctx.principal.type },
         accountIdsRequiringApproval,
         projectId
       ),
       deps.pamAccessRequestService.getFolderPolicyConfigured(folderIdsRequiringApproval),
       deps.pamAccessRequestService.getBreakGlassUserFolders(
         folderIdsRequiringApproval,
-        { actorId: ctx.actorId, actor: ctx.actor },
-        ctx.actorOrgId
+        { actorId: ctx.principal.id, actor: ctx.principal.type },
+        ctx.org.id
       )
     ]);
 
     return {
       accounts: accounts.map((a) => {
-        const { requiresApproval, requireReason, requireMfa, allowBreakGlass } = resolveAccessControls(
-          a.templatePolicies
-        );
+        const {
+          requiresApproval,
+          requireReason,
+          requireMfa,
+          allowBreakGlass,
+          allowAutoApproval,
+          maxAccessDurationSeconds
+        } = resolveAccessControls(a.templatePolicies);
         const statusEntry = accessStatusMap.get(a.id);
-        const hasPolicyConfigured = a.folderId ? foldersWithApprovalPolicy.has(a.folderId) : false;
+        const canBreakGlass = allowBreakGlass && !!a.folderId && breakGlassFolders.has(a.folderId);
+        const hasPolicyConfigured = a.folderId
+          ? canBreakGlass ||
+            statusEntry?.accessStatus === ApprovalAccessStatus.Granted ||
+            foldersWithApprovalPolicy.isConfiguredFor(a.folderId, allowAutoApproval)
+          : false;
         let disabledReason: string | null = null;
         if (requiresApproval && !hasPolicyConfigured) {
           disabledReason =
@@ -1346,6 +1427,8 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           canLaunch: launchAccountIds.has(a.id) || (!!a.folderId && launchFolderIds.has(a.folderId)),
           requiresApproval,
           requireReason,
+          maxAccessDurationSeconds,
+          requireDevicePosture: Boolean(resolveAccessControls(a.templatePolicies).devicePosture),
           // Machine identities cannot satisfy MFA, so launch rejects them outright (see
           // pam-session-service). Callers acting as an identity should treat this as unusable.
           requireMfa,
@@ -1354,7 +1437,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
             : ApprovalAccessStatus.None,
           grantExpiresAt: statusEntry?.grantExpiresAt ?? null,
           pendingRequestId: statusEntry?.pendingRequestId ?? null,
-          canBreakGlass: allowBreakGlass && !!a.folderId && breakGlassFolders.has(a.folderId),
+          canBreakGlass,
           disabledReason,
           createdAt: a.createdAt,
           updatedAt: a.updatedAt
@@ -1369,13 +1452,13 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     return decrypt(projectId, blob);
   };
 
-  const getOrCreateSshCa = async ({ accountId, projectId, ...ctx }: TGetPamAccountDTO & TActorContext) => {
+  const getOrCreateSshCa = async ({ accountId, projectId, actor: ctx }: TGetPamAccountDTO & TActorInput) => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account || account.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
 
-    await checkAccount(accountId, account.folderId, projectId, ResourcePermissionPamResourceActions.EditAccounts, ctx);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.EditAccounts, ctx);
 
     const existing = parseInternalMetadata(
       account.accountType as PamAccountType,
@@ -1402,65 +1485,35 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     return { publicKey, created: true, keyAlgorithm };
   };
 
-  const getAccountPermissions = async ({ accountId, projectId, ...ctx }: TGetPamAccountDTO & TActorContext) => {
+  const getAccountPermissions = async ({ accountId, projectId, actor: ctx }: TGetPamAccountDTO & TActorInput) => {
     const account = await pamAccountDAL.findById(accountId);
     if (!account || account.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
 
-    const allRules: RawRuleOf<MongoAbility<ResourcePermissionSet, MongoQuery>>[] = [];
-    const allMemberships: Awaited<ReturnType<typeof permissionService.getResourcePermission>>["memberships"] = [];
-
-    if (account.folderId) {
-      try {
-        const folderResult = await permissionService.getResourcePermission({
-          actor: ctx.actor,
-          actorId: ctx.actorId,
-          projectId,
-          resourceType: ResourceType.PamFolder,
-          resourceId: account.folderId,
-          actorAuthMethod: ctx.actorAuthMethod,
-          actorOrgId: ctx.actorOrgId
-        });
-        allRules.push(...folderResult.permission.rules);
-        allMemberships.push(...folderResult.memberships);
-      } catch (err) {
-        if (!(err instanceof ForbiddenRequestError)) throw err;
-      }
-    }
-
-    try {
-      const accountResult = await permissionService.getResourcePermission({
-        actor: ctx.actor,
-        actorId: ctx.actorId,
-        projectId,
-        resourceType: ResourceType.PamAccount,
-        resourceId: accountId,
-        actorAuthMethod: ctx.actorAuthMethod,
-        actorOrgId: ctx.actorOrgId
+    // Account and folder roles count together. With neither, refuse with the same rule denial a member missing
+    // ReadAccounts gets, not a "not a member" one.
+    const permission = await pamPermissionService
+      .getPamPermission({ actor: ctx, projectId, folderId: account.folderId, accountId })
+      .catch((err: unknown) => {
+        if (err instanceof PermissionDeniedError && !err.denial)
+          return ProjectResourcePermission.none<PamResourcePermissionSet>();
+        throw err;
       });
-      allRules.push(...accountResult.permission.rules);
-      allMemberships.push(...accountResult.memberships);
-    } catch (err) {
-      if (!(err instanceof ForbiddenRequestError)) throw err;
-    }
-
-    const mergedPermission = createMongoAbility<ResourcePermissionSet>(allRules, { conditionsMatcher });
-
-    ForbiddenError.from(mergedPermission).throwUnlessCan(
-      ResourcePermissionPamResourceActions.ReadAccounts,
-      ResourcePermissionSub.PamResource
-    );
+    permission.assert({
+      action: PamResourcePermissionActions.ReadAccounts,
+      subject: PamResourcePermissionSub.PamResource
+    });
 
     // Only member managers get the roster; read-only roles must not enumerate members.
-    const canManageMembers = mergedPermission.can(
-      ResourcePermissionPamResourceActions.ManageMembers,
-      ResourcePermissionSub.PamResource
-    );
+    const canManageMembers = permission.can({
+      action: PamResourcePermissionActions.ManageMembers,
+      subject: PamResourcePermissionSub.PamResource
+    });
 
     return {
-      permissions: packRules(mergedPermission.rules),
-      memberships: canManageMembers ? allMemberships : []
+      permissions: permission.pack(),
+      memberships: canManageMembers ? permission.memberships.map((membership) => membership.toJSON()) : []
     };
   };
 

@@ -1,38 +1,48 @@
 /* eslint-disable no-await-in-loop */
-import { ForbiddenError, subject } from "@casl/ability";
+import { posix as posixPath } from "node:path";
+
 import { Knex } from "knex";
 
-import {
-  ActionProjectType,
-  TSecretFolders,
-  TSecretFolderVersions,
-  TSecretV2TagJunctionInsert,
-  TSecretVersionsV2
-} from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { TSecretFolders, TSecretFolderVersions, TSecretV2TagJunctionInsert, TSecretVersionsV2 } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { DomainError } from "@app/domains/lib/errors";
+import { EventModificationType, TEventInput } from "@app/domains/platform/events/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
-import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpoint-dal";
 import { TFolderCheckpointResourcesDALFactory } from "../folder-checkpoint-resources/folder-checkpoint-resources-dal";
+import { TFolderCheckpointDALFactory } from "../folder-checkpoint/folder-checkpoint-dal";
 import { TFolderCommitChangesDALFactory } from "../folder-commit-changes/folder-commit-changes-dal";
-import { TFolderTreeCheckpointDALFactory } from "../folder-tree-checkpoint/folder-tree-checkpoint-dal";
 import { TFolderTreeCheckpointResourcesDALFactory } from "../folder-tree-checkpoint-resources/folder-tree-checkpoint-resources-dal";
+import { TFolderTreeCheckpointDALFactory } from "../folder-tree-checkpoint/folder-tree-checkpoint-dal";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TKmsServiceFactory } from "../kms/kms-service";
-import { KmsDataKey } from "../kms/kms-types";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/secret-folder-events";
+import { assertEnvironmentFolderCapacity } from "../secret-folder/secret-folder-limit";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
-import { createSecretBlindIndexer } from "../secret-v2-bridge/secret-blind-index-fns";
+import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
+import {
+  assertFolderBytesWithinLimit,
+  assertRestoredValueWithinSizeLimit,
+  folderBytesGrew,
+  isSecretSizeLimitActive
+} from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
+import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-cipher-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TFolderCommitDALFactory } from "./folder-commit-dal";
 import { TFolderCommitQueueServiceFactory } from "./folder-commit-queue";
@@ -165,6 +175,7 @@ type TFolderCommitServiceFactoryDep = {
   userDAL: TUserDALFactory;
   identityDAL: TIdentityDALFactory;
   folderDAL: TSecretFolderDALFactory;
+  eventEmitter: TEventEmitter;
   folderVersionDAL: TSecretFolderVersionDALFactory;
   secretVersionV2BridgeDAL: TSecretVersionV2DALFactory;
   secretV2BridgeDAL: TSecretV2BridgeDALFactory;
@@ -173,8 +184,8 @@ type TFolderCommitServiceFactoryDep = {
     TFolderCommitQueueServiceFactory,
     "scheduleTreeCheckpoint" | "createFolderTreeCheckpoint"
   >;
-  permissionService?: TPermissionServiceFactory;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  secretsPermissionService: TSecretsPermissionService;
+  kmsDataKeyService: TKmsDataKeyService;
   secretTagDAL: Pick<
     TSecretTagDALFactory,
     | "findSecretTagsByVersionId"
@@ -184,6 +195,7 @@ type TFolderCommitServiceFactoryDep = {
     | "saveTagsToSecretVersionV2"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany" | "delete">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 const pluralizeResource = (count: number, resource: string) => `${count} ${resource}${count === 1 ? "" : "s"}`;
@@ -222,6 +234,35 @@ const buildDefaultCommitMessage = (changes: TCommitResourceChangeDTO[]) => {
 
 type TBlindIndexRepairer = (version: TSecretVersionsV2) => Promise<TSecretVersionsV2> | TSecretVersionsV2;
 
+// Folders this transaction will delete and has not deleted yet, so a create checked before that
+// delete is held to the count that will remain.
+type TFolderDeleteCredit = {
+  pending: Map<string, number>;
+  seen: Set<string>;
+};
+
+const noteFolderDeletes = (
+  credit: TFolderDeleteCredit,
+  changes: { id: string; changeType: string; type?: string }[],
+  envIdFor: (id: string) => string | undefined
+) => {
+  for (const change of changes) {
+    if (change.changeType !== ChangeType.DELETE) continue;
+    if (change.type && change.type !== ResourceType.FOLDER) continue;
+    if (credit.seen.has(change.id)) continue;
+    const envId = envIdFor(change.id);
+    if (!envId) continue;
+    credit.seen.add(change.id);
+    credit.pending.set(envId, (credit.pending.get(envId) ?? 0) + 1);
+  }
+};
+
+const consumeFolderDelete = (credit: TFolderDeleteCredit, envId: string | undefined) => {
+  if (!envId) return;
+  const left = credit.pending.get(envId) ?? 0;
+  if (left > 0) credit.pending.set(envId, left - 1);
+};
+
 export const folderCommitServiceFactory = ({
   folderCommitDAL,
   folderCommitChangesDAL,
@@ -237,46 +278,33 @@ export const folderCommitServiceFactory = ({
   secretV2BridgeDAL,
   folderTreeCheckpointResourcesDAL,
   folderCommitQueueService,
-  permissionService,
-  kmsService,
+  secretsPermissionService,
+  kmsDataKeyService,
   secretTagDAL,
-  resourceMetadataDAL
+  resourceMetadataDAL,
+  eventEmitter,
+  licenseService
 }: TFolderCommitServiceFactoryDep) => {
   const appCfg = getConfig();
 
   const checkProjectCommitReadPermission = async ({
     actor,
-    actorId,
     projectId,
-    actorAuthMethod,
-    actorOrgId,
     environment,
     secretPath
   }: {
-    actor: ActorType;
-    actorId: string;
+    actor: TActorContext;
     projectId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
     environment: string;
     secretPath: string;
   }) => {
-    if (!permissionService) {
-      throw new Error("Permission service not initialized");
-    }
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCommitsActions.Read,
-      subject(ProjectPermissionSub.Commits, { environment, secretPath })
-    );
+    permission.assert({
+      action: ProjectPermissionCommitsActions.Read,
+      subject: ProjectPermissionSub.Commits,
+      fields: { environment, secretPath }
+    });
   };
 
   /**
@@ -297,7 +325,7 @@ export const folderCommitServiceFactory = ({
       );
     }
 
-    const secretVersions = await secretVersionV2BridgeDAL.findLatestVersionByFolderId(folderId, tx);
+    const secretVersions = await secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId(folderId, tx);
     if (secretVersions.length > 0) {
       resources.push(
         ...secretVersions.map((secretVersion) => ({ secretVersionId: secretVersion.id, folderVersionId: undefined }))
@@ -459,6 +487,16 @@ export const folderCommitServiceFactory = ({
     return Object.values(folderState);
   };
 
+  const $getSecretManagerDecryptor = async (projectId: string, tx?: Knex) => {
+    const { decryptor } = await dataKeysOn(kmsDataKeyService, tx).createCipherPairWithDataKey({
+      type: KmsDataKey.SecretManager,
+      projectId
+    });
+    return decryptor;
+  };
+
+  type TSecretManagerDecryptor = Awaited<ReturnType<typeof $getSecretManagerDecryptor>>;
+
   /**
    * Compares folder states between two commits and returns the differences
    */
@@ -466,11 +504,13 @@ export const folderCommitServiceFactory = ({
     currentCommitId,
     targetCommitId,
     defaultOperation = "create",
+    secretManagerDecryptor: providedDecryptor,
     tx
   }: {
     currentCommitId?: string;
     targetCommitId: string;
     defaultOperation?: "create" | "update" | "delete";
+    secretManagerDecryptor?: TSecretManagerDecryptor;
     tx?: Knex;
   }): Promise<ResourceChange[]> => {
     const targetCommit = await folderCommitDAL.findById(targetCommitId, tx);
@@ -652,10 +692,7 @@ export const folderCommitServiceFactory = ({
 
     const removeNoChangeUpdate: string[] = [];
 
-    const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId: project.id
-    });
+    const secretManagerDecryptor = providedDecryptor ?? (await $getSecretManagerDecryptor(project.id, tx));
 
     await Promise.all(
       differences.map(async (change) => {
@@ -736,7 +773,7 @@ export const folderCommitServiceFactory = ({
 
       return await folderCommitChangesDAL.create(data, tx);
     } catch (error) {
-      if (error instanceof NotFoundError || error instanceof BadRequestError) {
+      if (error instanceof NotFoundError || error instanceof BadRequestError || error instanceof DomainError) {
         throw error;
       }
       throw new DatabaseError({ error, name: "AddCommitChange" });
@@ -832,15 +869,11 @@ export const folderCommitServiceFactory = ({
     );
   };
 
-  const compareSecretVersions = async (
+  const compareSecretVersions = (
     version1: TSecretVersionsV2 & { tags: { id: string }[] },
     version2: TSecretVersionsV2 & { tags: { id: string }[] },
-    projectId: string
+    secretManagerDecryptor: TSecretManagerDecryptor
   ) => {
-    const { decryptor: secretManagerDecryptor } = await kmsService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId
-    });
     const objectsEqual = (o1: unknown, o2: unknown): boolean => {
       if (typeof o1 !== "object" || o1 === null || typeof o2 !== "object" || o2 === null) {
         return o1 === o2;
@@ -901,10 +934,12 @@ export const folderCommitServiceFactory = ({
     tx?: Knex
   ) => {
     let filteredChanges = [...changes];
+    let secretManagerDecryptor: TSecretManagerDecryptor | undefined;
     for (const change of changes) {
       if (change.type === ChangeType.ADD && change.isUpdate && change.secretVersionId) {
         const secretVersions = await secretVersionV2BridgeDAL.findByIdAndPreviousVersion(change.secretVersionId, tx);
-        const comparison = await compareSecretVersions(secretVersions[0], secretVersions[1], projectId);
+        secretManagerDecryptor ??= await $getSecretManagerDecryptor(projectId, tx);
+        const comparison = compareSecretVersions(secretVersions[0], secretVersions[1], secretManagerDecryptor);
         if (comparison) {
           filteredChanges = filteredChanges.filter(
             (filteredChange) => filteredChange.secretVersionId !== change.secretVersionId
@@ -1007,7 +1042,7 @@ export const folderCommitServiceFactory = ({
       }
       return newCommit;
     } catch (error) {
-      if (error instanceof NotFoundError || error instanceof BadRequestError) {
+      if (error instanceof NotFoundError || error instanceof BadRequestError || error instanceof DomainError) {
         throw error;
       }
       throw new DatabaseError({ error, name: "CreateCommit" });
@@ -1020,15 +1055,17 @@ export const folderCommitServiceFactory = ({
     const project = await projectDAL.findById(projectId, tx);
     if (!project) return (version) => version;
 
-    const [{ decryptor }, blindIndexer] = await Promise.all([
-      kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId }, tx),
-      createSecretBlindIndexer({ projectId, orgId: project.orgId, kmsService, tx })
-    ]);
+    const { secretManager, blindIndexer } = await prepareSecretWriteCiphers({
+      kmsDataKeyService,
+      projectId,
+      orgId: project.orgId,
+      tx
+    });
 
     return async (version) => {
       if (!version.encryptedValue) return version;
 
-      const value = decryptor({ cipherTextBlob: version.encryptedValue });
+      const value = secretManager.decryptor({ cipherTextBlob: version.encryptedValue });
       return { ...version, ...(await blindIndexer.generateBlindIndexes(value)) };
     };
   };
@@ -1045,6 +1082,7 @@ export const folderCommitServiceFactory = ({
     tx?: Knex
   ) => {
     const commitChanges = [];
+    const modifiedSecrets: { id: string; type: string; modificationType: EventModificationType }[] = [];
     const folder = await folderDAL.findById(folderId, tx);
     if (!folder) {
       return [];
@@ -1062,6 +1100,11 @@ export const folderCommitServiceFactory = ({
     // Fetch all latest versions in one call
     const latestVersionsMap = await secretVersionV2BridgeDAL.findLatestVersionMany(folderId, secretIds, tx);
 
+    const folderBytesBefore =
+      secretChanges.length && isSecretSizeLimitActive()
+        ? await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx)
+        : undefined;
+
     for (const change of secretChanges) {
       const storedVersion = secretVersions[change.id];
       // eslint-disable-next-line no-continue
@@ -1072,6 +1115,14 @@ export const folderCommitServiceFactory = ({
       // Get the latest version from our batch result
       const latestVersion = latestVersionsMap[secretVersion.secretId];
       const nextVersion = latestVersion ? latestVersion.version + 1 : 1;
+
+      if (change.changeType === "create" || change.changeType === "update") {
+        assertRestoredValueWithinSizeLimit({
+          key: secretVersion.key,
+          restored: secretVersion.encryptedValue,
+          current: change.changeType === "update" ? latestVersion?.encryptedValue : undefined
+        });
+      }
 
       switch (change.changeType) {
         case "create":
@@ -1094,6 +1145,11 @@ export const folderCommitServiceFactory = ({
               }
             ];
             await secretV2BridgeDAL.insertMany(newSecret, tx);
+            modifiedSecrets.push({
+              id: change.id,
+              type: secretVersion.type,
+              modificationType: EventModificationType.Created
+            });
 
             const metadata: { key: string; value?: string; encryptedValue?: string }[] = Array.isArray(
               secretVersion.metadata
@@ -1118,6 +1174,7 @@ export const folderCommitServiceFactory = ({
                 folderId,
                 secretId: secretVersion.secretId,
                 version: nextVersion,
+                type: secretVersion.type,
                 encryptedValue: secretVersion.encryptedValue,
                 key: secretVersion.key,
                 encryptedComment: secretVersion.encryptedComment,
@@ -1158,6 +1215,11 @@ export const folderCommitServiceFactory = ({
 
         case "update":
           {
+            modifiedSecrets.push({
+              id: change.id,
+              type: secretVersion.type,
+              modificationType: EventModificationType.Updated
+            });
             await secretV2BridgeDAL.updateById(
               change.id,
               {
@@ -1198,6 +1260,7 @@ export const folderCommitServiceFactory = ({
             const newVersion = await secretVersionV2BridgeDAL.create(
               {
                 version: nextVersion,
+                type: secretVersion.type,
                 encryptedValue: secretVersion.encryptedValue,
                 key: secretVersion.key,
                 encryptedComment: secretVersion.encryptedComment,
@@ -1254,6 +1317,11 @@ export const folderCommitServiceFactory = ({
         // Delete case remains unchanged
         case "delete":
           await secretV2BridgeDAL.deleteById(change.id, tx);
+          modifiedSecrets.push({
+            id: change.id,
+            type: secretVersion.type,
+            modificationType: EventModificationType.Deleted
+          });
           commitChanges.push({
             type: ChangeType.DELETE,
             secretVersionId: change.versionId
@@ -1262,6 +1330,39 @@ export const folderCommitServiceFactory = ({
 
         default:
           throw new BadRequestError({ message: `Unknown change type: ${change.changeType}` });
+      }
+    }
+
+    // A rollback can bring back secrets deleted since, so it is held to the folder size cap like any other write.
+    if (folderBytesBefore) {
+      const folderBytesAfter = await secretV2BridgeDAL.sumSecretBytesInFolder(folderId, tx);
+      if (folderBytesGrew(folderBytesBefore, folderBytesAfter)) {
+        const [location] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
+        assertFolderBytesWithinLimit({
+          before: folderBytesBefore,
+          after: folderBytesAfter,
+          scope: { environment: location?.environmentSlug ?? "", secretPath: location?.path ?? "" }
+        });
+      }
+    }
+
+    if (modifiedSecrets.length) {
+      const [folderLocation] = await folderDAL.findSecretPathByFolderIds(folder.projectId, [folderId], tx);
+      if (folderLocation) {
+        await eventEmitter.emit(
+          modifiedSecrets.flatMap(({ modificationType, ...secret }) =>
+            secretModifiedEvents(
+              {
+                projectId: folder.projectId,
+                environment: folderLocation.environmentSlug,
+                secretPath: folderLocation.path,
+                modificationType
+              },
+              [secret]
+            )
+          ),
+          tx
+        );
       }
     }
 
@@ -1280,6 +1381,8 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit,
     repairBlindIndexes,
     step = 0,
+    resourceLimits,
+    folderDeleteCredit,
     tx
   }: {
     differences: ResourceChange[];
@@ -1290,7 +1393,9 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit?: string;
     repairBlindIndexes: TBlindIndexRepairer;
     step: number;
-    tx?: Knex;
+    resourceLimits: TResourceLimits;
+    folderDeleteCredit: TFolderDeleteCredit;
+    tx: Knex;
   }): Promise<StateChangeResult> => {
     /**
      * Process folder changes when applying folder state differences
@@ -1306,6 +1411,15 @@ export const folderCommitServiceFactory = ({
         (change): change is ResourceChange & FolderChange => change.type === ResourceType.FOLDER
       );
 
+      // An update can rename and re-parent, so read the old paths before any write instead of deriving them.
+      const existingFolderIds = folderChanges.filter(({ changeType }) => changeType !== "create").map(({ id }) => id);
+      const [parentLocation, ...existingLocations] = folderChanges.length
+        ? await folderDAL.findSecretPathByFolderIds(projectId, [folderId, ...existingFolderIds], tx)
+        : [];
+      const existingLocationById = new Map(existingFolderIds.map((id, index) => [id, existingLocations[index]]));
+      const folderEvents: TEventInput[] = [];
+      noteFolderDeletes(folderDeleteCredit, folderChanges, (id) => folderVersions[id]?.envId);
+
       for (const change of folderChanges) {
         const folderVersion = folderVersions[change.id];
 
@@ -1320,7 +1434,28 @@ export const folderCommitServiceFactory = ({
                 name: folderVersion.name,
                 description: folderVersion.description
               };
+              await assertEnvironmentFolderCapacity({
+                resourceLimits,
+                folderDAL,
+                envId: folderVersion.envId,
+                environment: parentLocation?.environmentSlug ?? "this environment",
+                freeing: folderDeleteCredit.pending.get(folderVersion.envId) ?? 0,
+                tx,
+                describe: (max) =>
+                  `Rolling back would take environment '${parentLocation?.environmentSlug ?? "this environment"}' past the maximum of ${max} folders. Choose a version that restores fewer folders.`
+              });
               await folderDAL.create(newFolder, tx);
+              if (parentLocation) {
+                folderEvents.push(
+                  FolderModifiedEventV1.build({
+                    folderId: change.id,
+                    projectId,
+                    environment: parentLocation.environmentSlug,
+                    secretPath: posixPath.join(parentLocation.path, folderVersion.name),
+                    modificationType: EventModificationType.Created
+                  })
+                );
+              }
 
               const newFolderVersion = await folderVersionDAL.create(
                 {
@@ -1354,6 +1489,8 @@ export const folderCommitServiceFactory = ({
                       reconstructNewFolders,
                       reconstructUpToCommit,
                       step: step + 1,
+                      resourceLimits,
+                      folderDeleteCredit,
                       tx
                     });
                   }
@@ -1376,6 +1513,27 @@ export const folderCommitServiceFactory = ({
               );
               if (latestVersionDetails && Object.keys(latestVersionDetails).length > 0) {
                 const versionDetails = Object.values(latestVersionDetails)[0];
+                if (parentLocation) {
+                  const location = {
+                    environment: parentLocation.environmentSlug,
+                    secretPath: posixPath.join(parentLocation.path, versionDetails.name)
+                  };
+                  const before = existingLocationById.get(change.id);
+                  folderEvents.push(
+                    FolderModifiedEventV1.build({
+                      folderId: change.id,
+                      projectId,
+                      ...location,
+                      modificationType: EventModificationType.Updated,
+                      previous: before
+                        ? previousSecretLocation(
+                            { environment: before.environmentSlug, secretPath: before.path },
+                            location
+                          )
+                        : undefined
+                    })
+                  );
+                }
                 await folderDAL.updateById(
                   change.id,
                   {
@@ -1408,8 +1566,21 @@ export const folderCommitServiceFactory = ({
             }
             break;
 
-          case "delete":
+          case "delete": {
             await folderDAL.deleteById(change.id, tx);
+            consumeFolderDelete(folderDeleteCredit, folderVersions[change.id]?.envId);
+            const before = existingLocationById.get(change.id);
+            if (before) {
+              folderEvents.push(
+                FolderModifiedEventV1.build({
+                  folderId: change.id,
+                  projectId,
+                  environment: before.environmentSlug,
+                  secretPath: before.path,
+                  modificationType: EventModificationType.Deleted
+                })
+              );
+            }
 
             commitChanges.push({
               type: ChangeType.DELETE,
@@ -1417,11 +1588,14 @@ export const folderCommitServiceFactory = ({
               folderId: change.id
             });
             break;
+          }
 
           default:
             throw new BadRequestError({ message: `Unknown change type: ${change.changeType}` });
         }
       }
+
+      await eventEmitter.emit(folderEvents, tx);
       return commitChanges;
     };
 
@@ -1481,6 +1655,37 @@ export const folderCommitServiceFactory = ({
     };
   };
 
+  const $startRollbackFolderCountCheck = async ({
+    resourceLimits,
+    envId,
+    projectId,
+    folderId,
+    tx
+  }: {
+    resourceLimits: TResourceLimits;
+    envId: string;
+    projectId: string;
+    folderId: string;
+    tx: Knex;
+  }) => {
+    if (resourceLimits.max(ResourceLimit.FoldersPerEnvironment) === null) return async () => {};
+    const before = await folderDAL.countByEnvId(envId, tx);
+    return async () => {
+      const after = await folderDAL.countByEnvId(envId, tx);
+      const max = resourceLimits.max(ResourceLimit.FoldersPerEnvironment);
+      if (after <= before || max === null || after <= max) return;
+      const [location] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId], tx);
+      const environment = location?.environmentSlug ?? "this environment";
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.FoldersPerEnvironment,
+        used: before,
+        adding: after - before,
+        describe: (cap) =>
+          `Rolling back would take environment '${environment}' past the maximum of ${cap} folders. Choose a version that restores fewer folders.`
+      });
+    };
+  };
+
   /**
    * Apply folder state differences with transaction handling
    */
@@ -1491,21 +1696,54 @@ export const folderCommitServiceFactory = ({
     projectId: string;
     reconstructNewFolders: boolean;
     reconstructUpToCommit?: string;
+    resourceLimits?: TResourceLimits;
+    folderDeleteCredit?: TFolderDeleteCredit;
     tx?: Knex;
   }): Promise<StateChangeResult> => {
+    const { resourceLimits: providedLimits, projectId, tx: providedTx } = params;
+    const folderDeleteCredit = params.folderDeleteCredit ?? {
+      pending: new Map<string, number>(),
+      seen: new Set<string>()
+    };
+    let resourceLimits = providedLimits;
+    if (!resourceLimits) {
+      const project = await projectDAL.findById(projectId);
+      if (!project) {
+        throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+      }
+      resourceLimits = await getResourceLimits(licenseService, project.orgId);
+    }
     // Resolved here, before any transaction is opened, because it reaches the KMS: an org on an
     // external provider would otherwise put a network call between BEGIN and COMMIT.
-    const repairBlindIndexes = await $buildBlindIndexRepairer(params.projectId, params.tx);
+    const repairBlindIndexes = await $buildBlindIndexRepairer(projectId, providedTx);
 
-    // If a transaction was provided, use it directly
-    if (params.tx) {
-      return applyFolderStateDifferencesFn({ ...params, repairBlindIndexes, step: 0 });
-    }
+    const run = async (tx: Knex) => {
+      const apply = () =>
+        applyFolderStateDifferencesFn({
+          ...params,
+          resourceLimits,
+          folderDeleteCredit,
+          repairBlindIndexes,
+          tx,
+          step: 0
+        });
+      if (params.folderDeleteCredit) return apply();
+      const folder = await folderDAL.findById(params.folderId, tx);
+      const finishFolderCountCheck = folder
+        ? await $startRollbackFolderCountCheck({
+            resourceLimits,
+            envId: folder.envId,
+            projectId,
+            folderId: params.folderId,
+            tx
+          })
+        : async () => {};
+      const result = await apply();
+      await finishFolderCountCheck();
+      return result;
+    };
 
-    // Otherwise, start a new transaction
-    return folderCommitDAL.transaction((newTx) =>
-      applyFolderStateDifferencesFn({ ...params, repairBlindIndexes, tx: newTx, step: 0 })
-    );
+    return providedTx ? run(providedTx) : folderCommitDAL.transaction(run);
   };
 
   /**
@@ -1514,17 +1752,11 @@ export const folderCommitServiceFactory = ({
   const getCommitById = async ({
     commitId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     tx
   }: {
     commitId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     tx?: Knex;
   }) => {
@@ -1540,9 +1772,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -1560,9 +1789,6 @@ export const folderCommitServiceFactory = ({
 
   const getCommitsForFolder = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path,
@@ -1572,10 +1798,7 @@ export const folderCommitServiceFactory = ({
     sort = "desc",
     authorFilter
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
@@ -1587,9 +1810,6 @@ export const folderCommitServiceFactory = ({
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1616,26 +1836,17 @@ export const folderCommitServiceFactory = ({
    */
   const getCommitAuthorsForFolder = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1651,26 +1862,17 @@ export const folderCommitServiceFactory = ({
 
   const getCommitsCount = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     environment,
     path
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     environment: string;
     path: string;
   }) => {
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment,
       secretPath: path
@@ -1682,8 +1884,8 @@ export const folderCommitServiceFactory = ({
         message: `Folder not found for project ID ${projectId}, environment ${environment}, path ${path}`
       });
     }
-    const folderCommits = await folderCommitDAL.findByFolderId(folder.id);
-    return { count: folderCommits.length, folderId: folder.id };
+    const count = await folderCommitDAL.countByFolderId(folder.id);
+    return { count, folderId: folder.id };
   };
 
   /**
@@ -1691,16 +1893,10 @@ export const folderCommitServiceFactory = ({
    */
   const getCommitChanges = async ({
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     commitId
   }: {
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     commitId: string;
   }) => {
@@ -1716,9 +1912,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -1878,6 +2071,7 @@ export const folderCommitServiceFactory = ({
     folderName,
     folderPath,
     step = 1,
+    secretManagerDecryptor,
     tx
   }: {
     changes: {
@@ -1891,6 +2085,7 @@ export const folderCommitServiceFactory = ({
     folderName?: string;
     folderPath?: string;
     step?: number;
+    secretManagerDecryptor?: TSecretManagerDecryptor;
     tx?: Knex;
   }) => {
     if (step > 20) {
@@ -1902,6 +2097,7 @@ export const folderCommitServiceFactory = ({
     }
     const diff = await compareFolderStates({
       targetCommitId: latestFolderCommit.id,
+      secretManagerDecryptor,
       tx
     });
     changes.push({
@@ -1920,6 +2116,7 @@ export const folderCommitServiceFactory = ({
             folderName: change.folderName,
             folderPath: `${folderPath}/${change.folderName}`,
             step: step + 1,
+            secretManagerDecryptor,
             tx
           });
         }
@@ -1982,6 +2179,8 @@ export const folderCommitServiceFactory = ({
 
     const folderDiffs = new Map<string, ResourceChange[]>();
 
+    const secretManagerDecryptor = await $getSecretManagerDecryptor(projectId, tx);
+
     // Process each folder to determine differences
     await Promise.all(
       Array.from(folderGroups.entries()).map(async ([folderId, commit]) => {
@@ -1995,12 +2194,14 @@ export const folderCommitServiceFactory = ({
           diff = await compareFolderStates({
             currentCommitId: commit.id,
             targetCommitId: previousCommit.id,
+            secretManagerDecryptor,
             tx
           });
         } else {
           diff = await compareFolderStates({
             targetCommitId: commit.id,
             defaultOperation: "delete",
+            secretManagerDecryptor,
             tx
           });
         }
@@ -2050,6 +2251,7 @@ export const folderCommitServiceFactory = ({
               folderId: change.id,
               folderName: change.folderName,
               folderPath: `${nestedFolderPath !== "/" ? nestedFolderPath : ""}/${change.folderName}`,
+              secretManagerDecryptor,
               tx
             });
           })
@@ -2071,6 +2273,11 @@ export const folderCommitServiceFactory = ({
     message?: string
   ): Promise<{ affectedFolderIds: string[] }> => {
     const affectedFolderIds: string[] = [];
+    const project = await projectDAL.findById(projectId);
+    if (!project) {
+      throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
+    }
+    const resourceLimits = await getResourceLimits(licenseService, project.orgId);
     await folderCommitDAL.transaction(async (tx) => {
       const targetCommit = await folderCommitDAL.findById(targetCommitId, tx);
       if (!targetCommit) {
@@ -2116,6 +2323,8 @@ export const folderCommitServiceFactory = ({
 
       const folderDiffs = new Map<string, ResourceChange[]>();
 
+      const secretManagerDecryptor = await $getSecretManagerDecryptor(projectId, tx);
+
       // Process each folder to determine differences
       await Promise.all(
         Array.from(folderGroups.entries()).map(async ([folderId, { id }]) => {
@@ -2128,6 +2337,7 @@ export const folderCommitServiceFactory = ({
             const diff = await compareFolderStates({
               currentCommitId: id,
               targetCommitId: previousCommit.id,
+              secretManagerDecryptor,
               tx
             });
             if (diff?.length > 0) {
@@ -2154,10 +2364,26 @@ export const folderCommitServiceFactory = ({
         folderDiffs.delete(folderId);
       }
 
-      // Apply changes in hierarchical order
+      // Apply changes in hierarchical order. folderDiffs holds the whole environment, and only the
+      // subtree under the rollback root is applied. Credit deletes from that subtree alone, so a
+      // create here cannot borrow a folder that another subtree keeps. Within the subtree, a create
+      // in an earlier folder is checked against a delete a later folder still owes.
       const folderIds = Array.from(folderDiffs.keys());
       const folders = await folderDAL.findFoldersByRootAndIds({ rootId: targetCommit.folderId, folderIds }, tx);
       const sortedFolders = sortFoldersByHierarchy(folders);
+
+      const folderDeleteCredit: TFolderDeleteCredit = { pending: new Map(), seen: new Set() };
+      for (const folder of sortedFolders) {
+        const diff = folderDiffs.get(folder.id);
+        if (diff) noteFolderDeletes(folderDeleteCredit, diff, () => envId);
+      }
+      const finishFolderCountCheck = await $startRollbackFolderCountCheck({
+        resourceLimits,
+        envId,
+        projectId,
+        folderId: targetCommit.folderId,
+        tx
+      });
 
       for (const folder of sortedFolders) {
         const diff = folderDiffs.get(folder.id);
@@ -2173,11 +2399,14 @@ export const folderCommitServiceFactory = ({
             projectId,
             reconstructNewFolders: true,
             reconstructUpToCommit: targetCommit.commitId.toString(),
+            resourceLimits,
+            folderDeleteCredit,
             tx
           });
           affectedFolderIds.push(folder.id);
         }
       }
+      await finishFolderCountCheck();
     });
 
     return { affectedFolderIds };
@@ -2186,16 +2415,10 @@ export const folderCommitServiceFactory = ({
   const getLatestCommit = async ({
     folderId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId
   }: {
     folderId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
   }) => {
     const [folderWithPath] = await folderDAL.findSecretPathByFolderIds(projectId, [folderId]);
@@ -2205,9 +2428,6 @@ export const folderCommitServiceFactory = ({
 
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId,
       projectId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
@@ -2222,24 +2442,14 @@ export const folderCommitServiceFactory = ({
   const revertCommitChanges = async ({
     commitId,
     actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
     projectId,
     message = "Revert commit changes"
   }: {
     commitId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
+    actor: TActorContext;
     projectId: string;
     message?: string;
   }) => {
-    if (!permissionService) {
-      throw new Error("Permission service not initialized");
-    }
-
     // Get the commit to revert first to get folder info for permission check
     const commitToRevert = await folderCommitDAL.findById(commitId, undefined, projectId);
     if (!commitToRevert) {
@@ -2251,30 +2461,21 @@ export const folderCommitServiceFactory = ({
       throw new NotFoundError({ message: `Folder for commit ${commitId} not found` });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCommitsActions.PerformRollback,
-      subject(ProjectPermissionSub.Commits, {
+    permission.assert({
+      action: ProjectPermissionCommitsActions.PerformRollback,
+      subject: ProjectPermissionSub.Commits,
+      fields: {
         environment: folderWithPath.environmentSlug,
         secretPath: folderWithPath.path
-      })
-    );
+      }
+    });
 
     // Check read permissions
     await checkProjectCommitReadPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
       environment: folderWithPath.environmentSlug,
       secretPath: folderWithPath.path
     });
@@ -2317,8 +2518,8 @@ export const folderCommitServiceFactory = ({
     const revertResult = await applyFolderStateDifferences({
       differences: filteredChanges,
       actorInfo: {
-        actorType: actor,
-        actorId,
+        actorType: actor.principal.type,
+        actorId: actor.principal.id,
         message: message || `Reverted changes from commit ${commitId}`
       },
       folderId: commitToRevert.folderId,

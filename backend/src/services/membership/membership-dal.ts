@@ -2,15 +2,33 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { AccessScope, RESOURCE_SCOPE, TableName, TMemberships } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
-import { ActorType } from "@app/services/auth/auth-type";
 
 export type TMembershipDALFactory = ReturnType<typeof membershipDALFactory>;
 
 export type TResourceMembershipForActor = TMemberships & {
   forActorType: ActorType.USER | ActorType.IDENTITY;
   forActorId: string;
+};
+
+// Id order matches lockUserProjectMemberships, so a grant and a removal cannot deadlock on two
+// membership rows. Returns only the rows still present: a missing row was already removed, or the
+// member was added back under a new one, and deleting privileges for it would wipe that new grant.
+export const lockMembershipsById = async (ids: string[], tx: Knex) => {
+  if (!ids.length) return [];
+
+  try {
+    const memberships = await tx(TableName.Membership)
+      .whereIn("id", ids)
+      .orderBy("id")
+      .select(selectAllTableCols(TableName.Membership))
+      .forUpdate();
+    return memberships as TMemberships[];
+  } catch (error) {
+    throw new DatabaseError({ error, name: "Lock memberships by id" });
+  }
 };
 
 export const membershipDALFactory = (db: TDbClient) => {
@@ -159,6 +177,66 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Matches a user's project memberships the way GrantStore.findActorGrants does, directly or through a
+  // group, so it answers whether a privilege granted to the user in the project would take effect.
+  const isUserProjectMember = async ({ projectId, userId }: { projectId: string; userId: string }, tx?: Knex) => {
+    try {
+      const conn = tx || db.replicaNode();
+      const userGroupSubquery = conn(TableName.UserGroupMembership).where("userId", userId).select("groupId");
+
+      const membership = (await conn(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupSubquery);
+        })
+        .first(`${TableName.Membership}.id`)) as { id: string } | undefined;
+      return Boolean(membership);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Is user project member" });
+    }
+  };
+
+  // Same rows removal locks, held across the privilege insert. A privilege written after that
+  // delete survives and takes effect if the user is added back. Locks every matching membership
+  // in id order, direct or through a group. The group subquery is not locked; removal locks the
+  // group's project membership instead.
+  const lockUserProjectMemberships = async ({ projectId, userId }: { projectId: string; userId: string }, tx: Knex) => {
+    try {
+      const userGroupSubquery = tx(TableName.UserGroupMembership).where("userId", userId).select("groupId");
+
+      const lockedMemberships = (await tx(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupSubquery);
+        })
+        .orderBy(`${TableName.Membership}.id`)
+        .select(`${TableName.Membership}.id`)
+        .forUpdate()) as { id: string }[];
+      if (!lockedMemberships.length) return false;
+
+      const membership = (await tx(TableName.Membership)
+        .whereIn(
+          `${TableName.Membership}.id`,
+          lockedMemberships.map(({ id }) => id)
+        )
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupSubquery);
+        })
+        .first(`${TableName.Membership}.id`)) as { id: string } | undefined;
+      return Boolean(membership);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock user project memberships" });
+    }
+  };
+
   // Locks the row so a concurrent deactivation or removal of the same membership serializes behind the
   // caller. Always reads the primary, so it also bypasses the cached permission blob.
   const lockOrgMembershipForUser = async (
@@ -225,12 +303,57 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      const doc = await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .count({ count: `${TableName.Membership}.id` })
+        .first();
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountResourceMembers" });
+    }
+  };
+
+  const deleteLapsedResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const conn = tx || db;
+      return await conn(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .whereNotIn(
+          `${TableName.Membership}.id`,
+          conn(TableName.MembershipRole)
+            .where((qb) => {
+              void qb.where("isTemporary", false).orWhere("temporaryAccessEndTime", ">", new Date());
+            })
+            .select("membershipId")
+        )
+        .delete()
+        .returning(["actorUserId", "actorGroupId", "actorIdentityId"]);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DeleteLapsedResourceMembers" });
+    }
+  };
+
   return {
     ...orm,
     lockById,
+    countResourceMembers,
+    deleteLapsedResourceMembers,
     findResourceMembershipsForActor,
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,
+    isUserProjectMember,
+    lockUserProjectMemberships,
     lockOrgMembershipForUser,
     lockResourceMembershipForActor
   };

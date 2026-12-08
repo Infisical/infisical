@@ -1,0 +1,86 @@
+version: v0.167.21
+releasedAt: 2026-12-03T10:58:37-03:00
+sourceTag: v0.167.21
+previousTag: v0.167.20
+impactLevel: medium
+summary: This release has 1 breaking change, 1 known issue for self-hosted
+  operators to review before upgrading. Startup runs 4 database migrations.
+requiresDbMigration: true
+breakingChanges:
+  - title: Approved certificate revocations recheck the requester
+    description: When a certificate revocation request is approved, Infisical now
+      revokes the certificate only if the user or machine identity that
+      requested it still exists, can still access the organization, and still
+      has a role in the certificate's Application that can revoke or request
+      revocation. The previous version revoked the certificate whatever had
+      happened to the requester. When the check fails the request still shows as
+      approved and the certificate stays active, a `cert-revocation-failed`
+      audit event is recorded, and the requester and approvers get a Certificate
+      Revocation Failed notification. This also applies to requests that were
+      pending before the upgrade.
+    action: If you use certificate revocation approval policies, check pending
+      revocation requests whose requester has since been removed from the
+      Application or the organization, including deleted machine identities, and
+      after upgrading have someone who can still request revocation request it
+      again. Automation that requests revocations has to keep its identity and
+      its Application role until the request is approved.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10214"
+        url: https://github.com/Infisical/infisical/pull/10214
+        description: "Merge pull request #10214 from
+          Infisical/chore/upgrade-impact-fragments-post-v0.167.20"
+dbSchemaChanges:
+  - title: Database migrations run at startup
+    description: This release adds 4 database migrations.
+    action: No manual action required; Infisical runs migrations during startup.
+      Back up the database before upgrading.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261130181627_slack-approver-direct-messages.ts
+        path: backend/src/db/migrations/20261130181627_slack-approver-direct-messages.ts
+      - type: file
+        ref: backend/src/db/migrations/20261201120000_rename-hpe-ilo-app-connection-to-redfish.ts
+        path: backend/src/db/migrations/20261201120000_rename-hpe-ilo-app-connection-to-redfish.ts
+      - type: file
+        ref: backend/src/db/migrations/20261201232500_single-alert-per-event-index.ts
+        path: backend/src/db/migrations/20261201232500_single-alert-per-event-index.ts
+      - type: file
+        ref: backend/src/db/migrations/20261202120000_smtp-oauth-refresh-tokens.ts
+        path: backend/src/db/migrations/20261202120000_smtp-oauth-refresh-tokens.ts
+configChanges: []
+deploymentNotes: []
+knownIssues:
+  - title: Redfish app connections created on the previous version need a manual fix
+    description: A startup migration rewrites stored HPE iLO app connections from
+      `hpe-ilo` to `redfish`, and this version no longer reads the old value.
+      Pods of the previous version still store new Redfish connections as
+      `hpe-ilo`, so a Redfish connection created on one of them after the
+      migration has run, during a rolling deploy or after a rollback, cannot be
+      read once every pod is upgraded. Versions from before the HPE iLO to
+      Redfish rename cannot read the migrated connections at all. Existing
+      connections and HP iLO Local Account rotations keep working through a
+      normal upgrade.
+    action: Do not create Redfish app connections while pods of the previous version
+      are still running. If one was created in that window, or after you roll
+      back and upgrade again, run `UPDATE app_connections SET app = 'redfish'
+      WHERE app = 'hpe-ilo';` against the database. Before rolling back to a
+      version from before the rename, run `UPDATE app_connections SET app =
+      'hpe-ilo' WHERE app = 'redfish';`.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#10214"
+        url: https://github.com/Infisical/infisical/pull/10214
+        description: "Merge pull request #10214 from
+          Infisical/chore/upgrade-impact-fragments-post-v0.167.20"
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "2"
+  model: fragments
+  generatedAt: 2026-12-03T14:40:04.092Z
+  sourceRange:
+    from: v0.167.20
+    to: v0.167.21

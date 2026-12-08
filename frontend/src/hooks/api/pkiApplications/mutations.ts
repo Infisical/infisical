@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
+import { alertKeys } from "../alerts/queries";
 import { approvalGrantQuery } from "../approvalGrants/queries";
 import { approvalPolicyQuery } from "../approvalPolicies/queries";
 import { approvalRequestQuery } from "../approvalRequests/queries";
@@ -23,6 +24,7 @@ import {
   TSetAcmeEnrollmentDTO,
   TSetApiEnrollmentDTO,
   TSetEstEnrollmentDTO,
+  TSetMicrosoftAutoenrollmentEnrollmentDTO,
   TSetScepEnrollmentDTO,
   TUpdatePkiApplicationDTO,
   TUpdatePkiApplicationMemberRoleDTO
@@ -56,7 +58,10 @@ export const useUpdatePkiApplication = () => {
       );
       return data.application;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: (application) => {
+      qc.setQueryData(pkiApplicationKeys.byName(application.name), { application });
+      invalidateAll(qc);
+    }
   });
 };
 
@@ -69,7 +74,11 @@ export const useDeletePkiApplication = () => {
       );
       return data.application;
     },
-    onSuccess: () => invalidateAll(qc)
+    onSuccess: () => {
+      invalidateAll(qc);
+      // Deleting an application can delete Certificate Manager alerts, so the alert list may be stale.
+      qc.invalidateQueries({ queryKey: alertKeys.all });
+    }
   });
 };
 
@@ -308,6 +317,50 @@ export const useClearPkiApplicationScepEnrollment = () => {
   return useMutation({
     mutationFn: async ({ applicationId, profileId }: TClearEnrollmentMethodDTO) => {
       const { data } = await apiRequest.delete(`${enrollmentBase(applicationId, profileId)}/scep`);
+      return data;
+    },
+    onSuccess: () => invalidateAll(qc)
+  });
+};
+
+export const useSetPkiApplicationMicrosoftAutoenrollmentEnrollment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      applicationId,
+      profileId,
+      ...body
+    }: TSetMicrosoftAutoenrollmentEnrollmentDTO) => {
+      const { data } = await apiRequest.put(
+        `${enrollmentBase(applicationId, profileId)}/microsoft-autoenrollment`,
+        body
+      );
+      return data;
+    },
+    onSuccess: () => invalidateAll(qc)
+  });
+};
+
+export const useReenrollPkiApplicationMicrosoftAutoenrollmentComputers = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ applicationId, profileId }: TClearEnrollmentMethodDTO) => {
+      const { data } = await apiRequest.post(
+        `${enrollmentBase(applicationId, profileId)}/microsoft-autoenrollment/reenroll`
+      );
+      return data;
+    },
+    onSuccess: () => invalidateAll(qc)
+  });
+};
+
+export const useClearPkiApplicationMicrosoftAutoenrollmentEnrollment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ applicationId, profileId }: TClearEnrollmentMethodDTO) => {
+      const { data } = await apiRequest.delete(
+        `${enrollmentBase(applicationId, profileId)}/microsoft-autoenrollment`
+      );
       return data;
     },
     onSuccess: () => invalidateAll(qc)

@@ -14,7 +14,8 @@ export enum LoginMethod {
 }
 
 export enum SuperAdminErrorCode {
-  AuthMethodLockout = "SUPER_ADMIN_AUTH_METHOD_LOCKOUT"
+  AuthMethodLockout = "SUPER_ADMIN_AUTH_METHOD_LOCKOUT",
+  InvalidSetupToken = "SUPER_ADMIN_INVALID_SETUP_TOKEN"
 }
 
 export type TPasswordPolicyRequirement = {
@@ -88,6 +89,9 @@ export type TServerConfig = {
   envOverrides?: Record<string, string>;
   isPublicSecretSharingDisabled?: boolean;
   isClickhouseAuditLogEnabled?: boolean;
+  isInstanceSetupTokenRequired?: boolean;
+  // The most secrets one batch request may include, null when the instance sets no limit
+  maxSecretsPerBatchRequest?: number | null;
   // populated on self-hosted instances when a newer release than the running version exists
   latestAvailableVersion?: string | null;
   // Super admin-only fields (omitted for non-super-admin callers)
@@ -106,6 +110,7 @@ export type TServerConfig = {
 export type TUpdateServerConfigDTO = {
   slackClientId?: string;
   slackClientSecret?: string;
+  slackSigningSecret?: string;
   microsoftTeamsAppId?: string;
   microsoftTeamsClientSecret?: string;
   microsoftTeamsBotId?: string;
@@ -123,6 +128,7 @@ export type TCreateAdminUserDTO = {
   firstName: string;
   lastName?: string;
   organizationName?: string;
+  setupToken?: string;
 };
 
 export type AdminGetOrganizationsFilters = {
@@ -176,6 +182,7 @@ export type AdminIntegrationsConfig = {
   slack: {
     clientId: string;
     clientSecret: string;
+    signingSecret: string;
   };
   microsoftTeams: {
     appId: string;
@@ -241,10 +248,11 @@ export type TResendOrgInviteDTO = {
 
 export type TEncryptionRootKey = {
   encryptionStrategy: string | null;
-  active: { label: string | null; activatedAt: string };
-  staged: { label: string | null; createdAt: string } | null;
+  active: { label: string | null; name: string | null; activatedAt: string };
+  staged: { label: string | null; name: string | null; createdAt: string } | null;
   expiring: {
     label: string | null;
+    name: string | null;
     supersededAt: string;
     lastResolvedAt: string | null;
     expiresAt: string;
@@ -253,6 +261,7 @@ export type TEncryptionRootKey = {
 
 export type TEncryptionKeyRotation = {
   label: string;
+  name: string | null;
   activatedAt: string;
   supersededAt: string | null;
   retiredAt: string | null;
@@ -265,8 +274,18 @@ export type TEncryptionKeyRotationsPage = {
 
 export type TCreatedEncryptionKeyRotation = {
   label: string;
+  name: string | null;
   key: string;
-  removesExpiringKey?: { label: string | null; lastResolvedAt: string | null };
+  removesExpiringKey?: {
+    label: string | null;
+    name: string | null;
+    lastResolvedAt: string | null;
+  };
+};
+
+export type TUpdateEncryptionKeyNameDTO = {
+  label: string;
+  name: string | null;
 };
 
 export type TDeleteStagedEncryptionKeyDTO = {

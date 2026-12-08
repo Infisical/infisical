@@ -1,3 +1,4 @@
+import { MouseEventHandler, ReactNode } from "react";
 import {
   BanIcon,
   CheckIcon,
@@ -5,20 +6,35 @@ import {
   GitBranchIcon,
   ImportIcon,
   LucideIcon,
-  MinusIcon
+  MinusIcon,
+  PencilLineIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { TableCell, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { PendingAction } from "@app/hooks/api/secretFolders/types";
+
+import { pendingActionBorderClass, pendingActionRowClass } from "../pendingActionStyles";
 
 export type EnvironmentStatus = "present" | "missing" | "empty" | "imported" | "no-access";
 
 type Props = {
   status: EnvironmentStatus;
   hasOverride?: boolean;
+  pendingAction?: PendingAction.Create | PendingAction.Update;
+  children?: ReactNode;
+  className?: string;
+  onClick?: MouseEventHandler<HTMLTableCellElement>;
 };
 
-export const ResourceEnvironmentStatusCell = ({ status, hasOverride }: Props) => {
+export const ResourceEnvironmentStatusCell = ({
+  status,
+  hasOverride,
+  pendingAction,
+  children,
+  className,
+  onClick
+}: Props) => {
   let tooltipContent: string;
   let Icon: LucideIcon;
   let iconClassName: string;
@@ -56,13 +72,17 @@ export const ResourceEnvironmentStatusCell = ({ status, hasOverride }: Props) =>
   return (
     <TableCell
       className={twMerge(
-        "relative border-r text-center last:border-r-0",
+        "relative border-r last:border-r-0",
         status === "present" && "text-success",
         status === "empty" && "text-warning",
         status === "missing" && "text-danger",
         status === "no-access" && "text-accent",
-        status === "imported" && "text-import"
+        status === "imported" && "text-import",
+        pendingActionRowClass(pendingAction),
+        pendingActionBorderClass(pendingAction),
+        className
       )}
+      onClick={onClick}
     >
       {hasOverride && (
         <Tooltip>
@@ -74,12 +94,25 @@ export const ResourceEnvironmentStatusCell = ({ status, hasOverride }: Props) =>
           <TooltipContent>Has personal override</TooltipContent>
         </Tooltip>
       )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Icon className={twMerge(iconClassName, "inline-block")} />
-        </TooltipTrigger>
-        <TooltipContent>{tooltipContent}</TooltipContent>
-      </Tooltip>
+      <div className={twMerge("flex items-center justify-between gap-2", hasOverride && "pr-4")}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Icon className={twMerge(iconClassName, "size-4 shrink-0")} />
+          </TooltipTrigger>
+          <TooltipContent>{tooltipContent}</TooltipContent>
+        </Tooltip>
+        {pendingAction && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PencilLineIcon className="mr-auto size-3.5 shrink-0 text-project" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {pendingAction === PendingAction.Create ? "Unsaved new value" : "Unsaved change"}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {children}
+      </div>
     </TableCell>
   );
 };

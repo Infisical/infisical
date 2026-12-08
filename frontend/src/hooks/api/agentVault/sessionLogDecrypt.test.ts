@@ -43,6 +43,126 @@ describe("parseSessionLogRecords", () => {
   it("refuses anything that is not an array of records", () => {
     assert.equal(parseSessionLogRecords({ records: [record] }), null);
   });
+
+  it("keeps the service type and MCP calls of an MCP record", () => {
+    const mcpRecord = {
+      ...record,
+      method: "POST",
+      decision: "brokered",
+      service: "linear",
+      serviceType: "mcp",
+      mcp: { calls: [{ method: "tools/call", tool: "create_issue" }], parsed: true }
+    };
+    assert.deepEqual(parseSessionLogRecords([mcpRecord]), [mcpRecord]);
+  });
+
+  it("keeps the flag on a batch the proxy cut short", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        serviceType: "mcp",
+        mcp: { calls: [{ method: "ping" }], parsed: true, truncated: true }
+      }
+    ])!;
+    assert.equal(parsed.mcp?.truncated, true);
+  });
+
+  it("drops a malformed MCP detail rather than the whole chunk", () => {
+    const [parsed] = parseSessionLogRecords([
+      { ...record, serviceType: "mcp", mcp: { calls: "tools/call" } }
+    ])!;
+    assert.equal(parsed.serviceType, "mcp");
+    assert.equal(parsed.mcp, undefined);
+  });
+
+  it("keeps the hook's part in a refused request", () => {
+    const hookRecord = {
+      ...record,
+      status: 403,
+      decision: "blocked",
+      hook: { decision: "deny", reason: "over budget" }
+    };
+    assert.deepEqual(parseSessionLogRecords([hookRecord]), [hookRecord]);
+  });
+
+  it("keeps what the proxy read from an LLM provider's response", () => {
+    const llmRecord = {
+      ...record,
+      method: "POST",
+      host: "api.anthropic.com",
+      path: "/v1/messages",
+      llm: {
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        streamed: true,
+        calls: [
+          {
+            model: "claude-opus-5-5",
+            inputTokens: 1800,
+            outputTokens: 950,
+            cacheReadInputTokens: 64000,
+            cacheWrite5mInputTokens: 2400,
+            cacheWrite1hInputTokens: 0,
+            cacheWrite30mInputTokens: 0,
+            cacheWrite12hInputTokens: 0,
+            webSearchRequests: 0,
+            speed: "fast"
+          }
+        ]
+      }
+    };
+    assert.deepEqual(parseSessionLogRecords([llmRecord]), [llmRecord]);
+  });
+
+  it("reads OpenAI's cache lifetimes as zero from a CLI that doesn't write them", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: {
+          provider: "anthropic",
+          streamed: false,
+          calls: [
+            {
+              model: "claude-sonnet-5-5",
+              inputTokens: 1,
+              outputTokens: 2,
+              cacheReadInputTokens: 0,
+              cacheWrite5mInputTokens: 0,
+              cacheWrite1hInputTokens: 0,
+              webSearchRequests: 0
+            }
+          ]
+        }
+      }
+    ])!;
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite30mInputTokens, 0);
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite12hInputTokens, 0);
+  });
+
+  it("keeps an LLM request whose usage the proxy couldn't read", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: { provider: "openai", streamed: true, unknownReason: "stream_without_usage" }
+      }
+    ])!;
+    assert.equal(parsed.llm?.unknownReason, "stream_without_usage");
+  });
+
+  it("drops a malformed LLM detail rather than the whole chunk", () => {
+    const [parsed] = parseSessionLogRecords([
+      { ...record, llm: { provider: "anthropic", streamed: true, calls: [{ model: "x" }] } }
+    ])!;
+    assert.equal(parsed.llm, undefined);
+    assert.equal(parsed.host, "api.github.com");
+  });
+
+  it("drops a malformed hook outcome rather than the whole chunk", () => {
+    const [parsed] = parseSessionLogRecords([{ ...record, status: 403, hook: "nope" }])!;
+    assert.equal(parsed.hook, undefined);
+    assert.equal(parsed.status, 403);
+    assert.equal(parsed.host, "api.github.com");
+  });
 });
 
 describe("recordsMatchChunk", () => {
@@ -83,10 +203,11 @@ describe("decryptSessionLogPage", () => {
   };
   const key = sessionLogChunkKey(page.chunks[0]);
 
-  // The same object Go's TestSealMatchesTheBrowserVector seals: the IV, then the ciphertext and tag.
+  // Laid out like the object Go's TestSealMatchesTheBrowserVector seals (the IV, then the ciphertext and tag), but
+  // with an MCP record the Go vector doesn't have yet, so it isn't byte-for-byte the CLI's output.
   const sealed = Uint8Array.from(
     atob(
-      "qrvM3e7/ABEiM0RVPLRwxBbgu+W68Br1N9gY1oUy8wjJxQClAtBh0NfJS1UcWOCPn3laS615sIqwFONhPIPNWRI3CA+a5tUJ7aoim0sQkE4d9gzou2mc/AWiCdToVBJPtdumA9jIzh3yAI81YPwcoDXEVnq2+7ooNNJShGdLX95itbrna/t4nFKRKSSgNzbH23eMtSMcSo72puk/2iwh4sVbTKzC2kwvbf1U6Mgd21zkIq2jDKKwhcT6mTfjPivW4FzmmkspQVMoWwANRX+QVyXzrMipZfoq5N/UcUI6rCvRUkqg+3ST5GVMelW0mjOO"
+      "qrvM3e7/ABEiM0RVPLRwxBbgu+W68Br1N9gY1oUy8wjJxQClAtBh0NfJS1UcWOCPn3laS615sIqwFONhPIPNWRI3CA+a5tUJ7aoim0sQkE4d9gzou2mc/AWiCdToVBJPtdumA9jIzh3yAI81YPwcoDXEVnq2+7ooNNJShGdLX95itbrna/t4nFKRKSSgNzbH23eMtSMcSo72puk/2iwh4sVbTKzC2kwvbf1U6Mgd21zkIq2jDKKwhcT6mTfjPivW4FzmmkspQVMoWwANRX+QVyXzrMipZfoq5N/UcUI6/VTBSsIZvF08UTnPeIW+yM1I5hHColwnfZxQ749XdRSAGhFTIDZG4lkYWxDX+Nw+CUFLdEVwfS/W3qlckKhvB9kyNebTACDUjP8tKYDzi23/ps2hEVcDroDq1EvaoBVV9GPqSbOHiIWDQPpWJ/UJG7anF0NIYtFusQI+WW7KbaPlvoSMs7sALLQLLtM2UjlPalynrTcnH+BREzDa3WqOfHlvTdKfUzsTGp7PmtxOGbE5rHzM5ll+kWvixiwSnGPjBJMy7WeEWCPdnnpTIf1NM4mwikgPH3YPsUCLOauO/GcOoAKaMYxeisSZ6C9V/2ifRbLGOFTaPMmwHEzpeHtQiR8wqd2TKpR7PEBSiSTYpaDJKrzJQgr91cpoPgFakuDptDRaJ4eAcxulJ/ICFC8IkH5cRF2hiDJwdFgy17wdNpFGek87ZB+ZXG8IbS/ONkM8KJrszUHvY9PamV46"
     ),
     (char) => char.charCodeAt(0)
   );
@@ -246,6 +367,12 @@ describe("decryptSessionLogPage", () => {
 
     assert.equal(result.decrypted[key].gap, null);
     assert.equal(result.decrypted[key].records[0].path, "/zen");
+    assert.equal(result.decrypted[key].records[0].serviceType, "http");
+    assert.equal(result.decrypted[key].records[1].serviceType, "mcp");
+    assert.deepEqual(result.decrypted[key].records[1].mcp, {
+      calls: [{ method: "tools/call", tool: "list_issues" }],
+      parsed: true
+    });
   });
 
   it("refuses a chunk whose records name a different proxy than its file", async () => {

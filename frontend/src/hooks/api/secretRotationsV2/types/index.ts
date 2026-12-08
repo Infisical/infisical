@@ -37,6 +37,11 @@ import { SecretV3RawSanitized } from "@app/hooks/api/secrets/types";
 import { DiscriminativePick } from "@app/types";
 
 import {
+  TClickHouseCredentialsRotation,
+  TClickHouseCredentialsRotationGeneratedCredentialsResponse,
+  TClickHouseCredentialsRotationOption
+} from "./clickhouse-credentials-rotation";
+import {
   TCloudflareApiTokenRotation,
   TCloudflareApiTokenRotationGeneratedCredentialsResponse,
   TCloudflareApiTokenRotationOption
@@ -76,6 +81,16 @@ import {
   TGcpServiceAccountKeyRotationGeneratedCredentialsResponse,
   TGcpServiceAccountKeyRotationOption
 } from "./gcp-service-account-key-rotation";
+import {
+  TGitLabGroupAccessTokenRotation,
+  TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse,
+  TGitLabGroupAccessTokenRotationOption
+} from "./gitlab-group-access-token-rotation";
+import {
+  TGitLabServiceAccountTokenRotation,
+  TGitLabServiceAccountTokenRotationGeneratedCredentialsResponse,
+  TGitLabServiceAccountTokenRotationOption
+} from "./gitlab-service-account-token-rotation";
 import {
   THpIloRotation,
   THpIloRotationGeneratedCredentialsResponse,
@@ -181,6 +196,9 @@ export type TSecretRotationV2 = (
   | TCloudflareR2AccessKeyRotation
   | TStripeApiKeyRotation
   | TGcpServiceAccountKeyRotation
+  | TClickHouseCredentialsRotation
+  | TGitLabServiceAccountTokenRotation
+  | TGitLabGroupAccessTokenRotation
 ) & {
   secrets: (SecretV3RawSanitized | null)[];
 };
@@ -212,7 +230,10 @@ export type TSecretRotationV2Option =
   | TCloudflareApiTokenRotationOption
   | TCloudflareR2AccessKeyRotationOption
   | TStripeApiKeyRotationOption
-  | TGcpServiceAccountKeyRotationOption;
+  | TGcpServiceAccountKeyRotationOption
+  | TClickHouseCredentialsRotationOption
+  | TGitLabServiceAccountTokenRotationOption
+  | TGitLabGroupAccessTokenRotationOption;
 
 export type TListSecretRotationV2Options = { secretRotationOptions: TSecretRotationV2Option[] };
 
@@ -248,7 +269,10 @@ export type TViewSecretRotationGeneratedCredentialsResponse =
   | TCloudflareApiTokenRotationGeneratedCredentialsResponse
   | TCloudflareR2AccessKeyRotationGeneratedCredentialsResponse
   | TStripeApiKeyRotationGeneratedCredentialsResponse
-  | TGcpServiceAccountKeyRotationGeneratedCredentialsResponse;
+  | TGcpServiceAccountKeyRotationGeneratedCredentialsResponse
+  | TClickHouseCredentialsRotationGeneratedCredentialsResponse
+  | TGitLabServiceAccountTokenRotationGeneratedCredentialsResponse
+  | TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse;
 
 export type TCreateSecretRotationV2DTO = DiscriminativePick<
   TSecretRotationV2,
@@ -333,6 +357,9 @@ export type TSecretRotationOptionMap = {
   [SecretRotation.CloudflareR2AccessKey]: TCloudflareR2AccessKeyRotationOption;
   [SecretRotation.StripeApiKey]: TStripeApiKeyRotationOption;
   [SecretRotation.GcpServiceAccountKey]: TGcpServiceAccountKeyRotationOption;
+  [SecretRotation.ClickHouseCredentials]: TClickHouseCredentialsRotationOption;
+  [SecretRotation.GitLabServiceAccountToken]: TGitLabServiceAccountTokenRotationOption;
+  [SecretRotation.GitLabGroupAccessToken]: TGitLabGroupAccessTokenRotationOption;
 };
 
 export type TSecretRotationGeneratedCredentialsResponseMap = {
@@ -366,6 +393,9 @@ export type TSecretRotationGeneratedCredentialsResponseMap = {
   [SecretRotation.CloudflareR2AccessKey]: TCloudflareR2AccessKeyRotationGeneratedCredentialsResponse;
   [SecretRotation.StripeApiKey]: TStripeApiKeyRotationGeneratedCredentialsResponse;
   [SecretRotation.GcpServiceAccountKey]: TGcpServiceAccountKeyRotationGeneratedCredentialsResponse;
+  [SecretRotation.ClickHouseCredentials]: TClickHouseCredentialsRotationGeneratedCredentialsResponse;
+  [SecretRotation.GitLabServiceAccountToken]: TGitLabServiceAccountTokenRotationGeneratedCredentialsResponse;
+  [SecretRotation.GitLabGroupAccessToken]: TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse;
 };
 
 // Unified type for local account reconciliation (Unix/Linux, Windows, and HP iLO)

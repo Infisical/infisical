@@ -14,9 +14,7 @@ export const useGetSSOConfig = (organizationId: string) => {
     queryKey: ssoConfigKeys.getSSOConfig(organizationId),
     queryFn: async () => {
       try {
-        const { data } = await apiRequest.get(
-          `/api/v1/sso/config?organizationId=${organizationId}`
-        );
+        const { data } = await apiRequest.get("/api/v1/sso/saml/config");
 
         return data;
       } catch {
@@ -31,13 +29,15 @@ export const useCreateSSOConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      organizationId,
       authProvider,
       isActive,
       entryPoint,
       issuer,
       cert,
-      enableGroupSync
+      enableGroupSync,
+      mfaSignalAttribute,
+      mfaAuthnContexts,
+      mfaAttributeValues
     }: {
       organizationId: string;
       authProvider: string;
@@ -46,15 +46,20 @@ export const useCreateSSOConfig = () => {
       issuer: string;
       cert: string;
       enableGroupSync?: boolean;
+      mfaSignalAttribute?: string | null;
+      mfaAuthnContexts?: string[] | null;
+      mfaAttributeValues?: string[] | null;
     }) => {
-      const { data } = await apiRequest.post("/api/v1/sso/config", {
-        organizationId,
+      const { data } = await apiRequest.post("/api/v1/sso/saml/config", {
         authProvider,
         isActive,
         entryPoint,
         issuer,
         cert,
-        ...(enableGroupSync !== undefined ? { enableGroupSync } : {})
+        ...(enableGroupSync !== undefined ? { enableGroupSync } : {}),
+        ...(mfaSignalAttribute !== undefined ? { mfaSignalAttribute } : {}),
+        ...(mfaAuthnContexts !== undefined ? { mfaAuthnContexts } : {}),
+        ...(mfaAttributeValues !== undefined ? { mfaAttributeValues } : {})
       });
 
       return data;
@@ -71,13 +76,15 @@ export const useUpdateSSOConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
-      organizationId,
       authProvider,
       isActive,
       entryPoint,
       issuer,
       cert,
-      enableGroupSync
+      enableGroupSync,
+      mfaSignalAttribute,
+      mfaAuthnContexts,
+      mfaAttributeValues
     }: {
       organizationId: string;
       authProvider?: string;
@@ -86,15 +93,20 @@ export const useUpdateSSOConfig = () => {
       issuer?: string;
       cert?: string;
       enableGroupSync?: boolean;
+      mfaSignalAttribute?: string | null;
+      mfaAuthnContexts?: string[] | null;
+      mfaAttributeValues?: string[] | null;
     }) => {
-      const { data } = await apiRequest.patch("/api/v1/sso/config", {
-        organizationId,
+      const { data } = await apiRequest.patch("/api/v1/sso/saml/config", {
         ...(authProvider !== undefined ? { authProvider } : {}),
         ...(isActive !== undefined ? { isActive } : {}),
         ...(entryPoint !== undefined ? { entryPoint } : {}),
         ...(issuer !== undefined ? { issuer } : {}),
         ...(cert !== undefined ? { cert } : {}),
-        ...(enableGroupSync !== undefined ? { enableGroupSync } : {})
+        ...(enableGroupSync !== undefined ? { enableGroupSync } : {}),
+        ...(mfaSignalAttribute !== undefined ? { mfaSignalAttribute } : {}),
+        ...(mfaAuthnContexts !== undefined ? { mfaAuthnContexts } : {}),
+        ...(mfaAttributeValues !== undefined ? { mfaAttributeValues } : {})
       });
 
       return data;
@@ -107,6 +119,21 @@ export const useUpdateSSOConfig = () => {
       queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(organizationId) });
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(organizationId) });
       queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(organizationId) });
+    }
+  });
+};
+
+export const useDeleteSSOConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation<object, object, { organizationId: string }>({
+    mutationFn: async () => {
+      const { data } = await apiRequest.delete("/api/v1/sso/saml/config");
+      return data;
+    },
+    onSuccess(_, { organizationId }) {
+      queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(organizationId) });
+      // Deleting the config also turns off SSO enforcement and SCIM on the organization
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
     }
   });
 };

@@ -138,8 +138,8 @@ For production deployments with many users or secrets, increase these values acc
 
   **Generate secrets:**
   ```bash
-  # Generate ENCRYPTION_KEY (16-byte hex string)
-  ENCRYPTION_KEY=$(openssl rand -hex 16)
+  # Generate ENCRYPTION_KEY (32-byte base64 string)
+  ENCRYPTION_KEY=$(openssl rand -base64 32)
   echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
 
   # Generate AUTH_SECRET (32-byte base64 string)
@@ -320,7 +320,7 @@ For production deployments with many users or secrets, increase these values acc
     "containerDefinitions": [
       {
         "name": "infisical",
-        "image": "infisical/infisical:v0.151.0",
+        "image": "infisical/infisical:v0.167.20",
         "essential": true,
         "portMappings": [
           {
@@ -615,9 +615,9 @@ After completing the above steps, your Infisical instance should be running on A
     aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <account-id>.dkr.ecr.<region>.amazonaws.com
 
     # Pull and push image
-    docker pull infisical/infisical:v0.151.0
-    docker tag infisical/infisical:v0.151.0 <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.151.0
-    docker push <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.151.0
+    docker pull infisical/infisical:v0.167.20
+    docker tag infisical/infisical:v0.167.20 <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
+    docker push <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
     ```
 
     Update your task definition to use the ECR image URL.
@@ -1031,7 +1031,7 @@ After completing the above steps, your Infisical instance should be running on A
       
       InfisicalVersion:
         Type: String
-        Default: v0.151.0
+        Default: v0.167.20
       
       DomainName:
         Type: String

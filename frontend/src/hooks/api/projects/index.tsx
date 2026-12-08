@@ -13,14 +13,14 @@ export {
   useDeleteUserFromWorkspace,
   useDeleteWorkspace,
   useDeleteWsEnvironment,
+  useGetAvailableProjectUsers,
+  useGetDeletedProjects,
   useGetMembershipPermissionAudit,
   useGetMyPendingProjectAccessRequests,
-  useGetUpgradeProjectStatus,
   useGetUserProjects,
   useGetUserProjectsByType,
   useGetUserWorkspaceMemberships,
   useGetWorkspaceById,
-  useGetWorkspaceIndexStatus,
   useGetWorkspaceIntegrations,
   useGetWorkspaceUserDetails,
   useGetWorkspaceUsers,
@@ -32,11 +32,12 @@ export {
   useListWorkspacePkiAlerts,
   useListWorkspacePkiCollections,
   useListWorkspacePkiSubscribers,
+  usePermanentlyDeleteProject,
   useRestoreEnvironment,
+  useRestoreProject,
   useSearchProjects,
   useUpdateProject,
   useUpdateUserWorkspaceRole,
-  useUpdateWsEnvironment,
-  useUpgradeProject
+  useUpdateWsEnvironment
 } from "./queries";
 export { projectKeys } from "./query-keys";

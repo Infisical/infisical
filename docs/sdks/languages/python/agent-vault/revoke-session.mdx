@@ -1,0 +1,65 @@
+---
+title: "Revoke a session"
+description: "Revoke an Agent Vault session with the Python SDK."
+---
+
+`client.agent_vault.sessions.revoke()` revokes a session. Revoke a session when its agent finishes, even if the agent fails. The proxy stops attaching credentials to the session's requests within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval).
+
+If the agent can run longer than the client's access token lasts, log in again before you revoke the session, because the SDK doesn't renew the access token on its own. Set `ttl` close to how long the agent runs, so that the session expires soon after the agent finishes even if revoking the session fails.
+
+## Parameters
+
+<ResponseField name="session_id" type="str" required>
+  The ID of the session.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="session" type="AgentVaultSession">
+  The revoked session, with `accessBundle` and `services` set to `None` (call `get` for them).
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+client.agent_vault.sessions.revoke(session_id="<session-id>")
+```
+
+```python When the agent finishes
+session = client.agent_vault.sessions.create(
+    project_id="<project-id>",
+    access_bundle="<access-bundle-name>",
+    ttl="1h",
+)
+
+try:
+    run_agent(session.token)  # Your code that starts the agent with the session token
+finally:
+    client.agent_vault.sessions.revoke(session_id=session.id)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "label": "nightly deploy",
+  "actor": {
+    "type": "machineIdentity",
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "onBehalfOf": null,
+  "status": "revoked",
+  "expiresAt": "2026-12-02T13:00:00.000Z",
+  "revokedAt": "2026-12-02T12:18:44.000Z",
+  "createdAt": "2026-12-02T12:00:00.000Z",
+  "accessBundle": null,
+  "services": null,
+  "metadata": { "runId": "8812" }
+}
+```
+
+</ResponseExample>

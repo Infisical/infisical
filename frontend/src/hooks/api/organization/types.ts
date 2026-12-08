@@ -3,6 +3,11 @@ import { IdentityMembershipOrg } from "@app/hooks/api/identities/types";
 
 import { MfaMethod } from "../auth/types";
 
+export enum SsoMfaTrust {
+  None = "none",
+  Signal = "signal"
+}
+
 export type TSecretShareBrandConfig = {
   primaryColor?: string;
   secondaryColor?: string;
@@ -21,7 +26,8 @@ export type Organization = {
   slug: string;
   defaultMembershipRole: string;
   enforceMfa: boolean;
-  selectedMfaMethod?: MfaMethod;
+  allowedMfaMethods?: MfaMethod[] | null;
+  ssoMfaTrust: SsoMfaTrust;
   shouldUseNewPrivilegeSystem: boolean;
   allowSecretSharingOutsideOrganization?: boolean;
   userTokenExpiration?: string;
@@ -37,25 +43,37 @@ export type Organization = {
   blockDuplicateSecretSyncDestinations: boolean;
   allowCrossProjectSecretSharing: boolean;
   requireGatewayPools: boolean;
+  mcpEnabled: boolean;
   parentOrgId: string | null;
   rootOrgId: string | null;
   secretShareBrandConfig?: TSecretShareBrandConfig;
   pamProjectId: string | null;
-  agentVaultProjectId: string | null;
+};
+
+export type TOrgSsoSettings = {
+  orgId: string;
+  authEnforced: boolean;
+  googleSsoAuthEnforced: boolean;
+  bypassOrgAuthEnabled: boolean;
+  ssoMfaTrust: SsoMfaTrust;
+};
+
+export type UpdateOrgSsoSettingsDTO = {
+  authEnforced?: boolean;
+  googleSsoAuthEnforced?: boolean;
+  bypassOrgAuthEnabled?: boolean;
+  ssoMfaTrust?: SsoMfaTrust;
 };
 
 export type UpdateOrgDTO = {
   orgId: string;
   name?: string;
-  authEnforced?: boolean;
-  googleSsoAuthEnforced?: boolean;
   scimEnabled?: boolean;
   slug?: string;
   defaultMembershipRoleSlug?: string;
   enforceMfa?: boolean;
-  selectedMfaMethod?: MfaMethod;
+  allowedMfaMethods?: MfaMethod[];
   allowSecretSharingOutsideOrganization?: boolean;
-  bypassOrgAuthEnabled?: boolean;
   userTokenExpiration?: string;
   secretsProductEnabled?: boolean;
   pkiProductEnabled?: boolean;
@@ -67,6 +85,7 @@ export type UpdateOrgDTO = {
   blockDuplicateSecretSyncDestinations?: boolean;
   allowCrossProjectSecretSharing?: boolean;
   requireGatewayPools?: boolean;
+  mcpEnabled?: boolean;
   secretShareBrandConfig?: TSecretShareBrandConfig;
 };
 
@@ -123,8 +142,8 @@ export type TOrgProductStats = {
     foldersCount: number;
   };
   agentVault: {
-    accessBundlesCount: number;
     servicesCount: number;
-    proxiesCount: number;
+    skillsCount: number;
+    projectsCount: number;
   };
 };

@@ -1,6 +1,7 @@
 ---
 title: "Inject secrets into a Gatsby app"
 sidebarTitle: "Gatsby"
+icon: "/images/integrations/logos/gatsby.png"
 description: "How to use Infisical to inject environment variables and secrets into a Gatsby app."
 ---
 
@@ -22,10 +23,10 @@ infisical init
 ## Start your application as usual but with Infisical
 
 ```bash
-infisical sm run -- <your application start command>
+infisical secrets-manager run -- <your application start command>
 
 # Example
-infisical sm run -- npm run develop
+infisical secrets-manager run -- npm run develop
 ```
 
 <Note>

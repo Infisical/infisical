@@ -23,9 +23,10 @@ export const useUpdateOIDCConfig = () => {
       clientId,
       clientSecret,
       isActive,
-      organizationId,
       manageGroupMemberships,
-      jwtSignatureAlgorithm
+      jwtSignatureAlgorithm,
+      mfaClaimName,
+      mfaAmrValues
     }: {
       allowedEmailDomains?: string;
       issuer?: string;
@@ -41,6 +42,8 @@ export const useUpdateOIDCConfig = () => {
       organizationId: string;
       manageGroupMemberships?: boolean;
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
+      mfaClaimName?: string;
+      mfaAmrValues?: string[] | null;
     }) => {
       const { data } = await apiRequest.patch("/api/v1/sso/oidc/config", {
         issuer,
@@ -52,11 +55,12 @@ export const useUpdateOIDCConfig = () => {
         tokenEndpoint,
         userinfoEndpoint,
         clientId,
-        organizationId,
         clientSecret,
         isActive,
         manageGroupMemberships,
-        jwtSignatureAlgorithm
+        jwtSignatureAlgorithm,
+        mfaClaimName,
+        mfaAmrValues
       });
 
       return data;
@@ -85,9 +89,10 @@ export const useCreateOIDCConfig = () => {
       clientId,
       clientSecret,
       isActive,
-      organizationId,
       manageGroupMemberships,
-      jwtSignatureAlgorithm
+      jwtSignatureAlgorithm,
+      mfaClaimName,
+      mfaAmrValues
     }: {
       issuer?: string;
       configurationType: string;
@@ -103,6 +108,8 @@ export const useCreateOIDCConfig = () => {
       allowedEmailDomains?: string;
       manageGroupMemberships?: boolean;
       jwtSignatureAlgorithm?: OIDCJWTSignatureAlgorithm;
+      mfaClaimName?: string;
+      mfaAmrValues?: string[] | null;
     }) => {
       const { data } = await apiRequest.post("/api/v1/sso/oidc/config", {
         issuer,
@@ -116,9 +123,10 @@ export const useCreateOIDCConfig = () => {
         clientId,
         clientSecret,
         isActive,
-        organizationId,
         manageGroupMemberships,
-        jwtSignatureAlgorithm
+        jwtSignatureAlgorithm,
+        mfaClaimName,
+        mfaAmrValues
       });
 
       return data;
@@ -127,6 +135,24 @@ export const useCreateOIDCConfig = () => {
       queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(dto.organizationId) });
       queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(dto.organizationId) });
+    }
+  });
+};
+
+export const useDeleteOIDCConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation<object, object, { organizationId: string }>({
+    mutationFn: async () => {
+      const { data } = await apiRequest.delete("/api/v1/sso/oidc/config");
+      return data;
+    },
+    onSuccess(_, { organizationId }) {
+      queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(organizationId) });
+      queryClient.invalidateQueries({
+        queryKey: oidcConfigKeys.getOIDCManageGroupMembershipsEnabled(organizationId)
+      });
+      // Deleting the config also turns off SSO enforcement and SCIM on the organization
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
     }
   });
 };

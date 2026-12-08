@@ -3,8 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 import { projectKeys } from "@app/hooks/api/projects/query-keys";
 
+import { PamAccessType } from "./enums";
 import { pamKeys } from "./queries";
 import {
+  PAM_DEVICE_VERIFICATION_REQUIRED,
+  TPamDeviceVerificationTicket,
   TAddAccountGroupMemberDTO,
   TAddAccountIdentityMemberDTO,
   TAddAccountUserMemberDTO,
@@ -15,6 +18,7 @@ import {
   TAddPamProductIdentityMemberDTO,
   TAddPamProductUserMemberDTO,
   TBreakGlassPamAccessRequestDTO,
+  TCancelPamAccessRequestDTO,
   TCreatePamAccessRequestDTO,
   TCreatePamAccountDTO,
   TCreatePamAccountTemplateDTO,
@@ -27,9 +31,11 @@ import {
   TGetPamAccountCredentialsDTO,
   TImportPamDiscoveredAccountResult,
   TImportPamDiscoveredAccountsDTO,
+  TPamAccessRequest,
   TPamAccessResponse,
   TPamAccountCredentials,
   TPamAccountTemplate,
+  TPamAccountTemplateDetail,
   TPamDiscoverySource,
   TPamFolder,
   TPamMember,
@@ -231,8 +237,12 @@ export const useUpdatePamAccountTemplate = ({ skipValidationToast = false } = {}
       }>(`/api/v1/pam/account-templates/${templateId}`, params);
       return { ...data.template, corsProbeUrl: data.corsProbeUrl };
     },
-    onSuccess: () => {
+    onSuccess: ({ corsProbeUrl, ...template }, { templateId }) => {
+      queryClient.setQueryData<TPamAccountTemplateDetail>(pamKeys.getTemplate(templateId), (old) =>
+        old ? { ...old, ...template } : old
+      );
       queryClient.invalidateQueries({ queryKey: pamKeys.template() });
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });
 };
@@ -440,23 +450,27 @@ export const useAccessPamAccount = () => {
       reason,
       duration,
       mfaSessionId,
-      accessMethod
+      accessMethod,
+      deviceVerificationId
     }: {
       path: string;
       reason?: string;
       duration?: string;
       mfaSessionId?: string;
       accessMethod?: "cli" | "web";
+      deviceVerificationId?: string;
     }) => {
       const { data } = await apiRequest.post<TPamAccessResponse>("/api/v1/pam/accounts/access", {
         path,
         reason,
         duration,
         mfaSessionId,
-        accessMethod
+        accessMethod,
+        deviceVerificationId
       });
       return data;
-    }
+    },
+    meta: { handledErrorCodes: ["SESSION_MFA_REQUIRED", PAM_DEVICE_VERIFICATION_REQUIRED] }
   });
 };
 
@@ -528,6 +542,8 @@ export const useAddPamProductUserMember = () => {
     onSuccess: (_, { projectId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.all });
       queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAvailableProjectUsers(projectId) });
     }
   });
 };
@@ -546,6 +562,7 @@ export const useAddPamProductGroupMember = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectGroupMemberships(projectId)
       });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
     }
   });
 };
@@ -592,6 +609,8 @@ export const useRemovePamProductUserMember = () => {
     onSuccess: (_, { projectId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.all });
       queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAvailableProjectUsers(projectId) });
     }
   });
 };
@@ -608,6 +627,7 @@ export const useRemovePamProductGroupMember = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectGroupMemberships(projectId)
       });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
     }
   });
 };
@@ -793,7 +813,10 @@ export const useCreatePamAccessRequest = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (params: TCreatePamAccessRequestDTO) => {
-      const { data } = await apiRequest.post("/api/v1/pam/access-requests", params);
+      const { data } = await apiRequest.post<{ request: TPamAccessRequest }>(
+        "/api/v1/pam/access-requests",
+        params
+      );
       return data;
     },
     onSuccess: () => {
@@ -824,11 +847,16 @@ export const useCheckPamAccountHeartbeat = () => {
 
 export const usePamAccountCredentials = () => {
   return useMutation({
-    meta: { handledErrorCodes: ["SESSION_MFA_REQUIRED"] },
-    mutationFn: async ({ accountId, reason, mfaSessionId }: TGetPamAccountCredentialsDTO) => {
+    meta: { handledErrorCodes: ["SESSION_MFA_REQUIRED", PAM_DEVICE_VERIFICATION_REQUIRED] },
+    mutationFn: async ({
+      accountId,
+      reason,
+      mfaSessionId,
+      deviceVerificationId
+    }: TGetPamAccountCredentialsDTO) => {
       const { data } = await apiRequest.post<TPamAccountCredentials>(
         `/api/v1/pam/accounts/${accountId}/credentials`,
-        { reason, mfaSessionId }
+        { reason, mfaSessionId, deviceVerificationId }
       );
       return data;
     }
@@ -842,10 +870,8 @@ export const useRotatePamAccount = () => {
       const { data } = await apiRequest.post(`/api/v1/pam/accounts/${accountId}/rotation/rotate`);
       return data;
     },
-    onSettled: (_, __, { accountId }) => {
-      queryClient.invalidateQueries({ queryKey: pamKeys.accountRotation(accountId) });
-      queryClient.invalidateQueries({ queryKey: pamKeys.getAccount(accountId) });
-      queryClient.invalidateQueries({ queryKey: pamKeys.accountDependencies(accountId) });
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });
 };
@@ -901,6 +927,22 @@ export const useBreakGlassPamAccessRequest = () => {
   });
 };
 
+export const useCancelPamAccessRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId }: TCancelPamAccessRequestDTO) => {
+      const { data } = await apiRequest.post(
+        `/api/v1/approval-policies/pam-access/requests/${requestId}/cancel`
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: pamKeys.accessRequest() });
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
+    }
+  });
+};
+
 export const useSetPamApprovalConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -908,17 +950,47 @@ export const useSetPamApprovalConfig = () => {
       folderId,
       steps,
       notificationConfigs,
-      breakGlassUsers
+      breakGlassUsers,
+      autoApproval,
+      emailApproversOnRequest,
+      slackApprovers
     }: TSetPamApprovalConfigDTO) => {
       const { data } = await apiRequest.put(
         `/api/v1/pam/folders/${folderId}/approval-configuration`,
-        { steps, notificationConfigs, breakGlassUsers }
+        {
+          steps,
+          notificationConfigs,
+          breakGlassUsers,
+          autoApproval,
+          emailApproversOnRequest,
+          slackApprovers
+        }
       );
       return data;
     },
     onSuccess: (_, { folderId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.approvalConfig(folderId) });
+      queryClient.invalidateQueries({ queryKey: pamKeys.slackApproverMatches(folderId) });
       queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });
 };
+
+export const useStartPamDeviceVerification = () =>
+  useMutation({
+    mutationFn: async ({
+      accountId,
+      accessType,
+      forRequest
+    }: {
+      accountId: string;
+      accessType?: PamAccessType;
+      forRequest?: boolean;
+    }) => {
+      const { data } = await apiRequest.post<{ verification: TPamDeviceVerificationTicket }>(
+        "/api/v1/pam/device-verifications",
+        { accountId, accessType, forRequest }
+      );
+      return data.verification;
+    }
+  });

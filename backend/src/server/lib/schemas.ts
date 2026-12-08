@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { TemporaryPermissionMode } from "@app/db/schemas";
 import { ms } from "@app/lib/ms";
+import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 
 interface SlugSchemaInputs {
@@ -42,7 +43,28 @@ export const GenericResourceNameSchema = z
     "Name can only contain alphanumeric characters, dashes, underscores, and spaces"
   );
 
-export const BaseSecretNameSchema = z.string().trim().min(1);
+// For free text that lands in audit events (names, reasons). An allowlist would break existing values,
+// so this only blocks non-printing chars. The audit sink strips the same set.
+export const auditSafeText = (schema: z.ZodString, { allowMultiline = false } = {}) =>
+  schema.refine((val) => !containsLogUnsafeCharacters(val, { allowMultiline }), {
+    message: LOG_UNSAFE_TEXT_MESSAGE
+  });
+
+export const SECRET_NAME_MAX_LENGTH = 500;
+
+// Counts code points, as Postgres does for the varchar(500) key column. Zod's .max() counts UTF-16 units, so a stored
+// name with emoji would fail it, and this schema also validates stored names in responses and existing-secret lookups.
+export const BaseSecretNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (val) => [...val].length <= SECRET_NAME_MAX_LENGTH,
+    `Secret name must be ${SECRET_NAME_MAX_LENGTH} or fewer characters`
+  );
+
+export const SECRET_COMMENT_MAX_LENGTH = 10000;
+export const SECRET_COMMENT_TOO_LONG = `Secret comment must be ${SECRET_COMMENT_MAX_LENGTH} or fewer characters`;
 
 export const SecretNameSchema = BaseSecretNameSchema.refine(
   (el) => !el.includes(":") && !el.includes("/"),

@@ -9,6 +9,7 @@ import {
 } from "@app/ee/services/app-connections/oracledb";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, AppConnections } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import {
@@ -34,6 +35,10 @@ import {
   SanitizedAzureAppConfigurationConnectionSchema
 } from "@app/services/app-connection/azure-app-configuration";
 import {
+  AzureBlobStorageConnectionListItemSchema,
+  SanitizedAzureBlobStorageConnectionSchema
+} from "@app/services/app-connection/azure-blob-storage";
+import {
   AzureClientSecretsConnectionListItemSchema,
   SanitizedAzureClientSecretsConnectionSchema
 } from "@app/services/app-connection/azure-client-secrets";
@@ -58,6 +63,10 @@ import {
   SanitizedBitbucketConnectionSchema
 } from "@app/services/app-connection/bitbucket";
 import {
+  BuildkiteConnectionListItemSchema,
+  SanitizedBuildkiteConnectionSchema
+} from "@app/services/app-connection/buildkite";
+import {
   CamundaConnectionListItemSchema,
   SanitizedCamundaConnectionSchema
 } from "@app/services/app-connection/camunda";
@@ -70,6 +79,10 @@ import {
   SanitizedCircleCIConnectionSchema
 } from "@app/services/app-connection/circleci";
 import {
+  ClickHouseConnectionListItemSchema,
+  SanitizedClickHouseConnectionSchema
+} from "@app/services/app-connection/clickhouse";
+import {
   Cloud66ConnectionListItemSchema,
   SanitizedCloud66ConnectionSchema
 } from "@app/services/app-connection/cloud-66";
@@ -78,6 +91,10 @@ import {
   SanitizedCloudflareConnectionSchema
 } from "@app/services/app-connection/cloudflare/cloudflare-connection-schema";
 import { ConvexConnectionListItemSchema, SanitizedConvexConnectionSchema } from "@app/services/app-connection/convex";
+import {
+  CoolifyConnectionListItemSchema,
+  SanitizedCoolifyConnectionSchema
+} from "@app/services/app-connection/coolify";
 import {
   DatabricksConnectionListItemSchema,
   SanitizedDatabricksConnectionSchema
@@ -141,11 +158,23 @@ import {
   SanitizedHCVaultConnectionSchema
 } from "@app/services/app-connection/hc-vault";
 import { HerokuConnectionListItemSchema, SanitizedHerokuConnectionSchema } from "@app/services/app-connection/heroku";
-import { HpeIloConnectionListItemSchema, SanitizedHpeIloConnectionSchema } from "@app/services/app-connection/hpe-ilo";
 import {
   HumanitecConnectionListItemSchema,
   SanitizedHumanitecConnectionSchema
 } from "@app/services/app-connection/humanitec";
+import {
+  ImpervaConnectionListItemSchema,
+  SanitizedImpervaConnectionSchema
+} from "@app/services/app-connection/imperva";
+import {
+  IncidentIoConnectionListItemSchema,
+  SanitizedIncidentIoConnectionSchema
+} from "@app/services/app-connection/incident-io";
+import {
+  JenkinsConnectionListItemSchema,
+  SanitizedJenkinsConnectionSchema
+} from "@app/services/app-connection/jenkins";
+import { JiraConnectionListItemSchema, SanitizedJiraConnectionSchema } from "@app/services/app-connection/jira";
 import { KeeperConnectionListItemSchema, SanitizedKeeperConnectionSchema } from "@app/services/app-connection/keeper";
 import {
   KempLoadMasterConnectionListItemSchema,
@@ -156,6 +185,7 @@ import {
   SanitizedLaravelForgeConnectionSchema
 } from "@app/services/app-connection/laravel-forge";
 import { LdapConnectionListItemSchema, SanitizedLdapConnectionSchema } from "@app/services/app-connection/ldap";
+import { LinearConnectionListItemSchema, SanitizedLinearConnectionSchema } from "@app/services/app-connection/linear";
 import {
   LiteLLMConnectionListItemSchema,
   SanitizedLiteLLMConnectionSchema
@@ -219,11 +249,19 @@ import {
   RailwayConnectionListItemSchema,
   SanitizedRailwayConnectionSchema
 } from "@app/services/app-connection/railway";
+import {
+  RedfishConnectionListItemSchema,
+  SanitizedRedfishConnectionSchema
+} from "@app/services/app-connection/redfish";
 import { RedisConnectionListItemSchema, SanitizedRedisConnectionSchema } from "@app/services/app-connection/redis";
 import {
   RenderConnectionListItemSchema,
   SanitizedRenderConnectionSchema
 } from "@app/services/app-connection/render/render-connection-schema";
+import {
+  Rfc2136ConnectionListItemSchema,
+  SanitizedRfc2136ConnectionSchema
+} from "@app/services/app-connection/rfc2136";
 import {
   RundeckConnectionListItemSchema,
   SanitizedRundeckConnectionSchema
@@ -236,6 +274,14 @@ import {
   SalesforceConnectionListItemSchema,
   SanitizedSalesforceConnectionSchema
 } from "@app/services/app-connection/salesforce";
+import {
+  SentinelOneConnectionListItemSchema,
+  SanitizedSentinelOneConnectionSchema
+} from "@app/services/app-connection/sentinelone";
+import {
+  SanitizedServiceNowConnectionSchema,
+  ServiceNowConnectionListItemSchema
+} from "@app/services/app-connection/servicenow";
 import { SanitizedSmbConnectionSchema, SmbConnectionListItemSchema } from "@app/services/app-connection/smb";
 import {
   SanitizedSnowflakeConnectionSchema,
@@ -286,7 +332,6 @@ import {
   WinRMConnectionListItemSchema
 } from "@app/services/app-connection/winrm/winrm-connection-schemas";
 import { SanitizedZabbixConnectionSchema, ZabbixConnectionListItemSchema } from "@app/services/app-connection/zabbix";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 // can't use discriminated due to multiple schemas for certain apps
 const SanitizedAppConnectionSchema = z.union([
@@ -358,6 +403,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedNetScalerConnectionSchema.options,
   ...SanitizedPaloAltoNetworksConnectionSchema.options,
   ...SanitizedKempLoadMasterConnectionSchema.options,
+  ...SanitizedImpervaConnectionSchema.options,
   ...SanitizedDopplerConnectionSchema.options,
   ...SanitizedOvhConnectionSchema.options,
   ...SanitizedOnaConnectionSchema.options,
@@ -371,6 +417,9 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedConvexConnectionSchema.options,
   ...SanitizedRundeckConnectionSchema.options,
   ...SanitizedPortainerConnectionSchema.options,
+  ...SanitizedJenkinsConnectionSchema.options,
+  ...SanitizedCoolifyConnectionSchema.options,
+  ...SanitizedBuildkiteConnectionSchema.options,
   ...SanitizedQoveryConnectionSchema.options,
   ...SanitizedLiteLLMConnectionSchema.options,
   ...SanitizedFireworksConnectionSchema.options,
@@ -380,8 +429,16 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedDaytonaConnectionSchema.options,
   ...SanitizedStripeConnectionSchema.options,
   ...SanitizedKeeperConnectionSchema.options,
-  ...SanitizedHpeIloConnectionSchema.options,
-  ...SanitizedS3CompatibleConnectionSchema.options
+  ...SanitizedRedfishConnectionSchema.options,
+  ...SanitizedServiceNowConnectionSchema.options,
+  ...SanitizedS3CompatibleConnectionSchema.options,
+  ...SanitizedAzureBlobStorageConnectionSchema.options,
+  ...SanitizedJiraConnectionSchema.options,
+  ...SanitizedClickHouseConnectionSchema.options,
+  ...SanitizedIncidentIoConnectionSchema.options,
+  ...SanitizedSentinelOneConnectionSchema.options,
+  ...SanitizedLinearConnectionSchema.options,
+  ...SanitizedRfc2136ConnectionSchema.options
 ]);
 
 const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
@@ -452,6 +509,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   NetScalerConnectionListItemSchema,
   PaloAltoNetworksConnectionListItemSchema,
   KempLoadMasterConnectionListItemSchema,
+  ImpervaConnectionListItemSchema,
   AnthropicConnectionListItemSchema,
   OvhConnectionListItemSchema,
   DevinConnectionListItemSchema,
@@ -466,6 +524,9 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   ConvexConnectionListItemSchema,
   RundeckConnectionListItemSchema,
   PortainerConnectionListItemSchema,
+  JenkinsConnectionListItemSchema,
+  CoolifyConnectionListItemSchema,
+  BuildkiteConnectionListItemSchema,
   QoveryConnectionListItemSchema,
   LiteLLMConnectionListItemSchema,
   FireworksConnectionListItemSchema,
@@ -475,8 +536,16 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   DaytonaConnectionListItemSchema,
   StripeConnectionListItemSchema,
   KeeperConnectionListItemSchema,
-  HpeIloConnectionListItemSchema,
-  S3CompatibleConnectionListItemSchema
+  RedfishConnectionListItemSchema,
+  ServiceNowConnectionListItemSchema,
+  S3CompatibleConnectionListItemSchema,
+  AzureBlobStorageConnectionListItemSchema,
+  JiraConnectionListItemSchema,
+  ClickHouseConnectionListItemSchema,
+  IncidentIoConnectionListItemSchema,
+  SentinelOneConnectionListItemSchema,
+  LinearConnectionListItemSchema,
+  Rfc2136ConnectionListItemSchema
 ]);
 
 export const registerAppConnectionRouter = async (server: FastifyZodProvider) => {
@@ -501,8 +570,8 @@ export const registerAppConnectionRouter = async (server: FastifyZodProvider) =>
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
-    handler: (req) => {
-      const appConnectionOptions = server.services.appConnection.listAppConnectionOptions(req.query.projectType);
+    handler: async (req) => {
+      const appConnectionOptions = await server.services.appConnection.listAppConnectionOptions(req.query.projectType);
       return { appConnectionOptions };
     }
   });
@@ -528,15 +597,11 @@ export const registerAppConnectionRouter = async (server: FastifyZodProvider) =>
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const { projectId } = req.query;
-      const appConnections = await server.services.appConnection.listAppConnections(
-        req.permission,
-        undefined,
-        projectId
-      );
+      const appConnections = await server.services.appConnection.listAppConnections(req.actor, undefined, projectId);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.GET_APP_CONNECTIONS,

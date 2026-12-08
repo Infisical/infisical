@@ -118,6 +118,9 @@ export const useAddIdentityUniversalAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -172,6 +175,9 @@ export const useUpdateIdentityUniversalAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -202,6 +208,9 @@ export const useDeleteIdentityUniversalAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -326,6 +335,9 @@ export const useAddIdentityGcpAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityGcpAuth(identityId) });
@@ -378,6 +390,9 @@ export const useUpdateIdentityGcpAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityGcpAuth(identityId) });
@@ -406,6 +421,9 @@ export const useDeleteIdentityGcpAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -457,6 +475,9 @@ export const useAddIdentityAwsAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityAwsAuth(identityId) });
@@ -507,6 +528,9 @@ export const useUpdateIdentityAwsAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityAwsAuth(identityId) });
@@ -535,6 +559,9 @@ export const useDeleteIdentityAwsAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -584,6 +611,9 @@ export const useAddIdentityOciAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityOciAuth(identityId) });
@@ -632,6 +662,9 @@ export const useUpdateIdentityOciAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityOciAuth(identityId) });
@@ -660,6 +693,9 @@ export const useDeleteIdentityOciAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -706,6 +742,9 @@ export const useAddIdentityAliCloudAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -755,6 +794,9 @@ export const useUpdateIdentityAliCloudAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -786,6 +828,9 @@ export const useDeleteIdentityAliCloudAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -803,6 +848,7 @@ export const useAddIdentityTlsCertAuth = () => {
       allowedCommonNames,
       allowedSubjectAltNames,
       verifyClientCertificateChain,
+      bindAccessTokenToCertificate,
       caCertificate,
       accessTokenTTL,
       accessTokenMaxTTL,
@@ -817,6 +863,7 @@ export const useAddIdentityTlsCertAuth = () => {
           allowedCommonNames,
           allowedSubjectAltNames,
           verifyClientCertificateChain,
+          bindAccessTokenToCertificate,
           caCertificate,
           accessTokenTTL,
           accessTokenMaxTTL,
@@ -839,6 +886,9 @@ export const useAddIdentityTlsCertAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -857,6 +907,7 @@ export const useUpdateIdentityTlsCertAuth = () => {
       allowedCommonNames,
       allowedSubjectAltNames,
       verifyClientCertificateChain,
+      bindAccessTokenToCertificate,
       caCertificate,
       accessTokenTTL,
       accessTokenMaxTTL,
@@ -872,6 +923,7 @@ export const useUpdateIdentityTlsCertAuth = () => {
           allowedCommonNames,
           allowedSubjectAltNames,
           verifyClientCertificateChain,
+          bindAccessTokenToCertificate,
           accessTokenTTL,
           accessTokenMaxTTL,
           accessTokenNumUsesLimit,
@@ -893,6 +945,9 @@ export const useUpdateIdentityTlsCertAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -924,6 +979,9 @@ export const useDeleteIdentityTlsCertAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -987,6 +1045,9 @@ export const useUpdateIdentityOidcAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityOidcAuth(identityId) });
@@ -1047,6 +1108,9 @@ export const useAddIdentityOidcAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityOidcAuth(identityId) });
@@ -1075,6 +1139,9 @@ export const useDeleteIdentityOidcAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1134,6 +1201,9 @@ export const useUpdateIdentityJwtAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1195,6 +1265,9 @@ export const useAddIdentityJwtAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityJwtAuth(identityId) });
@@ -1223,6 +1296,9 @@ export const useDeleteIdentityJwtAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1276,6 +1352,9 @@ export const useAddIdentitySpiffeAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentitySpiffeAuth(identityId) });
@@ -1328,6 +1407,9 @@ export const useUpdateIdentitySpiffeAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentitySpiffeAuth(identityId) });
@@ -1356,6 +1438,9 @@ export const useDeleteIdentitySpiffeAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1406,6 +1491,9 @@ export const useAddIdentityAzureAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1475,6 +1563,9 @@ export const useAddIdentityKubernetesAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -1528,6 +1619,9 @@ export const useUpdateIdentityAzureAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityAzureAuth(identityId) });
@@ -1556,6 +1650,9 @@ export const useDeleteIdentityAzureAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1624,6 +1721,9 @@ export const useUpdateIdentityKubernetesAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -1655,6 +1755,9 @@ export const useDeleteIdentityKubernetesAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1702,6 +1805,9 @@ export const useAddIdentityTokenAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -1748,6 +1854,9 @@ export const useUpdateIdentityTokenAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -1778,6 +1887,9 @@ export const useDeleteIdentityTokenAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
@@ -1906,6 +2018,9 @@ export const useAddIdentityLdapAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -1973,6 +2088,9 @@ export const useUpdateIdentityLdapAuth = () => {
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
         });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
+        });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });
       queryClient.invalidateQueries({
@@ -2001,6 +2119,9 @@ export const useDeleteIdentityLdapAuth = () => {
         });
         queryClient.invalidateQueries({
           queryKey: projectIdentityQuery.getByIdKey({ identityId, projectId })
+        });
+        queryClient.invalidateQueries({
+          queryKey: projectKeys.getProjectIdentityMembershipDetailsV2(projectId, identityId)
         });
       }
       queryClient.invalidateQueries({ queryKey: identitiesKeys.getIdentityById(identityId) });

@@ -1,13 +1,18 @@
+import { IncomingHttpHeaders } from "node:http";
+
 import jwt from "jsonwebtoken";
 
+import { AuthTokenType } from "@app/lib/auth/actor-types";
+import { extractX509CertFromChain } from "@app/lib/certificates/extract-certificate";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { TIp } from "@app/lib/ip";
 
-import { AuthTokenType } from "../auth/auth-type";
 import {
+  CERTIFICATE_THUMBPRINT_CLAIM,
+  TCertificateConfirmation,
   TComputeIssuedTtlInput,
   TCoreTokenClaims,
   TIdentityAccessTokenJwtPayload,
@@ -404,10 +409,88 @@ export const signIdentityAccessToken = (input: TSignIdentityAccessTokenInput): T
     payload.numUsesLimit = input.numUsesLimit;
   }
 
+  if (input.cnf) {
+    payload.cnf = input.cnf;
+  }
+
   const accessToken = crypto.jwt().sign(payload, appCfg.AUTH_SECRET, {
     jwtid: jti,
     expiresIn: input.ttlSeconds
   });
 
   return { accessToken, jti, expiresIn: input.ttlSeconds };
+};
+
+export const computeCertificateThumbprint = (certificateDer: Buffer): string =>
+  crypto.nativeCrypto.createHash("sha256").update(certificateDer).digest("base64url");
+
+const parsePresentedLeafCertificate = (clientCertificate: string): Buffer | null => {
+  try {
+    const [leaf] = extractX509CertFromChain(decodeURIComponent(clientCertificate));
+    return new crypto.nativeCrypto.X509Certificate(leaf).raw;
+  } catch {
+    return null;
+  }
+};
+
+export const assertCertificateBinding = ({
+  cnf,
+  clientCertificate,
+  messagePrefix
+}: {
+  cnf?: TCertificateConfirmation;
+  clientCertificate?: string;
+  messagePrefix: "Failed to authorize" | "Cannot renew";
+}) => {
+  if (!cnf) return;
+
+  if (!clientCertificate) {
+    throw new UnauthorizedError({
+      message: `${messagePrefix}: access token is bound to a client certificate, but no client certificate was presented. Send every request through the TLS-terminating proxy with the same client certificate used to log in`
+    });
+  }
+
+  const leafDer = parsePresentedLeafCertificate(clientCertificate);
+  if (!leafDer) {
+    throw new UnauthorizedError({
+      message: `${messagePrefix}: the client certificate header could not be read. The TLS-terminating proxy must forward the certificate chain URL-encoded or in RFC 9440 form`
+    });
+  }
+
+  const presented = Buffer.from(computeCertificateThumbprint(leafDer));
+  const expected = Buffer.from(cnf[CERTIFICATE_THUMBPRINT_CLAIM] ?? "");
+  if (presented.length !== expected.length || !crypto.nativeCrypto.timingSafeEqual(presented, expected)) {
+    throw new UnauthorizedError({
+      message: `${messagePrefix}: the presented client certificate does not match the certificate the access token is bound to`
+    });
+  }
+};
+
+const RFC9440_BYTE_SEQUENCE = /^:([A-Za-z0-9+/]+={0,2}):$/;
+
+const rfc9440ItemToPem = (item: string): string | null => {
+  const base64 = RFC9440_BYTE_SEQUENCE.exec(item.trim())?.[1];
+  const lines = base64?.match(/.{1,64}/g);
+  if (!lines) return null;
+  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----`;
+};
+
+// Cloudflare forwards RFC 9440 (leaf in one header, intermediates in another) where nginx and AWS ALB
+// send a URL-encoded PEM chain. A malformed RFC 9440 value is returned unchanged so it fails like any
+// unreadable certificate.
+export const readClientCertificateHeader = (headers: IncomingHttpHeaders): string | undefined => {
+  const {
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: leafHeaderKey,
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: chainHeaderKey
+  } = getConfig();
+
+  const leaf = leafHeaderKey ? headers[leafHeaderKey.toLowerCase()] : undefined;
+  if (typeof leaf !== "string") return undefined;
+  if (!leaf.startsWith(":")) return leaf;
+
+  const chain = chainHeaderKey ? headers[chainHeaderKey.toLowerCase()] : undefined;
+  const items = [leaf, ...(typeof chain === "string" && chain.trim() ? chain.split(",") : [])];
+  const pems = items.map(rfc9440ItemToPem);
+  if (pems.some((pem) => pem === null)) return leaf;
+  return pems.join("\n");
 };

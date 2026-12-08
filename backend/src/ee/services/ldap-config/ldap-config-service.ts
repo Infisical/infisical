@@ -1,4 +1,3 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import {
@@ -9,13 +8,45 @@ import {
   TLdapConfigsUpdate,
   TUsers
 } from "@app/db/schemas";
+import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  PlanFeature,
+  PlanLimit,
+  TLicenseService,
+  TUsageMeteringService
+} from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionSsoActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  clearPersonalValuesInProjects,
+  TClearPersonalValuesInProjectsDeps
+} from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
+import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { getEnforcedIdentityLimit, throwOnPlanSeatLimitReached } from "@app/ee/services/license/license-fns";
+import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
+import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
+import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
+import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
+import { assertNoOtherActiveSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
+import { AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { isPatchValueChanged } from "@app/lib/fn/undefined";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
@@ -24,46 +55,42 @@ import {
   authAttemptCounter,
   recordAuthAttemptMetric,
   recordSsoConfigChangeMetric,
-  SsoConfigAction,
-  SsoProvider
+  SsoConfigAction
 } from "@app/lib/telemetry/metrics";
+import { SsoProvider } from "@app/lib/types";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
-import { AuthMethod } from "@app/services/auth/auth-type";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TokenType } from "@app/services/auth-token/auth-token-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { TUsageMeteringServiceFactory } from "@app/services/license-client/usage";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
+import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
-import { getServerCfg } from "@app/services/super-admin/super-admin-service";
-import { LoginMethod } from "@app/services/super-admin/super-admin-types";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias, syncSsoUserProfile } from "@app/services/user-alias/user-alias-fns";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
-import { verifyEmailDomainOwnership } from "../email-domain/email-domain-fns";
-import { TLicenseServiceFactory } from "../license/license-service";
-import { OrgPermissionActions, OrgPermissionSubjects } from "../permission/org-permission";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
+import {
+  assertOrgHasVerifiedEmailDomain,
+  isIdpAuthoritativeForDomain,
+  verifyEmailDomainOwnership
+} from "../email-domain/email-domain-fns";
 import { TLdapConfigDALFactory } from "./ldap-config-dal";
 import {
   TCreateLdapCfgDTO,
   TCreateLdapGroupMapDTO,
+  TDeleteLdapCfgDTO,
   TDeleteLdapGroupMapDTO,
   TGetLdapCfgDTO,
   TGetLdapGroupMapsDTO,
@@ -71,22 +98,27 @@ import {
   TTestLdapConnectionDTO,
   TUpdateLdapCfgDTO
 } from "./ldap-config-types";
-import { buildLdapTlsOptions, searchGroups, testLDAPConfig } from "./ldap-fns";
+import { buildLdapTlsOptions, pinLdapTarget, searchGroups, testLDAPConfig } from "./ldap-fns";
 import { TLdapGroupMapDALFactory } from "./ldap-group-map-dal";
 
 type TLdapConfigServiceFactoryDep = {
-  ldapConfigDAL: Pick<TLdapConfigDALFactory, "create" | "update" | "findOne" | "transaction">;
+  instanceConfigService: TInstanceConfigService;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "create" | "update" | "findOne" | "deleteById" | "transaction">;
+  samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   ldapGroupMapDAL: Pick<TLdapGroupMapDALFactory, "find" | "create" | "delete" | "findLdapGroupMapsByLdapConfigId">;
   orgDAL: Pick<
     TOrgDALFactory,
-    "createMembership" | "updateMembershipById" | "findMembership" | "findOrgById" | "findOne" | "updateById"
+    "createMembership" | "findMembership" | "findOrgById" | "findOne" | "updateById" | "lockActorsForOrgAccess"
   >;
-  groupDAL: Pick<TGroupDALFactory, "find" | "findOne">;
+  groupDAL: Pick<TGroupDALFactory, "find" | "findOne" | "findGroupOrgIds">;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
+  pamPermissionService: Pick<TPamPermissionService, "within">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
+  eventEmitter: TEventEmitter;
   projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
   projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   userGroupMembershipDAL: Pick<
@@ -97,6 +129,7 @@ type TLdapConfigServiceFactoryDep = {
     TUserDALFactory,
     | "create"
     | "findOne"
+    | "findById"
     | "transaction"
     | "updateById"
     | "findUserEncKeyByUserIdsBatch"
@@ -104,52 +137,65 @@ type TLdapConfigServiceFactoryDep = {
     | "findUserEncKeyByUserId"
   >;
   userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan" | "getOrgSeatUsage" | "updateSubscriptionOrgMemberCount">;
+  licenseService: TLicenseService;
+  usageMeteringService: TUsageMeteringService;
   tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   loginService: Pick<TAuthLoginFactory, "processProviderCallback">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  usageMeteringService: Pick<TUsageMeteringServiceFactory, "emit">;
+  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
+  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
+  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
+  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
 };
 
 export type TLdapConfigServiceFactory = ReturnType<typeof ldapConfigServiceFactory>;
 
 export const ldapConfigServiceFactory = ({
+  samlConfigDAL,
+  oidcConfigDAL,
+  instanceConfigService,
   ldapConfigDAL,
   auditLogService,
   ldapGroupMapDAL,
   orgDAL,
   groupDAL,
   membershipGroupDAL,
+  pamPermissionService,
   membershipRoleDAL,
   projectKeyDAL,
   alertChannelRecipientDAL,
+  eventEmitter,
   projectDAL,
   projectBotDAL,
   userGroupMembershipDAL,
   userDAL,
   userAliasDAL,
   additionalPrivilegeDAL,
-  permissionService,
+  orgPermissionService,
   licenseService,
+  usageMeteringService,
   tokenService,
   smtpService,
-  kmsService,
+  kmsDataKeyService,
   loginService,
   emailDomainDAL,
   telemetryService,
-  usageMeteringService
+  pamAccountDAL,
+  pamSessionDAL,
+  gatewayV2Service,
+  eventBusService,
+  identityGroupMembershipDAL,
+  agentVaultPersonalValueDAL
 }: TLdapConfigServiceFactoryDep) => {
   const createLdapCfg = async ({
     actor,
-    actorId,
-    orgId,
-    actorOrgId,
-    actorAuthMethod,
     isActive,
     url,
     bindDN,
@@ -163,18 +209,16 @@ export const ldapConfigServiceFactory = ({
     clientCertificate,
     clientKeyCertificate
   }: TCreateLdapCfgDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Ldap });
 
     const plan = await licenseService.getPlan(orgId);
-    if (!plan.ldap)
+    if (!plan.has(PlanFeature.Ldap))
       throw new BadRequestError({
         message:
           "Failed to create LDAP configuration due to plan restriction. Upgrade plan to create LDAP configuration."
@@ -186,10 +230,20 @@ export const ldapConfigServiceFactory = ({
       throw new NotFoundError({ message: `Could not find organization with ID "${orgId}"` });
     }
 
+    await assertOrgHasVerifiedEmailDomain({ orgId, emailDomainDAL });
+
     if (org.googleSsoAuthEnforced && isActive) {
       throw new BadRequestError({
         message:
           "You cannot enable LDAP SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable LDAP SSO."
+      });
+    }
+
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Ldap,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Oidc]: oidcConfigDAL }
       });
     }
 
@@ -201,7 +255,7 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    const { encryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId
     });
@@ -221,29 +275,38 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    const ldapConfig = await ldapConfigDAL.create({
-      orgId,
-      isActive,
-      url,
-      uniqueUserAttribute,
-      searchBase,
-      searchFilter,
-      groupSearchBase,
-      groupSearchFilter,
-      encryptedLdapCaCertificate: encryptor({ plainText: Buffer.from(caCert) }).cipherTextBlob,
-      encryptedLdapBindDN: encryptor({ plainText: Buffer.from(bindDN) }).cipherTextBlob,
-      encryptedLdapBindPass: encryptor({ plainText: Buffer.from(bindPass) }).cipherTextBlob,
-      encryptedLdapClientCertificate: clientCertificate
-        ? encryptor({ plainText: Buffer.from(clientCertificate) }).cipherTextBlob
-        : null,
-      encryptedLdapClientKeyCertificate: clientKeyCertificate
-        ? encryptor({ plainText: Buffer.from(clientKeyCertificate) }).cipherTextBlob
-        : null
-    });
+    const ldapConfig = await ldapConfigDAL
+      .create({
+        orgId,
+        isActive,
+        url,
+        uniqueUserAttribute,
+        searchBase,
+        searchFilter,
+        groupSearchBase,
+        groupSearchFilter,
+        encryptedLdapCaCertificate: encryptor({ plainText: Buffer.from(caCert) }).cipherTextBlob,
+        encryptedLdapBindDN: encryptor({ plainText: Buffer.from(bindDN) }).cipherTextBlob,
+        encryptedLdapBindPass: encryptor({ plainText: Buffer.from(bindPass) }).cipherTextBlob,
+        encryptedLdapClientCertificate: clientCertificate
+          ? encryptor({ plainText: Buffer.from(clientCertificate) }).cipherTextBlob
+          : null,
+        encryptedLdapClientKeyCertificate: clientKeyCertificate
+          ? encryptor({ plainText: Buffer.from(clientKeyCertificate) }).cipherTextBlob
+          : null
+      })
+      .catch((err: unknown) => {
+        if (hasPostgresErrorCode(err, DatabaseErrorCode.UniqueViolation)) {
+          throw new ConflictError({
+            message: `An LDAP configuration already exists for organization with ID '${orgId}'.`
+          });
+        }
+        throw err;
+      });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Ldap, action: SsoConfigAction.Create, orgId });
 
-    return ldapConfig;
+    return { ...ldapConfig, organizationName: org.name };
   };
 
   const getLdapCfg = async (filter: { orgId: string; isActive?: boolean; id?: string }, tx?: Knex) => {
@@ -254,7 +317,7 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    const { decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor } = await dataKeysOn(kmsDataKeyService, tx).createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: ldapConfig.orgId
     });
@@ -304,11 +367,7 @@ export const ldapConfigServiceFactory = ({
 
   const updateLdapCfg = async ({
     actor,
-    actorId,
-    orgId,
-    actorOrgId,
     isActive,
-    actorAuthMethod,
     url,
     bindDN,
     bindPass,
@@ -321,18 +380,16 @@ export const ldapConfigServiceFactory = ({
     clientCertificate,
     clientKeyCertificate
   }: TUpdateLdapCfgDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Edit, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Ldap });
 
     const plan = await licenseService.getPlan(orgId);
-    if (!plan.ldap)
+    if (!plan.has(PlanFeature.Ldap))
       throw new BadRequestError({
         message:
           "Failed to update LDAP configuration due to plan restriction. Upgrade plan to update LDAP configuration."
@@ -351,8 +408,66 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
+    const existingCfg = await ldapConfigDAL.findOne({ orgId });
+    if (!existingCfg) {
+      throw new NotFoundError({ message: `LDAP configuration for organization with ID '${orgId}' not found` });
+    }
+
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Ldap,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Oidc]: oidcConfigDAL }
+      });
+    }
+
     if (url) {
       await blockLocalAndPrivateIpAddresses(url);
+    }
+
+    const currentCfg = await getLdapCfg({ orgId });
+    const resultingCfg = {
+      ...currentCfg,
+      url: url ?? currentCfg.url,
+      bindDN: bindDN ?? currentCfg.bindDN,
+      bindPass: bindPass ?? currentCfg.bindPass,
+      caCert: caCert ?? currentCfg.caCert,
+      clientCertificate: clientCertificate ?? currentCfg.clientCertificate,
+      clientKeyCertificate: clientKeyCertificate ?? currentCfg.clientKeyCertificate
+    };
+
+    if (Boolean(resultingCfg.clientCertificate) !== Boolean(resultingCfg.clientKeyCertificate)) {
+      throw new BadRequestError({
+        message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
+      });
+    }
+
+    const isConnected = await testLDAPConfig(resultingCfg);
+    if (!isConnected) {
+      throw new BadRequestError({
+        message: "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
+      });
+    }
+
+    // Group search fields are left out: they change which groups sync, not whether a user can log in.
+    const ldapConnectionConfigs: [unknown, unknown][] = [
+      [isActive, currentCfg.isActive],
+      [url, currentCfg.url],
+      [bindDN, currentCfg.bindDN],
+      [bindPass, currentCfg.bindPass],
+      [searchBase, currentCfg.searchBase],
+      [searchFilter, currentCfg.searchFilter],
+      [uniqueUserAttribute, currentCfg.uniqueUserAttribute],
+      [caCert, currentCfg.caCert],
+      [clientCertificate, currentCfg.clientCertificate],
+      [clientKeyCertificate, currentCfg.clientKeyCertificate]
+    ];
+    const isConnectionChanged = ldapConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
+
+    const shouldDisableEnforcement = isConnectionChanged && currentCfg.isActive && Boolean(org.authEnforced);
+    // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
+    if (shouldDisableEnforcement) {
+      permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
     }
 
     const updateQuery: TLdapConfigsUpdate = {
@@ -362,10 +477,11 @@ export const ldapConfigServiceFactory = ({
       searchFilter,
       groupSearchBase,
       groupSearchFilter,
-      uniqueUserAttribute
+      uniqueUserAttribute,
+      ...(isConnectionChanged && { lastUsed: null })
     };
 
-    const { encryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId
     });
@@ -396,53 +512,65 @@ export const ldapConfigServiceFactory = ({
 
     const config = await ldapConfigDAL.transaction(async (tx) => {
       const [updatedLdapCfg] = await ldapConfigDAL.update({ orgId }, updateQuery, tx);
-      const decryptedLdapCfg = await getLdapCfg({ orgId }, tx);
-
-      if (Boolean(decryptedLdapCfg.clientCertificate) !== Boolean(decryptedLdapCfg.clientKeyCertificate)) {
-        throw new BadRequestError({
-          message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
-        });
+      // Enforcement requires a working login; leaving it on after the connection changed could lock users out.
+      if (shouldDisableEnforcement) {
+        await orgDAL.updateById(orgId, { authEnforced: false }, tx);
       }
-
-      const isSoftDeletion = !decryptedLdapCfg.url && !decryptedLdapCfg.bindDN && !decryptedLdapCfg.bindPass;
-      if (!isSoftDeletion) {
-        const isConnected = await testLDAPConfig(decryptedLdapCfg);
-        if (!isConnected) {
-          throw new BadRequestError({
-            message:
-              "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
-          });
-        }
-      }
-
       return updatedLdapCfg;
     });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Ldap, action: SsoConfigAction.Update, orgId });
 
-    return config;
+    return { ...config, organizationName: org.name, ssoEnforcementDisabled: shouldDisableEnforcement };
   };
 
-  const getLdapCfgWithPermissionCheck = async ({
-    actor,
-    actorId,
-    orgId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetLdapCfgDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+  const deleteLdapCfg = async ({ actor }: TDeleteLdapCfgDTO) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Ldap });
+
+    const ldapConfig = await ldapConfigDAL.findOne({ orgId });
+    if (!ldapConfig) {
+      throw new NotFoundError({ message: `LDAP configuration for organization with ID '${orgId}' not found` });
+    }
+
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    if (ldapConfig.isActive && org.authEnforced) {
+      permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+    }
+
+    const deletedCfg = await ldapConfigDAL.transaction(async (tx) => {
+      const deleted = await ldapConfigDAL.deleteById(ldapConfig.id, tx);
+      // SSO enforcement requires an active SSO config; leaving it on would lock users out.
+      if (ldapConfig.isActive) {
+        await orgDAL.updateById(orgId, { authEnforced: false }, tx);
+      }
+      return deleted;
+    });
+
+    recordSsoConfigChangeMetric({ provider: SsoProvider.Ldap, action: SsoConfigAction.Delete, orgId });
+
+    return { ...deletedCfg, organizationName: org.name };
+  };
+
+  const getLdapCfgWithPermissionCheck = async ({ actor }: TGetLdapCfgDTO) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Ldap });
     const ldap = await getLdapCfg({ orgId });
     const { clientKeyCertificate, ...rest } = ldap;
     return {
       ...rest,
+      orgId: rest.organization,
       hasClientKeyCertificate: Boolean(clientKeyCertificate)
     };
   };
@@ -456,10 +584,10 @@ export const ldapConfigServiceFactory = ({
       isActive: true
     });
 
-    const tlsOptions = buildLdapTlsOptions(ldapConfig);
+    const { url, tlsOptions } = await pinLdapTarget(ldapConfig.url, buildLdapTlsOptions(ldapConfig));
     const opts = {
       server: {
-        url: ldapConfig.url,
+        url,
         bindDN: ldapConfig.bindDN,
         bindCredentials: ldapConfig.bindPass,
         uniqueUserAttribute: ldapConfig.uniqueUserAttribute,
@@ -486,15 +614,15 @@ export const ldapConfigServiceFactory = ({
     userAgent,
     callbackPort
   }: TLdapLoginDTO) => {
-    const serverCfg = await getServerCfg();
+    const loginPolicy = await instanceConfigService.getLoginPolicy();
 
-    if (serverCfg.enabledLoginMethods && !serverCfg.enabledLoginMethods.includes(LoginMethod.LDAP)) {
+    if (!loginPolicy.allows(LoginMethod.LDAP)) {
       throw new ForbiddenRequestError({
         message: "Login with LDAP is disabled by administrator."
       });
     }
 
-    await verifyEmailDomainOwnership({ email, orgId, emailDomainDAL });
+    const ownedDomain = await verifyEmailDomainOwnership({ email, orgId, emailDomainDAL });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
@@ -507,7 +635,11 @@ export const ldapConfigServiceFactory = ({
     const organization = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
     if (!organization) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    const skipEmailVerification = Boolean(organization.authEnforced) || Boolean(serverCfg.trustLdapEmails);
+    // The IdP is authoritative only when the org enforces SSO and owns the asserted domain. The
+    // instance-level trustLdapEmails flag is a server admin's own decision to skip verification and
+    // is kept apart from it.
+    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, ownedDomain });
+    const skipEmailVerification = isIdpAuthoritative || loginPolicy.trustsLdapEmails();
 
     // A stale, still-unverified alias may point at another user's account. Don't mutate that
     // account's org membership / group state until the IdP proves control of it (the
@@ -562,7 +694,8 @@ export const ldapConfigServiceFactory = ({
         });
     } else {
       let isNewUser = false;
-      const identityLimit = getEnforcedIdentityLimit(await licenseService.getPlan(orgId));
+      const plan = await licenseService.getPlan(orgId);
+      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
       userAlias = await userDAL.transaction(async (tx) => {
         let newUser: TUsers | undefined;
 
@@ -610,13 +743,7 @@ export const ldapConfigServiceFactory = ({
         );
 
         if (!orgMembership) {
-          await throwOnPlanSeatLimitReached({
-            licenseService,
-            orgId,
-            identityLimit,
-            tx,
-            aliasType: UserAliasType.LDAP
-          });
+          seatUsage?.assertAvailable(plan, UserAliasType.LDAP);
 
           const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
           const membership = await orgDAL.createMembership(
@@ -657,14 +784,15 @@ export const ldapConfigServiceFactory = ({
         });
       }
     }
-    await licenseService.updateSubscriptionOrgMemberCount(organization.id);
+    await usageMeteringService.syncSeats(organization.id);
 
+    await ldapConfigDAL.update({ id: ldapConfigId }, { lastUsed: new Date() });
+
+    const pamCancellations: (() => void)[] = [];
     let user = await userDAL.transaction(async (tx) => {
       const newUser = await userDAL.findOne({ id: userAlias.userId }, tx);
       if (groups && !isStaleAlias) {
-        const allLdapGroupMaps = await ldapGroupMapDAL.find({
-          ldapConfigId
-        });
+        const allLdapGroupMaps = await ldapGroupMapDAL.find({ ldapConfigId }, { tx });
 
         // cn equality in LDAP is case-insensitive (caseIgnoreMatch).
         const userLdapGroupCns = new Set(groups.map((group) => group.cn.toLowerCase()));
@@ -672,21 +800,27 @@ export const ldapConfigServiceFactory = ({
           .filter((groupMap) => userLdapGroupCns.has(groupMap.ldapGroupCN.toLowerCase()))
           .map((groupMap) => groupMap.groupId);
 
-        const groupsToBePartOf = await groupDAL.find({
-          orgId,
-          $in: {
-            id: ldapGroupIdsToBePartOf
-          }
-        });
+        const groupsToBePartOf = await groupDAL.find(
+          {
+            orgId,
+            $in: {
+              id: ldapGroupIdsToBePartOf
+            }
+          },
+          { tx }
+        );
         const toBePartOfGroupIdsSet = new Set(groupsToBePartOf.map((groupToBePartOf) => groupToBePartOf.id));
 
         const ldapGroupIdsCurrentlyPartOf = (
-          await userGroupMembershipDAL.find({
-            userId: newUser.id,
-            $in: {
-              groupId: allLdapGroupMaps.map((groupMap) => groupMap.groupId)
-            }
-          })
+          await userGroupMembershipDAL.find(
+            {
+              userId: newUser.id,
+              $in: {
+                groupId: allLdapGroupMaps.map((groupMap) => groupMap.groupId)
+              }
+            },
+            { tx }
+          )
         ).map((userGroupMembership) => userGroupMembership.groupId);
 
         const userGroupMembershipGroupIdsSet = new Set(ldapGroupIdsCurrentlyPartOf);
@@ -710,34 +844,58 @@ export const ldapConfigServiceFactory = ({
           }
         }
 
-        const groupsCurrentlyPartOf = await groupDAL.find({
-          orgId,
-          $in: {
-            id: ldapGroupIdsCurrentlyPartOf
-          }
-        });
+        const groupsCurrentlyPartOf = await groupDAL.find(
+          {
+            orgId,
+            $in: {
+              id: ldapGroupIdsCurrentlyPartOf
+            }
+          },
+          { tx }
+        );
 
+        const removedGroupProjectIds = new Set<string>();
         for await (const group of groupsCurrentlyPartOf) {
           if (!toBePartOfGroupIdsSet.has(group.id)) {
             // remove user from group that they should no longer be part of
-            await removeUsersFromGroupByUserIds({
+            const { sendPamCancellations, projectIds } = await removeUsersFromGroupByUserIds({
               group,
               userIds: [newUser.id],
               userDAL,
               userGroupMembershipDAL,
+              identityGroupMembershipDAL,
+              agentVaultPersonalValueDAL,
               membershipGroupDAL,
+              groupDAL,
               projectKeyDAL,
               additionalPrivilegeDAL,
               usageMeteringService,
               alertChannelRecipientDAL,
+              eventEmitter,
+              pamPermissionService,
+              pamAccountDAL,
+              pamSessionDAL,
+              gatewayV2Service,
+              eventBusService,
+              deferPersonalValueClear: true,
               tx
             });
+            pamCancellations.push(sendPamCancellations);
+            projectIds.forEach((projectId) => removedGroupProjectIds.add(projectId));
           }
         }
+
+        // After every group's rows are locked, so the row locks come before the cleanup lock like every other removal.
+        await clearPersonalValuesInProjects(
+          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+          { projectIds: [...removedGroupProjectIds], userIds: [newUser.id] },
+          tx
+        );
       }
 
       return newUser;
     });
+    pamCancellations.forEach((send) => send());
 
     // When SSO is enforced, mark the user + alias as verified/accepted before issuing a session.
     if (skipEmailVerification) {
@@ -757,7 +915,7 @@ export const ldapConfigServiceFactory = ({
       assertedFirstName: firstName,
       assertedLastName: lastName,
       orgId,
-      isAuthEnforced: Boolean(organization.authEnforced),
+      isIdpAuthoritative,
       userDAL,
       userAliasDAL,
       emailDomainDAL,
@@ -844,23 +1002,14 @@ export const ldapConfigServiceFactory = ({
     }
   };
 
-  const getLdapGroupMaps = async ({
-    ldapConfigId,
-    actor,
-    actorId,
-    orgId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetLdapGroupMapsDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+  const getLdapGroupMaps = async ({ ldapConfigId, actor }: TGetLdapGroupMapsDTO) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Ldap });
 
     const ldapConfig = await ldapConfigDAL.findOne({
       id: ldapConfigId,
@@ -878,28 +1027,17 @@ export const ldapConfigServiceFactory = ({
     return groupMaps;
   };
 
-  const createLdapGroupMap = async ({
-    ldapConfigId,
-    ldapGroupCN,
-    groupSlug,
-    actor,
-    actorId,
-    orgId,
-    actorAuthMethod,
-    actorOrgId
-  }: TCreateLdapGroupMapDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+  const createLdapGroupMap = async ({ ldapConfigId, ldapGroupCN, groupSlug, actor }: TCreateLdapGroupMapDTO) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Ldap });
 
     const plan = await licenseService.getPlan(orgId);
-    if (!plan.ldap)
+    if (!plan.has(PlanFeature.Ldap))
       throw new BadRequestError({
         message: "Failed to create LDAP group map due to plan restriction. Upgrade plan to create LDAP group map."
       });
@@ -943,39 +1081,34 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    const groupMap = await ldapGroupMapDAL.create({
-      ldapConfigId,
-      ldapGroupCN: matchedGroup.cn,
-      groupId: group.id
-    });
+    const groupMap = await ldapGroupMapDAL
+      .create({
+        ldapConfigId,
+        ldapGroupCN: matchedGroup.cn,
+        groupId: group.id
+      })
+      .catch((err: unknown) => {
+        if (hasPostgresErrorCode(err, DatabaseErrorCode.UniqueViolation)) {
+          throw new ConflictError({
+            message: `LDAP group '${matchedGroup.cn}' is already mapped to group '${groupSlug}'.`
+          });
+        }
+        throw err;
+      });
 
-    return groupMap;
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    return { ...groupMap, groupSlug: group.slug, organizationName: org.name };
   };
 
-  const deleteLdapGroupMap = async ({
-    ldapConfigId,
-    ldapGroupMapId,
-    actor,
-    actorId,
-    orgId,
-    actorAuthMethod,
-    actorOrgId
-  }: TDeleteLdapGroupMapDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+  const deleteLdapGroupMap = async ({ ldapConfigId, ldapGroupMapId, actor }: TDeleteLdapGroupMapDTO) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Delete, OrgPermissionSubjects.Ldap);
-
-    const plan = await licenseService.getPlan(orgId);
-    if (!plan.ldap)
-      throw new BadRequestError({
-        message: "Failed to delete LDAP group map due to plan restriction. Upgrade plan to delete LDAP group map."
-      });
+    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Ldap });
 
     const ldapConfig = await ldapConfigDAL.findOne({
       id: ldapConfigId,
@@ -993,15 +1126,20 @@ export const ldapConfigServiceFactory = ({
       id: ldapGroupMapId
     });
 
-    return deletedGroupMap;
+    if (!deletedGroupMap) {
+      throw new NotFoundError({
+        message: `LDAP group map with ID '${ldapGroupMapId}' not found in LDAP configuration with ID '${ldapConfigId}'`
+      });
+    }
+
+    const group = await groupDAL.findOne({ id: deletedGroupMap.groupId, orgId });
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    return { ...deletedGroupMap, groupSlug: group?.slug ?? "", organizationName: org.name };
   };
 
   const testLDAPConnection = async ({
     actor,
-    actorId,
-    orgId,
-    actorAuthMethod,
-    actorOrgId,
     bindDN,
     bindPass,
     caCert,
@@ -1009,21 +1147,27 @@ export const ldapConfigServiceFactory = ({
     clientKeyCertificate,
     url
   }: TTestLdapConnectionDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.ParentOrganization,
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
-      actorId,
       orgId,
-      actorAuthMethod,
-      actorOrgId
+      scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.Ldap);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Ldap });
 
     const plan = await licenseService.getPlan(orgId);
-    if (!plan.ldap)
+    if (!plan.has(PlanFeature.Ldap))
       throw new BadRequestError({
         message: "Failed to test LDAP connection due to plan restriction. Upgrade plan to test the LDAP connection."
       });
+
+    try {
+      await blockLocalAndPrivateIpAddresses(url);
+    } catch (error) {
+      if (error instanceof BadRequestError) throw error;
+      // an unresolvable host fails the same way the connection itself would
+      return false;
+    }
 
     if (Boolean(clientCertificate) !== Boolean(clientKeyCertificate)) {
       throw new BadRequestError({
@@ -1044,6 +1188,7 @@ export const ldapConfigServiceFactory = ({
   return {
     createLdapCfg,
     updateLdapCfg,
+    deleteLdapCfg,
     getLdapCfgWithPermissionCheck,
     getLdapCfg,
     // getLdapPassportOpts,

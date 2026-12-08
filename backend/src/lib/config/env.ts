@@ -1,19 +1,16 @@
 import RE2 from "re2";
 import { z } from "zod";
 
-import { THsmServiceFactory } from "@app/ee/services/hsm/hsm-service";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
 import { RunMode } from "@app/lib/types";
-import { TKmsRootConfigDALFactory } from "@app/services/kms/kms-root-config-dal";
 import {
   isS3DirectoryBucket,
   keyPrefixSchema,
   s3BucketNameSchema
 } from "@app/services/object-storage/object-storage-path-fns";
-import { TSuperAdminDALFactory } from "@app/services/super-admin/super-admin-dal";
 
-import { BadRequestError } from "../errors";
 import { removeTrailingSlash } from "../fn";
 import { CustomLogger, logger as rootLogger } from "../logger/logger";
 import { ms } from "../ms";
@@ -62,6 +59,20 @@ export const runModesSchema = zpStr(z.string().optional())
       .array()
       .nonempty("INFISICAL_RUN_MODES must name at least one run mode")
   );
+
+// The address MCP clients connect to, when a proxy serves the MCP server somewhere other than SITE_URL/api/mcp and
+// forwards it there. Tokens are bound to it byte for byte (RFC 8707), which rules out a fragment or query.
+export const mcpServerUrlSchema = zpStr(
+  z
+    .string()
+    .refine((val) => {
+      if (!URL.canParse(val)) return false;
+      const { protocol, search, hash } = new URL(val);
+      return (protocol === "https:" || protocol === "http:") && !search && !hash;
+    }, "MCP_SERVER_URL must be an absolute http or https URL without a query or fragment, such as https://mcp.example.com/mcp")
+    .transform(removeTrailingSlash)
+    .optional()
+);
 
 /**
  * Everything a secret scan spends outside the clone and the scan itself: measuring the clone
@@ -199,6 +210,55 @@ export const checkObjectStorageEnv = (data: z.infer<typeof objectStorageEnvSchem
   requireWith("OBJECT_STORAGE_S3_SECRET_ACCESS_KEY", "OBJECT_STORAGE_S3_ACCESS_KEY_ID");
 };
 
+// setting any of these switches SMTP from password auth to OAuth 2.0 (XOAUTH2)
+export const smtpOAuthEnvSchema = z.object({
+  SMTP_OAUTH_TOKEN_URL: zpStr(
+    z
+      .string()
+      .max(2048)
+      .url()
+      .refine((url) => url.startsWith("https://"), "Must be an https:// URL")
+      .optional()
+      .describe("OAuth 2.0 token endpoint that issues the access token used to sign in to the SMTP server")
+  ),
+  SMTP_OAUTH_CLIENT_ID: zpStr(z.string().max(512).optional()),
+  SMTP_OAUTH_CLIENT_SECRET: zpStr(z.string().max(4096).optional()),
+  SMTP_OAUTH_SCOPE: zpStr(z.string().max(2048).optional()),
+  SMTP_OAUTH_REFRESH_TOKEN: zpStr(
+    z
+      .string()
+      .max(8192)
+      .optional()
+      .describe("Selects the refresh token grant. Without it, the client credentials grant is used.")
+  )
+});
+
+const SMTP_OAUTH_ENV_KEYS = Object.keys(smtpOAuthEnvSchema.shape) as (keyof z.infer<typeof smtpOAuthEnvSchema>)[];
+
+// fail at boot on a half-set group, otherwise a typo only shows up as emails that never send
+export const checkSmtpOAuthEnv = (
+  data: z.infer<typeof smtpOAuthEnvSchema> & { SMTP_USERNAME?: string; SMTP_PASSWORD?: string },
+  ctx: z.RefinementCtx
+) => {
+  if (!SMTP_OAUTH_ENV_KEYS.some((key) => data[key])) return;
+
+  const addIssue = (path: string, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
+  (["SMTP_OAUTH_TOKEN_URL", "SMTP_OAUTH_CLIENT_ID", "SMTP_USERNAME"] as const).forEach((key) => {
+    if (!data[key]) addIssue(key, `${key} must be set to use OAuth for SMTP.`);
+  });
+  if (!data.SMTP_OAUTH_REFRESH_TOKEN && !data.SMTP_OAUTH_CLIENT_SECRET) {
+    addIssue(
+      "SMTP_OAUTH_CLIENT_SECRET",
+      "SMTP_OAUTH_CLIENT_SECRET must be set when SMTP_OAUTH_REFRESH_TOKEN is not, because the client credentials grant requires it."
+    );
+  }
+  if (data.SMTP_PASSWORD) {
+    addIssue("SMTP_PASSWORD", "SMTP_PASSWORD must not be set together with the SMTP_OAUTH_* variables. Remove one.");
+  }
+};
+
 const databaseReadReplicaSchema = z
   .object({
     DB_CONNECTION_URI: z.string().describe("Postgres read replica database connection string"),
@@ -216,8 +276,12 @@ const envSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((el) => el === "true"),
-    DISABLE_PUBLIC_SECRET_SHARING: zodStrBool.default("false"),
     DISABLE_UPDATE_CHECK: zodStrBool.default("false"),
+    BREACHED_PASSWORD_CHECK_ENABLED: zodStrBool
+      .optional()
+      .describe(
+        "Check new passwords against Have I Been Pwned. When unset, on for Infisical Cloud and Dedicated and off for self-hosted."
+      ),
     REDIS_URL: zpStr(z.string().optional()),
     REDIS_USERNAME: zpStr(z.string().optional()),
     REDIS_PASSWORD: zpStr(z.string().optional()),
@@ -298,12 +362,6 @@ const envSchema = z
     ),
     CLICKHOUSE_AUDIT_LOG_ENABLED: zodStrBool.default("true").describe("Enable inserting audit logs into ClickHouse"),
     AUDIT_LOG_STREAMS_ENABLED: zodStrBool.default("true").describe("Enable sending audit logs to external log streams"),
-    DISABLE_AUDIT_LOG_STORAGE: zodStrBool.optional(), // deprecated: use DISABLE_POSTGRES_AUDIT_LOG_STORAGE instead
-    DISABLE_POSTGRES_AUDIT_LOG_STORAGE: z
-      .string()
-      .optional()
-      .transform((val) => (val === undefined ? undefined : val === "true"))
-      .describe("Disable PostgreSQL audit log storage"),
     GENERATE_SANITIZED_SCHEMA: zodStrBool
       .default("false")
       .describe("Generate sanitized schema with views after migrations"),
@@ -314,6 +372,102 @@ const envSchema = z
       z.string().describe("PostgreSQL role to grant read access to the sanitized schema").optional()
     ),
     MAX_LEASE_LIMIT: z.coerce.number().default(10000),
+    SECRET_READ_CONCURRENCY_LIMIT_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the limit on the secrets that API requests to list secrets hold in memory at once per instance is applied: off, observe (count them and report the requests that would be refused) or enforce (refuse a request when the instance has no room for it)"
+      ),
+    SECRET_READ_HEAP_BASELINE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe("Memory an idle, warmed-up instance uses, in bytes. Requests to list secrets can't use it"),
+    SECRET_READ_HEAP_RESERVE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(536_870_912)
+      .describe(
+        "Memory, in bytes, kept free for other requests and garbage collection while requests to list secrets are at their limit"
+      ),
+    SECRET_READ_PEAK_BYTES_PER_SECRET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(16_384)
+      .describe(
+        "Peak memory one secret takes during a request to list secrets, including decryption and the response, in bytes"
+      ),
+    SECRET_READ_DEFAULT_SECRET_WEIGHT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets a request to list secrets is assumed to return when this instance hasn't seen that request before"
+      ),
+    SECRET_READ_ORG_BUDGET_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How the per-organization secret read budget is applied: off, observe (count and report what would be refused) or enforce (refuse reads once the budget is spent)"
+      ),
+    SECRET_READ_ORG_BUDGET: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1000)
+      .describe(
+        "Credits an organization may spend on reading secrets per minute. A read costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT secrets it returns, rounded up; a read of a single secret that has to search the folder's imports costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT imported secrets it loads"
+      ),
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
+      ),
+    SECRET_SIZE_LIMIT_MODE: z
+      .enum(["off", "observe", "enforce"])
+      .default("off")
+      .describe(
+        "How SECRET_VALUE_MAX_BYTES and SECRET_FOLDER_MAX_BYTES are applied on Infisical Cloud: off, observe (log and count the writes that would be refused) or enforce (refuse them). Self-hosted instances never apply them"
+      ),
+    SECRET_VALUE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(65_536)
+      .describe(
+        "Largest secret value that can be saved, in bytes, when SECRET_SIZE_LIMIT_MODE applies it. Values written before a lower limit keep working and can be read or deleted. API requests are also limited to 1 MB, so a higher value has no effect past that"
+      ),
+    SECRET_FOLDER_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(1_048_576)
+      .describe(
+        "Largest total size of the secrets in one folder (names, values, comments and metadata, not counting subfolders), in bytes, when SECRET_SIZE_LIMIT_MODE applies it. Shared secrets and each user's personal overrides are separate totals, each held to this limit. A write that would grow a folder past it is refused; a folder already over it can still be read, shrunk and deleted"
+      ),
+    SECRET_READ_LARGE_RESPONSE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(33_554_432)
+      .describe(
+        "Size, in bytes, above which a request to list secrets is logged and counted as a large read (infisical.secret.read.large_response.count)"
+      ),
+    MAX_SECRETS_PER_BATCH_REQUEST: zpStr(
+      z.coerce
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("Most secrets one batch create or update request may include. Unset, they have no limit")
+    ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),
     DB_PORT: zpStr(z.string().describe("Postgres database port").optional()).default("5432"),
@@ -351,6 +505,7 @@ const envSchema = z
     NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
     SALT_ROUNDS: z.coerce.number().default(10),
     INITIAL_ORGANIZATION_NAME: zpStr(z.string().optional()),
+    INSTANCE_SETUP_TOKEN: zpStr(z.string().min(6).max(32).optional()),
     // TODO(akhilmhdh): will be changed to one
     ENCRYPTION_KEY: zpStr(z.string().optional()),
     ROOT_ENCRYPTION_KEY: zpStr(z.string().optional()),
@@ -361,10 +516,12 @@ const envSchema = z
     HTTPS_ENABLED: zodStrBool,
     ROTATION_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
     DAILY_RESOURCE_CLEAN_UP_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
-    BDD_NOCK_API_ENABLED: zodStrBool.default("false").optional(),
 
     OPENAPI_FULL_SPEC: zodStrBool.default("false").optional(),
+    ALLOW_CRON_JOB_TRIGGER: zodStrBool.default("false"),
     ACME_DEVELOPMENT_MODE: zodStrBool.default("false").optional(),
+    // Azurite-style endpoint for local and e2e testing; the account name is appended as a path segment
+    AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL: zpStr(z.string().url().optional()),
     ACME_SKIP_UPSTREAM_VALIDATION: zodStrBool.default("false").optional(),
     ACME_DEVELOPMENT_HTTP01_CHALLENGE_HOST_OVERRIDES: zpStr(
       z
@@ -408,10 +565,12 @@ const envSchema = z
     SMTP_CUSTOM_CA_CERT: zpStr(
       z.string().optional().describe("Base64 encoded custom CA certificate PEM(s) for the SMTP server")
     ),
+    ...smtpOAuthEnvSchema.shape,
     COOKIE_SECRET_SIGN_KEY: zpStr(z.string().min(32).optional()),
 
     // Ensure that the SITE_URL never ends with a trailing slash
     SITE_URL: zpStr(z.string().transform((val) => (val ? removeTrailingSlash(val) : val))).optional(),
+    MCP_SERVER_URL: mcpServerUrlSchema,
     // Telemetry
     TELEMETRY_ENABLED: zodStrBool.default("true"),
     POSTHOG_HOST: zpStr(z.string().optional().default("https://app.posthog.com")),
@@ -450,18 +609,6 @@ const envSchema = z
       z.coerce.date().default(new Date("2026-05-04T00:00:00.000Z"))
     ),
     // Oauth
-    CLIENT_ID_GOOGLE_LOGIN: zpStr(z.string().optional()),
-    CLIENT_SECRET_GOOGLE_LOGIN: zpStr(z.string().optional()),
-    CLIENT_ID_GITHUB_LOGIN: zpStr(z.string().optional()),
-    CLIENT_SECRET_GITHUB_LOGIN: zpStr(z.string().optional()),
-    CLIENT_ID_GITLAB_LOGIN: zpStr(z.string().optional()),
-    CLIENT_SECRET_GITLAB_LOGIN: zpStr(z.string().optional()),
-    CLIENT_GITLAB_LOGIN_URL: zpStr(
-      z
-        .string()
-        .optional()
-        .default(process.env.URL_GITLAB_LOGIN ?? GITLAB_URL)
-    ), // fallback since URL_GITLAB_LOGIN has been renamed
     DEFAULT_SAML_ORG_SLUG: zpStr(z.string().optional()).default(process.env.NEXT_PUBLIC_SAML_ORG_SLUG),
     // integration client secrets
     // heroku
@@ -574,8 +721,10 @@ const envSchema = z
     IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY: zpStr(z.string().optional()).default(
       "x-identity-tls-cert-auth-client-cert"
     ),
+    IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: zpStr(z.string().optional()),
     WORKFLOW_SLACK_CLIENT_ID: zpStr(z.string().optional()),
     WORKFLOW_SLACK_CLIENT_SECRET: zpStr(z.string().optional()),
+    WORKFLOW_SLACK_SIGNING_SECRET: zpStr(z.string().optional()),
     ENABLE_MSSQL_SECRET_ROTATION_ENCRYPT: zodStrBool.default("true"),
 
     // Special Detection Feature
@@ -606,6 +755,8 @@ const envSchema = z
 
     DYNAMIC_SECRET_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
+    ALERT_WEBHOOK_ALLOW_HTTP: zodStrBool.default("false"),
+    ALERT_WEBHOOK_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP: zodStrBool.default("false"),
     DYNAMIC_SECRET_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()).default(
       process.env.INF_APP_CONNECTION_AWS_ACCESS_KEY_ID
@@ -617,6 +768,32 @@ const envSchema = z
     // PAM AWS credentials (for AWS IAM PAM resource type)
     PAM_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()),
     PAM_AWS_SECRET_ACCESS_KEY: zpStr(z.string().optional()),
+
+    // Infisical-managed honey tokens: decoy IAM users live in one AWS account the operator runs,
+    // and its CloudFormation stack signs trigger webhooks with this instance-wide key.
+    HONEY_TOKEN_MANAGED_WEBHOOK_SIGNING_KEY: zpStr(
+      z
+        .string()
+        .regex(
+          /^[a-fA-F0-9]{64}$/,
+          "HONEY_TOKEN_MANAGED_WEBHOOK_SIGNING_KEY must be 64 hex characters (32 random bytes), e.g. from `openssl rand -hex 32`"
+        )
+        .optional()
+    ),
+    HONEY_TOKEN_MANAGED_AWS_ROLE_ARN: zpStr(z.string().optional()),
+    // Fall back to the identity Infisical already uses to assume roles in other AWS accounts.
+    HONEY_TOKEN_MANAGED_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()).default(
+      process.env.INF_APP_CONNECTION_AWS_ACCESS_KEY_ID
+    ),
+    HONEY_TOKEN_MANAGED_AWS_SECRET_ACCESS_KEY: zpStr(z.string().optional()).default(
+      process.env.INF_APP_CONNECTION_AWS_SECRET_ACCESS_KEY
+    ),
+    HONEY_TOKEN_MANAGED_AWS_IAM_PATH: zpStr(
+      z
+        .string()
+        .regex(/^\/([\w+=,.@-]+\/)*$/, "HONEY_TOKEN_MANAGED_AWS_IAM_PATH must start and end with '/'")
+        .default("/infisical-honey-tokens/")
+    ),
     /* ----------------------------------------------------------------------------- */
 
     /* App Connections ----------------------------------------------------------------------------- */
@@ -626,66 +803,6 @@ const envSchema = z
     // direct egress (axios `proxy: false`), so the resolved-and-pinned target
     // IP cannot be bypassed by an ambient HTTP(S)_PROXY.
     SAFE_REQUEST_FORCE_DIRECT_EGRESS: zodStrBool.default("false"),
-
-    // aws
-    INF_APP_CONNECTION_AWS_ACCESS_KEY_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AWS_SECRET_ACCESS_KEY: zpStr(z.string().optional()),
-
-    // github oauth
-    INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // github app
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_APP_SLUG: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_APP_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_APP_HOST: zpStr(z.string().optional()),
-
-    // github radar app
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_SECRET: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET: zpStr(z.string().optional()),
-
-    // gitlab oauth
-    INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // gcp app
-    INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL: zpStr(z.string().optional()),
-
-    // Legacy Single Multi Purpose Azure App Connection
-    INF_APP_CONNECTION_AZURE_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AZURE_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Azure App Configuration App Connection
-    INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Azure Key Vault App Connection
-    INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Azure Client Secrets App Connection
-    INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Azure DevOps App Connection
-    INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Heroku App Connection
-    INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_SECRET: zpStr(z.string().optional()),
-
-    // Stripe App Connection
-    INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_STRIPE_SECRET_KEY: zpStr(z.string().optional()),
-    INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL: zpStr(z.string().optional()),
 
     // datadog
     SHOULD_USE_DATADOG_TRACER: zodStrBool.default("false"),
@@ -729,13 +846,6 @@ const envSchema = z
     /* OracleDB ----------------------------------------------------------------------------- */
     TNS_ADMIN: zpStr(z.string().optional()),
 
-    /* Go Sidecar ----------------------------------------------------------------------------- */
-    GOLANG_SIDECAR_URL: zpStr(z.string().optional()),
-    GO_SIDECAR_SHADOW_ENABLED: zodStrBool.default("false"),
-    GO_SIDECAR_SHADOW_SAMPLE_RATE: z.coerce.number().min(0).max(100).default(10),
-    GO_SIDECAR_BINARY_PATH: zpStr(z.string().optional()),
-    GO_SIDECAR_SPAWN_ENABLED: zodStrBool.default("false"),
-
     /* INTERNAL ----------------------------------------------------------------------------- */
     INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional())
   })
@@ -745,6 +855,7 @@ const envSchema = z
   )
   .superRefine((data, ctx) => {
     checkObjectStorageEnv(data, ctx);
+    checkSmtpOAuthEnv(data, ctx);
     (
       [
         ["DB_POOL_MIN", "DB_POOL_MAX"],
@@ -765,8 +876,6 @@ const envSchema = z
     ...data,
     SECRET_SCANNING_STUCK_SCAN_TIMEOUT: getSecretScanningStuckScanTimeout(data),
     SALT_ROUNDS: data.SALT_ROUNDS || data.BCRYPT_SALT_ROUND || 12,
-    DISABLE_POSTGRES_AUDIT_LOG_STORAGE:
-      data.DISABLE_POSTGRES_AUDIT_LOG_STORAGE ?? data.DISABLE_AUDIT_LOG_STORAGE ?? false,
     DB_READ_REPLICAS: data.DB_READ_REPLICAS
       ? databaseReadReplicaSchema.parse(JSON.parse(data.DB_READ_REPLICAS))
       : undefined,
@@ -782,12 +891,15 @@ const envSchema = z
     isDailyResourceCleanUpDevelopmentMode:
       data.NODE_ENV === "development" && data.DAILY_RESOURCE_CLEAN_UP_DEVELOPMENT_MODE,
     isAcmeDevelopmentMode: data.NODE_ENV === "development" && data.ACME_DEVELOPMENT_MODE,
+    azureBlobStorageDevelopmentEndpointUrl:
+      data.NODE_ENV !== "production" && data.AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL
+        ? removeTrailingSlash(data.AZURE_BLOB_STORAGE_DEVELOPMENT_ENDPOINT_URL)
+        : undefined,
     isProductionMode: data.NODE_ENV === "production" || IS_PACKAGED,
     isApiRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.Api),
     isGeneralWorkerRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.GeneralWorkers),
     isSecretScanningRunModeEnabled: data.INFISICAL_RUN_MODES.includes(RunMode.SecretScanning),
     isRedisSentinelMode: Boolean(data.REDIS_SENTINEL_HOSTS),
-    isBddNockApiEnabled: data.NODE_ENV !== "production" && data.BDD_NOCK_API_ENABLED,
     isOpenApiFullSpec: data.NODE_ENV !== "production" && data.OPENAPI_FULL_SPEC,
     REDIS_SENTINEL_HOSTS: data.REDIS_SENTINEL_HOSTS?.trim()
       ?.split(",")
@@ -811,40 +923,16 @@ const envSchema = z
       Boolean(data.SECRET_SCANNING_GIT_APP_ID) &&
       Boolean(data.SECRET_SCANNING_PRIVATE_KEY) &&
       Boolean(data.SECRET_SCANNING_WEBHOOK_SECRET),
-    isGithubRadarConfigured:
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID) &&
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY) &&
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG) &&
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_ID) &&
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_SECRET) &&
-      Boolean(data.INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET),
     isSecondaryInstance: Boolean(data.INFISICAL_PRIMARY_INSTANCE_URL),
     isHsmConfigured:
       Boolean(data.HSM_LIB_PATH) && Boolean(data.HSM_PIN) && Boolean(data.HSM_KEY_LABEL) && data.HSM_SLOT !== undefined,
     samlDefaultOrgSlug: data.DEFAULT_SAML_ORG_SLUG,
     SECRET_SCANNING_ORG_WHITELIST: data.SECRET_SCANNING_ORG_WHITELIST?.split(","),
-    PARAMS_FOLDER_SECRET_DETECTION_ENABLED: (data.PARAMS_FOLDER_SECRET_DETECTION_PATHS?.length ?? 0) > 0,
-    INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID:
-      data.INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID || data.INF_APP_CONNECTION_AZURE_CLIENT_ID,
-    INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET:
-      data.INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET || data.INF_APP_CONNECTION_AZURE_CLIENT_SECRET,
-    INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID:
-      data.INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID || data.INF_APP_CONNECTION_AZURE_CLIENT_ID,
-    INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET:
-      data.INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET || data.INF_APP_CONNECTION_AZURE_CLIENT_SECRET,
-    INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID:
-      data.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID || data.INF_APP_CONNECTION_AZURE_CLIENT_ID,
-    INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET:
-      data.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET || data.INF_APP_CONNECTION_AZURE_CLIENT_SECRET,
-    INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID:
-      data.INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID || data.INF_APP_CONNECTION_AZURE_CLIENT_ID,
-    INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_SECRET:
-      data.INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_SECRET || data.INF_APP_CONNECTION_AZURE_CLIENT_SECRET,
-    INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_ID: data.INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_ID || data.CLIENT_ID_HEROKU,
-    INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_SECRET:
-      data.INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_SECRET || data.CLIENT_SECRET_HEROKU
+    PARAMS_FOLDER_SECRET_DETECTION_ENABLED: (data.PARAMS_FOLDER_SECRET_DETECTION_PATHS?.length ?? 0) > 0
   }));
 
+// The values an instance admin can override from the admin console are not here: Instance Config Core parses them
+// from the process env and serves them through instanceConfigService.getOverridableEnv().
 export type TEnvConfig = Readonly<z.infer<typeof envSchema>>;
 let envCfg: TEnvConfig;
 let originalEnvConfig: TEnvConfig;
@@ -853,12 +941,12 @@ export const getConfig = () => envCfg;
 export const getOriginalConfig = () => originalEnvConfig;
 
 // cannot import singleton logger directly as it needs config to load various transport
+// readFipsSetting is InstanceConfigCoreModule.readFipsSetting bound to a connection; leave it undefined to skip
+// initializing cryptography.
 export const initEnvConfig = async (
-  hsmService: THsmServiceFactory,
-  kmsRootConfigDAL: TKmsRootConfigDALFactory,
-  superAdminDAL?: TSuperAdminDALFactory,
+  readFipsSetting?: () => Promise<boolean | null>,
   logger?: CustomLogger
-) => {
+): Promise<TEnvConfig> => {
   const parsedEnv = envSchema.safeParse(process.env);
   if (!parsedEnv.success) {
     (logger ?? console).error("Invalid environment variables. Check the error below");
@@ -867,26 +955,19 @@ export const initEnvConfig = async (
   }
 
   const config = Object.freeze(parsedEnv.data);
-  envCfg = config;
+  envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled: false }));
 
   if (!originalEnvConfig) {
     originalEnvConfig = config;
   }
 
-  if (superAdminDAL) {
-    const fipsEnabled = await crypto.initialize(superAdminDAL, hsmService, kmsRootConfigDAL);
+  if (readFipsSetting) {
+    const fipsEnabled = await crypto.initialize(readFipsSetting);
 
     await initializePqcSupport();
 
     if (fipsEnabled) {
-      const newEnvCfg = {
-        ...parsedEnv.data,
-        ROOT_ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY
-      };
-
-      delete newEnvCfg.ENCRYPTION_KEY;
-
-      envCfg = Object.freeze(newEnvCfg);
+      envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
     }
   }
 
@@ -944,325 +1025,26 @@ export const getDatabaseCredentials = (logger?: CustomLogger) => {
   };
 };
 
-export const getHsmConfig = (logger?: CustomLogger) => {
-  const parsedEnv = envSchema.safeParse(process.env);
-  if (!parsedEnv.success) {
-    (logger ?? console).error("Invalid environment variables. Check the error below");
-    (logger ?? console).error(parsedEnv.error.issues);
-    process.exit(-1);
-  }
+export const formatSmtpOAuthConfig = () => {
+  if (!envCfg.SMTP_OAUTH_TOKEN_URL || !envCfg.SMTP_OAUTH_CLIENT_ID) return undefined;
+
   return {
-    isHsmConfigured: parsedEnv.data.isHsmConfigured,
-    HSM_PIN: parsedEnv.data.HSM_PIN,
-    HSM_SLOT: parsedEnv.data.HSM_SLOT,
-    HSM_LIB_PATH: parsedEnv.data.HSM_LIB_PATH,
-    HSM_KEY_LABEL: parsedEnv.data.HSM_KEY_LABEL
+    tokenUrl: envCfg.SMTP_OAUTH_TOKEN_URL,
+    clientId: envCfg.SMTP_OAUTH_CLIENT_ID,
+    clientSecret: envCfg.SMTP_OAUTH_CLIENT_SECRET,
+    scope: envCfg.SMTP_OAUTH_SCOPE,
+    refreshToken: envCfg.SMTP_OAUTH_REFRESH_TOKEN
   };
 };
 
-// A list of environment variables that can be overwritten
-export const overwriteSchema: {
-  [key: string]: {
-    name: string;
-    fields: { key: keyof TEnvConfig; description?: string }[];
-  };
-} = {
-  auditLogs: {
-    name: "Audit Logs",
-    fields: [
-      {
-        key: "DISABLE_POSTGRES_AUDIT_LOG_STORAGE",
-        description: "Disable PostgreSQL audit log storage"
-      },
-      {
-        key: "DISABLE_AUDIT_LOG_STORAGE",
-        description: "Legacy alias for DISABLE_POSTGRES_AUDIT_LOG_STORAGE (deprecated)"
-      }
-    ]
-  },
-  aws: {
-    name: "AWS",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_AWS_ACCESS_KEY_ID",
-        description: "The Access Key ID of your AWS account."
-      },
-      {
-        key: "INF_APP_CONNECTION_AWS_SECRET_ACCESS_KEY",
-        description: "The Client Secret of your AWS application."
-      }
-    ]
-  },
-  azureAppConfiguration: {
-    name: "Azure App Connection: App Configuration",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID",
-        description: "The Application (Client) ID of your Azure application."
-      },
-      {
-        key: "INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_SECRET",
-        description: "The Client Secret of your Azure application."
-      }
-    ]
-  },
-  azureKeyVault: {
-    name: "Azure App Connection: Key Vault",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID",
-        description: "The Application (Client) ID of your Azure application."
-      },
-      {
-        key: "INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET",
-        description: "The Client Secret of your Azure application."
-      }
-    ]
-  },
-  azureClientSecrets: {
-    name: "Azure App Connection: Client Secrets",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_ID",
-        description: "The Application (Client) ID of your Azure application."
-      },
-      {
-        key: "INF_APP_CONNECTION_AZURE_CLIENT_SECRETS_CLIENT_SECRET",
-        description: "The Client Secret of your Azure application."
-      }
-    ]
-  },
-  azureDevOps: {
-    name: "Azure App Connection: DevOps",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID",
-        description: "The Application (Client) ID of your Azure application."
-      },
-      {
-        key: "INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_SECRET",
-        description: "The Client Secret of your Azure application."
-      }
-    ]
-  },
-  gcp: {
-    name: "GCP",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL",
-        description:
-          'The GCP credentials JSON used as the impersonation source. Accepts either a service account key (type "service_account") or a workload identity federation config (type "external_account"). For external_account, the referenced credential source (file, URL, or metadata endpoint) must be reachable from the instance.'
-      }
-    ]
-  },
-  github_app: {
-    name: "GitHub App",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID",
-        description: "The Client ID of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET",
-        description: "The Client Secret of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_SLUG",
-        description: "The Slug of your GitHub application. This is the one found in the URL."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_ID",
-        description: "The App ID of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY",
-        description: "The Private Key of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_APP_HOST",
-        description:
-          "The hostname of the GitHub instance used by the shared GitHub App (e.g. github.example.com for GitHub Enterprise Server). Defaults to github.com. Must be set when the shared app is registered on a GHES instance."
-      }
-    ]
-  },
-  github_oauth: {
-    name: "GitHub OAuth",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID",
-        description: "The Client ID of your GitHub OAuth application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_SECRET",
-        description: "The Client Secret of your GitHub OAuth application."
-      }
-    ]
-  },
-  github_radar_app: {
-    name: "GitHub Radar App",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_ID",
-        description: "The Client ID of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_SECRET",
-        description: "The Client Secret of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG",
-        description: "The Slug of your GitHub application. This is the one found in the URL."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_ID",
-        description: "The App ID of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY",
-        description: "The Private Key of your GitHub application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET",
-        description: "The Webhook Secret of your GitHub application."
-      }
-    ]
-  },
-  github_sso: {
-    name: "GitHub SSO",
-    fields: [
-      {
-        key: "CLIENT_ID_GITHUB_LOGIN",
-        description: "The Client ID of your GitHub OAuth application."
-      },
-      {
-        key: "CLIENT_SECRET_GITHUB_LOGIN",
-        description: "The Client Secret of your GitHub OAuth application."
-      }
-    ]
-  },
-  gitlab_oauth: {
-    name: "GitLab OAuth",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID",
-        description: "The Client ID of your GitLab OAuth application."
-      },
-      {
-        key: "INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET",
-        description: "The Client Secret of your GitLab OAuth application."
-      }
-    ]
-  },
-  gitlab_sso: {
-    name: "GitLab SSO",
-    fields: [
-      {
-        key: "CLIENT_ID_GITLAB_LOGIN",
-        description: "The Client ID of your GitLab application."
-      },
-      {
-        key: "CLIENT_SECRET_GITLAB_LOGIN",
-        description: "The Secret of your GitLab application."
-      },
-      {
-        key: "CLIENT_GITLAB_LOGIN_URL",
-        description:
-          "The URL of your self-hosted instance of GitLab where the OAuth application is registered. If no URL is passed in, this will default to https://gitlab.com."
-      }
-    ]
-  },
-  google_sso: {
-    name: "Google SSO",
-    fields: [
-      {
-        key: "CLIENT_ID_GOOGLE_LOGIN",
-        description: "The Client ID of your GCP OAuth2 application."
-      },
-      {
-        key: "CLIENT_SECRET_GOOGLE_LOGIN",
-        description: "The Client Secret of your GCP OAuth2 application."
-      }
-    ]
-  },
-  heroku: {
-    name: "Heroku",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_ID",
-        description: "The Client ID of your Heroku application."
-      },
-      {
-        key: "INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_SECRET",
-        description: "The Client Secret of your Heroku application."
-      }
-    ]
-  },
-  stripe: {
-    name: "Stripe",
-    fields: [
-      {
-        key: "INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID",
-        description: "The Client ID of your Stripe app."
-      },
-      {
-        key: "INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL",
-        description:
-          "Optional. Overrides the Stripe App Marketplace install link, which is otherwise derived from the Client ID above. Set it to the test-mode or sandbox link from the Stripe dashboard when the secret key below is not a live-mode key."
-      },
-      {
-        key: "INF_APP_CONNECTION_STRIPE_SECRET_KEY",
-        description:
-          "The secret API key of the Stripe account that owns your Stripe app. Infisical authenticates as this account and names the customer's account with Stripe-Context."
-      }
-    ]
-  },
-  secretSharing: {
-    name: "Secret Sharing",
-    fields: [
-      {
-        key: "DISABLE_PUBLIC_SECRET_SHARING",
-        description:
-          "Disable creation of unauthenticated public secret shares (the /share-secret page). Set to 'true' to block public sharing."
-      }
-    ]
-  }
-};
+const formatSmtpAuth = () => {
+  if (!envCfg.SMTP_USERNAME) return undefined;
 
-export const overridableKeys = new Set(
-  Object.values(overwriteSchema).flatMap(({ fields }) => fields.map(({ key }) => key))
-);
+  // no credential here: route wiring attaches the token source (useOAuthAccessTokens), so a transport built
+  // from this config alone can't sign in
+  if (formatSmtpOAuthConfig()) return { type: "OAuth2" as const, user: envCfg.SMTP_USERNAME };
 
-export const validateOverrides = (config: Record<string, string>) => {
-  const allowedOverrides = Object.fromEntries(
-    Object.entries(config).filter(([key]) => overridableKeys.has(key as keyof z.input<typeof envSchema>))
-  );
-
-  const tempEnv: Record<string, unknown> = { ...process.env, ...allowedOverrides };
-  const parsedResult = envSchema.safeParse(tempEnv);
-
-  if (!parsedResult.success) {
-    const errorDetails = parsedResult.error.issues
-      .map((issue) => `Key: "${issue.path.join(".")}", Error: ${issue.message}`)
-      .join("\n");
-    throw new BadRequestError({ message: errorDetails });
-  }
-};
-
-export const overrideEnvConfig = (config: Record<string, string>) => {
-  const allowedOverrides = Object.fromEntries(
-    Object.entries(config).filter(([key]) => overridableKeys.has(key as keyof z.input<typeof envSchema>))
-  );
-
-  const tempEnv: Record<string, unknown> = { ...process.env, ...allowedOverrides };
-  const parsedResult = envSchema.safeParse(tempEnv);
-
-  if (parsedResult.success) {
-    envCfg = Object.freeze({
-      ...parsedResult.data,
-      ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY,
-      ROOT_ENCRYPTION_KEY: envCfg.ROOT_ENCRYPTION_KEY
-    });
-  }
+  return envCfg.SMTP_PASSWORD ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD } : undefined;
 };
 
 export const formatSmtpConfig = () => {
@@ -1281,10 +1063,7 @@ export const formatSmtpConfig = () => {
     host: envCfg.SMTP_HOST,
     port: envCfg.SMTP_PORT,
     name: envCfg.SMTP_HELO_HOST,
-    auth:
-      envCfg.SMTP_USERNAME && envCfg.SMTP_PASSWORD
-        ? { user: envCfg.SMTP_USERNAME, pass: envCfg.SMTP_PASSWORD }
-        : undefined,
+    auth: formatSmtpAuth(),
     secure: envCfg.SMTP_PORT === 465,
     from: `"${envCfg.SMTP_FROM_NAME}" <${envCfg.SMTP_FROM_ADDRESS}>`,
     ignoreTLS: envCfg.SMTP_IGNORE_TLS,

@@ -8,15 +8,12 @@ import { adminQueryKeys } from "../admin";
 import { organizationKeys } from "../organization/queries";
 import { projectKeys } from "../projects";
 import { TGenerateAuthenticationOptionsResponse, TVerifyAuthenticationDTO } from "../webauthn";
+import { BREACHED_PASSWORD_ERROR } from "./errors";
 // Re-export from refresh.ts to maintain backwards compatibility
 // The actual implementation lives in refresh.ts to avoid circular imports with request.ts
 import { fetchAuthToken } from "./refresh";
 import {
   CompleteAccountSignupDTO,
-  Login1DTO,
-  Login1Res,
-  Login2DTO,
-  Login2Res,
   LoginLDAPDTO,
   LoginLDAPRes,
   LoginV3DTO,
@@ -40,23 +37,13 @@ export const authKeys = {
   getAuthToken: ["token"] as const
 };
 
-export const login1 = async (loginDetails: Login1DTO) => {
-  const { data } = await apiRequest.post<Login1Res>("/api/v3/auth/login1", loginDetails);
-  return data;
-};
-
-export const login2 = async (loginDetails: Login2DTO) => {
-  const { data } = await apiRequest.post<Login2Res>("/api/v3/auth/login2", loginDetails);
-  return data;
-};
-
 export const loginV3 = async (loginDetails: LoginV3DTO) => {
   const { data } = await apiRequest.post<LoginV3Res>("/api/v3/auth/login", loginDetails);
   return data;
 };
 
 export const loginLDAPRedirect = async (loginLDAPDetails: LoginLDAPDTO) => {
-  const { data } = await apiRequest.post<LoginLDAPRes>("/api/v1/ldap/login", loginLDAPDetails); // return if account is complete or not + provider auth token
+  const { data } = await apiRequest.post<LoginLDAPRes>("/api/v1/sso/ldap/login", loginLDAPDetails); // return if account is complete or not + provider auth token
   return data;
 };
 
@@ -107,19 +94,6 @@ export const useSelectOrganization = () => {
   });
 };
 
-export const useLogin2 = () => {
-  return useMutation({
-    mutationFn: async (details: {
-      email: string;
-      clientProof: string;
-      password: string;
-      providerAuthToken?: string;
-    }) => {
-      return login2(details);
-    }
-  });
-};
-
 export const oauthTokenExchange = async (details: TOauthTokenExchangeDTO) => {
   const { data } = await apiRequest.post<OauthTokenExchangeRes>(
     "/api/v1/sso/token-exchange",
@@ -144,6 +118,7 @@ export const completeAccountSignup = async (details: CompleteAccountSignupDTO) =
 
 export const useCompleteAccountSignup = () => {
   return useMutation({
+    meta: { handledErrorCodes: [BREACHED_PASSWORD_ERROR] },
     mutationFn: completeAccountSignup
   });
 };
@@ -236,6 +211,7 @@ export const useVerifySignupEmailVerificationCode = () => {
 
 export const useResetPasswordV2 = () => {
   return useMutation({
+    meta: { handledErrorCodes: [BREACHED_PASSWORD_ERROR] },
     mutationFn: async (details: ResetPasswordV2DTO) => {
       await apiRequest.post("/api/v2/password/password-reset", details, {
         headers: {
@@ -248,6 +224,7 @@ export const useResetPasswordV2 = () => {
 
 export const useResetUserPasswordV2 = () => {
   return useMutation({
+    meta: { handledErrorCodes: [BREACHED_PASSWORD_ERROR] },
     mutationFn: async (details: ResetUserPasswordV2DTO) => {
       await apiRequest.post("/api/v2/password/user/password-reset", details);
     }
@@ -265,18 +242,14 @@ export const useGetAuthToken = () =>
     retry: 0
   });
 
-export const checkUserTotpMfa = async () => {
-  const { data } = await apiRequest.get<{ isVerified: boolean }>("/api/v2/auth/mfa/check/totp");
+export const getMfaMethods = async () => {
+  const { data } = await apiRequest.get<{
+    challengeMethod: MfaMethod;
+    usableMethods: MfaMethod[];
+    enrollableMethods: MfaMethod[];
+  }>("/api/v2/auth/mfa/methods");
 
-  return data.isVerified;
-};
-
-export const checkUserWebAuthnMfa = async () => {
-  const { data } = await apiRequest.get<{ hasPasskeys: boolean }>(
-    "/api/v2/auth/mfa/check/webauthn"
-  );
-
-  return data.hasPasskeys;
+  return data;
 };
 
 export const useMfaGenerateAuthenticationOptions = () =>
@@ -313,6 +286,7 @@ export const useSendPasswordSetupEmail = () => {
 
 export const useSetupPassword = () => {
   return useMutation({
+    meta: { handledErrorCodes: [BREACHED_PASSWORD_ERROR] },
     mutationFn: async (payload: SetupPasswordDTO) => {
       const { data } = await apiRequest.post("/api/v1/password/password-setup", payload);
 

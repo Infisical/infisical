@@ -1,3 +1,4 @@
+import net from "net";
 import { Client, ConnectConfig } from "ssh2";
 
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -7,7 +8,7 @@ import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { callSshExec, SshExecAuthMethod, SshExecCredentials, SshExecResult } from "@app/lib/gateway-v2/ssh-rpc";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, lookupFromCheckedAddresses } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { SshConnectionMethod } from "./ssh-connection-enums";
@@ -32,6 +33,7 @@ export type TSshConnectionOptions = {
   expectedHostKeys?: string;
   maxRetries?: number;
   retryDelay?: number;
+  targetAddresses?: string[];
 };
 
 export const getSshConnectionListItem = () => {
@@ -46,7 +48,8 @@ const attemptSshConnection = (
   credentials: TSshConnectionConfig,
   targetHost: string,
   targetPort: number,
-  expectedHostKeys?: string
+  expectedHostKeys?: string,
+  targetAddresses?: string[]
 ): Promise<Client> => {
   return new Promise((resolve, reject) => {
     const client = new Client();
@@ -139,7 +142,16 @@ const attemptSshConnection = (
       }
     }
 
-    client.connect(connectConfig);
+    const sock = targetAddresses?.length
+      ? net.connect({ host: targetHost, port: targetPort, lookup: lookupFromCheckedAddresses(targetAddresses) })
+      : undefined;
+    try {
+      client.connect(sock ? { ...connectConfig, sock } : connectConfig);
+    } catch (err) {
+      // ssh2 throws on an unusable key before it takes over the socket
+      sock?.destroy();
+      throw err;
+    }
   });
 };
 
@@ -164,7 +176,13 @@ export const getSshConnectionClient = async (
     try {
       logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection attempt ${attempt}/${maxRetries}`);
       // eslint-disable-next-line no-await-in-loop
-      const client = await attemptSshConnection(credentials, targetHost, targetPort, options?.expectedHostKeys);
+      const client = await attemptSshConnection(
+        credentials,
+        targetHost,
+        targetPort,
+        options?.expectedHostKeys,
+        options?.targetAddresses
+      );
       if (attempt > 1) {
         logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection succeeded on attempt ${attempt}`);
       }
@@ -195,7 +213,7 @@ export const getSshConnectionClient = async (
 export const executeWithPotentialGateway = async <T>(
   config: TSshConnectionConfig,
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
-  operation: (targetHost: string, targetPort: number) => Promise<T>,
+  operation: (targetHost: string, targetPort: number, targetAddresses?: string[]) => Promise<T>,
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
@@ -241,8 +259,8 @@ export const executeWithPotentialGateway = async <T>(
   }
 
   // Non-gateway path - direct connection
-  await blockLocalAndPrivateIpAddresses(`ssh://${credentials.host}:${credentials.port}`, false);
-  return operation(credentials.host, credentials.port);
+  const targetAddresses = await blockLocalAndPrivateIpAddresses(`ssh://${credentials.host}:${credentials.port}`, false);
+  return operation(credentials.host, credentials.port, targetAddresses);
 };
 
 export const withSshConnection = async <T>(
@@ -257,8 +275,8 @@ export const withSshConnection = async <T>(
   executeWithPotentialGateway(
     config,
     gatewayServices.gatewayV2Service,
-    async (targetHost, targetPort) => {
-      const client = await getSshConnectionClient(config, targetHost, targetPort, options);
+    async (targetHost, targetPort, targetAddresses) => {
+      const client = await getSshConnectionClient(config, targetHost, targetPort, { ...options, targetAddresses });
       try {
         return await operation(client);
       } finally {
@@ -421,9 +439,9 @@ export const validateSshConnectionCredentials = async (
   logger.info(`[host=${credentials.host}] [port=${credentials.port}] SSH connection validation: Attempting connection`);
 
   try {
-    await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort) => {
+    await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, targetAddresses) => {
       logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connecting`);
-      const client = await getSshConnectionClient(config, targetHost, targetPort);
+      const client = await getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
       logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection validation: Connection successful`);
       client.destroy();
     });

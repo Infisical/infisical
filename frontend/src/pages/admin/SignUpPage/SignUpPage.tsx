@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Helmet } from "react-helmet";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -9,6 +8,7 @@ import { z } from "zod";
 
 import { AuthPagePanel } from "@app/components/auth/AuthPagePanel";
 import { OnboardingPageLayout } from "@app/components/auth/OnboardingPageLayout";
+import { PageTitle } from "@app/components/PageTitle";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import {
   Alert,
@@ -23,10 +23,12 @@ import {
   Input
 } from "@app/components/v3";
 import { useCreateAdminUser, useSelectOrganization } from "@app/hooks/api";
+import { SuperAdminErrorCode } from "@app/hooks/api/admin/types";
+import { getBreachedPasswordMessage } from "@app/hooks/api/auth/errors";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
 
-import { AdminSignUpForm } from "./components/AdminSignUpForm";
 import { AdminSignUpFormData } from "./adminSignUpSchema";
+import { AdminSignUpForm } from "./components/AdminSignUpForm";
 
 enum BootstrapStep {
   Account,
@@ -56,6 +58,8 @@ export const SignUpPage = () => {
   const [activeStep, setActiveStep] = useState(BootstrapStep.Account);
   const [accountData, setAccountData] = useState<AdminSignUpFormData>();
   const [formError, setFormError] = useState<string>();
+  const [setupTokenError, setSetupTokenError] = useState<string>();
+  const [passwordError, setPasswordError] = useState<string>();
   const { mutateAsync: createAdminUser, isPending } = useCreateAdminUser();
   const { mutateAsync: selectOrganization } = useSelectOrganization();
   const {
@@ -72,6 +76,8 @@ export const SignUpPage = () => {
   const handleAccountContinue = (values: AdminSignUpFormData) => {
     setAccountData(values);
     setFormError(undefined);
+    setSetupTokenError(undefined);
+    setPasswordError(undefined);
     setActiveStep(BootstrapStep.Organization);
   };
 
@@ -89,7 +95,8 @@ export const SignUpPage = () => {
         password: accountData.password,
         firstName: accountData.firstName,
         lastName: accountData.lastName || undefined,
-        organizationName
+        organizationName,
+        setupToken: accountData.setupToken || undefined
       });
 
       SecurityClient.setToken(result.token);
@@ -98,20 +105,31 @@ export const SignUpPage = () => {
       await router.invalidate();
       await navigate({ to: "/admin/setup" });
     } catch (error) {
-      const message = axios.isAxiosError<{ message?: string }>(error)
-        ? error.response?.data?.message
+      const breachedPasswordMessage = getBreachedPasswordMessage(error);
+      if (breachedPasswordMessage) {
+        setPasswordError(breachedPasswordMessage);
+        setActiveStep(BootstrapStep.Account);
+        return;
+      }
+      const responseData = axios.isAxiosError<{ message?: string; error?: string }>(error)
+        ? error.response?.data
         : undefined;
-      setFormError(message || "Unable to create the instance. Please try again.");
+
+      if (responseData?.error === SuperAdminErrorCode.InvalidSetupToken) {
+        setSetupTokenError(responseData.message || "The setup token is missing or incorrect.");
+        setActiveStep(BootstrapStep.Account);
+        return;
+      }
+
+      setFormError(responseData?.message || "Unable to create the instance. Please try again.");
     }
   });
 
   return (
     <OnboardingPageLayout currentStep={activeStep + 1} totalSteps={4}>
-      <Helmet>
-        <title>Set up your instance | Infisical</title>
-        <link rel="icon" href="/infisical.ico" />
-        <meta property="og:image" content="/images/message.png" />
-      </Helmet>
+      <PageTitle title="Set Up Your Instance" />
+      <link rel="icon" href="/infisical.ico" />
+      <meta property="og:image" content="/images/message.png" />
       <AuthPagePanel>
         <CardHeader className="mb-6 gap-2">
           <CardTitle className="font-alliance text-2xl font-normal">
@@ -123,7 +141,12 @@ export const SignUpPage = () => {
         </CardHeader>
         <CardContent>
           {activeStep === BootstrapStep.Account ? (
-            <AdminSignUpForm defaultValues={accountData} onContinue={handleAccountContinue} />
+            <AdminSignUpForm
+              defaultValues={accountData}
+              setupTokenError={setupTokenError}
+              passwordError={passwordError}
+              onContinue={handleAccountContinue}
+            />
           ) : (
             <form className="flex flex-col gap-6" noValidate onSubmit={handleOrganizationSubmit}>
               {formError && (

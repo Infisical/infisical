@@ -1,0 +1,66 @@
+<Note>
+  Run the proxy on a different machine from the agent, on the same private network. If they run on the same machine, the agent can read the proxy token and the private key of the proxy's certificate authority. If they're on different networks, every request the agent makes takes longer.
+</Note>
+
+## Step 1: Set up in Infisical
+
+### Create a proxy
+
+First, create a [proxy](/documentation/platform/agent-vault/proxies) to intercept API calls from your agent. Create the proxy in the same project as your access bundle, because a session only works through a proxy in its own project.
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Proxies** and select **Create Proxy**.
+  </Step>
+  <Step>
+    Give the proxy a **Name**, then select **Create**. The **Proxy Token** dialog shows the proxy token once, with a command to start the proxy. Copy the command from the **CLI** tab for the next step.
+
+    <Frame>
+      <img src="/images/platform/agent-vault/proxy-token.png" alt="The Proxy Token dialog showing the proxy token once, with the CLI command to start the proxy" />
+    </Frame>
+  </Step>
+  <Step>
+    On the host that will act as the proxy, run the command from the previous step.
+
+    ```bash
+    INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> \
+    infisical agent-vault proxy \
+      --domain <your-instance-url>
+    ```
+
+    The proxy starts listening on port `17323`. Leave it running and note this host's address. You'll need the address when you launch your agent.
+  </Step>
+</Steps>
+
+<Note>
+  This runs the proxy in your current terminal, so the proxy stops when the terminal closes. For a persistent setup, use the **Docker** command or the **Kubernetes** manifest from the **Proxy Token** dialog, or [run the proxy with systemd](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it).
+
+  Check out the [proxies documentation](/documentation/platform/agent-vault/proxies) for more information.
+</Note>
+
+### Create a session
+
+Next, create a [session](/documentation/platform/agent-vault/sessions) with your access bundle attached.
+
+<Steps>
+  <Step>
+    In the same project, go to **Sessions** and select **Create Session**.
+  </Step>
+  <Step>
+    Select **Your Own Sandbox**, then select the **Create Now** tab.
+  </Step>
+  <Step>
+    Pick the **Access Bundle** the agent should use, set a duration under **Expires**, then select **Create Session**.
+
+    <Frame>
+      <img src="/images/platform/agent-vault/session-create-bundle.png" alt="The Create Now tab of the Your Own Sandbox dialog, with an access bundle picked and a seven day expiry" />
+    </Frame>
+  </Step>
+  <Step>
+    This creates the session and gives you a command to run your agent with it. Copy the command for the next step.
+
+    <Frame>
+      <img src="/images/platform/agent-vault/session-created.png" alt="The Session Created dialog showing the infisical agent-vault run command with the session token" />
+    </Frame>
+  </Step>
+</Steps>

@@ -149,6 +149,23 @@ Typography uses three intentional families:
 | Badge                   | `text-xs` (auto, via `Badge`)                                             | Never override                                                     |
 | Button                  | `text-sm` (md/sm/lg), `text-xs` (xs)                                      | Auto via `Button` sizing                                           |
 
+### v4 type families
+
+The v4 foundation (Cipher, `@infisical/cipher`) uses Archivo as the sans and
+Geist Mono as the mono, through its type role tokens. Mono is only for
+machine-readable values a person copies or compares character by character:
+secret keys, IDs and UUIDs, hashes, fingerprints, serials, IPs and hosts, paths,
+env var names, code and CLI snippets, key IDs, and optionally tabular numbers
+whose digits must align. Names people chose stay in the sans: project,
+organization, environment display name, role, group, identity, user, folder,
+key, certificate common name and connection names, including the crumbs,
+switcher options, titles and table primaries built from them. A slug takes mono
+only where it is shown or edited as the slug (a slug field, column or inline
+code reference), never as the display name. Never set a font family on html,
+body, `V4Scope`, the shell or a theme; reach mono only through a primitive's
+`mono` prop or the mono type role on a machine value. See
+rule/mono-machine-values and the `mono-named-entity` v4:lint check.
+
 On brand-forward surfaces, a short phrase may use the `text-highlight`
 utility to create the solid project-yellow text block. Keep the phrase short,
 use it as typographic emphasis rather than status or scope, and do not apply it
@@ -160,11 +177,9 @@ labels, and dropdown menu items. See §8 for voice rules on copy itself.
 
 ## 4. Component Stylings
 
-Prefer v3 components from [`frontend/src/components/v3/`](frontend/src/components/v3)
-for new UI. The v2 library is legacy; use it for new work only when v3 does not
-cover the required behavior. Existing v2 consumers marked blocked in the
-[lifecycle ledger](frontend/src/components/COMPONENT_LIFECYCLE.md) need
-consumer-specific parity checks before replacement, even on mixed pages.
+Use v3 components from [`frontend/src/components/v3/`](frontend/src/components/v3)
+for all UI. A deprecated API carries an `@deprecated` tag that names its
+replacement.
 
 For exact tokens, classes, and supported variants, read component source and
 the story when present; stories may not enumerate every implemented variant.
@@ -213,11 +228,10 @@ specialized primitives not listed here (for example `CodeBlock`, `CopyButton`,
 | [`InputGroup`](frontend/src/components/v3/generic/InputGroup/InputGroup.tsx)                                                              | Input with left/right addons — search bars, prefixed values.                                                |
 | [`Select`](frontend/src/components/v3/generic/Select/Select.tsx)                                                                          | Non-searchable single-select with a short, known option list.                                               |
 | [`Combobox`](frontend/src/components/v3/generic/Combobox/Combobox.tsx)                                                                    | Searchable single- or multi-select, including grouped/rich rows and inline or dialog creation when its contract fits. |
-| [`ReactSelect`](frontend/src/components/v3/generic/ReactSelect/index.ts)                                                                  | Deprecated compatibility for consumers needing react-select-specific overrides; see the lifecycle ledger. |
 | [`Toggle`](frontend/src/components/v3/generic/Toggle/Toggle.tsx) / [`Checkbox`](frontend/src/components/v3/generic/Checkbox/Checkbox.tsx) | Boolean toggle / multi-select boolean.                                                                      |
 | [`Calendar`](frontend/src/components/v3/generic/Calendar/Calendar.tsx)                                                                    | Date / multi-date / range picker primitive.                                                                 |
 | [`DateRangeFilter`](frontend/src/components/v3/platform/DateRangeFilter/DateRangeFilter.tsx)                                               | Platform date-range filter with presets — for filter bars.                                                  |
-| [`SecretInput`](frontend/src/components/v3/platform/SecretInput/SecretInput.tsx)                                                           | Platform secret-value editor with mask toggle and `${var}` highlighting.                                    |
+| [`SecretInput`](frontend/src/components/v3/platform/SecretInput/SecretInput.tsx)                                                           | Platform secret-value editor with masking and `${var}` highlighting; callers own any reveal toggle.          |
 | [`PasswordGenerator`](frontend/src/components/v3/platform/PasswordGenerator/PasswordGenerator.tsx)                                         | Platform password generator against project secret-validation rules.                                        |
 | [`EmailInput`](frontend/src/components/v3/platform/EmailInput/EmailInput.tsx)                                                              | Platform chip field for one or more free-text email addresses. Validate it with `emailListSchema` from `@app/helpers/email`; check single addresses or picker-created invitees with `isValidEmail` rather than a local regex or `z.string().email()`. |
 
@@ -336,7 +350,6 @@ remain legible across the control edge.
 - **DO** pair destructive confirmations with the resource name and the
   consequence (see §9).
 - **DO** cite tokens (`bg-card`) over hex (`#xxxxxx`) in new code.
-- **DON'T** replace existing blocked v2 consumers based on matching component names alone; check the lifecycle ledger and interaction parity first.
 - **DON'T** add ad hoc box-shadows as a depth cue — borders and surface tones do
   that work. The shared `Card` already has `shadow-xs`; floating elements
   (Popover, DropdownMenu, Sheet, SelectedActionBar) include stronger shadows.
@@ -384,6 +397,10 @@ and the voice reflects that.
   "Could not rotate secret — token lacks `secrets:write` permission."
 - **Destructive confirmation** — name the resource and the consequence "Delete "API_KEY" — this cannot be undone."
 - **Success toasts** — past tense, specific: "Secret "API_KEY" created".
+- **Action feedback**: report what an action did (copied, saved, deleted, moved,
+  uploaded, or failed) with a toast, always. Never put it in a table footer or a
+  status line; those show only state that must stay visible, such as "Showing 5
+  of 120 after filter".
 
 ### Secrets & sensitive values
 
@@ -472,7 +489,7 @@ Pasteable prompt fragments for AI coding agents producing new UI.
 4. **Adding a variant** — extend the `cva()` block in the component and add
    a story when appropriate. Match the existing variant family rather than
    imposing a tint recipe on neutral, outline, or product variants.
-5. **Prefer v3 for new code** — use v2 only where needed for behavior not covered
-   by v3. Existing blocked v2 consumers migrate after lifecycle parity review.
+5. **Use v3.** Don't reach for an API marked `@deprecated`; use the
+   replacement it names.
 6. **Before merging** — `make reviewable-ui` (lint + type-check).
 7. **When in doubt** — mirror `OverviewPage`.

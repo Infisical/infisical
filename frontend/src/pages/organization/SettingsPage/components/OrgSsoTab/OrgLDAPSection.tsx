@@ -30,7 +30,7 @@ import {
   useOrganization,
   useSubscription
 } from "@app/context";
-import { useCreateLDAPConfig, useGetLDAPConfig, useUpdateLDAPConfig } from "@app/hooks/api";
+import { useGetLDAPConfig, useUpdateLDAPConfig } from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import { LDAPGroupMapModal } from "./LDAPGroupMapModal";
@@ -54,8 +54,6 @@ export const OrgLDAPSection = ({ onSwitchProvider }: Props): JSX.Element => {
     "upgradePlan"
   ] as const);
 
-  const { mutateAsync: createMutateAsync } = useCreateLDAPConfig();
-
   const handleLDAPToggle = async (value: boolean) => {
     if (!currentOrg?.id) return;
     if (!subscription?.ldap) {
@@ -76,32 +74,13 @@ export const OrgLDAPSection = ({ onSwitchProvider }: Props): JSX.Element => {
     });
   };
 
-  const addLDAPBtnClick = async () => {
-    try {
-      if (subscription?.ldap && currentOrg) {
-        if (!data) {
-          await createMutateAsync({
-            organizationId: currentOrg.id,
-            isActive: false,
-            url: "",
-            bindDN: "",
-            bindPass: "",
-            uniqueUserAttribute: "",
-            searchBase: "",
-            searchFilter: "",
-            groupSearchBase: "",
-            groupSearchFilter: ""
-          });
-        }
-
-        handlePopUpOpen("addLDAP");
-      } else {
-        handlePopUpOpen("upgradePlan", {
-          isEnterpriseFeature: true
-        });
-      }
-    } catch (err) {
-      console.error(err);
+  const addLDAPBtnClick = () => {
+    if (subscription?.ldap) {
+      handlePopUpOpen("addLDAP");
+    } else {
+      handlePopUpOpen("upgradePlan", {
+        isEnterpriseFeature: true
+      });
     }
   };
 
@@ -141,10 +120,14 @@ export const OrgLDAPSection = ({ onSwitchProvider }: Props): JSX.Element => {
                   )}
                 </OrgPermissionCan>
                 {onSwitchProvider && (
-                  <DropdownMenuItem onClick={onSwitchProvider}>
-                    <ArrowLeftRight />
-                    Switch Method
-                  </DropdownMenuItem>
+                  <OrgPermissionCan I={OrgPermissionActions.Delete} a={OrgPermissionSubjects.Ldap}>
+                    {(isAllowed) => (
+                      <DropdownMenuItem isDisabled={!isAllowed} onClick={onSwitchProvider}>
+                        <ArrowLeftRight />
+                        Switch Method
+                      </DropdownMenuItem>
+                    )}
+                  </OrgPermissionCan>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>

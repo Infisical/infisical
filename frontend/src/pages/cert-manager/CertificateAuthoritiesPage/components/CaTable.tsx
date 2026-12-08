@@ -1,5 +1,4 @@
 import { subject } from "@casl/ability";
-import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { BanIcon, MoreHorizontalIcon, ScrollTextIcon, Trash2Icon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
@@ -15,6 +14,7 @@ import {
   EmptyHeader,
   EmptyTitle,
   IconButton,
+  RowLink,
   Skeleton,
   Table,
   TableBody,
@@ -26,9 +26,10 @@ import {
 import {
   ProjectPermissionCertificateAuthorityActions,
   ProjectPermissionSub,
-  useOrganization,
+  useProject,
   useProjectPermission
 } from "@app/context";
+import { getInstancePinningLink } from "@app/helpers/project";
 import { CaStatus, CaType, useListCasByTypeAndProjectId } from "@app/hooks/api";
 import {
   caStatusToNameMap,
@@ -37,6 +38,8 @@ import {
 } from "@app/hooks/api/ca/constants";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+
+import { DeleteCaMenuItem } from "./DeleteCaMenuItem";
 
 type Props = {
   handlePopUpOpen: (
@@ -51,8 +54,7 @@ type Props = {
 };
 
 export const CaTable = ({ handlePopUpOpen }: Props) => {
-  const navigate = useNavigate();
-  const { currentOrg } = useOrganization();
+  const { currentProject } = useProject();
   const { permission } = useProjectPermission();
   const { data, isPending } = useListCasByTypeAndProjectId(CaType.INTERNAL);
   const cas = data as TInternalCertificateAuthority[];
@@ -101,18 +103,16 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
             <TableRow
               className={twMerge(!canReadCa && "cursor-not-allowed opacity-60")}
               key={`ca-${ca.id}`}
-              onClick={() =>
-                canReadCa &&
-                navigate({
-                  to: "/organizations/$orgId/cert-manager/ca/$caId",
-                  params: {
-                    orgId: currentOrg.id,
-                    caId: ca.id
-                  }
-                })
-              }
+              linked={canReadCa}
             >
-              <TableCell>{ca.name}</TableCell>
+              <TableCell>
+                <RowLink
+                  {...getInstancePinningLink(currentProject.orgId, currentProject, `ca/${ca.id}`)!}
+                  disabled={!canReadCa}
+                >
+                  {ca.name}
+                </RowLink>
+              </TableCell>
               <TableCell>
                 <Badge variant={getCaStatusBadgeVariant(ca.status)}>
                   {caStatusToNameMap[ca.status]}
@@ -128,7 +128,7 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                   </p>
                 </div>
               </TableCell>
-              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+              <TableCell className="text-right" data-row-interactive>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <IconButton variant="ghost" size="xs" aria-label="CA actions">
@@ -216,9 +216,9 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                       })}
                     >
                       {(isAllowed) => (
-                        <DropdownMenuItem
-                          variant="danger"
-                          isDisabled={!isAllowed}
+                        <DeleteCaMenuItem
+                          isAllowed={isAllowed}
+                          hasDeleteProtection={ca.hasDeleteProtection}
                           onClick={(e) => {
                             e.stopPropagation();
                             handlePopUpOpen("deleteCa", {
@@ -228,7 +228,7 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                         >
                           <Trash2Icon />
                           Delete CA
-                        </DropdownMenuItem>
+                        </DeleteCaMenuItem>
                       )}
                     </ProjectPermissionCan>
                   </DropdownMenuContent>

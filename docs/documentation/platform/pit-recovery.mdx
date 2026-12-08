@@ -10,7 +10,7 @@ description: "Learn how to rollback secrets and configurations to any snapshot w
   to use it.
 </Info>
 
-Infisical's point-in-time recovery functionality allows secrets to be rolled back to any point in time for any given [folder](./folder) or [environment](/documentation/platform/project#project-environments).
+Infisical's point-in-time recovery functionality allows secrets to be rolled back to any point in time for any given [folder](./folder) or [environment](/documentation/platform/secrets-mgmt/project#project-environments).
 
 The short video below walks through secret versioning and point-in-time recovery, covering how Infisical keeps a history of every secret change and how to roll back to a previous state.
 
@@ -31,6 +31,10 @@ The short video below walks through secret versioning and point-in-time recovery
 ## Understanding commits
 
 Similar to Git, a commit in Infisical represents a snapshot of changes made to your project's resources at a specific point in time. Each commit is scoped to an environment and [folder](./folder) within it. Unlike the legacy snapshot system, the new commits interface provides granular tracking of individual changes, allowing you to see exactly what was modified, added, or removed in each commit.
+
+<Note>
+  Commits track shared secrets only. [Personal overrides](/documentation/platform/secrets-mgmt/project#personal-overrides) don't appear in the commit history or in the changes a commit makes. Reverting changes or rolling back to a commit leaves overrides in place, except in folders that the revert or rollback deletes. Deleting a folder also deletes the personal overrides inside it.
+</Note>
 
 ### Accessing commits
 

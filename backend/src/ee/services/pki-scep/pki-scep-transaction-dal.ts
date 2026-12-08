@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { TableName } from "@app/db/schemas";
+import { TableName, TPkiScepTransactionsInsert } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify } from "@app/lib/knex";
 
@@ -22,6 +22,18 @@ export const scepTransactionDALFactory = (db: TDbClient) => {
     }
   };
 
+  // A device can send a message again before the first one has recorded its transaction, so the first row wins.
+  const createIfAbsent = async (transaction: TPkiScepTransactionsInsert, tx?: Knex) => {
+    try {
+      await (tx || db)(TableName.PkiScepTransaction)
+        .insert(transaction)
+        .onConflict(["profileId", "transactionId"])
+        .ignore();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create SCEP transaction if absent" });
+    }
+  };
+
   const pruneExpiredTransactions = async (tx?: Knex) => {
     try {
       const deletedCount = await (tx || db)(TableName.PkiScepTransaction).where("expiresAt", "<", new Date()).delete();
@@ -35,6 +47,7 @@ export const scepTransactionDALFactory = (db: TDbClient) => {
   return {
     ...scepTransactionOrm,
     findByProfileAndTransactionId,
+    createIfAbsent,
     pruneExpiredTransactions
   };
 };

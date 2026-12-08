@@ -22,7 +22,19 @@ import {
   TAdditionalPrivilegesUpdate,
   TAgentVaultAccessBundles,
   TAgentVaultAccessBundlesInsert,
+  TAgentVaultAccessBundleServices,
+  TAgentVaultAccessBundleServicesInsert,
+  TAgentVaultAccessBundleServicesUpdate,
+  TAgentVaultAccessBundleSkills,
+  TAgentVaultAccessBundleSkillsInsert,
+  TAgentVaultAccessBundleSkillsUpdate,
   TAgentVaultAccessBundlesUpdate,
+  TAgentVaultDelegations,
+  TAgentVaultDelegationsInsert,
+  TAgentVaultDelegationSubjects,
+  TAgentVaultDelegationSubjectsInsert,
+  TAgentVaultDelegationSubjectsUpdate,
+  TAgentVaultDelegationsUpdate,
   TAgentVaultPersonalValueReferences,
   TAgentVaultPersonalValueReferencesInsert,
   TAgentVaultPersonalValueReferencesUpdate,
@@ -47,12 +59,33 @@ import {
   TAgentVaultSessionAccessBundles,
   TAgentVaultSessionAccessBundlesInsert,
   TAgentVaultSessionAccessBundlesUpdate,
+  TAgentVaultSessionInlineServices,
+  TAgentVaultSessionInlineServicesInsert,
+  TAgentVaultSessionInlineServicesUpdate,
+  TAgentVaultSessionServices,
+  TAgentVaultSessionServicesInsert,
+  TAgentVaultSessionServicesUpdate,
+  TAgentVaultSessionSkills,
+  TAgentVaultSessionSkillsInsert,
+  TAgentVaultSessionSkillsUpdate,
   TAgentVaultSessionLogConfigs,
   TAgentVaultSessionLogConfigsInsert,
   TAgentVaultSessionLogConfigsUpdate,
   TAgentVaultSessions,
   TAgentVaultSessionsInsert,
   TAgentVaultSessionsUpdate,
+  TAgentVaultSessionStats,
+  TAgentVaultSessionStatsInsert,
+  TAgentVaultSessionStatsUpdate,
+  TAgentVaultHooks,
+  TAgentVaultHooksInsert,
+  TAgentVaultHooksUpdate,
+  TAgentVaultSkills,
+  TAgentVaultSkillsInsert,
+  TAgentVaultSkillsUpdate,
+  TAgentVaultSkillVersions,
+  TAgentVaultSkillVersionsInsert,
+  TAgentVaultSkillVersionsUpdate,
   TAgentVaultVariables,
   TAgentVaultVariablesInsert,
   TAgentVaultVariablesUpdate,
@@ -71,6 +104,12 @@ import {
   TAlertHistoryTargetInsert,
   TAlertHistoryTargetUpdate,
   TAlertHistoryUpdate,
+  TAlertSlackMessages,
+  TAlertSlackMessagesInsert,
+  TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -83,6 +122,18 @@ import {
   TApprovalPolicies,
   TApprovalPoliciesInsert,
   TApprovalPoliciesUpdate,
+  TApprovalPolicyAutoApprovalConditionContexts,
+  TApprovalPolicyAutoApprovalConditionContextsInsert,
+  TApprovalPolicyAutoApprovalConditionContextsUpdate,
+  TApprovalPolicyAutoApprovalConditions,
+  TApprovalPolicyAutoApprovalConditionsInsert,
+  TApprovalPolicyAutoApprovalConditionsUpdate,
+  TApprovalPolicyAutoApprovalInputs,
+  TApprovalPolicyAutoApprovalInputsInsert,
+  TApprovalPolicyAutoApprovalInputsUpdate,
+  TApprovalPolicyAutoApprovalRules,
+  TApprovalPolicyAutoApprovalRulesInsert,
+  TApprovalPolicyAutoApprovalRulesUpdate,
   TApprovalPolicyBypassers,
   TApprovalPolicyBypassersInsert,
   TApprovalPolicyBypassersUpdate,
@@ -143,6 +194,9 @@ import {
   TCertificateAuthorityCrl,
   TCertificateAuthorityCrlInsert,
   TCertificateAuthorityCrlUpdate,
+  TCertificateAuthorityCrossSignedCerts,
+  TCertificateAuthorityCrossSignedCertsInsert,
+  TCertificateAuthorityCrossSignedCertsUpdate,
   TCertificateAuthoritySecret,
   TCertificateAuthoritySecretInsert,
   TCertificateAuthoritySecretUpdate,
@@ -170,6 +224,12 @@ import {
   TCertificateTemplates,
   TCertificateTemplatesInsert,
   TCertificateTemplatesUpdate,
+  TDelegatedApprovalPolicies,
+  TDelegatedApprovalPoliciesInsert,
+  TDelegatedApprovalPoliciesUpdate,
+  TDelegatedApprovalRequests,
+  TDelegatedApprovalRequestsInsert,
+  TDelegatedApprovalRequestsUpdate,
   TDynamicSecretLeases,
   TDynamicSecretLeasesInsert,
   TDynamicSecretLeasesUpdate,
@@ -365,6 +425,9 @@ import {
   TMemberships,
   TMembershipsInsert,
   TMembershipsUpdate,
+  TOauthAuthorizations,
+  TOauthAuthorizationsInsert,
+  TOauthAuthorizationsUpdate,
   TOauthClients,
   TOauthClientsInsert,
   TOauthClientsUpdate,
@@ -467,6 +530,12 @@ import {
   TPkiEstEnrollmentConfigs,
   TPkiEstEnrollmentConfigsInsert,
   TPkiEstEnrollmentConfigsUpdate,
+  TPkiMicrosoftAutoenrollmentConfigs,
+  TPkiMicrosoftAutoenrollmentConfigsInsert,
+  TPkiMicrosoftAutoenrollmentConfigsUpdate,
+  TPkiMicrosoftAutoenrollmentRequests,
+  TPkiMicrosoftAutoenrollmentRequestsInsert,
+  TPkiMicrosoftAutoenrollmentRequestsUpdate,
   TPkiScepDynamicChallenges,
   TPkiScepDynamicChallengesInsert,
   TPkiScepDynamicChallengesUpdate,
@@ -479,6 +548,9 @@ import {
   TPkiSignerCertificateIssuanceJobs,
   TPkiSignerCertificateIssuanceJobsInsert,
   TPkiSignerCertificateIssuanceJobsUpdate,
+  TPkiSignerCertificateRevocations,
+  TPkiSignerCertificateRevocationsInsert,
+  TPkiSignerCertificateRevocationsUpdate,
   TPkiSigners,
   TPkiSignersInsert,
   TPkiSignersUpdate,
@@ -611,6 +683,9 @@ import {
   TSecretImports,
   TSecretImportsInsert,
   TSecretImportsUpdate,
+  TSecretReadActivity,
+  TSecretReadActivityInsert,
+  TSecretReadActivityUpdate,
   TSecretReferences,
   TSecretReferencesInsert,
   TSecretReferencesUpdate,
@@ -630,6 +705,9 @@ import {
   TSecretScanningDataSources,
   TSecretScanningDataSourcesInsert,
   TSecretScanningDataSourcesUpdate,
+  TSecretScanningFindingLocations,
+  TSecretScanningFindingLocationsInsert,
+  TSecretScanningFindingLocationsUpdate,
   TSecretScanningFindings,
   TSecretScanningFindingsInsert,
   TSecretScanningFindingsUpdate,
@@ -646,18 +724,6 @@ import {
   TSecretSharingInsert,
   TSecretSharingUpdate,
   TSecretsInsert,
-  TSecretSnapshotFolders,
-  TSecretSnapshotFoldersInsert,
-  TSecretSnapshotFoldersUpdate,
-  TSecretSnapshots,
-  TSecretSnapshotSecrets,
-  TSecretSnapshotSecretsInsert,
-  TSecretSnapshotSecretsUpdate,
-  TSecretSnapshotSecretsV2,
-  TSecretSnapshotSecretsV2Insert,
-  TSecretSnapshotSecretsV2Update,
-  TSecretSnapshotsInsert,
-  TSecretSnapshotsUpdate,
   TSecretsUpdate,
   TSecretsV2,
   TSecretsV2Insert,
@@ -695,6 +761,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -782,6 +851,11 @@ import {
   TPamAccountTemplatesUpdate
 } from "@app/db/schemas/pam-account-templates";
 import { TPamAccounts, TPamAccountsInsert, TPamAccountsUpdate } from "@app/db/schemas/pam-accounts";
+import {
+  TPamDeviceVerifications,
+  TPamDeviceVerificationsInsert,
+  TPamDeviceVerificationsUpdate
+} from "@app/db/schemas/pam-device-verifications";
 import {
   TPamDiscoveredAccounts,
   TPamDiscoveredAccountsInsert,
@@ -901,6 +975,11 @@ declare module "knex/types/tables" {
       TCertificateAuthorityCrlInsert,
       TCertificateAuthorityCrlUpdate
     >;
+    [TableName.CertificateAuthorityCrossSignedCert]: KnexOriginal.CompositeTableType<
+      TCertificateAuthorityCrossSignedCerts,
+      TCertificateAuthorityCrossSignedCertsInsert,
+      TCertificateAuthorityCrossSignedCertsUpdate
+    >;
     [TableName.InternalCertificateAuthority]: KnexOriginal.CompositeTableType<
       TInternalCertificateAuthorities,
       TInternalCertificateAuthoritiesInsert,
@@ -946,6 +1025,16 @@ declare module "knex/types/tables" {
       TPkiEstEnrollmentConfigs,
       TPkiEstEnrollmentConfigsInsert,
       TPkiEstEnrollmentConfigsUpdate
+    >;
+    [TableName.PkiMicrosoftAutoenrollmentConfig]: KnexOriginal.CompositeTableType<
+      TPkiMicrosoftAutoenrollmentConfigs,
+      TPkiMicrosoftAutoenrollmentConfigsInsert,
+      TPkiMicrosoftAutoenrollmentConfigsUpdate
+    >;
+    [TableName.PkiMicrosoftAutoenrollmentRequest]: KnexOriginal.CompositeTableType<
+      TPkiMicrosoftAutoenrollmentRequests,
+      TPkiMicrosoftAutoenrollmentRequestsInsert,
+      TPkiMicrosoftAutoenrollmentRequestsUpdate
     >;
     [TableName.PkiScepEnrollmentConfig]: KnexOriginal.CompositeTableType<
       TPkiScepEnrollmentConfigs,
@@ -1072,6 +1161,11 @@ declare module "knex/types/tables" {
       TPkiSignerCertificateIssuanceJobsInsert,
       TPkiSignerCertificateIssuanceJobsUpdate
     >;
+    [TableName.PkiSignerCertificateRevocations]: KnexOriginal.CompositeTableType<
+      TPkiSignerCertificateRevocations,
+      TPkiSignerCertificateRevocationsInsert,
+      TPkiSignerCertificateRevocationsUpdate
+    >;
     [TableName.PkiSigningOperations]: KnexOriginal.CompositeTableType<
       TPkiSigningOperations,
       TPkiSigningOperationsInsert,
@@ -1124,6 +1218,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponses,
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
+    >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
     >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;
@@ -1358,21 +1457,6 @@ declare module "knex/types/tables" {
       TSecretApprovalPoliciesEnvironmentsInsert,
       TSecretApprovalPoliciesEnvironmentsUpdate
     >;
-    [TableName.Snapshot]: KnexOriginal.CompositeTableType<
-      TSecretSnapshots,
-      TSecretSnapshotsInsert,
-      TSecretSnapshotsUpdate
-    >;
-    [TableName.SnapshotSecret]: KnexOriginal.CompositeTableType<
-      TSecretSnapshotSecrets,
-      TSecretSnapshotSecretsInsert,
-      TSecretSnapshotSecretsUpdate
-    >;
-    [TableName.SnapshotFolder]: KnexOriginal.CompositeTableType<
-      TSecretSnapshotFolders,
-      TSecretSnapshotFoldersInsert,
-      TSecretSnapshotFoldersUpdate
-    >;
     [TableName.DynamicSecret]: KnexOriginal.CompositeTableType<
       TDynamicSecrets,
       TDynamicSecretsInsert,
@@ -1386,6 +1470,11 @@ declare module "knex/types/tables" {
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;
     [TableName.OauthClient]: KnexOriginal.CompositeTableType<TOauthClients, TOauthClientsInsert, TOauthClientsUpdate>;
+    [TableName.OauthAuthorization]: KnexOriginal.CompositeTableType<
+      TOauthAuthorizations,
+      TOauthAuthorizationsInsert,
+      TOauthAuthorizationsUpdate
+    >;
     [TableName.OidcConfig]: KnexOriginal.CompositeTableType<TOidcConfigs, TOidcConfigsInsert, TOidcConfigsUpdate>;
     [TableName.LdapConfig]: KnexOriginal.CompositeTableType<TLdapConfigs, TLdapConfigsInsert, TLdapConfigsUpdate>;
     [TableName.LdapGroupMap]: KnexOriginal.CompositeTableType<
@@ -1429,6 +1518,11 @@ declare module "knex/types/tables" {
       TSecretReferencesV2Insert,
       TSecretReferencesV2Update
     >;
+    [TableName.SecretReadActivity]: KnexOriginal.CompositeTableType<
+      TSecretReadActivity,
+      TSecretReadActivityInsert,
+      TSecretReadActivityUpdate
+    >;
     // Junction tables
     [TableName.SecretV2JnTag]: KnexOriginal.CompositeTableType<
       TSecretV2TagJunction,
@@ -1449,11 +1543,6 @@ declare module "knex/types/tables" {
       TSecretVersionV2TagJunction,
       TSecretVersionV2TagJunctionInsert,
       TSecretVersionV2TagJunctionUpdate
-    >;
-    [TableName.SnapshotSecretV2]: KnexOriginal.CompositeTableType<
-      TSecretSnapshotSecretsV2,
-      TSecretSnapshotSecretsV2Insert,
-      TSecretSnapshotSecretsV2Update
     >;
     [TableName.SecretApprovalRequestSecretV2]: KnexOriginal.CompositeTableType<
       TSecretApprovalRequestsSecretsV2,
@@ -1566,6 +1655,16 @@ declare module "knex/types/tables" {
       TAlertHistoryTarget,
       TAlertHistoryTargetInsert,
       TAlertHistoryTargetUpdate
+    >;
+    [TableName.AlertSlackMessage]: KnexOriginal.CompositeTableType<
+      TAlertSlackMessages,
+      TAlertSlackMessagesInsert,
+      TAlertSlackMessagesUpdate
+    >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,
@@ -1734,6 +1833,11 @@ declare module "knex/types/tables" {
       TSecretScanningFindingsInsert,
       TSecretScanningFindingsUpdate
     >;
+    [TableName.SecretScanningFindingLocation]: KnexOriginal.CompositeTableType<
+      TSecretScanningFindingLocations,
+      TSecretScanningFindingLocationsInsert,
+      TSecretScanningFindingLocationsUpdate
+    >;
     [TableName.SecretScanningConfig]: KnexOriginal.CompositeTableType<
       TSecretScanningConfigs,
       TSecretScanningConfigsInsert,
@@ -1861,6 +1965,31 @@ declare module "knex/types/tables" {
       TAgentVaultSessionAccessBundlesInsert,
       TAgentVaultSessionAccessBundlesUpdate
     >;
+    [TableName.AgentVaultSessionInlineService]: KnexOriginal.CompositeTableType<
+      TAgentVaultSessionInlineServices,
+      TAgentVaultSessionInlineServicesInsert,
+      TAgentVaultSessionInlineServicesUpdate
+    >;
+    [TableName.AgentVaultSessionService]: KnexOriginal.CompositeTableType<
+      TAgentVaultSessionServices,
+      TAgentVaultSessionServicesInsert,
+      TAgentVaultSessionServicesUpdate
+    >;
+    [TableName.AgentVaultSessionSkill]: KnexOriginal.CompositeTableType<
+      TAgentVaultSessionSkills,
+      TAgentVaultSessionSkillsInsert,
+      TAgentVaultSessionSkillsUpdate
+    >;
+    [TableName.AgentVaultDelegation]: KnexOriginal.CompositeTableType<
+      TAgentVaultDelegations,
+      TAgentVaultDelegationsInsert,
+      TAgentVaultDelegationsUpdate
+    >;
+    [TableName.AgentVaultDelegationSubject]: KnexOriginal.CompositeTableType<
+      TAgentVaultDelegationSubjects,
+      TAgentVaultDelegationSubjectsInsert,
+      TAgentVaultDelegationSubjectsUpdate
+    >;
     [TableName.AgentVaultProxy]: KnexOriginal.CompositeTableType<
       TAgentVaultProxies,
       TAgentVaultProxiesInsert,
@@ -1871,10 +2000,45 @@ declare module "knex/types/tables" {
       TAgentVaultSessionLogConfigsInsert,
       TAgentVaultSessionLogConfigsUpdate
     >;
+    [TableName.AgentVaultSessionStats]: KnexOriginal.CompositeTableType<
+      TAgentVaultSessionStats,
+      TAgentVaultSessionStatsInsert,
+      TAgentVaultSessionStatsUpdate
+    >;
+    [TableName.AgentVaultHook]: KnexOriginal.CompositeTableType<
+      TAgentVaultHooks,
+      TAgentVaultHooksInsert,
+      TAgentVaultHooksUpdate
+    >;
+    [TableName.AgentVaultSkill]: KnexOriginal.CompositeTableType<
+      TAgentVaultSkills,
+      TAgentVaultSkillsInsert,
+      TAgentVaultSkillsUpdate
+    >;
+    [TableName.AgentVaultSkillVersion]: KnexOriginal.CompositeTableType<
+      TAgentVaultSkillVersions,
+      TAgentVaultSkillVersionsInsert,
+      TAgentVaultSkillVersionsUpdate
+    >;
+    [TableName.AgentVaultAccessBundleService]: KnexOriginal.CompositeTableType<
+      TAgentVaultAccessBundleServices,
+      TAgentVaultAccessBundleServicesInsert,
+      TAgentVaultAccessBundleServicesUpdate
+    >;
+    [TableName.AgentVaultAccessBundleSkill]: KnexOriginal.CompositeTableType<
+      TAgentVaultAccessBundleSkills,
+      TAgentVaultAccessBundleSkillsInsert,
+      TAgentVaultAccessBundleSkillsUpdate
+    >;
     [TableName.PamAccountPolicy]: KnexOriginal.CompositeTableType<
       TPamAccountPolicies,
       TPamAccountPoliciesInsert,
       TPamAccountPoliciesUpdate
+    >;
+    [TableName.PamDeviceVerification]: KnexOriginal.CompositeTableType<
+      TPamDeviceVerifications,
+      TPamDeviceVerificationsInsert,
+      TPamDeviceVerificationsUpdate
     >;
     [TableName.PamSession]: KnexOriginal.CompositeTableType<TPamSessions, TPamSessionsInsert, TPamSessionsUpdate>;
     [TableName.PamSessionEventBatch]: KnexOriginal.CompositeTableType<
@@ -1955,6 +2119,26 @@ declare module "knex/types/tables" {
       TApprovalPolicyBypassersInsert,
       TApprovalPolicyBypassersUpdate
     >;
+    [TableName.ApprovalPolicyAutoApprovalInputs]: KnexOriginal.CompositeTableType<
+      TApprovalPolicyAutoApprovalInputs,
+      TApprovalPolicyAutoApprovalInputsInsert,
+      TApprovalPolicyAutoApprovalInputsUpdate
+    >;
+    [TableName.ApprovalPolicyAutoApprovalRules]: KnexOriginal.CompositeTableType<
+      TApprovalPolicyAutoApprovalRules,
+      TApprovalPolicyAutoApprovalRulesInsert,
+      TApprovalPolicyAutoApprovalRulesUpdate
+    >;
+    [TableName.ApprovalPolicyAutoApprovalConditions]: KnexOriginal.CompositeTableType<
+      TApprovalPolicyAutoApprovalConditions,
+      TApprovalPolicyAutoApprovalConditionsInsert,
+      TApprovalPolicyAutoApprovalConditionsUpdate
+    >;
+    [TableName.ApprovalPolicyAutoApprovalConditionContexts]: KnexOriginal.CompositeTableType<
+      TApprovalPolicyAutoApprovalConditionContexts,
+      TApprovalPolicyAutoApprovalConditionContextsInsert,
+      TApprovalPolicyAutoApprovalConditionContextsUpdate
+    >;
     [TableName.ApprovalPolicySecretEnvironment]: KnexOriginal.CompositeTableType<
       TApprovalPolicySecretEnvironments,
       TApprovalPolicySecretEnvironmentsInsert,
@@ -1999,6 +2183,16 @@ declare module "knex/types/tables" {
       TSecretChangeRequests,
       TSecretChangeRequestsInsert,
       TSecretChangeRequestsUpdate
+    >;
+    [TableName.DelegatedApprovalPolicies]: KnexOriginal.CompositeTableType<
+      TDelegatedApprovalPolicies,
+      TDelegatedApprovalPoliciesInsert,
+      TDelegatedApprovalPoliciesUpdate
+    >;
+    [TableName.DelegatedApprovalRequests]: KnexOriginal.CompositeTableType<
+      TDelegatedApprovalRequests,
+      TDelegatedApprovalRequestsInsert,
+      TDelegatedApprovalRequestsUpdate
     >;
     [TableName.PkiCertificatePolicy]: KnexOriginal.CompositeTableType<
       TPkiCertificatePolicies,

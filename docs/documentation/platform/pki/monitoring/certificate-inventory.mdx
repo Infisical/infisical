@@ -39,11 +39,11 @@ To filter the inventory:
 
 | Filter | What it matches |
 | --- | --- |
-| **Status** | Active, Renewed, Expired, or Revoked |
+| **Status** | Active, Renewed, Expired, Revoked, or Deleted |
 | **Expiration Date** | Certificates that expire before or after a date |
 | **Issued Date** | Certificates whose validity starts before or after a date |
-| **Enrollment Method** | The [enrollment method](/documentation/platform/pki/applications/enrollment-methods/overview) used to request the certificate: ACME, API, EST, or SCEP |
-| **Algorithm** | RSA-2048, RSA-3072, RSA-4096, ECDSA-P256, ECDSA-P384, ECDSA-P521, or one of the [post-quantum](/documentation/platform/pki/reference/pqc-algorithms) algorithms ML-DSA-44, ML-DSA-65, and ML-DSA-87 |
+| **Enrollment Method** | The [enrollment method](/documentation/platform/pki/applications/enrollment-methods/overview) used to request the certificate: ACME, API, EST, SCEP, or Microsoft Autoenrollment |
+| **Algorithm** | RSA-2048, RSA-3072, RSA-4096, ECDSA-P256, ECDSA-P384, ECDSA-P521, or one of the [post-quantum](/documentation/platform/pki/reference/pqc-algorithms) algorithms ML-DSA-44, ML-DSA-65, ML-DSA-87, and the SLH-DSA parameter sets that discovery can find. Choose **not in** to show every certificate except the algorithms you pick |
 | **Key Size** | 256, 384, or 521 bits for ECDSA keys, and 2048, 3072, or 4096 bits for RSA keys |
 | **Source** | Managed (issued through Infisical Certificate Management), Discovered (found by a discovery scan), or Imported |
 | **Certificate Authority** | The [CA](/documentation/platform/pki/ca/overview) that issued the certificate |
@@ -57,7 +57,7 @@ The filters you apply appear as labels above the table. To remove one filter, se
 
 ## Views
 
-A view is a saved set of filters. The views menu next to the filter button shows the view you're using, which is **All Certificates** by default. The menu groups views into:
+A view is a saved set of filters. The views menu next to the filter button shows the view you're using, which is **Default** by default. The menu groups views into:
 
 - **System Views**: views that come with Infisical Certificate Management
 - **Shared Views**: views that an admin saved and shared with other admins
@@ -69,14 +69,16 @@ Infisical reopens the last view you used in this browser.
 
 | View | Shows |
 | --- | --- |
-| **All Certificates** | Every certificate |
+| **Default** | Every certificate except deleted ones |
+| **All Certificates** | Every certificate, including deleted ones |
 | **Expiring in 7 days** | Active certificates that expire in the next 7 days |
 | **Expiring in 30 days** | Active certificates that expire in the next 30 days |
 | **Renewed** | Certificates that a [renewal](/documentation/platform/pki/applications/certificate-renewal) replaced with a new certificate |
 | **Expired** | Certificates past their expiration date |
 | **Revoked** | Certificates that were revoked |
-| **Post-Quantum (PQC)** | Certificates with an ML-DSA key |
-| **Classical (Non-PQC)** | Certificates with an RSA or ECDSA key |
+| **Deleted** | Certificates that were [deleted](/documentation/platform/pki/concepts/certificate-lifecycle#retirement) |
+| **Post-Quantum (PQC)** | Certificates with an ML-DSA or SLH-DSA key |
+| **Classical (Non-PQC)** | Certificates without a post-quantum key, such as RSA, ECDSA, and Ed25519 certificates |
 
 ### Save a view
 

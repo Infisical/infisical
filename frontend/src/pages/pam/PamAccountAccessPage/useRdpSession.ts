@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { UserInteraction } from "@devolutions/iron-remote-desktop";
 import { Backend, init as initRdpBackend } from "@devolutions/iron-remote-desktop-rdp";
 import axios from "axios";
 
 import { createNotification } from "@app/components/notifications";
 import { apiRequest } from "@app/config/request";
+import { getAccessErrorMessage } from "@app/pages/pam/access-error";
+import { extractMfaSessionId, useMfaChallenge } from "@app/pages/pam/components/useMfaChallenge";
+import {
+  isDeviceVerificationRequired,
+  PamDeviceVerificationContext
+} from "@app/pages/pam/PamAccountAccessPage/ReasonGate";
 
 import "@devolutions/iron-remote-desktop";
 
@@ -94,12 +100,17 @@ export const useRdpSession = ({
   selectedHost,
   onSessionEnd
 }: UseRdpSessionOptions) => {
+  const { deviceVerificationId, requestDeviceCheck } = useContext(PamDeviceVerificationContext);
+  const deviceVerificationIdRef = useRef(deviceVerificationId);
+  deviceVerificationIdRef.current = deviceVerificationId;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const elementRef = useRef<HTMLElement | null>(null);
   const userInteractionRef = useRef<UserInteraction | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onSessionEndRef = useRef(onSessionEnd);
+  const mfaSessionIdRef = useRef(mfaSessionId);
+  const runMfaChallenge = useMfaChallenge();
   useEffect(() => {
     onSessionEndRef.current = onSessionEnd;
   }, [onSessionEnd]);
@@ -140,12 +151,47 @@ export const useRdpSession = ({
     await ensureRdpBackend();
     if (!isCurrent()) return;
 
-    const { data } = await apiRequest.post<{ ticket: string }>(
-      `/api/v1/pam/accounts/${accountId}/web-access-ticket`,
-      { reason, mfaSessionId, selectedHost }
-    );
+    const requestTicket = async (ticketMfaSessionId?: string) => {
+      const { data } = await apiRequest.post<{ ticket: string }>(
+        `/api/v1/pam/accounts/${accountId}/web-access-ticket`,
+        {
+          reason,
+          mfaSessionId: ticketMfaSessionId,
+          selectedHost,
+          deviceVerificationId: deviceVerificationIdRef.current
+        }
+      );
+      return data.ticket;
+    };
+
+    // The backend consumes an MFA session on first use, so later connects must run a fresh challenge
+    const initialMfaSessionId = mfaSessionIdRef.current;
+    mfaSessionIdRef.current = undefined;
+
+    let ticket: string;
+    try {
+      ticket = await requestTicket(initialMfaSessionId);
+    } catch (err) {
+      if (isDeviceVerificationRequired(err)) {
+        requestDeviceCheck();
+        return;
+      }
+      const challengeMfaSessionId = extractMfaSessionId(err);
+      if (!challengeMfaSessionId || !isCurrent()) throw err;
+      const outcome = await runMfaChallenge(challengeMfaSessionId);
+      if (!isCurrent()) return;
+      if (outcome === "blocked") {
+        throw new Error(
+          "Allow pop-ups for this site to complete MFA verification, then reconnect."
+        );
+      }
+      if (outcome === "failed") {
+        throw new Error("MFA verification timed out or failed. Reconnect to try again.");
+      }
+      ticket = await requestTicket(challengeMfaSessionId);
+    }
     if (!isCurrent()) return;
-    const proxyAddress = buildProxyAddress(data.ticket);
+    const proxyAddress = buildProxyAddress(ticket);
 
     const el = document.createElement("iron-remote-desktop");
     (el as unknown as { module: typeof Backend }).module = Backend;
@@ -180,7 +226,6 @@ export const useRdpSession = ({
           await sessionInfo.run();
         })
         .catch((err) => {
-          // eslint-disable-next-line no-console
           console.error("RDP session failed:", err);
           if (!isCurrent()) return;
           setError(RDP_SESSION_FAILED_MESSAGE);
@@ -198,13 +243,12 @@ export const useRdpSession = ({
 
     containerRef.current.appendChild(el);
     elementRef.current = el;
-  }, [accountId, accountName, reason, mfaSessionId, selectedHost, buildProxyAddress, teardown]);
+  }, [accountId, accountName, reason, selectedHost, buildProxyAddress, teardown, runMfaChallenge]);
 
   const handleConnectError = useCallback((err: unknown) => {
     let message = "Failed to start RDP session";
     if (axios.isAxiosError(err)) {
-      const apiMessage = (err.response?.data as { message?: string } | undefined)?.message;
-      if (apiMessage) message = apiMessage;
+      message = getAccessErrorMessage(err, message);
     } else if (err instanceof Error && err.message) {
       message = err.message;
     }
@@ -222,7 +266,6 @@ export const useRdpSession = ({
       teardown();
       removeInnerHeightOverride();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const disconnect = useCallback(() => {

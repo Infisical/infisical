@@ -36,22 +36,7 @@ const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
-type SidebarScope =
-  | "org"
-  | "sub-org"
-  | "project"
-  | "pam"
-  | "agent-vault"
-  | "secret-scanning"
-  | "admin";
-
-// Products that own a colour repoint the shared --color-project variable rather than adding a parallel
-// set of scope classes.
-const SIDEBAR_SCOPE_COLOR_OVERRIDE: Partial<Record<SidebarScope, Record<string, string>>> = {
-  pam: { "--color-project": "#ed3453" },
-  "agent-vault": { "--color-project": "var(--color-product-av)" },
-  "secret-scanning": { "--color-project": "var(--color-product-ss)" }
-};
+type SidebarScope = "org" | "sub-org" | "project" | "admin";
 
 const SidebarScopeContext = React.createContext<SidebarScope>("org");
 
@@ -98,7 +83,6 @@ function SidebarProvider({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  // eslint-disable-next-line @typescript-eslint/naming-convention
   const [_open, _setOpen] = React.useState(() => {
     const cookie = document.cookie
       .split("; ")
@@ -211,19 +195,14 @@ function Sidebar({
               data-mobile="true"
               className={cn(
                 "w-(--sidebar-width) bg-gradient-to-r to-transparent p-0 text-foreground in-data-[theme=light]:bg-none [&>button]:hidden",
-                (scope === "project" ||
-                  scope === "pam" ||
-                  scope === "agent-vault" ||
-                  scope === "secret-scanning") &&
-                  "from-project/5",
+                scope === "project" && "from-project/5",
                 scope === "sub-org" && "from-sub-org/5",
                 scope === "org" && "from-org/5",
                 scope === "admin" && "from-admin/5"
               )}
               style={
                 {
-                  "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-                  ...(SIDEBAR_SCOPE_COLOR_OVERRIDE[scope] ?? {})
+                  "--sidebar-width": SIDEBAR_WIDTH_MOBILE
                 } as React.CSSProperties
               }
               side={side}
@@ -251,17 +230,12 @@ function Sidebar({
             className={cn(
               "flex h-full flex-col overflow-hidden border-r border-border-soft bg-gradient-to-r to-transparent text-foreground transition-[width] duration-200 ease-linear in-data-[theme=light]:bg-none",
               state === "collapsed" ? "w-(--sidebar-width-icon)" : "w-(--sidebar-width)",
-              (scope === "project" ||
-                scope === "pam" ||
-                scope === "agent-vault" ||
-                scope === "secret-scanning") &&
-                "from-project/5",
+              scope === "project" && "from-project/5",
               scope === "sub-org" && "from-sub-org/5",
               scope === "org" && "from-org/5",
               scope === "admin" && "from-admin/5",
               className
             )}
-            style={SIDEBAR_SCOPE_COLOR_OVERRIDE[scope] as React.CSSProperties | undefined}
             {...props}
           >
             {children}
@@ -665,9 +639,6 @@ const sidebarMenuButtonVariants = cva(
         org: "data-active:border-l-org data-active:[&_svg]:text-org",
         "sub-org": "data-active:border-l-sub-org data-active:[&_svg]:text-sub-org",
         project: "data-active:border-l-project data-active:[&_svg]:text-project",
-        pam: "data-active:border-l-project data-active:[&_svg]:text-project",
-        "agent-vault": "data-active:border-l-project data-active:[&_svg]:text-project",
-        "secret-scanning": "data-active:border-l-project data-active:[&_svg]:text-project",
         admin: "data-active:border-l-admin data-active:[&_svg]:text-admin"
       }
     },
@@ -758,7 +729,7 @@ function SidebarMenuAction({
       data-slot="sidebar-menu-action"
       data-sidebar="menu-action"
       className={cn(
-        "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
+        "absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden group-hover/menu-item:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
         showOnHover &&
           "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
         className
@@ -774,7 +745,7 @@ function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) 
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md border-warning/15 bg-warning/5 px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1",
+        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md border-warning/15 bg-warning/5 px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden group-hover/menu-item:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1",
         className
       )}
       {...props}

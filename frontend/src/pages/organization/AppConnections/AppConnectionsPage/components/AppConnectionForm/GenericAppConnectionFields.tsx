@@ -1,6 +1,5 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import slugify from "@sindresorhus/slugify";
-import { z } from "zod";
 
 import {
   Field,
@@ -11,35 +10,11 @@ import {
   TextArea
 } from "@app/components/v3";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
-import { TAppConnection } from "@app/hooks/api/appConnections";
+import { AdcsConnectionMethod, TAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { slugSchema } from "@app/lib/schemas";
+import { genericAppConnectionFieldsSchema, rotationSchema } from "@app/lib/schemas/app-connections";
 
-export const rotationSchema = z.object({
-  rotationInterval: z
-    .number()
-    .min(1)
-    .max(365 * 2.5),
-  rotateAtUtc: z.object({
-    hours: z.number().min(0).max(23),
-    minutes: z.number().min(0).max(59)
-  })
-});
-
-export const genericAppConnectionFieldsSchema = z.object({
-  name: slugSchema({ min: 1, max: 64, field: "Name" }),
-  description: z.string().trim().max(256, "Description cannot exceed 256 characters").nullish(),
-  gatewayId: z
-    .string()
-    .nullish()
-    .transform((v) => (v === "" ? null : v)),
-  gatewayPoolId: z
-    .string()
-    .nullish()
-    .transform((v) => (v === "" ? null : v)),
-  isAutoRotationEnabled: z.boolean().optional(),
-  rotation: rotationSchema.optional()
-});
+export { genericAppConnectionFieldsSchema, rotationSchema };
 
 const getSuggestedConnectionName = (app?: AppConnection, method?: TAppConnection["method"]) => {
   if (!app || !method || !APP_CONNECTION_MAP[app]) return "";
@@ -49,7 +24,11 @@ const getSuggestedConnectionName = (app?: AppConnection, method?: TAppConnection
     decamelize: false
   });
   const providerWords = providerSlug.split("-");
-  const methodWords = slugify(method, { lowercase: true }).split("-");
+  // ADCS keeps "username-password" as its stored value so the API doesn't change, but shows it as NTLM.
+  const methodWords =
+    app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword
+      ? ["ntlm"]
+      : slugify(method, { lowercase: true }).split("-");
   while (methodWords.length > 1 && providerWords.includes(methodWords[0])) methodWords.shift();
 
   return [providerSlug, ...methodWords].join("-").slice(0, 64).replace(/-+$/, "");

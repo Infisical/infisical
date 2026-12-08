@@ -65,6 +65,7 @@ winget
 Node.js
 Python
 Ruby
+Perl
 Java
 Golang
 Rust
@@ -112,6 +113,10 @@ SecretProviderClass
 CustomResourceDefinition
 Kubebuilder
 Kyverno
+gVisor
+Kata
+containerd
+RuntimeClass
 minikube
 Traefik
 Bitnami
@@ -155,12 +160,15 @@ CodeBuild
 CodePipeline
 Azure Key Vault
 Azure App Configuration
+Azure Blob Storage
 Azure DevOps
 Azure SQL Database
 Entra ID
 Microsoft Teams
 Microsoft SQL Server
 Microsoft Intune
+Microsoft Autoenrollment
+Group Policy
 Jamf Pro
 Ivanti
 WinRM
@@ -170,6 +178,10 @@ Authenticode
 signtool
 DevOps
 BigQuery
+NodeLocal DNSCache
+DNSCache
+Dataplane
+Dataplane V2
 Cloud SQL
 Cloud Run
 Cloud 66
@@ -197,6 +209,8 @@ Railway
 Qovery
 Northflank
 Portainer
+Coolify
+Buildkite
 Fly.io
 DigitalOcean
 Cloudflare
@@ -211,6 +225,7 @@ Convex
 Hasura
 Hasura Cloud
 PlanetScale
+Vitess
 Databricks
 Snowflake
 Snowsight
@@ -221,6 +236,7 @@ Checkly
 Camunda
 Salesforce
 ServiceNow
+incident.io
 Backstage
 Cribl
 Splunk
@@ -252,6 +268,7 @@ Devin
 Mintlify
 Ona
 Daytona
+E2B
 DBT
 Ab Initio
 Initio
@@ -308,6 +325,7 @@ Tomcat
 HAProxy
 JBoss
 WildFly
+Imperva
 Kemp
 LoadMaster
 NetScaler
@@ -331,6 +349,7 @@ Patroni
 # --- Databases ---
 PostgreSQL
 MySQL
+CockroachDB
 MongoDB
 MongoDB Atlas
 Redis
@@ -338,6 +357,7 @@ Sentinel
 Elasticsearch
 Cassandra
 Couchbase
+Neon
 RabbitMQ
 Vertica
 Milvus
@@ -359,6 +379,8 @@ LiteLLM
 Fireworks
 Cohere
 Cursor
+Cursor Cloud Agents
+Superserve
 DeepSeek
 Gemini
 Grok
@@ -370,6 +392,8 @@ OpenClaw
 OpenCode
 Perplexity
 xAI
+# The MCP transport, always written "Streamable HTTP"
+Streamable
 
 # --- Communication and messaging ---
 Discord
@@ -444,6 +468,10 @@ ECS
 EdDSA
 EFS
 EKS
+AMI(?:s)?
+Auto Mode
+Nitro Sandbox(?:es)?
+Nitro Enclaves
 ELB
 ALB
 EST
@@ -454,6 +482,7 @@ FQDN(?:s)?
 GCM
 GKE
 GPG
+GPU(?:s)?
 GUID(?:s)?
 HIPAA
 HMAC
@@ -551,6 +580,7 @@ VPC(?:s)?
 VPN(?:s)?
 vCPU(?:s)?
 
+booleans
 walkthrough
 walkthroughs
 
@@ -675,6 +705,7 @@ dce
 dcr
 als
 ua
+amr
 iss
 
 # --- Surfaced by the code-signing pages ---
@@ -687,3 +718,13 @@ snowsql
 
 # --- Surfaced by the Stripe API key rotation pages ---
 Stripe
+
+# --- Surfaced by the Agent Vault Docker guide ---
+gVisor
+
+# --- Surfaced by the Agent Vault E2B guide ---
+SOCKS5
+
+# --- Surfaced by the Agent Vault guide catalog ---
+Ashby
+Droplet

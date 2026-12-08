@@ -120,7 +120,7 @@ export const AppConnectionsTab = () => {
           const searchValue = search.trim().toLowerCase();
           return (
             APP_CONNECTION_MAP[app].name.toLowerCase().includes(searchValue) ||
-            getAppConnectionMethodDetails(method).name.toLowerCase().includes(searchValue) ||
+            getAppConnectionMethodDetails(method, app).name.toLowerCase().includes(searchValue) ||
             name.toLowerCase().includes(searchValue)
           );
         })
@@ -131,9 +131,11 @@ export const AppConnectionsTab = () => {
             case AppConnectionsOrderBy.Name:
               return one.name.toLowerCase().localeCompare(two.name.toLowerCase());
             case AppConnectionsOrderBy.Method:
-              return getAppConnectionMethodDetails(one.method)
+              return getAppConnectionMethodDetails(one.method, one.app)
                 .name.toLowerCase()
-                .localeCompare(getAppConnectionMethodDetails(two.method).name.toLowerCase());
+                .localeCompare(
+                  getAppConnectionMethodDetails(two.method, two.app).name.toLowerCase()
+                );
             case AppConnectionsOrderBy.App:
             default:
               return APP_CONNECTION_MAP[one.app].name

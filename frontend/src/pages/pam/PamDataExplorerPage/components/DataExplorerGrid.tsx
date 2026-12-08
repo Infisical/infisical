@@ -47,11 +47,15 @@ type DataExplorerGridProps = {
 };
 
 const ROW_KEY_PREFIX = "__new_";
+const MASKED_VALUE = "[MASKED]";
 
-function readOnlyReason(dialect: SqlDialect, tableType?: string): string {
+function readOnlyReason(dialect: SqlDialect, tableType?: string, hasMaskedKeys?: boolean): string {
   if (tableType === "view" || tableType === "materialized_view") return "This view is read-only.";
   if (!supportsRowEditing(dialect)) {
     return "This table is read-only. Edit it from the SQL editor.";
+  }
+  if (hasMaskedKeys) {
+    return "Output Masking hides this table's primary key, so its rows can't be edited here.";
   }
   return "This table has no primary key. Browsing is read-only — editing requires a primary key.";
 }
@@ -132,6 +136,9 @@ const SELECT_COLUMN: ColumnDef<RowData> = {
   enableResizing: false
 };
 
+// Identity, computed, rowversion and temporal period columns reject written values
+const isGeneratedAlways = (col: ColumnInfo) => col.identityGeneration === "ALWAYS";
+
 function buildColumnDefs(
   cols: ColumnInfo[],
   primaryKeys: string[],
@@ -155,7 +162,8 @@ function buildColumnDefs(
         label: col.name,
         typeLabel: col.type,
         cell: pgTypeToCellOpts(),
-        columnIndicator
+        columnIndicator,
+        readOnly: isGeneratedAlways(col)
       },
       size: getColumnSize(col, Boolean(columnIndicator)),
       minSize: 80,
@@ -184,6 +192,14 @@ function getPkMatch(row: Record<string, unknown>, primaryKeys: string[]): Record
   return match;
 }
 
+// Output masking turns key values into the placeholder, or NULL for non-text types.
+function hasMaskedKey(row: Record<string, unknown>, primaryKeys: string[]): boolean {
+  return primaryKeys.some((pk) => {
+    const value = row[pk];
+    return value === null || value === undefined || String(value).includes(MASKED_VALUE);
+  });
+}
+
 export const DataExplorerGrid = ({
   tableDetail,
   tableType,
@@ -197,9 +213,9 @@ export const DataExplorerGrid = ({
 }: DataExplorerGridProps) => {
   const executeStatements = useCallback(
     async (statements: string[]) => {
-      await executeQuery(connectionId, wrapInTransaction(statements));
+      await executeQuery(connectionId, wrapInTransaction(statements, dialect));
     },
-    [executeQuery, connectionId]
+    [executeQuery, connectionId, dialect]
   );
 
   const [originalData, setOriginalData] = useState<Record<string, unknown>[]>([]);
@@ -220,7 +236,12 @@ export const DataExplorerGrid = ({
   const primaryKeys = tableDetail?.primaryKeys ?? [];
   const foreignKeys = tableDetail?.foreignKeys ?? [];
   const tableColumns = tableDetail?.columns ?? [];
-  const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect);
+  const columnTypes = useMemo(
+    () => Object.fromEntries(tableColumns.map((c) => [c.name, c.type])),
+    [tableColumns]
+  );
+  const hasMaskedKeys = originalData.some((row) => hasMaskedKey(row, primaryKeys));
+  const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const primaryKeysRef = useRef(primaryKeys);
   primaryKeysRef.current = primaryKeys;
 
@@ -253,9 +274,10 @@ export const DataExplorerGrid = ({
           limit: ps,
           offset: o,
           primaryKeys,
+          columns: tableColumns,
           dialect
         });
-        const countSql = buildCountQuery({ schema, table, filters: f, dialect });
+        const countSql = buildCountQuery({ schema, table, filters: f, columnTypes, dialect });
 
         // These two queries don't share a database snapshot (the backend processes them
         // sequentially, not in a single transaction), so the count could be off by 1 if
@@ -265,9 +287,12 @@ export const DataExplorerGrid = ({
           executeQuery(connectionId, countSql)
         ]);
 
-        const taggedRows = dataResult.rows.map((row: Record<string, unknown>) => ({
+        // Masked keys repeat across rows, so give those rows a unique id of their own.
+        const taggedRows = dataResult.rows.map((row: Record<string, unknown>, i: number) => ({
           ...row,
-          originalPkKey: getRowKey(row, primaryKeys)
+          originalPkKey: hasMaskedKey(row, primaryKeys)
+            ? `masked:${i}`
+            : getRowKey(row, primaryKeys)
         }));
         setOriginalData(taggedRows);
         setCurrentData(taggedRows);
@@ -290,7 +315,17 @@ export const DataExplorerGrid = ({
         setIsDataLoading(false);
       }
     },
-    [tableDetail, schema, table, primaryKeys, executeQuery, connectionId, dialect]
+    [
+      tableDetail,
+      tableColumns,
+      columnTypes,
+      schema,
+      table,
+      primaryKeys,
+      executeQuery,
+      connectionId,
+      dialect
+    ]
   );
 
   // Fetch data when filters/sorts/pagination change.
@@ -402,6 +437,7 @@ export const DataExplorerGrid = ({
               schema,
               table,
               primaryKeyMatch: getPkMatch(row, primaryKeys),
+              columnTypes,
               dialect
             })
           );
@@ -445,6 +481,7 @@ export const DataExplorerGrid = ({
     [
       currentData,
       primaryKeys,
+      columnTypes,
       schema,
       table,
       dialect,
@@ -474,6 +511,7 @@ export const DataExplorerGrid = ({
         const values: Record<string, unknown> = {};
         tableColumns.forEach((col) => {
           if (
+            !isGeneratedAlways(col) &&
             row[col.name] !== null &&
             row[col.name] !== undefined &&
             String(row[col.name]) !== ""
@@ -481,7 +519,7 @@ export const DataExplorerGrid = ({
             values[col.name] = row[col.name];
           }
         });
-        statements.push(buildInsertQuery({ schema, table, row: values, dialect }));
+        statements.push(buildInsertQuery({ schema, table, row: values, columnTypes, dialect }));
       });
 
       // Updates (changed rows) — use PK-based lookup so prepends don't misalign
@@ -493,7 +531,7 @@ export const DataExplorerGrid = ({
         if (!original) return;
         const changes: Record<string, unknown> = {};
         tableColumns.forEach((col) => {
-          if (!cellValuesEqual(row[col.name], original[col.name])) {
+          if (!isGeneratedAlways(col) && !cellValuesEqual(row[col.name], original[col.name])) {
             changes[col.name] = row[col.name];
           }
         });
@@ -504,6 +542,7 @@ export const DataExplorerGrid = ({
               table,
               changes,
               primaryKeyMatch: getPkMatch(original, primaryKeys),
+              columnTypes,
               dialect
             })
           );
@@ -549,6 +588,7 @@ export const DataExplorerGrid = ({
     originalDataByPk,
     newRowTempIds,
     tableColumns,
+    columnTypes,
     primaryKeys,
     schema,
     table,
@@ -647,6 +687,7 @@ export const DataExplorerGrid = ({
             schema,
             table,
             primaryKeyMatch: getPkMatch(row, primaryKeys),
+            columnTypes,
             dialect
           })
         );
@@ -761,7 +802,7 @@ export const DataExplorerGrid = ({
         <div className="shrink-0 px-3 py-3">
           <Alert variant="info" className="py-2">
             <EyeIcon />
-            <AlertDescription>{readOnlyReason(dialect, tableType)}</AlertDescription>
+            <AlertDescription>{readOnlyReason(dialect, tableType, hasMaskedKeys)}</AlertDescription>
           </Alert>
         </div>
       )}

@@ -1,0 +1,112 @@
+version: v0.167.17
+releasedAt: 2026-11-27T23:33:33+04:00
+sourceTag: v0.167.17
+previousTag: v0.167.16
+impactLevel: medium
+summary: SSO enforcement settings move from PATCH
+  /api/v1/organization/:organizationId to PATCH
+  /api/v1/organization/sso-settings, and the old route returns 200 without
+  applying them, so automation that enforces SSO through it silently stops
+  doing so. Creating a SAML, OIDC, or LDAP config now requires a verified
+  email domain, and the email domain API returns verificationRecord instead of
+  verificationRecordName and verificationCode. Two startup migrations add SAML
+  MFA attribute values and backfill SSO delete permission on org roles.
+requiresDbMigration: true
+breakingChanges:
+  - title: SSO enforcement settings moved to a new endpoint
+    description: PATCH /api/v1/organization/:organizationId no longer accepts
+      authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, or
+      ssoMfaTrust. The request still returns 200 because unknown fields are
+      dropped, but the settings are not changed, so a script or Terraform run
+      that enforces SSO through this route leaves SSO unenforced without an
+      error. The settings are now read with GET and changed with PATCH
+      /api/v1/organization/sso-settings, which applies to the organization of
+      the caller's token.
+    action: Before upgrading, move any automation that sets these fields to
+      PATCH /api/v1/organization/sso-settings, authenticated with a user or
+      machine identity token scoped to the organization. After upgrading,
+      check each organization's SSO enforcement with GET
+      /api/v1/organization/sso-settings.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9846"
+        url: https://github.com/Infisical/infisical/pull/9846
+        description: Move SSO settings out of the organization update route
+      - type: file
+        ref: backend/src/server/routes/v1/organization-sso-settings-router.ts
+        path: backend/src/server/routes/v1/organization-sso-settings-router.ts
+        description: New GET and PATCH /sso-settings routes
+      - type: file
+        ref: backend/src/server/routes/v1/organization-router.ts
+        path: backend/src/server/routes/v1/organization-router.ts
+        description: Organization update body no longer lists the SSO fields
+  - title: SSO configs require a verified email domain
+    description: Creating a SAML, OIDC, or LDAP config now fails with 400
+      (SSO_EMAIL_DOMAIN_NOT_VERIFIED) unless the organization has at least one
+      verified email domain. Existing configs are unaffected. Automation that
+      creates the SSO config before verifying a domain stops at this step.
+    action: Verify an email domain for the organization before creating an SSO
+      config, and reorder setup automation so domain verification runs first.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9848"
+        url: https://github.com/Infisical/infisical/pull/9848
+        description: Require a verified email domain before creating SSO configs
+      - type: file
+        ref: backend/src/ee/services/email-domain/email-domain-fns.ts
+        path: backend/src/ee/services/email-domain/email-domain-fns.ts
+        description: assertOrgHasVerifiedEmailDomain, called by the SAML, OIDC, and LDAP create paths
+  - title: Email domain verification record in API responses
+    description: The email domain API responses no longer include
+      verificationRecordName or verificationCode. They return a
+      verificationRecord object with type, name, and value, where value is
+      the full TXT record content including the
+      infisical-domain-verification= prefix. Scripts that build the DNS record
+      from the old fields read undefined.
+    action: Update DNS automation to publish a TXT record named
+      verificationRecord.name with the value verificationRecord.value as
+      returned, without adding a prefix.
+    confidence: high
+    evidence:
+      - type: pr
+        ref: "#9848"
+        url: https://github.com/Infisical/infisical/pull/9848
+        description: Return the verification record as a single object
+      - type: file
+        ref: backend/src/ee/services/email-domain/email-domain-fns.ts
+        path: backend/src/ee/services/email-domain/email-domain-fns.ts
+        description: EmailDomainResponseSchema omits the old fields and adds verificationRecord
+dbSchemaChanges:
+  - title: SAML MFA attribute values
+    description: Startup adds a nullable text[] column on SAML configs for custom
+      MFA attribute values. Existing records remain valid.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261125120000_saml-mfa-attribute-values.ts
+        path: backend/src/db/migrations/20261125120000_saml-mfa-attribute-values.ts
+        description: Adds nullable mfaAttributeValues column
+  - title: Org SSO delete permission
+    description: Startup backfills org roles that can edit SSO so they also get
+      delete on SSO. This supports the OIDC config delete permission change.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261124120000_backfill-org-sso-delete-permission.ts
+        path: backend/src/db/migrations/20261124120000_backfill-org-sso-delete-permission.ts
+        description: Backfills delete permission for SSO roles
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "1"
+  model: gpt-5.4
+  generatedAt: 2026-11-27T23:36:02.599Z
+  sourceRange:
+    from: v0.167.16
+    to: v0.167.17

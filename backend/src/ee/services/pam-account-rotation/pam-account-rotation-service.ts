@@ -1,36 +1,32 @@
+import { Knex } from "knex";
 import pLimit from "p-limit";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ResourcePermissionPamResourceActions } from "@app/ee/services/permission/resource-permission";
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "@app/ee/services/secret-rotation-v2/shared/utils";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { WinRmRpcEndpoint } from "@app/lib/gateway-v2/winrm-rpc";
 import { logger } from "@app/lib/logger";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { TActorInput } from "@app/lib/types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import { PamAccountType, PamHeartbeatStatus, PamPostgresAuthMethod, PamProductRole } from "../pam/pam-enums";
-import {
-  checkAccountAccess,
-  getResourceIdsWithActions,
-  TActorContext,
-  verifyProductMembership
-} from "../pam/pam-permission";
+import { computeNextHeartbeatAt, isHeartbeatScheduled } from "../pam-account-heartbeat/pam-heartbeat-fns";
+import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { ORACLE_MAX_PASSWORD_LENGTH } from "../pam-account/pam-account-connection-test";
 import { TPamAccountDALFactory, TPamAccountDetail } from "../pam-account/pam-account-dal";
 import { validateConnectionDetails, validateCredentials } from "../pam-account/pam-account-schemas";
-import { computeNextHeartbeatAt, isHeartbeatScheduled } from "../pam-account-heartbeat/pam-heartbeat-fns";
-import { PamTemplateSettingsSchema } from "../pam-account-template/pam-account-template-schemas";
 import { TPamAccountDependencyDALFactory } from "../pam-discovery/pam-account-dependency-dal";
-import { resolveHostsViaDcDns, winrmRpcWithGateway } from "../pam-discovery/pam-discovery-fns";
+import { getCredentialAccountIds, resolveHostsViaDcDns, winrmRpcWithGateway } from "../pam-discovery/pam-discovery-fns";
 import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
 import { generateRdsAuthToken } from "../pam-session/aws-iam/aws-iam-federation";
+import { PamAccountType, PamHeartbeatStatus, PamPostgresAuthMethod, PamProductRole } from "../pam/pam-enums";
+import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import {
   TGetPamAccountRotationDTO,
   TListPamRotationCandidatesDTO,
@@ -81,16 +77,16 @@ type TPamAccountRotationServiceFactoryDep = {
     | "findRotationCandidates"
     | "reconcileRotationScheduleForAccount"
     | "transaction"
+    | "primaryNode"
   >;
   pamDiscoverySourceDAL: Pick<TPamDiscoverySourceDALFactory, "find">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
-  membershipDAL: Pick<TMembershipDALFactory, "findResourceMembershipsForActor">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  projectPermissionService: TProjectPermissionService;
+  pamPermissionService: TPamPermissionService;
+  kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId" | "assertGatewayBindingInOrg">;
   pamAccountDependencyDAL: Pick<TPamAccountDependencyDALFactory, "findByAccountId" | "updateById">;
   rotationHandlers?: typeof PAM_ROTATION_FACTORY_MAP;
 };
@@ -100,10 +96,9 @@ export type TPamAccountRotationServiceFactory = ReturnType<typeof pamAccountRota
 export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServiceFactoryDep) => {
   const {
     pamAccountDAL,
-    permissionService,
-    membershipDAL,
-    membershipRoleDAL,
-    kmsService,
+    projectPermissionService,
+    pamPermissionService,
+    kmsDataKeyService,
     keyStore,
     gatewayV2Service,
     gatewayPoolService,
@@ -116,7 +111,7 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
   const gatewayDeps = { gatewayV2Service, gatewayPoolService };
 
   const getProjectCipher = (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const encrypt = async (projectId: string, data: Record<string, unknown>) => {
     const { encryptor } = await getProjectCipher(projectId);
@@ -147,9 +142,9 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     accountId: string,
     folderId: string | null | undefined,
     projectId: string,
-    action: ResourcePermissionPamResourceActions,
+    action: PamResourcePermissionActions,
     ctx: TActorContext
-  ) => checkAccountAccess(permissionService, accountId, folderId, projectId, action, ctx);
+  ) => checkAccountAccess(pamPermissionService, accountId, folderId, projectId, action, ctx);
 
   const getRotationConfig = (templateSettings: unknown) =>
     PamTemplateSettingsSchema.safeParse(templateSettings).data?.rotation;
@@ -347,7 +342,7 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     if (accountType === PamAccountType.WindowsAd) detail = "in the same domain as";
     else if (isWindowsRotatableType(accountType)) detail = "on the same host as";
     else if (accountType === PamAccountType.OracleDB) detail = "on the same resource (host, port and service name) as";
-    throw new BadRequestError({ message: `Rotation account is no longer ${detail} this account` });
+    throw new BadRequestError({ message: `Rotation account must be ${detail} this account` });
   };
 
   // Stable key for the identity an account authenticates as, to detect two PAM objects on the same credential:
@@ -403,8 +398,15 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     // same-identity account breaks. Only a same-type credential can share this identity (identityKey is
     // type-prefixed), so filter by type in the query and decrypt each distinct credential account at most once.
     const sources = await pamDiscoverySourceDAL.find({ projectId });
-    const externalSources = sources.filter((source) => source.credentialAccountId !== account.id);
-    const credentialAccountIds = [...new Set(externalSources.map((source) => source.credentialAccountId))];
+    const externalCredentials = sources.flatMap((source) =>
+      getCredentialAccountIds(
+        source.credentialAccountId,
+        (source.discoveryConfiguration as Record<string, unknown>) ?? {}
+      )
+        .filter((credentialAccountId) => credentialAccountId !== account.id)
+        .map((credentialAccountId) => ({ credentialAccountId, sourceName: source.name }))
+    );
+    const credentialAccountIds = [...new Set(externalCredentials.map((c) => c.credentialAccountId))];
     const credentialAccounts = await pamAccountDAL.findByIdsWithDetails(credentialAccountIds, account.accountType);
 
     const matches = (
@@ -428,11 +430,9 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     ).filter((c): c is { id: string; name: string; folderId: string | null } => c !== null);
     const matchingById = new Map(matches.map((c) => [c.id, c]));
 
-    const sourceMatches = externalSources.flatMap((source) => {
-      const match = matchingById.get(source.credentialAccountId);
-      return match
-        ? [{ accountId: match.id, accountName: match.name, folderId: match.folderId, sourceName: source.name }]
-        : [];
+    const sourceMatches = externalCredentials.flatMap(({ credentialAccountId, sourceName }) => {
+      const match = matchingById.get(credentialAccountId);
+      return match ? [{ accountId: match.id, accountName: match.name, folderId: match.folderId, sourceName }] : [];
     });
 
     // Merge into one list keyed by account, collecting the discovery sources each is a credential for.
@@ -457,15 +457,15 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
 
     // Only surface what the caller may already see: accounts they can read, and source names only for a PAM
     // Admin, so the warning can't leak resources behind folder or product authorization they don't hold.
-    const { hasRole } = await verifyProductMembership(permissionService, projectId, ctx);
-    const canViewSources = hasRole(PamProductRole.Admin);
+    const productPermission = await verifyProductMembership(projectPermissionService, projectId, ctx);
+    const canViewSources = productPermission.hasRole({ slug: PamProductRole.Admin });
     const visible = await Promise.all(
       [...byAccount.values()].map(async (ref) => {
         const canRead = await checkAccount(
           ref.id,
           ref.folderId,
           projectId,
-          ResourcePermissionPamResourceActions.ReadAccounts,
+          PamResourcePermissionActions.ReadAccounts,
           ctx
         )
           .then(() => true)
@@ -591,6 +591,15 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     } = await resolveRotator(account, targetCredentials, connectionDetails, { gatewayId, gatewayPoolId });
     handler.validateRotatorCredential?.({ accountType, password: auth.password });
     if (isDelegated) assertRotatorSameResource(accountType, rotatorConnectionDetails, connectionDetails);
+
+    const project = await projectDAL.findById(projectId);
+    if (!project) throw new NotFoundError({ message: "Project not found" });
+    await gatewayPoolService.assertGatewayBindingInOrg({
+      gatewayId: rotatorGatewayId,
+      gatewayPoolId: rotatorGatewayPoolId,
+      orgId: project.orgId
+    });
+
     // A delegated local account can't be logged in as to verify, so validate via the admin rotator instead.
     const verifyVia = isDelegated && accountType === PamAccountType.Windows ? auth : undefined;
 
@@ -819,21 +828,31 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     }
   };
 
-  const loadAccount = async (accountId: string, projectId: string): Promise<TPamAccountDetail> => {
-    const account = await pamAccountDAL.findByIdWithDetails(accountId);
+  const loadAccount = async (accountId: string, projectId: string, tx?: Knex): Promise<TPamAccountDetail> => {
+    const account = await pamAccountDAL.findByIdWithDetails(accountId, tx);
     if (!account || account.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
     return account;
   };
 
+  // discovery import binds and rotates an account right after creating it, before a read replica may have it
+  const loadAccountFromPrimary = (accountId: string, projectId: string) =>
+    loadAccount(accountId, projectId, pamAccountDAL.primaryNode());
+
+  const getRotationAccountName = async (account: TPamAccountDetail) => {
+    if (!account.rotationAccountId) return null;
+    if (account.rotationAccountId === account.id) return account.name;
+    return (await pamAccountDAL.findById(account.rotationAccountId))?.name ?? null;
+  };
+
   const getRotation = async ({
     accountId,
     projectId,
-    ...ctx
-  }: TGetPamAccountRotationDTO & TActorContext): Promise<TPamAccountRotationView> => {
+    actor: ctx
+  }: TGetPamAccountRotationDTO & TActorInput): Promise<TPamAccountRotationView> => {
     const account = await loadAccount(accountId, projectId);
-    await checkAccount(accountId, account.folderId, projectId, ResourcePermissionPamResourceActions.ReadAccounts, ctx);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ReadAccounts, ctx);
 
     const settings = PamTemplateSettingsSchema.safeParse(account.templateSettings).data;
     const readiness = getRotationReadiness({
@@ -852,13 +871,7 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
       const rotator = await pamAccountDAL.findById(account.rotationAccountId);
       const canReadRotator =
         !!rotator &&
-        (await checkAccount(
-          rotator.id,
-          rotator.folderId,
-          projectId,
-          ResourcePermissionPamResourceActions.ReadAccounts,
-          ctx
-        )
+        (await checkAccount(rotator.id, rotator.folderId, projectId, PamResourcePermissionActions.ReadAccounts, ctx)
           .then(() => true)
           .catch(() => false));
       if (rotator && canReadRotator) {
@@ -890,25 +903,26 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     };
   };
 
+  const getSharedIdentity = async ({ accountId, projectId, actor: ctx }: TGetPamAccountRotationDTO & TActorInput) => {
+    const account = await loadAccountFromPrimary(accountId, projectId);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ReadAccounts, ctx);
+    return getSharedIdentityReferences(account, projectId, ctx);
+  };
+
   const setRotationAccount = async ({
     accountId,
     rotationAccountId,
     projectId,
-    ...ctx
-  }: TSetPamRotationAccountDTO & TActorContext) => {
-    const account = await loadAccount(accountId, projectId);
-    await checkAccount(
-      accountId,
-      account.folderId,
-      projectId,
-      ResourcePermissionPamResourceActions.ManageRotation,
-      ctx
-    );
+    actor: ctx
+  }: TSetPamRotationAccountDTO & TActorInput) => {
+    const account = await loadAccountFromPrimary(accountId, projectId);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ManageRotation, ctx);
 
     if (!isRotatableAccountType(account.accountType)) {
       throw new BadRequestError({ message: "Credential rotation is not supported for this account type" });
     }
 
+    let rotationAccountName = rotationAccountId === accountId ? account.name : null;
     if (rotationAccountId) {
       const targetCredentials = await decryptSqlCredentials(
         projectId,
@@ -964,9 +978,10 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
           rotationAccountId,
           rotator.folderId,
           projectId,
-          ResourcePermissionPamResourceActions.ViewCredentials,
+          PamResourcePermissionActions.ViewCredentials,
           ctx
         );
+        rotationAccountName = rotator.name;
       }
     }
 
@@ -978,6 +993,8 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
     });
     return {
       rotationAccountId,
+      rotationAccountName,
+      accountName: account.name,
       accountType: account.accountType,
       scheduledRotationEnabled: getRotationConfig(account.templateSettings)?.enabled ?? false
     };
@@ -989,7 +1006,10 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
       await performRotation(account);
       return { rotationStatus: ROTATION_STATUS.Success };
     } catch (err) {
-      const message = err instanceof BadRequestError ? err.message : `Rotation failed: ${(err as Error).message}`;
+      const message =
+        err instanceof BadRequestError || err instanceof RuleViolationError
+          ? err.message
+          : `Rotation failed: ${(err as Error).message}`;
       return { rotationStatus: ROTATION_STATUS.Failed, message };
     }
   };
@@ -997,21 +1017,17 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
   const rotateNow = async ({
     accountId,
     projectId,
-    ...ctx
-  }: TRotatePamAccountDTO & TActorContext): Promise<{
+    actor: ctx
+  }: TRotatePamAccountDTO & TActorInput): Promise<{
+    accountName: string;
     accountType: string;
     rotationAccountId: string | null;
+    rotationAccountName: string | null;
     rotationStatus: string;
     message?: string;
   }> => {
-    const account = await loadAccount(accountId, projectId);
-    await checkAccount(
-      accountId,
-      account.folderId,
-      projectId,
-      ResourcePermissionPamResourceActions.ManageRotation,
-      ctx
-    );
+    const account = await loadAccountFromPrimary(accountId, projectId);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ManageRotation, ctx);
     const readiness = getRotationReadiness({
       accountId: account.id,
       accountType: account.accountType,
@@ -1022,8 +1038,10 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
       throw new BadRequestError({ message: ROTATION_NOT_READY_MESSAGE[readiness.issue] });
     }
     return {
+      accountName: account.name,
       accountType: account.accountType,
       rotationAccountId: account.rotationAccountId ?? null,
+      rotationAccountName: await getRotationAccountName(account),
       ...(await runRotation(account))
     };
   };
@@ -1031,18 +1049,16 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
   const listRotationCandidates = async ({
     accountId,
     projectId,
-    ...ctx
-  }: TListPamRotationCandidatesDTO & TActorContext) => {
+    actor: ctx
+  }: TListPamRotationCandidatesDTO & TActorInput) => {
     const account = await loadAccount(accountId, projectId);
-    await checkAccount(accountId, account.folderId, projectId, ResourcePermissionPamResourceActions.ReadAccounts, ctx);
+    await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.ReadAccounts, ctx);
 
-    const { folderIds, accountIds } = await getResourceIdsWithActions(
-      membershipDAL,
-      membershipRoleDAL,
+    const { folderIds, accountIds } = await pamPermissionService.getResourceIdsWithActions({
+      actor: ctx,
       projectId,
-      { allOf: [ResourcePermissionPamResourceActions.ViewCredentials] },
-      ctx
-    );
+      actions: { allOf: [PamResourcePermissionActions.ViewCredentials] }
+    });
 
     const candidates = await pamAccountDAL.findRotationCandidates(
       projectId,
@@ -1088,9 +1104,11 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
   const rotateScheduledAccount = async (
     accountId: string
   ): Promise<{
+    accountName: string;
     accountType: string;
     projectId: string;
     rotationAccountId: string | null;
+    rotationAccountName: string | null;
     rotationStatus: string;
     message?: string;
   } | null> => {
@@ -1105,12 +1123,21 @@ export const pamAccountRotationServiceFactory = (deps: TPamAccountRotationServic
       return null;
     }
     return {
+      accountName: account.name,
       accountType: account.accountType,
       projectId: account.projectId as string,
       rotationAccountId: account.rotationAccountId ?? null,
+      rotationAccountName: await getRotationAccountName(account),
       ...result
     };
   };
 
-  return { getRotation, setRotationAccount, rotateNow, listRotationCandidates, rotateScheduledAccount };
+  return {
+    getRotation,
+    getSharedIdentity,
+    setRotationAccount,
+    rotateNow,
+    listRotationCandidates,
+    rotateScheduledAccount
+  };
 };

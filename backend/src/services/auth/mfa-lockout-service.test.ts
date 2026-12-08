@@ -1,10 +1,10 @@
 import { describe, expect, type Mocked, test, vi } from "vitest";
 
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
+import { MfaMethod } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
 
 import { RECOVERY_CODE_MFA_ASSURANCE } from "./auth-fns";
-import { MfaMethod } from "./auth-type";
 import { mfaLockoutServiceFactory } from "./mfa-lockout-service";
 
 vi.mock("@app/lib/config/env", () => ({
@@ -137,6 +137,15 @@ describe("mfaLockoutService recent-auth is bound to the session, not the user", 
     const service = makeService(keyStore);
 
     await expect(service.hasRecentMfaAuth(USER_ID, "session-a", [MfaMethod.EMAIL])).resolves.toBe(false);
+  });
+
+  test("clearing drops only that session's marker", async () => {
+    const keyStore = makeKeyStore();
+    const service = makeService(keyStore);
+
+    await service.clearRecentMfaAuth(USER_ID, "session-a");
+
+    expect(keyStore.deleteItem).toHaveBeenCalledWith(KeyStorePrefixes.RecentMfaAuth(USER_ID, "session-a"));
   });
 });
 

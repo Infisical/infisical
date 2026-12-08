@@ -3,9 +3,10 @@ import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
 import { logger } from "@app/lib/logger";
-import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 
 import { PkiSyncError } from "../pki-sync-errors";
 import { TCertificateMap, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
@@ -58,6 +59,7 @@ type TGcpCertificateManagerPkiSyncFactoryDeps = {
     | "updateSyncStatus"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
+  gcpAuthDeps: TGcpConnectionAuthDeps;
 };
 
 type TPlannedCertificate = { skipReason: string } | { target: TUploadTarget };
@@ -118,7 +120,8 @@ const GCP_MAP_ENTRY_OPERATION: Record<GcpCertificateManagerAction, string> = {
 
 export const gcpCertificateManagerPkiSyncFactory = ({
   certificateSyncDAL,
-  certificateDAL
+  certificateDAL,
+  gcpAuthDeps
 }: TGcpCertificateManagerPkiSyncFactoryDeps) => {
   const sameCertificateSet = (current: string[] | undefined, desired: string[]) => {
     if ((current?.length ?? 0) !== desired.length) return false;
@@ -407,7 +410,8 @@ export const gcpCertificateManagerPkiSyncFactory = ({
 
     const syncRecordLookupId = renewedFromCertificateId || certificateId;
     const existingSyncRecord =
-      typeof syncRecordLookupId === "string" ? syncRecordsByCertId.get(syncRecordLookupId) : undefined;
+      (typeof syncRecordLookupId === "string" ? syncRecordsByCertId.get(syncRecordLookupId) : undefined) ??
+      (preserveItemOnRenewal && typeof certificateId === "string" ? syncRecordsByCertId.get(certificateId) : undefined);
     const reusableResourceName =
       preserveItemOnRenewal &&
       existingSyncRecord?.externalIdentifier &&
@@ -640,7 +644,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
     const canRemoveCertificates = syncOptions?.canRemoveCertificates ?? true;
     const userLabels = syncOptions?.labels;
 
-    const accessToken = await getGcpAccessToken(pkiSync);
+    const accessToken = await getGcpAccessToken(pkiSync, gcpAuthDeps);
     const client = createGcpCertificateManagerClient({ accessToken, gcpProjectId, location, syncId: pkiSync.id });
 
     if (certificateMapBinding) {
@@ -818,7 +822,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
   ) => {
     const { gcpProjectId, location, certificateMapBinding } = getConfig(pkiSync);
 
-    const accessToken = await getGcpAccessToken(pkiSync);
+    const accessToken = await getGcpAccessToken(pkiSync, gcpAuthDeps);
     const client = createGcpCertificateManagerClient({ accessToken, gcpProjectId, location, syncId: pkiSync.id });
 
     const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);

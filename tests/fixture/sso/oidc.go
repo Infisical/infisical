@@ -41,7 +41,6 @@ func NewOIDCConfig(tt *testing.T, tn *harness.Tenant) *OIDC {
 	op.Seed(tt, oidcidp.Client(clientID, secret))
 
 	res, err := tn.Admin.API.CreateOidcConfigWithResponse(tt.Context(), api.CreateOidcConfigJSONRequestBody{
-		OrganizationId:    tn.OrgID.String(),
 		ConfigurationType: api.CreateOidcConfigJSONBodyConfigurationTypeDiscoveryURL,
 		DiscoveryURL:      new(oidcidp.IssuerURL(scope) + "/.well-known/openid-configuration"),
 		ClientId:          clientID,
@@ -110,6 +109,16 @@ func (o *OIDC) SignupClaims(tt *testing.T, res *api.OidcCallbackResponse) map[st
 func (o *OIDC) Session(tt *testing.T, res *api.OidcCallbackResponse) *api.ClientWithResponses {
 	tt.Helper()
 	return Session(tt, o.Tenant, res.HTTPResponse)
+}
+
+// SignedUp logs a new person in through OIDC and completes their signup, leaving an
+// accepted member with a verified OIDC account.
+func (o *OIDC) SignedUp(tt *testing.T) oidcidp.Person {
+	tt.Helper()
+	person := o.Person()
+	res := o.CompleteSignup(tt, o.Login(tt, person), VerificationCode(tt, o.Tenant, person.Email))
+	require.Equalf(tt, http.StatusOK, res.StatusCode(), "completing SSO signup: %s", apierr.Body(res.Body))
+	return person
 }
 
 func (o *OIDC) CompleteSignup(tt *testing.T, res *api.OidcCallbackResponse, code string) *api.CompleteAccountSignupV3Response {

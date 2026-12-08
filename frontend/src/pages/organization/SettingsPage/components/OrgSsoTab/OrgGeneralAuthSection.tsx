@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AlertTriangle, Info, ShieldCheck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { SsoEnforcementUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
@@ -27,9 +28,6 @@ import {
   FieldDescription,
   FieldGroup,
   FieldTitle,
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
   Toggle
 } from "@app/components/v3";
 import {
@@ -38,17 +36,28 @@ import {
   useOrganization,
   useSubscription
 } from "@app/context";
-import { useLogoutUser, useUpdateOrg } from "@app/hooks/api";
+import { useLogoutUser, useUpdateOrgSsoSettings } from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
+
+import { SsoMfaTrustField } from "./SsoMfaTrustField";
 
 enum EnforceAuthType {
   SAML = "saml",
   GOOGLE = "google",
-  OIDC = "oidc"
+  OIDC = "oidc",
+  LDAP = "ldap"
 }
+
+const enforcementLabels: Record<EnforceAuthType, string> = {
+  [EnforceAuthType.SAML]: "SAML",
+  [EnforceAuthType.GOOGLE]: "Google",
+  [EnforceAuthType.OIDC]: "OIDC",
+  [EnforceAuthType.LDAP]: "LDAP"
+};
 
 const upgradeDescriptions: Record<string, string> = {
   "enforce SAML SSO": "Require SAML single sign-on for organization members.",
+  "enforce LDAP": "Require LDAP sign-in for organization members.",
   "enforce Google OAuth": "Require Google sign-in for organization members.",
   "OIDC SSO": "Authenticate organization members with OIDC single sign-on.",
   "Admin SSO Bypass": "Allow organization admins to sign in without single sign-on."
@@ -57,6 +66,7 @@ const upgradeDescriptions: Record<string, string> = {
 export const OrgGeneralAuthSection = ({
   isSamlConfigured,
   isOidcConfigured,
+  isLdapConfigured,
   isGoogleConfigured,
   isSamlActive,
   isOidcActive,
@@ -64,6 +74,7 @@ export const OrgGeneralAuthSection = ({
 }: {
   isSamlConfigured: boolean;
   isOidcConfigured: boolean;
+  isLdapConfigured: boolean;
   isGoogleConfigured: boolean;
   isSamlActive: boolean;
   isOidcActive: boolean;
@@ -76,7 +87,7 @@ export const OrgGeneralAuthSection = ({
     "enforceSamlSsoConfirmation"
   ] as const);
 
-  const { mutateAsync } = useUpdateOrg();
+  const { mutateAsync } = useUpdateOrgSsoSettings();
 
   const logout = useLogoutUser();
   const [bypassEnabledInModal, setBypassEnabledInModal] = useState(false);
@@ -89,17 +100,11 @@ export const OrgGeneralAuthSection = ({
 
     try {
       if (bypassEnabledInModal && !currentOrg?.bypassOrgAuthEnabled) {
-        await mutateAsync({
-          orgId: currentOrg?.id,
-          bypassOrgAuthEnabled: true
-        });
+        await mutateAsync({ bypassOrgAuthEnabled: true });
       }
 
       if (enforcementTypeInModal === EnforceAuthType.SAML) {
-        await mutateAsync({
-          orgId: currentOrg?.id,
-          authEnforced: true
-        });
+        await mutateAsync({ authEnforced: true });
 
         createNotification({
           text: "Successfully enabled org-level SAML SSO enforcement",
@@ -114,10 +119,7 @@ export const OrgGeneralAuthSection = ({
         window.open(`/api/v1/sso/redirect/saml2/organizations/${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.GOOGLE) {
-        await mutateAsync({
-          orgId: currentOrg?.id,
-          googleSsoAuthEnforced: true
-        });
+        await mutateAsync({ googleSsoAuthEnforced: true });
 
         createNotification({
           text: "Successfully enabled org-level Google SSO enforcement",
@@ -131,6 +133,21 @@ export const OrgGeneralAuthSection = ({
         await logout.mutateAsync();
         window.open(`/api/v1/sso/redirect/google?org_slug=${currentOrg.slug}`);
         window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.LDAP) {
+        await mutateAsync({ authEnforced: true });
+
+        createNotification({
+          text: "Successfully enabled org-level LDAP enforcement",
+          type: "success"
+        });
+
+        handlePopUpToggle("enforceSamlSsoConfirmation", false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+
+        await logout.mutateAsync();
+        window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
+        window.close();
       }
     } catch (err) {
       console.error(err);
@@ -141,7 +158,7 @@ export const OrgGeneralAuthSection = ({
     if (!currentOrg?.id) return;
 
     if (type === EnforceAuthType.SAML) {
-      if (!subscription?.samlSSO) {
+      if (value && !subscription?.samlSSO) {
         handlePopUpOpen("upgradePlan", { featureName: "enforce SAML SSO", planName: "Pro" });
         return;
       }
@@ -153,10 +170,7 @@ export const OrgGeneralAuthSection = ({
         return;
       }
 
-      await mutateAsync({
-        orgId: currentOrg?.id,
-        authEnforced: value
-      });
+      await mutateAsync({ authEnforced: value });
 
       createNotification({
         text: "Successfully disabled org-level SAML SSO enforcement",
@@ -164,9 +178,9 @@ export const OrgGeneralAuthSection = ({
       });
       return;
     }
-
+    // turning off sso enforcment can be supported without plan
     if (type === EnforceAuthType.GOOGLE) {
-      if (!subscription?.enforceGoogleSSO) {
+      if (value && !subscription?.enforceGoogleSSO) {
         handlePopUpOpen("upgradePlan", {
           featureName: "enforce Google OAuth",
           planName: "Advanced"
@@ -181,25 +195,19 @@ export const OrgGeneralAuthSection = ({
         return;
       }
 
-      await mutateAsync({
-        orgId: currentOrg?.id,
-        googleSsoAuthEnforced: value
-      });
+      await mutateAsync({ googleSsoAuthEnforced: value });
 
       createNotification({
         text: "Successfully disabled org-level Google SSO enforcement",
         type: "success"
       });
     } else if (type === EnforceAuthType.OIDC) {
-      if (!subscription?.oidcSSO) {
+      if (value && !subscription?.oidcSSO) {
         handlePopUpOpen("upgradePlan", { featureName: "OIDC SSO", planName: "Enterprise" });
         return;
       }
 
-      await mutateAsync({
-        orgId: currentOrg?.id,
-        authEnforced: value
-      });
+      await mutateAsync({ authEnforced: value });
 
       createNotification({
         text: `Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`,
@@ -210,6 +218,25 @@ export const OrgGeneralAuthSection = ({
         await logout.mutateAsync();
         window.close();
       }
+    } else if (type === EnforceAuthType.LDAP) {
+      if (value && !subscription?.ldap) {
+        handlePopUpOpen("upgradePlan", { featureName: "enforce LDAP", planName: "Enterprise" });
+        return;
+      }
+
+      if (value) {
+        setBypassEnabledInModal(true);
+        setEnforcementTypeInModal(EnforceAuthType.LDAP);
+        handlePopUpOpen("enforceSamlSsoConfirmation");
+        return;
+      }
+
+      await mutateAsync({ authEnforced: value });
+
+      createNotification({
+        text: "Successfully disabled org-level LDAP enforcement",
+        type: "success"
+      });
     } else {
       createNotification({
         text: `Invalid auth enforcement type ${type}`,
@@ -226,10 +253,7 @@ export const OrgGeneralAuthSection = ({
         return;
       }
 
-      await mutateAsync({
-        orgId: currentOrg?.id,
-        bypassOrgAuthEnabled: value
-      });
+      await mutateAsync({ bypassOrgAuthEnabled: value });
 
       createNotification({
         text: `Successfully ${value ? "enabled" : "disabled"} admin bypassing of org-level auth`,
@@ -242,7 +266,7 @@ export const OrgGeneralAuthSection = ({
 
   const isGoogleOAuthEnforced = currentOrg.googleSsoAuthEnforced;
   const isAnySsoEnforced = Boolean(currentOrg?.authEnforced || isGoogleOAuthEnforced);
-  const enforcementLabel = enforcementTypeInModal === EnforceAuthType.SAML ? "SAML" : "Google";
+  const enforcementLabel = enforcementLabels[enforcementTypeInModal ?? EnforceAuthType.GOOGLE];
 
   return (
     <>
@@ -253,7 +277,7 @@ export const OrgGeneralAuthSection = ({
             Enforcement
             {isAnySsoEnforced && <Badge variant="success">Active</Badge>}
           </CardTitle>
-          <CardDescription>Require all members to sign in via your IDP.</CardDescription>
+          <CardDescription>Require all members to sign in via your IdP.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
@@ -263,10 +287,7 @@ export const OrgGeneralAuthSection = ({
             >
               <FieldContent>
                 <FieldTitle>Enforce SAML SSO</FieldTitle>
-                <FieldDescription>
-                  Only allow members to sign in via SAML. Also disables email & password signup for
-                  your verified domain(s) and skips email verification for SSO sign-ins.
-                </FieldDescription>
+                <FieldDescription>Members can only sign in via SAML.</FieldDescription>
               </FieldContent>
               <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
                 {(isAllowed) => (
@@ -289,10 +310,7 @@ export const OrgGeneralAuthSection = ({
             >
               <FieldContent>
                 <FieldTitle>Enforce OIDC SSO</FieldTitle>
-                <FieldDescription>
-                  Only allow members to sign in via OIDC. Also disables email & password signup for
-                  your verified domain(s) and skips email verification for SSO sign-ins.
-                </FieldDescription>
+                <FieldDescription>Members can only sign in via OIDC.</FieldDescription>
               </FieldContent>
               <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
                 {(isAllowed) => (
@@ -311,15 +329,36 @@ export const OrgGeneralAuthSection = ({
 
             <Field
               orientation="horizontal"
+              className={twMerge((!isLdapConfigured || isGoogleOAuthEnforced) && "hidden")}
+            >
+              <FieldContent>
+                <FieldTitle>Enforce LDAP</FieldTitle>
+                <FieldDescription>Members can only sign in via LDAP.</FieldDescription>
+              </FieldContent>
+              <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
+                {(isAllowed) => (
+                  <Toggle
+                    id="enforce-ldap-auth"
+                    variant="org"
+                    checked={currentOrg?.authEnforced ?? false}
+                    onCheckedChange={(value) =>
+                      handleEnforceOrgAuthToggle(value, EnforceAuthType.LDAP)
+                    }
+                    disabled={!isAllowed}
+                  />
+                )}
+              </OrgPermissionCan>
+            </Field>
+
+            <Field
+              orientation="horizontal"
               className={twMerge(
                 (!isGoogleConfigured || isSamlActive || isOidcActive || isLdapActive) && "hidden"
               )}
             >
               <FieldContent>
                 <FieldTitle>Enforce Google OAuth</FieldTitle>
-                <FieldDescription>
-                  Only allow members to sign in via Google OAuth (not SAML).
-                </FieldDescription>
+                <FieldDescription>Members can only sign in via Google OAuth.</FieldDescription>
               </FieldContent>
               <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
                 {(isAllowed) => (
@@ -336,59 +375,54 @@ export const OrgGeneralAuthSection = ({
               </OrgPermissionCan>
             </Field>
 
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldTitle>
-                  Enable Admin SSO Bypass
-                  <HoverCard openDelay={150} closeDelay={150}>
-                    <HoverCardTrigger asChild>
-                      <Info className="text-muted" />
-                    </HoverCardTrigger>
-                    <HoverCardContent className="w-80">
-                      <p>
-                        Enable org-level MFA before turning this on — without a second factor, an
-                        admin password is the weakest way into the org.
-                      </p>
-                      <p className="mt-3 mb-0.5">
-                        If locked out, admins can sign in via the{" "}
-                        <a
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline underline-offset-2 hover:text-foreground"
-                          href="https://infisical.com/docs/documentation/platform/sso/overview#sso-break-glass"
-                        >
-                          Admin Login Portal
-                        </a>{" "}
-                        at{" "}
-                        <a
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline underline-offset-2 hover:text-foreground"
-                          href={`${window.location.origin}/login/admin`}
-                        >
-                          /login/admin
-                        </a>
-                        .
-                      </p>
-                    </HoverCardContent>
-                  </HoverCard>
-                </FieldTitle>
-                <FieldDescription>
-                  Admins can sign in with a password if your IDP is inaccessible.
-                </FieldDescription>
-              </FieldContent>
-              <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
-                {(isAllowed) => (
-                  <Toggle
-                    id="allow-admin-bypass"
-                    variant="org"
-                    checked={currentOrg?.bypassOrgAuthEnabled ?? false}
-                    onCheckedChange={(value) => handleEnableBypassOrgAuthToggle(value)}
-                    disabled={!isAllowed}
-                  />
-                )}
-              </OrgPermissionCan>
-            </Field>
+            <div className="ml-1 border-l border-border pl-4">
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>Admin SSO Bypass</FieldTitle>
+                  <FieldDescription>
+                    Admins can sign in with a password at{" "}
+                    <a
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono underline underline-offset-2 hover:text-foreground"
+                      href={`${window.location.origin}/login/admin`}
+                    >
+                      /login/admin
+                    </a>{" "}
+                    if your IdP is inaccessible.
+                  </FieldDescription>
+                </FieldContent>
+                <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Sso}>
+                  {(isAllowed) => (
+                    <Toggle
+                      id="allow-admin-bypass"
+                      variant="org"
+                      checked={currentOrg?.bypassOrgAuthEnabled ?? false}
+                      onCheckedChange={(value) => handleEnableBypassOrgAuthToggle(value)}
+                      disabled={!isAllowed}
+                    />
+                  )}
+                </OrgPermissionCan>
+              </Field>
+              {isAnySsoEnforced && currentOrg?.bypassOrgAuthEnabled && !currentOrg?.enforceMfa && (
+                <Alert variant="warning" className="mt-3">
+                  <AlertTriangle />
+                  <AlertDescription>
+                    Org MFA is off, so bypass is password-only.{" "}
+                    <Link
+                      to="/organizations/$orgId/settings"
+                      params={{ orgId: currentOrg.id }}
+                      search={{ selectedTab: "tab-org-security" }}
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      Enforce MFA
+                    </Link>
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+
+            <SsoMfaTrustField />
           </FieldGroup>
         </CardContent>
       </Card>

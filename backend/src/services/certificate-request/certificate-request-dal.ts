@@ -11,6 +11,7 @@ import {
 } from "@app/lib/knex/permission-filter-utils";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { applyMetadataFilter } from "@app/services/resource-metadata/resource-metadata-fns";
 
 import { CertificateRequestStatus } from "./certificate-request-types";
@@ -35,6 +36,7 @@ type TCertificateRequestQueryResult = TCertificateRequests & {
   certId: string | null;
   certSerialNumber: string | null;
   certStatus: string | null;
+  certDeletedAt: Date | null;
   profileName: string | null;
 };
 
@@ -62,17 +64,19 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
         .select(db.ref("id").withSchema(TableName.Certificate).as("certId"))
         .select(db.ref("serialNumber").withSchema(TableName.Certificate).as("certSerialNumber"))
         .select(db.ref("status").withSchema(TableName.Certificate).as("certStatus"))
+        .select(db.ref("deletedAt").withSchema(TableName.Certificate).as("certDeletedAt"))
         .first()) as TCertificateRequestQueryResult | undefined;
 
       if (!result) return null;
 
-      const { certId, certSerialNumber, certStatus, profileName, ...certificateRequestData } = result;
+      const { certId, certSerialNumber, certStatus, certDeletedAt, profileName, ...certificateRequestData } = result;
 
       const certificate: TCertificates | null = certId
         ? ({
             id: certId,
             serialNumber: certSerialNumber,
-            status: certStatus
+            status: certStatus,
+            deletedAt: certDeletedAt
           } as TCertificates)
         : null;
 
@@ -159,6 +163,32 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
           CertificateRequestStatus.PENDING_VALIDATION,
           CertificateRequestStatus.ISSUED
         ])
+        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .returning("*");
+      return updated ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Attach certificate to request" });
+    }
+  };
+
+  // Concurrent attaches serialize on the row, so exactly one of them gives the request its certificate. A request the
+  // deprecated v3 routes create is already issued but has no certificate until its first attach, so it counts too; a
+  // request that already has a certificate keeps it.
+  const attachCertificateIfUnlinked = async (
+    id: string,
+    certificateId: string,
+    tx?: Knex
+  ): Promise<TCertificateRequests | null> => {
+    try {
+      const [updated] = await (tx || db)(TableName.CertificateRequests)
+        .where({ id })
+        .where((unlinked) => {
+          void unlinked
+            .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
+            .orWhere((issuedWithoutCertificate) => {
+              void issuedWithoutCertificate.where("status", CertificateRequestStatus.ISSUED).whereNull("certificateId");
+            });
+        })
         .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
         .returning("*");
       return updated ?? null;
@@ -391,6 +421,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
         .select(db.ref("id").withSchema(TableName.Certificate).as("certId"))
         .select(db.ref("serialNumber").withSchema(TableName.Certificate).as("certSerialNumber"))
         .select(db.ref("status").withSchema(TableName.Certificate).as("certStatus"))
+        .select(db.ref("deletedAt").withSchema(TableName.Certificate).as("certDeletedAt"))
         .where(`${TableName.CertificateRequests}.projectId`, projectId);
 
       if (search) {
@@ -433,13 +464,20 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
         .limit(limit)) as TCertificateRequestQueryResult[];
 
       return results.map((row): TCertificateRequestWithCertificate => {
-        const { certId, certSerialNumber, certStatus, profileName: rowProfileName, ...certificateRequestData } = row;
+        const {
+          certId,
+          certSerialNumber,
+          certStatus,
+          certDeletedAt,
+          profileName: rowProfileName,
+          ...certificateRequestData
+        } = row;
 
         const certificate: TCertificates | null = certId
           ? ({
               id: certId,
               serialNumber: certSerialNumber,
-              status: certStatus
+              status: certDeletedAt ? CertStatus.DELETED : certStatus
             } as TCertificates)
           : null;
 
@@ -503,8 +541,21 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findIdsByCertificateIds = async (certificateIds: string[], tx?: Knex): Promise<string[]> => {
+    if (!certificateIds.length) return [];
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.CertificateRequests)
+        .whereIn("certificateId", certificateIds)
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate request IDs by certificate IDs" });
+    }
+  };
+
   return {
     ...certificateRequestOrm,
+    findIdsByCertificateIds,
     findByIdWithCertificate,
     findPendingByProjectId,
     findPendingValidationByCaType,
@@ -512,6 +563,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     setPendingMessage,
     transitionToPendingValidation,
     attachCertificate,
+    attachCertificateIfUnlinked,
     findByProjectId,
     countByProjectId,
     findByProjectIdWithCertificate,

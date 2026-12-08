@@ -1,0 +1,45 @@
+---
+title: "Errors and retries"
+description: "Handle errors and retries in the Perl SDK."
+---
+
+## Errors
+
+If a method fails, it throws an `Infisical::SDK::Error` object, or an object of one of these subclasses:
+
+| Class | When the SDK throws it |
+| --- | --- |
+| `Infisical::SDK::Error::Validation` | A method got a missing, unknown, or invalid argument, and the SDK sent nothing to Infisical |
+| `Infisical::SDK::Error::Request` | Infisical returned an [error response](/api-reference/overview/errors#common-status-codes). The object's `status_code`, `request_id`, and `body` methods return the details. |
+| `Infisical::SDK::Error::Network` | The SDK got no response, for example because the connection failed or timed out |
+| `Infisical::SDK::Error::ApprovalRequired` | The folder has an [approval policy](/documentation/platform/pr-workflows), so Infisical opened a change request instead of changing the secret. The object's `approval` method returns the change request. |
+
+Every error object has a `message` method, and turns into a description of the error when you print it.
+
+This example creates a secret if it doesn't exist yet:
+
+```perl
+use Scalar::Util qw(blessed);
+
+my %args = (
+    project_id  => '<project-id>',
+    environment => 'dev',
+    secret_name => 'SESSION_KEY',
+);
+
+my $secret = eval { $client->secrets->get(%args) };
+if ( my $err = $@ ) {
+    die $err
+        unless blessed $err
+        && $err->isa('Infisical::SDK::Error::Request')
+        && $err->status_code == 404;
+
+    $secret = $client->secrets->create( %args, secret_value => '<new-session-key>' );
+}
+```
+
+## Retries
+
+The SDK retries a request if Infisical returns `429`, or if a temporary network error stops the request, such as a timeout. It retries up to `max_retries` times, which you set when you [create the client](/sdks/languages/perl/client#create-a-client), and waits about 1, 2, 4, and then 8 seconds before each retry. After a `429`, it waits as long as Infisical's `Retry-After` header says instead.
+
+After a network error, the SDK retries a request that changes a secret only if the connection never opened, so a retry can't apply a change twice.

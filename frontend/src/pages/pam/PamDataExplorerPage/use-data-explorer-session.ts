@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { apiRequest } from "@app/config/request";
 import { MfaSessionStatus, TMfaSessionStatusResponse } from "@app/hooks/api/mfaSession/types";
+import { getAccessErrorMessage } from "@app/pages/pam/access-error";
+import {
+  isDeviceVerificationRequired,
+  PamDeviceVerificationContext
+} from "@app/pages/pam/PamAccountAccessPage/ReasonGate";
 
 import type {
   DataExplorerClientMessage,
@@ -38,6 +43,8 @@ type UseDataExplorerSessionOptions = {
 };
 
 const REQUEST_TIMEOUT_MS = 30_000;
+// Longer than the server's 30s query limit, so the server's own timeout message reaches the user
+const QUERY_TIMEOUT_MS = 40_000;
 
 // Cadence for the visibility-driven keepalive. The BE idle timer is 10 min;
 // 60s leaves plenty of headroom if a heartbeat drops on flaky networks.
@@ -51,6 +58,7 @@ type QueryResult = {
   transactionOpen: boolean;
   command: string;
   executionTimeMs: number;
+  messages?: string[];
 };
 
 export const useDataExplorerSession = ({
@@ -60,6 +68,9 @@ export const useDataExplorerSession = ({
   onConnectionClosed,
   onReconnected
 }: UseDataExplorerSessionOptions) => {
+  const { deviceVerificationId, requestDeviceCheck } = useContext(PamDeviceVerificationContext);
+  const deviceVerificationIdRef = useRef(deviceVerificationId);
+  deviceVerificationIdRef.current = deviceVerificationId;
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -159,7 +170,12 @@ export const useDataExplorerSession = ({
               const errMsg = [serverMsg.error, serverMsg.detail, serverMsg.hint]
                 .filter(Boolean)
                 .join("\n");
-              pending.reject(new Error(errMsg));
+              pending.reject(
+                Object.assign(new Error(errMsg), {
+                  transactionOpen: serverMsg.transactionOpen,
+                  messages: serverMsg.messages
+                })
+              );
             } else if (serverMsg.type === "connection-open-failed") {
               pending.reject(new Error(serverMsg.error));
             } else {
@@ -205,15 +221,22 @@ export const useDataExplorerSession = ({
       try {
         const { data } = await apiRequest.post<{ ticket: string }>(
           `/api/v1/pam/accounts/${accountId}/web-access-ticket`,
-          { mfaSessionId, reason: accessReason }
+          {
+            mfaSessionId,
+            reason: accessReason,
+            deviceVerificationId: deviceVerificationIdRef.current
+          }
         );
         openWebSocket(data.ticket);
       } catch (err: unknown) {
+        if (isDeviceVerificationRequired(err)) {
+          requestDeviceCheck();
+          return;
+        }
         const axiosErr = err as {
           response?: {
             data?: {
               error?: string;
-              message?: string;
               details?: {
                 mfaSessionId?: string;
                 mfaMethod?: string;
@@ -234,7 +257,7 @@ export const useDataExplorerSession = ({
           return;
         }
 
-        setErrorMessage(axiosErr?.response?.data?.message ?? "Failed to connect to database");
+        setErrorMessage(getAccessErrorMessage(err, "Failed to connect to database"));
         setIsConnecting(false);
         readyRejectRef.current?.(new Error("Failed to connect"));
       }
@@ -303,7 +326,7 @@ export const useDataExplorerSession = ({
   const sendRequest = useCallback(
     async <T extends DataExplorerServerMessage>(
       msg: Record<string, unknown>,
-      opts?: { connectionId?: string }
+      opts?: { connectionId?: string; timeoutMs?: number }
     ): Promise<T> => {
       if (readyPromiseRef.current) {
         await readyPromiseRef.current;
@@ -316,7 +339,7 @@ export const useDataExplorerSession = ({
         const timer = setTimeout(() => {
           pendingRequestsRef.current.delete(id);
           reject(new Error("Request timed out"));
-        }, REQUEST_TIMEOUT_MS);
+        }, opts?.timeoutMs ?? REQUEST_TIMEOUT_MS);
 
         pendingRequestsRef.current.set(id, {
           resolve: resolve as (m: DataExplorerServerMessage) => void,
@@ -411,7 +434,7 @@ export const useDataExplorerSession = ({
     async (connectionId: string, sql: string): Promise<QueryResult> => {
       const resp = await sendRequest<Extract<DataExplorerServerMessage, { type: "query-result" }>>(
         { type: "query", connectionId, sql },
-        { connectionId }
+        { connectionId, timeoutMs: QUERY_TIMEOUT_MS }
       );
       return {
         rows: resp.rows,
@@ -420,7 +443,8 @@ export const useDataExplorerSession = ({
         isTruncated: resp.isTruncated,
         transactionOpen: resp.transactionOpen,
         command: resp.command,
-        executionTimeMs: resp.executionTimeMs
+        executionTimeMs: resp.executionTimeMs,
+        messages: resp.messages
       };
     },
     [sendRequest]

@@ -5,7 +5,9 @@ import { TSecretRotationV2Form } from "@app/components/secret-rotations-v2/forms
 import { ReviewField } from "@app/components/secret-rotations-v2/forms/shared";
 import { DetailGroup, DetailGroupHeader } from "@app/components/v3";
 import { getRotateAtLocal } from "@app/helpers/secretRotationsV2";
+import { ALERT_EVENT_TYPE_LABELS, AlertEventType, TChannelForm } from "@app/hooks/api/alerts";
 import { SecretRotation } from "@app/hooks/api/secretRotationsV2";
+import { describeChannel } from "@app/views/Alerts";
 
 import { Auth0ClientSecretRotationReviewFields } from "./Auth0ClientSecretRotationReviewFields";
 import { AwsIamUserSecretRotationReviewFields } from "./AwsIamUserSecretRotationReviewFields";
@@ -27,7 +29,7 @@ import { OpenAIServiceAccountRotationReviewFields } from "./OpenAIServiceAccount
 import { OpenRouterApiKeyRotationReviewFields } from "./OpenRouterApiKeyRotationReviewFields";
 import { RedisCredentialsRotationReviewFields } from "./RedisCredentialsRotationReviewFields";
 import { SalesforceOauthCredentialsRotationReviewFields } from "./SalesforceOauthCredentialsRotationReviewFields";
-import { SqlCredentialsRotationReviewFields } from "./shared";
+import { GitLabTokenRotationReviewFields, SqlCredentialsRotationReviewFields } from "./shared";
 import { SnowflakeUserKeyPairRotationReviewFields } from "./SnowflakeUserKeyPairRotationReviewFields";
 import { StripeApiKeyRotationReviewFields } from "./StripeApiKeyRotationReviewFields";
 import { SupabaseApiKeyRotationReviewFields } from "./SupabaseApiKeyRotationReviewFields";
@@ -65,10 +67,51 @@ const COMPONENT_MAP: Record<SecretRotation, React.FC> = {
   [SecretRotation.CloudflareApiToken]: CloudflareApiTokenRotationReviewFields,
   [SecretRotation.CloudflareR2AccessKey]: CloudflareR2AccessKeyRotationReviewFields,
   [SecretRotation.StripeApiKey]: StripeApiKeyRotationReviewFields,
-  [SecretRotation.GcpServiceAccountKey]: GcpServiceAccountKeyRotationReviewFields
+  [SecretRotation.GcpServiceAccountKey]: GcpServiceAccountKeyRotationReviewFields,
+  [SecretRotation.ClickHouseCredentials]: SqlCredentialsRotationReviewFields,
+  [SecretRotation.GitLabServiceAccountToken]: GitLabTokenRotationReviewFields,
+  [SecretRotation.GitLabGroupAccessToken]: GitLabTokenRotationReviewFields
 };
 
-export const SecretRotationV2ReviewFields = () => {
+const FailureAlertReview = ({
+  isFailureAlertEnabled,
+  channels,
+  isFailureAlertUnavailable
+}: {
+  isFailureAlertEnabled: boolean;
+  channels: TChannelForm[];
+  isFailureAlertUnavailable: boolean;
+}) => {
+  if (isFailureAlertUnavailable) {
+    return (
+      <span className="text-sm text-muted">Not loaded. Saving leaves the alert unchanged.</span>
+    );
+  }
+
+  if (!isFailureAlertEnabled) {
+    return <span className="text-sm text-muted">No alert</span>;
+  }
+
+  return (
+    <>
+      <ReviewField label="Event">
+        {ALERT_EVENT_TYPE_LABELS[AlertEventType.SecretRotationFailed]}
+      </ReviewField>
+      {channels.map((channel) => (
+        <ReviewField key={channel.id ?? channel.name} label={channel.name}>
+          {describeChannel(channel)}
+          {channel.enabled ? "" : " (disabled)"}
+        </ReviewField>
+      ))}
+    </>
+  );
+};
+
+type Props = {
+  isFailureAlertUnavailable: boolean;
+};
+
+export const SecretRotationV2ReviewFields = ({ isFailureAlertUnavailable }: Props) => {
   const { watch } = useFormContext<TSecretRotationV2Form>();
 
   const {
@@ -79,7 +122,9 @@ export const SecretRotationV2ReviewFields = () => {
     name,
     description,
     rotationInterval,
-    rotateAtUtc
+    rotateAtUtc,
+    isFailureAlertEnabled,
+    channels
   } = watch();
 
   const Component = COMPONENT_MAP[type];
@@ -106,6 +151,16 @@ export const SecretRotationV2ReviewFields = () => {
         <div className="flex flex-wrap gap-x-8 gap-y-2">
           <ReviewField label="Name">{name}</ReviewField>
           <ReviewField label="Description">{description}</ReviewField>
+        </div>
+      </DetailGroup>
+      <DetailGroup>
+        <DetailGroupHeader className="border-b border-border pb-1">Alerts</DetailGroupHeader>
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
+          <FailureAlertReview
+            isFailureAlertEnabled={isFailureAlertEnabled}
+            channels={channels}
+            isFailureAlertUnavailable={isFailureAlertUnavailable}
+          />
         </div>
       </DetailGroup>
     </div>

@@ -7,21 +7,22 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { SecretScanningDataSources } from "@app/lib/api-docs";
+import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const GitLabDataSourceConfigSchema = z.discriminatedUnion("scope", [
-  z.object({
+  SecretScanningSharedConfigSchema.extend({
     scope: z.literal(GitLabDataSourceScope.Group).describe(SecretScanningDataSources.CONFIG.GITLAB.scope),
     groupId: z.number().describe(SecretScanningDataSources.CONFIG.GITLAB.groupId),
     groupName: z.string().trim().max(256).optional().describe(SecretScanningDataSources.CONFIG.GITLAB.groupName)
   }),
-  z.object({
+  SecretScanningSharedConfigSchema.extend({
     scope: z.literal(GitLabDataSourceScope.Account).describe(SecretScanningDataSources.CONFIG.GITLAB.scope)
   }),
-  z.object({
+  SecretScanningSharedConfigSchema.extend({
     scope: z.literal(GitLabDataSourceScope.Project).describe(SecretScanningDataSources.CONFIG.GITLAB.scope),
     projectName: z.string().trim().max(256).optional().describe(SecretScanningDataSources.CONFIG.GITLAB.projectName),
     projectId: z.number().describe(SecretScanningDataSources.CONFIG.GITLAB.projectId)
@@ -78,7 +79,7 @@ export const GitLabDataSourceListItemSchema = z
 
 export const GitLabFindingSchema = BaseSecretScanningFindingSchema.extend({
   dataSourceType: z.literal(SecretScanningDataSource.GitLab),
-  details: GitRepositoryScanFindingDetailsSchema
+  details: GitRepositoryScanFindingDetailsSchema.describe(SecretScanningFindings.DEPRECATED_FIRST_LOCATION)
 });
 
 // A group or project data source has one hook. GitLab has no account-level hook, so an account data source

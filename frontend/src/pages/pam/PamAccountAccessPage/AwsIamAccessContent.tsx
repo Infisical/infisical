@@ -1,11 +1,13 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useContext, useRef, useState } from "react";
 import { Loader2, ShieldAlert, TriangleAlert } from "lucide-react";
 
 import { Button, Label, TextArea } from "@app/components/v3";
 import { apiRequest } from "@app/config/request";
 import { MfaSessionStatus, TMfaSessionStatusResponse } from "@app/hooks/api/mfaSession/types";
 import { PamPolicyType, TPamAccount, useAccessPamAccount } from "@app/hooks/api/pam";
+import { getAccessErrorMessage } from "@app/pages/pam/access-error";
 
+import { isDeviceVerificationRequired, PamDeviceVerificationContext } from "./ReasonGate";
 import { WebAccessStatusCard } from "./WebAccessStatusCard";
 
 const resolvePolicy = (account: TPamAccount) => {
@@ -24,6 +26,7 @@ type Props = {
 
 export const AwsIamAccessContent = ({ account }: Props) => {
   const accessPamAccount = useAccessPamAccount();
+  const { deviceVerificationId, requestDeviceCheck } = useContext(PamDeviceVerificationContext);
 
   const [step, setStep] = useState<"reason" | "mfa" | "loading" | "error">("reason");
   const [reason, setReason] = useState("");
@@ -49,7 +52,8 @@ export const AwsIamAccessContent = ({ account }: Props) => {
           path: `${account.folderName}/${account.name}`,
           reason: reason.trim() || undefined,
           accessMethod: "web",
-          mfaSessionId
+          mfaSessionId,
+          deviceVerificationId
         });
 
         const consoleUrl = response.metadata?.consoleUrl;
@@ -62,11 +66,14 @@ export const AwsIamAccessContent = ({ account }: Props) => {
         popupRef.current?.close();
         window.location.href = consoleUrl;
       } catch (err: unknown) {
+        if (isDeviceVerificationRequired(err)) {
+          requestDeviceCheck();
+          return;
+        }
         const axiosErr = err as {
           response?: {
             data?: {
               error?: string;
-              message?: string;
               details?: { mfaSessionId?: string };
             };
           };
@@ -105,11 +112,18 @@ export const AwsIamAccessContent = ({ account }: Props) => {
           }
         }
 
-        setErrorMessage(axiosErr?.response?.data?.message ?? "Failed to access AWS Console");
+        setErrorMessage(getAccessErrorMessage(err, "Failed to access AWS Console"));
         setStep("error");
       }
     },
-    [account.folderName, account.name, reason, accessPamAccount]
+    [
+      account.folderName,
+      account.name,
+      reason,
+      accessPamAccount,
+      deviceVerificationId,
+      requestDeviceCheck
+    ]
   );
 
   const handleReasonSubmit = useCallback(() => {

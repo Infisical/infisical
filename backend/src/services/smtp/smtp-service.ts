@@ -1,6 +1,7 @@
 import { render } from "@react-email/components";
 import { createTransport } from "nodemailer";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
+import type { XOAuth2ProvisionCallback } from "nodemailer/lib/xoauth2";
 import React from "react";
 
 import { getConfig } from "@app/lib/config/env";
@@ -10,9 +11,12 @@ import { logger } from "@app/lib/logger";
 import {
   AccessApprovalRequestTemplate,
   AccessApprovalRequestUpdatedTemplate,
+  AccessPamRequestAutoApprovedTemplate,
   AccessPamRequestBypassedTemplate,
   AccessPamRequestTemplate,
   AccountDeletionConfirmationTemplate,
+  AgentVaultFreeUsageLimitTemplate,
+  AgentVaultFreeUsageWarningTemplate,
   AlertNotificationTemplate,
   AuditLogMigrationAlertTemplate,
   AuditReportTemplate,
@@ -25,7 +29,6 @@ import {
   ExternalImportStartedTemplate,
   ExternalImportSucceededTemplate,
   HealthAlertTemplate,
-  HoneyTokenTriggeredTemplate,
   IntegrationSyncFailedTemplate,
   LegacyPkiDeprecationTemplate,
   MfaRecoveryCodeUsedTemplate,
@@ -51,10 +54,8 @@ import {
   SecretLeakIncidentTemplate,
   SecretReminderTemplate,
   SecretRequestCompletedTemplate,
-  SecretRotationFailedTemplate,
   SecretScanningScanFailedTemplate,
   SecretScanningSecretsDetectedTemplate,
-  SecretSyncFailedTemplate,
   ServiceTokenExpiryNoticeTemplate,
   SignupEmailVerificationTemplate,
   SignupExistingAccountTemplate,
@@ -92,6 +93,7 @@ export enum SmtpTemplates {
   AccessApprovalRequestUpdated = "accessApprovalRequestUpdated",
   AccessSecretRequestBypassed = "accessSecretRequestBypassed",
   AccessPamRequestBypassed = "accessPamRequestBypassed",
+  AccessPamRequestAutoApproved = "accessPamRequestAutoApproved",
   AccessPamRequest = "accessPamRequest",
   PkiApprovalRequestNeedsReview = "pkiApprovalRequestNeedsReview",
   SecretApprovalRequestNeedsReview = "secretApprovalRequestNeedsReview",
@@ -110,14 +112,14 @@ export enum SmtpTemplates {
   WorkspaceInvite = "workspaceInvitation",
   ScimUserProvisioned = "scimUserProvisioned",
   ScimTokenExpired = "scimTokenExpired",
+  AgentVaultFreeUsageWarning = "agentVaultFreeUsageWarning",
+  AgentVaultFreeUsageLimit = "agentVaultFreeUsageLimit",
   PkiExpirationAlert = "pkiExpirationAlert",
   IntegrationSyncFailed = "integrationSyncFailed",
-  SecretSyncFailed = "secretSyncFailed",
   ExternalImportSuccessful = "externalImportSuccessful",
   ExternalImportFailed = "externalImportFailed",
   ExternalImportStarted = "externalImportStarted",
   SecretRequestCompleted = "secretRequestCompleted",
-  SecretRotationFailed = "secretRotationFailed",
   ProjectAccessRequest = "projectAccess",
   OrgAdminProjectDirectAccess = "orgAdminProjectFolderGrantAccess",
   PamFolderAdminAccess = "pamFolderAdminAccess",
@@ -130,7 +132,6 @@ export enum SmtpTemplates {
   DynamicSecretLeaseRevocationFailed = "dynamicSecretLeaseRevocationFailed",
   CredentialRotationFailed = "credentialRotationFailed",
   AuditLogMigrationAlert = "auditLogMigrationAlert",
-  HoneyTokenTriggered = "honeyTokenTriggered",
   AuditReport = "auditReport",
   AlertNotification = "alertNotification"
 }
@@ -167,6 +168,7 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.ExternalImportSuccessful]: ExternalImportSucceededTemplate,
   [SmtpTemplates.AccessSecretRequestBypassed]: SecretApprovalRequestBypassedTemplate,
   [SmtpTemplates.AccessPamRequestBypassed]: AccessPamRequestBypassedTemplate,
+  [SmtpTemplates.AccessPamRequestAutoApproved]: AccessPamRequestAutoApprovedTemplate,
   [SmtpTemplates.AccessPamRequest]: AccessPamRequestTemplate,
   [SmtpTemplates.PkiApprovalRequestNeedsReview]: PkiApprovalRequestNeedsReviewTemplate,
   [SmtpTemplates.IntegrationSyncFailed]: IntegrationSyncFailedTemplate,
@@ -175,12 +177,12 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.WorkspaceInvite]: ProjectInvitationTemplate,
   [SmtpTemplates.ScimUserProvisioned]: ScimUserProvisionedTemplate,
   [SmtpTemplates.ScimTokenExpired]: ScimTokenExpiryNoticeTemplate,
+  [SmtpTemplates.AgentVaultFreeUsageWarning]: AgentVaultFreeUsageWarningTemplate,
+  [SmtpTemplates.AgentVaultFreeUsageLimit]: AgentVaultFreeUsageLimitTemplate,
   [SmtpTemplates.SecretRequestCompleted]: SecretRequestCompletedTemplate,
   [SmtpTemplates.UnlockAccount]: UnlockAccountTemplate,
   [SmtpTemplates.ServiceTokenExpired]: ServiceTokenExpiryNoticeTemplate,
   [SmtpTemplates.SecretReminder]: SecretReminderTemplate,
-  [SmtpTemplates.SecretRotationFailed]: SecretRotationFailedTemplate,
-  [SmtpTemplates.SecretSyncFailed]: SecretSyncFailedTemplate,
   [SmtpTemplates.OrgAdminProjectDirectAccess]: OrgAdminProjectFolderGrantAccessTemplate,
   [SmtpTemplates.PamFolderAdminAccess]: PamFolderAdminAccessTemplate,
   [SmtpTemplates.ProjectAccessRequest]: ProjectAccessRequestTemplate,
@@ -196,7 +198,6 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.DynamicSecretLeaseRevocationFailed]: DynamicSecretLeaseRevocationFailedTemplate,
   [SmtpTemplates.CredentialRotationFailed]: CredentialRotationFailedTemplate,
   [SmtpTemplates.AuditLogMigrationAlert]: AuditLogMigrationAlertTemplate,
-  [SmtpTemplates.HoneyTokenTriggered]: HoneyTokenTriggeredTemplate,
   [SmtpTemplates.AuditReport]: AuditReportTemplate,
   [SmtpTemplates.AlertNotification]: AlertNotificationTemplate
 };
@@ -257,7 +258,12 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
     return isConnected;
   };
 
-  return { sendMail, verify };
+  // set after construction: the token source needs the db and KMS, which are built later
+  const useOAuthAccessTokens = (provisionCallback: XOAuth2ProvisionCallback) => {
+    smtp.set("oauth2_provision_cb", provisionCallback);
+  };
+
+  return { sendMail, verify, useOAuthAccessTokens };
 };
 
 export const throwIfSmtpError = (err: unknown, logMessage: string) => {

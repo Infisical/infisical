@@ -16,6 +16,7 @@ export type TAcmeCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     dnsAppConnectionId: string;
     dnsProviderConfig: {
@@ -36,6 +37,7 @@ export type TAzureAdCsCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     azureAdcsConnectionId: string;
     templateName: string;
@@ -49,6 +51,7 @@ export type TAdcsCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     caName: string;
@@ -62,6 +65,7 @@ export type TAwsPcaCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     certificateAuthorityArn: string;
@@ -82,6 +86,13 @@ export type TDigiCertVerifiedContact = {
   telephone: string;
 };
 
+export type TDigiCertDnsZone = {
+  provider: AcmeDnsProvider;
+  appConnectionId: string;
+  hostedZoneId: string;
+  zoneName: string;
+};
+
 export type TDigiCertCertificateAuthority = {
   id: string;
   projectId: string;
@@ -89,12 +100,14 @@ export type TDigiCertCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     organizationId: number;
     productNameId: string;
     purpose?: DigiCertCaPurpose;
     verifiedContact?: TDigiCertVerifiedContact;
+    dnsZones?: TDigiCertDnsZone[];
   };
 };
 
@@ -105,6 +118,7 @@ export type TGoDaddyCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     productType: GoDaddyProductType;
@@ -118,6 +132,7 @@ export type TAwsAcmPublicCaCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     dnsAppConnectionId: string;
@@ -133,6 +148,7 @@ export type TVenafiTppCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     appConnectionId: string;
     policyDN: string;
@@ -146,6 +162,7 @@ export type TInternalCertificateAuthority = {
   status: CaStatus;
   name: string;
   enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
   configuration: {
     type: InternalCaType;
     friendlyName?: string;
@@ -173,11 +190,27 @@ export type TInternalCertificateAuthority = {
     crlDistributionPointUrls?: string[];
     disableManagedCrlDistributionPointUrl?: boolean;
     isOcspEnabled?: boolean;
+    crlValidityDays?: number;
   };
 };
 
 export const MAX_INTERNAL_CA_DISTRIBUTION_POINT_URLS = 4;
 export const MAX_DISTRIBUTION_POINT_URL_LENGTH = 2048;
+export const DEFAULT_CRL_VALIDITY_DAYS = 7;
+export const MIN_CRL_VALIDITY_DAYS = 1;
+export const MAX_CRL_VALIDITY_DAYS = 365;
+
+export type TCaCrl = {
+  id: string;
+  crl: string;
+  thisUpdate: string;
+  nextUpdate: string;
+  crlNumber: number | null;
+};
+
+export type TRegenerateCaCrlResponse = {
+  crl: TCaCrl;
+};
 
 export type TUnifiedCertificateAuthority =
   | TAcmeCertificateAuthority
@@ -190,10 +223,16 @@ export type TUnifiedCertificateAuthority =
   | TVenafiTppCertificateAuthority
   | TInternalCertificateAuthority;
 
+export type TUpdateCertificateAuthorityResponse = TUnifiedCertificateAuthority & {
+  crlWarning?: string;
+};
+
 export type TCreateCertificateAuthorityDTO = Omit<
   TUnifiedCertificateAuthority,
-  "id" | "enableDirectIssuance" | "projectId"
->;
+  "id" | "enableDirectIssuance" | "projectId" | "hasDeleteProtection"
+> & {
+  hasDeleteProtection?: boolean;
+};
 export type TUpdateCertificateAuthorityDTO = Partial<
   Omit<TUnifiedCertificateAuthority, "projectId">
 > & {
@@ -208,6 +247,7 @@ export type TDeleteCertificateAuthorityDTO = {
 
 export type TCertificateAuthority = {
   id: string;
+  name: string;
   parentCaId?: string;
   projectId: string;
   type: InternalCaType;
@@ -274,6 +314,26 @@ export type TImportCaCertificateDTO = {
 
 export type TImportCaCertificateResponse = {
   message: string;
+  caId: string;
+};
+
+export type TCaCrossSignedCertificate = {
+  caId: string;
+  certificate: string;
+  certificateChain: string;
+  issuer: string;
+  serialNumber: string;
+  notBefore: string;
+  notAfter: string;
+};
+
+export type TImportCaCrossSignedCertificateDTO = {
+  caId: string;
+  certificate: string;
+  certificateChain: string;
+};
+
+export type TDeleteCaCrossSignedCertificateDTO = {
   caId: string;
 };
 

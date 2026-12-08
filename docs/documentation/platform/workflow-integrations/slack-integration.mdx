@@ -86,12 +86,34 @@ This guide will provide step by step instructions on how to configure Slack inte
 
       </Step>
       <Step title="Input app credentials from Slack">
-        Copy the Client ID and Client Secret values from your newly created custom Slack app and add them to Infisical.
+        Copy the Client ID, Client Secret, and Signing Secret values from your newly created custom Slack app and add them to Infisical. The **Signing secret** lets [PAM send access requests to approvers' direct messages](/documentation/platform/pam/access-requests/overview#send-requests-to-approvers-in-slack) and lets approvers approve from Slack.
         ![admin-slack-app-credentials](/images/platform/workflow-integrations/slack-integration/admin-slack-integration-app-credentials.png)
         ![admin-slack-app-credentials-form](/images/platform/workflow-integrations/slack-integration/admin-slack-integration-app-credential-form.png)
         Complete the admin setup by selecting **Save**.
       </Step>
 
+    </Steps>
+
+    ### Update a Slack app created before approver direct messages
+
+    A Slack app created before Infisical could direct message PAM approvers is missing the permissions and settings they need. To add them:
+
+    <Steps>
+      <Step title="Add the bot scopes">
+        On api.slack.com, open your Infisical app and go to **OAuth & Permissions**. Under **Bot Token Scopes**, add `im:write`, `users:read`, and `users:read.email`.
+      </Step>
+      <Step title="Turn on the Messages tab">
+        Go to **App Home** and turn on **Messages Tab**, so approvers can see the direct messages the app sends.
+      </Step>
+      <Step title="Turn on interactivity">
+        Go to **Interactivity & Shortcuts**, turn on **Interactivity**, and set the **Request URL** to `https://<your-infisical-domain>/api/v1/workflow-integrations/slack/interactions`. Slack has to be able to reach this URL.
+      </Step>
+      <Step title="Add the signing secret">
+        Copy the **Signing Secret** from the app's **Basic Information** page. In Infisical, select **Server Console**, go to **Integrations**, expand **Slack**, paste it into **Signing secret**, and select **Save**.
+      </Step>
+      <Step title="Reconnect the integrations">
+        Ask organization admins to reconnect their Slack integrations. The folder **Approvals** tab shows a **Reconnect** button when an integration needs it.
+      </Step>
     </Steps>
 
     ### Create Slack workflow integration

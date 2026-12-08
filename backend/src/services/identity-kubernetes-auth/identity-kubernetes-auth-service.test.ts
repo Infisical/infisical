@@ -1,8 +1,11 @@
-import { createMongoAbility } from "@casl/ability";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { TKubernetesTemplateFields } from "@app/ee/services/identity-auth-template/identity-auth-template-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError } from "@app/lib/errors";
 
 import { identityKubernetesAuthServiceFactory } from "./identity-kubernetes-auth-service";
@@ -51,11 +54,13 @@ const createService = ({
     allowedAudience: ""
   },
   templateGatewayColumns = NO_GATEWAY,
-  identityAuthMethods = [] as string[]
+  identityAuthMethods = [] as string[],
+  storedAuthOverrides = {} as Record<string, unknown>
 }: {
   templateBlobFields?: TKubernetesTemplateFields;
   templateGatewayColumns?: typeof NO_GATEWAY;
   identityAuthMethods?: string[];
+  storedAuthOverrides?: Record<string, unknown>;
 } = {}) => {
   const templateRow = {
     id: TEMPLATE_ID,
@@ -88,7 +93,8 @@ const createService = ({
     verifyTlsCertificate: false,
     encryptedKubernetesCaCertificate: null,
     encryptedKubernetesTokenReviewerJwt: null,
-    ...NO_GATEWAY
+    ...NO_GATEWAY,
+    ...storedAuthOverrides
   };
 
   const identityKubernetesAuthDAL = {
@@ -116,22 +122,22 @@ const createService = ({
       })
     },
     keyStore: { setItemWithExpiryNX: vi.fn() },
-    permissionService: {
+    orgPermissionService: {
       getOrgPermission: vi
         .fn()
-        .mockResolvedValue({ permission: createMongoAbility([{ action: "manage", subject: "all" }]) }),
-      getProjectPermission: vi.fn(),
-      getActorGrantAbilities: vi.fn().mockResolvedValue([])
+        .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] })),
+      getGrantPermissions: vi.fn().mockResolvedValue([])
     },
-    licenseService: {
-      getPlan: vi.fn().mockResolvedValue({
-        machineIdentityAuthTemplates: true,
-        gateway: true,
-        gatewayPool: true,
-        ipAllowlisting: true
-      })
-    },
-    kmsService: {
+    projectPermissionService: { getProjectPermission: vi.fn(), getGrantPermissions: vi.fn().mockResolvedValue([]) },
+    secretsPermissionService: { getFolderGrantPermissions: vi.fn().mockResolvedValue([]) },
+    actorGrantsService: { getActorGrants: vi.fn() },
+    licenseService: new FakeLicenseService().setPlan(ORG_ID, {
+      machineIdentityAuthTemplates: true,
+      gateway: true,
+      gatewayPool: true,
+      ipAllowlisting: true
+    }),
+    kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({
         encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
@@ -142,7 +148,6 @@ const createService = ({
     gatewayPoolService: { pickHealthyGateway: vi.fn(), runWithPoolFailover: vi.fn() },
     gatewayPoolDAL: { findById: vi.fn().mockResolvedValue(null) },
     orgDAL: {
-      findById: vi.fn().mockResolvedValue({ id: ORG_ID, shouldUseNewPrivilegeSystem: true }),
       findOne: vi.fn(),
       findEffectiveOrgMembership: vi.fn()
     },
@@ -158,10 +163,10 @@ const createService = ({
 };
 
 const baseActor = {
-  actor: "user",
-  actorId: "actor-id",
-  actorAuthMethod: undefined,
-  actorOrgId: ORG_ID
+  actor: {
+    principal: { type: ActorType.USER, id: "actor-id" },
+    org: { id: ORG_ID, shouldUseNewPrivilegeSystem: true }
+  } as unknown as TActorContext
 };
 
 const attachWithTemplate = (service: ReturnType<typeof createService>["service"]) =>
@@ -310,5 +315,74 @@ describe("identityKubernetesAuthServiceFactory template lock", () => {
     } as unknown as Parameters<typeof service.updateKubernetesAuth>[0]);
 
     expect(identityAuthTemplateDAL.findByIdForShare).not.toHaveBeenCalled();
+  });
+});
+
+describe("identityKubernetesAuthServiceFactory stored reviewer JWT", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const withStoredJwt = (overrides: Record<string, unknown> = {}) =>
+    createService({
+      identityAuthMethods: [IdentityAuthMethod.KUBERNETES_AUTH],
+      storedAuthOverrides: { encryptedKubernetesTokenReviewerJwt: Buffer.from("stored-reviewer-jwt"), ...overrides }
+    });
+
+  it("reports a stored JWT without returning it", async () => {
+    const { service } = withStoredJwt();
+
+    const config = await service.getKubernetesAuth({
+      ...baseActor,
+      identityId: IDENTITY_ID
+    } as unknown as Parameters<typeof service.getKubernetesAuth>[0]);
+
+    expect(config.tokenReviewerJwt).toBe("");
+    expect(config.hasTokenReviewerJwt).toBe(true);
+  });
+
+  it("attaches without returning the JWT", async () => {
+    const { service } = createService();
+
+    const config = await attachWithTemplate(service);
+
+    expect(config.tokenReviewerJwt).toBe("");
+    expect(config.hasTokenReviewerJwt).toBe(true);
+  });
+
+  it.each([
+    { name: "a blank JWT keeps it", tokenReviewerJwt: "", hasTokenReviewerJwt: true },
+    { name: "a new JWT replaces it", tokenReviewerJwt: "new-reviewer-jwt", hasTokenReviewerJwt: true },
+    { name: "null removes it", tokenReviewerJwt: null, hasTokenReviewerJwt: false }
+  ])("updates without returning the JWT: $name", async ({ tokenReviewerJwt, hasTokenReviewerJwt }) => {
+    const { service } = withStoredJwt();
+
+    const config = await service.updateKubernetesAuth({
+      ...baseActor,
+      identityId: IDENTITY_ID,
+      tokenReviewerJwt
+    } as unknown as Parameters<typeof service.updateKubernetesAuth>[0]);
+
+    expect(config.tokenReviewerJwt).toBe("");
+    expect(config.hasTokenReviewerJwt).toBe(hasTokenReviewerJwt);
+  });
+
+  it.each([
+    { name: "a host change", stored: {}, change: { kubernetesHost: "https://1.1.1.1" } },
+    {
+      name: "a gateway cleared by the pool field",
+      stored: { gatewayV2Id: "gateway-id" },
+      change: { gatewayPoolId: null }
+    },
+    { name: "a pool cleared by the gateway field", stored: { gatewayPoolId: "pool-id" }, change: { gatewayId: null } }
+  ])("rejects $name that does not resupply the stored JWT", async ({ stored, change }) => {
+    const { service, identityKubernetesAuthDAL } = withStoredJwt(stored);
+
+    await expect(
+      service.updateKubernetesAuth({
+        ...baseActor,
+        identityId: IDENTITY_ID,
+        ...change
+      } as unknown as Parameters<typeof service.updateKubernetesAuth>[0])
+    ).rejects.toThrow("requires supplying tokenReviewerJwt");
+    expect(identityKubernetesAuthDAL.updateById).not.toHaveBeenCalled();
   });
 });

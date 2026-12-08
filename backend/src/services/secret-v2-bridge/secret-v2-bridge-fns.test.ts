@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
-import { ClientClosedRequestError } from "@app/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
   buildHierarchy,
   expandSecretReferencesGroupedByPath,
   fnSecretBulkDelete,
-  generatePaths
+  generatePaths,
+  queueDeferredReferenceSyncs
 } from "./secret-v2-bridge-fns";
 
 vi.mock("@app/lib/logger", () => ({
@@ -301,6 +303,22 @@ describe("expandSecretReferencesGroupedByPath", () => {
     ).rejects.toBeInstanceOf(ClientClosedRequestError);
   });
 
+  test("rethrows a secret too large to expand instead of reporting it with the other failures", async () => {
+    const secrets = [makeSecret("/a", "A1"), makeSecret("/b", "B1")];
+    const tooLarge = new BadRequestError({ name: "SecretReferenceExpansionTooLarge", message: "too large" });
+
+    await expect(
+      expandSecretReferencesGroupedByPath({
+        secrets,
+        environment: "dev",
+        expandSecretReferences: async ({ secretKey }) => {
+          if (secretKey === "B1") throw tooLarge;
+          throw new Error(`cannot expand ${secretKey}`);
+        }
+      })
+    ).rejects.toBe(tooLarge);
+  });
+
   test("keeps the mapping correct across many paths", async () => {
     const pathCount = 2000;
     const secrets = Array.from({ length: pathCount }, (_, i) => makeSecret(`/p-${i}`, `K${i}`));
@@ -322,6 +340,8 @@ describe("expandSecretReferencesGroupedByPath", () => {
 });
 
 describe("fnSecretBulkDelete", () => {
+  const emit = vi.fn().mockResolvedValue(undefined);
+
   test("removes the reminder of every deleted shared secret, whatever the legacy repeat-days column holds", async () => {
     const removeSecretReminder = vi.fn().mockResolvedValue(undefined);
     const tx = { tx: "bulk-delete" } as never;
@@ -341,10 +361,78 @@ describe("fnSecretBulkDelete", () => {
       },
       secretQueueService: { removeSecretReminder },
       folderCommitService: { createCommit: vi.fn() },
-      secretVersionDAL: { findLatestVersionMany: vi.fn().mockResolvedValue({}) }
+      secretVersionDAL: { findLatestVersionMany: vi.fn().mockResolvedValue({}) },
+      eventEmitter: { emit },
+      eventScope: { projectId: "proj-1", environment: "dev", secretPath: "/" }
     } as never);
 
     expect(removeSecretReminder).toHaveBeenCalledTimes(1);
     expect(removeSecretReminder).toHaveBeenCalledWith({ secretId: "secret-1", projectId: "proj-1" }, tx);
+  });
+
+  // The personal override deleted alongside a shared key is one user's, not the project's.
+  test("emits secret.modified for the deleted shared secret only, in the caller's transaction", async () => {
+    const tx = { tx: "bulk-delete" } as never;
+
+    await fnSecretBulkDelete({
+      folderId: "folder-1",
+      projectId: "proj-1",
+      inputSecrets: [{ type: SecretType.Shared, secretKey: "DB_PASSWORD" }],
+      actorId: "user-1",
+      tx,
+      commitChanges: [],
+      secretDAL: {
+        deleteMany: vi.fn().mockResolvedValue([
+          { id: "secret-1", type: SecretType.Shared },
+          { id: "secret-2", type: SecretType.Personal }
+        ])
+      },
+      secretQueueService: { removeSecretReminder: vi.fn() },
+      folderCommitService: { createCommit: vi.fn() },
+      secretVersionDAL: { findLatestVersionMany: vi.fn().mockResolvedValue({}) },
+      eventEmitter: { emit },
+      eventScope: { projectId: "proj-1", environment: "dev", secretPath: "/app" }
+    } as never);
+
+    expect(emit).toHaveBeenLastCalledWith(
+      [
+        {
+          id: expect.any(String) as string,
+          type: "com.infisical.secrets.secret.modified.v1",
+          data: {
+            secretId: "secret-1",
+            projectId: "proj-1",
+            environment: "dev",
+            secretPath: "/app",
+            modificationType: "deleted"
+          }
+        }
+      ],
+      tx
+    );
+  });
+});
+
+describe("queueDeferredReferenceSyncs", () => {
+  const sync = (secretPath: string) => ({
+    projectId: "p1",
+    orgId: "o1",
+    environmentSlug: "dev",
+    environmentName: "Development",
+    secretPath,
+    actor: ActorType.PLATFORM,
+    actorId: ""
+  });
+
+  test("logs a sync that fails to queue and still queues the others, without throwing", async () => {
+    vi.mocked(logger.error).mockClear();
+    const syncSecrets = vi.fn().mockRejectedValueOnce(new Error("redis down")).mockResolvedValue(undefined);
+
+    await expect(
+      queueDeferredReferenceSyncs({ syncSecrets }, [sync("/a"), sync("/b"), sync("/c")])
+    ).resolves.toBeUndefined();
+
+    expect(syncSecrets).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

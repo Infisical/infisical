@@ -143,6 +143,11 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
       store[key] = String(current + value);
       return current + value;
     },
+    incrementByWithFixedExpiry: async (key, value) => {
+      const current = typeof store[key] === "string" ? parseInt(store[key] as string, 10) : 0;
+      store[key] = String(current + value);
+      return current + value;
+    },
     claimLeastLoaded: async (keys, baseOccupancies) => {
       if (keys.length === 0) return 0;
       if (keys.length !== baseOccupancies.length) {
@@ -162,6 +167,11 @@ export const inMemoryKeyStore = (): TKeyStoreFactory => {
       const current = typeof store[chosen] === "string" ? parseInt(store[chosen] as string, 10) : 0;
       store[chosen] = String(current + 1);
       return bestIdx;
+    },
+    deleteItemIfValue: async (key, value) => {
+      if (store[key] !== value) return false;
+      delete store[key];
+      return true;
     },
     decrementIfExists: async (key) => {
       if (typeof store[key] !== "string") {

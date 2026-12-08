@@ -14,16 +14,18 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 
 | Directory                          | Purpose                                                                                                                |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `pam/`                             | Shared enums, permission helpers (`pam-permission.ts`), validators, policy registry (`pam-policies.ts`), and this file |
+| `pam/`                             | Shared enums, permission adapters (`pam-permission.ts`), validators, policy registry (`pam-policies.ts`), and this file |
 | `pam-folder/`                      | Folder CRUD + folder-level permission checks                                                                           |
 | `pam-account/`                     | Account CRUD, credential encryption, gateway attachment, SSH CA, account-type config                                   |
 | `pam-account-template/`            | Account templates (type + policies + settings)                                                                         |
 | `pam-account-rotation/`            | Scheduled + on-demand SQL credential rotation                                                                          |
 | `pam-session/` + `pam-web-access/` | Session lifecycle and WebSocket session handlers (Postgres/SSH/RDP)                                                    |
 | `pam-session-recording/`           | Recording chunk storage/retrieval + storage providers                                                                  |
+| `pam-session-activity/`            | Turns each newly stored recording chunk into events for log streams that opted into session activity                   |
 | `pam-membership/`                  | Product + resource membership management                                                                               |
 | `pam-project/`                     | PAM project bootstrap + resolver                                                                                       |
 | `pam-access-request/`              | PAM's face on the shared approvals system: folder config, notifications, read models, approval resource               |
+| `pam-device-posture/`              | Require Device Posture: device checks against EDR providers (SentinelOne), verification codes, enforcement            |
 | `pam-discovery/`                   | Discovery sources → staged accounts for import                                                                         |
 
 Routes: `backend/src/ee/routes/v1/pam-routers/`. DI wiring: `backend/src/server/routes/index.ts` (narrow
@@ -33,9 +35,14 @@ new deps with `Pick<>`).
 
 Two tiers: **product membership** (`PamProductRole`: Admin/Member) + **resource membership** scoped to a
 folder or account (`PamResourceRole`: Admin/Operator/Connector/Auditor; Operator is Connector plus
-`ViewCredentials`, with no approval rights so credential approval can't be self-served). Shared helpers live in
-`pam/pam-permission.ts` (`verifyProductMembership`, `checkAccountAccess`, `getResourceIdsWithActions`, …) —
-use them instead of re-implementing. Every list/mutation endpoint checks an **action**, not just
+`ViewCredentials`, with no approval rights so credential approval can't be self-served). Every resource check and
+read lives on `pamPermissionService` in the PAM domain (`getPamPermission`, `assertAccountAccess`,
+`canAccessAccount`, `getResourceIdsWithActions`, `getLaunchAccessRemainingMs`, `getAccountPermissionRules`, and
+`within(tx)` for a re-check that must see the caller's uncommitted membership change); never read PAM memberships
+or evaluate PAM roles outside it. `pam/pam-permission.ts` keeps only positional adapters over it and
+`verifyProductMembership`. PAM services take the request's actor context
+(`actor: req.actor`); never rebuild one from flat actor fields, which drops a delegated token's scope
+narrowing. Every list/mutation endpoint checks an **action**, not just
 membership. There is **no org-admin fallback**: permission needs project-scoped membership. Instead, a user
 (never a machine identity) holding the org Admin role (the role itself, checked with `hasRole`, not a
 permission) can list every folder
@@ -49,9 +56,9 @@ Gotchas:
 - **Product membership is plain project membership, so PAM roles inherit the generic project role rules.**
   `PamProductRole.Admin`/`Member` are stored as the `admin`/`member` project membership roles, which means a
   product member would otherwise pick up the generic project Member ability — including identity CRUD.
-  In a PAM project those slugs resolve to their own rule sets — `pamProjectAdminPermissions` /
-  `pamProjectMemberPermissions` in `permission/default-roles.ts`, dispatched by project type in
-  `buildProjectPermissionRules` — rather than the generic project Admin/Member abilities. A product
+  In a PAM project those slugs resolve to their own rule sets (`PamProjectRoles` in
+  `domains/pam/pam/ce/models/pam-project-roles.ts`, which `domains.ts` hands to Projects) rather than the
+  generic project Admin/Member abilities. A product
   member gets read-only visibility of members, groups and identities and nothing else, because
   everything they are entitled to comes from their folder/account memberships. Managing identities,
   users and groups is a product admin responsibility; without the split, a product member inherited
@@ -96,7 +103,9 @@ Each type's full config (connection/credential schemas, icon, label, sanitized-c
 in one `ACCOUNT_TYPE_CONFIGS` entry in `pam-account/pam-account-schemas.ts`. Forms are **schema-driven**:
 the frontend renders create/edit forms from `GET /pam/accounts/types` metadata, so there are **no per-type
 frontend components**. Adding a type is mostly a config entry + an icon; the gateway extension points are
-`extractGatewayTarget` and `buildSessionGatewayConnectionDetails` in the same file.
+`extractGatewayTarget` and `buildSessionGatewayConnectionDetails` in the same file. CockroachDB reuses the
+Postgres implementation throughout and reaches the gateway as `postgres` (`resolveGatewayAccountType`, mirrored
+by the CLI's capability check), so it needs no gateway upgrade.
 
 **Auth methods** are a discriminated union on `credentials`. `forceWhen` (a UI hint, applied server-side
 by `applyForcedFields` on create/update and mirrored by the form) pins fields an auth method leaves no
@@ -129,11 +138,14 @@ Gateway-routed types run through one RPC — `testConnectionWithGateway` → the
 Windows RDP, SSH cert auth, MsSQL NTLM/Kerberos, and K8s gateway-auth). A null test result (gateway offline / missing
 the connection-test protocol) skips rather than blocks.
 
-Cloud types use one of two brokering models instead of a plain gateway TCP proxy: **gateway-less** (`AwsIam`,
-`requiresGateway: false`) mints short-lived STS credentials in `access()` and returns them in session
-metadata; **gateway-injection** (`GcpServiceAccount`, `AzureCli`) proxies the cloud REST API through the
-gateway and injects a backend-minted short-lived token so no credential reaches the client. See
-`access()` / `getSessionCredentials` and the CLI `packages/pam/handlers/<provider>`.
+Cloud types use one of two brokering models instead of a plain gateway TCP proxy: **gateway-less** mints
+short-lived credentials in `access()` and returns them in session metadata; **gateway-injection**
+(`GcpServiceAccount`, `AzureCli`) proxies the cloud REST API through the gateway and injects a backend-minted
+short-lived token so no credential reaches the client. `AwsIam` (`requiresGateway: false`) is both: the console,
+and any account without a gateway, is gateway-less and capped at one hour, because Infisical Cloud's `AssumeRole`
+is role chaining. CLI sessions on an account with a gateway go through it instead, and the gateway re-signs each
+request (SigV4) with STS credentials it re-fetches from `getSessionCredentials` before they expire, so the session
+can outlive them. See `access()` / `getSessionCredentials` and the CLI `packages/pam/handlers/<provider>`.
 
 **Snowflake is gateway-injection with no wire protocol**: the gateway answers the part of Snowflake's REST
 API that drivers speak and runs each statement through its own client (CLI `packages/pam/handlers/snowflake/`),
@@ -186,9 +198,20 @@ policies apply before the session starts; gateway-enforced ones flow to the gate
 **Settings** (recording, password constraints, log masking) are a separate concept — they live in the
 template's `settings` column, not `policies`. Both are edited on the template detail sheet's "General" tab.
 
-**External recording storage** is the `aws-s3` backend whether the connection is AWS or S3-Compatible Storage
-(`resolveS3RecordingAccess`). Don't add a backend per provider: the value is in each chunk's AAD and in the
-backend list gateways read. Hosts beyond the built-in providers come from the server admin's
+**Max Access Duration caps the approved access window, not a session**: it resolves only with Require Approval
+on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
+clamps every grant, break glass included, to the template's current max.
+
+**Output masking fails closed**: an older gateway would silently ignore the rule, so
+`assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
+gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
+strips unknown keys, so a capability missing there is never stored and every check on it fails.
+
+**External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
+(`resolveS3RecordingAccess`), and `azure-blob` for Azure Blob Storage connections. Don't add a backend per S3 provider: the value is in each chunk's AAD and in the
+backend list gateways read. Only a store that doesn't speak the S3 API gets its own backend (`azure-blob`), and
+then it also needs a gateway capability (`recordingGatewayOptions`), an entry in `PAM_RECORDING_BACKEND_DETAILS`,
+and its hosts in the CSP `connect-src` in `frontend/index.html`. Hosts beyond the built-in providers come from the server admin's
 `allowedStorageHostnames`, which `serve-ui.ts` also adds to the CSP `connect-src`, since browsers fetch chunks directly.
 
 **Break-glass** lets a requester self-approve their own pending request, and needs **both** gates open:
@@ -204,6 +227,13 @@ column and the resource never reads it (a PAM policy stays `hard`). Omitting `br
 leaves the stored list alone so a steps-only client can't switch break-glass off by accident. The grant records `isBreakGlass` +
 `bypassReason`, and `PAM_ACCESS_POLICY_BYPASSED` must carry `accountId`/`folderId` or the event is hidden
 from folder and account auditors (see the audit-log gotcha under Permissions).
+
+**Auto-approval** also needs both gates: the template's `allow-auto-approval` (false without
+`requires-approval`, like break-glass) and rules on the folder's approval policy, which PAM saves through the
+folder's approval configuration. The rules belong to the shared approval module; PAM only implements
+`allowsAutoApproval`, the notification, and `PAM_ACCESS_REQUEST_AUTO_APPROVED`. A break-glass request skips
+them, since it approves itself. A folder can have rules and no approvers; its requests are then granted by a
+rule or refused at submission.
 
 ## Discovery
 
@@ -225,6 +255,10 @@ only surfaces are `isStale` on the account and the source's Stale Accounts tab (
 /pam/discovery-sources/:sourceId/stale-accounts`), so an admin can decide whether to delete it. Don't add a
 staleness check to a code path; if the target is really gone, the operation's own failure is the signal.
 
+**Scan caps.** On Cloud a scan stores new discovered accounts only up to `pamDiscoveredAccountsPerSourceLimit` and
+keeps at most `pamDependenciesPerAccountLimit` dependencies per run-as account. Rows already stored always refresh. A
+scan over a cap still completes and records what it skipped in the run's `skippedAccountCount` and `skippedDependencyCount`, apart from its machine errors.
+
 ## Credential Rotation
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
@@ -234,21 +268,48 @@ are reused from `app-connection/shared/sql`, and rotation is brokered through th
 ## Sessions
 
 `pam-session/` + `pam-web-access/`. Sessions reference accounts via nullable `accountId` (history survives
-account deletion). Duration is capped at the template max; expiration is enforced by a delayed BullMQ job
-scheduled at session creation.
+account deletion). Duration is capped at the template max, the approval grant's expiry and the end of a
+temporary folder or account membership (`pamPermissionService.getLaunchAccessRemainingMs`), since nothing ends a session when a
+membership lapses on its own; expiration is enforced by a delayed BullMQ job scheduled at session creation.
 
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
-itself. `pam-session-access-fns.ts` holds the two: `terminatePamSessionsWithoutLaunchAccess` re-derives
-`LaunchSessions` after a membership or role change, and `terminatePamSessionsForUsers` drops everything a
-user holds when they leave the org (SCIM deactivate/delete, org deactivate/remove). Both run inside the
-caller's transaction and hand back a callback to fire after COMMIT — the row flip rolls back, the gateway
-signal does not.
+itself. `pam-session-access-fns.ts` holds the helpers: `terminatePamSessionsWithoutLaunchAccess` re-derives
+`LaunchSessions` after a membership or role change, `terminatePamSessionsLosingGroupAccess` runs it for group
+changes made outside PAM (removal from a group, group delete or sub-org unlink, including SCIM and IdP sync),
+and `terminatePamSessionsForUsers` drops everything a user holds when they leave the org (SCIM
+deactivate/delete, org deactivate/remove). All run inside the caller's transaction and hand back a callback
+to fire after COMMIT — the row flip rolls back, the gateway signal does not.
 
 **An orphaned session (null `accountId`) is scoped to product admin.** Every
 resource-scoped predicate is false once the FK is nulled, so `PamProductRole.Admin` stands in on the
 read/terminate paths (the DAL's `includeOrphaned`, `getSessionById`/`terminateSession`, recording
 playback), as it does for scope-less audit-log rows. `getSessionCredentials` still refuses — no account
 means no credentials to mint.
+
+**Recordings are also read server-side.** `pam-session-activity/` decrypts each newly stored chunk and
+maps its events in `buildPamSessionActivityEvents` for log streams with `filters.pamSessionActivity`, so
+a change to the recording event format (database entries, terminal events, HTTP events) needs the
+same change there as in the session viewer. Only a PAM product admin can create or change a stream
+that receives session activity (`assertCanStreamPamSessionActivity`), since org-level stream access
+would otherwise hand session content to people PAM never let view it.
+
+**Never cut a recording short.** Recordings stored in Postgres count against the org's
+`pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
+(CLI access and the web access ticket), before MFA, together with `pamActivePostgresRecordingSessionsPerOrgLimit`,
+which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
+per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session. Reaching
+it terminates the session and signals the gateway, so the session never continues unrecorded.
+
+## Resource Caps
+
+Cloud-only plan caps follow `backend/AGENTS.md` (Resource Limits) with `pam_*_limit` License Server keys. Per-org caps
+count the whole org tree through `pamProjectIdsInOrgTree`. Where each one is checked:
+- Folders, templates, discovery sources: their service `create`.
+- Accounts per folder: `pam-account-service` create and folder moves, plus a whole-batch check in discovery import.
+- Folder and account members: `addResourceMember`.
+- Pending access requests: the approval resource's `assertCanCreatePendingRequest`, which skips break-glass.
+- CLI sessions per actor, live Postgres-recording sessions and recording storage: session start, before MFA.
+- Discovered accounts per source and dependencies per account: the scan job (see Discovery).
 
 ## Conventions
 
@@ -273,3 +334,13 @@ migration. Tracked items:
   `aiInsightsStatus`, `aiInsightsError`, `encryptedLogsBlob`.
 - **Stale Redis queue entries** in `queue-service.ts`: `pam-account-rotation`, `pam-session-ai-summary`,
   `pam-discovery-scan` (remove once all deployments have booted on the new code).
+
+## Device posture
+
+`pam-device-posture/` checks the user's device against the template's **Require Device Posture** policy, which the
+folder's `device-posture` auto-approval conditions reuse. The device is identified by the hardware serial the CLI
+reads. Every gated path (access request create in the approval resource, CLI `access`, web access tickets,
+credential reveal) calls `enforceDevicePosture` with a `deviceVerificationId`, before MFA so a CLI retry can reuse its MFA session.
+A verification is valid for 5 minutes, for one user, account and access type. A grant a device rule approved
+carries `deviceSerialNumber` in its attributes, and enforcement then requires a verification for that serial.
+The posture facts come from the provider, never from the client. Failures fail closed.

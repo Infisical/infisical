@@ -1,24 +1,24 @@
 import * as x509 from "@peculiar/x509";
 
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { createKeyedConcurrencyLimiter, TKeyedRefusal } from "@app/lib/concurrency/concurrency-limiter";
 import { NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import {
   recordOcspResponseMetric,
   recordOcspSigningDurationMetric,
   TOcspCertStatusLabel,
+  TOcspShedReasonLabel,
   TOcspStatusLabel
 } from "@app/lib/telemetry/metrics";
-import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { CertStatus } from "@app/services/certificate/certificate-types";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { getCaSigner } from "@app/services/certificate-authority/certificate-authority-fns";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import {
   OCSP_MAX_CACHED_CA_CERTIFICATES,
@@ -42,7 +42,6 @@ import {
   normalizeSerialNumber,
   parseOcspRequest
 } from "./certificate-authority-ocsp-fns";
-import { createOcspSigningLimiterRegistry } from "./certificate-authority-ocsp-limiter";
 import {
   TCertificateAuthorityOcspServiceFactory,
   TOcspCertStatus,
@@ -55,8 +54,8 @@ type TCertificateAuthorityOcspServiceFactoryDep = {
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne">;
   certificateDAL: Pick<TCertificateDALFactory, "find" | "primaryNode">;
-  projectDAL: Pick<TProjectDALFactory, "findById" | "findOne" | "updateById" | "transaction">;
-  kmsService: Pick<TKmsServiceFactory, "decryptWithKmsKey" | "generateKmsKey">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   keyStore: Pick<TKeyStoreFactory, "getItemPrimary" | "setItemWithExpiry">;
 };
@@ -78,28 +77,39 @@ type TResolvedCaCertificate = {
 
 const caCertificateCache = new Map<string, TResolvedCaCertificate>();
 
-type TOcspOutcome = { result: TOcspResponseResult; status: TOcspStatusLabel; certStatus: TOcspCertStatusLabel };
+type TOcspOutcome = {
+  result: TOcspResponseResult;
+  status: TOcspStatusLabel;
+  certStatus: TOcspCertStatusLabel;
+  shedReason?: TOcspShedReasonLabel;
+};
 
 const inFlightResponses = new Map<string, Promise<TOcspOutcome>>();
 
 let lastSaturationLogAt = 0;
 
-const signingLimiters = createOcspSigningLimiterRegistry({
+const signingLimiters = createKeyedConcurrencyLimiter({
   globalLimit: OCSP_MAX_CONCURRENT_SIGNATURES,
-  perCaLimit: OCSP_MAX_CONCURRENT_SIGNATURES_PER_CA,
+  perKeyLimit: OCSP_MAX_CONCURRENT_SIGNATURES_PER_CA,
   maxWaitMs: OCSP_SIGNING_QUEUE_TIMEOUT_MS,
   maxQueueDepth: OCSP_SIGNING_MAX_QUEUE_DEPTH,
-  maxTrackedCas: OCSP_MAX_TRACKED_CA_LIMITERS,
+  maxTrackedKeys: OCSP_MAX_TRACKED_CA_LIMITERS,
   maxTotalInFlight: OCSP_SIGNING_MAX_TOTAL_IN_FLIGHT
 });
+
+const toShedReason = ({ scope, reason }: TKeyedRefusal): TOcspShedReasonLabel => {
+  if (reason === "total-in-flight") return "total_in_flight";
+  if (scope === "key") return reason === "queue-full" ? "ca_queue_full" : "ca_wait_timeout";
+  return reason === "queue-full" ? "global_queue_full" : "global_wait_timeout";
+};
 
 export const certificateAuthorityOcspServiceFactory = ({
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateAuthoritySecretDAL,
   certificateDAL,
-  projectDAL,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   caKeySourceService,
   keyStore
 }: TCertificateAuthorityOcspServiceFactoryDep): TCertificateAuthorityOcspServiceFactory => {
@@ -110,8 +120,8 @@ export const certificateAuthorityOcspServiceFactory = ({
     const caCert = await certificateAuthorityCertDAL.findById(activeCaCertId);
     if (!caCert) return null;
 
-    const keyId = await getProjectKmsCertificateKeyId({ projectId, projectDAL, kmsService });
-    const kmsDecryptor = await kmsService.decryptWithKmsKey({ kmsId: keyId });
+    const keyId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: keyId });
     const decryptedCaCert = await kmsDecryptor({ cipherTextBlob: caCert.encryptedCertificate });
 
     const resolved: TResolvedCaCertificate = {
@@ -157,9 +167,16 @@ export const certificateAuthorityOcspServiceFactory = ({
       { tx: certificateDAL.primaryNode() }
     );
 
-    const bySerial = new Map(
-      certificates.map((certificate) => [normalizeSerialNumber(certificate.serialNumber), certificate])
-    );
+    const bySerial = new Map<string, (typeof certificates)[number]>();
+    certificates.forEach((certificate) => {
+      const serialNumber = normalizeSerialNumber(certificate.serialNumber);
+      const kept = bySerial.get(serialNumber);
+      const isEarlierRevocation =
+        certificate.status === CertStatus.REVOKED &&
+        (kept?.status !== CertStatus.REVOKED ||
+          new Date(certificate.revokedAt as Date).getTime() < new Date(kept.revokedAt as Date).getTime());
+      if (!kept || isEarlierRevocation) bySerial.set(serialNumber, certificate);
+    });
 
     return entries.map((entry) => {
       const certificate = bySerial.get(entry.serialNumber);
@@ -259,7 +276,7 @@ export const certificateAuthorityOcspServiceFactory = ({
       let validitySeconds = OCSP_RESPONSE_VALIDITY_SECONDS;
       let nextUpdate = new Date(thisUpdate.getTime() + validitySeconds * 1000);
 
-      const response = await signingLimiters.runForCa(ca.id, async () => {
+      const admission = await signingLimiters.tryRun(ca.id, async () => {
         const statuses = await $resolveStatuses(ca.id, parsed.entries);
         resolvedCertStatus = $toCertStatusLabel(statuses.map(({ status }) => status.kind));
 
@@ -272,8 +289,8 @@ export const certificateAuthorityOcspServiceFactory = ({
           caId: ca.id,
           certificateAuthorityDAL,
           certificateAuthoritySecretDAL,
-          projectDAL,
-          kmsService,
+          kmsDataKeyService,
+          kmsKeyService,
           caKeySourceService,
           prefetched: { kmsKeyId: activeCaCert.kmsKeyId }
         });
@@ -288,23 +305,31 @@ export const certificateAuthorityOcspServiceFactory = ({
         });
       });
 
-      if (!response) {
+      if (!admission.admitted) {
+        const shedReason = toShedReason(admission);
         if (Date.now() - lastSaturationLogAt > OCSP_SATURATION_LOG_INTERVAL_MS) {
           lastSaturationLogAt = Date.now();
           logger.warn(
-            `OCSP responder saturated, shedding request [caId=${ca.id}] [caQueueDepth=${signingLimiters.getCaQueueDepth(
+            `OCSP responder saturated, shedding request [caId=${ca.id}] [shedReason=${shedReason}] [totalInFlight=${signingLimiters.getTotalInFlight()}] [caQueueDepth=${signingLimiters.getKeyQueueDepth(
               ca.id
             )}] [globalQueueDepth=${signingLimiters.getGlobalQueueDepth()}]`
           );
         }
-        recordOcspResponseMetric({ status: "try_later", certStatus: "none", cache: cacheKey ? "miss" : "skipped" });
+        recordOcspResponseMetric({
+          status: "try_later",
+          certStatus: "none",
+          cache: cacheKey ? "miss" : "skipped",
+          shedReason
+        });
         return {
           result: { response: buildOcspErrorResponse(OcspResponseStatus.TryLater), maxAgeSeconds: 0 },
           status: "try_later",
-          certStatus: "none"
+          certStatus: "none",
+          shedReason
         };
       }
 
+      const response = admission.value;
       recordOcspSigningDurationMetric({ durationMs: Date.now() - signingStartedAt });
       recordOcspResponseMetric({
         status: "successful",
@@ -338,8 +363,8 @@ export const certificateAuthorityOcspServiceFactory = ({
 
     const inFlight = inFlightResponses.get(inFlightKey);
     if (inFlight) {
-      const { result, status, certStatus } = await inFlight;
-      recordOcspResponseMetric({ status, certStatus, cache: "coalesced" });
+      const { result, status, certStatus, shedReason } = await inFlight;
+      recordOcspResponseMetric({ status, certStatus, cache: "coalesced", shedReason });
       return result;
     }
 

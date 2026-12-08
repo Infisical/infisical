@@ -1,30 +1,33 @@
-import { ForbiddenError, subject } from "@casl/ability";
 import { packRules } from "@casl/ability/extra";
 
 import {
-  ActionProjectType,
   ProjectMembershipRole,
   RESOURCE_SCOPE,
   ResourceMembershipRole,
-  ResourceType
+  ResourceType,
+  ProjectType
 } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import {
+  ApplicationPermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionApplicationActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
 import { TAlertServiceFactory } from "../alert/alert-service";
+import { TCertManagerCertificateAlertDALFactory } from "../alert/providers/cert-manager-certificate-alert-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
-import { ActorType } from "../auth/auth-type";
 import { CERT_MANAGER_APPLICATION_RESOURCE_TYPE } from "../certificate/certificate-alert-events";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -65,8 +68,13 @@ type TPkiApplicationServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "delete">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "delete">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getResourcePermission">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  projectPermissionService: TProjectPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource" | "deleteAlertsByIds">;
+  certManagerCertificateAlertDAL: Pick<
+    TCertManagerCertificateAlertDALFactory,
+    "findAlertIdsTargetingOnlyApplicationForUpdate"
+  >;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -79,63 +87,24 @@ export const pkiApplicationServiceFactory = ({
   approvalPolicyDAL,
   approvalRequestDAL,
   pkiSyncDAL,
-  permissionService,
-  alertService
+  projectPermissionService,
+  applicationPermissionService,
+  alertService,
+  certManagerCertificateAlertDAL
 }: TPkiApplicationServiceFactoryDep) => {
-  const $loadProjectPermission = (
-    projectId: string,
-    ctx: {
-      actor: TCreatePkiApplicationDTO["actor"];
-      actorId: string;
-      actorAuthMethod: TCreatePkiApplicationDTO["actorAuthMethod"];
-      actorOrgId?: string;
-    }
-  ) =>
-    permissionService.getProjectPermission({
-      actor: ctx.actor,
-      actorId: ctx.actorId,
-      projectId,
-      actorAuthMethod: ctx.actorAuthMethod,
-      actorOrgId: ctx.actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+  const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
+    projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
+
+  const $loadResourcePermission = (applicationId: string, projectId: string, actor: TActorContext) =>
+    applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+
+  const createApplication = async ({ name, description, profileIds, projectId, actor }: TCreatePkiApplicationDTO) => {
+    const permission = await $loadProjectPermission(projectId, actor);
+
+    permission.assert({
+      action: ProjectPermissionApplicationActions.Create,
+      subject: ProjectPermissionSub.Application
     });
-
-  const $loadResourcePermission = (
-    applicationId: string,
-    projectId: string,
-    ctx: {
-      actor: TCreatePkiApplicationDTO["actor"];
-      actorId: string;
-      actorAuthMethod: TCreatePkiApplicationDTO["actorAuthMethod"];
-      actorOrgId?: string;
-    }
-  ) =>
-    permissionService.getResourcePermission({
-      actor: ctx.actor,
-      actorId: ctx.actorId,
-      projectId,
-      resourceType: ResourceType.CertificateApplication,
-      resourceId: applicationId,
-      actorAuthMethod: ctx.actorAuthMethod,
-      actorOrgId: ctx.actorOrgId
-    });
-
-  const createApplication = async ({
-    name,
-    description,
-    profileIds,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TCreatePkiApplicationDTO) => {
-    const { permission } = await $loadProjectPermission(projectId, { actor, actorId, actorAuthMethod, actorOrgId });
-
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionApplicationActions.Create,
-      ProjectPermissionSub.Application
-    );
 
     const existing = await pkiApplicationDAL.findByNameAndProjectId(name, projectId);
     if (existing) {
@@ -151,10 +120,11 @@ export const pkiApplicationServiceFactory = ({
       }
 
       for (const profile of profilesInProject) {
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
-          subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-        );
+        permission.assert({
+          action: ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+          subject: ProjectPermissionSub.CertificateProfiles,
+          fields: { slug: profile.slug }
+        });
       }
     }
 
@@ -169,16 +139,16 @@ export const pkiApplicationServiceFactory = ({
           );
         }
 
-        if (actorOrgId && (actor === ActorType.USER || actor === ActorType.IDENTITY)) {
+        if (actor.principal.type === ActorType.USER || actor.principal.type === ActorType.IDENTITY) {
           const newMembership = await membershipDAL.create(
             {
               scope: RESOURCE_SCOPE,
-              scopeOrgId: actorOrgId,
+              scopeOrgId: actor.org.id,
               scopeProjectId: projectId,
               scopeResourceType: ResourceType.CertificateApplication,
               scopeResourceId: application.id,
-              actorUserId: actor === ActorType.USER ? actorId : null,
-              actorIdentityId: actor === ActorType.IDENTITY ? actorId : null,
+              actorUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null,
+              actorIdentityId: actor.principal.type === ActorType.IDENTITY ? actor.principal.id : null,
               actorGroupId: null,
               isActive: true
             },
@@ -199,58 +169,34 @@ export const pkiApplicationServiceFactory = ({
     }
   };
 
-  const getApplicationById = async ({
-    applicationId,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetPkiApplicationDTO) => {
+  const getApplicationById = async ({ applicationId, projectId, actor }: TGetPkiApplicationDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Read,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Read,
+      subject: ApplicationPermissionSub.Application
+    });
 
     return application;
   };
 
-  const getApplicationByName = async ({
-    name,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetPkiApplicationByNameDTO) => {
+  const getApplicationByName = async ({ name, projectId, actor }: TGetPkiApplicationByNameDTO) => {
     const application = await pkiApplicationDAL.findByNameAndProjectId(name, projectId);
     if (!application) {
       throw new NotFoundError({ message: `Application with name '${name}' not found in this organization.` });
     }
 
-    const { permission } = await $loadResourcePermission(application.id, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(application.id, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Read,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Read,
+      subject: ApplicationPermissionSub.Application
+    });
 
     return application;
   };
@@ -259,28 +205,26 @@ export const pkiApplicationServiceFactory = ({
     search,
     limit,
     offset,
+    orderBy,
+    orderDirection,
     applicationIds,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TListPkiApplicationsDTO) => {
-    const { permission, hasRole } = await $loadProjectPermission(projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadProjectPermission(projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionApplicationActions.List,
-      ProjectPermissionSub.Application
-    );
+    permission.assert({ action: ProjectPermissionApplicationActions.List, subject: ProjectPermissionSub.Application });
 
-    if (hasRole(ProjectMembershipRole.Admin)) {
+    if (permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       const [applications, total] = await Promise.all([
-        pkiApplicationDAL.findByProjectId(projectId, { search, limit, offset, applicationIds }),
+        pkiApplicationDAL.findByProjectId(projectId, {
+          search,
+          limit,
+          offset,
+          orderBy,
+          orderDirection,
+          applicationIds
+        }),
         pkiApplicationDAL.countByProjectId(projectId, search, undefined, applicationIds)
       ]);
       return { applications, total };
@@ -289,8 +233,8 @@ export const pkiApplicationServiceFactory = ({
     const memberships = await membershipDAL.findResourceMembershipsForActor({
       projectId,
       resourceType: ResourceType.CertificateApplication,
-      actorType: actor,
-      actorId
+      actorType: actor.principal.type,
+      actorId: actor.principal.id
     });
 
     const allowedIds = Array.from(
@@ -308,6 +252,8 @@ export const pkiApplicationServiceFactory = ({
         search,
         limit,
         offset,
+        orderBy,
+        orderDirection,
         applicationIds: scopedIds
       }),
       pkiApplicationDAL.countByProjectId(projectId, search, undefined, scopedIds)
@@ -320,27 +266,19 @@ export const pkiApplicationServiceFactory = ({
     name,
     description,
     projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
+    actor
   }: TUpdatePkiApplicationDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Edit,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Edit,
+      subject: ApplicationPermissionSub.Application
+    });
 
     if (name && name !== application.name) {
       const collision = await pkiApplicationDAL.findByNameAndProjectId(name, projectId);
@@ -366,32 +304,21 @@ export const pkiApplicationServiceFactory = ({
     }
   };
 
-  const deleteApplication = async ({
-    applicationId,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TDeletePkiApplicationDTO) => {
+  const deleteApplication = async ({ applicationId, projectId, actor }: TDeletePkiApplicationDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
+
+    permission.assert({
+      action: ApplicationPermissionActions.Delete,
+      subject: ApplicationPermissionSub.Application
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Delete,
-      ResourcePermissionSub.Application
-    );
-
     await pkiApplicationDAL.transaction(async (tx) => {
+      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeletePkiApplication(application.projectId)]);
       const orphans = await membershipDAL.find(
         {
           scope: RESOURCE_SCOPE,
@@ -411,83 +338,63 @@ export const pkiApplicationServiceFactory = ({
         { resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE, resourceId: applicationId },
         tx
       );
+      // An alert whose last live application was this one is reaped, since an empty list would widen it to every
+      // application in the project. One that names other live applications keeps this ID, which matches nothing.
+      await alertService.deleteAlertsByIds(
+        await certManagerCertificateAlertDAL.findAlertIdsTargetingOnlyApplicationForUpdate(
+          { projectId: application.projectId, applicationId },
+          tx
+        ),
+        tx
+      );
       await pkiApplicationDAL.deleteById(applicationId, tx);
     });
 
     return application;
   };
 
-  const listApplicationProfiles = async ({
-    applicationId,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TListApplicationProfilesDTO) => {
+  const listApplicationProfiles = async ({ applicationId, projectId, actor }: TListApplicationProfilesDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Read,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Read,
+      subject: ApplicationPermissionSub.Application
+    });
 
     const profiles = await pkiApplicationProfileDAL.findByApplicationId(applicationId);
     return profiles;
   };
 
-  const attachProfiles = async ({
-    applicationId,
-    profileIds,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TAttachProfilesDTO) => {
+  const attachProfiles = async ({ applicationId, profileIds, projectId, actor }: TAttachProfilesDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.ManageProfiles,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.ManageProfiles,
+      subject: ApplicationPermissionSub.Application
+    });
 
     const profilesInProject = await pkiApplicationProfileDAL.findProfilesInProject(profileIds, projectId);
     if (profilesInProject.length !== profileIds.length) {
       throw new BadRequestError({ message: "One or more profileIds do not belong to this organization." });
     }
 
-    const { permission: projectPermission } = await $loadProjectPermission(projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const projectPermission = await $loadProjectPermission(projectId, actor);
     for (const profile of profilesInProject) {
-      ForbiddenError.from(projectPermission).throwUnlessCan(
-        ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
-        subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-      );
+      projectPermission.assert({
+        action: ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+        subject: ProjectPermissionSub.CertificateProfiles,
+        fields: { slug: profile.slug }
+      });
     }
 
     const profiles = await pkiApplicationDAL.transaction(async (tx) => {
@@ -508,31 +415,18 @@ export const pkiApplicationServiceFactory = ({
     return { profiles, applicationName: application.name };
   };
 
-  const detachProfile = async ({
-    applicationId,
-    profileId,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TDetachProfileDTO) => {
+  const detachProfile = async ({ applicationId, profileId, projectId, actor }: TDetachProfileDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.ManageProfiles,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.ManageProfiles,
+      subject: ApplicationPermissionSub.Application
+    });
 
     const link = await pkiApplicationProfileDAL.findOneByApplicationAndProfile(applicationId, profileId);
     if (!link) {
@@ -546,16 +440,12 @@ export const pkiApplicationServiceFactory = ({
       throw new NotFoundError({ message: `Profile '${profileId}' not found in this organization.` });
     }
 
-    const { permission: projectPermission } = await $loadProjectPermission(projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
+    const projectPermission = await $loadProjectPermission(projectId, actor);
+    projectPermission.assert({
+      action: ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+      subject: ProjectPermissionSub.CertificateProfiles,
+      fields: { slug: profile.slug }
     });
-    ForbiddenError.from(projectPermission).throwUnlessCan(
-      ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
-      subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-    );
 
     const pkiSyncs = await pkiSyncDAL.find({ applicationId });
     const syncsFilteringOnProfile = pkiSyncs.filter((pkiSync) =>
@@ -580,34 +470,22 @@ export const pkiApplicationServiceFactory = ({
     return { applicationId, applicationName: application.name, profileId };
   };
 
-  const getApplicationPermissions = async ({
-    applicationId,
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TGetPkiApplicationDTO) => {
+  const getApplicationPermissions = async ({ applicationId, projectId, actor }: TGetPkiApplicationDTO) => {
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== projectId) {
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const { permission, memberships } = await $loadResourcePermission(applicationId, projectId, {
-      actor,
-      actorId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await $loadResourcePermission(applicationId, projectId, actor);
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ResourcePermissionApplicationActions.Read,
-      ResourcePermissionSub.Application
-    );
+    permission.assert({
+      action: ApplicationPermissionActions.Read,
+      subject: ApplicationPermissionSub.Application
+    });
 
     return {
       permissions: packRules(permission.rules),
-      memberships
+      memberships: permission.memberships.map((membership) => membership.toJSON())
     };
   };
 

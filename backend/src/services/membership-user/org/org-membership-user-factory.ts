@@ -1,54 +1,53 @@
-import { ForbiddenError } from "@casl/ability";
-
-import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionMemberActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { getEnforcedIdentityLimit } from "@app/ee/services/license/license-fns";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
+import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
-import { OrgPermissionMemberActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { assertRoleSetBoundary } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { matchesAllowedEmailDomain } from "@app/lib/validator";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TokenType } from "@app/services/auth-token/auth-token-types";
-import {
-  filterRolesNeedingPrivilegeBoundary,
-  resolveMembershipRoleSlugs
-} from "@app/services/membership/membership-fns";
+import { filterRolesNeedingPrivilegeBoundary } from "@app/services/membership/membership-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { MAX_NEW_MEMBERS_PER_INVITE, TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 import { isCustomOrgRole } from "@app/services/org/org-role-fns";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
-import { getServerCfg } from "@app/services/super-admin/super-admin-service";
-import { LoginMethod } from "@app/services/super-admin/super-admin-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TMembershipUserDALFactory } from "../membership-user-dal";
 import { TMembershipUserScopeFactory } from "../membership-user-types";
 
 type TOrgMembershipUserScopeFactoryDep = {
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission" | "getOrgPermissionByRoles">;
+  instanceConfigService: TInstanceConfigService;
+  orgPermissionService: TOrgPermissionService;
   tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
   userDAL: Pick<TUserDALFactory, "findById">;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "delete">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan" | "getOrgSeatUsage">;
+  licenseService: TLicenseService;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "getUserById">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
+  orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
 };
 
 export const newOrgMembershipUserFactory = ({
-  permissionService,
+  instanceConfigService,
+  orgPermissionService,
   tokenService,
   userDAL,
   orgDAL,
@@ -57,7 +56,9 @@ export const newOrgMembershipUserFactory = ({
   membershipUserDAL,
   emailDomainDAL,
   oidcConfigDAL,
-  samlConfigDAL
+  samlConfigDAL,
+  ldapConfigDAL,
+  orgInviteQuota
 }: TOrgMembershipUserScopeFactoryDep): TMembershipUserScopeFactory => {
   const getScopeField: TMembershipUserScopeFactory["getScopeField"] = (dto) => {
     if (dto.scope === AccessScope.Organization) {
@@ -78,9 +79,10 @@ export const newOrgMembershipUserFactory = ({
   const $getEnforcedSsoLoginUrl = async (orgId: string, orgSlug: string) => {
     const appCfg = getConfig();
 
-    const [oidcConfig, samlConfig] = await Promise.all([
+    const [oidcConfig, samlConfig, ldapConfig] = await Promise.all([
       oidcConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
-      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
+      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
+      ldapConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
     ]);
 
     if (oidcConfig) {
@@ -89,50 +91,39 @@ export const newOrgMembershipUserFactory = ({
     if (samlConfig) {
       return `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${encodeURIComponent(orgSlug)}`;
     }
-    // LDAP is credential-based with no SSO redirect endpoint (and a safe fallback for any other
-    // enforced method) — send invitees to the login page to sign in with their org credentials.
+    if (ldapConfig) {
+      return `${appCfg.SITE_URL}/login/ldap?organizationSlug=${encodeURIComponent(orgSlug)}`;
+    }
     return `${appCfg.SITE_URL}/login`;
   };
 
   const onCreateMembershipUserGuard: TMembershipUserScopeFactory["onCreateMembershipUserGuard"] = async (
     dto,
-    newMembers
+    newMembers,
+    newUserEmails
   ) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      orgId: dto.permission.orgId,
-      actorAuthMethod: dto.permission.authMethod,
-      actorOrgId: dto.permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Create, OrgPermissionSubjects.Member);
+    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
+    permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
 
     const rolesToBound = filterRolesNeedingPrivilegeBoundary(dto.data.roles);
     if (rolesToBound.length) {
-      const permissionRoles = await permissionService.getOrgPermissionByRoles(
-        rolesToBound.map((el) => el.role),
-        dto.permission.orgId
-      );
-      const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-        requestMemoKeys.orgFindById(dto.permission.orgId),
-        () => orgDAL.findById(dto.permission.orgId)
-      );
+      const permissionRoles = await orgPermissionService.getOrgPermissionByRoles({
+        orgId: dto.actor.org.id,
+        roles: rolesToBound.map((el) => el.role)
+      });
 
-      assertRoleSetBoundary({
-        shouldUseNewPrivilegeSystem,
-        opActions: OrgPermissionMemberActions.GrantPrivileges,
-        opSubject: OrgPermissionSubjects.Member,
-        actorPermission: permission,
-        targetPermissions: permissionRoles,
-        baseMessage: "Failed to assign the requested role to a new org member"
+      permission.assertCanGrant({
+        actions: OrgPermissionMemberActions.GrantPrivileges,
+        subject: OrgPermissionSubjects.Member,
+        roles: permissionRoles,
+        message: "Failed to assign the requested role to a new org member"
       });
     }
 
-    const identityLimit = getEnforcedIdentityLimit(await licenseService.getPlan(dto.permission.orgId));
-    if (identityLimit) {
-      const { identitiesUsed } = await licenseService.getOrgSeatUsage(dto.permission.orgId);
-      if (identitiesUsed >= identityLimit) {
+    const plan = await licenseService.getPlan(dto.actor.org.id);
+    if (plan.isLimited(PlanLimit.Identities)) {
+      const { identitiesUsed } = await licenseService.getSeatUsage(dto.actor.org.id);
+      if (plan.exceeds(PlanLimit.Identities, identitiesUsed)) {
         throw new BadRequestError({
           name: "InviteUser",
           message: "Failed to invite member due to member limit reached. Upgrade plan to invite more members."
@@ -140,11 +131,14 @@ export const newOrgMembershipUserFactory = ({
       }
     }
 
-    const org = await requestMemoize(requestMemoKeys.orgFindById(dto.permission.orgId), () =>
-      orgDAL.findById(dto.permission.orgId)
+    const org = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
+      orgDAL.findById(dto.actor.org.id)
     );
     if (org?.authEnforced) {
-      const invitedEmails = newMembers.map((el) => el.email).filter((email): email is string => Boolean(email));
+      const invitedEmails = [
+        ...newMembers.map((el) => el.email).filter((email): email is string => Boolean(email)),
+        ...newUserEmails
+      ];
 
       // The invited address must belong to a verified org domain — anything else could never
       // complete the enforced SSO login, leaving a dead invitation.
@@ -192,16 +186,41 @@ export const newOrgMembershipUserFactory = ({
         },
         scopeOrgId: org.rootOrgId
       });
-      if (rootOrgMembership.length !== newMembers.length) {
-        const emails = newMembers
-          .filter((user) => !rootOrgMembership.find((i) => i.actorUserId === user.id))
-          .map((el) => el.email)
-          .join(",");
+      if (rootOrgMembership.length !== newMembers.length || newUserEmails.length) {
+        const emails = [
+          ...newMembers
+            .filter((user) => !rootOrgMembership.find((i) => i.actorUserId === user.id))
+            .map((el) => el.email),
+          ...newUserEmails
+        ].join(",");
         throw new BadRequestError({
           message: `Users with email ${emails}  doesn't have membership in root organization`
         });
       }
+    } else if (newMembers.length + newUserEmails.length > MAX_NEW_MEMBERS_PER_INVITE) {
+      throw new BadRequestError({
+        name: "InviteUser",
+        message: `You can invite up to ${MAX_NEW_MEMBERS_PER_INVITE} new members at a time.`
+      });
     }
+  };
+
+  const onCreateMembershipReserve: TMembershipUserScopeFactory["onCreateMembershipReserve"] = async (
+    dto,
+    newMemberCount
+  ) => {
+    const org = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
+      orgDAL.findById(dto.actor.org.id)
+    );
+    if (org.rootOrgId) return undefined;
+
+    const seatPlan = await orgInviteQuota.getSeatPlan(org.id);
+    const { release } = await orgInviteQuota.admit(org.id, newMemberCount);
+    return {
+      release,
+      checkInTransaction: (tx) =>
+        orgInviteQuota.assertSeatsForInvites({ orgId: org.id, plan: seatPlan, count: newMemberCount }, tx)
+    };
   };
 
   const onCreateMembershipComplete: TMembershipUserScopeFactory["onCreateMembershipComplete"] = async (
@@ -211,9 +230,9 @@ export const newOrgMembershipUserFactory = ({
     const appCfg = getConfig();
 
     const actorDetails =
-      dto.permission.type === ActorType.USER
-        ? await requestMemoize(requestMemoKeys.userFindById(dto.permission.id), () =>
-            userDAL.findById(dto.permission.id)
+      dto.actor.principal.type === ActorType.USER
+        ? await requestMemoize(requestMemoKeys.userFindById(dto.actor.principal.id), () =>
+            userDAL.findById(dto.actor.principal.id)
           )
         : {
             firstName: "Platform Identity",
@@ -221,12 +240,10 @@ export const newOrgMembershipUserFactory = ({
           };
 
     const signUpTokens: { email: string; link: string }[] = [];
-    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.permission.orgId), () =>
-      orgDAL.findById(dto.permission.orgId)
+    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
+      orgDAL.findById(dto.actor.org.id)
     );
-    const serverCfg = await getServerCfg();
-    const isEmailLoginEnabled =
-      !serverCfg.enabledLoginMethods || serverCfg.enabledLoginMethods.includes(LoginMethod.EMAIL);
+    const isEmailLoginEnabled = (await instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
 
     if (orgDetails.rootOrgId) {
       // checking if the users have accepted the invitation in the root organization to send the email
@@ -252,7 +269,7 @@ export const newOrgMembershipUserFactory = ({
           recipients: emails,
           substitutions: {
             subOrganizationName: orgDetails.slug,
-            callback_url: `${appCfg.SITE_URL}/organizations/${dto.permission.orgId}/projects`
+            callback_url: `${appCfg.SITE_URL}/organizations/${dto.actor.org.id}/projects`
           }
         });
       }
@@ -291,14 +308,14 @@ export const newOrgMembershipUserFactory = ({
           const token = await tokenService.createTokenForUser({
             type: TokenType.TOKEN_EMAIL_ORG_INVITATION,
             userId: el.id,
-            orgId: dto.permission.orgId
+            orgId: dto.actor.org.id
           });
 
           if (el.email) {
             if (!appCfg.isSmtpConfigured) {
               signUpTokens.push({
                 email: el.email,
-                link: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${el.email}&organization_id=${dto.permission.orgId}`
+                link: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${el.email}&organization_id=${dto.actor.org.id}`
               });
             }
 
@@ -312,7 +329,7 @@ export const newOrgMembershipUserFactory = ({
                 organizationName: orgDetails?.name,
                 callback_url: `${appCfg.SITE_URL}/signupinvite?token=${token}&to=${encodeURIComponent(
                   el.email
-                )}&organization_id=${dto.permission.orgId}`
+                )}&organization_id=${dto.actor.org.id}`
               }
             });
           }
@@ -323,139 +340,22 @@ export const newOrgMembershipUserFactory = ({
     return { signUpTokens };
   };
 
-  const onUpdateMembershipUserGuard: TMembershipUserScopeFactory["onUpdateMembershipUserGuard"] = async (dto) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      orgId: dto.permission.orgId,
-      actorAuthMethod: dto.permission.authMethod,
-      actorOrgId: dto.permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Edit, OrgPermissionSubjects.Member);
-
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
-
-    const targetOps: { opAction: OrgPermissionMemberActions; baseMessage: string }[] = [];
-    if (dto.data.roles.length || dto.data.metadata !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.GrantPrivileges,
-        baseMessage: "Failed to change the roles or attributes of this org member"
-      });
-    if (dto.data.isActive !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.Edit,
-        baseMessage: "Failed to change the activation status of this org member"
-      });
-
-    if (targetOps.length) {
-      const targetMembership = await membershipUserDAL.getUserById({
-        scopeData: dto.scopeData,
-        userId: dto.selector.userId
-      });
-      const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
-      const targetPermissions = await permissionService.getOrgPermissionByRoles(targetRoles, dto.permission.orgId, {
-        ignoreUnresolvedRoles: true
-      });
-
-      for (const { opAction, baseMessage } of targetOps) {
-        assertRoleSetBoundary({
-          shouldUseNewPrivilegeSystem,
-          opActions: opAction,
-          opSubject: OrgPermissionSubjects.Member,
-          actorPermission: permission,
-          targetPermissions,
-          baseMessage
-        });
-      }
-    }
-
-    const rolesToBound = filterRolesNeedingPrivilegeBoundary(dto.data.roles);
-    if (rolesToBound.length) {
-      const permissionRoles = await permissionService.getOrgPermissionByRoles(
-        rolesToBound.map((el) => el.role),
-        dto.permission.orgId
-      );
-
-      assertRoleSetBoundary({
-        shouldUseNewPrivilegeSystem,
-        opActions: OrgPermissionMemberActions.GrantPrivileges,
-        opSubject: OrgPermissionSubjects.Member,
-        actorPermission: permission,
-        targetPermissions: permissionRoles,
-        baseMessage: "Failed to assign the requested role to an existing org member"
-      });
-    }
-  };
-
-  const onDeleteMembershipUserGuard: TMembershipUserScopeFactory["onDeleteMembershipUserGuard"] = async (dto) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      orgId: dto.permission.orgId,
-      actorAuthMethod: dto.permission.authMethod,
-      actorOrgId: dto.permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Delete, OrgPermissionSubjects.Member);
-
-    const targetMembership = await membershipUserDAL.getUserById({
-      scopeData: dto.scopeData,
-      userId: dto.selector.userId
-    });
-    const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
-    const targetPermissions = await permissionService.getOrgPermissionByRoles(targetRoles, dto.permission.orgId, {
-      ignoreUnresolvedRoles: true
-    });
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
-
-    assertRoleSetBoundary({
-      shouldUseNewPrivilegeSystem,
-      opActions: OrgPermissionMemberActions.Delete,
-      opSubject: OrgPermissionSubjects.Member,
-      actorPermission: permission,
-      targetPermissions,
-      baseMessage: "Failed to remove this member from the organization"
-    });
-  };
-
   const onListMembershipUserGuard: TMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      orgId: dto.permission.orgId,
-      actorAuthMethod: dto.permission.authMethod,
-      actorOrgId: dto.permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member);
+    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
+    permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
   };
 
   const onGetMembershipUserByUserIdGuard: TMembershipUserScopeFactory["onGetMembershipUserByUserIdGuard"] = async (
     dto
   ) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      orgId: dto.permission.orgId,
-      actorAuthMethod: dto.permission.authMethod,
-      actorOrgId: dto.permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member);
+    const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
+    permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
   };
 
   return {
     onCreateMembershipUserGuard,
+    onCreateMembershipReserve,
     onCreateMembershipComplete,
-    onUpdateMembershipUserGuard,
-    onDeleteMembershipUserGuard,
     onListMembershipUserGuard,
     onGetMembershipUserByUserIdGuard,
     getScopeField,

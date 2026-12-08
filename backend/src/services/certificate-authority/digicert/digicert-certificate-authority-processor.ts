@@ -1,16 +1,16 @@
 import { TCertificateRequests } from "@app/db/schemas";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
+import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
   getIssuanceAlertEvent,
   TCertificateAlertEventEmitter
 } from "@app/services/certificate/certificate-alert-events";
-import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
@@ -37,6 +37,7 @@ import {
   TDigiCertCertificateAuthorityFns
 } from "./digicert-certificate-authority-fns";
 import { DigiCertCertificateRequestMetadataSchema } from "./digicert-certificate-authority-schemas";
+import { appendDomainValidationFailures, DOMAIN_VALIDATION_FAILURES_PREFIX } from "./digicert-domain-validation";
 
 export type TDigiCertCertificateRequestServiceDep = {
   updateCertificateRequestStatus: (args: TUpdateCertificateRequestStatusDTO) => Promise<unknown>;
@@ -56,17 +57,19 @@ export type TDigiCertOrderMetadata = {
     lastCheckStatus?: string;
     isRenewal?: boolean;
     originalCertificateId?: string;
+    previousCertificateId?: number;
+    domainValidationFailures?: string[];
   };
 };
 
 export type TProcessDigiCertRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "setPendingMessage">;
   certificateRequestService: TDigiCertCertificateRequestServiceDep;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
-  digicertFns: Pick<TDigiCertCertificateAuthorityFns, "fetchAndAttachIssuedCertificate">;
+  digicertFns: Pick<TDigiCertCertificateAuthorityFns, "fetchAndAttachIssuedCertificate" | "cancelReissue">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -81,7 +84,7 @@ export type TProcessDigiCertRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsService">,
+  deps: Pick<TProcessDigiCertRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
   clientCache?: Map<string, TDigiCertApiClient>
 ): Promise<TDigiCertApiClient> => {
   if (!request.caId) {
@@ -102,7 +105,7 @@ const getOrCreateClient = async (
     orgId: appConnection.orgId,
     projectId: appConnection.projectId,
     encryptedCredentials: appConnection.encryptedCredentials,
-    kmsService: deps.kmsService
+    kmsDataKeyService: deps.kmsDataKeyService
   })) as TDigiCertConnection["credentials"];
 
   const client = createDigiCertApiClient(credentials.apiKey, getDigiCertApiBaseUrl(credentials));
@@ -138,18 +141,6 @@ export const processDigiCertPendingValidationRequest = async (
   const parsed = parseResult.data as TDigiCertOrderMetadata;
 
   const age = Date.now() - new Date(parsed.digicert.orderPlacedAt).getTime();
-  if (age >= DIGICERT_VALIDATION_TIMEOUT_MS) {
-    await deps.certificateRequestService.updateCertificateRequestStatus({
-      certificateRequestId: request.id,
-      status: CertificateRequestStatus.FAILED,
-      operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
-      originalCertificateId: parsed.digicert.originalCertificateId,
-      errorMessage: "Validation timed out after 24h"
-    });
-    logger.info(`DigiCert validation timed out [certificateRequestId=${request.id}]`);
-    return { status: CertificateRequestStatus.FAILED, orderStatus: "timeout", reason: "timeout" };
-  }
-
   const client = await getOrCreateClient(request, deps, clientCache);
 
   const orderInfo = await client.getOrder(parsed.digicert.orderId);
@@ -157,15 +148,16 @@ export const processDigiCertPendingValidationRequest = async (
   let newCertificateId = orderInfo.certificate?.id ?? parsed.digicert.certificateId;
   let lastCheckStatus: string | undefined;
 
-  if (orderStatus === DigiCertOrderStatus.Pending) {
+  if (orderStatus === DigiCertOrderStatus.Pending || orderStatus === DigiCertOrderStatus.ReissuePending) {
     const checkResult = await client.checkValidation(parsed.digicert.orderId);
     orderStatus = checkResult.order_status?.toLowerCase() ?? orderStatus;
     newCertificateId = checkResult.certificate_id ?? newCertificateId;
     lastCheckStatus = checkResult.dcv_status ?? orderStatus;
   }
 
+  const isAwaitingReissue = newCertificateId === parsed.digicert.previousCertificateId;
   const isFinalisable = DIGICERT_FINAL_ISSUED_STATUSES.some((status) => status === orderStatus);
-  if (isFinalisable && newCertificateId) {
+  if (isFinalisable && newCertificateId && !isAwaitingReissue) {
     const { certificateId } = await deps.digicertFns.fetchAndAttachIssuedCertificate({
       caId: request.caId,
       certificateRequest: {
@@ -243,7 +235,11 @@ export const processDigiCertPendingValidationRequest = async (
       status: CertificateRequestStatus.FAILED,
       operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
       originalCertificateId: parsed.digicert.originalCertificateId,
-      errorMessage: `DigiCert order ${orderStatus}`
+      errorMessage: appendDomainValidationFailures(
+        `DigiCert order ${orderStatus}`,
+        parsed.digicert.domainValidationFailures,
+        DOMAIN_VALIDATION_FAILURES_PREFIX
+      )
     });
     logger.info(`DigiCert order terminal state [certificateRequestId=${request.id}] [status=${orderStatus}]`);
     return {
@@ -251,6 +247,32 @@ export const processDigiCertPendingValidationRequest = async (
       orderStatus,
       reason: `DigiCert order ${orderStatus}`
     };
+  }
+
+  if (age >= DIGICERT_VALIDATION_TIMEOUT_MS) {
+    let errorMessage = "Validation timed out after 24h";
+    if (parsed.digicert.previousCertificateId !== undefined) {
+      const isReissueCanceled = await deps.digicertFns.cancelReissue({
+        caId: request.caId,
+        orderId: parsed.digicert.orderId
+      });
+      errorMessage = isReissueCanceled
+        ? `DigiCert didn't finish the reissue on order ${parsed.digicert.orderId} within 24 hours, so it was canceled. Submit a new request to reissue again.`
+        : `DigiCert didn't finish the reissue on order ${parsed.digicert.orderId} within 24 hours. Cancel the reissue in DigiCert CertCentral and submit a new request. Finishing it in CertCentral won't bring its certificate into Infisical.`;
+    }
+    await deps.certificateRequestService.updateCertificateRequestStatus({
+      certificateRequestId: request.id,
+      status: CertificateRequestStatus.FAILED,
+      operation: parsed.digicert.isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
+      originalCertificateId: parsed.digicert.originalCertificateId,
+      errorMessage: appendDomainValidationFailures(
+        errorMessage,
+        parsed.digicert.domainValidationFailures,
+        DOMAIN_VALIDATION_FAILURES_PREFIX
+      )
+    });
+    logger.info(`DigiCert validation timed out [certificateRequestId=${request.id}]`);
+    return { status: CertificateRequestStatus.FAILED, orderStatus: "timeout", reason: "timeout" };
   }
 
   await deps.certificateRequestDAL.updateById(request.id, {
@@ -266,9 +288,15 @@ export const processDigiCertPendingValidationRequest = async (
 
   try {
     const validationDetail = lastCheckStatus && lastCheckStatus !== orderStatus ? `, ${lastCheckStatus}` : "";
+    const domainValidationFailures = parsed.digicert.domainValidationFailures ?? [];
     await deps.certificateRequestDAL.setPendingMessage(
       request.id,
-      `DigiCert is processing the request — order #${parsed.digicert.orderId} (status: ${orderStatus}${validationDetail})`
+      [
+        `DigiCert is processing the request — order #${parsed.digicert.orderId} (status: ${orderStatus}${validationDetail})`,
+        ...(domainValidationFailures.length
+          ? [`${DOMAIN_VALIDATION_FAILURES_PREFIX} ${domainValidationFailures.join(". ")}`]
+          : [])
+      ].join(". ")
     );
   } catch (error) {
     logger.warn(error, `Failed to update DigiCert pendingMessage [certificateRequestId=${request.id}]`);

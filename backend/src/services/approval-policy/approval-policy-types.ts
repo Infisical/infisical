@@ -1,13 +1,14 @@
 import { Knex } from "knex";
 
 import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@app/db/schemas";
+import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { TEventInput } from "@app/domains/platform/events/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Event } from "@app/ee/services/audit-log/audit-log-types";
-import { ResourcePermissionApprovalPolicyActions } from "@app/ee/services/permission/resource-permission";
-import { TSecretChangeRequestData } from "@app/ee/services/secret-change-global-request-bridge/secret-change-global-request-bridge-types";
+import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
-import { TEventInput } from "@app/services/event-outbox/event-outbox-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -17,9 +18,19 @@ import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
+  ApprovalRequestClosure,
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
+import {
+  TAutoApprovalConfig,
+  TAutoApprovalContext,
+  TAutoApprovalEvidence,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome,
+  TAutoApprovalPolicyResponse
+} from "./auto-approval/auto-approval-types";
+import { TCertDeletionRequest, TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   TCertRequestPolicy,
   TCertRequestPolicyConditions,
@@ -28,6 +39,7 @@ import {
   TCertRequestRequest,
   TCertRequestRequestData
 } from "./cert-request/cert-request-policy-types";
+import { TCertRevocationRequest, TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import {
   TCodeSigningPolicy,
   TCodeSigningPolicyConditions,
@@ -45,6 +57,12 @@ import {
   TPamAccessRequestData
 } from "./pam-access/pam-access-policy-types";
 import {
+  TCertificateActionPolicy,
+  TCertificateActionPolicyConditions,
+  TCertificateActionPolicyConstraints,
+  TCertificateActionPolicyInputs
+} from "./pki-approvers/certificate-action-policy-types";
+import {
   TSecretAccessPolicy,
   TSecretAccessPolicyConditions,
   TSecretAccessPolicyConstraints,
@@ -52,32 +70,53 @@ import {
   TSecretAccessRequest,
   TSecretAccessRequestData
 } from "./secret-access/secret-access-policy-types";
+import { TApprovalSlackDirectMessage } from "./slack-direct-message/approval-slack-dm-fns";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 
+// Also carries the actor context the service's own permission checks need. req.actor is one; without a
+// request, build one with toApprovalActorContext.
+export type TApprovalActorContext = TApprovalActor & TActorContext;
+
 export type TApprovalSubjectActor = Pick<TApprovalActor, "id" | "type">;
 
-export type TApprovalPolicy = TPamAccessPolicy | TCertRequestPolicy | TCodeSigningPolicy | TSecretAccessPolicy;
+export type TApprovalPolicy =
+  | TPamAccessPolicy
+  | TCertRequestPolicy
+  | TCertificateActionPolicy
+  | TCodeSigningPolicy
+  | TSecretAccessPolicy;
 export type TApprovalPolicyInputs =
   | TPamAccessPolicyInputs
   | TCertRequestPolicyInputs
+  | TCertificateActionPolicyInputs
   | TCodeSigningPolicyInputs
   | TSecretAccessPolicyInputs;
 export type TApprovalPolicyConditions =
   | TPamAccessPolicyConditions
   | TCertRequestPolicyConditions
+  | TCertificateActionPolicyConditions
   | TCodeSigningPolicyConditions
   | TSecretAccessPolicyConditions;
 export type TApprovalPolicyConstraints =
   | TPamAccessPolicyConstraints
   | TCertRequestPolicyConstraints
+  | TCertificateActionPolicyConstraints
   | TCodeSigningPolicyConstraints
   | TSecretAccessPolicyConstraints;
 
-export type TApprovalRequest = TPamAccessRequest | TCertRequestRequest | TCodeSigningRequest | TSecretAccessRequest;
+export type TApprovalRequest =
+  | TPamAccessRequest
+  | TCertRequestRequest
+  | TCertRevocationRequest
+  | TCertDeletionRequest
+  | TCodeSigningRequest
+  | TSecretAccessRequest;
 export type TApprovalRequestData =
   | TPamAccessRequestData
   | TCertRequestRequestData
+  | TCertRevocationRequestData
+  | TCertDeletionRequestData
   | TCodeSigningRequestData
   | TSecretChangeRequestData
   | TSecretAccessRequestData;
@@ -87,6 +126,10 @@ export type TBypassAffordances = {
   canBreakGlass: boolean;
   isBreakGlass: boolean;
   bypassReason: string | null;
+};
+
+export type TAutoApprovalAffordance = {
+  autoApproval: TAutoApprovalOutcome | null;
 };
 
 export type BreakGlassBypassMetadata = {
@@ -129,6 +172,7 @@ export interface TCreatePolicyDTO {
   bypassForMachineIdentities?: boolean;
   enforcementLevel?: EnforcementLevel;
   bypassers?: PolicyBypasser[];
+  autoApproval?: TAutoApprovalConfig;
 }
 
 export interface TUpdatePolicyDTO {
@@ -140,6 +184,7 @@ export interface TUpdatePolicyDTO {
   bypassForMachineIdentities?: boolean;
   enforcementLevel?: EnforcementLevel;
   bypassers?: PolicyBypasser[];
+  autoApproval?: TAutoApprovalConfig;
 }
 
 // Request DTOs
@@ -153,6 +198,9 @@ export interface TCreateRequestDTO {
   // Set by a caller that decides the request in the same breath (break-glass), so approvers are not
   // asked to act on something that is already resolved
   skipApproverNotification?: boolean;
+  autoApprovalInputs?: TAutoApprovalInputValue[];
+  // Break-glass approves the request itself, so its rules are not evaluated
+  skipAutoApproval?: boolean;
 }
 
 export interface TCreateRequestFromPolicyDTO {
@@ -167,6 +215,8 @@ export interface TCreateRequestFromPolicyDTO {
   requesterName: string;
   requesterEmail: string;
   skipApproverNotification?: boolean;
+  deferApproverNotification?: boolean;
+  autoApprovalEvidence?: TAutoApprovalEvidence | null;
   tx?: Knex;
 }
 
@@ -174,6 +224,7 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; notification: TNotification }[];
+  slackDirectMessage?: TApprovalSlackDirectMessage;
 };
 
 // The one extension point: a policy type implements this and registers it at wiring time. Only the
@@ -187,14 +238,39 @@ export type TApprovalResource<
   canAccess: (projectId: string, actorId: string, inputs: I) => Promise<TApprovalRequestGrants | null>;
   validateConstraints: (policy: P, requestData: R) => { valid: boolean; errors?: string[] };
 
+  // The constraints an update stores, from the stored ones and the ones the caller sent. Without it, an update
+  // replaces the stored constraints with the ones it sent.
+  updateConstraints?: (
+    stored: TApprovalPolicy["constraints"]["constraints"] | undefined,
+    update: TApprovalPolicy["constraints"]["constraints"]
+  ) => TApprovalPolicy["constraints"]["constraints"];
+
   // Whatever the approval entitles the requester to goes in the Tx variant, which commits with the
-  // approval; anything reaching outside the database goes in postApprovalRoutine, after the commit.
+  // approval; anything reaching outside the database goes in postApprovalRoutine, after the commit. Each
+  // runs at most once, for the approval that completes the request.
   postApprovalTxRoutine?: (
     request: TApprovalRequest,
     tx: Knex,
     breakGlass?: { bypassReason: string }
   ) => Promise<{ grantId: string } | void>;
   postApprovalRoutine?: (request: TApprovalRequest, actor?: TApprovalActor) => Promise<void>;
+
+  // Policies of this type can hold auto-approval rules
+  supportsAutoApproval?: boolean;
+  // Their rules can check the requester's device, read through getAutoApprovalDevice
+  supportsDevicePosture?: boolean;
+  // A passed device check attached to the request, for the rules' device posture conditions
+  getAutoApprovalDevice?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActorContext;
+  }) => Promise<TAutoApprovalContext["device"]>;
+  // Whether the policy's auto-approval rules may decide this request
+  allowsAutoApproval?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData | TApprovalPolicyInputs;
+    tx?: Knex;
+  }) => Promise<boolean>;
   postRejectionRoutine?: (request: TApprovalRequest) => Promise<void>;
 
   // Whether a stored grant's attributes or a request's payload is for the thing these inputs name.
@@ -219,6 +295,22 @@ export type TApprovalResource<
     userGroupIds: Set<string>;
   }) => Promise<boolean>;
 
+  // Which of these pending requests too few of their saved approvers can still approve for them ever to pass, for a
+  // type where that snapshot can outlive the membership behind it. Takes them as a batch so a list costs the same reads
+  // as one request per scope. Reads go through tx.
+  findUndecidableRequestIds?: (args: {
+    requests: {
+      request: TApprovalRequests;
+      steps: {
+        stepNumber: number;
+        requiredApprovals: number;
+        approvers: { type: ApproverType; id: string }[];
+        approvals: { approverUserId: string }[];
+      }[];
+    }[];
+    tx: Knex;
+  }) => Promise<Set<string>>;
+
   // The audit event a lifecycle action owes. A type whose auditors filter on resource ids contributes
   // its own event here; returning nothing leaves the generic approval event in place.
   buildAuditEvent?: (args: {
@@ -236,9 +328,15 @@ export type TApprovalResource<
     request: TApprovalRequests;
     comment?: string;
     bypassReason?: string;
+    failureReason?: string;
   }) => Promise<TApprovalNotification | null>;
   // The domain event a lifecycle event owes; called inside the transaction, so it must not touch the database.
-  buildEvent?: (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }) => TEventInput | null;
+  buildEvent?: (args: {
+    event: ApprovalNotificationEvent | ApprovalRequestClosure;
+    request: TApprovalRequests;
+  }) => TEventInput | null;
+  // Checked on every click, so turning decisions off also disables buttons already posted.
+  allowsSlackDecisions?: (request: TApprovalRequests, workflowIntegrationId: string) => Promise<boolean>;
   // Narrows the notified approvers to those still eligible, for a type where an approver row can
   // outlive the membership behind it.
   filterActiveApprovers?: (
@@ -257,7 +355,7 @@ export type TApprovalResource<
     projectId: string;
     scopeId: string | null;
     actor: TApprovalActor;
-    action: ResourcePermissionApprovalPolicyActions;
+    action: ApplicationApprovalPolicyPermissionActions;
   }) => Promise<void>;
 
   // Whether the actor may read a scope's requests and grants, for a type whose read authority is the
@@ -280,13 +378,28 @@ export type TApprovalResource<
     policy: TApprovalPolicy;
     requestData: TApprovalRequestData;
     actor: TApprovalActor;
+    hasAutoApprovalRules: boolean;
+    skipsAutoApproval: boolean;
   }) => Promise<void>;
+  // Runs only when the request is about to be stored as pending: after auto-approval, never for approved requests.
+  assertCanCreatePendingRequest?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActor;
+    skipsApproverNotification: boolean;
+  }) => Promise<void>;
+  // stepApprovers are the saved approver entries of the step being decided. tx is set when the check runs under the
+  // request's lock, which happens only for a type that sets assertCanReviewReadsThroughTx: its reads must all go
+  // through tx, since a read on the pool there takes a second connection while the transaction holds one.
   assertCanReview?: (args: {
     request: TApprovalRequests;
     decision: ApprovalRequestApprovalDecision;
     actor: TApprovalActor;
     userGroupIds: Set<string>;
+    stepApprovers: { type: ApproverType; id: string }[];
+    tx?: Knex;
   }) => Promise<void>;
+  assertCanReviewReadsThroughTx?: boolean;
   // The default treats an empty bypasser list as everybody; a type reading it the other way says so here.
   isBreakGlassEligible?: (args: {
     request: TApprovalRequests;
@@ -320,12 +433,15 @@ export type TApprovalAccessStatus = {
 export type TApprovalScopeConfiguration = {
   steps: { requiredApprovals: number; approvers: PolicyBypasser[] }[];
   bypassers: PolicyBypasser[];
+  autoApproval: TAutoApprovalPolicyResponse;
 };
 
 export type TApprovalResourceRegistry = Partial<Record<ApprovalPolicyType, TApprovalResource>>;
 
 export type TApprovalRequestSubjectMetadata = {
   certificateRequestId?: string;
+  certificateId?: string;
+  certificateName?: string;
   commonName?: string;
   profileName?: string;
   signerId?: string;

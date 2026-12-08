@@ -76,20 +76,11 @@ Decide who can connect to each account, and which rules and approvals apply:
 
 Let AI agents work with your infrastructure through PAM:
 
-<CardGroup cols={3}>
+<CardGroup cols={2}>
   <Card title="AI agents" icon="bot" href="/documentation/platform/pam/ai-agents/overview">
-    Give an AI agent access to your databases and servers without giving it a credential.
+    Let an AI agent reach your databases and servers through the CLI without giving it a credential.
   </Card>
-  <Card title="Run an agent" icon="play" href="/documentation/platform/pam/ai-agents/run">
-    Start an AI agent with access to the PAM accounts its task needs.
-  </Card>
-  <Card title="Agent instructions" icon="file-text" href="/documentation/platform/pam/ai-agents/instructions">
-    Tell an AI agent which PAM accounts it can use and how to reach them.
-  </Card>
-  <Card title="Run unattended" icon="clock" href="/documentation/platform/pam/ai-agents/unattended">
-    Run an AI agent as its own machine identity.
-  </Card>
-  <Card title="Review and stop an agent" icon="eye" href="/documentation/platform/pam/ai-agents/review">
+  <Card title="Review and stop an agent" icon="eye" href="/documentation/platform/pam/ai-agents/overview#review-and-stop-an-agent">
     Check what an AI agent did with your accounts and remove its access.
   </Card>
 </CardGroup>
@@ -114,7 +105,7 @@ Review what people and agents did with your accounts, check that stored credenti
     Review what happened during each session on your accounts.
   </Card>
   <Card title="External storage" icon="cloud" href="/documentation/platform/pam/sessions/external-storage">
-    Store session recordings in an S3-compatible bucket that you own.
+    Store session recordings in an S3-compatible bucket or an Azure Blob Storage container that you own.
   </Card>
   <Card title="Auditing" icon="clipboard-list" href="/documentation/platform/pam/auditing">
     Track who accessed and changed what across PAM.

@@ -24,6 +24,10 @@ export const workflowIntegrationKeys = {
     "microsoft-teams-workflow-integration-teams"
   ],
   getSlackIntegrationChannels: (id?: string) => [{ id }, "slack-workflow-integration-channels"],
+  getSlackIntegrationAlertCount: (id?: string) => [
+    { id },
+    "slack-workflow-integration-alert-count"
+  ],
   getMicrosoftTeamsClientId: () => ["microsoft-teams-client-id"]
 };
 
@@ -44,10 +48,17 @@ export const fetchSlackInstallUrl = async ({
   return data;
 };
 
-export const fetchSlackReinstallUrl = async ({ id }: { id: string }) => {
+export const fetchSlackReinstallUrl = async ({
+  id,
+  returnTo
+}: {
+  id: string;
+  returnTo?: string;
+}) => {
   const { data } = await apiRequest.get<string>("/api/v1/workflow-integrations/slack/reinstall", {
     params: {
-      id
+      id,
+      returnTo
     }
   });
 
@@ -145,6 +156,18 @@ export const useGetSlackIntegrationChannels = (id?: string) =>
   useQuery({
     queryKey: workflowIntegrationKeys.getSlackIntegrationChannels(id),
     queryFn: () => fetchSlackIntegrationChannels(id),
+    enabled: Boolean(id)
+  });
+
+export const useGetSlackIntegrationAlertCount = (id?: string) =>
+  useQuery({
+    queryKey: workflowIntegrationKeys.getSlackIntegrationAlertCount(id),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ alertCount: number }>(
+        `/api/v1/workflow-integrations/slack/${id}/alert-count`
+      );
+      return data.alertCount;
+    },
     enabled: Boolean(id)
   });
 

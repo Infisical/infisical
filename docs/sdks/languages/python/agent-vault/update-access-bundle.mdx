@@ -1,0 +1,54 @@
+---
+title: "Update an access bundle"
+description: "Rename an Agent Vault access bundle with the Python SDK."
+---
+
+`client.agent_vault.access_bundles.update()` changes an [access bundle's](/documentation/platform/agent-vault/access-bundles) name or description. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+The values that you don't pass stay as they are.
+
+## Parameters
+
+<ResponseField name="access_bundle_id" type="str" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="name" type="str">
+  The new name of the access bundle.
+</ResponseField>
+
+<ResponseField name="description" type="str">
+  The new description, or an empty string to remove the description.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="access_bundle" type="AgentVaultAccessBundle">
+  The updated access bundle.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+bundle = client.agent_vault.access_bundles.update(
+    access_bundle_id="<access-bundle-id>",
+    name="release-tools",  # Optional
+    description="Release and deploy tools",  # Optional
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+  "name": "release-tools",
+  "description": "Release and deploy tools",
+  "createdAt": "2026-12-02T12:30:00.000Z",
+  "updatedAt": "2026-12-02T12:36:15.000Z"
+}
+```
+
+</ResponseExample>

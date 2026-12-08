@@ -1,0 +1,402 @@
+import { Knex } from "knex";
+
+import { AccessScope, OrgMembershipStatus, ProjectType, TableName, TOrganizations } from "@app/db/schemas";
+import type { TActorOrg } from "@app/domains/lib/actor-context";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { DatabaseError } from "@app/lib/errors";
+import { groupBy, sanitizeSqlLikeString, unique } from "@app/lib/fn";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
+
+import { Organization } from "../models/organization";
+import {
+  TListRootOrganizationsQuery,
+  TOrganization,
+  TOrganizationName,
+  TOrganizationPage,
+  TNewSubOrganizationRow,
+  TOrganizationRow,
+  TOrganizationStore,
+  TOrganizationWithAuthMethod,
+  TOrganizationWithSubOrgs,
+  TUserOrganization
+} from "../services/dependencies";
+
+// Reads saml_configs, oidc_configs and ldap_configs, which User Federation will own.
+const joinActiveSsoConfigs = (knex: Knex, query: Knex.QueryBuilder) =>
+  query
+    .leftJoin(TableName.SamlConfig, (qb) => {
+      qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+        `${TableName.SamlConfig}.isActive`,
+        "=",
+        knex.raw("true")
+      );
+    })
+    .leftJoin(TableName.OidcConfig, (qb) => {
+      qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+        `${TableName.OidcConfig}.isActive`,
+        "=",
+        knex.raw("true")
+      );
+    })
+    .leftJoin(TableName.LdapConfig, (qb) => {
+      qb.on(`${TableName.LdapConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
+        `${TableName.LdapConfig}.isActive`,
+        "=",
+        knex.raw("true")
+      );
+    });
+
+const orgAuthMethodColumn = (knex: Knex) =>
+  knex.raw(`
+    CASE
+      WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
+      WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
+      WHEN ${TableName.LdapConfig}."orgId" IS NOT NULL THEN 'ldap'
+      ELSE ''
+    END as "orgAuthMethod"
+  `);
+
+// Reads tables a future domain will own; see ../../AGENTS.md.
+export class OrganizationStore implements TOrganizationStore {
+  constructor(private readonly connection: TStoreConnection) {}
+
+  async findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const row = (await knex(TableName.Organization)
+        .where("id", orgId)
+        .select(knex.raw(`COALESCE("rootOrgId", "id") as "rootOrgId"`))
+        .first()) as { rootOrgId?: string } | undefined;
+      return row?.rootOrgId ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find root org id" });
+    }
+  }
+
+  async findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where("id", orgId)
+        .select("id", "name", "slug")
+        .first()) as TOrganization | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization" });
+    }
+  }
+
+  async findActorOrg(orgId: string, options?: TReadOptions): Promise<TActorOrg | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const row = await knex(TableName.Organization)
+        .joinRaw(
+          `LEFT JOIN "${TableName.Organization}" AS root ON root.id = COALESCE("${TableName.Organization}"."rootOrgId", "${TableName.Organization}".id)`
+        )
+        .where(`${TableName.Organization}.id`, orgId)
+        .select(
+          knex.ref("id").withSchema(TableName.Organization),
+          knex.ref("name").withSchema(TableName.Organization),
+          knex.ref("rootOrgId").withSchema(TableName.Organization),
+          knex.ref("parentOrgId").withSchema(TableName.Organization),
+          knex.ref("shouldUseNewPrivilegeSystem").withSchema(TableName.Organization),
+          knex.ref("authEnforced").withSchema("root").as("rootAuthEnforced"),
+          knex.ref("googleSsoAuthEnforced").withSchema("root").as("rootGoogleSsoAuthEnforced"),
+          knex.ref("bypassOrgAuthEnabled").withSchema("root").as("rootBypassOrgAuthEnabled")
+        )
+        .first<
+          | (Pick<TOrganizations, "id" | "name" | "rootOrgId" | "parentOrgId" | "shouldUseNewPrivilegeSystem"> & {
+              rootAuthEnforced: boolean | null;
+              rootGoogleSsoAuthEnforced: boolean | null;
+              rootBypassOrgAuthEnabled: boolean | null;
+            })
+          | undefined
+        >();
+      if (!row) return null;
+      return {
+        id: row.id,
+        name: row.name,
+        rootOrgId: row.rootOrgId ?? row.id,
+        parentOrgId: row.parentOrgId ?? row.id,
+        shouldUseNewPrivilegeSystem: Boolean(row.shouldUseNewPrivilegeSystem),
+        ssoPolicy: {
+          authEnforced: Boolean(row.rootAuthEnforced),
+          googleSsoAuthEnforced: Boolean(row.rootGoogleSsoAuthEnforced),
+          bypassOrgAuthEnabled: Boolean(row.rootBypassOrgAuthEnabled)
+        }
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find actor organization" });
+    }
+  }
+
+  async listOrgTreeNames(orgId: string, options?: TReadOptions): Promise<TOrganizationName[]> {
+    try {
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Organization)
+        .whereIn("id", orgTreeIds(knex, orgId))
+        .select("id", "name", "rootOrgId")) as TOrganizationName[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List org tree names" });
+    }
+  }
+
+  async listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]> {
+    try {
+      return (await this.connection
+        .reader(options)(TableName.Organization)
+        .select("id", "name", "rootOrgId")) as TOrganizationName[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List all org names" });
+    }
+  }
+
+  async listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage> {
+    try {
+      const knex = this.connection.reader(options);
+      const base = knex(TableName.Organization).whereNull("rootOrgId");
+      if (query.search) {
+        const term = `%${sanitizeSqlLikeString(query.search)}%`;
+        void base.where((builder) => void builder.whereILike("name", term).orWhereILike("slug", term));
+      }
+
+      const [totalRow, organizations] = await Promise.all([
+        base.clone().count({ count: "*" }).first(),
+        base
+          .clone()
+          .orderBy("name", "asc")
+          .limit(query.limit)
+          .offset(query.offset)
+          .select("id", "name", "slug") as Promise<TOrganization[]>
+      ]);
+
+      return { organizations, totalCount: toCount((totalRow as { count?: string | number } | undefined)?.count) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List root organizations" });
+    }
+  }
+
+  async findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Organization)
+        .where(`${TableName.Organization}.id`, orgId)
+        .whereNull(`${TableName.Organization}.rootOrgId`);
+      const row = (await joinActiveSsoConfigs(knex, query)
+        .select(selectAllTableCols(TableName.Organization))
+        .select(orgAuthMethodColumn(knex))
+        .first()) as TOrganizationWithAuthMethod | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find org by id" });
+    }
+  }
+
+  async findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ rootOrgId, id: subOrgId })
+        .first()) as TOrganizationRow | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find sub-organization" });
+    }
+  }
+
+  async findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, type: ProjectType.PAM })
+        .orderBy("createdAt", "desc")
+        .select("id")
+        .first()) as { id: string } | undefined;
+      return row?.id ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find org PAM project" });
+    }
+  }
+
+  async listUserOrganizations(userId: string, options?: TReadOptions): Promise<TUserOrganization[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Membership)
+        .where(`${TableName.Membership}.actorUserId`, userId)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .join(TableName.Organization, `${TableName.Membership}.scopeOrgId`, `${TableName.Organization}.id`)
+        .whereNull(`${TableName.Organization}.rootOrgId`);
+      return (await joinActiveSsoConfigs(knex, query)
+        .select(selectAllTableCols(TableName.Organization))
+        .select(knex.ref("role").withSchema(TableName.MembershipRole).as("userRole"))
+        .select(knex.ref("status").withSchema(TableName.Membership).as("userStatus"))
+        .select(knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"))
+        .select(orgAuthMethodColumn(knex))) as TUserOrganization[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find all org by user id" });
+    }
+  }
+
+  async listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const rootQuery = knex(TableName.Organization)
+        .join(TableName.Membership, (qb) => {
+          void qb
+            .on(`${TableName.Membership}.scopeOrgId`, "=", knex.ref("id").withSchema(TableName.Organization))
+            .andOn(`${TableName.Membership}.scope`, knex.raw("?", [AccessScope.Organization]))
+            .andOn(`${TableName.Membership}.actorUserId`, knex.raw("?", [userId]));
+        })
+        .whereNull(`${TableName.Organization}.rootOrgId`);
+      const rootOrgs = (await joinActiveSsoConfigs(knex, rootQuery).select(
+        selectAllTableCols(TableName.Organization),
+        knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"),
+        orgAuthMethodColumn(knex)
+      )) as (TOrganizationWithAuthMethod & { userJoinedAt: Date | null })[];
+      if (!rootOrgs.length) return [];
+
+      const userGroupIds = knex(TableName.Groups)
+        .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
+        .where(`${TableName.UserGroupMembership}.userId`, userId)
+        .select(knex.ref("id").withSchema(TableName.Groups));
+      const subOrgs = (await knex(TableName.Organization)
+        .join(TableName.Membership, (qb) => {
+          void qb
+            .on(`${TableName.Membership}.scopeOrgId`, "=", knex.ref("id").withSchema(TableName.Organization))
+            .andOn(`${TableName.Membership}.scope`, knex.raw("?", [AccessScope.Organization]));
+        })
+        .whereIn(
+          `${TableName.Organization}.rootOrgId`,
+          rootOrgs.map((org) => org.id)
+        )
+        .andWhere((qb) => {
+          void qb
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIds);
+        })
+        .select(
+          knex.ref("id").withSchema(TableName.Organization),
+          knex.ref("name").withSchema(TableName.Organization),
+          knex.ref("slug").withSchema(TableName.Organization),
+          knex.ref("rootOrgId").withSchema(TableName.Organization),
+          knex.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt")
+        )) as { id: string; name: string; slug: string; rootOrgId: string; userJoinedAt: Date | null }[];
+
+      const subOrgsByRootId = groupBy(
+        unique(subOrgs, (subOrg) => subOrg.id),
+        (subOrg) => subOrg.rootOrgId
+      );
+      return rootOrgs.map((org) => ({
+        ...org,
+        userJoinedAt: org.userJoinedAt ?? null,
+        subOrganizations: (subOrgsByRootId[org.id] ?? []).map((subOrg) => ({
+          id: subOrg.id,
+          name: subOrg.name,
+          slug: subOrg.slug,
+          userJoinedAt: subOrg.userJoinedAt ?? null
+        }))
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List organizations with sub orgs" });
+    }
+  }
+
+  // Skips orgs the creator was removed from or deactivated in, so they can still create one.
+  async countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const knex = this.connection.reader(options);
+      const row = await knex(TableName.Organization)
+        .where(`${TableName.Organization}.createdByUserId`, userId)
+        .whereNull(`${TableName.Organization}.rootOrgId`)
+        .whereExists((qb) => {
+          void qb
+            .select(knex.raw("1"))
+            .from(TableName.Membership)
+            .where(`${TableName.Membership}.actorUserId`, userId)
+            .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .where(`${TableName.Membership}.isActive`, true)
+            .whereRaw(`"${TableName.Membership}"."scopeOrgId" = "${TableName.Organization}"."id"`);
+        })
+        .count("*", { as: "count" })
+        .first();
+      return toCount((row as { count?: string | number } | undefined)?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count joined root orgs created by user id" });
+    }
+  }
+
+  async insert(organization: Organization): Promise<TOrganizationRow> {
+    const insert = organization.toJSON();
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .insert(insert)
+        .returning("*")) as TOrganizationRow[];
+      return row;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create organization" });
+    }
+  }
+
+  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        // Same reason as a root org: see orgWideSecretValueTrackingEnabled in models/organization.ts.
+        .insert({ orgWideSecretValueTrackingEnabled: true, ...subOrg })
+        .returning("*")) as TOrganizationRow[];
+      return row;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create sub-organization" });
+    }
+  }
+
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id })
+        .whereNotNull("rootOrgId")
+        .update(changes)
+        .returning("*")) as TOrganizationRow[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Rename sub-organization" });
+    }
+  }
+
+  async deleteById(orgId: string): Promise<TOrganizationRow | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id: orgId })
+        .delete()
+        .returning("*")) as TOrganizationRow[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete organization" });
+    }
+  }
+
+  async markPrivilegeSystemUpgraded(
+    orgId: string,
+    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
+  ): Promise<TOrganizationRow | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id: orgId, shouldUseNewPrivilegeSystem: false })
+        .update({
+          shouldUseNewPrivilegeSystem: true,
+          privilegeUpgradeInitiatedAt: at,
+          privilegeUpgradeInitiatedByUsername: initiatedByUsername
+        })
+        .returning("*")) as TOrganizationRow[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update organization" });
+    }
+  }
+}

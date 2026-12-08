@@ -4,7 +4,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { verifyWindowsCredentials } from "@app/lib/smb-rpc";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, pickValidatedAddress, validateAndPinUrl } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { SmbConnectionMethod } from "./smb-connection-enums";
@@ -21,7 +21,7 @@ export const getSmbConnectionListItem = () => {
 export const executeSmbWithPotentialGateway = async <T>(
   config: TSmbConnectionConfig,
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
-  operation: (targetHost: string, targetPort: number) => Promise<T>,
+  operation: (targetHost: string, targetPort: number, targetAddress?: string) => Promise<T>,
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { gatewayId: directGatewayId, gatewayPoolId, credentials } = config;
@@ -61,8 +61,9 @@ export const executeSmbWithPotentialGateway = async <T>(
   }
 
   // Non-gateway path - direct connection
-  await blockLocalAndPrivateIpAddresses(`smb://${credentials.host}:${credentials.port}`, false);
-  return operation(credentials.host, credentials.port);
+  const validated = await validateAndPinUrl(`smb://${credentials.host}:${credentials.port}`);
+  const targetAddress = validated ? await pickValidatedAddress(validated, credentials.port) : undefined;
+  return operation(credentials.host, credentials.port, targetAddress);
 };
 
 export const validateSmbConnectionCredentials = async (
@@ -70,13 +71,14 @@ export const validateSmbConnectionCredentials = async (
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
 ) => {
   try {
-    await executeSmbWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort) => {
+    await executeSmbWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, targetAddress) => {
       await verifyWindowsCredentials(
         targetHost,
         targetPort,
         config.credentials.username,
         config.credentials.password,
-        config.credentials.domain
+        config.credentials.domain,
+        targetAddress
       );
     });
 

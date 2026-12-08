@@ -1,3 +1,4 @@
+import { type MouseEvent } from "react";
 import { Copy, Info } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
@@ -21,6 +22,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { TEmailDomain, useVerifyEmailDomain } from "@app/hooks/api";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -39,9 +41,16 @@ export const EmailDomainVerificationModal = ({
 
   const { mutateAsync: verifyDomain, isPending } = useVerifyEmailDomain();
 
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    createNotification({ text: "Copied to clipboard", type: "info" });
+  const handleCopy = async (text: string, event: MouseEvent<HTMLButtonElement>) => {
+    try {
+      await copyToClipboard(text, event.currentTarget);
+      createNotification({ text: "Copied to clipboard", type: "info" });
+    } catch {
+      createNotification({
+        text: "Couldn't access the clipboard. Select the text and copy it manually.",
+        type: "error"
+      });
+    }
   };
 
   const handleVerify = async () => {
@@ -63,7 +72,7 @@ export const EmailDomainVerificationModal = ({
     }
   };
 
-  const txtValue = `infisical-domain-verification=${domainData?.verificationCode ?? ""}`;
+  const record = domainData?.verificationRecord;
 
   return (
     <Dialog
@@ -82,7 +91,7 @@ export const EmailDomainVerificationModal = ({
           <DetailGroup className="rounded-md border border-border bg-card p-4">
             <Detail>
               <DetailLabel>Record Type</DetailLabel>
-              <DetailValue>TXT</DetailValue>
+              <DetailValue>{record?.type}</DetailValue>
             </Detail>
             <Detail>
               <DetailLabel className="flex items-center justify-between">
@@ -93,7 +102,7 @@ export const EmailDomainVerificationModal = ({
                       aria-label="copy record name"
                       variant="ghost-muted"
                       size="xs"
-                      onClick={() => handleCopy(domainData?.verificationRecordName ?? "")}
+                      onClick={(e) => handleCopy(record?.name ?? "", e)}
                     >
                       <Copy />
                     </IconButton>
@@ -101,7 +110,7 @@ export const EmailDomainVerificationModal = ({
                   <TooltipContent>Copy</TooltipContent>
                 </Tooltip>
               </DetailLabel>
-              <DetailValue>{domainData?.verificationRecordName}</DetailValue>
+              <DetailValue>{record?.name}</DetailValue>
             </Detail>
             <Detail>
               <DetailLabel className="flex items-center justify-between">
@@ -112,7 +121,7 @@ export const EmailDomainVerificationModal = ({
                       aria-label="copy record value"
                       variant="ghost-muted"
                       size="xs"
-                      onClick={() => handleCopy(txtValue)}
+                      onClick={(e) => handleCopy(record?.value ?? "", e)}
                     >
                       <Copy />
                     </IconButton>
@@ -120,7 +129,7 @@ export const EmailDomainVerificationModal = ({
                   <TooltipContent>Copy</TooltipContent>
                 </Tooltip>
               </DetailLabel>
-              <DetailValue>{txtValue}</DetailValue>
+              <DetailValue>{record?.value}</DetailValue>
             </Detail>
           </DetailGroup>
           <Alert variant="warning">

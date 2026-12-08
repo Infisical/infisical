@@ -2,6 +2,7 @@ import { Column, Heading, Hr, Row, Section, Text } from "@react-email/components
 
 import { BaseButton } from "./BaseButton";
 import { BaseEmailWrapper, BaseEmailWrapperProps } from "./BaseEmailWrapper";
+import { BaseLink } from "./BaseLink";
 
 interface AlertNotificationTemplateProps extends Omit<BaseEmailWrapperProps, "title" | "preview" | "children"> {
   alertName: string;
@@ -9,9 +10,16 @@ interface AlertNotificationTemplateProps extends Omit<BaseEmailWrapperProps, "ti
   resourceKind: string;
   resourceOwnerKind: string;
   summary: string;
+  description?: string;
   severity?: string;
   viewUrl: string;
-  items: { id: string; title: string; identifier?: string; fields?: { label: string; value: string }[] }[];
+  items: {
+    id: string;
+    title: string;
+    identifier?: string;
+    fields?: { label: string; value: string }[];
+    url?: string;
+  }[];
   remainingCount?: number;
 }
 
@@ -28,6 +36,7 @@ export const AlertNotificationTemplate = ({
   resourceKind,
   resourceOwnerKind,
   summary,
+  description,
   severity = "info",
   viewUrl,
   siteUrl,
@@ -62,13 +71,22 @@ export const AlertNotificationTemplate = ({
 
       <Text className="text-gray-600 text-[14px] leading-[22px] mt-[16px] mb-[0px]">{summary}.</Text>
 
+      {description && (
+        <Text className="text-gray-700 text-[14px] leading-[22px] mt-[12px] mb-[0px] pl-[12px] border-0 border-l-[3px] border-solid border-gray-200 [overflow-wrap:anywhere]">
+          {/* <br /> rather than CSS white-space, which several mail clients drop. */}
+          {description.split(/\r?\n/).flatMap((line, index) => (index > 0 ? [<br key={index} />, line] : [line]))}
+        </Text>
+      )}
+
       <Section className="mt-[28px] mb-[8px]">
         {items.map((item) => (
           <Section
             key={item.id}
             className="mb-[12px] px-[20px] pt-[16px] pb-[8px] border border-solid border-gray-200 rounded-lg bg-gray-50"
           >
-            <Text className="text-[15px] font-semibold text-black m-0 mb-[2px]">{item.title}</Text>
+            <Text className="text-[15px] font-semibold text-black m-0 mb-[2px]">
+              {item.url ? <BaseLink href={item.url}>{item.title}</BaseLink> : item.title}
+            </Text>
             {item.identifier && <Text className="text-[12px] text-gray-500 m-0 mb-[10px]">{item.identifier}</Text>}
             {!item.identifier && <div className="mb-[10px]" />}
             {(item.fields ?? []).map((field) => (
@@ -118,6 +136,7 @@ AlertNotificationTemplate.PreviewProps = {
   resourceKind: "Machine Identity Authentication",
   resourceOwnerKind: "Machine Identity",
   summary: "2 machine identity authentication(s) expiring within 30 days",
+  description: "Rotate the credential before it expires.\nOpen a ticket in the Platform queue if you need help.",
   severity: "critical",
   viewUrl: "https://infisical.com/organizations/org-1/access-management?selectedTab=identities",
   siteUrl: "https://infisical.com",

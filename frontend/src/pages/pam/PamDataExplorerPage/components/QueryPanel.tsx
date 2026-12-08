@@ -12,9 +12,11 @@ import { QueryResultsTable } from "./QueryResultsTable";
 import { QueryToolbar } from "./QueryToolbar";
 import { SqlEditor } from "./SqlEditor";
 
-function getRowLabel(rowCount: number, isTruncated: boolean): string {
-  if (isTruncated) return `Showing 1,000 of ${rowCount.toLocaleString()} rows`;
-  return `${rowCount} row${rowCount !== 1 ? "s" : ""}`;
+function getRowLabel(rowCount: number, shownRows: number, isTruncated: boolean): string {
+  if (isTruncated && shownRows === 0) return "Result too large";
+  // The banner above the grid already says the result was truncated
+  const count = isTruncated ? shownRows : rowCount;
+  return `${count} row${count !== 1 ? "s" : ""}`;
 }
 
 type QueryResult = {
@@ -25,6 +27,7 @@ type QueryResult = {
   transactionOpen: boolean;
   command: string;
   executionTimeMs: number;
+  messages?: string[];
 };
 
 type Props = {
@@ -47,6 +50,8 @@ export function QueryPanel({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorMessages, setErrorMessages] = useState<string[]>([]);
+  const messages = error ? errorMessages : (result?.messages ?? []);
   const [isDragging, setIsDragging] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
   const sqlToRunRef = useRef<string>(tab.sql);
@@ -64,16 +69,16 @@ export function QueryPanel({
   const runSql = async (sqlToRun: string) => {
     setIsRunning(true);
     setError(null);
+    setErrorMessages([]);
     try {
       const res = await executeQuery(tab.connectionId, sqlToRun);
       onTransactionStateChange(res.transactionOpen);
       setResult(res);
     } catch (err) {
-      // BE is the source of truth via transactionOpen on error responses, but
-      // when the pending promise rejects without a transactionOpen (e.g. WS
-      // drop, timeout) we fall back to assuming the txn is gone.
-      onTransactionStateChange(false);
+      // The server reports transactionOpen on errors; without it (WS drop, timeout) assume the transaction is gone
+      onTransactionStateChange((err as { transactionOpen?: boolean })?.transactionOpen ?? false);
       setError(err instanceof Error ? err.message : String(err));
+      setErrorMessages((err as { messages?: string[] })?.messages ?? []);
       setResult(null);
     } finally {
       setIsRunning(false);
@@ -177,14 +182,22 @@ export function QueryPanel({
           <div className="min-h-0 flex-1 overflow-hidden">
             <QueryResultsTable result={result} error={error} isRunning={isRunning} />
           </div>
+          {!isRunning && messages.length > 0 && (
+            <div className="max-h-24 shrink-0 overflow-y-auto border-t border-border px-3 py-1.5 font-mono text-xs whitespace-pre-wrap text-muted">
+              {messages.join("\n")}
+            </div>
+          )}
           {!isRunning && result && !error && (
             <div className="flex shrink-0 items-center justify-between border-t border-border px-3 py-1">
               <span className="text-xs text-muted">
-                {result.rowCount != null
-                  ? getRowLabel(result.rowCount, result.isTruncated)
-                  : result.command}
-                {" · "}
-                {result.executionTimeMs}ms
+                {[
+                  result.rowCount != null
+                    ? getRowLabel(result.rowCount, result.rows.length, result.isTruncated)
+                    : result.command,
+                  `${result.executionTimeMs}ms`
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
               {result.rows.length > 0 && (
                 <ExportDropdown

@@ -33,18 +33,21 @@ import {
   Toggle
 } from "@app/components/v3";
 import { Skeleton } from "@app/components/v3/generic/Skeleton";
-import { useProject } from "@app/context";
-import { APP_CONNECTION_MAP, getAppConnectionProviderName } from "@app/helpers/appConnections";
+import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
+import {
+  getAzureContainerNameError,
+  PAM_RECORDING_BACKEND_CONNECTION_APPS,
+  TPamExternalRecordingBackend
+} from "@app/helpers/pamRecordingStorage";
 import {
   AppConnection,
-  useListAppConnections,
   useListAvailableAppConnectionsForApps
 } from "@app/hooks/api/appConnections";
 import {
   accountTypeRequiresRecording,
+  getRotationIntervalOptions,
   isRotatablePamAccountType,
   maxGeneratedPasswordLength,
-  PAM_ROTATION_INTERVAL_OPTIONS,
   PamAccountType,
   pamAccountTypeSupportsSessionLogMasking,
   PamPolicyType,
@@ -61,6 +64,11 @@ import { formatDetailDate, PamDetailSheet } from "../../components/PamDetailShee
 import { PAM_TEMPLATE_TABS } from "../../components/pamResourceTabs";
 import { POLICY_EDITORS } from "../../components/policyEditors";
 import { SheetSaveBar } from "../../components/SheetSaveBar";
+import { PamDocsUrls } from "../../pam-docs-urls";
+import { RecordingConnectionPicker } from "../../PamAccountsPage/components/RecordingConnectionPicker";
+
+const STORAGE_SWITCH_WARNING =
+  "Recordings made before switching storage backends can't be viewed in Infisical, even if you copy them.";
 
 const configSchema = z.object({
   name: z.string().min(1, "Name is required").max(64),
@@ -74,11 +82,13 @@ const buildSettingsSchema = (maxPwLength: number) =>
     .object({
       gatewayId: z.string().nullable(),
       gatewayPoolId: z.string().nullable(),
-      recordingStorageBackend: z.enum(["postgres", "aws-s3"]),
+      recordingStorageBackend: z.enum(["postgres", "aws-s3", "azure-blob"]),
       recordingConnectionId: z.string().nullable(),
       s3Bucket: z.string().optional(),
       s3Region: z.string().optional(),
       s3KeyPrefix: z.string().optional(),
+      azureContainer: z.string().optional(),
+      azureKeyPrefix: z.string().optional(),
       policies: z.record(z.unknown()),
       settings: z.object({
         sessionLogMaskingPatterns: z.string().optional(),
@@ -96,7 +106,7 @@ const buildSettingsSchema = (maxPwLength: number) =>
       })
     })
     .superRefine((data, ctx) => {
-      if (data.recordingStorageBackend === "aws-s3") {
+      if (data.recordingStorageBackend !== "postgres") {
         if (!data.recordingConnectionId) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -104,11 +114,21 @@ const buildSettingsSchema = (maxPwLength: number) =>
             message: "Select a connection"
           });
         }
-        if (!data.s3Bucket?.trim()) {
+      }
+      if (data.recordingStorageBackend === "aws-s3" && !data.s3Bucket?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["s3Bucket"],
+          message: "Bucket is required"
+        });
+      }
+      if (data.recordingStorageBackend === "azure-blob") {
+        const containerError = getAzureContainerNameError(data.azureContainer?.trim() ?? "");
+        if (containerError) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ["s3Bucket"],
-            message: "Bucket is required"
+            path: ["azureContainer"],
+            message: containerError
           });
         }
       }
@@ -280,12 +300,9 @@ const SettingsTab = ({
 }) => {
   const { data: template, isLoading } = useGetPamAccountTemplate(templateId);
   const updateTemplate = useUpdatePamAccountTemplate({ skipValidationToast: true });
-  const { currentProject } = useProject();
   const { connections: recordingConnections } = useListAvailableAppConnectionsForApps(
-    PAM_RECORDING_CONNECTION_APPS,
-    currentProject.id
+    PAM_RECORDING_CONNECTION_APPS
   );
-  const { data: appConnections = [] } = useListAppConnections();
   const { map: accountTypeMap } = usePamAccountTypeMap();
 
   const maxPwLength = maxGeneratedPasswordLength(template?.type);
@@ -310,6 +327,8 @@ const SettingsTab = ({
       s3Bucket: "",
       s3Region: "",
       s3KeyPrefix: "",
+      azureContainer: "",
+      azureKeyPrefix: "",
       policies: {},
       settings: {
         sessionLogMaskingPatterns: "",
@@ -337,7 +356,12 @@ const SettingsTab = ({
     if (template) {
       const settings = (template.settings ?? {}) as Record<string, unknown>;
       const s3Config = (settings.recordingS3Config ?? {}) as Record<string, string>;
-      const savedBackend = settings.recordingStorageBackend as "postgres" | "aws-s3" | undefined;
+      const azureConfig = (settings.recordingAzureBlobConfig ?? {}) as Record<string, string>;
+      const savedBackend = settings.recordingStorageBackend as
+        | "postgres"
+        | "aws-s3"
+        | "azure-blob"
+        | undefined;
       reset({
         gatewayId: template.gatewayId ?? null,
         gatewayPoolId: template.gatewayPoolId ?? null,
@@ -346,6 +370,8 @@ const SettingsTab = ({
         s3Bucket: s3Config.bucket ?? "",
         s3Region: s3Config.region ?? "",
         s3KeyPrefix: s3Config.keyPrefix ?? "",
+        azureContainer: azureConfig.container ?? "",
+        azureKeyPrefix: azureConfig.keyPrefix ?? "",
         policies: (template.policies as Record<string, unknown>) ?? {},
         settings: {
           sessionLogMaskingPatterns: (settings.sessionLogMaskingPatterns as string) ?? "",
@@ -408,17 +434,34 @@ const SettingsTab = ({
   const recordingConnectionApp = recordingConnections.find(
     (conn) => conn.id === watch("recordingConnectionId")
   )?.app;
+  const backendConnectionApps =
+    storageBackend === "postgres" ? [] : PAM_RECORDING_BACKEND_CONNECTION_APPS[storageBackend];
+  const backendConnectionNames = backendConnectionApps
+    .map((app) => APP_CONNECTION_MAP[app].name)
+    .join(" or ");
   const rotationEnabled = watch("settings.rotationEnabled");
   const heartbeatEnabled = watch("settings.heartbeatEnabled");
+  const savedSettings = (template.settings ?? {}) as {
+    rotation?: { intervalSeconds?: number | null };
+    heartbeat?: { intervalSeconds?: number | null };
+    recordingStorageBackend?: string;
+  };
+  const isSwitchingStorageBackend =
+    storageBackend !== (savedSettings.recordingStorageBackend ?? "postgres");
   const requiresRecording = accountTypeRequiresRecording(template.type);
-  const showGatewaySettings = accountTypeMap[template.type]?.requiresGateway !== false;
   const supportsSessionLogMasking = pamAccountTypeSupportsSessionLogMasking(template.type);
 
   const typeName = accountTypeMap[template.type]?.name ?? template.type;
   const isRotatableTemplateType = isRotatablePamAccountType(template.type);
   const requiresApproval = policies[PamPolicyType.RequiresApproval] === true;
+  // These only apply to approval requests, so they follow Require Approval
+  const approvalDependentPolicies = [
+    PamPolicyType.AllowAutoApproval,
+    PamPolicyType.AllowBreakGlass,
+    PamPolicyType.MaxAccessDuration
+  ];
   const applicablePolicies = (accountTypeMap[template.type]?.applicablePolicies ?? []).filter(
-    (p) => POLICY_EDITORS[p.key] && (p.key !== PamPolicyType.AllowBreakGlass || requiresApproval)
+    (p) => POLICY_EDITORS[p.key] && (!approvalDependentPolicies.includes(p.key) || requiresApproval)
   );
 
   const onSubmit = (data: SettingsForm) => {
@@ -437,6 +480,15 @@ const SettingsTab = ({
       };
     } else {
       delete settings.recordingS3Config;
+    }
+
+    if (data.recordingStorageBackend === "azure-blob" && data.azureContainer) {
+      settings.recordingAzureBlobConfig = {
+        container: data.azureContainer.trim(),
+        ...(data.azureKeyPrefix ? { keyPrefix: data.azureKeyPrefix } : {})
+      };
+    } else {
+      delete settings.recordingAzureBlobConfig;
     }
 
     const maskingPatterns = data.settings.sessionLogMaskingPatterns?.trim();
@@ -488,7 +540,7 @@ const SettingsTab = ({
         gatewayPoolId: data.gatewayPoolId,
         settings,
         recordingConnectionId:
-          data.recordingStorageBackend === "aws-s3" ? data.recordingConnectionId : null
+          data.recordingStorageBackend === "postgres" ? null : data.recordingConnectionId
       },
       {
         onError: (error) => {
@@ -521,6 +573,7 @@ const SettingsTab = ({
           }
           createNotification({ type: "error", text: "Failed to update template" });
         },
+        // oxlint-disable-next-line react/no-unstable-nested-components -- a callback that builds a toast, not a component
         onSuccess: async (result) => {
           createNotification({ type: "success", text: "Template updated" });
           const { corsProbeUrl } = result as { corsProbeUrl?: string | null };
@@ -530,12 +583,12 @@ const SettingsTab = ({
             } catch {
               createNotification(
                 {
-                  title: "Bucket CORS not configured",
+                  title: "Storage CORS not configured",
                   type: "warning",
-                  text: "Session playback requires the bucket to allow GET requests from this origin.",
+                  text: "Session playback requires the bucket or storage account to allow GET requests from this origin.",
                   callToAction: (
                     <a
-                      href="https://infisical.com/docs/documentation/platform/pam/recording-storage"
+                      href={PamDocsUrls.sessions.externalStorage}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs underline"
@@ -577,7 +630,7 @@ const SettingsTab = ({
                   if (value === null || value === undefined) delete next[p.key];
                   else next[p.key] = value;
                   if (p.key === PamPolicyType.RequiresApproval && value !== true) {
-                    delete next[PamPolicyType.AllowBreakGlass];
+                    approvalDependentPolicies.forEach((key) => delete next[key]);
                   }
                   setValue("policies", next, { shouldDirty: true });
                 }}
@@ -731,11 +784,13 @@ const SettingsTab = ({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent position="popper">
-                          {PAM_ROTATION_INTERVAL_OPTIONS.map((option) => (
-                            <SelectItem key={option.seconds} value={String(option.seconds)}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
+                          {getRotationIntervalOptions(savedSettings.rotation?.intervalSeconds).map(
+                            (option) => (
+                              <SelectItem key={option.seconds} value={String(option.seconds)}>
+                                {option.label}
+                              </SelectItem>
+                            )
+                          )}
                         </SelectContent>
                       </Select>
                       <FieldDescription>
@@ -790,11 +845,13 @@ const SettingsTab = ({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper">
-                        {PAM_ROTATION_INTERVAL_OPTIONS.map((option) => (
-                          <SelectItem key={option.seconds} value={String(option.seconds)}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
+                        {getRotationIntervalOptions(savedSettings.heartbeat?.intervalSeconds).map(
+                          (option) => (
+                            <SelectItem key={option.seconds} value={String(option.seconds)}>
+                              {option.label}
+                            </SelectItem>
+                          )
+                        )}
                       </SelectContent>
                     </Select>
                     <FieldDescription>
@@ -808,246 +865,291 @@ const SettingsTab = ({
         </CardContent>
       </Card>
 
-      {showGatewaySettings && (
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-base">System Settings</CardTitle>
-            <CardDescription>
-              System-level defaults for accounts using this template.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-6">
-            <Field>
-              <FieldLabel>Gateway</FieldLabel>
-              <FieldContent>
-                <GatewayPicker
-                  value={{ gatewayId, gatewayPoolId }}
-                  onChange={(value) => {
-                    setValue("gatewayId", value.gatewayId, { shouldDirty: true });
-                    setValue("gatewayPoolId", value.gatewayPoolId, { shouldDirty: true });
-                  }}
-                  noGatewayLabel="No Gateway"
-                  noGatewayIcon={Ban}
-                />
-                <FieldDescription>
-                  Used to reach accounts unless overridden on the account.
-                </FieldDescription>
-              </FieldContent>
-            </Field>
-          </CardContent>
-        </Card>
-      )}
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle className="text-base">System Settings</CardTitle>
+          <CardDescription>System-level defaults for accounts using this template.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          <Field>
+            <FieldLabel>Gateway</FieldLabel>
+            <FieldContent>
+              <GatewayPicker
+                value={{ gatewayId, gatewayPoolId }}
+                onChange={(value) => {
+                  setValue("gatewayId", value.gatewayId, { shouldDirty: true });
+                  setValue("gatewayPoolId", value.gatewayPoolId, { shouldDirty: true });
+                }}
+                noGatewayLabel="No Gateway"
+                noGatewayIcon={Ban}
+              />
+              <FieldDescription>
+                Used to reach accounts unless overridden on the account.
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        </CardContent>
+      </Card>
 
-      {showGatewaySettings && (
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-base">Session Recording</CardTitle>
-            <CardDescription>
-              Where session recordings for accounts using this template are stored.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-6">
-            <Controller
-              name="recordingStorageBackend"
-              control={control}
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel>Storage backend</FieldLabel>
-                  <FieldContent>
-                    <Select value={field.value} onValueChange={(v) => field.onChange(v)}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        <SelectItem value="postgres">Internal Database</SelectItem>
-                        <SelectItem value="aws-s3">S3 Bucket</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </FieldContent>
-                </Field>
-              )}
-            />
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle className="text-base">Session Recording</CardTitle>
+          <CardDescription>
+            Where session recordings for accounts using this template are stored.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          <Controller
+            name="recordingStorageBackend"
+            control={control}
+            render={({ field }) => (
+              <Field>
+                <FieldLabel>Storage backend</FieldLabel>
+                <FieldContent>
+                  <Select
+                    value={field.value}
+                    onValueChange={(v) => {
+                      field.onChange(v);
+                      const selectedApp = recordingConnections.find(
+                        (conn) => conn.id === watch("recordingConnectionId")
+                      )?.app;
+                      const fitsBackend =
+                        v !== "postgres" &&
+                        selectedApp !== undefined &&
+                        PAM_RECORDING_BACKEND_CONNECTION_APPS[
+                          v as TPamExternalRecordingBackend
+                        ].includes(selectedApp);
+                      if (!fitsBackend) {
+                        setValue("recordingConnectionId", null, { shouldDirty: true });
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      <SelectItem value="postgres">Internal Database</SelectItem>
+                      <SelectItem value="aws-s3">S3 Bucket</SelectItem>
+                      <SelectItem value="azure-blob">Azure Blob Storage</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FieldContent>
+              </Field>
+            )}
+          />
 
-            {requiresRecording && storageBackend === "postgres" && (
+          {requiresRecording && storageBackend === "postgres" && (
+            <Alert variant="warning">
+              <AlertTriangleIcon />
+              <AlertTitle>Accounts cannot be launched</AlertTitle>
+              <AlertDescription>
+                {typeName} accounts require an external recording storage backend. Accounts using
+                this template can still be created, but sessions can&apos;t be launched until
+                external storage is configured.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {storageBackend === "postgres" && isSwitchingStorageBackend && (
+            <Alert variant="warning">
+              <AlertTriangleIcon />
+              <AlertTitle>Changing storage backend affects existing recordings</AlertTitle>
+              <AlertDescription>{STORAGE_SWITCH_WARNING}</AlertDescription>
+            </Alert>
+          )}
+
+          {storageBackend !== "postgres" && (
+            <>
               <Alert variant="warning">
                 <AlertTriangleIcon />
-                <AlertTitle>Accounts cannot be launched</AlertTitle>
+                <AlertTitle>
+                  Changing {storageBackend === "azure-blob" ? "container" : "bucket"} affects
+                  existing recordings
+                </AlertTitle>
                 <AlertDescription>
-                  {typeName} accounts require an external recording storage backend. Accounts using
-                  this template can still be created, but sessions can&apos;t be launched until
-                  external storage is configured.
+                  Existing recordings stay in the old{" "}
+                  {storageBackend === "azure-blob" ? "container" : "bucket"}. Copy them over under
+                  the same names to keep playing them back. {STORAGE_SWITCH_WARNING}
                 </AlertDescription>
               </Alert>
-            )}
 
-            {storageBackend === "aws-s3" && (
-              <>
-                <Alert variant="warning">
-                  <AlertTriangleIcon />
-                  <AlertTitle>Changing bucket affects existing recordings</AlertTitle>
-                  <AlertDescription>
-                    Changing the bucket on a template with existing recordings makes those
-                    recordings inaccessible unless you manually migrate each object. Keep the same
-                    bucket and key prefix when rotating credentials.
-                  </AlertDescription>
-                </Alert>
+              <Controller
+                name="recordingConnectionId"
+                control={control}
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel htmlFor="template-recording-connection">Connection</FieldLabel>
+                    <FieldContent>
+                      <RecordingConnectionPicker
+                        id="template-recording-connection"
+                        value={field.value}
+                        onChange={field.onChange}
+                        apps={backendConnectionApps}
+                        isError={Boolean(fieldState.error)}
+                      />
+                      {fieldState.error ? (
+                        <FieldError>{fieldState.error.message}</FieldError>
+                      ) : (
+                        <FieldDescription>
+                          The {backendConnectionNames} connection used to access the{" "}
+                          {storageBackend === "azure-blob" ? "container" : "bucket"}.
+                        </FieldDescription>
+                      )}
+                    </FieldContent>
+                  </Field>
+                )}
+              />
 
-                <Controller
-                  name="recordingConnectionId"
-                  control={control}
-                  render={({ field, fieldState }) => (
-                    <Field>
-                      <FieldLabel>Connection</FieldLabel>
-                      <FieldContent>
-                        <Select
-                          value={field.value ?? ""}
-                          onValueChange={(v) => field.onChange(v || null)}
-                        >
-                          <SelectTrigger className="w-full" isError={!!fieldState.error}>
-                            <SelectValue placeholder="Select a connection" />
-                          </SelectTrigger>
-                          <SelectContent position="popper">
-                            {recordingConnections.length === 0 && (
-                              <div className="px-2 py-3 text-center text-xs text-muted">
-                                No AWS or S3-Compatible Storage connections found. Create one from
-                                the App Connections page.
-                              </div>
-                            )}
-                            {recordingConnections.map((conn) => {
-                              const connection = appConnections.find(({ id }) => id === conn.id);
-                              const providerName = connection
-                                ? getAppConnectionProviderName(connection)
-                                : APP_CONNECTION_MAP[conn.app].name;
-                              return (
-                                <SelectItem key={conn.id} value={conn.id}>
-                                  {conn.name} <span className="text-muted">({providerName})</span>
-                                </SelectItem>
-                              );
-                            })}
-                          </SelectContent>
-                        </Select>
-                        {fieldState.error ? (
-                          <FieldError>{fieldState.error.message}</FieldError>
-                        ) : (
-                          <FieldDescription>
-                            The AWS or S3-Compatible Storage connection used to access the bucket.
-                          </FieldDescription>
-                        )}
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-
-                <Controller
-                  name="s3Bucket"
-                  control={control}
-                  render={({ field, fieldState }) => (
-                    <Field>
-                      <FieldLabel>S3 Bucket</FieldLabel>
-                      <FieldContent>
-                        <Input
-                          {...field}
-                          placeholder="my-recordings-bucket"
-                          isError={!!fieldState.error}
-                        />
-                        <FieldError>{fieldState.error?.message}</FieldError>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-
-                {recordingConnectionApp !== AppConnection.S3Compatible && (
+              {storageBackend === "azure-blob" && (
+                <>
                   <Controller
-                    name="s3Region"
+                    name="azureContainer"
                     control={control}
-                    render={({ field }) => (
+                    render={({ field, fieldState }) => (
                       <Field>
-                        <FieldLabel>Region</FieldLabel>
+                        <FieldLabel>Container</FieldLabel>
                         <FieldContent>
-                          <Input {...field} placeholder="us-east-1" />
+                          <Input
+                            {...field}
+                            placeholder="pam-recordings"
+                            isError={!!fieldState.error}
+                          />
+                          <FieldError>{fieldState.error?.message}</FieldError>
                         </FieldContent>
                       </Field>
                     )}
                   />
-                )}
+                  <Controller
+                    name="azureKeyPrefix"
+                    control={control}
+                    render={({ field }) => (
+                      <Field>
+                        <FieldLabel>Blob name prefix (optional)</FieldLabel>
+                        <FieldContent>
+                          <Input {...field} placeholder="pam-recordings/" />
+                          <FieldDescription>
+                            Optional prefix for blob names in the container.
+                          </FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    )}
+                  />
+                </>
+              )}
 
-                <Controller
-                  name="s3KeyPrefix"
-                  control={control}
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel>Key prefix (optional)</FieldLabel>
-                      <FieldContent>
-                        <Input {...field} placeholder="pam-recordings/" />
-                        <FieldDescription>Optional prefix for S3 object keys.</FieldDescription>
-                      </FieldContent>
-                    </Field>
+              {storageBackend === "aws-s3" && (
+                <>
+                  <Controller
+                    name="s3Bucket"
+                    control={control}
+                    render={({ field, fieldState }) => (
+                      <Field>
+                        <FieldLabel>S3 Bucket</FieldLabel>
+                        <FieldContent>
+                          <Input
+                            {...field}
+                            placeholder="my-recordings-bucket"
+                            isError={!!fieldState.error}
+                          />
+                          <FieldError>{fieldState.error?.message}</FieldError>
+                        </FieldContent>
+                      </Field>
+                    )}
+                  />
+
+                  {recordingConnectionApp !== AppConnection.S3Compatible && (
+                    <Controller
+                      name="s3Region"
+                      control={control}
+                      render={({ field }) => (
+                        <Field>
+                          <FieldLabel>Region</FieldLabel>
+                          <FieldContent>
+                            <Input {...field} placeholder="us-east-1" />
+                          </FieldContent>
+                        </Field>
+                      )}
+                    />
                   )}
-                />
-              </>
-            )}
 
-            {supportsSessionLogMasking && (
-              <div className="flex flex-col gap-4 border-t border-border pt-6">
-                <div>
-                  <p className="text-sm font-medium text-foreground">Session Log Masking</p>
-                  <p className="text-xs text-muted">
-                    What gets masked in recordings for accounts using this template.
-                  </p>
-                </div>
+                  <Controller
+                    name="s3KeyPrefix"
+                    control={control}
+                    render={({ field }) => (
+                      <Field>
+                        <FieldLabel>Key prefix (optional)</FieldLabel>
+                        <FieldContent>
+                          <Input {...field} placeholder="pam-recordings/" />
+                          <FieldDescription>Optional prefix for S3 object keys.</FieldDescription>
+                        </FieldContent>
+                      </Field>
+                    )}
+                  />
+                </>
+              )}
+            </>
+          )}
 
-                <Controller
-                  control={control}
-                  name="settings.sessionLogMaskingBuiltInDetection"
-                  render={({ field }) => (
-                    <Field orientation="horizontal">
-                      <FieldContent>
-                        <FieldTitle>
-                          Built-in Detection
-                          <Badge variant="success">Recommended</Badge>
-                        </FieldTitle>
-                        <FieldDescription>
-                          API keys and tokens from known providers, and the account&apos;s own
-                          credentials, are masked automatically.
-                        </FieldDescription>
-                      </FieldContent>
-                      <Toggle
-                        variant="pam"
-                        checked={field.value ?? false}
-                        onCheckedChange={field.onChange}
-                      />
-                    </Field>
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="settings.sessionLogMaskingPatterns"
-                  render={({ field, fieldState }) => (
-                    <Field>
-                      <FieldLabel>Custom patterns</FieldLabel>
-                      <FieldContent>
-                        <TextArea
-                          rows={5}
-                          placeholder={"acme_[a-z0-9]{24}\ninternal-vault://\\S+"}
-                          value={field.value ?? ""}
-                          isError={!!fieldState.error}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            field.onChange(val.trim() ? val : "");
-                          }}
-                        />
-                        <FieldDescription>One regex per line.</FieldDescription>
-                        <FieldError>{fieldState.error?.message}</FieldError>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
+          {supportsSessionLogMasking && (
+            <div className="flex flex-col gap-4 border-t border-border pt-6">
+              <div>
+                <p className="text-sm font-medium text-foreground">Session Log Masking</p>
+                <p className="text-xs text-muted">
+                  What gets masked in recordings for accounts using this template.
+                </p>
               </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+
+              <Controller
+                control={control}
+                name="settings.sessionLogMaskingBuiltInDetection"
+                render={({ field }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldTitle>
+                        Built-in Detection
+                        <Badge variant="success">Recommended</Badge>
+                      </FieldTitle>
+                      <FieldDescription>
+                        API keys and tokens from known providers, and the account&apos;s own
+                        credentials, are masked automatically.
+                      </FieldDescription>
+                    </FieldContent>
+                    <Toggle
+                      variant="pam"
+                      checked={field.value ?? false}
+                      onCheckedChange={field.onChange}
+                    />
+                  </Field>
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="settings.sessionLogMaskingPatterns"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel>Custom patterns</FieldLabel>
+                    <FieldContent>
+                      <TextArea
+                        rows={5}
+                        placeholder={"acme_[a-z0-9]{24}\ninternal-vault://\\S+"}
+                        value={field.value ?? ""}
+                        isError={!!fieldState.error}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          field.onChange(val.trim() ? val : "");
+                        }}
+                      />
+                      <FieldDescription>One regex per line.</FieldDescription>
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div aria-hidden className="h-8 shrink-0" />
       {isDirty && <SheetSaveBar isPending={updateTemplate.isPending} onDiscard={() => reset()} />}

@@ -8,6 +8,7 @@ import {
   createResourcePermissionQueryHook,
   ResourcePermissionResponse
 } from "@app/helpers/resourcePermissions";
+import { TAutoApprovalInputDetails } from "@app/hooks/api/approvalPolicies/types";
 import { conditionsMatcher } from "@app/hooks/api/roles/permission-matcher";
 
 import {
@@ -21,6 +22,7 @@ import {
   PamResourcePermissionSub
 } from "./enums";
 import {
+  TPamDeviceVerification,
   PamAccountAccessibilityIssue,
   PamFolderPermissionSet,
   TListAccessiblePamAccountsDTO,
@@ -34,6 +36,7 @@ import {
   TPamAccountTemplateWithCount,
   TPamAccountTypeMetadata,
   TPamApprovalConfig,
+  TPamSlackApproverMatches,
   TPamDiscoveredAccount,
   TPamDiscoveryRun,
   TPamDiscoverySource,
@@ -123,7 +126,9 @@ export const pamKeys = {
     offset?: number;
     limit?: number;
   }) => [...pamKeys.accessRequest(), "list", params] as const,
-  approvalConfig: (folderId: string) => [...pamKeys.all, "approval-config", folderId] as const
+  approvalConfig: (folderId: string) => [...pamKeys.all, "approval-config", folderId] as const,
+  slackApproverMatches: (folderId: string) =>
+    [...pamKeys.all, "slack-approver-matches", folderId] as const
 };
 
 const fetchFolderPermissions = async (folderId: string) => {
@@ -172,15 +177,19 @@ export const usePamAccountActions = (accountId: string, enabled = true) => {
 
 // Builds a `can` checker from packed permission rules already embedded in a list item, so list rows
 // don't each fire a per-account /permissions request (see useListPamAccounts).
+export const buildPamAccountCan = (
+  permissions?: ResourcePermissionResponse<PamFolderPermissionSet>["permissions"]
+) => {
+  const rules = unpackRules<RawRuleOf<MongoAbility<PamFolderPermissionSet>>>(permissions ?? []);
+  const permission = createMongoAbility<PamFolderPermissionSet>(rules, { conditionsMatcher });
+  return (action: PamResourcePermissionActions) =>
+    permission.can(action, PamResourcePermissionSub.PamResource);
+};
+
 export const usePamAccountActionsFromPermissions = (
   permissions?: ResourcePermissionResponse<PamFolderPermissionSet>["permissions"]
 ) => {
-  const can = useMemo(() => {
-    const rules = unpackRules<RawRuleOf<MongoAbility<PamFolderPermissionSet>>>(permissions ?? []);
-    const permission = createMongoAbility<PamFolderPermissionSet>(rules, { conditionsMatcher });
-    return (action: PamResourcePermissionActions) =>
-      permission.can(action, PamResourcePermissionSub.PamResource);
-  }, [permissions]);
+  const can = useMemo(() => buildPamAccountCan(permissions), [permissions]);
   return { can };
 };
 
@@ -196,6 +205,7 @@ type TListPamAccountsParams = {
   templateId?: string;
   accountType?: string;
   search?: string;
+  filterByAction?: PamResourcePermissionActions;
 };
 
 export type TPamAccountListItem = {
@@ -220,6 +230,8 @@ export type TPamAccountListItem = {
   requiresApproval: boolean;
   supportsCredentialReveal: boolean;
   requireReason: boolean;
+  maxAccessDurationSeconds: number | null;
+  requireDevicePosture?: boolean;
   accessStatus: PamAccessStatus;
   grantExpiresAt: string | null;
   pendingRequestId: string | null;
@@ -652,11 +664,12 @@ export const useGetPamAccountApprovers = (
     queryKey: pamKeys.accountApprovers(accountId ?? "", accessType),
     enabled: Boolean(accountId),
     queryFn: async () => {
-      const { data } = await apiRequest.get<{ steps: TPamApprovalWorkflowStep[] }>(
-        `/api/v1/pam/access-requests/accounts/${accountId}/approvers`,
-        { params: { accessType } }
-      );
-      return data.steps;
+      const { data } = await apiRequest.get<{
+        steps: TPamApprovalWorkflowStep[];
+        autoApprovalInputs: TAutoApprovalInputDetails[];
+        autoApprovalOnly: boolean;
+      }>(`/api/v1/pam/access-requests/accounts/${accountId}/approvers`, { params: { accessType } });
+      return data;
     }
   });
 };
@@ -707,6 +720,31 @@ export const useListPamAccessRequests = (params?: {
   });
 };
 
+export const useGetPamSlackApproverMatches = ({
+  folderId,
+  workflowIntegrationId,
+  approvers
+}: {
+  folderId: string;
+  workflowIntegrationId?: string | null;
+  approvers: { type: PamApproverType; id: string }[];
+}) => {
+  const approverKey = approvers.map((approver) => `${approver.type}:${approver.id}`).join(",");
+  return useQuery({
+    queryKey: [...pamKeys.slackApproverMatches(folderId), workflowIntegrationId, approverKey],
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TPamSlackApproverMatches>(
+        `/api/v1/pam/folders/${folderId}/approval-configuration/slack-matches`,
+        { params: { workflowIntegrationId, approvers: approverKey } }
+      );
+      return data;
+    },
+    enabled: Boolean(folderId && workflowIntegrationId),
+    placeholderData: (prev) => prev,
+    staleTime: 5 * 60 * 1000
+  });
+};
+
 export const useGetPamApprovalConfig = (folderId: string, enabled = true) => {
   return useQuery({
     queryKey: pamKeys.approvalConfig(folderId),
@@ -718,4 +756,11 @@ export const useGetPamApprovalConfig = (folderId: string, enabled = true) => {
     },
     enabled: !!folderId && enabled
   });
+};
+
+export const fetchPamDeviceVerification = async (verificationId: string) => {
+  const { data } = await apiRequest.get<{ verification: TPamDeviceVerification }>(
+    `/api/v1/pam/device-verifications/${verificationId}`
+  );
+  return data.verification;
 };

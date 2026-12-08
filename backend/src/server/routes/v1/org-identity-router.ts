@@ -3,9 +3,10 @@ import { z } from "zod";
 import { AccessScope, IdentitiesSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, IDENTITIES } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 
 const metadataSchema = z.object({
@@ -44,7 +45,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
         }
       ],
       body: z.object({
-        name: z.string().trim().min(1).describe(IDENTITIES.CREATE.name),
+        name: auditSafeText(z.string().trim().min(1).max(255)).describe(IDENTITIES.CREATE.name),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
         metadata: z.array(metadataSchema).optional().describe(IDENTITIES.CREATE.metadata)
       }),
@@ -56,10 +57,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { identity } = await server.services.identityV2.createIdentity({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         data: {
           name: req.body.name,
@@ -69,7 +70,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       });
 
       await server.services.auditLog.createAuditLog({
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         ...req.auditLogInfo,
         event: {
           type: EventType.CREATE_IDENTITY,
@@ -106,7 +107,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
         identityId: z.string().trim().describe(IDENTITIES.UPDATE.identityId)
       }),
       body: z.object({
-        name: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.name),
+        name: z.string().trim().min(1).max(255).optional().describe(IDENTITIES.UPDATE.name),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
         metadata: z.array(metadataSchema).optional().describe(IDENTITIES.UPDATE.metadata)
       }),
@@ -118,10 +119,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { identity } = await server.services.identityV2.updateIdentity({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         isActorSuperAdmin: isSuperAdmin(req.auth),
         selector: {
@@ -135,7 +136,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       });
 
       await server.services.auditLog.createAuditLog({
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         ...req.auditLogInfo,
         event: {
           type: EventType.UPDATE_IDENTITY,
@@ -179,10 +180,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { identity } = await server.services.identityV2.deleteIdentity({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         isActorSuperAdmin: isSuperAdmin(req.auth),
         selector: {
@@ -191,7 +192,7 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
       });
 
       await server.services.auditLog.createAuditLog({
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         ...req.auditLogInfo,
         event: {
           type: EventType.DELETE_IDENTITY,
@@ -232,10 +233,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { identity } = await server.services.identityV2.getIdentityById({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         selector: {
           identityId: req.params.identityId
@@ -276,10 +277,10 @@ export const registerOrgIdentityRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { docs: identities, count: totalCount } = await server.services.identityV2.listIdentities({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         data: {
           offset: req.query.offset,

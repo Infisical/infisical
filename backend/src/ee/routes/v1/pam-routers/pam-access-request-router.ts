@@ -3,21 +3,39 @@ import z from "zod";
 import { ApprovalRequestsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
+import { MaxAccessDurationSecondsResponseSchema } from "@app/ee/services/pam/pam-policies";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  ApprovalAuditAction,
+  ApprovalPolicyType,
+  ApproverType
+} from "@app/services/approval-policy/approval-policy-enums";
+import {
+  AutoApprovalInputDetailsSchema,
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-const EnrichedRequestSchema = ApprovalRequestsSchema.extend({
+// The evidence holds data fetched from other services, so only its outcome is returned
+const RequestSchema = ApprovalRequestsSchema.omit({ autoApprovalEvidence: true }).extend({
+  autoApproval: AutoApprovalOutcomeSchema.optional()
+});
+
+const EnrichedRequestSchema = RequestSchema.extend({
   accountName: z.string().nullable(),
   accountType: z.string().nullable(),
   folderName: z.string().nullable(),
   accessType: z.nativeEnum(PamAccessType),
+  maxAccessDurationSeconds: MaxAccessDurationSecondsResponseSchema,
   grantId: z.string().uuid().nullable(),
   grantExpiresAt: z.date().nullable(),
+  grantCreatedAt: z.date().nullable(),
   grantStatus: z.string().nullable(),
   isBreakGlass: z.boolean(),
   bypassReason: z.string().nullable()
@@ -29,11 +47,12 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/",
     config: { rateLimit: writeLimit },
     schema: {
+      operationId: "createPamAccessRequest",
       body: z
         .object({
           accountId: z.string().uuid().optional(),
-          path: z.string().min(3).optional().describe("Account path in the format 'folderName/accountName'"),
-          reason: z.string().max(500).optional(),
+          path: z.string().min(3).max(1024).optional().describe("Account path in the format 'folderName/accountName'"),
+          reason: auditSafeText(z.string().max(500), { allowMultiline: true }).optional(),
           duration: z
             .string()
             .trim()
@@ -51,6 +70,14 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
             .optional()
             .describe(
               "Self-approve the request immediately instead of waiting for an approver. Requires break-glass eligibility and a reason of at least 10 characters, which is reused as the bypass reason."
+            ),
+          autoApprovalInputs: AutoApprovalInputValuesSchema.optional(),
+          deviceVerificationId: z
+            .string()
+            .uuid()
+            .optional()
+            .describe(
+              "A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, and lets the folder's device auto-approval rules approve the request."
             )
         })
         .refine((b) => Boolean(b.accountId) || Boolean(b.path), {
@@ -58,7 +85,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         }),
       response: {
         200: z.object({
-          request: ApprovalRequestsSchema
+          request: RequestSchema
         })
       }
     },
@@ -72,15 +99,14 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         duration: req.body.duration,
         accessType: req.body.accessType,
         breakGlass: req.body.breakGlass,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        autoApprovalInputs: req.body.autoApprovalInputs,
+        deviceVerificationId: req.body.deviceVerificationId,
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId: req.internalPamProjectId,
         event: {
           type: EventType.PAM_ACCESS_REQUEST_CREATE,
@@ -103,7 +129,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         const bypass = result.breakGlassMetadata;
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: req.internalPamProjectId,
           event: {
             type: EventType.PAM_ACCESS_POLICY_BYPASSED,
@@ -113,7 +139,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
               policyName: bypass.policyName,
               requestId: result.request.id,
               grantId: bypass.grantId,
-              granteeUserId: req.permission.id,
+              granteeUserId: req.actor.id,
               granteeName: bypass.granteeName ?? undefined,
               granteeEmail: bypass.granteeEmail ?? undefined,
               accountId: bypass.accountId,
@@ -129,14 +155,31 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         });
       }
 
+      if (result.request.autoApprovedAt) {
+        const autoApprovedEvent = await server.services.approvalPolicy.buildAuditEvent({
+          action: ApprovalAuditAction.RequestAutoApproved,
+          request: result.request,
+          actorId: req.actor.id
+        });
+        if (autoApprovedEvent) {
+          await server.services.auditLog.createAuditLog({
+            ...req.auditLogInfo,
+            actor: { type: ActorType.PLATFORM, metadata: {} },
+            orgId: req.actor.orgId,
+            projectId: req.internalPamProjectId,
+            event: autoApprovedEvent
+          });
+        }
+      }
+
       void server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.PamAccessRequestCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             accountType: result.accountType,
-            orgId: req.permission.orgId
+            orgId: req.actor.orgId
           }
         })
         .catch(() => {});
@@ -150,6 +193,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccessRequests",
       querystring: z.object({
         folderId: z.string().uuid(),
         status: z.string().optional(),
@@ -171,10 +215,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         status: req.query.status,
         offset: req.query.offset,
         limit: req.query.limit,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
       return result;
     }
@@ -185,6 +226,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/pending-my-approval",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccessRequestsPendingMyApproval",
       querystring: z.object({
         folderId: z.string().uuid().optional()
       }),
@@ -199,10 +241,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       const result = await server.services.pamAccessRequest.listPendingMyApproval({
         projectId: req.internalPamProjectId,
         folderId: req.query.folderId,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
       return result;
     }
@@ -213,6 +252,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/pending-my-approval/count",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "countPamAccessRequestsPendingMyApproval",
       response: {
         200: z.object({
           pendingCount: z.number(),
@@ -224,10 +264,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const result = await server.services.pamAccessRequest.getCount({
         projectId: req.internalPamProjectId,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
       return result;
     }
@@ -238,6 +275,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
     url: "/accounts/:accountId/approvers",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "listPamAccountApprovers",
       params: z.object({
         accountId: z.string().uuid()
       }),
@@ -246,6 +284,8 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       }),
       response: {
         200: z.object({
+          autoApprovalInputs: AutoApprovalInputDetailsSchema.array(),
+          autoApprovalOnly: z.boolean(),
           steps: z.array(
             z.object({
               requiredApprovals: z.number(),
@@ -267,10 +307,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         accountId: req.params.accountId,
         projectId: req.internalPamProjectId,
         accessType: req.query.accessType,
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
       return result;
     }

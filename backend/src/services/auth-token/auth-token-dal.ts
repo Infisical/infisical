@@ -9,17 +9,29 @@ import { TDeleteTokenForUserDALDTO } from "./auth-token-types";
 
 export type TTokenDALFactory = ReturnType<typeof tokenDALFactory>;
 
+export const REFRESH_ROTATION_DB_TIMEOUT_MS = 5000;
+
 export const tokenDALFactory = (db: TDbClient) => {
   const authOrm = ormify(db, TableName.AuthTokens);
 
   const findOneTokenSession = async (
     filter: Partial<TAuthTokenSessions>,
     tx?: Knex,
-    { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
+    { readFromPrimary = false, skipMcpSessions = false }: { readFromPrimary?: boolean; skipMcpSessions?: boolean } = {}
   ): Promise<TAuthTokenSessions | undefined> => {
     try {
       const reader = tx || (readFromPrimary ? db : db.replicaNode());
-      const doc = await reader(TableName.AuthTokenSession).where(filter).first();
+      const query = reader(TableName.AuthTokenSession).where(filter);
+      // An MCP connection keeps its session to itself, so revoking the connection can't also end another grant that
+      // reused it.
+      if (skipMcpSessions) {
+        void query.whereNotExists(
+          reader(TableName.OauthAuthorization)
+            .select(reader.raw("1"))
+            .whereRaw("?? = ??", [`${TableName.OauthAuthorization}.sessionId`, `${TableName.AuthTokenSession}.id`])
+        );
+      }
+      const doc = await query.first();
       return doc;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOneTokenSession" });
@@ -121,17 +133,35 @@ export const tokenDALFactory = (db: TDbClient) => {
   const incrementRefreshVersion = async (
     sessionId: string,
     userId: string,
-    tx?: Knex
+    expectedRefreshVersion: number
   ): Promise<{ refreshVersion: number; id: string } | undefined> => {
     try {
-      const [session] = await (tx || db)(TableName.AuthTokenSession)
-        .where({ id: sessionId, userId })
-        .increment("refreshVersion", 1)
-        .update({ lastUsed: new Date() })
-        .returning(["refreshVersion", "id"]);
-      return session;
+      return await db.transaction(async (tx) => {
+        const timeout = `${REFRESH_ROTATION_DB_TIMEOUT_MS}ms`;
+        await tx.raw("select set_config('lock_timeout', ?, true), set_config('statement_timeout', ?, true)", [
+          timeout,
+          timeout
+        ]);
+        const [session] = await tx(TableName.AuthTokenSession)
+          .where({ id: sessionId, userId, refreshVersion: expectedRefreshVersion })
+          .increment("refreshVersion", 1)
+          .update({ lastUsed: new Date() })
+          .returning(["refreshVersion", "id"]);
+        return session;
+      });
     } catch (error) {
       throw new DatabaseError({ error, name: "IncrementRefreshVersion" });
+    }
+  };
+
+  const updateTokenSessionLastUsed = async (sessionId: string, staleBefore: Date) => {
+    try {
+      await db(TableName.AuthTokenSession)
+        .where({ id: sessionId })
+        .where("lastUsed", "<", staleBefore)
+        .update({ lastUsed: new Date() });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateTokenSessionLastUsed" });
     }
   };
 
@@ -147,6 +177,7 @@ export const tokenDALFactory = (db: TDbClient) => {
   return {
     ...authOrm,
     findTokenSessions,
+    updateTokenSessionLastUsed,
     deleteTokenForUser,
     deleteTokensForUsers,
     decrementTriesField,

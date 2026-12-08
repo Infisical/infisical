@@ -1,32 +1,29 @@
 import { TSlackIntegrations } from "@app/db/schemas";
-import { TOrgPermission } from "@app/lib/types";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TActorInput } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
-
-import { TKmsServiceFactory } from "../kms/kms-service";
 
 export type TGetSlackInstallUrlDTO = {
   slug: string;
   description?: string;
-} & Omit<TOrgPermission, "orgId">;
+} & TActorInput;
 
 export type TGetReinstallUrlDTO = {
   id: string;
-} & Omit<TOrgPermission, "orgId">;
+  returnTo?: string;
+} & TActorInput;
 
-export type TGetSlackIntegrationByOrgDTO = Omit<TOrgPermission, "orgId">;
+export type TGetSlackIntegrationByOrgDTO = TActorInput;
 
-export type TGetSlackIntegrationByIdDTO = { id: string } & Omit<TOrgPermission, "orgId">;
+export type TGetSlackIntegrationByIdDTO = { id: string } & TActorInput;
 
-export type TGetSlackIntegrationChannelsDTO = { id: string } & Omit<TOrgPermission, "orgId">;
+export type TGetSlackIntegrationChannelsDTO = { id: string } & TActorInput;
 
-export type TUpdateSlackIntegrationDTO = { id: string; slug?: string; description?: string } & Omit<
-  TOrgPermission,
-  "orgId"
->;
+export type TUpdateSlackIntegrationDTO = { id: string; slug?: string; description?: string } & TActorInput;
 
 export type TDeleteSlackIntegrationDTO = {
   id: string;
-} & Omit<TOrgPermission, "orgId">;
+} & TActorInput;
 
 export type TCompleteSlackIntegrationDTO = {
   orgId: string;
@@ -39,6 +36,7 @@ export type TCompleteSlackIntegrationDTO = {
   botAccessToken: string;
   slackBotId: string;
   slackBotUserId: string;
+  botScopes: string[];
 };
 
 export type TReinstallSlackIntegrationDTO = {
@@ -50,12 +48,13 @@ export type TReinstallSlackIntegrationDTO = {
   botAccessToken: string;
   slackBotId: string;
   slackBotUserId: string;
+  botScopes: string[];
 };
 
 export type TSendSlackNotificationDTO = {
   orgId: string;
   notification: TNotification;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   targetChannelIds: string[];
   slackIntegration: TSlackIntegrations;
 };

@@ -1,19 +1,21 @@
-import { ForbiddenError } from "@casl/ability";
+import { Knex } from "knex";
 
-import { ActionProjectType } from "@app/db/schemas";
-import { TAccessApprovalPolicyEnvironmentDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-environment-dal";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
-import { TSecretApprovalPolicyEnvironmentDALFactory } from "@app/ee/services/secret-approval-policy/secret-approval-policy-environment-dal";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit, resourceLimitsForPlan, TResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
-import { ActorType } from "../auth/auth-type";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
+import { TWebhookDALFactory } from "../webhook/webhook-dal";
 import { TProjectEnvDALFactory } from "./project-env-dal";
 import { SOFT_DELETE_GRACE_MS } from "./project-env-queue";
 import {
@@ -27,12 +29,13 @@ import {
 
 type TProjectEnvServiceFactoryDep = {
   projectEnvDAL: TProjectEnvDALFactory;
+  webhookDAL: Pick<TWebhookDALFactory, "countByEnvId" | "countByProjectId">;
+  secretRotationV2DAL: Pick<TSecretRotationV2DALFactory, "countByEnvId" | "countByProject">;
+  secretImportDAL: Pick<TSecretImportDALFactory, "findFolderPastLimitOnSourceRestore">;
   folderDAL: Pick<TSecretFolderDALFactory, "create">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "invalidateProjectFolderPermissionCache">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan">;
+  secretsPermissionService: TSecretsPermissionService;
+  licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "setItemWithExpiry" | "getItem" | "waitTillReady" | "deleteItem">;
-  accessApprovalPolicyEnvironmentDAL: Pick<TAccessApprovalPolicyEnvironmentDALFactory, "findAvailablePoliciesByEnvId">;
-  secretApprovalPolicyEnvironmentDAL: Pick<TSecretApprovalPolicyEnvironmentDALFactory, "findAvailablePoliciesByEnvId">;
   approvalPolicySecretEnvironmentDAL: Pick<TApprovalPolicySecretEnvironmentDALFactory, "findPolicyByEnvId">;
 };
 
@@ -40,33 +43,18 @@ export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFacto
 
 export const projectEnvServiceFactory = ({
   projectEnvDAL,
-  permissionService,
+  webhookDAL,
+  secretRotationV2DAL,
+  secretImportDAL,
+  secretsPermissionService,
   licenseService,
   keyStore,
   folderDAL,
-  accessApprovalPolicyEnvironmentDAL,
-  secretApprovalPolicyEnvironmentDAL,
   approvalPolicySecretEnvironmentDAL
 }: TProjectEnvServiceFactoryDep) => {
-  const createEnvironment = async ({
-    projectId,
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    position,
-    name,
-    slug
-  }: TCreateEnvDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Create, ProjectPermissionSub.Environments);
+  const createEnvironment = async ({ projectId, actor, position, name, slug }: TCreateEnvDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Create, subject: ProjectPermissionSub.Environments });
 
     const lock = await keyStore
       .acquireLock([KeyStorePrefixes.ProjectEnvironmentLock(projectId)], 5000)
@@ -81,8 +69,6 @@ export const projectEnvServiceFactory = ({
           delay: 500
         });
       }
-
-      const envs = await projectEnvDAL.find({ projectId });
 
       const slugHolder = await projectEnvDAL.findBySlugIncludingExpired(projectId, slug);
       if (slugHolder) {
@@ -99,18 +85,18 @@ export const projectEnvServiceFactory = ({
       }
 
       // getProjectPermission above guarantees project existence and org membership,
-      // so actorOrgId === project.orgId — no separate project lookup needed.
-      const plan = await licenseService.getPlan(actorOrgId);
-      if (plan.environmentLimit !== null && envs.length >= plan.environmentLimit) {
-        // case: limit imposed on number of environments allowed
-        // case: number of environments used exceeds the number of environments allowed
-        throw new BadRequestError({
-          message:
-            "Failed to create environment due to environment limit reached. Upgrade plan to create more environments."
-        });
-      }
-
+      // so actor.org.id === project.orgId, so no separate project lookup is needed.
+      const plan = await licenseService.getPlan(actor.org.id);
       const env = await projectEnvDAL.transaction(async (tx) => {
+        // Counted on the primary: the lock serializes creates, but a replica can still miss the one that just committed.
+        const envs = await projectEnvDAL.find({ projectId }, { tx });
+        if (plan.exceeds(PlanLimit.Environments, envs.length)) {
+          throw new BadRequestError({
+            message:
+              "Failed to create environment due to environment limit reached. Upgrade plan to create more environments."
+          });
+        }
+
         if (position !== undefined) {
           // Check if there's an environment at the specified position
           const existingEnvWithPosition = await projectEnvDAL.findOne({ projectId, position }, tx);
@@ -145,26 +131,9 @@ export const projectEnvServiceFactory = ({
     }
   };
 
-  const updateEnvironment = async ({
-    projectId,
-    slug,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    name,
-    id,
-    position
-  }: TUpdateEnvDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Environments);
+  const updateEnvironment = async ({ projectId, slug, actor, name, id, position }: TUpdateEnvDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Environments });
 
     const lock = await keyStore
       .acquireLock([KeyStorePrefixes.ProjectEnvironmentLock(projectId)], 5000)
@@ -204,11 +173,10 @@ export const projectEnvServiceFactory = ({
 
       const envs = await projectEnvDAL.find({ projectId });
       // getProjectPermission above guarantees project existence and org membership,
-      // so actorOrgId === project.orgId — no separate project lookup needed.
-      const plan = await licenseService.getPlan(actorOrgId);
-      if (plan.environmentLimit !== null && envs.length > plan.environmentLimit) {
-        // case: limit imposed on number of environments allowed
-        // case: number of environments used exceeds the number of environments allowed
+      // so actor.org.id === project.orgId, so no separate project lookup is needed.
+      const plan = await licenseService.getPlan(actor.org.id);
+      // An update adds nothing, so it's refused only once the project is already over the limit.
+      if (plan.exceeds(PlanLimit.Environments, envs.length, 0)) {
         throw new BadRequestError({
           message:
             "Failed to update environment due to environment limit exceeded. To update an environment, please upgrade your plan or remove unused environments."
@@ -224,7 +192,9 @@ export const projectEnvServiceFactory = ({
           }
         }
         const updated = await projectEnvDAL.updateById(oldEnv.id, { name, slug, position }, tx);
-        await permissionService.invalidateProjectFolderPermissionCache(projectId, tx);
+        await secretsPermissionService
+          .within(sealKnexTransaction(tx))
+          .invalidateFolderGrants({ projectIds: [projectId] });
         return updated;
       });
 
@@ -240,24 +210,9 @@ export const projectEnvServiceFactory = ({
     }
   };
 
-  const deleteEnvironment = async ({
-    projectId,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    id,
-    hardDelete = false
-  }: TDeleteEnvDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Delete, ProjectPermissionSub.Environments);
+  const deleteEnvironment = async ({ projectId, actor, id, hardDelete = false }: TDeleteEnvDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Environments });
 
     const lock = await keyStore
       .acquireLock([KeyStorePrefixes.ProjectEnvironmentLock(projectId)], 5000)
@@ -274,24 +229,10 @@ export const projectEnvServiceFactory = ({
       }
 
       const env = await projectEnvDAL.transaction(async (tx) => {
-        const secretApprovalPolicies = await secretApprovalPolicyEnvironmentDAL.findAvailablePoliciesByEnvId(id, tx);
-        if (secretApprovalPolicies.length > 0) {
-          throw new BadRequestError({
-            message: "Environment is in use by a secret approval policy",
-            name: "DeleteEnvironment"
-          });
-        }
-        const accessApprovalPolicies = await accessApprovalPolicyEnvironmentDAL.findAvailablePoliciesByEnvId(id, tx);
-        if (accessApprovalPolicies.length > 0) {
-          throw new BadRequestError({
-            message: "Environment is in use by an access approval policy",
-            name: "DeleteEnvironment"
-          });
-        }
         const approvalPolicy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvId(id, tx);
         if (approvalPolicy) {
           throw new BadRequestError({
-            message: `Environment is in use by ${approvalPolicy.policyType === ApprovalPolicyType.SecretAccess ? "an access approval policy" : "a secret approval policy"}`,
+            message: `Environment is in use by ${approvalPolicy.policyType === ApprovalPolicyType.SecretAccess ? "a secret access approval policy" : "an approval policy"}`,
             name: "DeleteEnvironment"
           });
         }
@@ -304,7 +245,9 @@ export const projectEnvServiceFactory = ({
             });
 
           await projectEnvDAL.closePositionGap(projectId, doc.position, tx);
-          await permissionService.invalidateProjectFolderPermissionCache(projectId, tx);
+          await secretsPermissionService
+            .within(sealKnexTransaction(tx))
+            .invalidateFolderGrants({ projectIds: [projectId] });
 
           return doc;
         }
@@ -324,8 +267,8 @@ export const projectEnvServiceFactory = ({
 
         const softDeletedAt = new Date();
         const deleteAfter = new Date(softDeletedAt.getTime() + SOFT_DELETE_GRACE_MS);
-        const deletedByUserId = actor === ActorType.USER ? actorId : null;
-        const deletedByIdentityId = actor === ActorType.IDENTITY ? actorId : null;
+        const deletedByUserId = actor.principal.type === ActorType.USER ? actor.principal.id : null;
+        const deletedByIdentityId = actor.principal.type === ActorType.IDENTITY ? actor.principal.id : null;
         const doc = await projectEnvDAL.softDeleteById(
           id,
           projectId,
@@ -342,7 +285,9 @@ export const projectEnvServiceFactory = ({
             name: "DeleteEnvironment"
           });
 
-        await permissionService.invalidateProjectFolderPermissionCache(projectId, tx);
+        await secretsPermissionService
+          .within(sealKnexTransaction(tx))
+          .invalidateFolderGrants({ projectIds: [projectId] });
         return doc;
       });
 
@@ -358,16 +303,54 @@ export const projectEnvServiceFactory = ({
     }
   };
 
-  const restoreEnvironment = async ({ projectId, actor, actorId, actorOrgId, actorAuthMethod, id }: TRestoreEnvDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
+  const $assertRestoreWithinLimits = async (
+    {
+      resourceLimits,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Delete, ProjectPermissionSub.Environments);
+      envId,
+      envSlug
+    }: { resourceLimits: TResourceLimits; projectId: string; envId: string; envSlug: string },
+    tx: Knex
+  ) => {
+    if (resourceLimits.max(ResourceLimit.WebhooksPerProject) !== null) {
+      const restoring = await webhookDAL.countByEnvId(envId, tx);
+      if (restoring) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.WebhooksPerProject,
+          used: await webhookDAL.countByProjectId(projectId, tx),
+          adding: restoring,
+          describe: (max) =>
+            `Restoring environment '${envSlug}' would bring its ${restoring} webhooks back and the project past the maximum of ${max} webhooks. Delete webhooks you no longer use before restoring it.`
+        });
+      }
+    }
+    if (resourceLimits.max(ResourceLimit.SecretRotationsPerProject) !== null) {
+      const restoring = await secretRotationV2DAL.countByEnvId(envId, tx);
+      if (restoring) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.SecretRotationsPerProject,
+          used: await secretRotationV2DAL.countByProject(projectId, tx),
+          adding: restoring,
+          describe: (max) =>
+            `Restoring environment '${envSlug}' would bring its ${restoring} secret rotations back and the project past the maximum of ${max} secret rotations. Delete rotations you no longer use before restoring it.`
+        });
+      }
+    }
+    const maxImports = resourceLimits.max(ResourceLimit.ImportsPerFolder);
+    if (maxImports !== null) {
+      const pastLimit = await secretImportDAL.findFolderPastLimitOnSourceRestore(envId, maxImports, tx);
+      if (pastLimit) {
+        throw new BadRequestError({
+          name: "ResourceLimitExceeded",
+          message: `Restoring environment '${envSlug}' would bring back imports that read from it and take a folder to ${pastLimit.total} secret imports, past the maximum of ${maxImports}. Remove imports from folders that import '${envSlug}' before restoring it.`
+        });
+      }
+    }
+  };
+
+  const restoreEnvironment = async ({ projectId, actor, id }: TRestoreEnvDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Environments });
 
     const operationMarkerKey = KeyStorePrefixes.WaitUntilReadyProjectEnvironmentOperation(projectId);
     const lock = await keyStore
@@ -390,6 +373,9 @@ export const projectEnvServiceFactory = ({
         KeyStoreTtls.ProjectEnvironmentOperationMarkerInSeconds,
         "true"
       );
+
+      const plan = await licenseService.getPlan(actor.org.id);
+      const resourceLimits = resourceLimitsForPlan(plan);
 
       const env = await projectEnvDAL.transaction(async (tx) => {
         const target = await projectEnvDAL.findByIdIncludingExpired(id, tx);
@@ -416,16 +402,13 @@ export const projectEnvServiceFactory = ({
         }
 
         const activeEnvs = await projectEnvDAL.find({ projectId }, { tx });
-        // getProjectPermission above guarantees project existence and org membership,
-        // so actorOrgId === project.orgId — no separate project lookup needed.
-        const plan = await licenseService.getPlan(actorOrgId);
-        if (plan.environmentLimit !== null && activeEnvs.length >= plan.environmentLimit) {
+        if (plan.exceeds(PlanLimit.Environments, activeEnvs.length)) {
           throw new BadRequestError({
             message:
               "Failed to restore environment due to environment limit reached. Upgrade plan or remove an existing environment."
           });
         }
-
+        await $assertRestoreWithinLimits({ resourceLimits, projectId, envId: id, envSlug: target.slug }, tx);
         const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const doc = await projectEnvDAL.restoreById(id, projectId, lastPos + 1, tx);
         if (!doc)
@@ -434,7 +417,9 @@ export const projectEnvServiceFactory = ({
             name: "RestoreEnvironment"
           });
 
-        await permissionService.invalidateProjectFolderPermissionCache(projectId, tx);
+        await secretsPermissionService
+          .within(sealKnexTransaction(tx))
+          .invalidateFolderGrants({ projectIds: [projectId] });
         return doc;
       });
 
@@ -445,7 +430,7 @@ export const projectEnvServiceFactory = ({
     }
   };
 
-  const getEnvironmentById = async ({ actor, actorId, actorOrgId, actorAuthMethod, id }: TGetEnvDTO) => {
+  const getEnvironmentById = async ({ actor, id }: TGetEnvDTO) => {
     const environment = await projectEnvDAL.findById(id);
 
     if (!environment) {
@@ -454,38 +439,20 @@ export const projectEnvServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
+    const { permission } = await secretsPermissionService.getSecretsPermission({
       actor,
-      actorId,
-      projectId: environment.projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
+      projectId: environment.projectId
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.Environments);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Environments });
 
     return environment;
   };
 
-  const getEnvironmentBySlug = async ({
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    projectId,
-    slug
-  }: TGetEnvBySlugDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.SecretManager
-    });
+  const getEnvironmentBySlug = async ({ actor, projectId, slug }: TGetEnvBySlugDTO) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.Environments);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Environments });
 
     const environment = await projectEnvDAL.findOne({ projectId, slug });
 

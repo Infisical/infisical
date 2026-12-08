@@ -9,10 +9,9 @@ import {
   TRotationFactoryRevokeCredentials,
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { request } from "@app/lib/config/request";
 import { delay as delayMs } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { getOktaInstanceUrl } from "@app/services/app-connection/okta";
 
 import {
@@ -68,7 +67,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await request.post<TOktaClientSecret>(
+      const { data } = await safeRequest.post<TOktaClientSecret>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets`,
         {},
         {
@@ -114,7 +113,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await request.get<TOktaClientSecret[]>(
+      const { data } = await safeRequest.get<TOktaClientSecret[]>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets`,
         {
           headers: {
@@ -139,7 +138,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await request.get<TOktaClientSecret>(
+      const { data } = await safeRequest.get<TOktaClientSecret>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`,
         {
           headers: {
@@ -150,8 +149,9 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
       );
 
       return data.id === secretId;
-    } catch (_) {
-      return false;
+    } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) return false;
+      throw error;
     }
   };
 
@@ -170,7 +170,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
 
     try {
       // First deactivate the secret
-      await request.post(
+      await safeRequest.post(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}/lifecycle/deactivate`,
         undefined,
         {
@@ -181,7 +181,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
       );
 
       // Then delete it
-      await request.delete(`${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`, {
+      await safeRequest.delete(`${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`, {
         headers: {
           Authorization: `SSWS ${connection.credentials.apiToken}`
         }
@@ -278,7 +278,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const basicAuth = Buffer.from(`${activeClientId}:${clientSecret}`).toString("base64");
 
     try {
-      await request.post(
+      await safeRequest.post(
         tokenUrl,
         new URLSearchParams({
           token: "access_token", // this can be anything

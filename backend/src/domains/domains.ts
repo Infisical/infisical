@@ -1,0 +1,402 @@
+import type { ClickHouseClient } from "@clickhouse/client";
+import type { Knex } from "knex";
+
+import { TDbClient } from "@app/db";
+import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
+import { startLocalRefresh } from "@app/lib/cron/local-refresh";
+import { crypto } from "@app/lib/crypto/cryptography";
+
+import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
+import { CertManagerModule } from "./certificates/cert-manager/ce/module";
+import { CodeSigningModule } from "./certificates/code-signing/ce/module";
+import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
+import { TDomainCron, TDomainQueue } from "./lib/jobs";
+import { TDomainKeyStore } from "./lib/key-store";
+import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
+import { AccessControlModule } from "./platform/access-control/ce/module";
+import { AccessControlEeModule } from "./platform/access-control/ee/module";
+import { AuditLogModule } from "./platform/audit-log/ce/module";
+import { AuditLogEeModule } from "./platform/audit-log/ee/module";
+import { BillingEeModule } from "./platform/billing/ee/module";
+import { BlocklistEeModule } from "./platform/blocklist/ee/module";
+import { EventsModule } from "./platform/events/ce/module";
+import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
+import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
+import { KmsCoreModule } from "./platform/kms-core/ce/module";
+import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
+import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
+import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
+import { LicenseEeModule } from "./platform/license/ee/module";
+import { OrganizationsModule } from "./platform/organizations/ce/module";
+import { OrganizationsEeModule } from "./platform/organizations/ee/module";
+import { ProjectManagementModule } from "./platform/project-management/ce/module";
+import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
+import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { SecretsModule } from "./secrets-manager/secrets/ce/module";
+
+type TKmsCoreEnvConfig = Pick<
+  TEnvConfig,
+  | "ENCRYPTION_KEY"
+  | "ROOT_ENCRYPTION_KEY"
+  | "KMS_ROOT_KEY_RETENTION_DAYS"
+  | "isHsmConfigured"
+  | "HSM_PIN"
+  | "HSM_SLOT"
+  | "HSM_LIB_PATH"
+  | "HSM_KEY_LABEL"
+>;
+
+export type TDomainDeps = {
+  db: TDbClient;
+  // A separate database for audit logs, when one is configured.
+  auditLogDb?: TDbClient;
+  clickhouse: ClickHouseClient | null;
+  keyStore: TDomainKeyStore;
+  queueService: TDomainQueue;
+  cronJob: TDomainCron;
+  envConfig: Pick<
+    TEnvConfig,
+    | "LICENSE_KEY"
+    | "LICENSE_KEY_OFFLINE"
+    | "LICENSE_SERVER_V2_SERVICE_KEY"
+    | "LICENSE_SERVER_URL"
+    | "INTERNAL_REGION"
+    | "isCloud"
+    | "SITE_URL"
+    | "isProductionMode"
+    | "isTestMode"
+    | "isSecondaryInstance"
+    | "isGeneralWorkerRunModeEnabled"
+    | "OTEL_TELEMETRY_COLLECTION_ENABLED"
+    | "CLICKHOUSE_AUDIT_LOG_ENABLED"
+    | "DISABLE_AUDIT_LOG_GENERATION"
+    | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
+    | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
+    | "JWT_REFRESH_LIFETIME"
+  > &
+    TKmsCoreEnvConfig;
+  // Gets each actor's project access as it resolves, feeding the request's audit context.
+  onProjectAccess?: TProjectAccessListener;
+};
+
+const kmsCoreEnv = (envConfig: TKmsCoreEnvConfig) => ({
+  ENCRYPTION_KEY: envConfig.ENCRYPTION_KEY,
+  ROOT_ENCRYPTION_KEY: envConfig.ROOT_ENCRYPTION_KEY,
+  KMS_ROOT_KEY_RETENTION_DAYS: envConfig.KMS_ROOT_KEY_RETENTION_DAYS,
+  isHsmConfigured: envConfig.isHsmConfigured
+});
+
+// EE module first: the HSM may be what unwraps the root key.
+const buildKmsCore = async ({
+  db,
+  readKnex,
+  envConfig,
+  isHsmEntitled,
+  keyStore,
+  skipRotationState
+}: {
+  db: TDbClient;
+  readKnex: () => Knex;
+  envConfig: TKmsCoreEnvConfig;
+  isHsmEntitled: () => boolean;
+  keyStore?: TDomainKeyStore;
+  skipRotationState?: boolean;
+}) => {
+  const kmsCoreEe = await KmsCoreEeModule.create({ hsmConfig: envConfig, isHsmEntitled });
+  const kmsCore = await KmsCoreModule.create({
+    db,
+    readKnex,
+    env: kmsCoreEnv(envConfig),
+    originalEnv: skipRotationState ? undefined : getOriginalConfig(),
+    hooks: kmsCoreEe.hooks,
+    keyStore,
+    skipRotationState
+  });
+  return { kmsCoreEe, kmsCore };
+};
+
+// KMS Core for migrations and seed scripts. Every query runs on `db` (in a migration, its own transaction) and only
+// the root key loads, since historical migrations predate rotation state. HSM counts as entitled: the license isn't
+// read yet.
+export const startStandaloneKmsCore = async ({
+  db,
+  envConfig
+}: {
+  db: Knex;
+  envConfig: TKmsCoreEnvConfig;
+}): Promise<KmsCoreModule> => {
+  const { kmsCore } = await buildKmsCore({
+    db,
+    readKnex: () => db,
+    envConfig,
+    isHsmEntitled: () => true,
+    skipRotationState: true
+  });
+  return kmsCore;
+};
+
+// EE routers are re-exported here: code outside a domain never imports ee/.
+export {
+  registerEmailDomainRouter,
+  registerOrgGroupRouter,
+  registerOrgRoleRouter,
+  registerSubOrgRouter
+} from "./platform/organizations/ee/module";
+export type { TEmailDomainService, TSubOrgService } from "./platform/organizations/ee/module";
+
+export {
+  InfisicalProjectTemplate,
+  registerDeprecatedProjectRoleRouter,
+  registerDeprecatedProjectRoleV2Router,
+  registerIdentityProjectPrivilegeV2Router,
+  registerProjectKmsRouter,
+  registerProjectPermissionsRouter,
+  registerProjectRoleRouter,
+  registerProjectTemplateRouter,
+  registerUserProjectPrivilegeRouter
+} from "./platform/project-management/ee/module";
+export type {
+  TProjectPrivilegeService,
+  TProjectTemplateForProject,
+  TProjectTemplateService
+} from "./platform/project-management/ee/module";
+
+// Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
+export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
+export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
+// Blocklist is EE only too; the auth middleware checks every request against it.
+export { BlockScope } from "./platform/blocklist/ee/module";
+export type { TBlocklistService } from "./platform/blocklist/ee/module";
+
+// Only file outside a domain that imports ee/.
+export const createDomains = async (deps: TDomainDeps) => {
+  // Foundations first. One never takes a domain built after it: those hand it what it needs in a register call.
+
+  const events = new EventsModule({
+    db: deps.db,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    isSecondaryInstance: deps.envConfig.isSecondaryInstance,
+    isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled,
+    isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
+  });
+
+  const inAppNotifications = new InAppNotificationsModule({ db: deps.db, queueService: deps.queueService });
+
+  // Built right after Events: any domain may record audit logs through it.
+  const isClickHouseAuditLogEnabled = Boolean(deps.clickhouse && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED);
+  const auditLog = new AuditLogModule({
+    keyStore: deps.keyStore,
+    useTimeOrderedIds: isClickHouseAuditLogEnabled,
+    isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
+  });
+
+  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
+  const license = await LicenseModule.create({
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    isProductionMode: deps.envConfig.isProductionMode,
+    startLocalRefresh,
+    licensePolicyService: licenseEe.licensePolicyService,
+    licenseServer: licenseEe.licenseServerClient
+  });
+
+  // Before KMS Core writes the root key on a fresh instance: an unlicensed FIPS instance must refuse to boot before
+  // anything gets wrapped with its FIPS-format key.
+  crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
+
+  // After License: the EE edition reads the HSM entitlement from it.
+  const { kmsCoreEe, kmsCore } = await buildKmsCore({
+    db: deps.db,
+    readKnex: () => deps.db.replicaNode(),
+    envConfig: deps.envConfig,
+    isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
+    keyStore: deps.keyStore
+  });
+  const externalKms = new ExternalKmsEeModule({
+    db: deps.db,
+    readKnex: () => deps.db.replicaNode(),
+    kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+
+  const instanceConfigCore = await InstanceConfigCoreModule.create({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    // A copy taken at boot: the values an admin can override are parsed from it, overrides on top.
+    processEnv: { ...process.env }
+  });
+
+  const blocklist = await BlocklistEeModule.create({
+    licenseBlocklist: licenseEe.licenseServerClient,
+    isCloud: deps.envConfig.isCloud,
+    startLocalRefresh
+  });
+
+  const accessControl = new AccessControlModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    eventEmitterService: events.eventEmitterService,
+    // Marker off in tests so a grant change shows up on the very next request.
+    cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
+  });
+  const accessControlEe = new AccessControlEeModule({ db: deps.db });
+  const organizations = new OrganizationsModule({
+    db: deps.db,
+    actorGrantsService: accessControl.actorGrantsService,
+    roleService: accessControl.roleService,
+    groupService: accessControl.groupService,
+    membershipService: accessControl.membershipService,
+    licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    defaultUserTokenExpiration: deps.envConfig.JWT_REFRESH_LIFETIME,
+    actorOrgCacheTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
+  });
+  const { organizationsService } = organizations;
+  const organizationsEe = new OrganizationsEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    licenseService: license.licenseService,
+    groupManagementService: accessControlEe.groupManagementService,
+    actorContextService: organizations.actorContextService,
+    membershipService: accessControl.membershipService,
+    organizationsService
+  });
+  const projects = new ProjectsModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    actorGrantsService: accessControl.actorGrantsService,
+    roleService: accessControl.roleService,
+    groupService: accessControl.groupService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
+    cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined,
+    onProjectAccess: deps.onProjectAccess
+  });
+  const { projectsService } = projects;
+  const { projectPermissionService, projectResourcePermissionService } = projects;
+  const secrets = new SecretsModule({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    projectPermissionService,
+    actorGrantsService: accessControl.actorGrantsService,
+    groupService: accessControl.groupService,
+    projectsService,
+    cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
+  });
+  const pam = new PamModule({
+    projectsService,
+    projectResourcePermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
+  const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
+  const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
+  const kms = new KmsModule({ projectPermissionService });
+  const agentVault = new AgentVaultEeModule({
+    keyStore: deps.keyStore,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    organizationsService,
+    projectPermissionService,
+    actorGrantsService: accessControl.actorGrantsService
+  });
+
+  // Built after the products so it may depend on them. No product depends on it.
+  const projectManagement = new ProjectManagementModule({
+    db: deps.db,
+    projectsService,
+    projectPermissionService,
+    orgPermissionService: organizations.orgPermissionService,
+    membershipService: accessControl.membershipService,
+    roleService: accessControl.roleService,
+    eventEmitterService: events.eventEmitterService,
+    licenseService: license.licenseService,
+    organizationsService,
+    secretsEnvironmentService: secrets.secretsEnvironmentService,
+    secretsPermissionService: secrets.secretsPermissionService
+  });
+  const projectManagementEe = new ProjectManagementEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    projectsService,
+    licenseService: license.licenseService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsKeyService: kmsCore.kmsKeyService,
+    actorContextService: organizations.actorContextService,
+    membershipService: accessControl.membershipService,
+    privilegeService: accessControl.privilegeService,
+    secretsPermissionService: secrets.secretsPermissionService,
+    isCloud: deps.envConfig.isCloud
+  });
+
+  // The billing portal. It alone calls the License Server's billing endpoints; License never does.
+  const billing = new BillingEeModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    projectsService,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    licenseBilling: licenseEe.licenseServerClient,
+    config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
+  });
+
+  // Name every meter instead of spreading a product's counters: only named keys refuse a duplicate or a counter for
+  // another product's meter. License counts the seat meters itself.
+  license.register({
+    orgDirectory: organizationsService,
+    usageCounters: {
+      secret_identities: secrets.usageCounters.secret_identities,
+      pam_identities: pam.usageCounters.pam_identities,
+      internal_cas: certManager.usageCounters.internal_cas,
+      active_certs: certManager.usageCounters.active_certs,
+      wildcard_certs: certManager.usageCounters.wildcard_certs
+    }
+  });
+
+  const auditLogEe = new AuditLogEeModule({
+    db: deps.auditLogDb ?? deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    clickhouse:
+      deps.clickhouse && isClickHouseAuditLogEnabled
+        ? {
+            driver: deps.clickhouse,
+            tableName: deps.envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME,
+            insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS
+          }
+        : null,
+    isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled
+  });
+
+  return {
+    accessControl,
+    auditLog,
+    auditLogEe,
+    accessControlEe,
+    events,
+    inAppNotifications,
+    license,
+    billing,
+    blocklist,
+    kmsCoreEe,
+    kmsCore,
+    externalKms,
+    instanceConfigCore,
+    organizations,
+    organizationsEe,
+    projects,
+    projectManagement,
+    projectManagementEe,
+    secrets,
+    pam,
+    certManager,
+    codeSigning,
+    kms,
+    agentVault
+  };
+};
+
+export type TDomains = Awaited<ReturnType<typeof createDomains>>;

@@ -8,9 +8,9 @@ import {
   useRef,
   useState
 } from "react";
-import { Helmet } from "react-helmet";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
+import axios from "axios";
 import { addSeconds, format, formatISO } from "date-fns";
 import { ArrowRight, ChevronRight, Search } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -19,6 +19,7 @@ import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthPagePanel } from "@app/components/auth/AuthPagePanel";
 import { Mfa } from "@app/components/auth/Mfa";
 import { createNotification } from "@app/components/notifications";
+import { PageTitle } from "@app/components/PageTitle";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import {
   Breadcrumb,
@@ -38,6 +39,8 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { isAccountBlockedError } from "@app/helpers/blocklist";
+import { getApiErrorMessage } from "@app/helpers/errors";
 import { useToggle } from "@app/hooks";
 import {
   TOrgWithSubOrgs,
@@ -220,7 +223,11 @@ export const SelectOrgPage = () => {
   }, [selectedRootOrg, searchTerm]);
 
   // For sub-orgs, inherit the root org's SSO settings but override the ID
-  const handleSelectOrganization = async (org: TOrgWithSubOrgs, subOrgId?: string) => {
+  const handleSelectOrganization = async (
+    org: TOrgWithSubOrgs,
+    subOrgId?: string,
+    { needsFactorSetup }: { needsFactorSetup?: boolean } = {}
+  ) => {
     const targetOrgId = subOrgId || org.id;
     const canBypassOrgAuth = org.bypassOrgAuthEnabled && isBreakglassRoute;
 
@@ -252,13 +259,14 @@ export const SelectOrgPage = () => {
       token = result.token;
       isMfaEnabled = result.isMfaEnabled;
       mfaMethod = result.mfaMethod;
-    } catch (error: any) {
-      if (error?.response?.data?.error === "SmtpError") {
+    } catch (error) {
+      if (isAccountBlockedError(error)) return;
+      if (axios.isAxiosError(error) && error.response?.data?.error === "SmtpError") {
         // Global MutationCache.onError already showed the SMTP error toast — just log out silently.
         await handleLogout();
         return;
       }
-      const message = error?.response?.data?.message || "Failed to select organization.";
+      const message = getApiErrorMessage(error) || "Failed to select organization.";
       createNotification({ text: message, type: "error" });
       return;
     }
@@ -305,7 +313,9 @@ export const SelectOrgPage = () => {
     } else {
       setAuthToken(token);
       createNotification({ text: "Successfully logged in", type: "success" });
-      if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
+      if (needsFactorSetup) {
+        navigate({ to: "/personal-settings", search: { selectedTab: "authentication" } });
+      } else if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
         navigate({ href: redirectTo });
       } else {
         navigateUserToOrg({ navigate, organizationId: targetOrgId });
@@ -324,7 +334,6 @@ export const SelectOrgPage = () => {
   }, [autoSelectErrorMessage]);
 
   // MFA challenge handed off by beforeLoad's auto-select
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const rootOrg = orgs?.find((o) => o.id === orgId);
     const subOrgParent = rootOrg
@@ -443,35 +452,46 @@ export const SelectOrgPage = () => {
 
   if (userLoading || !user) {
     return (
-      <div className="h-screen w-screen bg-page">
-        <PageLoader />
-      </div>
+      <>
+        <PageTitle title={t("page-titles.select-organization")} />
+        <div className="h-dvh w-screen bg-page">
+          <PageLoader />
+        </div>
+      </>
     );
   }
 
   if (shouldShowMfa) {
     return (
       <>
-        <Helmet>
-          <title>{t("common.head-title", { title: t("login.title") })}</title>
-          <link rel="icon" href="/infisical.ico" />
-          <meta property="og:image" content="/images/message.png" />
-          <meta property="og:title" content={t("login.og-title") ?? ""} />
-          <meta name="og:description" content={t("login.og-description") ?? ""} />
-        </Helmet>
+        <PageTitle title={t("page-titles.select-organization")} />
+        <link rel="icon" href="/infisical.ico" />
+        <meta property="og:image" content="/images/message.png" />
+        <meta property="og:title" content={t("login.og-title") ?? ""} />
+        <meta name="og:description" content={t("login.og-description") ?? ""} />
         <Mfa
           email={user.email as string}
-          successCallback={() => {
+          successCallback={(options) => {
             if (mfaOrgInfo.current) {
               return handleSelectOrganization(
                 mfaOrgInfo.current.rootOrg,
-                mfaOrgInfo.current.subOrgId
+                mfaOrgInfo.current.subOrgId,
+                options
               );
             }
             return undefined;
           }}
           method={requiredMfaMethod as MfaMethod}
           onChangeAccount={handleLogout}
+          onSessionExpired={async () => {
+            toggleShowMfa.off();
+            if (!mfaOrgInfo.current) return;
+            createNotification({
+              text: "Your verification session expired, so we started a new one.",
+              type: "info"
+            });
+            await handleSelectOrganization(mfaOrgInfo.current.rootOrg, mfaOrgInfo.current.subOrgId);
+          }}
         />
       </>
     );
@@ -479,13 +499,11 @@ export const SelectOrgPage = () => {
 
   return (
     <AuthPageLayout variant="focused" showFooter={false}>
-      <Helmet>
-        <title>{t("common.head-title", { title: t("login.title") })}</title>
-        <link rel="icon" href="/infisical.ico" />
-        <meta property="og:image" content="/images/message.png" />
-        <meta property="og:title" content={t("login.og-title") ?? ""} />
-        <meta name="og:description" content={t("login.og-description") ?? ""} />
-      </Helmet>
+      <PageTitle title={t("page-titles.select-organization")} />
+      <link rel="icon" href="/infisical.ico" />
+      <meta property="og:image" content="/images/message.png" />
+      <meta property="og:title" content={t("login.og-title") ?? ""} />
+      <meta name="og:description" content={t("login.og-description") ?? ""} />
       <AuthPagePanel>
         <VerificationCodeHeader
           title="Choose your organization as"

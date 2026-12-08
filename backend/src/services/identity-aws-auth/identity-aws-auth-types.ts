@@ -1,4 +1,4 @@
-import { TProjectPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 
 export type TLoginAwsAuthDTO = {
   identityId: string;
@@ -18,7 +18,7 @@ export type TAttachAwsAuthDTO = {
   accessTokenNumUsesLimit: number;
   accessTokenTrustedIps: { ipAddress: string }[];
   isActorSuperAdmin?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TUpdateAwsAuthDTO = {
   identityId: string;
@@ -30,21 +30,11 @@ export type TUpdateAwsAuthDTO = {
   accessTokenNumUsesLimit?: number;
   accessTokenTrustedIps?: { ipAddress: string }[];
   isActorSuperAdmin?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetAwsAuthDTO = {
   identityId: string;
-} & Omit<TProjectPermission, "projectId">;
-
-export type TAwsGetCallerIdentityHeaders = {
-  "Content-Type": string;
-  Host: string;
-  "X-Amz-Date": string;
-  "Content-Length": number;
-  "x-amz-security-token": string;
-  Authorization?: string;
-  authorization?: string;
-};
+} & TActorInput;
 
 export type TGetCallerIdentityResponse = {
   GetCallerIdentityResponse: {
@@ -60,4 +50,4 @@ export type TGetCallerIdentityResponse = {
 export type TRevokeAwsAuthDTO = {
   identityId: string;
   isActorSuperAdmin?: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;

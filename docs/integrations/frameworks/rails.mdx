@@ -1,6 +1,7 @@
 ---
 title: "Inject secrets into a Ruby on Rails app"
 sidebarTitle: "Ruby on Rails"
+icon: "/images/integrations/logos/rails.png"
 description: "How to use Infisical to inject environment variables and secrets into a Ruby on Rails app."
 ---
 
@@ -22,8 +23,8 @@ infisical init
 ## Start your application as usual but with Infisical
 
 ```bash
-infisical sm run -- <your application start command>
+infisical secrets-manager run -- <your application start command>
 
 # Example 
-infisical sm run -- bin/rails server
+infisical secrets-manager run -- bin/rails server
 ```

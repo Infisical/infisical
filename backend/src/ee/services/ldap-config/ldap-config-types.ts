@@ -1,4 +1,4 @@
-import { TOrgPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
 
 export type TLDAPConfig = {
   id: string;
@@ -21,8 +21,20 @@ export type TTestLDAPConfigDTO = Omit<
   "organization" | "id" | "groupSearchBase" | "groupSearchFilter" | "isActive" | "uniqueUserAttribute" | "searchBase"
 >;
 
+export const LDAP_CONFIG_AUDIT_FIELDS = [
+  "isActive",
+  "url",
+  "bindDN",
+  "searchBase",
+  "searchFilter",
+  "uniqueUserAttribute",
+  "groupSearchBase",
+  "groupSearchFilter"
+] as const;
+
+export type TLdapConfigAuditFields = Pick<TCreateLdapCfgDTO, (typeof LDAP_CONFIG_AUDIT_FIELDS)[number]>;
+
 export type TCreateLdapCfgDTO = {
-  orgId: string;
   isActive: boolean;
   url: string;
   bindDN: string;
@@ -35,11 +47,9 @@ export type TCreateLdapCfgDTO = {
   caCert: string;
   clientCertificate: string;
   clientKeyCertificate: string;
-} & TOrgPermission;
+} & TActorInput;
 
-export type TUpdateLdapCfgDTO = {
-  orgId: string;
-} & Partial<{
+export type TUpdateLdapCfgDTO = Partial<{
   isActive: boolean;
   url: string;
   bindDN: string;
@@ -53,11 +63,11 @@ export type TUpdateLdapCfgDTO = {
   clientCertificate: string;
   clientKeyCertificate: string;
 }> &
-  TOrgPermission;
+  TActorInput;
 
-export type TGetLdapCfgDTO = {
-  orgId: string;
-} & TOrgPermission;
+export type TGetLdapCfgDTO = TActorInput;
+
+export type TDeleteLdapCfgDTO = TActorInput;
 
 export type TLdapLoginDTO = {
   ldapConfigId: string;
@@ -78,17 +88,17 @@ export type TLdapLoginDTO = {
 
 export type TGetLdapGroupMapsDTO = {
   ldapConfigId: string;
-} & TOrgPermission;
+} & TActorInput;
 
 export type TCreateLdapGroupMapDTO = {
   ldapConfigId: string;
   ldapGroupCN: string;
   groupSlug: string;
-} & TOrgPermission;
+} & TActorInput;
 
 export type TDeleteLdapGroupMapDTO = {
   ldapConfigId: string;
   ldapGroupMapId: string;
-} & TOrgPermission;
+} & TActorInput;
 
-export type TTestLdapConnectionDTO = TOrgPermission & TTestLDAPConfigDTO;
+export type TTestLdapConnectionDTO = TActorInput & TTestLDAPConfigDTO;

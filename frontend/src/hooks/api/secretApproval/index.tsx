@@ -3,4 +3,10 @@ export {
   useDeleteSecretApprovalPolicy,
   useUpdateSecretApprovalPolicy
 } from "./mutation";
-export { useGetSecretApprovalPolicies, useGetSecretApprovalPolicyOfABoard } from "./queries";
+export {
+  fetchApprovalPolicyOfABoard,
+  fetchSecretApprovalPolicyImports,
+  secretApprovalKeys,
+  useGetSecretApprovalPolicies,
+  useGetSecretApprovalPolicyOfABoard
+} from "./queries";

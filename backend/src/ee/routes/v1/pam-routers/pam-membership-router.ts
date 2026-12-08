@@ -1,13 +1,14 @@
 import { FastifyRequest } from "fastify";
 import z from "zod";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EventType, TCreateAuditLogDTO } from "@app/ee/services/audit-log/audit-log-types";
 import { PamProductRole, PamResourceRole } from "@app/ee/services/pam/pam-enums";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorAuthMethod, ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MemberSchema = z.object({
@@ -15,6 +16,14 @@ const MemberSchema = z.object({
   userId: z.string().uuid().nullable().optional(),
   identityId: z.string().uuid().nullable().optional(),
   groupId: z.string().uuid().nullable().optional(),
+  email: z.string().nullable().optional().describe("The user's email. Null for group and identity members."),
+  username: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "The user's username, which adding members by email matches against. Null for group and identity members."
+    ),
   role: z.string(),
   isActive: z.boolean(),
   expiresAt: z.date().nullable().optional(),
@@ -32,29 +41,23 @@ const MemberResultSchema = z.object({
 
 export const FolderMemberResultSchema = MemberResultSchema.extend({ folderId: z.string().uuid() });
 
-const actorCtx = (req: {
-  internalPamProjectId: string;
-  permission: { id: string; type: ActorType; orgId: string; authMethod: ActorAuthMethod };
-}) => ({
+const actorCtx = (req: { internalPamProjectId: string; actor: TActorContext }) => ({
   projectId: req.internalPamProjectId,
-  actorId: req.permission.id,
-  actor: req.permission.type,
-  actorOrgId: req.permission.orgId,
-  actorAuthMethod: req.permission.authMethod
+  actor: req.actor
 });
 
 const emitAuditLog = async (
   server: FastifyZodProvider,
   req: FastifyRequest & {
     auditLogInfo: Pick<TCreateAuditLogDTO, "userAgent" | "userAgentType" | "ipAddress" | "actor">;
-    permission: { orgId: string };
+    actor: { orgId: string };
   },
   type: EventType,
   metadata: Record<string, unknown>
 ) => {
   await server.services.auditLog.createAuditLog({
     ...req.auditLogInfo,
-    orgId: req.permission.orgId,
+    orgId: req.actor.orgId,
     projectId: req.internalPamProjectId,
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     event: { type, metadata } as TCreateAuditLogDTO["event"]
@@ -63,15 +66,15 @@ const emitAuditLog = async (
 
 const emitTelemetry = (
   server: FastifyZodProvider,
-  req: FastifyRequest & { permission: { orgId: string } },
+  req: FastifyRequest & { actor: { orgId: string } },
   event: PostHogEventTypes,
   properties: Record<string, unknown> = {}
 ) => {
   void server.services.telemetry.sendPostHogEvents({
     event,
     distinctId: getTelemetryDistinctId(req),
-    organizationId: req.permission.orgId,
-    properties: { orgId: req.permission.orgId, ...properties }
+    organizationId: req.actor.orgId,
+    properties: { orgId: req.actor.orgId, ...properties }
   } as Parameters<typeof server.services.telemetry.sendPostHogEvents>[0]);
 };
 
@@ -142,11 +145,12 @@ export const registerPamProductMembershipRouter = async (server: FastifyZodProvi
       tags: [ApiDocsTags.PamMemberships],
       body: z
         .object({
-          userIds: z.string().uuid().array().default([]).describe("User IDs to add"),
+          userIds: z.string().uuid().array().max(100).default([]).describe("User IDs to add"),
           emails: z
             .string()
             .email()
             .array()
+            .max(100)
             .default([])
             .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase")
             .describe("User emails to resolve and add"),
@@ -495,6 +499,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -591,6 +596,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -708,6 +714,7 @@ export const registerPamFolderMembershipRouter = async (server: FastifyZodProvid
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -851,6 +858,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -947,6 +955,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")
@@ -1064,6 +1073,7 @@ export const registerPamAccountMembershipRouter = async (server: FastifyZodProvi
         role: z.nativeEnum(PamResourceRole).describe("The role to assign"),
         expiry: z
           .string()
+          .max(32)
           .nullable()
           .optional()
           .describe("Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.")

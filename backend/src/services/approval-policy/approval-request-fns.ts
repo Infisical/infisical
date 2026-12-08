@@ -2,6 +2,10 @@ import { Knex } from "knex";
 
 import { TApprovalRequestApprovals, TApprovalRequests } from "@app/db/schemas";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { BadRequestError } from "@app/lib/errors";
+import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
+import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 
 import {
   ApprovalPolicyType,
@@ -17,8 +21,16 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
+import { AUTO_APPROVAL_UNUSED_CONSTRAINT, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
+import { TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
+import {
+  getRenewedCertificateId,
+  getRenewedCertificateNameOfRequest
+} from "./cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "./cert-request/cert-request-policy-types";
+import { TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import { TCodeSigningRequestData } from "./code-signing/code-signing-policy-types";
+import { isCertificateActionPolicyType } from "./pki-approvers/certificate-action-policy-fns";
 
 export interface TCreateApprovalRequestWithStepsParams {
   projectId: string;
@@ -36,6 +48,9 @@ export interface TCreateApprovalRequestWithStepsParams {
   requesterEmail: string;
   scopeType?: string | null;
   scopeId?: string | null;
+  autoApprovalEvidence?: TAutoApprovalEvidence | null;
+  // Set when a rule approved the request on creation, which completes every step
+  autoApprovedAt?: Date | null;
 }
 
 export type TApprovalRequestWithSteps = TApprovalRequests & {
@@ -62,22 +77,28 @@ type TInsertApprovalRequestStepsDeps = {
 };
 
 export const insertApprovalRequestSteps = async (
-  { requestId, policySteps }: { requestId: string; policySteps: ApprovalPolicyStep[] },
+  {
+    requestId,
+    policySteps,
+    completedAt
+  }: { requestId: string; policySteps: ApprovalPolicyStep[]; completedAt?: Date | null },
   { approvalRequestStepsDAL, approvalRequestStepEligibleApproversDAL }: TInsertApprovalRequestStepsDeps,
   tx: Knex
 ) =>
   Promise.all(
     policySteps.map(async (step, i) => {
       const stepNum = i + 1;
+      const pendingStatus = stepNum === 1 ? ApprovalRequestStepStatus.InProgress : ApprovalRequestStepStatus.Pending;
       const newStep = await approvalRequestStepsDAL.create(
         {
           requestId,
           stepNumber: stepNum,
           name: step.name ?? null,
-          status: stepNum === 1 ? ApprovalRequestStepStatus.InProgress : ApprovalRequestStepStatus.Pending,
+          status: completedAt ? ApprovalRequestStepStatus.Completed : pendingStatus,
           requiredApprovals: step.requiredApprovals,
           notifyApprovers: step.notifyApprovers ?? false,
-          startedAt: stepNum === 1 ? new Date() : null
+          startedAt: completedAt ?? (stepNum === 1 ? new Date() : null),
+          completedAt: completedAt ?? null
         },
         tx
       );
@@ -119,7 +140,9 @@ export const createApprovalRequestWithSteps = async (
     requesterName,
     requesterEmail,
     scopeType,
-    scopeId
+    scopeId,
+    autoApprovalEvidence,
+    autoApprovedAt
   }: TCreateApprovalRequestWithStepsParams,
   dependencies: {
     approvalRequestDAL: Pick<TApprovalRequestDALFactory, "create" | "transaction">;
@@ -146,13 +169,15 @@ export const createApprovalRequestWithSteps = async (
         requestData: { version: 1, requestData },
         expiresAt,
         scopeType: scopeType ?? null,
-        scopeId: scopeId ?? null
+        scopeId: scopeId ?? null,
+        ...(autoApprovalEvidence && { autoApprovalEvidence }),
+        ...(autoApprovedAt && { autoApprovedAt })
       },
       tx
     );
 
     const newSteps = await insertApprovalRequestSteps(
-      { requestId: newRequest.id, policySteps },
+      { requestId: newRequest.id, policySteps, completedAt: autoApprovedAt },
       { approvalRequestStepsDAL, approvalRequestStepEligibleApproversDAL },
       tx
     );
@@ -166,6 +191,66 @@ export const createApprovalRequestWithSteps = async (
     : await approvalRequestDAL.transaction(createRequestAndSteps);
 
   return { ...request, steps } as TApprovalRequestWithSteps;
+};
+
+type TAutoApprovalLinkedRecord = {
+  policyId: string;
+  connectionId: string;
+  subject: string;
+  stableId: string;
+  recordId: string;
+};
+
+// Inputs a rule requires to be unused whose record an earlier approved request on this policy already linked
+// Two requests can pass the reuse check at once, so the approving one locks and rechecks its records
+export const claimUnusedAutoApprovalRecords = async (
+  {
+    policyId,
+    evidence,
+    isRecordUsed
+  }: {
+    policyId: string;
+    evidence: TAutoApprovalEvidence;
+    isRecordUsed: (record: TAutoApprovalLinkedRecord, tx: Knex) => Promise<boolean>;
+  },
+  tx: Knex
+) => {
+  const rule = evidence.rules.find((candidate) => candidate.id === evidence.approvedByRuleId);
+  const claimed = evidence.inputs.filter((input) =>
+    rule?.conditions.some(
+      (condition) =>
+        condition.constraint === AUTO_APPROVAL_UNUSED_CONSTRAINT &&
+        condition.connectionId === input.connectionId &&
+        condition.subject === input.subject
+    )
+  );
+  if (!claimed.length) return;
+
+  const keys = claimed.map(
+    (input) => `auto-approval:${policyId}:${input.connectionId}:${input.subject}:${input.stableId}`
+  );
+  await tx.raw("SELECT pg_advisory_xact_lock(hashtext(key)) FROM unnest(?::text[]) AS key ORDER BY key", [keys]);
+
+  const used = await Promise.all(
+    claimed.map(async (input) =>
+      (await isRecordUsed(
+        {
+          policyId,
+          connectionId: input.connectionId,
+          subject: input.subject,
+          stableId: input.stableId,
+          recordId: input.id
+        },
+        tx
+      ))
+        ? input
+        : null
+    )
+  );
+  const taken = used.find(Boolean);
+  if (taken) {
+    throw new BadRequestError({ message: `${taken.label} ${taken.id} was just used for another request` });
+  }
 };
 
 export const isEligibleStepApprover = (
@@ -210,13 +295,26 @@ export const resolveStepApproverUserIds = async (
     if (approver.type === ApproverType.User) {
       userIds.add(approver.id);
     } else if (approver.type === ApproverType.Group) {
-      const members = await userGroupMembershipDAL.find({ groupId: approver.id });
+      const members = await requestMemoize(requestMemoKeys.groupMembers(approver.id), () =>
+        userGroupMembershipDAL.find({ groupId: approver.id })
+      );
       members.forEach((member) => userIds.add(member.userId));
     }
   }
 
   return userIds;
 };
+
+// An approval request has no name, so an audit event names it by who asked and under which policy.
+export const getApprovalRequestAuditLabel = (
+  request: Pick<TApprovalRequests, "id" | "requesterName" | "requesterEmail">,
+  policy: { name: string } | undefined | null
+) => ({
+  approvalRequestId: request.id,
+  approvalPolicyName: policy?.name,
+  requesterName: request.requesterName,
+  requesterEmail: request.requesterEmail || undefined
+});
 
 export const getApprovalRequestSubjectMetadata = (
   request: Pick<TApprovalRequests, "type" | "requestData">
@@ -225,8 +323,25 @@ export const getApprovalRequestSubjectMetadata = (
   if (!requestData) return {};
 
   if (request.type === ApprovalPolicyType.CertRequest) {
-    const { certificateRequestId, certificateRequest, profileName } = requestData as TCertRequestRequestData;
-    return { certificateRequestId, commonName: certificateRequest?.commonName, profileName };
+    const certRequestData = requestData as TCertRequestRequestData;
+    const { certificateRequestId, certificateRequest, profileName } = certRequestData;
+    const renewedCertificateId = getRenewedCertificateId(certRequestData);
+    const renewedCertificateName = getRenewedCertificateNameOfRequest(certRequestData);
+    return {
+      certificateRequestId,
+      ...(renewedCertificateId && { certificateId: renewedCertificateId }),
+      ...(renewedCertificateName && { certificateName: renewedCertificateName }),
+      commonName: certificateRequest?.commonName,
+      profileName
+    };
+  }
+
+  if (isCertificateActionPolicyType(request.type)) {
+    const actionData = requestData as TCertRevocationRequestData | TCertDeletionRequestData;
+    const { certificateId, commonName, profileName } = actionData;
+    // A certificate with only SANs has an empty common name, so the event also carries a name that falls back to the
+    // friendly name and then the serial.
+    return { certificateId, certificateName: getCertificateDisplayName(actionData), commonName, profileName };
   }
 
   if (request.type === ApprovalPolicyType.CertCodeSigning) {

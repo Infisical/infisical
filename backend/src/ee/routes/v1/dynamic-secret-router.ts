@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { ApiDocsTags, DYNAMIC_SECRETS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { ms } from "@app/lib/ms";
 import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars";
@@ -12,7 +13,6 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedDynamicSecretLeaseSchema, SanitizedDynamicSecretSchema } from "@app/server/routes/sanitizedSchemas";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -54,6 +54,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "createDynamicSecret",
       tags: [ApiDocsTags.DynamicSecrets],
       body: z.object({
         projectSlug: z.string().min(1).describe(DYNAMIC_SECRETS.CREATE.projectSlug),
@@ -98,17 +99,14 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const dynamicSecretCfg = await server.services.dynamicSecret.create({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body
       });
 
       await server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.DynamicSecretCreated,
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
             provider: dynamicSecretCfg.type,
@@ -154,6 +152,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "updateDynamicSecret",
       tags: [ApiDocsTags.DynamicSecrets],
       params: z.object({
         name: z.string().toLowerCase().describe(DYNAMIC_SECRETS.UPDATE.name)
@@ -206,10 +205,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     handler: async (req) => {
       const { dynamicSecret, updatedFields, projectId, environment, secretPath } =
         await server.services.dynamicSecret.updateByName({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           name: req.params.name,
           path: req.body.path,
           projectSlug: req.body.projectSlug,
@@ -238,7 +234,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
         .sendPostHogEvents({
           event: PostHogEventTypes.DynamicSecretUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: { provider: dynamicSecret.type, projectId, environment, secretPath }
         })
         .catch(() => {});
@@ -255,6 +251,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "deleteDynamicSecret",
       tags: [ApiDocsTags.DynamicSecrets],
       params: z.object({
         name: z.string().toLowerCase().describe(DYNAMIC_SECRETS.DELETE.name)
@@ -274,10 +271,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const dynamicSecretCfg = await server.services.dynamicSecret.deleteByName({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         name: req.params.name,
         ...req.body
       });
@@ -285,7 +279,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
       await server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.DynamicSecretDeleted,
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
             provider: dynamicSecretCfg.type,
@@ -325,6 +319,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "getDynamicSecret",
       tags: [ApiDocsTags.DynamicSecrets],
       params: z.object({
         name: z.string().min(1).describe(DYNAMIC_SECRETS.GET_BY_NAME.name)
@@ -345,10 +340,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const dynamicSecretCfg = await server.services.dynamicSecret.getDetails({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         name: req.params.name,
         ...req.query
       });
@@ -381,6 +373,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "listDynamicSecrets",
       tags: [ApiDocsTags.DynamicSecrets],
       querystring: z.object({
         projectSlug: z.string().min(1).describe(DYNAMIC_SECRETS.LIST.projectSlug),
@@ -397,10 +390,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     handler: async (req) => {
       const { dynamicSecrets, environment, secretPath, projectId } =
         await server.services.dynamicSecret.listDynamicSecretsByEnv({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           ...req.query
         });
 
@@ -429,6 +419,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     },
     schema: {
       hide: false,
+      operationId: "listDynamicSecretLeases",
       tags: [ApiDocsTags.DynamicSecrets],
       params: z.object({
         name: z.string().min(1).describe(DYNAMIC_SECRETS.LIST_LEASES_BY_NAME.name)
@@ -453,10 +444,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     handler: async (req) => {
       const { leases, dynamicSecret, projectId, environment, secretPath } =
         await server.services.dynamicSecretLease.listLeases({
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           name: req.params.name,
           ...req.query
         });
@@ -502,10 +490,7 @@ export const registerDynamicSecretRouter = async (server: FastifyZodProvider) =>
     handler: async (req, reply) => {
       const { caPublicKey } = await server.services.dynamicSecret.getSshCaPublicKey({
         dynamicSecretId: req.params.dynamicSecretId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       const setupScript = `#!/bin/bash
@@ -603,10 +588,7 @@ echo ""
     handler: async (req) => {
       const { caPublicKey } = await server.services.dynamicSecret.getSshCaPublicKey({
         dynamicSecretId: req.params.dynamicSecretId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return { caPublicKey };
@@ -620,6 +602,7 @@ echo ""
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listDynamicSecretIbmApiConnectOrgs",
       body: z.object({
         instanceUrl: z.string().url().min(1).describe("The IBM API Connect instance URL"),
         apiKey: z.string().min(1).describe("The IBM API Connect API key"),
@@ -647,10 +630,7 @@ echo ""
         clientId: req.body.clientId,
         clientSecret: req.body.clientSecret,
         projectSlug: req.body.projectSlug,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return data;
     }
@@ -663,6 +643,7 @@ echo ""
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listDynamicSecretIbmApiConnectCatalogs",
       params: z.object({
         orgId: z.string().min(1).describe("The organization ID")
       }),
@@ -694,10 +675,7 @@ echo ""
         clientSecret: req.body.clientSecret,
         orgId: req.params.orgId,
         projectSlug: req.body.projectSlug,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return data;
     }
@@ -710,6 +688,7 @@ echo ""
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listDynamicSecretIbmApiConnectApps",
       params: z.object({
         orgId: z.string().min(1).describe("The organization ID"),
         catalogId: z.string().min(1).describe("The catalog ID")
@@ -744,10 +723,7 @@ echo ""
         orgId: req.params.orgId,
         catalogId: req.params.catalogId,
         projectSlug: req.body.projectSlug,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return data;
     }
@@ -760,6 +736,7 @@ echo ""
       rateLimit: readLimit
     },
     schema: {
+      operationId: "listDynamicSecretEntraIdUsers",
       body: z.object({
         tenantId: z.string().min(1).describe("The tenant ID of the Azure Entra ID"),
         applicationId: z.string().min(1).describe("The application ID of the Azure Entra ID App Registration"),
@@ -785,10 +762,7 @@ echo ""
         applicationId: req.body.applicationId,
         clientSecret: req.body.clientSecret,
         projectSlug: req.body.projectSlug,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return data;
     }

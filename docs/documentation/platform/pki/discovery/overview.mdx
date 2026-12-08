@@ -17,6 +17,9 @@ Discovery jobs scan your infrastructure and organize results as **installations*
   <Card title="Linux Server" icon="terminal" href="/documentation/platform/pki/discovery/linux-server">
     Find the certificates stored in files and keystores on your Linux servers, through an SSH connection and a gateway.
   </Card>
+  <Card title="Windows Server" icon="monitor" href="/documentation/platform/pki/discovery/windows-server">
+    Find the certificates in the Windows certificate store on your Windows servers, through a WinRM connection and a gateway.
+  </Card>
 </CardGroup>
 
 ## Installations
@@ -31,6 +34,12 @@ An installation represents a unique location where a certificate was discovered 
 ## Certificate matching
 
 Discovered certificates are matched to your existing inventory by fingerprint. If a discovered certificate matches one in your Infisical organization, the installation is linked to that certificate — giving you a unified view of where your certificates are deployed.
+
+## Post-quantum certificates
+
+Discovery records the key algorithm and signature algorithm of the certificates it finds, including the [post-quantum](/documentation/platform/pki/reference/pqc-algorithms) algorithms ML-DSA and SLH-DSA. Network discovery finds ML-DSA certificates only, because TLS servers can't present SLH-DSA certificates yet. Linux Server and Windows Server discovery find both. Discovered post-quantum certificates appear in the **Post-Quantum (PQC)** view of the [certificate inventory](/documentation/platform/pki/monitoring/certificate-inventory), and classical ones in the **Classical (Non-PQC)** view.
+
+When a scan finds a discovered certificate again, it updates the certificate's recorded algorithms if they differ.
 
 ## FAQ
 
@@ -54,6 +63,9 @@ Discovered certificates are matched to your existing inventory by fingerprint. I
   </Card>
   <Card title="Linux Server" icon="terminal" href="/documentation/platform/pki/discovery/linux-server">
     Find certificate files and keystores on Linux servers.
+  </Card>
+  <Card title="Windows Server" icon="monitor" href="/documentation/platform/pki/discovery/windows-server">
+    Find certificates in the Windows certificate store.
   </Card>
   <Card title="Applications" icon="layout-grid" href="/documentation/platform/pki/applications/overview">
     Issue and manage certificates for your services.

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Helmet } from "react-helmet";
 import { useTranslation } from "react-i18next";
 import { subject } from "@casl/ability";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -15,6 +14,7 @@ import {
 import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
 import { CustomRolesUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
+import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -57,7 +57,10 @@ import { useDeleteUserFromWorkspace, useGetWorkspaceUserDetails } from "@app/hoo
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { AdditionalPrivilegesRemovedSection } from "@app/pages/project/components/AdditionalPrivilegesRemovedSection";
-import { FolderAccessSection } from "@app/pages/project/components/FolderAccessSection";
+import {
+  FolderAccessSection,
+  hasActiveProjectAdminRole
+} from "@app/pages/project/components/FolderAccessSection";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { MemberPermissionAuditSheet } from "./components/MemberPermissionAuditSheet";
@@ -299,10 +302,11 @@ export const Page = () => {
               )}
               {isSecretManager &&
                 !hasFolderRbacPlan &&
+                !hasActiveProjectAdminRole(membershipDetails.roles) &&
                 !currentProject.isLegacyAdditionalPrivilegesEnabled && (
                   <AdditionalPrivilegesRemovedSection />
                 )}
-              {isSecretManager && hasFolderRbacPlan && (
+              {isSecretManager && !hasActiveProjectAdminRole(membershipDetails.roles) && (
                 <FolderAccessSection
                   actor={{
                     type: "user",
@@ -379,10 +383,8 @@ export const MemberDetailsByIDPage = () => {
 
   return (
     <>
-      <Helmet>
-        <title>{t("common.head-title", { title: t("settings.members.title") })}</title>
-        <link rel="icon" href="/infisical.ico" />
-      </Helmet>
+      <PageTitle title={t("page-titles.user")} />
+      <link rel="icon" href="/infisical.ico" />
       <ProjectPermissionCan
         passThrough
         renderGuardBanner

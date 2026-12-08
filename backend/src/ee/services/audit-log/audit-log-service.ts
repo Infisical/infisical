@@ -1,8 +1,22 @@
-import { ForbiddenError } from "@casl/ability";
 import { requestContext } from "@fastify/request-context";
 
-import { ActionProjectType, OrganizationActionScope, TUsers } from "@app/db/schemas";
+import { TUsers } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionAuditLogsActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  ProjectPermissionAuditLogsActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { BadRequestError } from "@app/lib/errors";
@@ -11,16 +25,18 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { ActorAuthMethod, ActorType } from "@app/services/auth/auth-type";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
+import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { TLicenseServiceFactory } from "../license/license-service";
-import { OrgPermissionAuditLogsActions, OrgPermissionSubjects } from "../permission/org-permission";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
-import { ProjectPermissionAuditLogsActions, ProjectPermissionSub } from "../permission/project-permission";
+import {
+  buildCertificateFilter,
+  getSerialNumberSpellingsInEitherCase,
+  MAX_CERTIFICATES_PER_COMMON_NAME,
+  parseCertificateFilterValue,
+  TAuditLogCertificateFilter
+} from "./audit-log-certificate-filter";
 import { TClickHouseAuditLogDALFactory } from "./audit-log-clickhouse-dal";
 import { TAuditLogDALFactory, TPamAuditLogScope } from "./audit-log-dal";
 import { getAuditLogEventClass, resolveEventClassFilter } from "./audit-log-event-classes";
@@ -47,11 +63,13 @@ const COLLAPSE_FLUSH_BACKOFF_MS = 3_000;
 
 type TAuditLogServiceFactoryDep = {
   auditLogDAL: TAuditLogDALFactory;
+  instanceConfigService: TInstanceConfigService;
   clickhouseAuditLogDAL?: TClickHouseAuditLogDALFactory;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
   auditLogQueue: TAuditLogQueueServiceFactory;
   auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "getEffectiveSettings">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan">;
+  licenseService: TLicenseService;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   keyStore: Pick<
     TKeyStoreFactory,
@@ -59,81 +77,110 @@ type TAuditLogServiceFactoryDep = {
   >;
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "getUsersByFilter">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
-  resolvePamAuditScope?: (args: {
-    projectId: string;
-    actor: ActorType;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actorOrgId: string;
-  }) => Promise<TPamAuditLogScope | null>;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  certificateDAL: Pick<TCertificateDALFactory, "findByAnyIdentifierInOrg" | "findByCommonNameInOrg">;
+  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findIdsByCertificateIds">;
+  resolvePamAuditScope?: (args: { projectId: string; actor: TActorContext }) => Promise<TPamAuditLogScope | null>;
 };
 
 export const auditLogServiceFactory = ({
   auditLogDAL,
+  instanceConfigService,
   clickhouseAuditLogDAL,
   auditLogQueue,
   auditLogSettingsService,
   licenseService,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
   queueService,
   keyStore,
   smtpService,
   userDAL,
-  notificationService,
+  inAppNotificationService,
+  certificateDAL,
+  certificateRequestDAL,
   resolvePamAuditScope
 }: TAuditLogServiceFactoryDep): TAuditLogServiceFactory => {
-  const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({
-    actorAuthMethod,
-    actorId,
-    actorOrgId,
-    actor,
-    filter
-  }) => {
+  // The certificate row supplies the ID and serial that events record, so a thumbprint (which no event records) or
+  // an ID still finds events that only carry the serial, and the reverse. A second lookup by the matched serials
+  // collects every copy of a certificate that was deleted and imported again, whose events carry a different ID. A
+  // common name covers every certificate that uses it, renewals included. The certificates' requests are looked up
+  // too, because a request and its approval are recorded before the certificate exists. The input's own serial
+  // spellings are kept so a certificate whose row was removed still matches its events.
+  const $resolveCertificateFilter = async ({
+    value,
+    orgId,
+    projectId
+  }: {
+    value: string;
+    orgId: string;
+    projectId?: string;
+  }): Promise<TAuditLogCertificateFilter> => {
+    const parsed = parseCertificateFilterValue(value);
+
+    const identifierMatches = await certificateDAL.findByAnyIdentifierInOrg({
+      orgId,
+      projectId,
+      certificateId: parsed.certificateId,
+      serialNumbers: parsed.serialNumbers,
+      fingerprintSha1: parsed.fingerprintSha1,
+      fingerprintSha256: parsed.fingerprintSha256
+    });
+
+    const searchedSerials = new Set(parsed.serialNumbers);
+    const matchedSerials = [
+      ...new Set(identifierMatches.flatMap((match) => getSerialNumberSpellingsInEitherCase(match.serialNumber)))
+    ].filter((serialNumber) => !searchedSerials.has(serialNumber));
+    const copies = matchedSerials.length
+      ? await certificateDAL.findByAnyIdentifierInOrg({ orgId, projectId, serialNumbers: matchedSerials })
+      : [];
+
+    const commonNameMatches = parsed.commonName
+      ? await certificateDAL.findByCommonNameInOrg({
+          orgId,
+          projectId,
+          commonName: parsed.commonName,
+          limit: MAX_CERTIFICATES_PER_COMMON_NAME + 1
+        })
+      : [];
+    if (commonNameMatches.length > MAX_CERTIFICATES_PER_COMMON_NAME) {
+      throw new BadRequestError({
+        message: `More than ${MAX_CERTIFICATES_PER_COMMON_NAME.toLocaleString("en-US")} certificates use the common name '${value.trim()}'. Filter by the certificate's serial number, thumbprint, or ID instead.`
+      });
+    }
+
+    const matches = [...identifierMatches, ...copies, ...commonNameMatches];
+    const certificateRequestIds = await certificateRequestDAL.findIdsByCertificateIds([
+      ...new Set(matches.map((match) => match.id))
+    ]);
+
+    return buildCertificateFilter(parsed, matches, certificateRequestIds);
+  };
+
+  const listAuditLogs: TAuditLogServiceFactory["listAuditLogs"] = async ({ actor, filter }) => {
     // Products with their own permission model (e.g. PAM) scope logs by resource
     let pamScope: TPamAuditLogScope | null = null;
 
     // Filter logs for specific project
     if (filter.projectId) {
-      pamScope = resolvePamAuditScope
-        ? await resolvePamAuditScope({
-            projectId: filter.projectId,
-            actor,
-            actorId,
-            actorAuthMethod,
-            actorOrgId
-          })
-        : null;
+      pamScope = resolvePamAuditScope ? await resolvePamAuditScope({ projectId: filter.projectId, actor }) : null;
 
       if (!pamScope) {
-        const { permission } = await permissionService.getProjectPermission({
-          actor,
-          actorId,
-          projectId: filter.projectId,
-          actorAuthMethod,
-          actorOrgId,
-          actionProjectType: ActionProjectType.Any
-        });
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionAuditLogsActions.Read,
-          ProjectPermissionSub.AuditLogs
-        );
+        const permission = await projectPermissionService.getProjectPermission({ actor, projectId: filter.projectId });
+        permission.assert({ action: ProjectPermissionAuditLogsActions.Read, subject: ProjectPermissionSub.AuditLogs });
       }
     } else {
       // Organization-wide logs
-      const { permission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
-        actor,
-        actorId,
-        orgId: actorOrgId,
-        actorAuthMethod,
-        actorOrgId
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionAuditLogsActions.Read,
-        OrgPermissionSubjects.AuditLogs
-      );
+      permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
+    }
+
+    const plan = await licenseService.getPlan(actor.org.id);
+    if (!plan.has(PlanFeature.AuditLogs)) {
+      throw new BadRequestError({
+        message: "Failed to list audit logs due to plan restriction. Upgrade your plan to view audit logs."
+      });
     }
 
     if (filter.auditLogActorId && filter.actorType && !ACTOR_TYPE_TO_METADATA_ID_KEY[filter.actorType]) {
@@ -152,6 +199,10 @@ export const auditLogServiceFactory = ({
       eventTypeFilter = resolved;
     }
 
+    const certificateFilter = filter.certificate
+      ? await $resolveCertificateFilter({ value: filter.certificate, orgId: actor.org.id, projectId: filter.projectId })
+      : undefined;
+
     const findArgs = {
       startDate: filter.startDate,
       endDate: filter.endDate,
@@ -165,9 +216,10 @@ export const auditLogServiceFactory = ({
       secretPath: filter.secretPath,
       secretKey: filter.secretKey,
       environment: filter.environment,
-      orgId: actorOrgId,
+      orgId: actor.org.id,
       ...(filter.projectId ? { projectId: filter.projectId } : {}),
-      ...(pamScope ? { pamScope } : {})
+      ...(pamScope ? { pamScope } : {}),
+      ...(certificateFilter ? { certificateFilter } : {})
     };
 
     // If ClickHouse querying is enabled and available, use it instead of Postgres
@@ -337,26 +389,17 @@ export const auditLogServiceFactory = ({
   };
 
   const getAuditLogPostgresStorageStatus: TAuditLogServiceFactory["getAuditLogPostgresStorageStatus"] = async ({
-    actorAuthMethod,
-    actorId,
-    actorOrgId,
     actor
   }) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.Any,
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs);
+    permission.assert({ action: OrgPermissionAuditLogsActions.Read, subject: OrgPermissionSubjects.AuditLogs });
 
     const appCfg = getConfig();
     const clickHouseConfigured = Boolean(appCfg.isClickHouseConfigured && appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED);
     const auditLogGenerationDisabled = Boolean(appCfg.DISABLE_AUDIT_LOG_GENERATION);
-    const postgresAuditLogStorageDisabled = Boolean(appCfg.DISABLE_POSTGRES_AUDIT_LOG_STORAGE);
+    const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await instanceConfigService.getOverridableEnv();
+    const postgresAuditLogStorageDisabled = Boolean(DISABLE_POSTGRES_AUDIT_LOG_STORAGE);
     const auditLogRowCount = await auditLogDAL.getApproximateRowCount();
 
     return {
@@ -369,12 +412,13 @@ export const auditLogServiceFactory = ({
 
   const checkPostgresAuditLogVolumeMigrationAlert = async () => {
     const appCfg = getConfig();
+    const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await instanceConfigService.getOverridableEnv();
     const isClickHouseConfigured = appCfg.isClickHouseConfigured && appCfg.CLICKHOUSE_AUDIT_LOG_ENABLED;
     if (
       isClickHouseConfigured ||
       appCfg.isCloud ||
       appCfg.DISABLE_AUDIT_LOG_GENERATION ||
-      appCfg.DISABLE_POSTGRES_AUDIT_LOG_STORAGE
+      DISABLE_POSTGRES_AUDIT_LOG_STORAGE
     )
       return;
 
@@ -428,7 +472,7 @@ export const auditLogServiceFactory = ({
       }
     }
 
-    await notificationService
+    await inAppNotificationService
       .createUserNotifications(
         superAdminsResult.users.map((admin: TUsers) => ({
           userId: admin.id,

@@ -2,6 +2,7 @@ import ms from "ms";
 import { z } from "zod";
 
 import { ApprovalStepsSchema } from "@app/components/approvals";
+import { ApprovalPolicyType, CertRequestPolicyOperation } from "@app/hooks/api/approvalPolicies";
 
 const DurationSchema = (
   min = 86400,
@@ -19,6 +20,7 @@ const DurationSchema = (
 
 export const PolicyFormSchema = z.object({
   name: z.string().min(1, "Policy name is required").max(128),
+  policyType: z.nativeEnum(ApprovalPolicyType).default(ApprovalPolicyType.CertRequest),
   maxRequestTtl: DurationSchema().nullish(),
   conditions: z
     .object({
@@ -26,7 +28,7 @@ export const PolicyFormSchema = z.object({
     })
     .array()
     .min(1, "At least one condition is required"),
-  constraints: z.object({}).optional().default({}),
+  operation: z.nativeEnum(CertRequestPolicyOperation).optional(),
   bypassForMachineIdentities: z.boolean().optional().default(false),
   steps: ApprovalStepsSchema
 });

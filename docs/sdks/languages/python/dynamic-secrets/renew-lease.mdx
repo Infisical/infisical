@@ -1,0 +1,65 @@
+---
+title: "Renew a lease"
+description: "Keep a lease's credentials valid for longer with the Python SDK."
+---
+
+`client.dynamic_secrets.leases.renew()` keeps a lease's credentials valid for longer. Renew the lease before it expires, because an expired lease's credentials are already revoked.
+
+## Parameters
+
+<ResponseField name="lease_id" type="str" required>
+  The ID of the lease.
+</ResponseField>
+
+<ResponseField name="project_slug" type="str" required>
+  The slug of the project.
+</ResponseField>
+
+<ResponseField name="environment_slug" type="str" required>
+  The slug of the environment, such as `dev`.
+</ResponseField>
+
+<ResponseField name="path" type="str" default="/">
+  The path of the folder that the dynamic secret is in.
+</ResponseField>
+
+<ResponseField name="ttl" type="str">
+  How much time to add to the lease's current expiry time, such as `1h`. Defaults to the dynamic secret's default TTL. A renewal fails if it would make the lease last longer than the dynamic secret's max TTL, counted from when the lease was created.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="lease" type="DynamicSecretLease">
+  The renewed lease, with its new expiry time in `expireAt`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+lease = client.dynamic_secrets.leases.renew(
+    lease_id="<lease-id>",
+    project_slug="<project-slug>",
+    environment_slug="dev",
+    ttl="1h",
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+  "version": 1,
+  "externalEntityId": "inf_a8f3k2",
+  "expireAt": "2026-12-02T12:30:00.000Z",
+  "status": null,
+  "statusDetails": null,
+  "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "createdAt": "2026-12-02T11:00:00.000Z",
+  "updatedAt": "2026-12-02T11:25:00.000Z"
+}
+```
+
+</ResponseExample>

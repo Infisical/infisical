@@ -4,11 +4,11 @@ import { GatewaysV2Schema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { gatewayTransports } from "@app/ee/services/gateway-v2/gateway-v2-transport-fns";
 import { GATEWAYS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { zodBuffer } from "@app/lib/zod";
 import { gatewayMetricsReportLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
   id: true,
@@ -22,6 +22,9 @@ const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
   directHeartbeat: true,
   heartbeatTTL: true,
   capabilities: true
+}).extend({
+  cliVersion: GatewaysV2Schema.shape.cliVersion.describe(GATEWAYS.RESPONSE.cliVersion),
+  cliVersionReportedAt: GatewaysV2Schema.shape.cliVersionReportedAt.describe(GATEWAYS.RESPONSE.cliVersionReportedAt)
 });
 
 export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
@@ -65,18 +68,17 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
       const registered = await server.services.gatewayV2.registerGateway({
-        orgId: req.permission.orgId,
+        actor: req.actor,
         relayName: req.body.relayName,
-        actorId: req.permission.id,
-        actorType: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
         directAddress: req.body.directAddress,
-        name: req.body.name
+        name: req.body.name,
+        tokenVersion: req.auth.authMode === AuthMode.GATEWAY_ACCESS_TOKEN ? req.auth.token.tokenVersion : undefined,
+        userAgent: req.headers["user-agent"]
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.GATEWAY_CONNECT,
           metadata: {
@@ -118,7 +120,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
       return server.services.gatewayV2.reportMetrics({
-        orgPermission: req.permission,
+        orgPermission: req.actor,
         activeChannels: req.body.activeChannels
       });
     }
@@ -137,9 +139,14 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
           capabilities: z
             .object({
               pkcs11: z.boolean().optional(),
+              pkcs11MlDsa: z.boolean().optional(),
               sessionLogMaskingBuiltInDetection: z.boolean().optional(),
               clickhouseNativeProtocol: z.boolean().optional(),
+              azureBlobRecording: z.boolean().optional(),
+              outputMasking: z.boolean().optional(),
               certificateScan: z.boolean().optional(),
+              windowsCertificateScan: z.boolean().optional(),
+              adcsKerberos: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
             .optional()
@@ -154,8 +161,9 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
       await server.services.gatewayV2.heartbeat({
-        orgPermission: req.permission,
-        capabilities: req.body?.capabilities
+        orgPermission: req.actor,
+        capabilities: req.body?.capabilities,
+        userAgent: req.headers["user-agent"]
       });
 
       return { message: "Successfully triggered heartbeat" };
@@ -180,7 +188,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const gateways = await server.services.gatewayV2.listGateways({
-        orgPermission: req.permission
+        orgPermission: req.actor
       });
 
       return gateways;
@@ -205,13 +213,13 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.JWT]),
     handler: async (req) => {
       const gateway = await server.services.gatewayV2.deleteGatewayById({
-        orgPermission: req.permission,
+        orgPermission: req.actor,
         id: req.params.id
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.GATEWAY_DELETE,
           metadata: { gatewayId: gateway.id, name: gateway.name }
@@ -242,7 +250,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       await server.services.gatewayV2.triggerHeartbeat({
-        orgPermission: req.permission,
+        orgPermission: req.actor,
         id: req.params.id
       });
 
@@ -265,7 +273,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
       const pamSessionKey = await server.services.gatewayV2.getPamSessionKey({
-        orgPermission: req.permission
+        orgPermission: req.actor
       });
 
       return pamSessionKey;
@@ -340,7 +348,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const resources = await server.services.gatewayV2.getConnectedResources({
-        orgPermission: req.permission,
+        orgPermission: req.actor,
         gatewayId: req.params.id
       });
 

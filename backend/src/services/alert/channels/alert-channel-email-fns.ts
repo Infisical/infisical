@@ -16,13 +16,15 @@ const buildSubstitutions = (payload: TAlertPayload) => ({
   resourceKind: payload.resourceKind,
   resourceOwnerKind: payload.resourceOwnerKind,
   summary: payload.summary,
+  ...(payload.alert.description ? { description: payload.alert.description } : {}),
   severity: payload.severity,
   viewUrl: payload.alert.viewUrl,
   items: payload.items.slice(0, MAX_ITEMS_DISPLAYED).map((item) => ({
     id: item.id,
     title: item.title,
     identifier: item.identifier,
-    fields: item.fields ?? []
+    fields: item.fields ?? [],
+    url: item.url
   })),
   remainingCount: Math.max(payload.items.length - MAX_ITEMS_DISPLAYED, 0)
 });

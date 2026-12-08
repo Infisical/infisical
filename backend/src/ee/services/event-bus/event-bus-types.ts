@@ -7,7 +7,8 @@ export enum EventBusTopicName {
 
 // Event types that can be published/subscribed
 export enum EventBusServiceEvents {
-  ProjectEvents = "project.events"
+  ProjectEvents = "project.events",
+  PamSessionTerminated = "pam.session.terminated"
 }
 
 // Base event schema - all events must have these fields

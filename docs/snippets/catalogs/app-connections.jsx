@@ -33,6 +33,14 @@ export const appConnections = [
     category: "Cloud Providers",
   },
   {
+    name: "Azure Blob Storage",
+    slug: "azure-blob-storage",
+    path: "/integrations/app-connections/azure-blob-storage",
+    description:
+      "Learn how to connect your Azure storage account to store PAM session recordings.",
+    category: "Cloud Providers",
+  },
+  {
     name: "Azure App Configuration",
     slug: "azure-app-configuration",
     path: "/integrations/app-connections/azure-app-configuration",
@@ -269,6 +277,13 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
+    name: "DNS Server (RFC 2136)",
+    slug: "rfc2136",
+    path: "/integrations/app-connections/rfc2136",
+    description: "Learn how to connect Infisical to your own DNS server, such as BIND or Knot DNS, for ACME DNS validation.",
+    category: "Networking & DNS",
+  },
+  {
     name: "UltraDNS",
     slug: "ultradns",
     path: "/integrations/app-connections/ultradns",
@@ -387,6 +402,14 @@ export const appConnections = [
     category: "SaaS",
   },
   {
+    name: "ServiceNow",
+    slug: "servicenow",
+    path: "/integrations/app-connections/servicenow",
+    description:
+      "Learn how to connect ServiceNow to route Infisical access requests through ServiceNow approvals.",
+    category: "SaaS",
+  },
+  {
     name: "OpenRouter",
     slug: "openrouter",
     path: "/integrations/app-connections/openrouter",
@@ -442,6 +465,13 @@ export const appConnections = [
     category: "Databases"
   },
   {
+    name: "ClickHouse",
+    slug: "clickhouse",
+    path: "/integrations/app-connections/clickhouse",
+    description: "Learn how to connect Infisical to ClickHouse to rotate database credentials.",
+    category: "Databases"
+  },
+  {
     name: "Octopus Deploy",
     slug: "octopus-deploy",
     path: "/integrations/app-connections/octopus-deploy",
@@ -480,11 +510,11 @@ export const appConnections = [
     category: "DevOps Tools",
   }, 
   {
-    name: "OVH",
+    name: "OVHcloud",
     slug: "ovh",
     path: "/integrations/app-connections/ovh",
     description:
-      "Learn how to connect OVH Cloud to pull secrets from OVH Secret Manager to Infisical.",
+      "Learn how to connect OVHcloud to pull secrets from OVHcloud Secret Manager to Infisical.",
     category: "Cloud Providers",
   },
   {
@@ -592,11 +622,11 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
-    name: "HPE iLO",
-    slug: "hpe-ilo",
-    path: "/integrations/app-connections/hpe-ilo",
+    name: "Redfish",
+    slug: "redfish",
+    path: "/integrations/app-connections/redfish",
     description:
-      "Learn how to connect HPE iLO to manage iLO local accounts with Infisical.",
+      "Learn how to connect a Redfish service, such as HPE iLO, to manage its local accounts with Infisical.",
     category: "Networking & DNS",
   },
   {
@@ -698,5 +728,61 @@ export const appConnections = [
     description:
       "Learn how to connect Keeper Commander Service Mode to sync secrets from Infisical.",
     category: "Security",
+  },
+  {
+    name: "Jira",
+    slug: "jira",
+    path: "/integrations/app-connections/jira",
+    description:
+      "Learn how to connect Jira Cloud or Jira Data Center so Infisical can read your Jira tickets.",
+    category: "SaaS",
+  },
+  {
+    name: "incident.io",
+    slug: "incident-io",
+    path: "/integrations/app-connections/incident-io",
+    description:
+      "Learn how to connect incident.io so Infisical can check who is on call in your schedules.",
+    category: "Monitoring",
+  },
+  {
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
+    description:
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
+    category: "Security",
+  },
+  {
+    name: "Linear",
+    slug: "linear",
+    path: "/integrations/app-connections/linear",
+    description:
+      "Learn how to connect Linear so Infisical can read your Linear issues.",
+    category: "SaaS",
+  },
+  {
+    name: "Jenkins",
+    slug: "jenkins",
+    path: "/integrations/app-connections/jenkins",
+    description:
+      "Learn how to connect Jenkins to sync secrets from Infisical.",
+    category: "CI/CD",
+  },
+  {
+    name: "Coolify",
+    slug: "coolify",
+    path: "/integrations/app-connections/coolify",
+    description:
+      "Learn how to connect Coolify to sync secrets from Infisical.",
+    category: "Hosting",
+  },
+  {
+    name: "Buildkite",
+    slug: "buildkite",
+    path: "/integrations/app-connections/buildkite",
+    description:
+      "Learn how to connect Buildkite to sync secrets from Infisical.",
+    category: "CI/CD",
   },
 ];

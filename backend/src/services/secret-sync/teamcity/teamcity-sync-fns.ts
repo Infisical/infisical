@@ -1,4 +1,4 @@
-import { request } from "@app/lib/config/request";
+import { safeRequest } from "@app/lib/validator";
 import { getTeamCityInstanceUrl } from "@app/services/app-connection/teamcity";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -14,7 +14,7 @@ import {
 // Note: Most variables won't be returned with a value due to them being a "password" type.
 // TeamCity API returns empty string for password-type variables for security reasons.
 const listTeamCityVariables = async ({ instanceUrl, accessToken, project, buildConfig }: TTeamCityListVariables) => {
-  const { data } = await request.get<TTeamCityListVariablesResponse>(
+  const { data } = await safeRequest.get<TTeamCityListVariablesResponse>(
     buildConfig
       ? `${instanceUrl}/app/rest/buildTypes/${encodeURIComponent(buildConfig)}/parameters`
       : `${instanceUrl}/app/rest/projects/id:${encodeURIComponent(project)}/parameters`,
@@ -48,7 +48,7 @@ const updateTeamCityVariable = async ({
   key,
   value
 }: TPostTeamCityVariable) => {
-  return request.post(
+  return safeRequest.post(
     buildConfig
       ? `${instanceUrl}/app/rest/buildTypes/${encodeURIComponent(buildConfig)}/parameters`
       : `${instanceUrl}/app/rest/projects/id:${encodeURIComponent(project)}/parameters`,
@@ -75,7 +75,7 @@ const deleteTeamCityVariable = async ({
   buildConfig,
   key
 }: TDeleteTeamCityVariable) => {
-  return request.delete(
+  return safeRequest.delete(
     buildConfig
       ? `${instanceUrl}/app/rest/buildTypes/${encodeURIComponent(buildConfig)}/parameters/${encodeURIComponent(key)}`
       : `${instanceUrl}/app/rest/projects/id:${encodeURIComponent(project)}/parameters/${encodeURIComponent(key)}`,

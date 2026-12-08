@@ -26,15 +26,30 @@ import {
   SECRET_SCANNING_DATA_SOURCE_MAP
 } from "@app/helpers/secretScanningV2";
 import { usePopUp } from "@app/hooks";
+import { AlertResourceType } from "@app/hooks/api/alerts";
 import {
   TSecretScanningDataSource,
+  TUpdateSecretScanningDataSourceDTO,
   useUpdateSecretScanningDataSource
 } from "@app/hooks/api/secretScanningV2";
+import { AlertAction } from "@app/views/Alerts";
 
 import { DataSourceConfigDisplay } from "./DataSourceConfigDisplay";
 import { DataSourceDetailsCard } from "./DataSourceDetailsCard";
 
-type TScanToggleName = "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled";
+type TScanToggleUpdate = Pick<
+  TUpdateSecretScanningDataSourceDTO,
+  "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled" | "config"
+>;
+
+type TScanToggle = {
+  name: string;
+  label: string;
+  description: string;
+  isEnabled: boolean;
+  isDisabled?: boolean;
+  toUpdate: (isEnabled: boolean) => TScanToggleUpdate;
+};
 
 type Props = {
   dataSource: TSecretScanningDataSource;
@@ -56,12 +71,15 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
   const { pluralNoun, pluralTitle } = RESOURCE_DESCRIPTION_HELPER[dataSource.type];
   const supportsDiscovery = doesDataSourceSupportDiscovery(dataSource);
 
-  const handleToggle = async (name: TScanToggleName, label: string, isEnabled: boolean) => {
+  const handleToggle = async (
+    { label, toUpdate }: Pick<TScanToggle, "label" | "toUpdate">,
+    isEnabled: boolean
+  ) => {
     await updateDataSource.mutateAsync({
       dataSourceId: dataSource.id,
       type: dataSource.type,
       projectId: dataSource.projectId,
-      [name]: isEnabled
+      ...toUpdate(isEnabled)
     });
 
     createNotification({
@@ -70,21 +88,32 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
     });
   };
 
-  const scanToggles: {
-    name: TScanToggleName;
-    label: string;
-    description: string;
-    isDisabled?: boolean;
-  }[] = [
+  const scanToggles: TScanToggle[] = [
     {
       name: "isScanNewCommitsEnabled",
       label: "Scan New Commits",
-      description: `Trigger a diff scan on every new commit, across new and existing ${pluralNoun}.`
+      description: `Trigger a diff scan on every new commit, across new and existing ${pluralNoun}.`,
+      isEnabled: dataSource.isScanNewCommitsEnabled,
+      toUpdate: (isEnabled) => ({ isScanNewCommitsEnabled: isEnabled })
+    },
+    {
+      name: "isScanMergeCommitsEnabled",
+      label: "Scan Merge Commits",
+      description:
+        "Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned.",
+      isEnabled: dataSource.config.isScanMergeCommitsEnabled,
+      isDisabled: !dataSource.isScanNewCommitsEnabled,
+      // An update replaces the whole config, so the rest of it is sent unchanged.
+      toUpdate: (isEnabled) => ({
+        config: { ...dataSource.config, isScanMergeCommitsEnabled: isEnabled }
+      })
     },
     {
       name: "isHistoricalScanEnabled",
       label: "Historical Scan",
-      description: `Scan newly added ${pluralNoun} for existing secrets as soon as they're enabled.`
+      description: `Scan newly added ${pluralNoun} for existing secrets as soon as they're enabled.`,
+      isEnabled: dataSource.isHistoricalScanEnabled,
+      toUpdate: (isEnabled) => ({ isHistoricalScanEnabled: isEnabled })
     },
     {
       name: "isDiscoveryEnabled",
@@ -92,7 +121,9 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
       isDisabled: !supportsDiscovery,
       description: supportsDiscovery
         ? `Automatically enable scanning for new ${pluralNoun} added to ${platform}.`
-        : "GitLab only reports new projects through group webhooks, so discovery needs a group-scoped data source."
+        : "GitLab only reports new projects through group webhooks, so discovery needs a group-scoped data source.",
+      isEnabled: dataSource.isDiscoveryEnabled,
+      toUpdate: (isEnabled) => ({ isDiscoveryEnabled: isEnabled })
     }
   ];
 
@@ -111,7 +142,7 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
           <CardContent>
             <FieldGroup>
               <DataSourceConfigDisplay dataSource={dataSource} />
-              {scanToggles.map(({ name, label, description, isDisabled }) => (
+              {scanToggles.map(({ name, label, description, isEnabled, isDisabled, toUpdate }) => (
                 <Field key={name} orientation="horizontal" data-disabled={!canEdit || isDisabled}>
                   <FieldContent>
                     <FieldTitle id={`data-source-${name}-title`}>{label}</FieldTitle>
@@ -122,8 +153,8 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
                   <Toggle
                     id={`data-source-${name}`}
                     variant="ss"
-                    checked={dataSource[name] && !isDisabled}
-                    onCheckedChange={(checked) => handleToggle(name, label, checked)}
+                    checked={isEnabled && !isDisabled}
+                    onCheckedChange={(checked) => handleToggle({ label, toUpdate }, checked)}
                     disabled={!canEdit || isDisabled || updateDataSource.isPending}
                     aria-labelledby={`data-source-${name}-title`}
                     aria-describedby={`data-source-${name}-help`}
@@ -136,9 +167,34 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
 
         <Card>
           <CardHeader>
+            <CardTitle>Notifications</CardTitle>
+            <CardDescription>
+              Choose who&apos;s alerted when a scan of {dataSource.name} finds secrets or fails.
+            </CardDescription>
+            <CardAction>
+              <AlertAction
+                resourceType={AlertResourceType.SecretScanning}
+                resourceId={dataSource.id}
+                projectId={dataSource.projectId}
+                renderPermissionGate={(render) => (
+                  <ProjectPermissionCan
+                    I={ProjectPermissionSecretScanningDataSourceActions.Edit}
+                    a={ProjectPermissionSub.SecretScanningDataSources}
+                  >
+                    {render}
+                  </ProjectPermissionCan>
+                )}
+              />
+            </CardAction>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader>
             <CardTitle>Danger Zone</CardTitle>
             <CardDescription>
               Stop scanning {dataSource.name} and permanently delete its findings and scan history.
+              A secret also found in another data source keeps its locations there.
             </CardDescription>
             <CardAction>
               <ProjectPermissionCan

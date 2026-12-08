@@ -1,3 +1,13 @@
+import type { TDomains } from "@app/domains/domains";
+import {
+  registerOrganizationRouter,
+  registerOrgGroupMembershipRouter
+} from "@app/domains/platform/organizations/ce/module";
+import {
+  registerOrgAdminProjectRouter,
+  registerProjectRouter as registerProjectManagementRouter,
+  TProjectsRouterDeps
+} from "@app/domains/platform/project-management/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -31,6 +41,8 @@ import { registerCertificateInventoryViewRouter } from "./certificate-inventory-
 import { registerCertificatePolicyRouter } from "./certificate-policy-router";
 import { registerCertificateProfilesRouter } from "./certificate-profiles-router";
 import { registerCertificateRouter } from "./certificate-router";
+import { registerDelegatedApprovalCallbackRouter } from "./delegated-approval-callback-router";
+import { registerDelegatedApprovalRouter } from "./delegated-approval-router";
 import { DEPRECATED_CERTIFICATE_AUTHORITY_REGISTER_ROUTER_MAP } from "./deprecated-certificate-authority-routers";
 import { registerDeprecatedCertRouter } from "./deprecated-certificate-router";
 import { registerDeprecatedCertificateTemplateRouter } from "./deprecated-certificate-template-router";
@@ -65,16 +77,19 @@ import { registerIdentitySpiffeAuthRouter } from "./identity-spiffe-auth-router"
 import { registerIdentityTlsCertAuthRouter } from "./identity-tls-cert-auth-router";
 import { registerIdentityTokenAuthRouter } from "./identity-token-auth-router";
 import { registerIdentityUaRouter } from "./identity-universal-auth-router";
+import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerMicrosoftTeamsRouter } from "./microsoft-teams-router";
-import { registerNotificationRouter } from "./notification-router";
 import { registerOAuthRouter } from "./oauth-router";
-import { registerOrgAdminRouter } from "./org-admin-router";
+import { registerOidcIssuerRouter } from "./oidc-issuer-router";
 import { registerOrgIdentityRouter } from "./org-identity-router";
+import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
+import { registerOrgSsoSettingsRouter } from "./organization-sso-settings-router";
+import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
@@ -88,6 +103,7 @@ import { registerProjectIdentityRouter } from "./project-identity-router";
 import { registerProjectKeyRouter } from "./project-key-router";
 import { registerProjectMembershipRouter } from "./project-membership-router";
 import { registerProjectRouter } from "./project-router";
+import { registerProjectsEeRouters } from "./projects-ee-routers";
 import { SECRET_REMINDER_REGISTER_ROUTER_MAP } from "./reminder-routers";
 import { registerSecretRequestsRouter } from "./secret-requests-router";
 import { registerSecretSharingRouter } from "./secret-sharing-router";
@@ -103,7 +119,17 @@ import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
 import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
 
-export const registerV1Routes = async (server: FastifyZodProvider) => {
+const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TProjectsRouterDeps => ({
+  projectMembershipService: domains.projectManagement.projectMembershipService,
+  projectManagementService: domains.projectManagement.projectManagementService,
+  // Read per call: routes register before the services exist when the OpenAPI spec is generated.
+  projectAccessNotifier: {
+    notifyOrgAdminSelfGrant: (input) => server.services.projectAccessNotifier.notifyOrgAdminSelfGrant(input)
+  },
+  auditLogRecorderService: domains.auditLog.auditLogRecorderService
+});
+
+export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(registerSsoRouter, { prefix: "/sso" });
   await server.register(
     async (authRouter) => {
@@ -128,9 +154,16 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(registerPasswordRouter, { prefix: "/password" });
   await server.register(registerAccountRecoveryRouter, { prefix: "/account-recovery" });
   await server.register(registerOAuthRouter, { prefix: "/oauth" });
+  await server.register(registerOidcIssuerRouter, { prefix: "/oidc-issuer" });
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerOrganizationRouter, {
+        organizationsService: domains.organizations.organizationsService,
+        incidentContactsService: domains.organizations.incidentContactsService
+      });
+      await orgRouter.register(registerOrgAiConfigRouter);
+      await orgRouter.register(registerOrgSsoSettingsRouter);
       await orgRouter.register(registerOrgIdentityRouter);
       await orgRouter.register(registerIdentityOrgMembershipRouter);
       await orgRouter.register(registerGroupOrgMembershipRouter);
@@ -138,10 +171,24 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
     { prefix: "/organization" }
   );
   await server.register(registerOrganizationMembershipsRouter, { prefix: "/organizations" });
+  await server.register(
+    async (orgServer) => {
+      await orgServer.register(registerOrgGroupMembershipRouter, {
+        orgMembershipService: domains.organizations.orgMembershipService,
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
+      });
+    },
+    { prefix: "/organizations" }
+  );
+  await registerOrganizationsEeRouters(server, domains);
+  await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
-  await server.register(registerOrgAdminRouter, { prefix: "/organization-admin" });
+  await server.register(registerInstanceRouter, { prefix: "/instance" });
+  await server.register(registerOrgAdminProjectRouter, {
+    prefix: "/organization-admin",
+    ...projectsRouterDeps(server, domains)
+  });
   await server.register(registerUserRouter, { prefix: "/user" });
-  await server.register(registerNotificationRouter, { prefix: "/notifications" });
   await server.register(registerAlertRouter, { prefix: "/alerts" });
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
   await server.register(registerInviteOrgRouter, { prefix: "/invite-org" });
@@ -177,6 +224,9 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
+      await projectRouter.register(registerProjectManagementRouter, {
+        projectManagementService: domains.projectManagement.projectManagementService
+      });
       await projectRouter.register(registerProjectMembershipRouter);
       await projectRouter.register(registerProjectIdentityRouter);
       await projectRouter.register(registerProjectEnvRouter);
@@ -225,9 +275,9 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
       await pkiRouter.register(
         async (applicationsRouter) => {
           applicationsRouter.addHook("preHandler", async (req) => {
-            if (!req.permission?.orgId) return;
+            if (!req.actor?.orgId) return;
             const activeProjectId = await applicationsRouter.services.certManagerProjectResolver.getActiveProjectId(
-              req.permission.orgId
+              req.actor.orgId
             );
             if (!activeProjectId) {
               throw new BadRequestError({
@@ -250,7 +300,10 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
       await pkiRouter.register(registerSignerMembershipRoutes, { prefix: "/signers" });
       await pkiRouter.register(registerCertificateCleanupRouter, { prefix: "/certificate-cleanup" });
       await pkiRouter.register(registerCertificateInventoryViewRouter, { prefix: "/certificate-inventory-views" });
-      await pkiRouter.register(registerCertManagerAccessRouter, { prefix: "/access" });
+      await pkiRouter.register(registerCertManagerAccessRouter, {
+        prefix: "/access",
+        projectRoleService: domains.projectManagement.projectRoleService
+      });
       await pkiRouter.register(
         async (pkiSyncRouter) => {
           await registerPkiSyncRouter(pkiSyncRouter as unknown as FastifyZodProvider);
@@ -375,6 +428,8 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   );
 
   await server.register(registerEventRouter, { prefix: "/events" });
+  await server.register(registerDelegatedApprovalRouter, { prefix: "/delegated-approvals" });
+  await server.register(registerDelegatedApprovalCallbackRouter, { prefix: "/delegated-approvals" });
   await server.register(
     async (approvalPolicyRouter) => {
       // Register policy type-specific endpoints

@@ -1,15 +1,18 @@
-import { createMongoAbility } from "@casl/ability";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
-  ResourcePermissionPamResourceActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  PamResourcePermissionActions,
+  PamResourcePermissionSub,
+  TAccountAccessInput
+} from "@app/domains/pam/pam/ce/module";
+import { FakePamPermissionService } from "@app/domains/pam/pam/ce/testing/fake-pam-permission-service";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
+import { NotFoundError } from "@app/lib/errors";
 
-import { PamAccountType, PamHeartbeatStatus, PamSshAuthMethod } from "../pam/pam-enums";
 import { PAM_ROTATION_FACTORY_MAP, TPamRotationHandler } from "../pam-account-rotation/pam-rotation-handlers";
+import { PamAccountType, PamHeartbeatStatus, PamSshAuthMethod } from "../pam/pam-enums";
 import { pamAccountHeartbeatServiceFactory } from "./pam-account-heartbeat-service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -58,6 +61,7 @@ const buildService = (
 ) => {
   const updateById = vi.fn(async () => undefined);
   const testCredential = opts.testCredential ?? vi.fn(async () => true);
+  const assertGatewayBindingInOrg = vi.fn<(input: unknown) => Promise<void>>(async () => undefined);
   const handler = { validateTarget: vi.fn(), applyPasswordChange: vi.fn(), testCredential } as TPamRotationHandler;
   const rotationHandlers = {
     [PamAccountType.Postgres]: handler,
@@ -81,9 +85,17 @@ const buildService = (
       updateById
     },
     gatewayV2Service: { getPlatformConnectionDetailsByGatewayId: vi.fn() },
-    gatewayPoolService: { resolveEffectiveGatewayId: vi.fn(async () => "gw-1") },
-    kmsService: { createCipherPairWithDataKey: vi.fn(async () => identityCipher) },
-    permissionService: { getProjectPermission: vi.fn(), getResourcePermission: vi.fn() },
+    gatewayPoolService: {
+      resolveEffectiveGatewayId: vi.fn(async () => "gw-1"),
+      assertGatewayBindingInOrg
+    },
+    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => identityCipher) },
+    pamPermissionService: {
+      getPamPermission: vi.fn(),
+      assertAccountAccess(input: TAccountAccessInput) {
+        return FakePamPermissionService.prototype.assertAccountAccess.call(this, input);
+      }
+    },
     projectDAL: { findById: vi.fn(async () => ({ id: "proj-1", orgId: "org-1" })) },
     rotationHandlers
   };
@@ -91,12 +103,18 @@ const buildService = (
   const service = pamAccountHeartbeatServiceFactory(
     deps as unknown as Parameters<typeof pamAccountHeartbeatServiceFactory>[0]
   );
-  return { service, updateById, testCredential, permissionService: deps.permissionService };
+  return {
+    service,
+    updateById,
+    testCredential,
+    assertGatewayBindingInOrg,
+    pamPermissionService: deps.pamPermissionService
+  };
 };
 
 describe("heartbeat: Windows", () => {
   beforeAll(async () => {
-    await crypto.initialize({} as never, {} as never, {} as never);
+    await crypto.initialize(async () => null);
   });
 
   test("a Windows account is checked over WinRM, not by a reachability probe", async () => {
@@ -195,7 +213,7 @@ describe("heartbeat: Windows", () => {
 
 describe("heartbeat: SSH certificate", () => {
   beforeAll(async () => {
-    await crypto.initialize({} as never, {} as never, {} as never);
+    await crypto.initialize(async () => null);
   });
 
   test("mints a short-lived certificate and logs in with it", async () => {
@@ -239,22 +257,22 @@ describe("heartbeat: SSH certificate", () => {
 
 describe("heartbeat: manual check permissions", () => {
   const actor = {
-    actorId: "user-1",
-    actor: ActorType.USER,
-    actorOrgId: "org-1",
-    actorAuthMethod: AuthMethod.EMAIL
-  } as Parameters<ReturnType<typeof pamAccountHeartbeatServiceFactory>["checkAccount"]>[1];
+    principal: { type: ActorType.USER, id: "user-1" },
+    org: { id: "org-1" }
+  } as unknown as Parameters<ReturnType<typeof pamAccountHeartbeatServiceFactory>["checkAccount"]>[1];
 
-  const abilityFor = (actions: ResourcePermissionPamResourceActions[]) =>
-    createMongoAbility(actions.map((action) => ({ action, subject: ResourcePermissionSub.PamResource })));
+  const permissionFor = (actions: PamResourcePermissionActions[]) =>
+    Permission.fromRules({
+      rules: actions.map((action) => ({ action, subject: PamResourcePermissionSub.PamResource }))
+    }) as never;
 
   // A manual check sends the stored credential to whatever target the account currently points at, so it is
   // gated on reading the credential rather than on editing the account.
   test("an actor with ViewCredentials may run one", async () => {
-    const { service, permissionService, testCredential } = buildService(buildWindowsAccount({ folderId: null }));
-    permissionService.getResourcePermission.mockResolvedValue({
-      permission: abilityFor([ResourcePermissionPamResourceActions.ViewCredentials])
-    });
+    const { service, pamPermissionService, testCredential } = buildService(buildWindowsAccount({ folderId: null }));
+    pamPermissionService.getPamPermission.mockResolvedValue(
+      permissionFor([PamResourcePermissionActions.ViewCredentials])
+    );
 
     await service.checkAccount({ accountId: "acc-win", projectId: "proj-1" }, actor);
 
@@ -262,15 +280,74 @@ describe("heartbeat: manual check permissions", () => {
   });
 
   test("EditAccounts alone is refused before the target is contacted", async () => {
-    const { service, permissionService, testCredential } = buildService(buildWindowsAccount({ folderId: null }));
-    permissionService.getResourcePermission.mockResolvedValue({
-      permission: abilityFor([
-        ResourcePermissionPamResourceActions.EditAccounts,
-        ResourcePermissionPamResourceActions.ReadAccounts
-      ])
-    });
+    const { service, pamPermissionService, testCredential } = buildService(buildWindowsAccount({ folderId: null }));
+    pamPermissionService.getPamPermission.mockResolvedValue(
+      permissionFor([PamResourcePermissionActions.EditAccounts, PamResourcePermissionActions.ReadAccounts])
+    );
 
     await expect(service.checkAccount({ accountId: "acc-win", projectId: "proj-1" }, actor)).rejects.toThrow();
     expect(testCredential).not.toHaveBeenCalled();
+  });
+});
+
+describe("heartbeat: gateway binding check", () => {
+  beforeAll(async () => {
+    await crypto.initialize(async () => null);
+  });
+
+  test.each([
+    [
+      "the account's own gateway",
+      { gatewayId: "gw-own", templateGatewayId: null },
+      { gatewayId: "gw-own", gatewayPoolId: null }
+    ],
+    [
+      "the account's own pool",
+      { gatewayPoolId: "pool-own", templateGatewayId: null },
+      { gatewayId: null, gatewayPoolId: "pool-own" }
+    ],
+    [
+      "a binding inherited from the template",
+      { templateGatewayId: "gw-template", templateGatewayPoolId: "pool-template" },
+      { gatewayId: "gw-template", gatewayPoolId: "pool-template" }
+    ]
+  ])("checks %s against the project's org", async (_label, overrides, binding) => {
+    const { service, assertGatewayBindingInOrg } = buildService(buildWindowsAccount(overrides));
+
+    await service.checkScheduledAccount("acc-win");
+
+    expect(assertGatewayBindingInOrg).toHaveBeenCalledWith({ ...binding, orgId: "org-1" });
+  });
+
+  test.each([
+    ["Windows", buildWindowsAccount()],
+    [
+      "Postgres",
+      buildWindowsAccount({
+        id: "acc-pg",
+        accountType: PamAccountType.Postgres,
+        encryptedCredentials: blobOf({ username: "app", password: "pw" }),
+        encryptedConnectionDetails: blobOf({
+          host: "db.internal",
+          port: 5432,
+          database: "app",
+          sslEnabled: false,
+          sslRejectUnauthorized: false
+        })
+      })
+    ]
+  ])("a %s account whose binding fails the check is never probed", async (_label, account) => {
+    gatewayBuiltTestConnection.mockReset();
+    const { service, testCredential, assertGatewayBindingInOrg } = buildService(account);
+    assertGatewayBindingInOrg.mockRejectedValueOnce(new NotFoundError({ message: "Gateway with ID 'gw-1' not found" }));
+
+    const result = await service.checkScheduledAccount(account.id);
+
+    expect(result).toMatchObject({
+      status: PamHeartbeatStatus.CannotCheck,
+      message: "Gateway with ID 'gw-1' not found"
+    });
+    expect(testCredential).not.toHaveBeenCalled();
+    expect(gatewayBuiltTestConnection).not.toHaveBeenCalled();
   });
 });

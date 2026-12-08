@@ -3,7 +3,9 @@ import { ComponentType } from "react";
 import { PamAccountType, PamPolicyType } from "@app/hooks/api/pam";
 
 import { BooleanPolicyEditor } from "./BooleanPolicyEditor";
+import { DevicePosturePolicyEditor } from "./DevicePosturePolicyEditor";
 import { DurationPolicyEditor } from "./DurationPolicyEditor";
+import { OutputMaskingPolicyEditor } from "./OutputMaskingPolicyEditor";
 import { TextAreaPolicyEditor } from "./TextAreaPolicyEditor";
 import { PolicyEditorProps } from "./types";
 
@@ -25,13 +27,21 @@ const CommandBlockingEditor = ({ accountType, ...props }: PolicyEditorProps) => 
   />
 );
 
+const MaxAccessDurationEditor = (props: PolicyEditorProps) => (
+  <DurationPolicyEditor {...props} placeholder="e.g. 3600 (defaults to 7 days if empty)" />
+);
+
 export const POLICY_EDITORS: Partial<Record<PamPolicyType, ComponentType<PolicyEditorProps>>> = {
   [PamPolicyType.RequiresApproval]: BooleanPolicyEditor,
+  [PamPolicyType.AllowAutoApproval]: BooleanPolicyEditor,
   [PamPolicyType.AllowBreakGlass]: BooleanPolicyEditor,
   [PamPolicyType.RequireMfa]: BooleanPolicyEditor,
   [PamPolicyType.RequireReason]: BooleanPolicyEditor,
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
-  [PamPolicyType.CommandBlocking]: CommandBlockingEditor
+  [PamPolicyType.MaxAccessDuration]: MaxAccessDurationEditor,
+  [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
+  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
+  [PamPolicyType.DevicePosture]: DevicePosturePolicyEditor
 };
 
 export type { PolicyEditorProps } from "./types";

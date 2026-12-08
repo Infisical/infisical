@@ -17,13 +17,23 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
     let stopAligning = () => {};
     // Links to a command's old anchor are already published, so when a command moves under
     // another one, `movedAnchors` maps the old id prefix to the new one. The longest prefix wins,
-    // so a subcommand that moved somewhere other than its parent can have its own entry.
+    // so a subcommand that moved somewhere other than its parent can have its own entry. A link to
+    // an argument or flag that no longer exists opens its command instead of the top of the page.
+    // The command's own id is checked before the map, because an old prefix such as `secrets` also
+    // starts current ids such as `secrets-manager-run`.
+    const commandOf = (id) => {
+      const command = id.split("--")[0];
+      return command !== id && document.getElementById(command) ? command : null;
+    };
     const movedHash = (hash) => {
       if (!hash || document.getElementById(hash)) return null;
+      if (commandOf(hash)) return commandOf(hash);
       const movedFrom = Object.keys(movedAnchors)
         .filter((old) => hash === old || hash.startsWith(`${old}-`))
         .sort((a, b) => b.length - a.length)[0];
-      return movedFrom ? movedAnchors[movedFrom] + hash.slice(movedFrom.length) : null;
+      if (!movedFrom) return null;
+      const moved = movedAnchors[movedFrom] + hash.slice(movedFrom.length);
+      return document.getElementById(moved) ? moved : commandOf(moved);
     };
     let hash = decodeURIComponent(window.location.hash.slice(1));
     const movedOnLoad = movedHash(hash);
@@ -103,7 +113,9 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
           if (hashNow) window.history.replaceState(window.history.state, "", window.location.pathname);
           return;
         }
-        if (hashNow !== reached && !hashNow.startsWith(`${reached}--`)) {
+        const hashTarget = hashNow ? document.getElementById(hashNow) : null;
+        const hashInReached = hashTarget && hashTarget.closest("[data-cli-command]") === document.getElementById(reached);
+        if (hashNow !== reached && !hashNow.startsWith(`${reached}--`) && !hashInReached) {
           window.history.replaceState(window.history.state, "", `#${reached}`);
         }
       });
@@ -125,6 +137,25 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
       el.scrollIntoView({ block: el.classList.contains("cli-row") ? "center" : "start" });
     };
     window.addEventListener("hashchange", onHashChange);
+
+    // Mintlify's router takes in-page links and lands only on headings it gave an id, which it
+    // never does inside a command, so a link to a section heading in a command's text needs this.
+    // Commands, flags and rows keep their own handling in CLICommand.
+    const onLinkClick = (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest("a[href]");
+      const match = link ? link.getAttribute("href").match(/^(?:\/cli\/reference)?#(.+)$/) : null;
+      const el = match ? document.getElementById(decodeURIComponent(match[1])) : null;
+      if (!el || !root.contains(el) || el.matches("[data-cli-command], .cli-row")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      document.documentElement.dataset.cliJumpUntil = String(Date.now() + 1200);
+      pinned = el.closest("[data-cli-command]");
+      unpinEvents.forEach((type) => window.addEventListener(type, unpin, { passive: true }));
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(window.history.state, "", `#${el.id}`);
+    };
+    root.addEventListener("click", onLinkClick, true);
     return () => {
       stopAligning();
       unpin();
@@ -132,6 +163,7 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
       clearTimeout(settle);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("hashchange", onHashChange);
+      root.removeEventListener("click", onLinkClick, true);
       window.dispatchEvent(new CustomEvent("cli-reference:active", { detail: { id: null } }));
     };
   }, []);

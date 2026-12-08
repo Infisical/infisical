@@ -1,15 +1,20 @@
+import path from "node:path";
+
 import slugify from "@sindresorhus/slugify";
 
 import { SecretType, TSecretFolders } from "@app/db/schemas";
+import { PlanLimit } from "@app/domains/platform/license/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { CommitType } from "@app/services/folder-commit/folder-commit-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { createSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
+import { assertEnvironmentFolderCapacity } from "@app/services/secret-folder/secret-folder-limit";
+import { TSecretEventScope } from "@app/services/secret-v2-bridge/secret-events";
 import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { fnSecretBulkInsert } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
+import { prepareSecretWriteCiphers } from "@app/services/secret-v2-bridge/secret-write-cipher-fns";
 
 import { TImportDataIntoInfisicalDTO } from "./envkey";
 
@@ -18,7 +23,7 @@ export const importDataIntoInfisicalFn = async ({
   projectEnvDAL,
   projectDAL,
   secretDAL,
-  kmsService,
+  kmsDataKeyService,
   secretVersionDAL,
   secretTagDAL,
   secretVersionTagDAL,
@@ -26,7 +31,10 @@ export const importDataIntoInfisicalFn = async ({
   resourceMetadataDAL,
   folderVersionDAL,
   folderCommitService,
-  input: { data, actor, actorId, actorOrgId, actorAuthMethod }
+  eventEmitter,
+  plan,
+  input: { data, actor, actorId, actorOrgId },
+  projectActor
 }: TImportDataIntoInfisicalDTO) => {
   // Import data to infisical
   if (!data || !data.projects) {
@@ -45,21 +53,22 @@ export const importDataIntoInfisicalFn = async ({
       envSlug: string;
       folderId: string;
       projectId: string;
+      secretPath: string;
     }
   >();
   const projectsNotImported: string[] = [];
+
+  const resourceLimits = resourceLimitsForPlan(plan);
 
   await projectDAL.transaction(async (tx) => {
     for await (const project of data.projects) {
       const newProject = await projectService
         .createProject({
-          actor,
-          actorId,
-          actorOrgId,
-          actorAuthMethod,
+          actor: projectActor,
           projectName: project.name,
           createDefaultEnvs: false,
-          tx
+          tx,
+          plan
         })
         .catch((e) => {
           logger.error(e, `Failed to import to project [name:${project.name}]`);
@@ -89,6 +98,15 @@ export const importDataIntoInfisicalFn = async ({
           });
         }
 
+        if (plan.isLimited(PlanLimit.Environments)) {
+          const projectEnvs = await projectEnvDAL.find({ projectId }, { tx });
+          if (plan.exceeds(PlanLimit.Environments, projectEnvs.length)) {
+            throw new BadRequestError({
+              message: `Project already has the ${plan.limit(PlanLimit.Environments)} environments your plan allows, so environment '${environment.name}' could not be imported. Upgrade your plan to import more environments.`
+            });
+          }
+        }
+
         const lastPos = await projectEnvDAL.findLastEnvPosition(projectId, tx);
         const doc = await projectEnvDAL.create({ slug, name: environment.name, projectId, position: lastPos + 1 }, tx);
         const folder = await folderDAL.create({ name: "root", parentId: null, envId: doc.id, version: 1 }, tx);
@@ -102,6 +120,7 @@ export const importDataIntoInfisicalFn = async ({
       }
     }
 
+    const countedFolders = new Map<string, number>();
     if (data.folders) {
       for await (const folder of data.folders) {
         const parentEnv = originalToNewEnvironmentId.get(folder.parentFolderId as string);
@@ -110,6 +129,14 @@ export const importDataIntoInfisicalFn = async ({
         let newFolder: TSecretFolders;
 
         if (parentEnv?.rootFolderId) {
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: parentEnv.envId,
+            environment: parentEnv.envSlug,
+            counted: countedFolders,
+            tx
+          });
           newFolder = await folderDAL.create(
             {
               name: folder.name,
@@ -119,6 +146,14 @@ export const importDataIntoInfisicalFn = async ({
             tx
           );
         } else if (parentFolder) {
+          await assertEnvironmentFolderCapacity({
+            resourceLimits,
+            folderDAL,
+            envId: parentFolder.envId,
+            environment: parentFolder.envSlug,
+            counted: countedFolders,
+            tx
+          });
           newFolder = await folderDAL.create(
             {
               name: folder.name,
@@ -167,15 +202,11 @@ export const importDataIntoInfisicalFn = async ({
           folderId: newFolder.id,
           envId: parentEnv?.envId || parentFolder?.envId || "",
           envSlug: parentEnv?.envSlug || parentFolder?.envSlug || "",
-          projectId: parentEnv?.projectId || parentFolder?.projectId || ""
+          projectId: parentEnv?.projectId || parentFolder?.projectId || "",
+          secretPath: path.posix.join(parentFolder?.secretPath ?? "/", newFolder.name)
         });
       }
     }
-
-    // Useful for debugging:
-    // console.log("data.secrets", data.secrets);
-    // console.log("data.folders", data.folders);
-    // console.log("data.environment", data.environments);
 
     if (data.secrets && data.secrets.length > 0) {
       const mappedToEnvironmentId = new Map<
@@ -226,14 +257,18 @@ export const importDataIntoInfisicalFn = async ({
         logger.info("[importDataIntoInfisicalFn]: Processing secrets for targetId", targetId);
 
         let selectedFolder: TSecretFolders | undefined;
-        let selectedProjectId: string | undefined;
+        let selectedScope: TSecretEventScope | undefined;
 
         // Case 1: Secret belongs to a folder / branch / branch of a block
         const foundFolder = originalToNewFolderId.get(targetId);
         if (foundFolder) {
           logger.info("[importDataIntoInfisicalFn]: Processing secrets for folder");
           selectedFolder = await folderDAL.findById(foundFolder.folderId, tx);
-          selectedProjectId = foundFolder.projectId;
+          selectedScope = {
+            projectId: foundFolder.projectId,
+            environment: foundFolder.envSlug,
+            secretPath: foundFolder.secretPath
+          };
         } else {
           logger.info("[importDataIntoInfisicalFn]: Processing secrets for normal environment");
           const environment = data.environments.find((env) => env.id === targetId);
@@ -277,7 +312,7 @@ export const importDataIntoInfisicalFn = async ({
           }
 
           selectedFolder = folder;
-          selectedProjectId = projectId;
+          selectedScope = { projectId, environment: env.envSlug, secretPath: "/" };
         }
 
         if (!selectedFolder) {
@@ -287,26 +322,20 @@ export const importDataIntoInfisicalFn = async ({
           });
         }
 
-        if (!selectedProjectId) {
+        if (!selectedScope) {
           throw new NotFoundError({
             message: `Project not found for the given environment slug & secret path`,
             name: "CreateSecret"
           });
         }
 
-        const { encryptor: secretManagerEncrypt } = await kmsService.createCipherPairWithDataKey(
-          {
-            type: KmsDataKey.SecretManager,
-            projectId: selectedProjectId
-          },
-          tx
-        );
-        const blindIndexer = await createSecretBlindIndexer({
-          projectId: selectedProjectId,
+        const { secretManager, blindIndexer } = await prepareSecretWriteCiphers({
+          kmsDataKeyService,
+          projectId: selectedScope.projectId,
           orgId: actorOrgId,
-          kmsService,
           tx
         });
+        const { encryptor: secretManagerEncrypt } = secretManager;
 
         const secretBatches = chunkArray(secrets, 2500);
         for await (const secretBatch of secretBatches) {
@@ -346,6 +375,8 @@ export const importDataIntoInfisicalFn = async ({
           await fnSecretBulkInsert({
             inputSecrets: inputSecretsWithBlindIndex,
             folderId: selectedFolder.id,
+            eventEmitter,
+            eventScope: selectedScope,
             orgId: actorOrgId,
             resourceMetadataDAL,
             secretDAL,

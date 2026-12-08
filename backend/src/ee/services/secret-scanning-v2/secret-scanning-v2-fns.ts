@@ -3,6 +3,9 @@ import { join } from "path";
 import picomatch from "picomatch";
 import RE2 from "re2";
 
+import { BITBUCKET_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/bitbucket";
+import { GITHUB_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/github";
+import { GITLAB_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/gitlab";
 import {
   execFileBounded,
   getGitThreadLimitArgs,
@@ -19,18 +22,30 @@ import {
   writeTextToFile
 } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-fns";
 import { SecretMatch } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-queue-types";
-import { BITBUCKET_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/bitbucket";
-import { GITHUB_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/github";
-import { GITLAB_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION } from "@app/ee/services/secret-scanning-v2/gitlab";
 import { getConfig, SECRET_SCANNING_COMMIT_ENUMERATION_TIMEOUT } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError } from "@app/lib/errors";
 import { titleCaseToCamelCase } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { GitLabDataSourceScope } from "./gitlab/gitlab-secret-scanning-enums";
-import { SecretScanningDataSource, SecretScanningFindingSeverity } from "./secret-scanning-v2-enums";
-import { TCloneRepository, TGetFindingsPayload, TSecretScanningDataSourceListItem } from "./secret-scanning-v2-types";
+import { TSecretScanningV2DALFactory } from "./secret-scanning-v2-dal";
+import {
+  SecretScanningDataSource,
+  SecretScanningFindingSeverity,
+  SecretScanningScanStatus
+} from "./secret-scanning-v2-enums";
+import { emitSecretScanningScanFailed, emitSecretScanningSecretsDetected } from "./secret-scanning-v2-events";
+import {
+  TCloneRepository,
+  TFindingLocationRow,
+  TGetFindingsPayload,
+  TSecretScanningCoveredCommits,
+  TSecretScanningDataSourceListItem,
+  TSecretScanningScannedLocation
+} from "./secret-scanning-v2-types";
 
 const SECRET_SCANNING_SOURCE_LIST_OPTIONS: Record<SecretScanningDataSource, TSecretScanningDataSourceListItem> = {
   [SecretScanningDataSource.GitHub]: GITHUB_SECRET_SCANNING_DATA_SOURCE_LIST_OPTION,
@@ -316,6 +331,27 @@ export const planCommitBatches = async ({
   return { totalCommits, batches, resumed: resumableIndex >= 0 };
 };
 
+const SCANNER_VERSION_TIMEOUT_MS = 10_000;
+let scannerVersion: string | undefined;
+
+// The scanner's rules come with its version, so a result is only reusable by a scan on the same version. Only a
+// version read successfully is kept, so a failed read is retried on the next call.
+export const getScannerVersion = async () => {
+  if (scannerVersion) return scannerVersion;
+
+  try {
+    const output = await execFileBounded("infisical", ["--version"], {
+      phase: SecretScanningExecPhase.Scan,
+      timeoutMs: SCANNER_VERSION_TIMEOUT_MS
+    });
+    scannerVersion = output.trim() || undefined;
+  } catch (error) {
+    logger.warn(error, "secretScanningV2: could not read the scanner's version");
+  }
+
+  return scannerVersion ?? null;
+};
+
 export async function scanDirectory(
   inputPath: string,
   outputPath: string,
@@ -393,12 +429,22 @@ export const scanGitRepositoryAndGetFindings = async (
 
   const findingsData = JSON.parse(await readFindingsFile(findingsPath)) as SecretMatch[];
 
-  return findingsData.map((finding) => ({
-    details: toFindingDetails(finding),
-    fingerprint: `${finding.Fingerprint}:${finding.StartColumn}`,
-    severity: SecretScanningFindingSeverity.High,
-    rule: finding.RuleID
-  }));
+  return findingsData.map((match) => {
+    // A rule that matches only a file's path comes back without a fingerprint, so every such match in a repository
+    // would share one place. This builds the one the scanner gives other matches.
+    const finding = {
+      ...match,
+      Fingerprint: match.Fingerprint || `${match.Commit}:${match.File}:${match.RuleID}:${match.StartLine}`
+    };
+
+    return {
+      details: toFindingDetails(finding),
+      fingerprint: `${finding.Fingerprint}:${finding.StartColumn}`,
+      severity: SecretScanningFindingSeverity.High,
+      rule: finding.RuleID,
+      secretValue: finding.Secret
+    };
+  });
 };
 
 export const replaceNonChangesWithNewlines = (patch: string) => {
@@ -419,6 +465,10 @@ export const replaceNonChangesWithNewlines = (patch: string) => {
 
 const HunkHeaderRegex = new RE2(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
 
+/**
+ * Maps a line of `patch`, numbered from 1 as the scanner numbers the lines of `replaceNonChangesWithNewlines(patch)`,
+ * to the line it is on in the new file. The patch must be scanned exactly as it is, with nothing added before it.
+ */
 export const convertPatchLineToFileLineNumber = (patch: string, patchLineNumber: number) => {
   const lines = patch.split("\n");
   let currentPatchLine = 0;
@@ -595,4 +645,161 @@ export const scanSecretPolicyViolations = async (
   } finally {
     await deleteTempFolder(tempFolder);
   }
+};
+
+/**
+ * Closing a scan. Each outcome is one transaction that moves the scan to its final status and emits its alert, so an
+ * alert goes out exactly when its scan closes. A scan something else already closed (the stuck-scan reaper, another
+ * attempt) keeps that outcome: completing it returns null counts and failing it returns false, and neither emits.
+ */
+export type TScanOutcomeDeps = {
+  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans" | "findings" | "locations">;
+  projectDAL: Pick<TProjectDALFactory, "findById">;
+  eventEmitter: TEventEmitter;
+};
+
+type TScanDataSource = { id: string; projectId: string };
+
+// Read before the transaction that emits, so the emit adds no read to it. A project being deleted is hidden from
+// findById before its scans are removed, so there is no scope then: the scan still closes, with no alert.
+const getScanAlertScope = async (projectDAL: TScanOutcomeDeps["projectDAL"], dataSource: TScanDataSource) => {
+  const project = await projectDAL.findById(dataSource.projectId);
+  if (!project) return undefined;
+
+  return { orgId: project.orgId, projectId: dataSource.projectId, dataSourceId: dataSource.id };
+};
+
+// Counts are read back rather than passed in: a resumed full scan never saw the batches an earlier attempt saved.
+export const completeFullScan = async (
+  { secretScanningV2DAL, projectDAL, eventEmitter }: TScanOutcomeDeps,
+  { dataSource, scanId }: { dataSource: TScanDataSource; scanId: string }
+) => {
+  const alertScope = await getScanAlertScope(projectDAL, dataSource);
+
+  return secretScanningV2DAL.scans.transaction(async (tx) => {
+    if (!(await secretScanningV2DAL.scans.markCompleted({ scanId }, tx))) return null;
+
+    const counts = await secretScanningV2DAL.findings.countByScanId(scanId, tx);
+
+    // A full scan never alerts on a finding it reopened: a secret coming back is news when someone pushes it, not when
+    // history is read again.
+    if (alertScope) {
+      const newFindings = await secretScanningV2DAL.findings.countNewUnresolvedByScanId(scanId, tx);
+
+      if (newFindings) {
+        await emitSecretScanningSecretsDetected(
+          eventEmitter,
+          { ...alertScope, scanId, unresolvedFindings: newFindings },
+          tx
+        );
+      }
+    }
+
+    return counts;
+  });
+};
+
+// A diff scan saves its findings in the transaction that closes it. They are saved even when the scan was already
+// closed, since they are real; only the outcome the customer was told about is left alone.
+export const completeDiffScan = async (
+  { secretScanningV2DAL, projectDAL, eventEmitter }: TScanOutcomeDeps,
+  {
+    dataSource,
+    resourceId,
+    scanId,
+    rows,
+    covered,
+    getMetadata
+  }: {
+    dataSource: TScanDataSource;
+    resourceId: string;
+    scanId: string;
+    rows: TFindingLocationRow[];
+    // Commits an earlier scan of the resource already scanned, so this one didn't. The locations that scan matched in them
+    // count as matched by this one; other locations saved there, such as of a value since allowlisted, don't.
+    covered?: TSecretScanningCoveredCommits;
+    getMetadata?: (scannedLocations: TSecretScanningScannedLocation[]) => unknown;
+  }
+) => {
+  const alertScope = await getScanAlertScope(projectDAL, dataSource);
+
+  return secretScanningV2DAL.findings.transaction(async (tx) => {
+    const persisted = rows.length
+      ? await secretScanningV2DAL.findings.persistLocations(
+          { projectId: dataSource.projectId, resourceId, scanId, rows },
+          tx
+        )
+      : { scannedLocations: [], reopenedFindings: [] };
+
+    const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
+    const coveredFingerprints = (covered?.fingerprints ?? []).filter(
+      (fingerprint) => !scannedFingerprints.has(fingerprint)
+    );
+
+    if (coveredFingerprints.length) {
+      persisted.scannedLocations.push(
+        ...(await secretScanningV2DAL.locations.findScannedByFingerprints(
+          { resourceId, fingerprints: coveredFingerprints },
+          tx
+        ))
+      );
+    }
+
+    const completed = await secretScanningV2DAL.scans.markCompleted(
+      { scanId, metadata: getMetadata?.(persisted.scannedLocations) },
+      tx
+    );
+
+    if (!completed) return { ...persisted, counts: null };
+
+    const counts = await secretScanningV2DAL.findings.countByScanId(scanId, tx);
+
+    // Only a secret this scan found first, or a resolved one it brought back, is news. A new location of a secret
+    // that's still unresolved has already been alerted on, and one of a false positive or an ignored finding needs
+    // no action.
+    const newFindings =
+      (await secretScanningV2DAL.findings.countNewUnresolvedByScanId(scanId, tx)) + persisted.reopenedFindings.length;
+
+    if (newFindings && alertScope) {
+      await emitSecretScanningSecretsDetected(
+        eventEmitter,
+        { ...alertScope, scanId, unresolvedFindings: newFindings },
+        tx
+      );
+    }
+
+    return { ...persisted, counts };
+  });
+};
+
+/**
+ * `queued` is accepted alongside `scanning` by default because a failure before the status was set leaves the row
+ * `queued`. Only a failure with an `alertDataSource` alerts: leave it out when the scan never really ran for the
+ * customer (a duplicate of a scan in progress, a job that couldn't be queued or prepared).
+ */
+export const failScan = async (
+  { secretScanningV2DAL, projectDAL, eventEmitter }: TScanOutcomeDeps,
+  {
+    scanId,
+    statusMessage,
+    alertDataSource,
+    fromStatuses = [SecretScanningScanStatus.Queued, SecretScanningScanStatus.Scanning]
+  }: {
+    scanId: string;
+    statusMessage: string;
+    alertDataSource?: TScanDataSource;
+    fromStatuses?: SecretScanningScanStatus[];
+  }
+) => {
+  const alertScope = alertDataSource ? await getScanAlertScope(projectDAL, alertDataSource) : undefined;
+
+  return secretScanningV2DAL.scans.transaction(async (tx) => {
+    const failed = await secretScanningV2DAL.scans.markFailed({ scanId, statusMessage, fromStatuses }, tx);
+
+    if (failed && alertScope) {
+      await emitSecretScanningScanFailed(eventEmitter, { ...alertScope, scanId, errorMessage: statusMessage }, tx);
+    }
+
+    return failed;
+  });
 };

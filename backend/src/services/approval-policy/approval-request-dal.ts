@@ -12,6 +12,14 @@ import {
   ApproverType
 } from "./approval-policy-enums";
 
+type TLinkedRecordFilter = {
+  policyId: string;
+  connectionId: string;
+  subject: string;
+  stableId: string;
+  recordId: string;
+};
+
 // Approval Request
 export type TApprovalRequestDALFactory = ReturnType<typeof approvalRequestDALFactory>;
 export const approvalRequestDALFactory = (db: TDbClient) => {
@@ -78,6 +86,45 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const $whereEvidenceLinksRecord = (
+    qb: Knex.QueryBuilder,
+    { connectionId, subject, stableId, recordId }: Omit<TLinkedRecordFilter, "policyId">
+  ) => {
+    void qb
+      .whereRaw(`"autoApprovalEvidence" -> 'inputs' @> ?::jsonb`, [
+        JSON.stringify([{ connectionId, subject, stableId }])
+      ])
+      .orWhereRaw(`"autoApprovalEvidence" -> 'inputs' @> ?::jsonb`, [
+        JSON.stringify([{ connectionId, subject, id: recordId }])
+      ]);
+  };
+
+  // Whether an approved request on the policy already linked this record through an auto-approval request form field
+  const hasApprovedRequestLinkingRecord = async ({ policyId, ...record }: TLinkedRecordFilter, tx?: Knex) => {
+    try {
+      const row = await (tx || db.replicaNode())(TableName.ApprovalRequests)
+        .where({ policyId, status: ApprovalRequestStatus.Approved })
+        .where((qb) => $whereEvidenceLinksRecord(qb, record))
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check approved request linking record" });
+    }
+  };
+
+  const hasAutoApprovedRequestLinkingRecord = async ({ policyId, ...record }: TLinkedRecordFilter, tx?: Knex) => {
+    try {
+      const row = await (tx || db.replicaNode())(TableName.ApprovalRequests)
+        .where({ policyId })
+        .whereNotNull("autoApprovedAt")
+        .where((qb) => $whereEvidenceLinksRecord(qb, record))
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check auto-approved request linking record" });
+    }
+  };
+
   const findStepsByRequestId = async (requestId: string, tx?: Knex) => {
     try {
       const dbInstance = tx || db.replicaNode();
@@ -91,13 +138,17 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
   const findByProjectId = async (
     policyType: ApprovalPolicyType,
     projectId: string,
-    options?: { scopeType?: string | null; scopeId?: string | null }
+    options?: { scopeType?: string | null; scopeId?: string | null; status?: ApprovalRequestStatus }
   ) => {
     try {
       const dbInstance = db.replicaNode();
       const baseQuery = dbInstance(TableName.ApprovalRequests)
         .where({ type: policyType, projectId })
         .orderBy("createdAt", "desc");
+
+      if (options?.status) {
+        void baseQuery.where({ status: options.status });
+      }
 
       if (options?.scopeType === null) {
         void baseQuery.whereNull("scopeType");
@@ -197,15 +248,22 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const markExpiredRequests = async (): Promise<number> => {
+  const markExpiredRequests = async ({ limit }: { limit: number }, tx?: Knex) => {
     try {
-      const rows = await db(TableName.ApprovalRequests)
+      const dbInstance = tx || db;
+      return await dbInstance(TableName.ApprovalRequests)
+        .whereIn(
+          "id",
+          dbInstance(TableName.ApprovalRequests)
+            .select("id")
+            .where("status", ApprovalRequestStatus.Pending)
+            .whereNotNull("expiresAt")
+            .where("expiresAt", "<", new Date())
+            .limit(limit)
+        )
         .where("status", ApprovalRequestStatus.Pending)
-        .whereNotNull("expiresAt")
-        .where("expiresAt", "<", new Date())
         .update({ status: ApprovalRequestStatus.Expired })
-        .returning<{ id: string }[]>("id");
-      return rows.length;
+        .returning("*");
     } catch (error) {
       throw new DatabaseError({ error, name: "Mark expired approval requests" });
     }
@@ -215,6 +273,8 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
     ...orm,
     findStepsByRequestId,
     findStepsByRequestIds,
+    hasApprovedRequestLinkingRecord,
+    hasAutoApprovedRequestLinkingRecord,
     findByProjectId,
     findByIdForUpdate,
     findPendingByPolicyIdForUpdate,

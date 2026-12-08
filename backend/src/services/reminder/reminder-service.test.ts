@@ -1,5 +1,7 @@
-import { createMongoAbility } from "@casl/ability";
 import { vi } from "vitest";
+
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 
 import { SECRET_REMINDER_DUE_EVENT, SECRET_REMINDER_RESOURCE_TYPE } from "./reminder-events";
 import { reminderServiceFactory } from "./reminder-service";
@@ -35,8 +37,7 @@ const buildService = (opts: {
   orphanBatches?: string[][];
 }) => {
   const log: string[] = [];
-  const emitted: Array<{ eventType: string; idempotencyKey?: string; payload: Record<string, unknown>; tx: unknown }> =
-    [];
+  const emitted: Array<{ id: string; type: string; data: Record<string, unknown>; tx: unknown }> = [];
   const updates: Array<{ id: string; nextReminderDate: Date; tx: unknown }> = [];
   const deletes: Array<{ id: string; tx: unknown }> = [];
   const reaped: string[][] = [];
@@ -69,12 +70,11 @@ const buildService = (opts: {
       }
     },
     eventEmitter: {
-      emit: async (
-        event: { eventType: string; idempotencyKey?: string; payload: Record<string, unknown> },
-        tx: unknown
-      ) => {
-        if (opts.emitFails?.(event.payload.resourceId as string)) throw new Error("outbox insert failed");
-        emitted.push({ ...event, tx });
+      emit: async (events: { id: string; type: string; data: Record<string, unknown> }[], tx: unknown) => {
+        events.forEach((event) => {
+          if (opts.emitFails?.(event.data.resourceId as string)) throw new Error("outbox insert failed");
+          emitted.push({ ...event, tx });
+        });
       }
     },
     alertService: {
@@ -105,9 +105,8 @@ describe("reminder dispatch", () => {
 
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({
-      eventType: SECRET_REMINDER_DUE_EVENT,
-      idempotencyKey: `${SECRET_REMINDER_DUE_EVENT}:rem-1:2026-10-10`,
-      payload: {
+      type: SECRET_REMINDER_DUE_EVENT,
+      data: {
         orgId: "org-1",
         projectId: "proj-1",
         resourceType: SECRET_REMINDER_RESOURCE_TYPE,
@@ -139,7 +138,7 @@ describe("reminder dispatch", () => {
     await service.dispatchDueReminders({ now });
 
     expect(emitted).toHaveLength(1);
-    expect(emitted[0].payload.occurrenceDate).toBe("2026-10-05");
+    expect(emitted[0].data.occurrenceDate).toBe("2026-10-05");
     expect(updates[0].nextReminderDate).toEqual(new Date("2026-10-11T00:00:00.000Z"));
   });
 
@@ -150,7 +149,7 @@ describe("reminder dispatch", () => {
     });
     await service.dispatchDueReminders({ now });
 
-    expect(emitted.map((event) => event.payload.resourceId)).toEqual(["secret-2"]);
+    expect(emitted.map((event) => event.data.resourceId)).toEqual(["secret-2"]);
     expect(updates.map((update) => update.id)).toEqual(["rem-2"]);
   });
 
@@ -246,8 +245,11 @@ const buildWriteService = (opts: { projectUserIds?: string[]; alertRefusal?: Err
     folderDAL: {
       findSecretPathByFolderIds: async () => [{ id: "folder-1", path: "/", environmentSlug: "dev" }]
     },
-    permissionService: {
-      getProjectPermission: async () => ({ permission: createMongoAbility([{ action: "manage", subject: "all" }]) })
+    secretsPermissionService: {
+      getSecretsPermission: async () => ({
+        permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }),
+        folderGrants: FolderGrants.none()
+      })
     },
     alertService: {
       filterRecipientsInScope: async (_scope: unknown, recipients: { principalType: string; principalId: string }[]) =>
@@ -282,7 +284,7 @@ const buildWriteService = (opts: { projectUserIds?: string[]; alertRefusal?: Err
   return { service, calls, alertRequests, deletedAlerts, repointed, copied, insertedReminders, reminderTx, writeTxs };
 };
 
-const caller = { actor: "user", actorId: "user-1", actorOrgId: "org-1", actorAuthMethod: null };
+const caller = { actor: { principal: { type: "user", id: "user-1", authMethod: null }, org: { id: "org-1" } } };
 
 const saveReminder = (
   service: ReturnType<typeof buildWriteService>["service"],
@@ -305,7 +307,7 @@ describe("reminder alert sync", () => {
         resourceId: "secret-1",
         eventType: SECRET_REMINDER_DUE_EVENT,
         projectId: "proj-1",
-        ...caller,
+        actor: caller.actor,
         channels: {
           replaceRecipients: {
             channelType: "email",

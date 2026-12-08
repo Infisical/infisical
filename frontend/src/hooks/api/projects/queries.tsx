@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
-import { groupMembershipsBase, userMembershipsBase } from "@app/hooks/api/certManagerAccess";
+import {
+  availableUsersUrl,
+  groupMembershipsBase,
+  isCertManagerProject,
+  userMembershipsBase
+} from "@app/hooks/api/certManagerAccess";
 
 import { CaStatus } from "../ca/enums";
 import { TCertificateAuthority } from "../ca/types";
@@ -14,7 +19,7 @@ import { pkiApplicationKeys } from "../pkiApplications/queries";
 import { TPkiCollection } from "../pkiCollections/types";
 import { TPkiSubscriber } from "../pkiSubscriber/types";
 import { userKeys } from "../users/query-keys";
-import { TWorkspaceUser } from "../users/types";
+import { TAvailableProjectUser, TWorkspaceUser } from "../users/types";
 import {
   ProjectWorkflowIntegrationConfig,
   WorkflowIntegrationPlatform
@@ -23,15 +28,17 @@ import { projectKeys } from "./query-keys";
 import {
   CreateEnvironmentDTO,
   CreateWorkspaceDTO,
+  DeletedProject,
   DeleteEnvironmentDTO,
   DeleteWorkspaceDTO,
+  PermanentlyDeleteProjectDTO,
   Project,
   ProjectEnv,
   ProjectType,
   RestoreEnvironmentDTO,
+  RestoreProjectDTO,
   TGetIdentityPermissionAuditResponse,
   TGetMembershipPermissionAuditResponse,
-  TGetUpgradeProjectStatusDTO,
   TMyPendingProjectAccessRequestsResponse,
   TProjectNavigation,
   TSearchProjectsDTO,
@@ -47,52 +54,6 @@ export const fetchProjectById = async (projectId: string) => {
   return data.project;
 };
 
-const fetchWorkspaceIndexStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<boolean>(
-    `/api/v3/projects/${projectId}/secrets/blind-index-status`
-  );
-
-  return data;
-};
-
-const fetchProjectUpgradeStatus = async (projectId: string) => {
-  const { data } = await apiRequest.get<{ status: string }>(
-    `/api/v1/projects/${projectId}/upgrade/status`
-  );
-
-  return data;
-};
-
-export const useUpgradeProject = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<object, object, { projectId: string; privateKey: string }>({
-    mutationFn: ({ projectId, privateKey }) => {
-      return apiRequest.post(`/api/v1/projects/${projectId}/upgrade`, {
-        userPrivateKey: privateKey
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.getAllUserProjects()
-      });
-    }
-  });
-};
-
-export const useGetUpgradeProjectStatus = ({
-  projectId,
-  enabled,
-  refetchInterval
-}: TGetUpgradeProjectStatusDTO) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectUpgradeStatus(projectId),
-    queryFn: () => fetchProjectUpgradeStatus(projectId),
-    enabled,
-    refetchInterval
-  });
-};
-
 export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: ProjectType | "all") => {
   const { data } = await apiRequest.get<{ projects: Project[] }>("/api/v1/projects", {
     params: {
@@ -101,14 +62,6 @@ export const fetchUserWorkspaces = async (includeRoles?: boolean, type?: Project
     }
   });
   return data.projects;
-};
-
-export const useGetWorkspaceIndexStatus = (projectId: string) => {
-  return useQuery({
-    queryKey: projectKeys.getProjectIndexStatus(projectId),
-    queryFn: () => fetchWorkspaceIndexStatus(projectId),
-    enabled: true
-  });
 };
 
 export const useGetWorkspaceById = (
@@ -222,6 +175,10 @@ export const createWorkspace = (
   return apiRequest.post("/api/v1/projects", dto);
 };
 
+// Org product stats include project counts, so creating, deleting or restoring a project refreshes them.
+const isOrgProductStatsQuery = (query: { queryKey: readonly unknown[] }) =>
+  query.queryKey[1] === "organization-product-stats";
+
 export const useCreateWorkspace = () => {
   const queryClient = useQueryClient();
 
@@ -238,6 +195,7 @@ export const useCreateWorkspace = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getAllUserProjects()
       });
+      queryClient.invalidateQueries({ predicate: isOrgProductStatsQuery });
     }
   });
 };
@@ -302,8 +260,10 @@ export const useDeleteWorkspace = () => {
   const queryClient = useQueryClient();
 
   return useMutation<Project, object, DeleteWorkspaceDTO>({
-    mutationFn: async ({ projectID }) => {
-      const { data } = await apiRequest.delete(`/api/v1/projects/${projectID}`);
+    mutationFn: async ({ projectID, hardDelete }) => {
+      const { data } = await apiRequest.delete(`/api/v1/projects/${projectID}`, {
+        params: hardDelete ? { hardDelete: true } : undefined
+      });
       return data.project;
     },
     onSuccess: () => {
@@ -311,6 +271,52 @@ export const useDeleteWorkspace = () => {
       queryClient.invalidateQueries({
         queryKey: ["org-admin-projects"]
       });
+      queryClient.invalidateQueries({ predicate: isOrgProductStatsQuery });
+    }
+  });
+};
+
+export const useGetDeletedProjects = (type?: ProjectType, options?: { enabled?: boolean }) =>
+  useQuery({
+    queryKey: projectKeys.getDeletedProjects(type),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ projects: DeletedProject[] }>(
+        "/api/v1/projects/deleted",
+        { params: { type } }
+      );
+      return data.projects;
+    },
+    ...options
+  });
+
+export const usePermanentlyDeleteProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<Project, object, PermanentlyDeleteProjectDTO>({
+    mutationFn: async ({ projectId }) => {
+      const { data } = await apiRequest.delete(`/api/v1/projects/deleted/${projectId}`);
+      return data.project;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAllUserProjects() });
+    }
+  });
+};
+
+export const useRestoreProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<Project, object, RestoreProjectDTO>({
+    mutationFn: async ({ projectId }) => {
+      const { data } = await apiRequest.post(`/api/v1/projects/${projectId}/restore`);
+      return data.project;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAllUserProjects() });
+      queryClient.invalidateQueries({
+        queryKey: ["org-admin-projects"]
+      });
+      queryClient.invalidateQueries({ predicate: isOrgProductStatsQuery });
     }
   });
 };
@@ -387,6 +393,18 @@ export const useRestoreEnvironment = () => {
     }
   });
 };
+
+export const useGetAvailableProjectUsers = (projectId: string, projectType?: string) =>
+  useQuery({
+    queryKey: projectKeys.getAvailableProjectUsers(projectId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ users: TAvailableProjectUser[] }>(
+        availableUsersUrl(projectType, projectId)
+      );
+      return data.users;
+    },
+    enabled: Boolean(projectId)
+  });
 
 export const useGetWorkspaceUsers = (
   projectId: string,
@@ -494,12 +512,14 @@ export const useDeleteUserFromWorkspace = () => {
       const {
         data: { deletedMembership }
       } = await apiRequest.delete(userMembershipsBase(projectType, projectId), {
-        data: { usernames }
+        data: { usernames },
+        params: isCertManagerProject(projectType) ? { projectId } : undefined
       });
       return deletedMembership;
     },
     onSuccess: (_, { orgId, projectId }) => {
       queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAvailableProjectUsers(projectId) });
       queryClient.invalidateQueries({
         queryKey: userKeys.allOrgMembershipProjectMemberships(orgId)
       });
@@ -617,12 +637,14 @@ export const useListWorkspaceCertificates = ({
   forPkiSync,
   search,
   status,
+  includeDeleted,
   profileIds,
   fromDate,
   toDate,
   metadataFilter,
   extendedKeyUsage,
   keyAlgorithm,
+  excludeKeyAlgorithm,
   signatureAlgorithm,
   keySizes,
   caIds,
@@ -645,12 +667,14 @@ export const useListWorkspaceCertificates = ({
   forPkiSync?: boolean;
   search?: string;
   status?: string | string[];
+  includeDeleted?: boolean;
   profileIds?: string[];
   fromDate?: Date;
   toDate?: Date;
   metadataFilter?: Array<{ key: string; value?: string }>;
   extendedKeyUsage?: string;
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   signatureAlgorithm?: string;
   keySizes?: number[];
   caIds?: string[];
@@ -675,12 +699,14 @@ export const useListWorkspaceCertificates = ({
       forPkiSync,
       search,
       status,
+      includeDeleted,
       profileIds,
       fromDate,
       toDate,
       metadataFilter,
       extendedKeyUsage,
       keyAlgorithm,
+      excludeKeyAlgorithm,
       signatureAlgorithm,
       keySizes,
       caIds,
@@ -708,12 +734,14 @@ export const useListWorkspaceCertificates = ({
           ...(forPkiSync && { forPkiSync }),
           ...(search && { search }),
           ...(status && { status: Array.isArray(status) ? status.join(",") : status }),
+          ...(includeDeleted && { includeDeleted }),
           ...(profileIds && profileIds.length > 0 && { profileIds }),
           ...(fromDate && { fromDate: fromDate.toISOString() }),
           ...(toDate && { toDate: toDate.toISOString() }),
           ...(metadataFilter && metadataFilter.length > 0 && { metadata: metadataFilter }),
           ...(extendedKeyUsage && { extendedKeyUsage }),
           ...(keyAlgorithm && { keyAlgorithm }),
+          ...(excludeKeyAlgorithm && excludeKeyAlgorithm.length > 0 && { excludeKeyAlgorithm }),
           ...(signatureAlgorithm && { signatureAlgorithm }),
           ...(keySizes && keySizes.length > 0 && { keySizes }),
           ...(caIds && caIds.length > 0 && { caIds }),

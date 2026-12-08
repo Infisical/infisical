@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { TActorInput } from "@app/lib/types";
+
 import { alertChannelTestServiceFactory, TAlertChannelTestServiceFactoryDep } from "./alert-channel-test-service";
 import { TAlertChannelSendContext, TAlertPayload, TChannelResult } from "./alert-channel-types";
 import { alertProviderRegistryFactory } from "./alert-provider-registry";
@@ -23,11 +25,8 @@ const ORG_ID = "org-1";
 const ACTOR_ID = "actor-1";
 
 const actor = {
-  actor: "user",
-  actorId: ACTOR_ID,
-  actorAuthMethod: undefined,
-  actorOrgId: ORG_ID
-} as unknown as { actor: never; actorId: string; actorAuthMethod: never; actorOrgId: string };
+  actor: { principal: { type: "user", id: ACTOR_ID, authMethod: null }, org: { id: ORG_ID } }
+} as unknown as TActorInput;
 
 const buildProvider = (opts?: {
   assertPermission?: (input: TAlertPermissionInput) => Promise<void>;
@@ -35,9 +34,11 @@ const buildProvider = (opts?: {
   blockedChannelTypes?: string[];
   webhookSource?: boolean;
   getResourceNames?: IResourceAlertProvider["getResourceNames"];
+  sendsAlertDescription?: boolean;
 }) => {
   const provider: IResourceAlertProvider = {
     resourceType: RESOURCE_TYPE,
+    sendsAlertDescription: opts?.sendsAlertDescription,
     events: [
       {
         key: "test.resource.expiration",
@@ -96,6 +97,7 @@ const buildKeyStore = () => {
 
 const OWNING_ALERT = {
   id: "alert-1",
+  description: "Rotate the key before Friday.",
   orgId: ORG_ID,
   projectId: null,
   resourceType: RESOURCE_TYPE,
@@ -118,7 +120,9 @@ const buildDeps = (overrides?: {
       },
       alertDAL: {
         findByChannelId: async () => overrides?.channelOwners ?? [OWNING_ALERT],
-        findActiveById: async (id: string) => (id === OWNING_ALERT.id ? OWNING_ALERT : undefined)
+        // Stands in for a lagging replica: the saved alert is only visible on the primary.
+        findActiveById: async (id: string, options?: { readFromPrimary?: boolean }) =>
+          id === OWNING_ALERT.id && options?.readFromPrimary ? OWNING_ALERT : undefined
       },
       alertRecipientResolver: {
         resolveMany: async (rowsByChannel: Map<string, unknown[]>) =>
@@ -126,10 +130,11 @@ const buildDeps = (overrides?: {
       },
       alertChannelService: {
         validateRecipients: async () => {},
-        assertRecipientTypesAllowed: () => {}
+        assertRecipientTypesAllowed: () => {},
+        assertActorMayUseConfig: async () => {}
       },
       alertProviderRegistry: overrides?.registry ?? buildProvider(),
-      kmsService: {
+      kmsDataKeyService: {
         createCipherPairWithDataKey: async () => ({
           encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
           decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
@@ -216,6 +221,82 @@ describe("alertChannelTestService", () => {
 
       expect(lookups).toEqual([{ orgId: ORG_ID, resourceIds: ["resource-1"] }]);
       expect(result.resourceName).toBe("Payments API");
+    } finally {
+      restore();
+    }
+  });
+
+  test("shows the description the caller sends in the test notification, and none when it is blank", async () => {
+    const sent: TAlertChannelSendContext[] = [];
+    const restore = stubSend("slack", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+
+    // A fresh key store per send, since the cooldown allows one test per channel type a minute.
+    const sendTest = (dto: typeof boundSlackTest & { description?: string }) =>
+      alertChannelTestServiceFactory(
+        buildDeps({ registry: buildProvider({ sendsAlertDescription: true }) }).deps
+      ).testChannel(dto);
+
+    try {
+      await sendTest({ ...boundSlackTest, description: " Page the on-call. " });
+      await sendTest({ ...boundSlackTest, description: "  " });
+      await sendTest(boundSlackTest);
+
+      expect(sent.map((ctx) => ctx.payload.alert.description)).toEqual(["Page the on-call.", undefined, undefined]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("uses a saved alert's description when the caller sends none, and not when the caller cleared it", async () => {
+    const sent: TAlertChannelSendContext[] = [];
+    const restore = stubSend("slack", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+
+    const sendTest = (description?: string) =>
+      alertChannelTestServiceFactory(
+        buildDeps({ registry: buildProvider({ sendsAlertDescription: true }) }).deps
+      ).testChannel({
+        ...boundSlackTest,
+        alertId: OWNING_ALERT.id,
+        ...(description === undefined ? {} : { description })
+      });
+
+    try {
+      await sendTest();
+      await sendTest("Page the on-call.");
+      await sendTest("");
+
+      expect(sent.map((ctx) => ctx.payload.alert.description)).toEqual([
+        "Rotate the key before Friday.",
+        "Page the on-call.",
+        undefined
+      ]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("leaves the description out when the provider doesn't send it, whether passed or saved", async () => {
+    const sent: TAlertChannelSendContext[] = [];
+    const restore = stubSend("slack", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+
+    const sendTest = (dto: typeof boundSlackTest & { alertId?: string; description?: string }) =>
+      alertChannelTestServiceFactory(buildDeps().deps).testChannel(dto);
+
+    try {
+      await sendTest({ ...boundSlackTest, description: "Page the on-call." });
+      await sendTest({ ...boundSlackTest, alertId: OWNING_ALERT.id });
+
+      expect(sent).toHaveLength(2);
+      expect(sent.map((ctx) => ctx.payload.alert.description)).toEqual([undefined, undefined]);
     } finally {
       restore();
     }
