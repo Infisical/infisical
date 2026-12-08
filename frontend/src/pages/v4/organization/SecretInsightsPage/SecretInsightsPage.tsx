@@ -183,6 +183,7 @@ const SecretInsightsGate = () => {
   )
     return (
       <AccessRestricted
+        layout="cards"
         missing={[
           orgPermission(
             OrgPermissionSecretsManagementInsightsActions.Read,

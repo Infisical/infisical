@@ -472,6 +472,7 @@ export const OrgGroupDetail = () => {
   if (!permission.can(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups))
     return (
       <AccessRestricted
+        layout="detail"
         missing={[orgPermission(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups)]}
       />
     );
