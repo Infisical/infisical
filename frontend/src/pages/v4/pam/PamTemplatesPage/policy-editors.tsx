@@ -163,7 +163,11 @@ export const OutputMaskingPolicyEditor = ({
                     columns:
                       mode === COLUMNS_OFF
                         ? undefined
-                        : { mode: mode as PamColumnMaskingMode, rules: columns?.rules ?? [] }
+                        : {
+                            mode: mode as PamColumnMaskingMode,
+                            // The modes read the list in opposite ways, so switching starts a new list.
+                            rules: columns?.mode === mode ? columns.rules : []
+                          }
                   });
                 }}
               />
