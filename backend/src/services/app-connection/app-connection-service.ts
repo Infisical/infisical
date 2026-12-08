@@ -43,8 +43,11 @@ import {
   getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
+  isGatewayAuthenticatedConnectionMethod,
   listAppConnectionOptions,
   PROJECT_TYPES_ENFORCING_APP_CONNECTION_TYPES,
+  requiresCredentialsOnGatewayChange,
+  requiresGateway,
   TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM,
   validateAppConnectionCredentials
 } from "@app/services/app-connection/app-connection-fns";
@@ -164,9 +167,6 @@ import { ValidateKempLoadMasterConnectionCredentialsSchema } from "./kemp-loadma
 import { kempLoadMasterConnectionService } from "./kemp-loadmaster/kemp-loadmaster-connection-service";
 import {
   GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
-  isGatewayAuthenticatedConnectionMethod,
-  requiresCredentialsOnGatewayChange,
-  requiresGateway,
   SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
   ValidateKubernetesConnectionCredentialsSchema
 } from "./kubernetes";

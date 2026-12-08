@@ -1220,7 +1220,7 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 
 **An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
 `gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
-(`services/app-connection/kubernetes/kubernetes-connection-fns.ts`) instead of branching on the app in
+(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
 `app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
 different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
 is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that

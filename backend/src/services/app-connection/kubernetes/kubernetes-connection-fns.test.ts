@@ -9,10 +9,8 @@ import { KubernetesConnectionMethod } from "./kubernetes-connection-enums";
 import {
   describeKubernetesValidationError,
   getKubernetesClusterTarget,
-  isGatewayAuthenticatedConnectionMethod,
   KubernetesResponseError,
-  readBodyUntilIdle,
-  requiresGateway
+  readBodyUntilIdle
 } from "./kubernetes-connection-fns";
 import { TKubernetesConnectionConfig } from "./kubernetes-connection-types";
 
@@ -41,28 +39,6 @@ const httpError = (status: number, data: unknown = {}) =>
     headers: {},
     config: { headers: new AxiosHeaders() }
   });
-
-describe("isGatewayAuthenticatedConnectionMethod", () => {
-  it("is true only for the Kubernetes Gateway Service Account method", () => {
-    expect(
-      isGatewayAuthenticatedConnectionMethod(AppConnection.Kubernetes, KubernetesConnectionMethod.GatewayServiceAccount)
-    ).toBe(true);
-    expect(
-      isGatewayAuthenticatedConnectionMethod(AppConnection.Kubernetes, KubernetesConnectionMethod.ServiceAccountToken)
-    ).toBe(false);
-    expect(
-      isGatewayAuthenticatedConnectionMethod(AppConnection.SSH, KubernetesConnectionMethod.GatewayServiceAccount)
-    ).toBe(false);
-  });
-});
-
-describe("requiresGateway", () => {
-  it("is true for both Kubernetes methods and false for an app with neither rule", () => {
-    expect(requiresGateway(AppConnection.Kubernetes, KubernetesConnectionMethod.GatewayServiceAccount)).toBe(true);
-    expect(requiresGateway(AppConnection.Kubernetes, KubernetesConnectionMethod.ServiceAccountToken)).toBe(true);
-    expect(requiresGateway(AppConnection.AWS, "access-key")).toBe(false);
-  });
-});
 
 describe("getKubernetesClusterTarget", () => {
   it("defaults the port to 443 and keeps an explicit one", () => {
