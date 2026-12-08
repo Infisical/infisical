@@ -1,6 +1,7 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
 import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
+import { TrackedRecord } from "./tracked-record";
 
 // Frozen: the values the identity_jwt_auths.configurationType column holds.
 export enum JwtConfigurationType {
@@ -33,8 +34,10 @@ export type TJwtClaimsRefusal =
   | { forbidden: false; message: string; reasonCode: string };
 
 // An identity's JWT Auth config: where its tokens' signing keys come from and which claims they must carry.
-export class JwtAuth {
-  private constructor(private record: TJwtAuthRecord) {}
+export class JwtAuth extends TrackedRecord<TJwtAuthRecord> {
+  private constructor(record: TJwtAuthRecord) {
+    super(record);
+  }
 
   static create(
     { identityId, policy, ...settings }: TJwtAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -81,8 +84,8 @@ export class JwtAuth {
 
   // A setting left out keeps its value.
   update(settings: Partial<TJwtAuthSettings>, policy: AccessTokenPolicy): void {
-    const changes = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
-    this.record = { ...this.record, ...changes, ...policy.toJSON() };
+    this.set(settings);
+    this.setWhereChanged(policy.toJSON());
   }
 
   // In legacy order; null when the token may log in.

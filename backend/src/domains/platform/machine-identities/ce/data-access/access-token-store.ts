@@ -96,14 +96,14 @@ export class AccessTokenStore implements TAccessTokenStore {
     }
   }
 
+  // Writes only the columns the token's methods set, so a rename cannot undo a revoke that landed after its read.
   async update(token: AccessToken): Promise<AccessToken | null> {
-    const { id, name, isAccessTokenRevoked } = token.toJSON();
+    const changes = token.changes();
     try {
-      const [row] = (await this.connection
-        .writer()(TableName.IdentityAccessToken)
-        .where({ id })
-        .update({ name, isAccessTokenRevoked })
-        .returning("*")) as TIdentityAccessTokens[];
+      const query = this.connection.writer()(TableName.IdentityAccessToken).where({ id: token.id });
+      const [row] = (
+        Object.keys(changes).length ? await query.update(changes).returning("*") : [await query.first()]
+      ) as (TIdentityAccessTokens | undefined)[];
       return row ? toAccessToken(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentityAccessToken" });

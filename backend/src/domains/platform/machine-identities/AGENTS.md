@@ -82,7 +82,11 @@ identity delete, because their transaction also runs legacy project access revoc
 Copy AWS Auth (a plain verifier) or Universal Auth (credentials and a lockout). Per method:
 
 - `ce/models/<method>.ts`: the config model over `AccessTokenPolicy`, with its allow rules (`assert*`). A method with
-  an external system gets a client in `ce/clients/<method>/` behind a port, and a `Fake*` in `ce/testing/`.
+  an external system gets a client in `ce/clients/<method>/` behind a port, and a `Fake*` in `ce/testing/`. It
+  `extends TrackedRecord` and changes its row only through `set` (a setting the request supplied) or
+  `setWhereChanged` (the merged policy), because `AuthMethodStore.update` writes only `changes()`: a whole-row write
+  would put back a column another request saved after the read, such as a template rotation's issuer. `Identity` and
+  `AccessToken` track their editable columns the same way.
 - `ce/services/<method>/dependencies.ts`: the method's store, client and service types, re-exported from
   `ce/services/dependencies.ts` with `export type * from`; stores and clients import them through
   `../services/dependencies`, never the method folder (lint enforces it).

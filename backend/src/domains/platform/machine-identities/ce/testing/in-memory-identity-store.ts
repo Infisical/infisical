@@ -38,9 +38,9 @@ export class InMemoryIdentityStore implements TIdentityStore {
 
   async update(identity: Identity): Promise<void> {
     const row = this.rows.get(identity.id);
-    if (!row) return;
-    const { name, hasDeleteProtection } = identity.toJSON();
-    this.rows.set(identity.id, { ...row, name, hasDeleteProtection, updatedAt: new Date() });
+    const changes = identity.changes();
+    if (!row || !Object.keys(changes).length) return;
+    this.rows.set(identity.id, { ...row, ...changes, updatedAt: new Date() });
   }
 
   async deleteById(identityId: string): Promise<boolean> {

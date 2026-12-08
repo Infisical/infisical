@@ -16,6 +16,8 @@ export type TAuthMethodConfig<TRecord extends TAuthMethodConfigRecord = TAuthMet
   readonly identityId: string;
   readonly policy: AccessTokenPolicy;
   toJSON(): TRecord;
+  // The columns set since the row was read: all an update writes.
+  changes(): Partial<TRecord>;
 };
 
 // The shared columns of a config row attached now.

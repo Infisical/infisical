@@ -19,6 +19,7 @@ import {
   verifyClientCertificateChain,
   verifyDirectlyIssuedClientCertificate
 } from "./tls-client-certificate";
+import { TrackedRecord } from "./tracked-record";
 
 type TNativeX509 = InstanceType<typeof crypto.nativeCrypto.X509Certificate>;
 
@@ -96,8 +97,10 @@ const decodeClientCertificateHeader = (clientCertificate: string) => {
 };
 
 // An identity's TLS certificate auth config: the CA a client certificate must chain to, and the names it may carry.
-export class TlsCertAuth {
-  private constructor(private record: TTlsCertAuthRecord) {}
+export class TlsCertAuth extends TrackedRecord<TTlsCertAuthRecord> {
+  private constructor(record: TTlsCertAuthRecord) {
+    super(record);
+  }
 
   static create(
     { identityId, policy, ...settings }: TTlsCertAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -182,17 +185,14 @@ export class TlsCertAuth {
   update(settings: Partial<TTlsCertAuthSettings>, policy: AccessTokenPolicy): boolean {
     const turnsBindingOn = Boolean(settings.bindAccessTokenToCertificate) && !this.record.bindAccessTokenToCertificate;
     const allowedSubjectAltNames = serializeAllowedSubjectAltNames(settings.allowedSubjectAltNames);
-    this.record = {
-      ...this.record,
-      ...policy.toJSON(),
-      encryptedCaCertificate: settings.encryptedCaCertificate ?? this.record.encryptedCaCertificate,
-      allowedCommonNames:
-        settings.allowedCommonNames === undefined ? this.record.allowedCommonNames : settings.allowedCommonNames,
-      allowedSubjectAltNames:
-        allowedSubjectAltNames === undefined ? this.record.allowedSubjectAltNames : allowedSubjectAltNames,
-      verifyClientCertificateChain: settings.verifyClientCertificateChain ?? this.record.verifyClientCertificateChain,
-      bindAccessTokenToCertificate: settings.bindAccessTokenToCertificate ?? this.record.bindAccessTokenToCertificate
-    };
+    this.set({
+      encryptedCaCertificate: settings.encryptedCaCertificate ?? undefined,
+      allowedCommonNames: settings.allowedCommonNames,
+      allowedSubjectAltNames,
+      verifyClientCertificateChain: settings.verifyClientCertificateChain ?? undefined,
+      bindAccessTokenToCertificate: settings.bindAccessTokenToCertificate ?? undefined
+    });
+    this.setWhereChanged(policy.toJSON());
     return turnsBindingOn;
   }
 

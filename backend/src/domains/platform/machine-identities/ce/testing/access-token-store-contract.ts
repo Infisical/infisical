@@ -154,6 +154,26 @@ export const describeAccessTokenStoreContract = (name: string, setup: () => Prom
       expect(missing).toBeNull();
     });
 
+    test("should keep a column another update saved after this one read the token", async () => {
+      // Setup
+      const { accessTokenStore, newIdentity } = await setup();
+      const identity = await newIdentity();
+      const token = issue(identity.id);
+      await accessTokenStore.insert(token);
+      const find = () => accessTokenStore.findForAuthMethod({ tokenId: token.id, authMethod: token.authMethod });
+      const renaming = (await find()) as AccessToken;
+      const revoking = (await find()) as AccessToken;
+      revoking.revoke();
+      await accessTokenStore.update(revoking);
+      renaming.rename("rotated");
+
+      // Action
+      const stored = await accessTokenStore.update(renaming);
+
+      // Assert
+      expect(stored?.toJSON()).toMatchObject({ name: "rotated", isAccessTokenRevoked: true });
+    });
+
     test("should delete only the identity's tokens of the method", async () => {
       // Setup
       const { accessTokenStore, newIdentity } = await setup();

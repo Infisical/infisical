@@ -16,6 +16,8 @@ export type TIdentityRecord = {
   updatedAt: Date;
 };
 
+type TIdentityEditableField = "name" | "hasDeleteProtection";
+
 const DELETE_PROTECTED = "Identity has delete protection";
 
 // A machine identity. Its memberships, roles and auth methods live elsewhere and are read separately.
@@ -32,6 +34,8 @@ export class Identity {
     private readonly createdAtValue: Date,
     private updatedAtValue: Date
   ) {}
+
+  private readonly setFields = new Set<TIdentityEditableField>();
 
   static create(
     {
@@ -119,7 +123,9 @@ export class Identity {
     if (name !== this.nameValue) Identity.assertNameIsLogSafe(name);
   }
 
+  // A value the edit supplies is written even when the read already held it, so it overrides a change saved since.
   rename(name: string, now: Date = new Date()): void {
+    this.setFields.add("name");
     if (name === this.nameValue) return;
     Identity.assertNameIsLogSafe(name);
     this.nameValue = name;
@@ -127,12 +133,14 @@ export class Identity {
   }
 
   enableDeleteProtection(now: Date = new Date()): void {
+    this.setFields.add("hasDeleteProtection");
     if (this.deleteProtected) return;
     this.deleteProtected = true;
     this.updatedAtValue = now;
   }
 
   disableDeleteProtection(now: Date = new Date()): void {
+    this.setFields.add("hasDeleteProtection");
     if (!this.deleteProtected) return;
     this.deleteProtected = false;
     this.updatedAtValue = now;
@@ -155,6 +163,12 @@ export class Identity {
       name,
       details: { reasonCode, identityId: this.id, orgId: this.orgId, identityName: this.name }
     });
+  }
+
+  // The columns set since the row was read: all an update writes, so it cannot put back a value another request saved.
+  changes(): Partial<Pick<TIdentityRecord, TIdentityEditableField>> {
+    const record = this.toJSON();
+    return Object.fromEntries([...this.setFields].map((field) => [field, record[field]]));
   }
 
   toJSON(): TIdentityRecord {

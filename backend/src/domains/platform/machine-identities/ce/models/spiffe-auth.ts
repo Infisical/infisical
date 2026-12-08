@@ -6,6 +6,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
+import { TrackedRecord } from "./tracked-record";
 
 // Frozen: the values the identity_spiffe_auths.configurationType column holds and the API's profile names.
 export enum SpiffeTrustBundleProfile {
@@ -134,8 +135,10 @@ export type TSpiffeAuthRecord = TAuthMethodConfigRecord & {
 export type TSpiffeAuthSettings = Omit<TSpiffeAuthRecord, keyof TAuthMethodConfigRecord>;
 
 // An identity's SPIFFE Auth config: the trust bundle its JWT-SVIDs are verified against and which SPIFFE IDs may log in.
-export class SpiffeAuth {
-  private constructor(private record: TSpiffeAuthRecord) {}
+export class SpiffeAuth extends TrackedRecord<TSpiffeAuthRecord> {
+  private constructor(record: TSpiffeAuthRecord) {
+    super(record);
+  }
 
   static create(
     { identityId, policy, ...settings }: TSpiffeAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -215,8 +218,8 @@ export class SpiffeAuth {
 
   // A setting left out keeps its value; null clears it.
   update(settings: Partial<TSpiffeAuthSettings>, policy: AccessTokenPolicy): void {
-    const changes = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
-    this.record = { ...this.record, ...changes, ...policy.toJSON() };
+    this.set(settings);
+    this.setWhereChanged(policy.toJSON());
   }
 
   // The trust bundle as the API answers it, from the decrypted static bundle and endpoint CA cert.

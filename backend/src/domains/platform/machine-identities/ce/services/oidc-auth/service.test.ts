@@ -100,7 +100,7 @@ const build = async ({ attached }: { attached?: Partial<TOidcAuthSettings> & { c
     );
   }
   admin.seedManaged({ identity, orgId: ORG_ID, authMethods: attached ? [IdentityAuthMethod.OIDC_AUTH] : [] });
-  return { service, admin, jwksClient, discoveryClient, urlGuard, templates, identity };
+  return { service, admin, kms, jwksClient, discoveryClient, urlGuard, templates, identity };
 };
 
 const refusalOf = (identity: Identity, message: string, reasonCode: string) => ({
@@ -476,6 +476,26 @@ describe("OidcAuthService.update", () => {
       caCert: "ca",
       templateName: undefined
     });
+  });
+
+  test("should keep provider settings another request saved while a token TTL edit was in flight", async () => {
+    // Setup
+    const { service, admin, kms, identity } = await build({ attached: { boundSubject: "svc" } });
+    const store = admin.stores.oidcAuthStore;
+    const createCipherPair = kms.kmsDataKeyService.createCipherPairWithDataKey.bind(kms.kmsDataKeyService);
+    vi.spyOn(kms.kmsDataKeyService, "createCipherPairWithDataKey").mockImplementationOnce(async (input) => {
+      const rotated = (await store.findByIdentityId(identity.id)) as OidcAuth;
+      rotated.update({ boundIssuer: "https://rotated.example.com" }, rotated.policy);
+      await store.update(rotated);
+      return createCipherPair(input);
+    });
+
+    // Action
+    const updated = await service.update({ actor: buildActor(), identityId: identity.id, accessTokenTTL: 60 });
+
+    // Assert
+    expect(updated).toMatchObject({ boundIssuer: "https://rotated.example.com", accessTokenTTL: 60 });
+    expect((await store.findByIdentityId(identity.id))?.boundIssuer).toBe("https://rotated.example.com");
   });
 
   test("should refuse changing a linked identity's provider settings without unlinking", async () => {

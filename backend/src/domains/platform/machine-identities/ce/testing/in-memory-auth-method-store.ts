@@ -37,11 +37,13 @@ export class InMemoryAuthMethodStore<
   }
 
   async update(model: TModel): Promise<TModel> {
-    const record = model.toJSON();
-    const row = this.rows.get(record.identityId);
-    if (!row || row.id !== record.id) throw new Error(`auth method row ${record.id} is gone`);
-    this.rows.set(record.identityId, { ...cloneRecord(record), createdAt: row.createdAt, updatedAt: new Date() });
-    return (await this.findByIdentityId(record.identityId)) as TModel;
+    const row = this.rows.get(model.identityId);
+    if (!row || row.id !== model.id) throw new Error(`auth method row ${model.id} is gone`);
+    const { id, identityId, createdAt, updatedAt, ...changes } = model.changes() as Partial<TRecord>;
+    if (Object.keys(changes).length) {
+      this.rows.set(model.identityId, { ...row, ...cloneRecord(changes), updatedAt: new Date() });
+    }
+    return (await this.findByIdentityId(model.identityId)) as TModel;
   }
 
   async deleteByIdentityId(identityId: string): Promise<TModel | null> {

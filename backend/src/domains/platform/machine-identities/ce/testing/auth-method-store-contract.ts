@@ -68,6 +68,38 @@ export const describeAuthMethodStoreContract = <TModel extends TAuthMethodConfig
       expect(found?.policy.toJSON()).toEqual(policyWith(["192.168.1.1"], 60).toJSON());
     });
 
+    test("should keep a column another update saved after this one read the config", async () => {
+      // Setup
+      const { store, newIdentityId } = await setup();
+      const config = factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"]));
+      await store.insert(config);
+      const shortening = (await store.findByIdentityId(config.identityId)) as TModel;
+      const narrowing = (await store.findByIdentityId(config.identityId)) as TModel;
+      factory.change(narrowing, policyWith(["192.168.1.1"]));
+      await store.update(narrowing);
+      factory.change(shortening, policyWith(["10.0.0.0/8"], 60));
+
+      // Action
+      const updated = await store.update(shortening);
+
+      // Assert
+      expect(updated.policy.toJSON()).toEqual(policyWith(["192.168.1.1"], 60).toJSON());
+    });
+
+    test("should leave the row alone when nothing was set", async () => {
+      // Setup
+      const { store, newIdentityId } = await setup();
+      const config = factory.create(await newIdentityId(), policyWith(["10.0.0.0/8"]));
+      const inserted = await store.insert(config);
+      const unchanged = (await store.findByIdentityId(config.identityId)) as TModel;
+
+      // Action
+      const updated = await store.update(unchanged);
+
+      // Assert
+      expect(updated.toJSON()).toEqual(inserted.toJSON());
+    });
+
     test("should delete the identity's config and return it once", async () => {
       // Setup
       const { store, newIdentityId } = await setup();

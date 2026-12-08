@@ -57,8 +57,9 @@ export class InMemoryAccessTokenStore implements TAccessTokenStore {
   async update(token: AccessToken): Promise<AccessToken | null> {
     const row = this.rows.get(token.id);
     if (!row) return null;
-    const { name, isAccessTokenRevoked } = token.toJSON();
-    const updated = { ...row, name, isAccessTokenRevoked, updatedAt: new Date() };
+    const changes = token.changes();
+    if (!Object.keys(changes).length) return AccessToken.restore({ ...row });
+    const updated = { ...row, ...changes, updatedAt: new Date() };
     this.rows.set(token.id, updated);
     return AccessToken.restore({ ...updated });
   }

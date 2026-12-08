@@ -133,6 +133,44 @@ export const describeIdentityStoreContract = (name: string, setup: () => Promise
       expect(found?.updatedAt.getTime()).toBeGreaterThan(at("2026-01-01T00:00:00Z").getTime());
     });
 
+    test("should keep a column another update saved after this one read the identity", async () => {
+      // Setup
+      const { identityStore, newOrgId } = await setup();
+      const identity = Identity.create({ name: "before", orgId: await newOrgId() });
+      await identityStore.insert(identity);
+      const renaming = await identityStore.findById(identity.id);
+      const protecting = await identityStore.findById(identity.id);
+      protecting?.enableDeleteProtection();
+      await identityStore.update(protecting as Identity);
+      renaming?.rename("after");
+
+      // Action
+      await identityStore.update(renaming as Identity);
+
+      // Assert
+      const found = await identityStore.findById(identity.id);
+      expect(found?.toJSON()).toMatchObject({ name: "after", hasDeleteProtection: true });
+    });
+
+    test("should write a value the edit supplied even when the read already held it", async () => {
+      // Setup
+      const { identityStore, newOrgId } = await setup();
+      const identity = Identity.create({ name: "before", orgId: await newOrgId() });
+      identity.enableDeleteProtection();
+      await identityStore.insert(identity);
+      const protecting = (await identityStore.findById(identity.id)) as Identity;
+      const unprotecting = (await identityStore.findById(identity.id)) as Identity;
+      unprotecting.disableDeleteProtection();
+      await identityStore.update(unprotecting);
+      protecting.applyEdits({ hasDeleteProtection: true });
+
+      // Action
+      await identityStore.update(protecting);
+
+      // Assert
+      expect((await identityStore.findById(identity.id))?.hasDeleteProtection).toBe(true);
+    });
+
     test("should delete an identity once", async () => {
       // Setup
       const { identityStore, newOrgId } = await setup();

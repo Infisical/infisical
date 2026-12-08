@@ -30,6 +30,8 @@ export const MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS = 315_360_000;
 // before the last token it blocks has expired.
 const REVOCATION_MARKER_SKEW_SECONDS = 300;
 
+type TAccessTokenEditableField = "name" | "isAccessTokenRevoked";
+
 // One identity access token. Only Token Auth stores a row when it issues one (admins list and name them); every other
 // method issues a JWT with an id and no row. Rows of tokens issued before JWTs carried their own claims are still read
 // to renew and validate them.
@@ -52,6 +54,8 @@ export class AccessToken {
     private readonly tokenCreatedAt: Date,
     private lastUpdatedAt: Date
   ) {}
+
+  private readonly setFields = new Set<TAccessTokenEditableField>();
 
   // `accessTokenTTL` is the TTL the token was issued with (already capped), not the configured one.
   static issue(
@@ -205,11 +209,19 @@ export class AccessToken {
   rename(name: string | null, now: Date = new Date()): void {
     this.currentName = name;
     this.lastUpdatedAt = now;
+    this.setFields.add("name");
   }
 
   revoke(now: Date = new Date()): void {
     this.revoked = true;
     this.lastUpdatedAt = now;
+    this.setFields.add("isAccessTokenRevoked");
+  }
+
+  // The columns set since the row was read: all an update writes, so a rename cannot undo a revoke or the other way round.
+  changes(): Partial<Pick<TAccessTokenRecord, TAccessTokenEditableField>> {
+    const record = this.toJSON();
+    return Object.fromEntries([...this.setFields].map((field) => [field, record[field]]));
   }
 
   toJSON(): TAccessTokenRecord {

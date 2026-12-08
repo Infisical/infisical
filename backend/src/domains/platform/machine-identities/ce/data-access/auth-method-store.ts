@@ -62,15 +62,17 @@ export class AuthMethodStore<
     }
   }
 
+  // Writes only the columns the model's methods set, so a column another request changed since the read keeps its value.
   async update(model: TModel): Promise<TModel> {
-    const { id, identityId, createdAt, updatedAt, ...changes } = model.toJSON();
+    const { id, identityId, createdAt, updatedAt, ...changes } = model.changes() as Partial<TRecord>;
     try {
-      const [row] = (await this.connection
-        .writer()(this.config.table)
-        .where({ id })
-        .update(this.toColumns(changes as Partial<TRecord>))
-        .returning("*")) as TRecord[];
-      if (!row) throw new Error(`${this.config.table} row ${id} is gone`);
+      const query = this.connection.writer()(this.config.table).where({ id: model.id });
+      const [row] = (
+        Object.keys(changes).length
+          ? await query.update(this.toColumns(changes as Partial<TRecord>)).returning("*")
+          : [await query.first()]
+      ) as (TRecord | undefined)[];
+      if (!row) throw new Error(`${this.config.table} row ${model.id} is gone`);
       return this.toModel(row);
     } catch (error) {
       throw new DatabaseError({ error, name: `Update${this.config.name}` });

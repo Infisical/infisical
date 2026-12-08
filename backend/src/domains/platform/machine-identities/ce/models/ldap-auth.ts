@@ -6,6 +6,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
 import { LockoutPolicy, TLockoutPolicyRecord } from "./lockout-policy";
+import { TrackedRecord } from "./tracked-record";
 
 // An attribute the LDAP user must carry, with the comma separated values it may hold.
 export type TLdapAllowedField = { key: string; value: string };
@@ -47,8 +48,10 @@ export type TLdapAuthChange = Partial<Omit<TLdapAuthSettings, "templateId" | "al
 };
 
 // An identity's LDAP auth config: the directory it binds to, the attributes a user must carry, and its lockout.
-export class LdapAuth {
-  private constructor(private record: TLdapAuthRecord) {}
+export class LdapAuth extends TrackedRecord<TLdapAuthRecord> {
+  private constructor(record: TLdapAuthRecord) {
+    super(record);
+  }
 
   static create(
     {
@@ -157,22 +160,21 @@ export class LdapAuth {
 
   update(change: TLdapAuthChange, policy: AccessTokenPolicy): void {
     const { lockout } = change;
-    this.record = {
-      ...this.record,
-      ...policy.toJSON(),
-      url: change.url ?? this.record.url,
-      searchBase: change.searchBase ?? this.record.searchBase,
-      searchFilter: change.searchFilter ?? this.record.searchFilter,
-      encryptedBindDN: change.encryptedBindDN ?? this.record.encryptedBindDN,
-      encryptedBindPass: change.encryptedBindPass ?? this.record.encryptedBindPass,
-      encryptedLdapCaCertificate: change.encryptedLdapCaCertificate ?? this.record.encryptedLdapCaCertificate,
-      allowedFields: change.allowedFields ?? this.record.allowedFields,
+    this.set({
+      url: change.url ?? undefined,
+      searchBase: change.searchBase ?? undefined,
+      searchFilter: change.searchFilter ?? undefined,
+      encryptedBindDN: change.encryptedBindDN ?? undefined,
+      encryptedBindPass: change.encryptedBindPass ?? undefined,
+      encryptedLdapCaCertificate: change.encryptedLdapCaCertificate ?? undefined,
+      allowedFields: change.allowedFields ?? undefined,
       templateId: change.templateId,
-      lockoutEnabled: lockout.lockoutEnabled ?? this.record.lockoutEnabled,
-      lockoutThreshold: lockout.lockoutThreshold ?? this.record.lockoutThreshold,
-      lockoutDurationSeconds: lockout.lockoutDurationSeconds ?? this.record.lockoutDurationSeconds,
-      lockoutCounterResetSeconds: lockout.lockoutCounterResetSeconds ?? this.record.lockoutCounterResetSeconds
-    };
+      lockoutEnabled: lockout.lockoutEnabled ?? undefined,
+      lockoutThreshold: lockout.lockoutThreshold ?? undefined,
+      lockoutDurationSeconds: lockout.lockoutDurationSeconds ?? undefined,
+      lockoutCounterResetSeconds: lockout.lockoutCounterResetSeconds ?? undefined
+    });
+    this.setWhereChanged(policy.toJSON());
   }
 
   toJSON(): TLdapAuthRecord {

@@ -5,6 +5,7 @@ import { extractPrincipalArn } from "@app/lib/credential-checks/aws";
 
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
+import { TrackedRecord } from "./tracked-record";
 
 export type TAwsAuthRecord = TAuthMethodConfigRecord & {
   type: string;
@@ -31,8 +32,10 @@ const principalArnPattern = (principalArn: string) =>
   new RE2(`^${principalArn.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`);
 
 // An identity's AWS Auth config: which STS callers may log in as it.
-export class AwsAuth {
-  private constructor(private record: TAwsAuthRecord) {}
+export class AwsAuth extends TrackedRecord<TAwsAuthRecord> {
+  private constructor(record: TAwsAuthRecord) {
+    super(record);
+  }
 
   // Login only checks the lists that are set, so an empty pair would admit any valid AWS principal.
   static hasTrustBinding({ allowedAccountIds, allowedPrincipalArns }: Partial<TAwsAuthSettings>): boolean {
@@ -75,7 +78,12 @@ export class AwsAuth {
       allowedAccountIds: settings.allowedAccountIds ?? this.record.allowedAccountIds
     };
     AwsAuth.assertTrustBinding(next);
-    this.record = { ...this.record, ...next, ...policy.toJSON() };
+    this.set({
+      stsEndpoint: settings.stsEndpoint ?? undefined,
+      allowedPrincipalArns: settings.allowedPrincipalArns ?? undefined,
+      allowedAccountIds: settings.allowedAccountIds ?? undefined
+    });
+    this.setWhereChanged(policy.toJSON());
   }
 
   // Null when the caller may log in.

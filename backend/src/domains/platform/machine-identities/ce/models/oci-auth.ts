@@ -1,5 +1,6 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
+import { TrackedRecord } from "./tracked-record";
 
 export type TOciAuthRecord = TAuthMethodConfigRecord & {
   // Always "iam": the caller signs a GetUser request with its user API key.
@@ -18,8 +19,10 @@ export type TOciCaller = { compartmentId: string; name: string };
 export type TOciCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's OCI Auth config: which tenancy, and which users in it, may log in as it.
-export class OciAuth {
-  private constructor(private record: TOciAuthRecord) {}
+export class OciAuth extends TrackedRecord<TOciAuthRecord> {
+  private constructor(record: TOciAuthRecord) {
+    super(record);
+  }
 
   static create(
     {
@@ -59,7 +62,8 @@ export class OciAuth {
 
   // Both settings are always written: a null username list clears the restriction.
   update({ tenancyOcid, allowedUsernames }: TOciAuthSettings, policy: AccessTokenPolicy): void {
-    this.record = { ...this.record, tenancyOcid, allowedUsernames, ...policy.toJSON() };
+    this.set({ tenancyOcid, allowedUsernames });
+    this.setWhereChanged(policy.toJSON());
   }
 
   // Null when the caller may log in.

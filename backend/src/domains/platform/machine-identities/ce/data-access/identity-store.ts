@@ -72,10 +72,12 @@ export class IdentityStore implements TIdentityStore {
     }
   }
 
+  // Writes only the columns the identity's methods set: a rename leaves delete protection as another request saved it.
   async update(identity: Identity): Promise<void> {
-    const { id, name, hasDeleteProtection } = identity.toJSON();
+    const changes = identity.changes();
+    if (!Object.keys(changes).length) return;
     try {
-      await this.connection.writer()(TableName.Identity).where({ id }).update({ name, hasDeleteProtection });
+      await this.connection.writer()(TableName.Identity).where({ id: identity.id }).update(changes);
     } catch (error) {
       throw new DatabaseError({ error, name: "UpdateIdentity" });
     }

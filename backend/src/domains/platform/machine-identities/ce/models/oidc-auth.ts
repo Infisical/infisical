@@ -6,6 +6,7 @@ import { getValueByDot } from "@app/lib/template/dot-access";
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
 import { doesClaimValueMatchPolicy, findBoundClaimFailure, splitCommaSeparatedPolicyValues } from "./policy-values";
+import { TrackedRecord } from "./tracked-record";
 
 export type TOidcAuthRecord = TAuthMethodConfigRecord & {
   oidcDiscoveryUrl: string;
@@ -48,8 +49,10 @@ const doesAudValueMatchOidcPolicy = (fieldValue: string | string[], policyValue:
 };
 
 // An identity's OIDC Auth config: the provider whose tokens it accepts and which of their claims may log in.
-export class OidcAuth {
-  private constructor(private record: TOidcAuthRecord) {}
+export class OidcAuth extends TrackedRecord<TOidcAuthRecord> {
+  private constructor(record: TOidcAuthRecord) {
+    super(record);
+  }
 
   static create(
     { identityId, policy, ...settings }: TOidcAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -127,8 +130,8 @@ export class OidcAuth {
 
   // A setting left out keeps its value; a null templateId unlinks the template.
   update(settings: Partial<TOidcAuthSettings>, policy: AccessTokenPolicy): void {
-    const changes = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
-    this.record = { ...this.record, ...changes, ...policy.toJSON() };
+    this.set(settings);
+    this.setWhereChanged(policy.toJSON());
   }
 
   // In legacy order; null when the token may log in.

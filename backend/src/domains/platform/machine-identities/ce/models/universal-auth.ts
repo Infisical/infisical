@@ -5,6 +5,7 @@ import { IdentityAuthMethod } from "@app/db/schemas";
 import { AccessTokenPolicy, TTrustedIp } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
 import { LockoutPolicy, TLockoutPolicyRecord } from "./lockout-policy";
+import { TrackedRecord } from "./tracked-record";
 
 export type TUniversalAuthRecord = TAuthMethodConfigRecord &
   TLockoutPolicyRecord & {
@@ -14,8 +15,10 @@ export type TUniversalAuthRecord = TAuthMethodConfigRecord &
   };
 
 // An identity's Universal Auth config: its client ID, where its client secrets may log in from, and its lockout.
-export class UniversalAuth {
-  private constructor(private record: TUniversalAuthRecord) {}
+export class UniversalAuth extends TrackedRecord<TUniversalAuthRecord> {
+  private constructor(record: TUniversalAuthRecord) {
+    super(record);
+  }
 
   static create(
     {
@@ -84,15 +87,14 @@ export class UniversalAuth {
     }: { clientSecretTrustedIps?: TTrustedIp[]; lockout: Partial<TLockoutPolicyRecord> },
     policy: AccessTokenPolicy
   ): void {
-    this.record = {
-      ...this.record,
-      ...policy.toJSON(),
-      clientSecretTrustedIps: clientSecretTrustedIps ?? this.record.clientSecretTrustedIps,
-      lockoutEnabled: lockout.lockoutEnabled ?? this.record.lockoutEnabled,
-      lockoutThreshold: lockout.lockoutThreshold ?? this.record.lockoutThreshold,
-      lockoutDurationSeconds: lockout.lockoutDurationSeconds ?? this.record.lockoutDurationSeconds,
-      lockoutCounterResetSeconds: lockout.lockoutCounterResetSeconds ?? this.record.lockoutCounterResetSeconds
-    };
+    this.set({
+      clientSecretTrustedIps: clientSecretTrustedIps ?? undefined,
+      lockoutEnabled: lockout.lockoutEnabled ?? undefined,
+      lockoutThreshold: lockout.lockoutThreshold ?? undefined,
+      lockoutDurationSeconds: lockout.lockoutDurationSeconds ?? undefined,
+      lockoutCounterResetSeconds: lockout.lockoutCounterResetSeconds ?? undefined
+    });
+    this.setWhereChanged(policy.toJSON());
   }
 
   toJSON(): TUniversalAuthRecord {

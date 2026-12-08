@@ -1,5 +1,6 @@
 import { AccessTokenPolicy } from "./access-token-policy";
 import { newAuthMethodConfigRecord, policyOf, TAuthMethodConfigRecord } from "./auth-method-config";
+import { TrackedRecord } from "./tracked-record";
 
 export type TAliCloudAuthRecord = TAuthMethodConfigRecord & {
   // Always "iam": the caller signs an STS GetCallerIdentity request with its RAM credentials.
@@ -18,8 +19,10 @@ export type TAliCloudCallerRefusal = { reasonCode: string; message: string };
 
 // An identity's Alibaba Cloud Auth config: which RAM users and roles may log in as it. The table has no
 // accessTokenPeriod column, so its tokens are never periodic.
-export class AliCloudAuth {
-  private constructor(private record: TAliCloudAuthRecord) {}
+export class AliCloudAuth extends TrackedRecord<TAliCloudAuthRecord> {
+  private constructor(record: TAliCloudAuthRecord) {
+    super(record);
+  }
 
   static create(
     { identityId, policy, allowedArns }: TAliCloudAuthSettings & { identityId: string; policy: AccessTokenPolicy },
@@ -45,7 +48,8 @@ export class AliCloudAuth {
   }
 
   update({ allowedArns }: TAliCloudAuthSettings, policy: AccessTokenPolicy): void {
-    this.record = { ...this.record, allowedArns, ...policy.toJSON() };
+    this.set({ allowedArns });
+    this.setWhereChanged(policy.toJSON());
   }
 
   // Null when the caller may log in.
