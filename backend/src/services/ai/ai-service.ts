@@ -58,16 +58,6 @@ export const aiServiceFactory = ({
     return { connectionId: connection.id, connectionName: connection.name, model: org.aiModel };
   };
 
-  const $getOrgAiConnection = async (orgId: string) => {
-    const configured = await getOrgAiModel(orgId);
-    if (!configured) return null;
-
-    const raw = await appConnectionDAL.findById(configured.connectionId);
-    if (!raw) return null;
-    const connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TAnthropicConnection;
-    return { connection, model: configured.model };
-  };
-
   const getOrgAiConfig = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
@@ -150,9 +140,13 @@ export const aiServiceFactory = ({
     let connection: TAnthropicConnection;
     let model: string;
     try {
-      const orgAi = await $getOrgAiConnection(orgId);
-      if (!orgAi) return fail("The organization has no AI model set up");
-      ({ connection, model } = orgAi);
+      const configured = await getOrgAiModel(orgId);
+      if (!configured) return fail("The organization has no AI model set up");
+
+      const raw = await appConnectionDAL.findById(configured.connectionId);
+      if (!raw) return fail("The organization's AI connection is no longer available");
+      connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TAnthropicConnection;
+      model = configured.model;
     } catch (error) {
       logger.error(error, `Failed to load the organization's AI model [orgId=${orgId}]`);
       return fail("Couldn't load the organization's AI model");
@@ -188,28 +182,35 @@ export const aiServiceFactory = ({
     }
   };
 
-  // One answer from the org's model in the shape of `tool.schema`. Throws an error the user can act on when the org
-  // has no model or the model can't answer.
+  // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user can
+  // act on when the org has no model or the model can't answer.
   const generateStructuredOutput = async <T extends z.AnyZodObject>({
-    orgId,
+    actor,
     system,
     prompt,
     tool
   }: {
-    orgId: string;
+    actor: TActorContext;
     system: string;
     prompt: string;
     tool: TAiStructuredOutputTool<T>;
   }): Promise<z.infer<T>> => {
-    const orgAi = await $getOrgAiConnection(orgId);
-    if (!orgAi) {
+    const orgId = actor.org.id;
+    const configured = await getOrgAiModel(orgId);
+    if (!configured) {
       throw new BadRequestError({
         message:
           "Your organization has no AI model set up. An admin can choose one under Organization Settings > General."
       });
     }
 
-    const { connection, model } = orgAi;
+    // The request spends the connection's key for this actor, so they need the Connect permission on it
+    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
+      AppConnection.Anthropic,
+      configured.connectionId,
+      actor
+    );
+    const { model } = configured;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), AI_STRUCTURED_OUTPUT_TIMEOUT_MS);
     try {

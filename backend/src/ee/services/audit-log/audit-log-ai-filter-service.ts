@@ -154,7 +154,7 @@ export const auditLogAiFilterServiceFactory = ({
 
     const now = new Date();
     const answer = await aiService.generateStructuredOutput({
-      orgId: actor.org.id,
+      actor,
       system: AUDIT_LOG_AI_FILTER_SYSTEM_PROMPT,
       prompt: buildAuditLogAiFilterPrompt({ question: prompt, now, timezone, scope, currentFilters }),
       tool: AUDIT_LOG_AI_FILTER_TOOL
