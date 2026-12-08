@@ -76,6 +76,7 @@ export type TUpdateProjectDTO = {
     secretDetectionIgnoreValues?: string[];
     enforceEncryptedSecretManagerSecretMetadata?: boolean;
     auditLogsRetentionDays?: number;
+    defaultMembershipRoleSlug?: string;
   };
 } & TActorInput;
 

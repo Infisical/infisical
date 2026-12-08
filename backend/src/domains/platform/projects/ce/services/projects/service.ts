@@ -19,7 +19,7 @@ import { ProjectsTransaction, TProjectsTransaction } from "./projects-transactio
 
 export type TProjectsService = {
   // No membership check, so callers that aren't members can use it. Null when it doesn't exist.
-  findProject(projectId: string): Promise<Project | null>;
+  findProject(projectId: string, options?: TReadOptions): Promise<Project | null>;
   // Throws when no live project of the org has the slug.
   getProjectBySlug(input: { orgId: string; slug: string }): Promise<Project>;
   // Null when no live project of the org holds the slug.
@@ -56,8 +56,8 @@ export class ProjectsService implements TProjectsService {
     private readonly transactionRunner: TTransactionRunner<TProjectsStores>
   ) {}
 
-  findProject(projectId: string): Promise<Project | null> {
-    return this.projectStore.findById(projectId);
+  findProject(projectId: string, options?: TReadOptions): Promise<Project | null> {
+    return this.projectStore.findById(projectId, options);
   }
 
   async getProjectBySlug({ orgId, slug }: { orgId: string; slug: string }): Promise<Project> {
