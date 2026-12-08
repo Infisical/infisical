@@ -117,39 +117,46 @@ const columnRuleSchema = z
     message: "Each column rule is a dot-separated path with no empty segments or surrounding spaces"
   });
 
-const columnMaskingSchema = (accountType?: PamAccountType) =>
-  z
-    .object({
-      mode: z.nativeEnum(PamColumnMaskingMode),
-      rules: z
-        .array(columnRuleSchema)
-        .max(PAM_COLUMN_MASKING_MAX_RULES)
-        .transform((rules) => [...new Set(rules)])
-        .default([])
-    })
-    .superRefine((value, ctx) => {
-      const shape = (accountType && COLUMN_RULE_SHAPES[accountType]) || { segments: 3, exact: false };
-      value.rules.forEach((rule, index) => {
-        // The gateway compares names as written, so a SQL-quoted name never matches the column it means.
-        if (ruleSegments(rule).some((segment) => segment.startsWith('"') || segment.endsWith('"'))) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["rules", index],
-            message: `Column rule '${rule}' must be written without quotes, as '${rule.replace(/"/g, "")}'`
-          });
-          return;
-        }
-        const count = ruleSegments(rule).length;
-        const fits = shape.exact ? count === shape.segments : count >= shape.segments;
-        if (!fits) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["rules", index],
-            message: `Column rule '${rule}' must have the form ${"example" in shape ? shape.example : "schema.table.column"}`
-          });
-        }
-      });
+const columnMaskingShape = {
+  mode: z.nativeEnum(PamColumnMaskingMode),
+  rules: z
+    .array(columnRuleSchema)
+    .max(PAM_COLUMN_MASKING_MAX_RULES)
+    .transform((rules) => [...new Set(rules)])
+    .default([])
+};
+
+// With an account type this validates a save, which refuses keys it doesn't know (a misspelled rules would save
+// no rules) and quoted names. Without one it reads a stored policy, which has to keep working when a newer
+// version stored something this one would refuse, or the whole Output Masking policy would be dropped.
+const columnMaskingSchema = (accountType?: PamAccountType) => {
+  const object: z.ZodObject<typeof columnMaskingShape, z.UnknownKeysParam> = accountType
+    ? z.object(columnMaskingShape).strict()
+    : z.object(columnMaskingShape);
+  return object.superRefine((value, ctx) => {
+    const shape = (accountType && COLUMN_RULE_SHAPES[accountType]) || { segments: 3, exact: false };
+    value.rules.forEach((rule, index) => {
+      // The gateway compares names as written, so a SQL-quoted name never matches the column it means.
+      if (accountType && ruleSegments(rule).some((segment) => segment.startsWith('"') || segment.endsWith('"'))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rules", index],
+          message: `Column rule '${rule}' must be written without quotes, as '${rule.replace(/"/g, "")}'`
+        });
+        return;
+      }
+      const count = ruleSegments(rule).length;
+      const fits = shape.exact ? count === shape.segments : count >= shape.segments;
+      if (!fits) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rules", index],
+          message: `Column rule '${rule}' must have the form ${"example" in shape ? shape.example : "schema.table.column"}`
+        });
+      }
     });
+  });
+};
 
 const outputMaskingSchema = (accountType?: PamAccountType) =>
   z.object({

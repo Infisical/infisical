@@ -394,9 +394,28 @@ describe("column masking validation", () => {
     expect(!result.ok && result.message).toContain("'public.customers.Tax ID'");
     expect(masking(PamAccountType.Postgres, { mode: "deny", rules: ["public.customers.Tax ID"] }).ok).toBe(true);
   });
+
+  test("rejects unknown keys, so a misspelled rules isn't saved as no rules", () => {
+    const result = masking(PamAccountType.Postgres, { mode: "deny", rule: ["public.users.ssn"] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toContain("'rule'");
+  });
 });
 
 describe("resolveOutputMasking columns", () => {
+  test("still reads a stored policy with a key or a rule that saving would refuse", () => {
+    expect(
+      resolveOutputMasking(
+        {
+          [PamPolicyType.OutputMasking]: {
+            columns: { mode: PamColumnMaskingMode.MaskListed, rules: ['public.users."SSN"'], addedLater: true }
+          }
+        },
+        PamAccountType.Postgres
+      )?.columns
+    ).toEqual({ mode: PamColumnMaskingMode.MaskListed, rules: ['public.users."SSN"'] });
+  });
+
   test("sends show-only with no rules, since it masks every column", () => {
     expect(
       resolveOutputMasking(
