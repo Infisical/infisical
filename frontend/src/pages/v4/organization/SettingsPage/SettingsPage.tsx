@@ -11,6 +11,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -28,7 +29,6 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
@@ -188,12 +188,12 @@ const OrganizationDetails = ({
             label="Default organization member role"
             description="New members get this role unless their invite sets another."
           >
-            <Select
-              aria-label="Default organization member role"
+            <Combobox
+              label="Default organization member role"
               placeholder="Select role"
               options={roles.map((role) => ({ value: role.slug, label: role.name }))}
               value={draft.role}
-              disabled={!canEdit}
+              disabledReason={canEdit ? undefined : "Your role doesn't allow editing settings"}
               onChange={(role: string) => setDraft({ ...draft, role })}
             />
           </Field>

@@ -12,6 +12,7 @@ import {
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -226,7 +227,7 @@ const AddWebhookSheet = ({
                 />
               </Field>
               <Field wide label="Environment" error={issues?.environment?.[0]}>
-                <Select
+                <Combobox
                   label="Environment"
                   placeholder="Select an environment"
                   value={draft.environment}
