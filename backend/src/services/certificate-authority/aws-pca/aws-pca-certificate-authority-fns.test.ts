@@ -1,6 +1,6 @@
 import { KeyObject } from "node:crypto";
 
-import { RequestAlreadyProcessedException, RequestInProgressException } from "@aws-sdk/client-acm-pca";
+import { ACMPCAClient, RequestAlreadyProcessedException, RequestInProgressException } from "@aws-sdk/client-acm-pca";
 import * as x509 from "@peculiar/x509";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -335,6 +335,26 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
     await expect(result).rejects.toBeInstanceOf(RetryableCaError);
     await expect(result).rejects.toThrow("AWS STS is temporarily unavailable (ServiceUnavailable).");
     expect(commandsSent()).toEqual([]);
+  });
+
+  it("refuses a saved ARN from a different AWS Private CA than the one now configured", async () => {
+    const otherCaCertificateArn = "arn:aws:acm-pca:us-east-1:111122223333:certificate-authority/other/certificate/abc";
+
+    const result = order({
+      resume: { certificateArn: otherCaCertificateArn, privateKey: (await generateKeyPem()).pem }
+    });
+
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow("was requested from another one");
+    expect(commandsSent()).toEqual([]);
+  });
+
+  it("sends each AWS Private CA call once, so a throttle means AWS refused that call", async () => {
+    vi.mocked(ACMPCAClient).mockClear();
+
+    await order({}).catch(() => undefined);
+
+    expect(vi.mocked(ACMPCAClient).mock.calls[0]?.[0]).toMatchObject({ maxAttempts: 1 });
   });
 
   it("doesn't build a new CSR when it resumes polling a saved ARN", async () => {

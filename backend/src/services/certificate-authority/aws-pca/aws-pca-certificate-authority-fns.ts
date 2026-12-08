@@ -221,7 +221,8 @@ type TAwsPcaCertificateAuthorityFnsDeps = {
 const buildPcaClient = async (
   connection: TAwsConnection,
   region: AWSRegion,
-  instanceConfigService: TInstanceConfigService
+  instanceConfigService: TInstanceConfigService,
+  maxAttempts?: number
 ) => {
   const awsConfig = await getAwsConnectionConfig(
     { ...connection, projectType: ProjectType.CertificateManager },
@@ -233,7 +234,8 @@ const buildPcaClient = async (
     sha256: CustomAWSHasher,
     useFipsEndpoint: crypto.isFipsModeEnabled(),
     credentials: awsConfig.credentials,
-    region: awsConfig.region
+    region: awsConfig.region,
+    ...(maxAttempts && { maxAttempts })
   });
 };
 
@@ -242,13 +244,15 @@ const createPcaClient = async ({
   region,
   appConnectionDAL,
   kmsDataKeyService,
-  instanceConfigService
+  instanceConfigService,
+  maxAttempts
 }: {
   appConnectionId: string;
   region: AWSRegion;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
+  maxAttempts?: number;
 }) => {
   const appConnection = await appConnectionDAL.findById(appConnectionId);
   if (!appConnection) {
@@ -256,7 +260,7 @@ const createPcaClient = async ({
   }
 
   const decryptedConnection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TAwsConnection;
-  return buildPcaClient(decryptedConnection, region, instanceConfigService);
+  return buildPcaClient(decryptedConnection, region, instanceConfigService, maxAttempts);
 };
 
 export const awsPcaIssuancePendingError = (certificateArn: string) =>
@@ -707,6 +711,15 @@ export const AwsPcaCertificateAuthorityFns = ({
 
     const { appConnectionId, certificateAuthorityArn, region } = awsPcaCa.configuration;
 
+    if (
+      resume?.certificateArn &&
+      !resume.certificateArn.startsWith(`${certificateAuthorityArn}${AWS_PCA_CERTIFICATE_ARN_SEPARATOR}`)
+    ) {
+      throw new BadRequestError({
+        message: `This certificate authority now points to AWS Private CA '${certificateAuthorityArn}', but the certificate ${resume.certificateArn} was requested from another one. Revoke it there if it was issued, then request the certificate again.`
+      });
+    }
+
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
 
     const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({
@@ -718,7 +731,8 @@ export const AwsPcaCertificateAuthorityFns = ({
       region,
       appConnectionDAL,
       kmsDataKeyService,
-      instanceConfigService
+      instanceConfigService,
+      maxAttempts: 1
     }).catch((error: unknown) => {
       if (!isAwsTransientError(error)) throw error;
       if (resume?.certificateArn) throw awsPcaIssuancePendingError(resume.certificateArn);
