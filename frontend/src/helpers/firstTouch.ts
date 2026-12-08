@@ -94,6 +94,12 @@ export const sanitizeAttributionUrl = (
   return result.length > MAX_URL_LENGTH ? undefined : result;
 };
 
+// A referrer is another site's URL, whose path can hold that site's own tokens, so only its origin is kept.
+export const sanitizeReferrerUrl = (value: unknown): string | undefined => {
+  const sanitized = sanitizeAttributionUrl(value, false);
+  return sanitized ? `${new URL(sanitized).origin}/` : undefined;
+};
+
 const sanitizeFirstTouch = (value: unknown): TFirstTouch | undefined => {
   if (!value || typeof value !== "object") return undefined;
   const raw = value as Record<string, unknown>;
@@ -104,7 +110,7 @@ const sanitizeFirstTouch = (value: unknown): TFirstTouch | undefined => {
     if (cleaned) firstTouch[key] = cleaned;
   });
 
-  const referrer = sanitizeAttributionUrl(raw.referrer, false);
+  const referrer = sanitizeReferrerUrl(raw.referrer);
   if (referrer) firstTouch.referrer = referrer;
   const landingPage = sanitizeAttributionUrl(raw.landingPage, true);
   if (landingPage) firstTouch.landingPage = landingPage;
@@ -190,7 +196,9 @@ export const captureFirstTouch = (): void => {
   try {
     if (!isInfisicalCloud() || readCookie()) return;
 
+    // A return from OAuth can find the cookie cleared; the copy saved before the redirect is the real first touch.
     const firstTouch =
+      readStoredFirstTouch() ??
       readPostHogFirstTouch() ??
       buildFirstTouch(window.location.href, document.referrer || undefined);
     if (firstTouch) writeCookie(firstTouch);

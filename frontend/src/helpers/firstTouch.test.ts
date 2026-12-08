@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { sanitizeAttributionUrl } from "./firstTouch";
+import { sanitizeAttributionUrl, sanitizeReferrerUrl } from "./firstTouch";
 
 describe("sanitizeAttributionUrl", () => {
   test("keeps only attribution params and drops tokens, credentials and the fragment", () => {
@@ -42,5 +42,14 @@ describe("sanitizeAttributionUrl on app hosts", () => {
     expect(sanitizeAttributionUrl("https://infisical.com/pricing", true)).toBe(
       "https://infisical.com/pricing"
     );
+  });
+});
+
+describe("sanitizeReferrerUrl", () => {
+  test("keeps only the referring site's origin", () => {
+    expect(sanitizeReferrerUrl("https://partner.example/private/invite/token123?x=1")).toBe(
+      "https://partner.example/"
+    );
+    expect(sanitizeReferrerUrl("javascript-free://x")).toBeUndefined();
   });
 });

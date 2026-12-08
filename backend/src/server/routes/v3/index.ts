@@ -82,6 +82,7 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
           // The email comes from the signed-in user, never the request, so a caller can only update their own contact.
           if (req.auth.authMode === AuthMode.JWT && req.auth.user.email) {
             void server.services.telemetry.sendHubSpotSignupAttribution({
+              userId: req.auth.user.id,
               email: req.auth.user.email,
               userCreatedAt: req.auth.user.createdAt,
               attributionSource,

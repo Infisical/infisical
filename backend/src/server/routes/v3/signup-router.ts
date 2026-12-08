@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SIGNUP } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
@@ -31,15 +32,15 @@ export const registerSignupRouter = async (server: FastifyZodProvider) => {
           password: PasswordPolicySchema,
           organizationName: GenericResourceNameSchema.optional(),
           hubspotUtk: z.string().trim().max(512).optional(),
-          firstTouch: SignupFirstTouchSchema.optional(),
-          signupPageUri: AttributionUrlSchema.optional()
+          firstTouch: SignupFirstTouchSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.firstTouch),
+          signupPageUri: AttributionUrlSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.signupPageUri)
         }),
         z.object({
           type: z.literal(CompleteAccountType.Alias),
           code: z.string().trim(),
           hubspotUtk: z.string().trim().max(512).optional(),
-          firstTouch: SignupFirstTouchSchema.optional(),
-          signupPageUri: AttributionUrlSchema.optional()
+          firstTouch: SignupFirstTouchSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.firstTouch),
+          signupPageUri: AttributionUrlSchema.optional().describe(SIGNUP.COMPLETE_ACCOUNT.signupPageUri)
         })
       ]),
       response: {
