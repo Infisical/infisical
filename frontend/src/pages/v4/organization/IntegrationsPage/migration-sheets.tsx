@@ -5,13 +5,13 @@ import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-chan
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { FileInput } from "@infisical/cipher/ui/file-input";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -267,8 +267,8 @@ export const VaultImportSheet = ({ onClose }: { onClose: () => void }) => {
                   allowed={canAttachGateway}
                   reason="You don't have permission to attach gateways to resources"
                 >
-                  <Select
-                    aria-label="Gateway"
+                  <Combobox
+                    label="Gateway"
                     value={field.value}
                     disabled={!canAttachGateway || gatewaysPending}
                     onValueChange={field.onChange}

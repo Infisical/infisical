@@ -571,8 +571,8 @@ const GcpZoneFields = ({
 const AcmeFields = ({ draft, errors, projectId, editing, set, patch }: FieldsProps) => (
   <>
     <Field label="DNS provider" wide>
-      <Select
-        aria-label="DNS provider"
+      <Combobox
+        label="DNS provider"
         value={draft.dnsProvider}
         disabled={editing}
         options={Object.values(AcmeDnsProvider).map((provider) => ({

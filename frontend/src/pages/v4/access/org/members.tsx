@@ -12,6 +12,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -26,7 +27,6 @@ import { Stack, Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -340,8 +340,7 @@ export const OrgMembersTab = () => {
             role="presentation"
           >
             <Gate allowed={canEdit || self}>
-              <Select
-                size="sm"
+              <Combobox
                 label={`Organization role for ${usernameOf(member)}`}
                 value={orgRoleSlug(roles, membership)}
                 disabled={self || !canEdit}

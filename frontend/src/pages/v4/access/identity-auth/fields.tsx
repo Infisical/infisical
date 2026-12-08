@@ -3,12 +3,12 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { IdentityAuthUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { usePlanGate } from "../plan-gate";
 
@@ -159,7 +159,7 @@ export const SelectField = ({
   description?: ReactNode;
 }) => (
   <Field name={name} label={label} description={description}>
-    <Select
+    <OptionSelect
       label={label}
       placeholder={placeholder}
       value={value}

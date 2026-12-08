@@ -12,6 +12,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -25,7 +26,6 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 
 import { GroupsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import {
@@ -232,8 +232,7 @@ export const OrgGroupsTab = () => {
           role="presentation"
         >
           <Gate allowed={canEdit}>
-            <Select
-              size="sm"
+            <Combobox
               label={`Organization role for ${group.name}`}
               value={groupRoleSlug(group)}
               disabled={!canEdit}

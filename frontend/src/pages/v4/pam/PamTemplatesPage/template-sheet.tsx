@@ -2,6 +2,7 @@ import { type HTMLAttributes, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -527,7 +528,7 @@ const RecordingCard = ({
                   : "No AWS or S3-Compatible Storage connections found. Create one from the App Connections page."
               }
             >
-              <Select
+              <Combobox
                 label="Connection"
                 placeholder="Select a connection"
                 value={values.connectionId ?? ""}

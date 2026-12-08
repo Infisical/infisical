@@ -18,7 +18,6 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { ScrollArea } from "@infisical/cipher/ui/scroll-area";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -125,7 +124,7 @@ function MatrixRow({
 }) {
   return (
     <>
-      <Select
+      <Combobox
         label={`Import column for ${label.toLowerCase()}`}
         placeholder="Select an option..."
         value={value}

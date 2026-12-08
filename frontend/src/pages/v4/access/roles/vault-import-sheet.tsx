@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -179,7 +179,7 @@ export const VaultImportSheet = ({
               </p>
             </Alert>
             <Field label="App connection">
-              <Select
+              <Combobox
                 label="App connection"
                 placeholder="Select app connection..."
                 value={connectionId}
@@ -193,7 +193,7 @@ export const VaultImportSheet = ({
               />
             </Field>
             <Field label="Namespace">
-              <Select
+              <Combobox
                 label="Namespace"
                 placeholder={
                   connectionId ? "Select namespace..." : "Select an app connection first..."
@@ -215,7 +215,7 @@ export const VaultImportSheet = ({
               optional
               description="Fills the HCL editor below. Skip to paste your own."
             >
-              <Select
+              <Combobox
                 label="Select Vault policy"
                 placeholder="Choose a policy to import..."
                 disabled={!namespace}

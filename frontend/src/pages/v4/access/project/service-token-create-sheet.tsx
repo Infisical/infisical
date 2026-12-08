@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -180,7 +181,7 @@ export const ServiceTokenCreateSheet = ({
                         label={index === 0 ? "Environment" : undefined}
                         error={environmentError(scope)}
                       >
-                        <Select
+                        <Combobox
                           label="Environment"
                           placeholder="Select environment"
                           value={scope.environment || defaultEnvironment}

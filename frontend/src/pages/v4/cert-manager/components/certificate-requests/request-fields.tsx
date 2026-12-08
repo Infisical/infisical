@@ -6,7 +6,6 @@ import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldError, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Grid, Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { SmallText } from "@infisical/cipher/ui/text";
 
 import {
@@ -145,10 +144,9 @@ export const SubjectAttributesField = ({
             <Inline key={row.key} gap={8} align="start" wrap={false}>
               <InlineGrow>
                 <Inline gap={8} align="start">
-                  <Select
-                    aria-label="Attribute type"
+                  <Combobox
+                    label="Attribute type"
                     width="xs"
-                    menuWidth="var(--cipher-size-field-md)"
                     disabled={policy?.isLocked}
                     options={allowedTypes
                       .filter((type) => type === row.type || isMulti(type) || !used.has(type))
@@ -255,10 +253,9 @@ export const SubjectAltNamesField = ({
             <Inline key={row.key} gap={8} align="start" wrap={false}>
               <InlineGrow>
                 <Inline gap={8} align="start">
-                  <Select
-                    aria-label="SAN type"
+                  <Combobox
+                    label="SAN type"
                     width="xs"
-                    menuWidth="var(--cipher-size-field-md)"
                     disabled={policy?.isLocked}
                     options={[...new Set([row.type, ...allowedTypes])].map((type) =>
                       ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
@@ -383,8 +380,8 @@ const AlgorithmSelect = ({
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   return (
     <Field label={label} error={error} description={disabledReason}>
-      <Select
-        aria-label={label}
+      <Combobox
+        label={label}
         placeholder={options.length ? placeholder : "No algorithms available"}
         disabled={Boolean(disabledReason)}
         invalid={Boolean(error)}
@@ -715,8 +712,8 @@ export const CustomExtensionsField = ({
                     createLabel={(query) => `Use ${query}`}
                   />
                 ) : (
-                  <Select
-                    aria-label="Extension"
+                  <Combobox
+                    label="Extension"
                     width="md"
                     placeholder="Select an extension"
                     options={(row.oid ? [row.oid, ...offerable] : offerable).map((oid) => ({

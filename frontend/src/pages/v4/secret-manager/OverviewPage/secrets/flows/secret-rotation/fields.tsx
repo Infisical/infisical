@@ -17,12 +17,14 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
-import { Select, type SelectOption } from "@infisical/cipher/ui/select";
+import { type SelectOption } from "@infisical/cipher/ui/select";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import type { V4QueryResult } from "../../../../../data/contract";
 import { DEFAULT_PASSWORD_REQUIREMENTS } from "./schemas";
@@ -220,9 +222,10 @@ export function SelectField({
           description={description}
           error={error?.message}
         >
-          <Select
+          <OptionSelect
+            label={typeof label === "string" ? label : name}
             value={field.value ?? ""}
-            onValueChange={field.onChange}
+            onChange={field.onChange}
             options={options}
             placeholder={placeholder}
             invalid={Boolean(error)}
