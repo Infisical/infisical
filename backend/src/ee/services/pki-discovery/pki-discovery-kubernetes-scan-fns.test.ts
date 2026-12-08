@@ -15,6 +15,7 @@ import {
   namespacesStillScanned,
   recordRemovedInstallations,
   removeMissingKubernetesSecrets,
+  selectKubernetesSecretChains,
   selectKubernetesSecretsToRemove,
   selectStillScannedByJob,
   summarizeKubernetesScanIssues,
@@ -158,6 +159,34 @@ describe("computeKubernetesSecretFingerprint", () => {
     expect(computeKubernetesSecretFingerprint("7d3c2b1a-0f9e-4d8c-b7a6-5e4d3c2b1a09", "prod", "web-tls")).not.toBe(
       fingerprint
     );
+  });
+});
+
+describe("selectKubernetesSecretChains", () => {
+  const pool = [Buffer.from("leaf"), Buffer.from("issuer")];
+  const withChains = (
+    status: HostCertificateFileStatus,
+    ...chains: { kind: HostCertificateChainKind; indexes: number[] }[]
+  ) => ({
+    ...secret("prod", "web-tls", status),
+    chains
+  });
+
+  test("returns the chains the import reads, including a CA certificate's", () => {
+    const leaf = { kind: HostCertificateChainKind.Leaf, indexes: [0, 1] };
+    const ca = { kind: HostCertificateChainKind.Ca, indexes: [1] };
+    expect(selectKubernetesSecretChains(withChains(HostCertificateFileStatus.Ok, leaf, ca), pool)).toEqual([
+      [pool[0], pool[1]],
+      [pool[1]]
+    ]);
+  });
+
+  test("returns nothing for a secret that failed, even when it carries chains, and drops a chain outside the pool", () => {
+    const leaf = { kind: HostCertificateChainKind.Leaf, indexes: [0, 1] };
+    expect(selectKubernetesSecretChains(withChains(HostCertificateFileStatus.ReadFailed, leaf), pool)).toEqual([]);
+    expect(selectKubernetesSecretChains(withChains(HostCertificateFileStatus.ParseError, leaf), pool)).toEqual([]);
+    const outside = { kind: HostCertificateChainKind.Leaf, indexes: [0, 7] };
+    expect(selectKubernetesSecretChains(withChains(HostCertificateFileStatus.Ok, outside), pool)).toEqual([]);
   });
 });
 

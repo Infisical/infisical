@@ -42,7 +42,7 @@ import {
   upsertInstallationWithLinks,
   withConnectionScanSlot
 } from "./pki-discovery-host-scan-fns";
-import { countItemsWithinChainBudget, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
+import { createChainBudget, resolveStoreChains } from "./pki-discovery-pooled-chain-fns";
 import { DB_SHORT_VARCHAR_LIMIT, truncateString } from "./pki-discovery-scan-run-fns";
 import { KubernetesTargetConfigSchema } from "./pki-discovery-schemas";
 import {
@@ -271,16 +271,18 @@ const buildSecretLocationDetails = (
   gatewayName: cluster.gatewayName
 });
 
+// The chains a secret's import reads, leaf first. A TLS secret's certificate is the one its key belongs to, so a CA
+// certificate is imported like any other.
+export const selectKubernetesSecretChains = (secret: TKubernetesSecretScan, pool: Buffer[]) =>
+  secret.status === HostCertificateFileStatus.Ok ? resolveStoreChains(secret, pool, true) : [];
+
 export const writeKubernetesSecret = async (
   cluster: TScannedCluster,
   secret: TKubernetesSecretScan,
-  pool: Buffer[],
+  chains: Buffer[][],
   ctx: TWriteContext,
   deps: THostScanDeps
 ): Promise<{ installationId?: string; certificateIds: string[] }> => {
-  if (secret.status !== HostCertificateFileStatus.Ok) return { certificateIds: [] };
-  // A TLS secret's certificate is the one its key belongs to, so a CA certificate is imported like any other.
-  const chains = resolveStoreChains(secret, pool, true);
   if (chains.length === 0) return { certificateIds: [] };
 
   const certificateIds = [
@@ -602,15 +604,9 @@ const scanKubernetesConnection = async (
       const scannedCluster: TScannedCluster = { ...cluster, clusterId: response.cluster.id };
       const secrets = response.secrets ?? [];
       const pool = (response.pool ?? []).map((der) => Buffer.from(der, "base64"));
-      // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
-      const importable = countItemsWithinChainBudget(secrets, pool, MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
-      if (importable < secrets.length) {
-        issues.push(
-          `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - importable).toLocaleString("en-US")} secrets were not checked`
-        );
-      }
+      const chainBudget = createChainBudget(MAX_KUBERNETES_EXPANDED_CHAIN_BYTES);
 
-      for (const secret of secrets.slice(0, importable)) {
+      for (const [index, secret] of secrets.entries()) {
         // Read again before each secret, so an edit to the job stops the writes it no longer covers.
         // eslint-disable-next-line no-await-in-loop
         const namespacesNow = await readNamespacesStillScanned();
@@ -621,9 +617,18 @@ const scanKubernetesConnection = async (
           return { issues };
         }
         if (namespacesNow.length > 0 && !namespacesNow.includes(secret.namespace)) continue;
+        const chains = selectKubernetesSecretChains(secret, pool);
+        // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
+        if (!chainBudget.charge(chains)) {
+          issues.push(
+            `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked`
+          );
+          break;
+        }
         try {
           // eslint-disable-next-line no-await-in-loop
-          const result = await writeKubernetesSecret(scannedCluster, secret, pool, run.ctx, deps);
+          const result = await writeKubernetesSecret(scannedCluster, secret, chains, run.ctx, deps);
+          chainBudget.markRead(chains);
           if (result.installationId) run.installationIds.add(result.installationId);
           result.certificateIds.forEach((id) => run.certificateIds.add(id));
         } catch (error) {

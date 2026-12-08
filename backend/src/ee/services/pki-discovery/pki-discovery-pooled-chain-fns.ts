@@ -12,26 +12,34 @@ export const expandedChainBytes = (items: TPooledChains[], pool: Buffer[]) =>
     0
   );
 
-// Returns how many of the items, in order, fit in the budget. A chain whose leaf an earlier chain already starts with
-// counts once, because the import skips a leaf it has already tried before it reads the rest of the chain.
-export const countItemsWithinChainBudget = (items: TPooledChains[], pool: Buffer[], budget: number) => {
-  const countedLeaves = new Set<number>();
-  let total = 0;
-  for (let i = 0; i < items.length; i += 1) {
-    const leaves = new Set<number>();
-    let added = 0;
-    for (const chain of items[i].chains ?? []) {
-      const leaf = chain.indexes[0];
-      if (leaf !== undefined && !countedLeaves.has(leaf) && !leaves.has(leaf)) {
+// Charges the bytes an import expands from pooled chains against a budget, so an import never reads more than it.
+// A chain whose leaf an earlier import read counts once, because the import skips a leaf it has already tried before
+// it reads the rest of the chain. Charge the chains exactly as they go to the import, and mark them read only after it
+// returns, so a chain the import never reached, or whose import failed, makes no later chain with that leaf free.
+export const createChainBudget = (budget: number) => {
+  const readLeaves = new Set<Buffer>();
+  let spent = 0;
+  return {
+    // Charges nothing and returns false when the chains don't fit in what is left.
+    charge: (chains: Buffer[][]) => {
+      const leaves = new Set<Buffer>();
+      let added = 0;
+      chains.forEach((chain) => {
+        const [leaf] = chain;
+        if (!leaf || readLeaves.has(leaf) || leaves.has(leaf)) return;
         leaves.add(leaf);
-        added += chainBytes(chain.indexes, pool);
-      }
+        added += chain.reduce((bytes, der) => bytes + der.length, 0);
+      });
+      if (spent + added > budget) return false;
+      spent += added;
+      return true;
+    },
+    markRead: (chains: Buffer[][]) => {
+      chains.forEach(([leaf]) => {
+        if (leaf) readLeaves.add(leaf);
+      });
     }
-    if (total + added > budget) return i;
-    total += added;
-    leaves.forEach((leaf) => countedLeaves.add(leaf));
-  }
-  return items.length;
+  };
 };
 
 export const resolveStoreChains = (item: TPooledChains, pool: Buffer[], importStandaloneCa: boolean) =>

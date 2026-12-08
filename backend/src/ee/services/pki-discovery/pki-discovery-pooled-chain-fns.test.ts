@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  countItemsWithinChainBudget,
+  createChainBudget,
   expandedChainBytes,
   resolveStoreChains,
   TPooledChains
@@ -34,20 +34,41 @@ describe("expandedChainBytes", () => {
   });
 });
 
-describe("countItemsWithinChainBudget", () => {
+describe("createChainBudget", () => {
   const pool = [Buffer.alloc(100), Buffer.alloc(100), Buffer.alloc(1000)];
 
-  test("counts a chain once when an earlier one starts with the same leaf", () => {
-    const copies = Array.from({ length: 5000 }, () => leafChain(0, 2));
-    expect(countItemsWithinChainBudget(copies, pool, 1100)).toBe(5000);
+  test("counts a chain once after an import read its leaf", () => {
+    const budget = createChainBudget(1100);
+    const chains = [[pool[0], pool[2]]];
+    for (let i = 0; i < 5000; i += 1) {
+      expect(budget.charge(chains)).toBe(true);
+      budget.markRead(chains);
+    }
   });
 
-  test("stops at the first item whose new chains pass the budget", () => {
-    expect(countItemsWithinChainBudget([leafChain(0, 2), leafChain(1, 2), leafChain(0, 2)], pool, 1500)).toBe(1);
-    expect(countItemsWithinChainBudget([leafChain(0, 2), leafChain(1, 2)], pool, 2200)).toBe(2);
+  test("charges a chain again when the import never read its leaf", () => {
+    const budget = createChainBudget(1500);
+    expect(budget.charge([[pool[0], pool[2]]])).toBe(true);
+    expect(budget.charge([[pool[0], pool[2]]])).toBe(false);
   });
 
-  test("counts an item without chains as nothing", () => {
-    expect(countItemsWithinChainBudget([{ chains: null }, {}], pool, 0)).toBe(2);
+  test("refuses chains that pass the budget and charges nothing for them", () => {
+    const budget = createChainBudget(1500);
+    expect(budget.charge([[pool[0], pool[2]]])).toBe(true);
+    budget.markRead([[pool[0], pool[2]]]);
+    expect(budget.charge([[pool[1], pool[2]]])).toBe(false);
+    expect(budget.charge([[pool[1]]])).toBe(true);
+  });
+
+  test("counts chains that share a leaf once within one import, and no chains as nothing", () => {
+    const budget = createChainBudget(1100);
+    expect(
+      budget.charge([
+        [pool[0], pool[2]],
+        [pool[0], pool[1]]
+      ])
+    ).toBe(true);
+    expect(budget.charge([])).toBe(true);
+    expect(createChainBudget(0).charge([])).toBe(true);
   });
 });
