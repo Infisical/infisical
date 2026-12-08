@@ -44081,7 +44081,7 @@ type RenewCertificateJSONBody1 struct {
 		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
 		Country *string `json:"country,omitempty"`
 
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).
 		CustomExtensions *[]struct {
 			// Critical Whether to mark the extension critical.
 			Critical *bool `json:"critical,omitempty"`
@@ -44090,7 +44090,7 @@ type RenewCertificateJSONBody1 struct {
 			Oid string `json:"oid"`
 
 			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Value string `json:"value"`
 		} `json:"customExtensions,omitempty"`
 
 		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
