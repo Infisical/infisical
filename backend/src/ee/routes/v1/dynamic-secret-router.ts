@@ -592,9 +592,7 @@ echo ""
           .array()
       }
     },
-    // A dashboard form helper. OAuth tokens are left out: secrets:read grants the permission it checks, to list
-    // dynamic secrets, and it requests a URL the caller supplies.
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const data = await server.services.dynamicSecret.fetchIbmApiConnectOrgs({
         instanceUrl: req.body.instanceUrl,
@@ -638,9 +636,7 @@ echo ""
           .array()
       }
     },
-    // A dashboard form helper. OAuth tokens are left out: secrets:read grants the permission it checks, to list
-    // dynamic secrets, and it requests a URL the caller supplies.
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const data = await server.services.dynamicSecret.fetchIbmApiConnectOrgCatalogs({
         instanceUrl: req.body.instanceUrl,
@@ -687,9 +683,7 @@ echo ""
           .array()
       }
     },
-    // A dashboard form helper. OAuth tokens are left out: secrets:read grants the permission it checks, to list
-    // dynamic secrets, and it requests a URL the caller supplies.
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const data = await server.services.dynamicSecret.fetchIbmApiConnectOrgApps({
         instanceUrl: req.body.instanceUrl,
@@ -731,9 +725,7 @@ echo ""
           .array()
       }
     },
-    // A dashboard form helper. OAuth tokens are left out: secrets:read grants the permission it checks, to list
-    // dynamic secrets.
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const data = await server.services.dynamicSecret.fetchAzureEntraIdUsers({
         tenantId: req.body.tenantId,
