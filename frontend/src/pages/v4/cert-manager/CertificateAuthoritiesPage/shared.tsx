@@ -164,7 +164,7 @@ export const DeleteCaDialog = ({
           <AlertDialogTitle>{`Delete ${ca?.name ?? "certificate authority"}?`}</AlertDialogTitle>
           <AlertDialogDescription>
             {ca?.type === CaType.INTERNAL
-              ? `This also deletes the CAs and certificates below it in your CA hierarchy.${keyNote(ca)}`
+              ? `This also deletes the CAs and certificates below it in your CA hierarchy. CA certificate expiration alerts that target only this CA are deleted.${keyNote(ca)}`
               : "This also deletes the certificates issued through this CA from Infisical."}
           </AlertDialogDescription>
         </AlertDialogHeader>
