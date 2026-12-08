@@ -531,7 +531,8 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
         subjects={isSubOrganization ? SUB_ORG_SUBJECTS : undefined}
         isCustom={isCustom}
         isDefault={
-          org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug
+          !isSubOrganization &&
+          (org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug)
         }
         taken={(roles ?? []).map((item) => item.slug)}
         backHref={backHref}
