@@ -6,7 +6,7 @@ import { envConfig } from "@app/config/env";
 let postHogClient: PostHog | undefined;
 
 const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth/i;
-const SENSITIVE_PATH = /\/(mfa-session|shared\/secret)\/[^/?#]+/g;
+const SENSITIVE_PATH = /\/(mfa-session|shared\/secret|secret-request\/secret)\/[^/?#]+/g;
 
 const scrubUrl = (value: string) => {
   if (!/^(https?:\/\/|\/)/.test(value)) return value;
