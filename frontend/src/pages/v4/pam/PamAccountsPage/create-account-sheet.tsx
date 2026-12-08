@@ -29,6 +29,7 @@ import {
   type TPamAccountTemplateWithCount
 } from "@app/hooks/api/pam";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
@@ -336,7 +337,7 @@ export const CreateAccountSheet = ({
       <Inset hang>
         <Inline gap={12} align="start" wrap={false}>
           <span className="cipher-lead-block">
-            <ProviderIcon icon={metadata.icon} alt="" size="md" />
+            <ProviderLogo icon={metadata.icon} alt="" />
           </span>
           <Stack gap={2}>
             <Inline gap={8} align="center">
