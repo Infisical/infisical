@@ -426,8 +426,7 @@ const SessionMenu = ({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={!isActive}
-            description={isActive ? undefined : "Only an active session can be revoked"}
+            disabledReason={isActive ? undefined : "Only an active session can be revoked"}
             onSelect={onRevoke}
           >
             <Icon name="x" />

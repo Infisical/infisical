@@ -188,16 +188,14 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
                   Copy profile ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={Boolean(editBlocked)}
-                  description={editBlocked}
+                  disabledReason={editBlocked}
                   onSelect={() => setEditing({ profile, mode: "edit" })}
                 >
                   <Icon name="pencil" />
                   Edit profile
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canCreate}
-                  description={canCreate ? undefined : RESTRICTED}
+                  disabledReason={canCreate ? undefined : RESTRICTED}
                   onSelect={() => setEditing({ profile, mode: "clone" })}
                 >
                   <Icon name="plus" />
@@ -206,8 +204,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(profile)}
                 >
                   <Icon name="trash" />

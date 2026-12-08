@@ -89,7 +89,7 @@ const EntryList = <T extends string>({
   typeLabels,
   shortLabels,
   placeholder,
-  canAdd,
+  addReason,
   onAdd,
   onChange
 }: {
@@ -101,14 +101,14 @@ const EntryList = <T extends string>({
   typeLabels: Record<T, string>;
   shortLabels: Record<T, string>;
   placeholder: (type: T) => string;
-  canAdd: boolean;
+  addReason?: string;
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
 }) => (
   <FieldSet
     legend={legend}
     actions={
-      <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
+      <Button variant="outline" size="sm" icon="plus" disabledReason={addReason} onClick={onAdd}>
         {addLabel}
       </Button>
     }
@@ -716,6 +716,18 @@ const DefaultsFields = ({
   const { defaults } = draft;
   const { usedSubjectTypes, availableSubjectTypes, keyUsageOptions, extendedKeyUsageOptions } =
     defaultOptionsOf(constraints, defaults.subjectAttributes);
+  let subjectAddReason: string | undefined;
+  let sanAddReason: string | undefined;
+  if (!constraints) {
+    subjectAddReason = "Wait for the policy to load";
+    sanAddReason = subjectAddReason;
+  } else {
+    if (!availableSubjectTypes.length)
+      subjectAddReason = constraints.subjectTypes.length
+        ? "Every allowed attribute is already added"
+        : "The policy allows no subject attributes";
+    if (!constraints.sanTypes.length) sanAddReason = "The policy allows no SANs";
+  }
   return !draft.policyId ? (
     <EmptyState
       size="sm"
@@ -749,7 +761,7 @@ const DefaultsFields = ({
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
         placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
-        canAdd={availableSubjectTypes.length > 0}
+        addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
             subjectAttributes: [
@@ -769,7 +781,7 @@ const DefaultsFields = ({
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
         placeholder={() => "example.com or *.example.com"}
-        canAdd={(constraints?.sanTypes.length ?? 0) > 0}
+        addReason={sanAddReason}
         onAdd={() =>
           setDefaults({
             sans: [

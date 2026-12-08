@@ -510,14 +510,23 @@ const StreamForm = ({
         <SheetFooter>
           <Inline gap={8} justify="between">
             {onBack ? (
-              <Button variant="ghost" icon="chev-left" onClick={onBack} disabled={isSubmitting}>
+              <Button
+                variant="ghost"
+                icon="chev-left"
+                onClick={onBack}
+                disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
+              >
                 Back
               </Button>
             ) : (
               <span />
             )}
             <Inline gap={8}>
-              <Button variant="outline" onClick={onCancel} disabled={isSubmitting}>
+              <Button
+                variant="outline"
+                onClick={onCancel}
+                disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
+              >
                 Cancel
               </Button>
               <Button

@@ -101,7 +101,9 @@ const IntegrationSheet = ({
         {platform === WorkflowIntegrationPlatform.MICROSOFT_TEAMS && (
           <MicrosoftTeamsIntegrationForm {...props} />
         )}
-        {!platform && <SheetForm title={title} lead={lead} saveDisabled />}
+        {!platform && (
+          <SheetForm title={title} lead={lead} saveDisabledReason="Select a platform first" />
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -250,8 +252,8 @@ export const WorkflowIntegrationsSettings = () => {
     renderMenu: (row) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canDelete}
-        description={canDelete ? undefined : RESTRICTED}
+        disabledReason={canDelete ? undefined : RESTRICTED}
+
         onSelect={() => setRemoving(row)}
       >
         <Icon name="trash" />

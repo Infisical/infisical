@@ -375,8 +375,8 @@ const IntegrationDetails = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
+
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />

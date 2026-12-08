@@ -258,7 +258,7 @@ const ConfirmDialogs = ({
             <Button
               variant="danger-ghost"
               size="sm"
-              disabled={pending}
+              disabledReason={pending ? "Wait for the deletion to be scheduled" : undefined}
               onClick={() => environment && onSwitch({ kind: "hard-delete", environment })}
             >
               Delete now
@@ -416,8 +416,8 @@ const PendingDeletionCard = ({
         renderMenu: (environment) => (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!canDelete}
-            description={canDelete ? undefined : RESTRICTED}
+            disabledReason={canDelete ? undefined : RESTRICTED}
+
             onSelect={() => onConfirm({ kind: "hard-delete", environment })}
           >
             <Icon name="trash" />
@@ -547,8 +547,8 @@ export const EnvironmentsSettings = () => {
     renderMenu: (environment) => (
       <>
         <DropdownMenuItem
-          disabled={Boolean(editBlocked)}
-          description={editBlocked}
+          disabledReason={editBlocked}
+
           onSelect={() => openEdit(environment)}
         >
           <Icon name="pencil" />
@@ -557,8 +557,8 @@ export const EnvironmentsSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
+
           onSelect={() => setConfirm({ kind: "schedule", environment })}
         >
           <Icon name="trash" />

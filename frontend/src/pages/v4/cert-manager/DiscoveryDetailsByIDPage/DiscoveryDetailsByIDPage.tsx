@@ -405,8 +405,7 @@ const DiscoveryDetail = ({
                 Copy job ID
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={Boolean(blocked(ProjectPermissionPkiDiscoveryActions.Edit))}
-                description={blocked(ProjectPermissionPkiDiscoveryActions.Edit)}
+                disabledReason={blocked(ProjectPermissionPkiDiscoveryActions.Edit)}
                 onSelect={() => setEditing(true)}
               >
                 <Icon name="pencil" />
@@ -415,8 +414,7 @@ const DiscoveryDetail = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(blocked(ProjectPermissionPkiDiscoveryActions.Delete))}
-                description={blocked(ProjectPermissionPkiDiscoveryActions.Delete)}
+                disabledReason={blocked(ProjectPermissionPkiDiscoveryActions.Delete)}
                 onSelect={() => setDeleting(true)}
               >
                 <Icon name="trash" />

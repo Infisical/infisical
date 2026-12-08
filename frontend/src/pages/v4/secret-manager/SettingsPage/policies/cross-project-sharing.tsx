@@ -252,8 +252,8 @@ export const CrossProjectSharingSection = ({
                 return (
                   <>
                     <DropdownMenuItem
-                      disabled={Boolean(edit)}
-                      description={edit}
+                      disabledReason={edit}
+
                       onSelect={() => {
                         setEditData({
                           targetProjectId: group.targetProjectId,
@@ -268,8 +268,8 @@ export const CrossProjectSharingSection = ({
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={Boolean(revoke)}
-                      description={revoke}
+                      disabledReason={revoke}
+
                       onSelect={() => setRevoking(group)}
                     >
                       <Icon name="trash" />

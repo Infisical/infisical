@@ -241,8 +241,7 @@ export const AlertsTab = () => {
           Copy ID
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => toggle(alert).catch(() => undefined)}
         >
           <Icon name={alert.enabled ? "x" : "check"} />
@@ -251,8 +250,7 @@ export const AlertsTab = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
           onSelect={() => setDeleting(alert)}
         >
           <Icon name="trash" />

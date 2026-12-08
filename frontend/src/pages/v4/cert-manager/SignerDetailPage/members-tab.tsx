@@ -198,8 +198,7 @@ export const MembersTab = ({
           renderMenu: (member) => (
             <DropdownMenuItem
               variant="destructive"
-              disabled={!canManageMembers}
-              description={reason}
+              disabledReason={reason}
               onSelect={() => setRemoving(member)}
             >
               <Icon name="trash" />

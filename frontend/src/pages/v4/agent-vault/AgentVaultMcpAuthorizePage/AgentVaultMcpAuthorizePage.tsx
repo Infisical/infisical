@@ -253,6 +253,14 @@ const McpAuthorize = () => {
 
   // The host is what tells a lookalike apart, so it stays beside a self-chosen name.
   const allowLabel = data ? `Allow ${mcpAppLabel(data.app)}` : "Allow";
+  let denyReason: string | undefined;
+  if (!data) denyReason = "Loading the request";
+  else if (createAuthorization.isPending) denyReason = `Connecting ${appName}`;
+  let allowReason: string | undefined;
+  if (!data) allowReason = "Loading the request";
+  else if (refusal) allowReason = refusal.message;
+  else if (isPkceMissing) allowReason = `${appName} didn't send an S256 PKCE code challenge`;
+  else if (denyAuthorization.isPending) allowReason = "Denying the request";
 
   const renderBody = () => {
     if (request.isPending) return <Skeleton lines={4} />;
@@ -396,7 +404,7 @@ const McpAuthorize = () => {
             className="flex-1"
             onClick={handleDeny}
             loading={denyAuthorization.isPending}
-            disabled={!data || createAuthorization.isPending}
+            disabledReason={denyReason}
           >
             Deny
           </Button>
@@ -416,7 +424,7 @@ const McpAuthorize = () => {
               className="min-w-0 flex-2"
               onClick={handleAllow}
               loading={createAuthorization.isPending}
-              disabled={!data || Boolean(refusal) || isPkceMissing || denyAuthorization.isPending}
+              disabledReason={allowReason}
               title={allowLabel}
             >
               <span className="min-w-0 truncate">{allowLabel}</span>

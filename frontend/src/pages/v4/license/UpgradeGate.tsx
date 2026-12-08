@@ -623,7 +623,11 @@ const ProductUpgradeGate = ({
   );
   if (requiredPlan && !planMeetsRequirement) {
     productUpgradeAction = (
-      <Button variant="primary" className="w-full" disabled>
+      <Button
+        variant="primary"
+        className="w-full"
+        disabledReason="The selected plan doesn't include this feature"
+      >
         Select {requiredPlan?.name ?? intent.planKey} or higher
       </Button>
     );
@@ -642,7 +646,11 @@ const ProductUpgradeGate = ({
     );
   } else if (requiredPlan && canManageBilling && checkoutFrozen) {
     productUpgradeAction = (
-      <Button variant="primary" className="w-full" disabled>
+      <Button
+        variant="primary"
+        className="w-full"
+        disabledReason="Purchases and plan changes are paused right now"
+      >
         Billing changes paused
       </Button>
     );

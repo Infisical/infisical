@@ -335,8 +335,7 @@ const EmailDomainsTable = ({
               <>
                 {row.status === "pending" && (
                   <DropdownMenuItem
-                    disabled={!canVerify}
-                    description={canVerify ? undefined : RESTRICTED}
+                    disabledReason={canVerify ? undefined : RESTRICTED}
                     onSelect={() => onVerify(row)}
                   >
                     <Icon name="shield-check" />
@@ -345,8 +344,7 @@ const EmailDomainsTable = ({
                 )}
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setRemoving(row)}
                 >
                   <Icon name="trash" />

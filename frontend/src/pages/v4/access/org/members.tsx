@@ -369,8 +369,7 @@ export const OrgMembersTab = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={Boolean(removeReason) || !canRemove}
-            description={removeReason ?? (canRemove ? undefined : RESTRICTED)}
+            disabledReason={removeReason ?? (canRemove ? undefined : RESTRICTED)}
             onSelect={() => setRemoving(member)}
           >
             <Icon name="trash" />
@@ -382,8 +381,7 @@ export const OrgMembersTab = () => {
         return (
           <>
             <DropdownMenuItem
-              disabled={!can(OrgPermissionMemberActions.Create)}
-              description={can(OrgPermissionMemberActions.Create) ? undefined : RESTRICTED}
+              disabledReason={can(OrgPermissionMemberActions.Create) ? undefined : RESTRICTED}
               onSelect={() => inviteAsDirectMember(member)}
             >
               <Icon name="user-plus" />
@@ -398,8 +396,7 @@ export const OrgMembersTab = () => {
       return (
         <>
           <DropdownMenuItem
-            disabled={!can(OrgPermissionMemberActions.Edit)}
-            description={can(OrgPermissionMemberActions.Edit) ? undefined : RESTRICTED}
+            disabledReason={can(OrgPermissionMemberActions.Edit) ? undefined : RESTRICTED}
             onSelect={() => openMember(member)}
           >
             <Icon name="settings" />
@@ -407,8 +404,7 @@ export const OrgMembersTab = () => {
           </DropdownMenuItem>
           {pending && !isSubOrg && (
             <DropdownMenuItem
-              disabled={!can(OrgPermissionMemberActions.Create)}
-              description={can(OrgPermissionMemberActions.Create) ? undefined : RESTRICTED}
+              disabledReason={can(OrgPermissionMemberActions.Create) ? undefined : RESTRICTED}
               onSelect={() => resend(membership.id)}
             >
               <Icon icon={MailIcon} />
@@ -416,8 +412,7 @@ export const OrgMembersTab = () => {
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            disabled={!can(OrgPermissionMemberActions.Edit)}
-            description={can(OrgPermissionMemberActions.Edit) ? undefined : RESTRICTED}
+            disabledReason={can(OrgPermissionMemberActions.Edit) ? undefined : RESTRICTED}
             onSelect={() => {
               if (!membership.isActive) {
                 updateMember(
@@ -475,16 +470,14 @@ export const OrgMembersTab = () => {
           />
         }
         actions={
-          <Gate allowed={canCreate}>
-            <Button
-              variant="accent"
-              icon="user-plus"
-              disabled={!canCreate}
-              onClick={() => setInviting({})}
-            >
-              {isSubOrg ? "Add" : "Invite"}
-            </Button>
-          </Gate>
+          <Button
+            variant="accent"
+            icon="user-plus"
+            disabledReason={canCreate ? undefined : RESTRICTED}
+            onClick={() => setInviting({})}
+          >
+            {isSubOrg ? "Add" : "Invite"}
+          </Button>
         }
       />
       <DataTable

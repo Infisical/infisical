@@ -182,7 +182,15 @@ export const KmipCertificateSheet = ({
         </SheetBody>
         <SheetFooter>
           <Inline gap={8} justify="end">
-            <Button variant="outline" disabled={pending} onClick={onClose}>
+            <Button
+              variant="outline"
+              disabledReason={
+                pending
+                  ? `Wait for the certificate to be ${isCsr ? "signed" : "generated"}`
+                  : undefined
+              }
+              onClick={onClose}
+            >
               Cancel
             </Button>
             <Button variant="accent" type="submit" form="kmip-client-certificate" loading={pending}>
