@@ -1292,6 +1292,7 @@ export const registerRoutes = async (
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     orgPermissionService,
     secretsPermissionService,
     orgInviteQuota,
@@ -2599,6 +2600,7 @@ export const registerRoutes = async (
     projectDAL,
     projectsService,
     projectManagementService: domains.projectManagement.projectManagementService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     projectQueue: projectQueueService,
     secretValueTrackingService,
     userDAL,

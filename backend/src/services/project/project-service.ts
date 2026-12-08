@@ -36,7 +36,11 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { ProjectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectProductPolicy,
+  TProjectManagementService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import {
   Project,
   TProjectsService,
@@ -109,7 +113,6 @@ import { WorkflowIntegration, WorkflowIntegrationStatus } from "../workflow-inte
 import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
 import { TProjectQueueFactory } from "./project-queue";
-import { getDefaultProjectMembershipRoleForUpdateProject } from "./project-role-fns";
 import {
   TCreateProjectDTO,
   TDeleteProjectDTO,
@@ -140,6 +143,7 @@ type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectManagementService: TProjectManagementService;
+  projectRoleService: Pick<TProjectRoleService, "resolveDefaultRole">;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -226,6 +230,7 @@ export const projectServiceFactory = ({
   projectDAL,
   projectsService,
   projectManagementService,
+  projectRoleService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -878,12 +883,9 @@ export const projectServiceFactory = ({
       if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
         throw new ForbiddenRequestError({ message: "Only project admins can change the default role" });
       }
-      productPolicy.assertHasDefaultMembershipRole();
-      defaultMembershipRole = await getDefaultProjectMembershipRoleForUpdateProject({
-        membershipRoleSlug: update.defaultMembershipRoleSlug,
-        project,
-        roleDAL,
-        plan: await licenseService.getPlan(project.orgId)
+      defaultMembershipRole = await projectRoleService.resolveDefaultRole({
+        projectId: project.id,
+        slug: update.defaultMembershipRoleSlug
       });
     }
 

@@ -14,7 +14,11 @@ import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/c
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectMemberKind,
+  TProjectMembershipService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
@@ -41,7 +45,6 @@ import { isCustomOrgRole } from "../org/org-role-fns";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectAccessRequestDALFactory } from "../project/project-access-request-dal";
 import { TProjectDALFactory } from "../project/project-dal";
-import { getDefaultProjectMembershipRoleSlug } from "../project/project-role-fns";
 import { TRoleDALFactory } from "../role/role-dal";
 import { TSmtpService } from "../smtp/smtp-service";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
@@ -90,6 +93,7 @@ type TMembershipUserServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
+  projectRoleService: Pick<TProjectRoleService, "getDefaultRoleSlug">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
@@ -119,6 +123,7 @@ export const membershipUserServiceFactory = ({
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
   projectMembershipService,
+  projectRoleService,
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
@@ -294,13 +299,8 @@ export const membershipUserServiceFactory = ({
 
     let { roles } = data;
     if (roles.length === 0) {
-      const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
-        projectDAL.findById(projectId)
-      );
-      if (project?.orgId !== dto.actor.org.id) {
-        throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
-      }
-      roles = [{ isTemporary: false, role: await getDefaultProjectMembershipRoleSlug({ project, roleDAL }) }];
+      const role = await projectRoleService.getDefaultRoleSlug({ actor: dto.actor, projectId });
+      roles = [{ isTemporary: false, role }];
     }
 
     await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles });
