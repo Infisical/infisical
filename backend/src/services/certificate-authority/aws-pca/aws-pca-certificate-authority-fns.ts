@@ -716,7 +716,7 @@ export const AwsPcaCertificateAuthorityFns = ({
       !resume.certificateArn.startsWith(`${certificateAuthorityArn}${AWS_PCA_CERTIFICATE_ARN_SEPARATOR}`)
     ) {
       throw new BadRequestError({
-        message: `This certificate authority now points to AWS Private CA '${certificateAuthorityArn}', but the certificate ${resume.certificateArn} was requested from another one. Revoke it there if it was issued, then request the certificate again.`
+        message: `This certificate authority now points to a different AWS Private CA than the one the certificate ${resume.certificateArn} was requested from. Revoke it there if it was issued, then request the certificate again.`
       });
     }
 

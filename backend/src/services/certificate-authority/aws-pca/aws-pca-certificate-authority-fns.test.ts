@@ -345,7 +345,8 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
     });
 
     await expect(result).rejects.toBeInstanceOf(BadRequestError);
-    await expect(result).rejects.toThrow("was requested from another one");
+    await expect(result).rejects.toThrow("now points to a different AWS Private CA");
+    await expect(result).rejects.not.toThrow("certificate-authority/example/");
     expect(commandsSent()).toEqual([]);
   });
 
