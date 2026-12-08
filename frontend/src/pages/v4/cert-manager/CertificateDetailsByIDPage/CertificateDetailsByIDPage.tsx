@@ -12,6 +12,7 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { DataList, type DataListItem, List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
@@ -131,11 +132,9 @@ const LinkedCertificate = ({
 }) => {
   const { data } = useV4Adapter("certificates").useCertificate(certificateId);
   return (
-    <Button variant="link" asChild>
-      <a href={certificateHref(orgId, certificateId, { applicationName })}>
-        {data?.certificate ? certificateName(data.certificate) : certificateId}
-      </a>
-    </Button>
+    <Link underline="always" href={certificateHref(orgId, certificateId, { applicationName })}>
+      {data?.certificate ? certificateName(data.certificate) : certificateId}
+    </Link>
   );
 };
 
@@ -389,9 +388,9 @@ const overviewItems = (
 
 const issuerOf = (cert: TCertificate, org: string) =>
   cert.caId ? (
-    <Button key="ca" variant="link" asChild>
-      <a href={`${org}/ca/${cert.caId}`}>{cert.caName ?? cert.caId}</a>
-    </Button>
+    <Link key="ca" underline="always" href={`${org}/ca/${cert.caId}`}>
+      {cert.caName ?? cert.caId}
+    </Link>
   ) : (
     cert.discoveryMetadata?.issuerCommonName || "None"
   );
