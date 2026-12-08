@@ -1026,12 +1026,13 @@ const ProviderPicker = ({
   onPick: (type: ExternalCaType) => void;
 }) => (
   <TilePicker
+    mediaStyle="logo"
     items={PROVIDERS.map((entry) => ({
       value: entry.type,
       title: entry.name,
       description: entry.description,
       ...(entry.image
-        ? { media: <ProviderIcon icon={entry.image} alt="" size="md" /> }
+        ? { media: <ProviderIcon icon={entry.image} alt="" size="fill" /> }
         : { icon: "lock" as const }),
       badge: locked(entry.type) && (
         <Badge size="sm" tone="info">
