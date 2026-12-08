@@ -3,8 +3,7 @@ import { z } from "zod";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { toIdSet } from "@app/lib/fn";
+import { BadRequestError } from "@app/lib/errors";
 import { TCertManagerProjectResolverFactory } from "@app/services/cert-manager-instance/cert-manager-project-resolver";
 import { CaAlertEvent, CERT_MANAGER_CA_RESOURCE_TYPE } from "@app/services/certificate-authority/ca-alert-events";
 import { PkiAlertScope } from "@app/services/telemetry/telemetry-types";
@@ -29,8 +28,9 @@ import {
   expiryDedupWindowHours,
   ExpiryFieldsSchema,
   filterIdsSchema,
-  formatIds,
+  assertAddedFilterIdsExist,
   getScopeWideAlertWebhookSource,
+  withFilterNames,
   resolveCertManagerProjectId
 } from "./cert-manager-alert-fns";
 import { TCaAlertCertificate, TCertManagerCaAlertDALFactory } from "./cert-manager-ca-alert-dal";
@@ -145,20 +145,17 @@ export const certManagerCaAlertProviderFactory = ({
     condition: unknown;
     previousCondition?: unknown;
   }): Promise<void> => {
-    if (!input.projectId) return;
-    const { caIds = [] } = CaFilterSchema.parse(input.condition ?? {});
-
-    const savedCaIds = toIdSet(parseFilters(input.previousCondition).caIds);
-    const addedCaIds = caIds.filter((id) => !savedCaIds.has(id.toLowerCase()));
-    if (!addedCaIds.length) return;
-
-    const foundCaIds = toIdSet(await certManagerCaAlertDAL.findProjectInternalCaIds(input.projectId, addedCaIds));
-    const missingCaIds = addedCaIds.filter((id) => !foundCaIds.has(id.toLowerCase()));
-    if (missingCaIds.length) {
-      throw new NotFoundError({
-        message: `${missingCaIds.length === 1 ? "Internal certificate authority" : "Internal certificate authorities"} not found in Certificate Manager: ${formatIds(missingCaIds)}`
-      });
-    }
+    const { projectId } = input;
+    if (!projectId) return;
+    const { caIds } = CaFilterSchema.parse(input.condition ?? {});
+    await assertAddedFilterIdsExist([
+      {
+        ids: caIds,
+        savedIds: parseFilters(input.previousCondition).caIds,
+        findExisting: (ids) => certManagerCaAlertDAL.findProjectInternalCaIds(projectId, ids),
+        notFound: { one: "Internal certificate authority", many: "Internal certificate authorities" }
+      }
+    ]);
   };
 
   const getFilters = async ({
@@ -171,20 +168,9 @@ export const certManagerCaAlertProviderFactory = ({
     const filtersByAlert = alerts.map((alert) => ({ id: alert.id, ...parseFilters(alert.condition) }));
     const caIds = [...new Set(filtersByAlert.flatMap((filters) => filters.caIds ?? []))];
 
-    const cas = projectId ? await certManagerCaAlertDAL.findCaNamesByIds(projectId, caIds) : [];
-    const nameById = new Map(cas.map((ca) => [ca.id.toLowerCase(), ca.name]));
+    const withNames = withFilterNames(projectId ? await certManagerCaAlertDAL.findCaNamesByIds(projectId, caIds) : []);
 
-    return new Map(
-      filtersByAlert.map((filters) => [
-        filters.id,
-        {
-          certificateAuthorities: (filters.caIds ?? []).map((id) => ({
-            id,
-            name: nameById.get(id.toLowerCase()) ?? null
-          }))
-        }
-      ])
-    );
+    return new Map(filtersByAlert.map((filters) => [filters.id, { certificateAuthorities: withNames(filters.caIds) }]));
   };
 
   const getTelemetryEvent = ({ action, orgId, projectId }: TAlertTelemetryInput) => {
