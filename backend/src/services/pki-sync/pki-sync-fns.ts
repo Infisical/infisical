@@ -288,7 +288,7 @@ const isDeliveredPredecessorGone = async (
     if (!immediateCompositePredecessor) immediateCompositePredecessor = predecessor;
     current = predecessor;
   }
-  return immediateCompositePredecessor
+  return immediateCompositePredecessor && !current?.renewedFromCertificateId
     ? immediateCompositePredecessor.status === CertStatus.REVOKED || Boolean(immediateCompositePredecessor.deletedAt)
     : false;
 };

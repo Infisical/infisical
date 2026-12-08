@@ -715,6 +715,41 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     expect(revokedRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
   });
 
+  test("a skipped renewal keeps protecting its entry when the walk stops before reaching the delivered certificate", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const deliveredArn = "arn:aws:acm:us-east-1:111111111111:certificate/delivered-rsa";
+    const compositeRenewals = Object.fromEntries(
+      Array.from({ length: 11 }, (_, index) => [
+        `composite-renewal-${index}`,
+        {
+          id: `composite-renewal-${index}`,
+          keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+          status: "active",
+          deletedAt: index === 0 ? new Date() : null,
+          renewedFromCertificateId: index === 10 ? "delivered-rsa-id" : `composite-renewal-${index + 1}`
+        }
+      ])
+    );
+
+    const run = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["composite", "classical"],
+      syncOptions,
+      [{ certificateId: "composite-certificate-id", externalIdentifier: deliveredArn }],
+      {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "composite-renewal-0" },
+        ...compositeRenewals,
+        "delivered-rsa-id": { id: "delivered-rsa-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
+      }
+    );
+
+    expect(run.retainedDestinationIdentifiers).toEqual(new Set([deliveredArn]));
+    expect(run.unretainedSkippedCertificateIds).toBeUndefined();
+  });
+
   test("a keystore export that skipped a composite certificate never delivered keeps removing certificates", async ({
     skip
   }) => {
