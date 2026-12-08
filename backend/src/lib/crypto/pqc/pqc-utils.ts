@@ -88,3 +88,11 @@ export const extractRawKeyFromSpki = (der: Buffer) => {
   const parsed = AsnConvert.parse(der, SubjectPublicKeyInfo);
   return Buffer.from(parsed.subjectPublicKey);
 };
+
+export const resolveSpkiPqcAlgorithm = (spkiDer: BufferSource): string | null => {
+  try {
+    return pqcOidToName(AsnConvert.parse(spkiDer, SubjectPublicKeyInfo).algorithm.algorithm);
+  } catch {
+    return null;
+  }
+};

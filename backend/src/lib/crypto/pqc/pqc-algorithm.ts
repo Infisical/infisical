@@ -30,6 +30,10 @@ class PqcAlgorithm {
   }
 }
 
+let pqcAlgorithmsRegistered = false;
+
 export const registerPqcAlgorithms = () => {
+  if (pqcAlgorithmsRegistered) return;
   container.registerSingleton(diAlgorithm, PqcAlgorithm);
+  pqcAlgorithmsRegistered = true;
 };

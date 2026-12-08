@@ -608,13 +608,7 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
     if (!isPqcOpensslAvailable) skip();
     const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
     const predecessorArn = "arn:aws:acm:us-east-1:111111111111:certificate/predecessor";
-    const syncRecords = [
-      {
-        certificateId: "composite-certificate-id",
-        externalIdentifier: predecessorArn,
-        syncMetadata: { files: ["/etc/ssl/predecessor.pem"] }
-      }
-    ];
+    const syncRecords = [{ certificateId: "composite-certificate-id", externalIdentifier: predecessorArn }];
     const skippedRenewal = { id: "composite-certificate-id", renewedFromCertificateId: "skipped-renewal-id" };
     const earlierSkippedRenewal = {
       id: "skipped-renewal-id",
@@ -636,7 +630,7 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
       deletedAt: null,
       renewedFromCertificateId: "older-id"
     });
-    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn, "/etc/ssl/predecessor.pem"]));
+    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
     expect(activeRun.unretainedSkippedCertificateIds).toBeUndefined();
 
     const revokedRun = await runWithInstalled({ status: "revoked", deletedAt: null });
@@ -659,9 +653,66 @@ describe("PkiSyncFns.syncCertificates with composite certificates", () => {
         "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
       }
     );
-    expect(revokedSkippedRun.retainedDestinationIdentifiers).toEqual(
-      new Set([predecessorArn, "/etc/ssl/predecessor.pem"])
+    expect(revokedSkippedRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
+  });
+
+  test("a skipped composite certificate that delivered its own files keeps them even after its predecessor is deleted", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+
+    const skippedRun = await syncCertificates(
+      PkiSync.LinuxServer,
+      ["composite", "classical"],
+      syncOptions,
+      [
+        {
+          certificateId: "composite-certificate-id",
+          externalIdentifier: "/etc/ssl/composite.pem",
+          syncMetadata: { files: ["/etc/ssl/composite.pem", "/etc/ssl/composite.key"] }
+        }
+      ],
+      {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "deleted-rsa-id" },
+        "deleted-rsa-id": { id: "deleted-rsa-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: new Date() }
+      }
     );
+    expect(skippedRun.retainedDestinationIdentifiers).toEqual(
+      new Set(["/etc/ssl/composite.pem", "/etc/ssl/composite.key"])
+    );
+    expect(skippedRun.unretainedSkippedCertificateIds).toBeUndefined();
+  });
+
+  test("a skipped renewal stops protecting files a revoked composite predecessor delivered as PEM", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+    const syncRecords = [{ certificateId: "composite-certificate-id", externalIdentifier: "/etc/ssl/composite.pem" }];
+    const runWithDeliveredComposite = (delivered: { status: string; deletedAt: Date | null }) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], syncOptions, syncRecords, {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "delivered-pem-id" },
+        "delivered-pem-id": { id: "delivered-pem-id", keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256", ...delivered }
+      });
+    };
+
+    const activeRun = await runWithDeliveredComposite({ status: "active", deletedAt: null });
+    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set(["/etc/ssl/composite.pem"]));
+    expect(activeRun.unretainedSkippedCertificateIds).toBeUndefined();
+
+    const revokedRun = await runWithDeliveredComposite({ status: "revoked", deletedAt: null });
+    expect(revokedRun.retainedDestinationIdentifiers).toBeUndefined();
+    expect(revokedRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
   });
 
   test("a keystore export that skipped a composite certificate never delivered keeps removing certificates", async ({

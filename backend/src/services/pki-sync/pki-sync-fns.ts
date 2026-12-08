@@ -265,21 +265,32 @@ const excludeUnsupportedCompositeCertificates = (pkiSync: TPkiSyncWithCredential
 
 const MAX_RENEWAL_ANCESTORS_CHECKED = 10;
 
+const hasOwnDeliveredFiles = (syncMetadata: unknown) =>
+  Boolean((syncMetadata as { files?: string[] } | null)?.files?.length);
+
 const isDeliveredPredecessorGone = async (
   certificateId: string,
-  certificateDAL: Pick<TCertificateDALFactory, "findById">
+  certificateDAL: Pick<TCertificateDALFactory, "findById">,
+  syncRecordsByCertificateId: Map<string, { syncMetadata?: unknown }>
 ) => {
   let current = await certificateDAL.findById(certificateId);
+  let immediateCompositePredecessor: { status: string; deletedAt?: Date | null } | undefined;
   for (let hop = 0; current?.renewedFromCertificateId && hop < MAX_RENEWAL_ANCESTORS_CHECKED; hop += 1) {
     // eslint-disable-next-line no-await-in-loop
     const predecessor = await certificateDAL.findById(current.renewedFromCertificateId);
     if (!predecessor) return true;
-    if (!isCompositeAlgorithm(predecessor.keyAlgorithm)) {
+    if (
+      !isCompositeAlgorithm(predecessor.keyAlgorithm) ||
+      hasOwnDeliveredFiles(syncRecordsByCertificateId.get(predecessor.id)?.syncMetadata)
+    ) {
       return predecessor.status === CertStatus.REVOKED || Boolean(predecessor.deletedAt);
     }
+    if (!immediateCompositePredecessor) immediateCompositePredecessor = predecessor;
     current = predecessor;
   }
-  return false;
+  return immediateCompositePredecessor
+    ? immediateCompositePredecessor.status === CertStatus.REVOKED || Boolean(immediateCompositePredecessor.deletedAt)
+    : false;
 };
 
 export const PkiSyncFns = {
@@ -386,15 +397,24 @@ export const PkiSyncFns = {
       const syncRecords = skippedCertificateIds.size
         ? await dependencies.certificateSyncDAL.findByPkiSyncId(pkiSync.id)
         : [];
+      const syncRecordsByCertificateId = new Map(
+        syncRecords
+          .filter((record): record is typeof record & { certificateId: string } => Boolean(record.certificateId))
+          .map((record) => [record.certificateId, record])
+      );
       const skippedRecords = syncRecords.filter(
         (record) => record.certificateId && skippedCertificateIds.has(record.certificateId)
       );
       const isReplacedCertificateGone: boolean[] = [];
       for (const record of skippedRecords) {
         isReplacedCertificateGone.push(
-          record.externalIdentifier
+          record.externalIdentifier && !hasOwnDeliveredFiles(record.syncMetadata)
             ? // eslint-disable-next-line no-await-in-loop
-              await isDeliveredPredecessorGone(record.certificateId as string, dependencies.certificateDAL)
+              await isDeliveredPredecessorGone(
+                record.certificateId as string,
+                dependencies.certificateDAL,
+                syncRecordsByCertificateId
+              )
             : false
         );
       }

@@ -10,6 +10,7 @@ import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { COMPOSITE_COMBINATIONS, isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
+import { pqcOidToName, resolveSpkiPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -507,7 +508,10 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   const signature = certObj.signatureAlgorithm as unknown as { name: string; hash?: { name: string } };
   const hashName = signature.hash?.name ?? "";
 
-  let keyAlgorithm: string = publicKeyAlgorithm.name;
+  let keyAlgorithm: string =
+    resolveSpkiPqcAlgorithm(certObj.publicKey.rawData) ??
+    pqcOidToName(publicKeyAlgorithm.name) ??
+    publicKeyAlgorithm.name;
   if (publicKeyAlgorithm.name.startsWith("RSA")) {
     const bits = publicKeyAlgorithm.modulusLength;
     keyAlgorithm = (bits && RSA_KEY_ALGORITHMS[bits]) || (bits ? `RSA_${bits}` : "RSA");
@@ -516,7 +520,7 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     keyAlgorithm = EC_CURVE_KEY_ALGORITHMS[curve] ?? (curve ? `EC_${curve}` : "EC");
   }
 
-  let signatureAlgorithm: string = signature.name;
+  let signatureAlgorithm: string = pqcOidToName(signature.name) ?? signature.name;
   if (signature.name === "RSASSA-PKCS1-v1_5") {
     signatureAlgorithm = RSA_SIGNATURE_ALGORITHMS[hashName] ?? `RSA-${hashName || "UNKNOWN"}`;
   } else if (signature.name === "ECDSA") {

@@ -408,6 +408,40 @@ describe("AWS KMS CA key source", () => {
     expect((command as ScheduleKeyDeletionCommand).input).toEqual({ KeyId: KEY_ARN, PendingWindowInDays: 30 });
   });
 
+  test("releasing a composite key retries each half and names the half AWS never scheduled for deletion", async () => {
+    const throttled = Object.assign(new Error("rate exceeded"), { name: "ThrottlingException" });
+    const accessDenied = Object.assign(new Error("denied"), { name: "AccessDeniedException" });
+    const scheduled: string[] = [];
+    let classicalAttempts = 0;
+    vi.spyOn(KMSClient.prototype, "send").mockImplementation((async (command: unknown) => {
+      const keyId = (command as ScheduleKeyDeletionCommand).input.KeyId as string;
+      if (keyId === COMPOSITE_CLASSICAL_ARN) {
+        classicalAttempts += 1;
+        if (classicalAttempts === 1) throw throttled;
+      }
+      if (keyId === COMPOSITE_ML_DSA_ARN) throw accessDenied;
+      scheduled.push(keyId);
+      return {};
+    }) as never);
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: {
+        appConnectionId: "conn",
+        externalKeyId: COMPOSITE_CLASSICAL_ARN,
+        postQuantumExternalKeyId: COMPOSITE_ML_DSA_ARN
+      }
+    });
+
+    const error = await release?.().then(
+      () => undefined,
+      (releaseError: Error) => releaseError
+    );
+    expect(scheduled).toEqual([COMPOSITE_CLASSICAL_ARN]);
+    expect(error?.message).toContain(COMPOSITE_ML_DSA_ARN);
+    expect(error?.message).not.toContain(`${COMPOSITE_CLASSICAL_ARN} (`);
+  });
+
   test("names the new key with an alias built from the CA name", async () => {
     const { aliasCalls } = rsaKms();
     const provider = awsKmsCaKeySourceFactory(buildDeps());

@@ -440,4 +440,114 @@ describe("renewal that replaces the GCP resource", () => {
     expect(clientMock.deleteCertificateMapEntry).not.toHaveBeenCalled();
     expect(clientMock.deleteCertificate).not.toHaveBeenCalled();
   });
+
+  test("trims a protected previous map entry to retained certificates before deleting co-bound stale certificates", async () => {
+    const retainedResource = resourceName("retained-rsa");
+    const revokedResource = resourceName("revoked-cert");
+    let previousMapCertificates = [retainedResource, revokedResource];
+    syncRecords = [
+      { id: "rec-retained", certificateId: "cert-retained", externalIdentifier: retainedResource },
+      { id: "rec-revoked", certificateId: "cert-revoked", externalIdentifier: revokedResource },
+      { id: "rec-a", certificateId: CERT_A, externalIdentifier: resourceName("cert-a") }
+    ];
+    certificateRows = { [CERT_A]: { id: CERT_A } };
+    clientMock.listCertificates.mockResolvedValue(
+      new Map([
+        [retainedResource, gcpCertificate("retained-rsa", entryName("previous-map"))],
+        [revokedResource, gcpCertificate("revoked-cert", entryName("previous-map"))],
+        [resourceName("cert-a"), gcpCertificate("cert-a", entryName("previous-map"))]
+      ])
+    );
+    clientMock.getCertificateMapEntry.mockImplementation(async (certificateMap: string) =>
+      certificateMap === "previous-map" ? managedEntry("previous-map", previousMapCertificates) : undefined
+    );
+    clientMock.updateCertificateMapEntryCertificates.mockImplementation(
+      async ({
+        certificateMap,
+        certificateResourceNames
+      }: {
+        certificateMap: string;
+        certificateResourceNames: string[];
+      }) => {
+        if (certificateMap === "previous-map") {
+          previousMapCertificates = certificateResourceNames;
+        }
+      }
+    );
+    clientMock.deleteCertificate.mockImplementation(async (certificateId: string) => {
+      if (previousMapCertificates.includes(resourceName(certificateId))) {
+        throw googleError(
+          409,
+          "FAILED_PRECONDITION",
+          "can't delete certificate that is referenced by a CertificateMapEntry"
+        );
+      }
+    });
+
+    const result = await buildFns().syncCertificates(
+      pkiSync({
+        retainedDestinationIdentifiers: new Set([retainedResource])
+      }),
+      { "cert-a": { cert: LEAF, privateKey: KEY, certificateId: CERT_A } } as never
+    );
+
+    expect(clientMock.updateCertificateMapEntryCertificates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        certificateMap: "previous-map",
+        certificateResourceNames: [retainedResource]
+      })
+    );
+    expect(clientMock.deleteCertificateMapEntry).not.toHaveBeenCalled();
+    expect(clientMock.deleteCertificate).toHaveBeenCalledWith("revoked-cert");
+    expect(clientMock.deleteCertificate).not.toHaveBeenCalledWith("retained-rsa");
+    expect(result.removed).toBe(1);
+    expect(result.failedRemovals).toBe(0);
+    expect(removedRecordIds.flat()).toContain("cert-revoked");
+  });
+
+  test("keeps a failed upload's serving certificate on the previous map entry when moving maps", async () => {
+    const retainedResource = resourceName("retained-rsa");
+    const failedResource = resourceName("cert-b");
+    syncRecords = [
+      { id: "rec-retained", certificateId: "cert-retained", externalIdentifier: retainedResource },
+      { id: "rec-a", certificateId: CERT_A, externalIdentifier: resourceName("cert-a") },
+      { id: "rec-b", certificateId: CERT_B, externalIdentifier: failedResource }
+    ];
+    certificateRows = { [CERT_A]: { id: CERT_A }, [CERT_B]: { id: CERT_B } };
+    clientMock.listCertificates.mockResolvedValue(
+      new Map([
+        [retainedResource, gcpCertificate("retained-rsa", entryName("previous-map"))],
+        [resourceName("cert-a"), gcpCertificate("cert-a", entryName("previous-map"))],
+        [failedResource, gcpCertificate("cert-b", entryName("previous-map"))]
+      ])
+    );
+    clientMock.getCertificateMapEntry.mockImplementation(async (certificateMap: string) =>
+      certificateMap === "previous-map"
+        ? managedEntry("previous-map", [retainedResource, resourceName("cert-a"), failedResource])
+        : undefined
+    );
+    clientMock.upsertCertificate.mockImplementation(async ({ certificateId }: { certificateId: string }) => {
+      if (certificateId === "cert-b") throw new Error("GCP rejected the certificate update");
+    });
+
+    const result = await buildFns().syncCertificates(
+      pkiSync({
+        retainedDestinationIdentifiers: new Set([retainedResource])
+      }),
+      {
+        "cert-a": { cert: LEAF, privateKey: KEY, certificateId: CERT_A },
+        "cert-b": { cert: LEAF, privateKey: KEY, certificateId: CERT_B }
+      } as never
+    );
+
+    expect(result.details?.failedUploads).toHaveLength(1);
+    expect(clientMock.updateCertificateMapEntryCertificates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        certificateMap: "previous-map",
+        certificateResourceNames: [retainedResource, failedResource]
+      })
+    );
+    expect(clientMock.deleteCertificateMapEntry).not.toHaveBeenCalled();
+    expect(clientMock.deleteCertificate).not.toHaveBeenCalledWith("cert-b");
+  });
 });

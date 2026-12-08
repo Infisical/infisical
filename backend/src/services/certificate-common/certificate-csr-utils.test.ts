@@ -1,8 +1,8 @@
 import { webcrypto } from "node:crypto";
 
-import { CertificationRequest } from "@peculiar/asn1-csr";
+import { CertificationRequest, CertificationRequestInfo } from "@peculiar/asn1-csr";
 import { AsnConvert } from "@peculiar/asn1-schema";
-import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
+import { AlgorithmIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -18,6 +18,44 @@ import {
   extractCertificateRequestFromCSR,
   extractSubjectAltNames
 } from "./certificate-csr-utils";
+
+describe("composite CSR validation without PQC OpenSSL", () => {
+  const buildUnregisteredCompositeCsr = () => {
+    const { oid } = COMPOSITE_COMBINATIONS[CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512];
+    const asn = new CertificationRequest({
+      certificationRequestInfo: new CertificationRequestInfo({
+        subjectPKInfo: new SubjectPublicKeyInfo({
+          algorithm: new AlgorithmIdentifier({ algorithm: oid }),
+          subjectPublicKey: new Uint8Array([1, 2, 3, 4]).buffer
+        })
+      }),
+      signatureAlgorithm: new AlgorithmIdentifier({ algorithm: oid }),
+      signature: new Uint8Array([5, 6, 7, 8]).buffer
+    });
+    return new x509.Pkcs10CertificateRequest(AsnConvert.serialize(asn));
+  };
+
+  it("rejects a composite CSR for a classical CA and rejects unverifiable composite signatures before PQC registration", async () => {
+    const csr = buildUnregisteredCompositeCsr();
+
+    await expect(
+      assertCsrKeyIssuable({ caName: "rsa-ca", caKeyAlgorithm: CertKeyAlgorithm.RSA_2048, csr })
+    ).rejects.toThrow("Only a composite certificate authority");
+
+    await expect(
+      assertCsrKeyIssuable({
+        caName: "composite-ca",
+        caKeyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
+        csr
+      })
+    ).rejects.toThrow("signature is invalid");
+
+    expect(extractAlgorithmsFromCSR(csr.toString("pem"))).toEqual({
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+  });
+});
 
 // the extraction every CSR-based enrollment shares; fixtures produced with openssl
 const WINDOWS_ORDER_CSR = `-----BEGIN CERTIFICATE REQUEST-----

@@ -49,7 +49,11 @@ import {
   PKI_TEXT_COLUMN_MAX_LENGTH,
   SUPPORTED_GENERAL_NAME_TYPES
 } from "../../certificate-common/certificate-constants";
-import { assertCsrKeyIssuable, parseCsr } from "../../certificate-common/certificate-csr-utils";
+import {
+  assertCsrKeyIssuable,
+  parseCsr,
+  resolvePublicKeyAlgorithmName
+} from "../../certificate-common/certificate-csr-utils";
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
 import {
@@ -2614,6 +2618,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         : signatureAlgorithmToAlgCfg(signatureAlgorithm, caKeyAlgorithm);
 
     const csrObj = new x509.Pkcs10CertificateRequest(csr);
+    const csrKeyAlgorithm = resolvePublicKeyAlgorithmName(csrObj.publicKey);
     await assertCsrKeyIssuable({ caName: ca.name, caKeyAlgorithm, csr: csrObj, hideCaName });
 
     const dn = extractDnParts(csrObj.subjectName);
@@ -2671,7 +2676,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         selectedKeyUsages = csrKeyUsages;
       } else if (dto.isFromProfile) {
         selectedKeyUsages = [];
-      } else if (isPqcAlgorithm(csrObj.publicKey.algorithm.name)) {
+      } else if (isPqcAlgorithm(csrKeyAlgorithm)) {
         selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE];
       } else {
         selectedKeyUsages = [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT];
@@ -2703,7 +2708,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     // Use the CSR's actual public key algorithm (not effectiveKeyAlgorithm which defaults to the CA's algo)
-    assertSignatureOnlyKeyUsages(csrObj.publicKey.algorithm.name, selectedKeyUsages);
+    assertSignatureOnlyKeyUsages(csrKeyAlgorithm, selectedKeyUsages);
 
     const keyUsagesBitValue = selectedKeyUsages.reduce((accum, keyUsage) => accum | x509.KeyUsageFlags[keyUsage], 0);
     if (keyUsagesBitValue) {

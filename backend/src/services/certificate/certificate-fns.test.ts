@@ -18,6 +18,8 @@ import {
   assertSignatureAlgorithmsMatch,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
+  containsCompositeCertificate,
+  extractCertificateAlgorithms,
   extractCertificateFields,
   extractExternallyIssuedCertificateFields,
   generatePkcs12FromCertificate,
@@ -31,7 +33,13 @@ import {
   resolveCertificateStatus,
   resolveCurrentCertificateStatus
 } from "./certificate-fns";
-import { CertExtendedKeyUsage, CertKeyUsage, CertStatus } from "./certificate-types";
+import {
+  CertExtendedKeyUsage,
+  CertKeyAlgorithm,
+  CertKeyUsage,
+  CertSignatureAlgorithm,
+  CertStatus
+} from "./certificate-types";
 
 describe("normalizeThumbprint", () => {
   const sha1Hex = "a".repeat(40);
@@ -1020,5 +1028,29 @@ describe("assertSignatureAlgorithmsMatch", () => {
     expect(() =>
       assertSignatureAlgorithmsMatch([new x509.X509Certificate(AsnConvert.serialize(withSpkiParams))])
     ).toThrow(BadRequestError);
+  });
+
+  test("identifies composite key and signature algorithms by OID without PQC OpenSSL registration", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const base = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=CompositeOID",
+      serialNumber: "03",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(base.rawData, Certificate);
+    asn.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.tbsCertificate.signature = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const compositeCert = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(extractCertificateAlgorithms(compositeCert)).toEqual({
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+    expect(containsCompositeCertificate(compositeCert.toString("pem"))).toBe(true);
   });
 });

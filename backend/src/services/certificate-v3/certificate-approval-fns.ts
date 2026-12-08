@@ -33,7 +33,10 @@ import {
   TRequestCustomExtension,
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateRequest } from "@app/services/certificate-policy/certificate-policy-types";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -1216,9 +1219,17 @@ export const certificateApprovalServiceFactory = (
         mappedCertificateRequest
       );
 
-      if (!validationResult.isValid) {
+      const policyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(certPolicy, {
+          keyAlgorithm: certificateRequestInput.keyAlgorithm,
+          signatureAlgorithm: certificateRequestInput.signatureAlgorithm
+        })
+      ];
+
+      if (policyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(policyViolations)
         });
       }
 

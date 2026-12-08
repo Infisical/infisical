@@ -290,10 +290,15 @@ export const reconcileLinuxServerRemovals = async (args: {
   const untrackCandidateIds = existingSyncRecords
     .map((record) => record.certificateId)
     .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
+  const ownDeliveredIds = new Set(
+    existingSyncRecords
+      .filter((record) => record.certificateId && (record.syncMetadata as TSyncMetadata)?.files?.length)
+      .map((record) => record.certificateId as string)
+  );
   const stillActiveIds = new Set(
     (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds))
       .map((cert) => cert.id)
-      .filter((id) => !pkiSync.unretainedSkippedCertificateIds?.has(id))
+      .filter((id) => ownDeliveredIds.has(id) || !pkiSync.unretainedSkippedCertificateIds?.has(id))
   );
 
   for (const record of existingSyncRecords) {

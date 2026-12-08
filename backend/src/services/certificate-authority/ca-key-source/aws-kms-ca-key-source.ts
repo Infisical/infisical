@@ -31,6 +31,7 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { retryWithBackoff } from "@app/lib/retry";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
@@ -60,6 +61,8 @@ import { AWS_KMS_REQUIRED_SIGNATURE_ALGORITHMS } from "./ca-key-source-fns";
 import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-types";
 
 const AWS_KMS_KEY_DELETION_WINDOW_DAYS = 30;
+const KEY_RELEASE_RETRIES = 2;
+const KEY_RELEASE_RETRY_DELAY_MS = 500;
 
 type TAwsKmsCaKeySourceDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
@@ -367,10 +370,22 @@ export const awsKmsCaKeySourceFactory = ({
 
       const client = await $getKmsClient(appConnectionId, parseAwsKmsKeyArnRegion(keyArn));
       return async () => {
-        await Promise.all([
-          $scheduleKeyDeletion(client, keyArn),
-          ...(mlDsaKeyArn ? [$scheduleKeyDeletion(client, mlDsaKeyArn)] : [])
-        ]);
+        const keyArns = mlDsaKeyArn ? [keyArn, mlDsaKeyArn] : [keyArn];
+        const results = await Promise.allSettled(
+          keyArns.map((arn) =>
+            retryWithBackoff(() => $scheduleKeyDeletion(client, arn), KEY_RELEASE_RETRIES, KEY_RELEASE_RETRY_DELAY_MS)
+          )
+        );
+        const failures = results.flatMap((result, index) =>
+          result.status === "rejected" ? [{ arn: keyArns[index], error: result.reason as unknown }] : []
+        );
+        if (failures.length) {
+          throw new Error(
+            `AWS KMS keys still active after the CA was deleted, schedule their deletion in AWS: ${failures
+              .map(({ arn, error }) => `${arn} (${error instanceof Error ? error.message : String(error)})`)
+              .join("; ")}`
+          );
+        }
       };
     }
   };

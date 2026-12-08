@@ -49,7 +49,10 @@ import {
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { recordNewCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import {
@@ -96,9 +99,7 @@ import {
   CertificateIssuanceOperation,
   CertKeyUsageType,
   CertPolicyState,
-  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
-  POLICY_KEY_ALGORITHM_TO_REQUEST,
-  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
+  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE
 } from "../certificate-common/certificate-constants";
 import {
   assertCsrKeyIssuable,
@@ -731,9 +732,17 @@ export const certificateV3ServiceFactory = ({
         { profileCustomExtensions: profile.defaults?.customExtensions }
       );
 
-      if (!validationResult.isValid) {
+      const approvalPolicyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(policy, {
+          keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm,
+          signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm
+        })
+      ];
+
+      if (approvalPolicyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(approvalPolicyViolations)
         });
       }
 
@@ -896,19 +905,13 @@ export const certificateV3ServiceFactory = ({
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestWithDefaults.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    // The policy validator only checks an algorithm the request sets, so a missing one is added here to report every
-    // violation in one response.
-    const policyViolations = [...validationResult.errors];
-    if (policy.algorithms?.keyAlgorithm && !effectiveKeyAlgorithm) {
-      policyViolations.push(
-        `The certificate policy restricts key algorithms, so the request must set one. Add keyAlgorithm to the request, or set a default key algorithm on the certificate profile. Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
-      );
-    }
-    if (policy.algorithms?.signature && !effectiveSignatureAlgorithm) {
-      policyViolations.push(
-        `The certificate policy restricts signature algorithms, so the request must set one. Add signatureAlgorithm to the request, or set a default signature algorithm on the certificate profile. Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
-      );
-    }
+    const policyViolations = [
+      ...validationResult.errors,
+      ...findMissingPolicyAlgorithmViolations(policy, {
+        keyAlgorithm: effectiveKeyAlgorithm,
+        signatureAlgorithm: effectiveSignatureAlgorithm
+      })
+    ];
 
     if (policyViolations.length > 0) {
       throw new BadRequestError({

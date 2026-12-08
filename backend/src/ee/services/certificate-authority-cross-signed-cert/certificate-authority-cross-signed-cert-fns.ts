@@ -157,8 +157,10 @@ export const validateCrossSignedCertificate = async ({
   assertSignatureAlgorithmsMatch([crossSignedCertObj, ...chainCertObjs]);
 
   const [issuerCertObj] = chainCertObjs;
-  const classicalChainCertObj = isCompositeAlgorithm(caCertObj.publicKey.algorithm.name)
-    ? chainCertObjs.find((chainCertObj) => !isCompositeAlgorithm(chainCertObj.publicKey.algorithm.name))
+  const classicalChainCertObj = isCompositeAlgorithm(extractCertificateAlgorithms(caCertObj).keyAlgorithm)
+    ? chainCertObjs.find(
+        (chainCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(chainCertObj).keyAlgorithm)
+      )
     : undefined;
   if (classicalChainCertObj) {
     throw new BadRequestError({
