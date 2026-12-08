@@ -166,14 +166,14 @@ function ProviderSelect({ onSelect }: { onSelect: (type: SecretRotation) => void
         title: SECRET_ROTATION_MAP[type].name,
         description: ROTATION_DESCRIPTIONS[type],
         corner: apps.join(" or "),
-        media: <ProviderIcon icon={SECRET_ROTATION_MAP[type].image} alt="" size="xl" />,
+        media: <ProviderIcon icon={SECRET_ROTATION_MAP[type].image} alt="" size="fill" />,
         keywords: [type, ...apps]
       };
     });
   return (
     <TilePicker
       items={items}
-      mediaSize="lg"
+      mediaStyle="logo"
       onSelect={(type) => onSelect(type as SecretRotation)}
       searchLabel="Search secret rotation providers"
       searchPlaceholder="Search providers..."

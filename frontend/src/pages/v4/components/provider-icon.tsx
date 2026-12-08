@@ -38,6 +38,26 @@ const providerIconVariants: Record<string, { onLight?: string; onDark?: string }
   "Vercel.png": { onLight: "Vercel.on-light.png" }
 };
 
+const PLATE_ICONS = new Set<string>([
+  "Ab Initio.png",
+  "Amazon ECS.png",
+  "AWS Lambda.png",
+  "Camunda.png",
+  "Checkly.png",
+  "CircleCI.png",
+  "DotNet.png",
+  "Heroku.png",
+  "Imperva.png",
+  "incident.io.png",
+  "NetScaler.png",
+  "Ona.png",
+  "OVH.png",
+  "Portainer.png",
+  "SentinelOne.png",
+  "Windows.png",
+  "Zabbix.png"
+]);
+
 export const providerIconPath = (icon: string, theme: "light" | "dark") => {
   const variants = providerIconVariants[icon];
   const variant = theme === "light" ? variants?.onLight : variants?.onDark;
@@ -55,7 +75,7 @@ export function ProviderIcon({
 }: Omit<React.ComponentPropsWithoutRef<"img">, "alt" | "src" | "width" | "height"> & {
   icon: string;
   alt: string;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "fill";
   ref?: React.Ref<HTMLImageElement>;
 }) {
   const src = providerIconPath(icon, useScheme() ?? "light");
@@ -82,6 +102,7 @@ export function ProviderIcon({
       alt={alt}
       data-slot="provider-icon"
       data-size={size}
+      data-plate={PLATE_ICONS.has(icon) ? "" : undefined}
       className={cn(styles.icon, className)}
       onError={(event) => {
         setFailedSrc(src);

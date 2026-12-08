@@ -285,7 +285,7 @@ export function DynamicSecretFlow({
       description: DYNAMIC_SECRET_DESCRIPTIONS[item.provider],
       eyebrow: providerFamily,
       icon: logoFileName ? undefined : ("key" as const),
-      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="xl" />,
+      media: logoFileName && <ProviderIcon icon={logoFileName} alt="" size="fill" />,
       keywords: [item.provider]
     };
   });
@@ -369,7 +369,7 @@ export function DynamicSecretFlow({
             <SheetBody>
               <TilePicker
                 items={providerItems}
-                mediaSize="lg"
+                mediaStyle="logo"
                 onSelect={(next) => selectProvider(next as DynamicSecretProviders)}
                 searchLabel="Search dynamic secret providers"
                 searchPlaceholder="Search providers, such as SQL, AWS, MongoDB..."
