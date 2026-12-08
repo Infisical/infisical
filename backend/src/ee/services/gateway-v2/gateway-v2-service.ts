@@ -90,7 +90,7 @@ type TGatewayV2ServiceFactoryDep = {
   gatewayV2DAL: TGatewayV2DALFactory;
   relayDAL: TRelayDALFactory;
   orgPermissionService: TOrgPermissionService;
-  orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole" | "findById">;
+  orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole" | "findRootOrgDetails">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   eventEmitter: TEventEmitter;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findByGatewayId" | "countByGatewayId">;
@@ -154,12 +154,13 @@ export const gatewayV2ServiceFactory = ({
     permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
   };
 
+  // Sub-orgs can't change org settings, so the root org's setting covers their gateways. Without it, nothing updates.
   const $getAutoUpdateContext = async (orgId: string) => {
-    const [org, latestVersion] = await Promise.all([
-      orgDAL.findById(orgId),
+    const [rootOrg, latestVersion] = await Promise.all([
+      orgDAL.findRootOrgDetails(orgId),
       gatewayV2ReleaseService.getLatestVersion()
     ]);
-    return { orgAutoUpdateEnabled: org?.gatewayAutoUpdateEnabled ?? true, latestVersion };
+    return { orgAutoUpdateEnabled: rootOrg?.gatewayAutoUpdateEnabled ?? false, latestVersion };
   };
 
   // What each gateway is told to run and what it last reported about getting there, for the gateway pages.
