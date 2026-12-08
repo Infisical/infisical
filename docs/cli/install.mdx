@@ -20,7 +20,41 @@ Check that the installation worked:
 infisical --version
 ```
 
-If you install the CLI in production, such as on a server or in a container image, pin a specific version so every reinstall gets the same one. The [CLI releases](https://github.com/Infisical/cli/releases) list every version.
+## Install a specific version
+
+If you install the CLI in production, such as on a server or in a container image, pin a specific version so every reinstall gets the same one. Replace `<version>` with a version from the [CLI releases](https://github.com/Infisical/cli/releases), without the leading `v`, such as `0.45.19`. On Linux, add the package repository first with the `curl` command from the install step above.
+
+<CodeGroup>
+
+```bash macOS
+brew install infisical/get-cli/infisical@<version>
+```
+
+```bash Windows (winget)
+winget install infisical --version <version>
+```
+
+```bash npm
+npm install -g @infisical/cli@<version>
+```
+
+```bash Debian/Ubuntu
+sudo apt-get update && sudo apt-get install -y infisical=<version>
+```
+
+```bash RedHat/CentOS/Amazon Linux
+sudo yum install infisical-<version>
+```
+
+```bash Alpine
+sudo apk update && sudo apk add infisical=<version>
+```
+
+</CodeGroup>
+
+winget doesn't carry every release. Run `winget show infisical --versions` to list the versions it has.
+
+Scoop and the Arch Linux package install only the latest version. To pin a version on those, download the archive for your platform from the [CLI releases](https://github.com/Infisical/cli/releases).
 
 ## Next steps
 
