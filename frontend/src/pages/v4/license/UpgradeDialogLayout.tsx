@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useIsMobile } from "@infisical/cipher/hooks/use-mobile";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { useScheme } from "@infisical/cipher/scope";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@infisical/cipher/ui/dialog";
@@ -44,13 +45,14 @@ const washLevel = (tier?: { index: number; count: number }) => {
 // Light reads the hue tint, since the accent is too pale on the light tint for yellow hues.
 const TierWash = ({ seed, level }: { seed: string; level: number }) => {
   const isDark = useScheme() === "dark";
+  const scale = useIsMobile() ? 0.5 : 1;
   return WASH_LEVELS.map((wash, index) => (
     <div key={wash.reach} className={styles.wash} data-active={index === level || undefined}>
       <Halftone
         anchor="top-right"
         tone={isDark ? "accent" : "hue"}
         intensity={isDark ? 1 : 1.4}
-        reach={wash.reach}
+        reach={wash.reach * scale}
         depth={wash.depth}
         seed={seed}
         ambient
