@@ -197,9 +197,9 @@ const unwrap = (node: Node) => {
   return current;
 };
 
-const keyName = (property: Node) => {
+const keyName = (property: Node, file: string) => {
   const key = property.key as { type: string; name?: string; value?: unknown; start: number };
-  if (property.computed) return `#${key.start}`;
+  if (property.computed) return `${file}#${key.start}`;
   return key.name ?? String(key.value);
 };
 
@@ -209,7 +209,7 @@ const keyNames = (node: Node, file: string, depth: number): Set<string> | undefi
   if (depth > 40 || object.type !== "ObjectExpression") return undefined;
   const names = new Set<string>();
   for (const property of object.properties as Node[]) {
-    if (property.type !== "SpreadElement") names.add(keyName(property));
+    if (property.type !== "SpreadElement") names.add(keyName(property, file));
     else {
       const argument = unwrap(property.argument as Node);
       let inner: Set<string> | undefined;
