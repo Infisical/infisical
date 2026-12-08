@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { envConfig } from "@app/config/env";
 import { useServerConfig } from "@app/context";
 import { isValidEmail } from "@app/helpers/email";
+import { preserveFirstTouch } from "@app/helpers/firstTouch";
 import { preserveHubSpotUtk } from "@app/helpers/utmTracking";
 import { useSendVerificationEmail } from "@app/hooks/api";
 import { LoginMethod } from "@app/hooks/api/admin/types";
@@ -103,6 +104,7 @@ export const EmailStep = ({
   const handleSocialSignup = (method: LoginMethod) => {
     if (isPreview) return;
     preserveHubSpotUtk();
+    preserveFirstTouch();
     const query = callbackPort ? `?callback_port=${encodeURIComponent(callbackPort)}` : "";
     const popup = window.open(`/api/v1/sso/redirect/${method}${query}`);
     if (popup) window.close();
