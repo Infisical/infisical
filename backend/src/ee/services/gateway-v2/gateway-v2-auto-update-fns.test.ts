@@ -187,6 +187,18 @@ describe("getAutoUpdateStatusFields", () => {
     expect(fields.autoUpdateStatusMessage).toBeNull();
     expect(fields.autoUpdateStatusReportedAt).toBeInstanceOf(Date);
   });
+
+  test("drops credentials from URLs in the message", () => {
+    const fields = getAutoUpdateStatusFields({
+      status: GatewayAutoUpdateStatus.Failed,
+      version: "0.45.20",
+      message:
+        'Couldn\'t update to version 0.45.20: Get "https://mirror-user:p@ss@mirror.example.com/v0.45.20/checksums.txt": EOF, then https://token@mirror.example.com/v0.45.20 returned HTTP 404.'
+    });
+    expect(fields.autoUpdateStatusMessage).toBe(
+      'Couldn\'t update to version 0.45.20: Get "https://mirror.example.com/v0.45.20/checksums.txt": EOF, then https://mirror.example.com/v0.45.20 returned HTTP 404.'
+    );
+  });
 });
 
 describe("GatewayCliVersionSchema", () => {

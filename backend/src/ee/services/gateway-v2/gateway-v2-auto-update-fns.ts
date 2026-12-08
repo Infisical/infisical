@@ -1,3 +1,4 @@
+import RE2 from "re2";
 import { z } from "zod";
 
 import { TGatewaysV2 } from "@app/db/schemas";
@@ -82,12 +83,16 @@ export const resolveGatewayAutoUpdateTarget = ({
   return { targetVersion: latestVersion, pinned: false };
 };
 
+// A message can quote the release mirror's URL, and anyone who can list gateways reads it, so credentials in a URL
+// are dropped before it's stored.
+const URL_CREDENTIALS_RE2 = new RE2("([a-z][a-z0-9+.-]*://)[^\\s/?#]*@", "gi");
+
 // Written on every heartbeat, nulls included, so a gateway that stops reporting (a downgrade to a CLI without
 // auto-update) doesn't keep showing a stale status.
 export const getAutoUpdateStatusFields = (report?: TGatewayAutoUpdateReport) => ({
   autoUpdateStatus: report?.status ?? null,
   autoUpdateStatusVersion: report?.version ?? null,
-  autoUpdateStatusMessage: report?.message || null,
+  autoUpdateStatusMessage: report?.message ? report.message.replace(URL_CREDENTIALS_RE2, "$1") : null,
   autoUpdateStatusReportedAt: report ? new Date() : null
 });
 
