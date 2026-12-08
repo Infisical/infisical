@@ -71,3 +71,18 @@ export const flushAuditLogs = async (dto: { authToken: string; projectId: string
     match: (log) => log.event.metadata.certId === dto.certificateId
   });
 };
+
+type TAuditLogCall = { actor: { type: string }; event: { type: EventType; metadata: Record<string, unknown> } };
+
+// Records events at the call, for a spec whose plan keeps no audit logs, so none reach the audit_logs table.
+export const spyOnAuditLogs = () => {
+  const { auditLog } = (
+    globalThis as unknown as { testServices: { auditLog: { createAuditLog: (dto: unknown) => Promise<void> } } }
+  ).testServices;
+  const spy = vi.spyOn(auditLog, "createAuditLog");
+  return {
+    events: (type: EventType) =>
+      spy.mock.calls.map(([dto]) => dto as TAuditLogCall).filter(({ event }) => event.type === type),
+    restore: () => spy.mockRestore()
+  };
+};

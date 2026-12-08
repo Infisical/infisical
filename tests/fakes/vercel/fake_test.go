@@ -126,6 +126,88 @@ func TestFake_Env(t *testing.T) {
 		require.Empty(t, list(t, ts, "tok").Envs)
 	})
 
+	t.Run("should write the valid items of a batch and list the refused ones under failed", func(t *testing.T) {
+		t.Parallel()
+		ts := newServer(t)
+
+		code, body := do(t, ts, http.MethodPost, "tok", "/v10/projects/prj_app/env?upsert=true", []map[string]any{
+			{"key": "API_KEY", "value": "v", "type": "encrypted", "target": []string{"production"}},
+			{"key": "1BAD", "value": "v", "type": "encrypted", "target": []string{"production"}},
+		})
+
+		require.Equalf(t, http.StatusCreated, code, "%s", body)
+		require.Contains(t, string(body), `"envVarKey":"1BAD"`)
+		require.Len(t, list(t, ts, "tok").Envs, 1)
+	})
+
+	t.Run("should answer 400 with every failure when nothing in a batch is accepted", func(t *testing.T) {
+		t.Parallel()
+		ts := newServer(t)
+
+		code, body := do(t, ts, http.MethodPost, "tok", "/v10/projects/prj_app/env?upsert=true", []map[string]any{
+			{"key": "1BAD", "value": "v", "type": "encrypted", "target": []string{"production"}},
+			{"key": "ALSO-BAD", "value": "v", "type": "encrypted", "target": []string{"production"}},
+		})
+
+		require.Equalf(t, http.StatusBadRequest, code, "%s", body)
+		require.Contains(t, string(body), `"envVarKey":"ALSO-BAD"`)
+	})
+
+	t.Run("should update the matching record in place when upserting the same key and target", func(t *testing.T) {
+		t.Parallel()
+		ts := newServer(t)
+		_, _ = create(t, ts, "tok", "API_KEY", "old", "encrypted", "production")
+		id := list(t, ts, "tok").Envs[0].ID
+
+		code, body := do(t, ts, http.MethodPost, "tok", "/v10/projects/prj_app/env?upsert=true", []map[string]any{
+			{"key": "API_KEY", "value": "new", "type": "encrypted", "target": []string{"production"}},
+		})
+
+		require.Equalf(t, http.StatusCreated, code, "%s", body)
+		got := list(t, ts, "tok").Envs
+		require.Len(t, got, 1)
+		require.Equal(t, id, got[0].ID)
+		_, body = do(t, ts, http.MethodGet, "tok", envs+"/"+id, nil)
+		require.Contains(t, string(body), `"value":"new"`)
+	})
+
+	t.Run("should split a record covering several targets when upserting one of them", func(t *testing.T) {
+		t.Parallel()
+		ts := newServer(t)
+		_, _ = create(t, ts, "tok", "API_KEY", "shared", "encrypted", "production", "preview")
+
+		code, body := do(t, ts, http.MethodPost, "tok", "/v10/projects/prj_app/env?upsert=true", []map[string]any{
+			{"key": "API_KEY", "value": "prod", "type": "encrypted", "target": []string{"production"}},
+		})
+
+		require.Equalf(t, http.StatusCreated, code, "%s", body)
+		values := map[string]string{}
+		for _, e := range list(t, ts, "tok").Envs {
+			_, raw := do(t, ts, http.MethodGet, "tok", envs+"/"+e.ID, nil)
+			var full struct {
+				Value  string   `json:"value"`
+				Target []string `json:"target"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &full))
+			values[full.Target[0]] = full.Value
+		}
+		require.Equal(t, map[string]string{"preview": "shared", "production": "prod"}, values)
+	})
+
+	t.Run("should delete many by id, skipping ids that are gone, and answer 404 when none exist", func(t *testing.T) {
+		t.Parallel()
+		ts := newServer(t)
+		_, _ = create(t, ts, "tok", "API_KEY", "v", "encrypted", "production")
+		id := list(t, ts, "tok").Envs[0].ID
+
+		code, body := do(t, ts, http.MethodDelete, "tok", "/v1/projects/prj_app/env", map[string]any{"ids": []string{id, "env_gone"}})
+		require.Equalf(t, http.StatusOK, code, "%s", body)
+		require.Empty(t, list(t, ts, "tok").Envs)
+
+		code, _ = do(t, ts, http.MethodDelete, "tok", "/v1/projects/prj_app/env", map[string]any{"ids": []string{id}})
+		require.Equal(t, http.StatusNotFound, code)
+	})
+
 	t.Run("should keep each token's projects apart", func(t *testing.T) {
 		t.Parallel()
 		ts := newServer(t)

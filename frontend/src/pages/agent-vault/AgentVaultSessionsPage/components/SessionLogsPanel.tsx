@@ -504,8 +504,8 @@ export const SessionLogsPanel = ({ session }: Props) => {
     }
 
     const offDescription = canEditSessionLogSettings
-      ? "Turn them on in Settings to record what your agents do."
-      : "Ask a project admin to turn them on.";
+      ? "Turn them on in Settings to record what your agents do and count their LLM usage."
+      : "Ask a project admin to turn them on. LLM usage is counted only while they're on.";
 
     return (
       <Empty className="border">

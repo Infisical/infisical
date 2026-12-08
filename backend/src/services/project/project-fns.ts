@@ -1,4 +1,3 @@
-import { ProjectVersion, TProjects } from "@app/db/schemas";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { AddUserToWsDTO } from "./project-types";
@@ -48,14 +47,4 @@ export const createProjectKey = ({ publicKey, privateKey, plainProjectKey }: TCr
     .encrypt(randomBytes, publicKey, privateKey);
 
   return { key: encryptedProjectKey, iv: encryptedProjectKeyIv };
-};
-
-export const verifyProjectVersions = (projects: Pick<TProjects, "version">[], version: ProjectVersion) => {
-  for (const project of projects) {
-    if (project.version !== version) {
-      return false;
-    }
-  }
-
-  return true;
 };

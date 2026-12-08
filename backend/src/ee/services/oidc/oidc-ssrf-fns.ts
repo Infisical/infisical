@@ -7,6 +7,7 @@ import { ClientMetadata, custom, Issuer } from "openid-client";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
+import { logger } from "@app/lib/logger";
 import { buildOidcDiscoveryDocumentUrl } from "@app/lib/oauth";
 import { stripIpv6Brackets } from "@app/lib/tls";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE, ssrfSafeLookup, validateAndPinUrl } from "@app/lib/validator";
@@ -43,11 +44,25 @@ export class SsrfSafeIssuer extends Issuer {
 // the WHATWG parser the checks use (http://127.0.0.1%61.example is 127.0.0.1a.example to one and 127.0.0.1 to the
 // other). Given a URL that already names /.well-known/, it requests that URL unchanged, through the WHATWG
 // parser, so build it here and check exactly what will be requested.
-export const discoverOidcIssuer = async (discoveryURL: string) => {
+export const discoverOidcIssuer = async (discoveryURL: string, orgId: string) => {
   const discoveryDocumentUrl = buildOidcDiscoveryDocumentUrl(discoveryURL);
 
-  await validateAndPinUrl(discoveryDocumentUrl);
-  return SsrfSafeIssuer.discover(discoveryDocumentUrl);
+  try {
+    await validateAndPinUrl(discoveryDocumentUrl);
+    return await SsrfSafeIssuer.discover(discoveryDocumentUrl);
+  } catch (err) {
+    if (err instanceof BadRequestError) throw err;
+    const { host } = new URL(discoveryDocumentUrl);
+    const { name, code, response } = err as { name?: string; code?: string; response?: { statusCode?: number } };
+    logger.warn(
+      { orgId, host, errorName: name, errorCode: code, statusCode: response?.statusCode },
+      `OIDC discovery failed [orgId=${orgId}] [host=${host}]`
+    );
+    throw new BadRequestError({
+      message:
+        "Infisical could not reach your organization's OIDC provider. It may be offline. Try again later, or ask your organization admin to check the OIDC configuration."
+    });
+  }
 };
 
 // Checks every endpoint the login flow calls and installs the lookup hook on the issuer (JWKS) and the client

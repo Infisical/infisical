@@ -41,6 +41,12 @@ export const projectBotServiceFactory = ({
       const doc = await projectBotDAL.findOne({ projectId }, tx);
       if (doc) return doc;
 
+      const project = await projectDAL.findById(projectId, tx);
+
+      if (project.version === ProjectVersion.V2 || project.version === ProjectVersion.V3) {
+        throw new BadRequestError({ message: "Failed to create bot, project is upgraded." });
+      }
+
       const keys =
         privateKey && publicKey ? { privateKey, publicKey } : await crypto.encryption().asymmetric().generateKeyPair();
 
@@ -50,12 +56,6 @@ export const projectBotServiceFactory = ({
         .encryption()
         .symmetric()
         .encryptWithRootEncryptionKey(keys.privateKey);
-
-      const project = await projectDAL.findById(projectId, tx);
-
-      if (project.version === ProjectVersion.V2 || project.version === ProjectVersion.V3) {
-        throw new BadRequestError({ message: "Failed to create bot, project is upgraded." });
-      }
 
       return projectBotDAL.create(
         {

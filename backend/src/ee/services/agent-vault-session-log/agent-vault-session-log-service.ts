@@ -18,6 +18,8 @@ import { isS3DirectoryBucket } from "@app/services/object-storage/object-storage
 import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
+import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { priceChunkLlmUsage } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
@@ -85,7 +87,8 @@ type TAgentVaultSessionLogServiceFactoryDep = {
     "findOne" | "findByProjectIdFromPrimary" | "upsert"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne">;
-  agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "addChunkCounts">;
+  agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "transaction" | "claimChunk" | "addChunkCounts">;
+  agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
@@ -123,6 +126,7 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultSessionLogConfigDAL,
   agentVaultSessionDAL,
   agentVaultSessionStatsDAL,
+  agentVaultLlmUsageDAL,
   agentVaultProxyDAL,
   appConnectionDAL,
   appConnectionService,
@@ -274,13 +278,22 @@ export const agentVaultSessionLogServiceFactory = ({
         logger.warn(error, `agentVaultSessionLog: could not add a chunk to the live feed [sessionId=${session.id}]`)
       );
 
-    // The proxy's own counts, unchecked, since Infisical never opens a chunk. A retry that asks for a new link counts
-    // its chunk again; rare enough for a display number. Not awaited, for the same reason as the live feed.
-    if (chunk.recordCount !== undefined) {
+    // The proxy's own counts and LLM usage, unchecked, since Infisical never opens a chunk. Usage is priced now, against
+    // today's list prices. A chunk counts once even when the proxy asks for a new upload link for it. Not awaited, for
+    // the same reason as the live feed.
+    const { recordCount, llmUsage } = chunk;
+    if (recordCount !== undefined || llmUsage) {
       void agentVaultSessionStatsDAL
-        .addChunkCounts(session.id, {
-          requests: chunk.recordCount,
-          brokered: getChunkDecisionProperties(chunk).brokered ?? null
+        .transaction(async (tx) => {
+          if (!(await agentVaultSessionStatsDAL.claimChunk(session.id, proxyId, chunk.chunkId, tx))) return;
+          if (recordCount !== undefined) {
+            await agentVaultSessionStatsDAL.addChunkCounts(
+              session.id,
+              { requests: recordCount, brokered: getChunkDecisionProperties(chunk).brokered ?? null },
+              tx
+            );
+          }
+          if (llmUsage) await agentVaultLlmUsageDAL.addChunkUsage(session.id, priceChunkLlmUsage(llmUsage), tx);
         })
         .catch((error) =>
           logger.warn(error, `agentVaultSessionLog: could not add a chunk's counts [sessionId=${session.id}]`)

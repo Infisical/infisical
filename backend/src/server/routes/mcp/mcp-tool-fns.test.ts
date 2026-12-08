@@ -1,6 +1,7 @@
 import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -100,6 +101,12 @@ describe("MCP tool refusals", () => {
 
     expect(result.isError).toBe(true);
     expect(recordPermissionDenied).not.toHaveBeenCalled();
+  });
+
+  test("a domain error is reported with its own message", async () => {
+    const { result } = await callFailingTool(new EntityNotFoundError({ message: "Project with ID 'p' not found" }));
+
+    expect(result.content[0].text).toBe("Project with ID 'p' not found");
   });
 
   test("a user the org check refuses, such as under newly enforced SSO, never reaches the tool", async () => {

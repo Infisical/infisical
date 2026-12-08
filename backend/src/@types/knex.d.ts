@@ -107,6 +107,9 @@ import {
   TAlertSlackMessages,
   TAlertSlackMessagesInsert,
   TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -758,6 +761,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -845,6 +851,11 @@ import {
   TPamAccountTemplatesUpdate
 } from "@app/db/schemas/pam-account-templates";
 import { TPamAccounts, TPamAccountsInsert, TPamAccountsUpdate } from "@app/db/schemas/pam-accounts";
+import {
+  TPamDeviceVerifications,
+  TPamDeviceVerificationsInsert,
+  TPamDeviceVerificationsUpdate
+} from "@app/db/schemas/pam-device-verifications";
 import {
   TPamDiscoveredAccounts,
   TPamDiscoveredAccountsInsert,
@@ -1207,6 +1218,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponses,
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
+    >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
     >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;
@@ -1645,6 +1661,11 @@ declare module "knex/types/tables" {
       TAlertSlackMessagesInsert,
       TAlertSlackMessagesUpdate
     >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
+    >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,
       TAppConnectionsInsert,
@@ -2013,6 +2034,11 @@ declare module "knex/types/tables" {
       TPamAccountPolicies,
       TPamAccountPoliciesInsert,
       TPamAccountPoliciesUpdate
+    >;
+    [TableName.PamDeviceVerification]: KnexOriginal.CompositeTableType<
+      TPamDeviceVerifications,
+      TPamDeviceVerificationsInsert,
+      TPamDeviceVerificationsUpdate
     >;
     [TableName.PamSession]: KnexOriginal.CompositeTableType<TPamSessions, TPamSessionsInsert, TPamSessionsUpdate>;
     [TableName.PamSessionEventBatch]: KnexOriginal.CompositeTableType<

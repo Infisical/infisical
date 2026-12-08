@@ -1,0 +1,105 @@
+---
+title: "List access bundles"
+description: "List Agent Vault access bundles with the Node.js SDK."
+---
+
+`client.agentVault().accessBundles.list()` lists the [access bundles](/documentation/platform/agent-vault/access-bundles) in an Agent Vault project. If the client logs in as a member, `list` returns only the access bundles granted to the member.
+
+If you pass `onBehalfOfUserEmail` or `onBehalfOfUserId`, the client must log in as a machine identity with a [delegation](/documentation/platform/agent-vault/sessions-on-behalf-of-users#set-up-a-delegation) that covers the user. `list` then returns only the access bundles that both the user and the machine identity can use, and `requiresSetup` and `servicesRequiringSetup` refer to the user's personal values. You can't combine `onBehalfOfUserEmail` or `onBehalfOfUserId` with `granted`.
+
+## Parameters
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list access bundles from.
+    </ResponseField>
+    <ResponseField name="search" type="string">
+      Text to find in access bundle names and descriptions.
+    </ResponseField>
+    <ResponseField name="requiresSetup" type="boolean">
+      `true` to list only the access bundles with services that still need your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), or `false` to list the rest (defaults to listing both).
+    </ResponseField>
+    <ResponseField name="granted" type="boolean">
+      `true` to list only the access bundles granted to you directly or through a group, or `false` to list the ones you can use only because you're an admin (defaults to listing both).
+    </ResponseField>
+    <ResponseField name="onBehalfOfUserEmail" type="string">
+      The email address of a user, to list the access bundles that a session on behalf of the user could use (throws an `InfisicalSDKError` if you also pass `onBehalfOfUserId`).
+    </ResponseField>
+    <ResponseField name="onBehalfOfUserId" type="string">
+      The ID of a user, to list the access bundles that a session on behalf of the user could use (throws an `InfisicalSDKError` if you also pass `onBehalfOfUserEmail`).
+    </ResponseField>
+    <ResponseField name="orderBy" type="string">
+      What to sort the access bundles by, `name`, `serviceCount`, or `createdAt` (defaults to `createdAt`).
+    </ResponseField>
+    <ResponseField name="orderDirection" type="string">
+      The direction to sort in, `asc` or `desc` (defaults to `desc`).
+    </ResponseField>
+    <ResponseField name="limit" type="number">
+      The maximum number of access bundles to return, from 1 to 100 (defaults to `20`).
+    </ResponseField>
+    <ResponseField name="offset" type="number">
+      The number of access bundles to skip (defaults to `0`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="ListAgentVaultAccessBundlesResponse">
+  The access bundles in `accessBundles`, and the total number of matching access bundles in `totalCount` (in each access bundle, `servicesRequiringSetup` lists the services that still need your personal values).
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { accessBundles, totalCount } = await client.agentVault().accessBundles.list({
+  projectId: "<project-id>",
+});
+```
+
+```typescript With filters
+const { accessBundles, totalCount } = await client.agentVault().accessBundles.list({
+  projectId: "<project-id>",
+  search: "release",
+  requiresSetup: false,
+  granted: true,
+  orderBy: "name",
+  orderDirection: "asc",
+  limit: 20,
+  offset: 0
+});
+```
+
+```typescript On behalf of a user
+const { accessBundles } = await client.agentVault().accessBundles.list({
+  projectId: "<project-id>",
+  onBehalfOfUserEmail: "<user-email>",
+  requiresSetup: false
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "accessBundles": [
+    {
+      "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+      "name": "release",
+      "description": "Release and deploy tools",
+      "serviceCount": 2,
+      "memberCount": 4,
+      "hostPatterns": ["api.github.com", "registry.npmjs.org"],
+      "servicesRequiringSetup": [],
+      "createdAt": "2026-11-18T14:22:10.000Z",
+      "updatedAt": "2026-11-25T09:41:37.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

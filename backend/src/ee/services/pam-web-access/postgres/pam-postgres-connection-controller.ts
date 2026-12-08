@@ -11,7 +11,11 @@ import {
   type TTabScopedMessage
 } from "../pam-data-explorer-ws-types";
 import { DATA_EXPLORER_MAX_RESULT_BYTES, estimateRowBytes } from "../pam-web-access-fns";
-import { sendCancelRequest, splitPostgresStatements } from "./pam-postgres-data-explorer-fns";
+import {
+  buildSearchPathStartupOption,
+  sendCancelRequest,
+  splitPostgresStatements
+} from "./pam-postgres-data-explorer-fns";
 import { getTableDetailQuery } from "./pam-postgres-data-explorer-metadata";
 
 const pgTypes = {
@@ -69,7 +73,17 @@ export const createPostgresConnectionController = async (
   params: ControllerParams,
   { lexicalFallback = false } = {}
 ): Promise<TConnectionController> => {
-  const { relayPort, username, database, sessionId, connectionId, sendResponse, onUnexpectedTermination } = params;
+  const {
+    relayPort,
+    username,
+    database,
+    connectionDetails,
+    sessionId,
+    connectionId,
+    sendResponse,
+    onUnexpectedTermination
+  } = params;
+  const { schema } = connectionDetails as { schema?: unknown };
 
   const pgClient = new pg.Client({
     host: "localhost",
@@ -80,6 +94,9 @@ export const createPostgresConnectionController = async (
     ssl: false,
     connectionTimeoutMillis: 30_000,
     statement_timeout: 30_000,
+    // A startup option rather than a SET, so it is in place before the first statement and the session recording
+    // doesn't show a query the user never ran
+    options: typeof schema === "string" && schema ? buildSearchPathStartupOption(schema) : undefined,
     types: pgTypes
   });
 

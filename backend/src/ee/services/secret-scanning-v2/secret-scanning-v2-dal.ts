@@ -31,7 +31,6 @@ import {
   TFindOpt
 } from "@app/lib/knex";
 import { OrderByDirection } from "@app/lib/types";
-import { fromStoredAppConnectionApp } from "@app/services/app-connection/app-connection-stored-app";
 
 export type TSecretScanningV2DALFactory = ReturnType<typeof secretScanningV2DALFactory>;
 
@@ -150,7 +149,7 @@ const expandSecretScanningDataSource = <
     connectionId,
     connection: connectionId
       ? {
-          app: fromStoredAppConnectionApp(connectionApp),
+          app: connectionApp,
           id: connectionId,
           name: connectionName,
           orgId: connectionOrgId,
@@ -1685,6 +1684,40 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  const findScannedLocationsByFingerprints = async (
+    { resourceId, fingerprints }: { resourceId: string; fingerprints: string[] },
+    tx?: Knex
+  ): Promise<TSecretScanningScannedLocation[]> => {
+    try {
+      const locations: TSecretScanningScannedLocation[] = [];
+
+      for (const chunk of chunkArray(fingerprints, FINDINGS_UPSERT_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const rows = await (tx || db)(TableName.SecretScanningFindingLocation)
+          .join(
+            TableName.SecretScanningFinding,
+            `${TableName.SecretScanningFinding}.id`,
+            `${TableName.SecretScanningFindingLocation}.findingId`
+          )
+          .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
+          .whereIn(`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk)
+          .select(
+            db.ref("id").withSchema(TableName.SecretScanningFinding),
+            db.ref("status").withSchema(TableName.SecretScanningFinding),
+            db.ref("fingerprint").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("rule").withSchema(TableName.SecretScanningFindingLocation),
+            db.ref("details").withSchema(TableName.SecretScanningFindingLocation)
+          );
+
+        locations.push(...rows.map((row) => ({ ...row, isNew: false })));
+      }
+
+      return locations;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find Scanned By Fingerprints - Secret Scanning Finding Location" });
+    }
+  };
+
   const findLocationResourcesByFindingIds = async (findingIds: string[], tx?: Knex) => {
     if (!findingIds.length) return [];
 
@@ -1749,6 +1782,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     },
     locations: {
       findByFindingId: findLocationsByFindingId,
+      findScannedByFingerprints: findScannedLocationsByFingerprints,
       findResourcesByFindingIds: findLocationResourcesByFindingIds
     },
     configs: configOrm

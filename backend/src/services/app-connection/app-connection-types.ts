@@ -64,6 +64,12 @@ import {
   TValidateAzureAppConfigurationConnectionCredentialsSchema
 } from "./azure-app-configuration";
 import {
+  TAzureBlobStorageConnection,
+  TAzureBlobStorageConnectionConfig,
+  TAzureBlobStorageConnectionInput,
+  TValidateAzureBlobStorageConnectionCredentialsSchema
+} from "./azure-blob-storage";
+import {
   TAzureClientSecretsConnection,
   TAzureClientSecretsConnectionConfig,
   TAzureClientSecretsConnectionInput,
@@ -99,6 +105,12 @@ import {
   TBitbucketConnectionInput,
   TValidateBitbucketConnectionCredentialsSchema
 } from "./bitbucket";
+import {
+  TBuildkiteConnection,
+  TBuildkiteConnectionConfig,
+  TBuildkiteConnectionInput,
+  TValidateBuildkiteConnectionCredentialsSchema
+} from "./buildkite";
 import {
   TCamundaConnection,
   TCamundaConnectionConfig,
@@ -491,6 +503,12 @@ import {
   TValidateSalesforceConnectionCredentialsSchema
 } from "./salesforce";
 import {
+  TSentinelOneConnection,
+  TSentinelOneConnectionConfig,
+  TSentinelOneConnectionInput,
+  TValidateSentinelOneConnectionCredentialsSchema
+} from "./sentinelone";
+import {
   TServiceNowConnection,
   TServiceNowConnectionConfig,
   TServiceNowConnectionInput,
@@ -685,6 +703,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TPortainerConnection
   | TJenkinsConnection
   | TCoolifyConnection
+  | TBuildkiteConnection
   | THasuraCloudConnection
   | TQoveryConnection
   | TLiteLLMConnection
@@ -698,9 +717,11 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
+  | TAzureBlobStorageConnection
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
+  | TSentinelOneConnection
   | TLinearConnection
   | TRfc2136Connection
 );
@@ -797,6 +818,7 @@ export type TAppConnectionInput = { id: string } & (
   | TPortainerConnectionInput
   | TJenkinsConnectionInput
   | TCoolifyConnectionInput
+  | TBuildkiteConnectionInput
   | THasuraCloudConnectionInput
   | TQoveryConnectionInput
   | TLiteLLMConnectionInput
@@ -810,9 +832,11 @@ export type TAppConnectionInput = { id: string } & (
   | TRedfishConnectionInput
   | TServiceNowConnectionInput
   | TS3CompatibleConnectionInput
+  | TAzureBlobStorageConnectionInput
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
+  | TSentinelOneConnectionInput
   | TLinearConnectionInput
   | TRfc2136ConnectionInput
 );
@@ -943,6 +967,7 @@ export type TAppConnectionConfig =
   | TPortainerConnectionConfig
   | TJenkinsConnectionConfig
   | TCoolifyConnectionConfig
+  | TBuildkiteConnectionConfig
   | THasuraCloudConnectionConfig
   | TQoveryConnectionConfig
   | TLiteLLMConnectionConfig
@@ -956,9 +981,11 @@ export type TAppConnectionConfig =
   | TRedfishConnectionConfig
   | TServiceNowConnectionConfig
   | TS3CompatibleConnectionConfig
+  | TAzureBlobStorageConnectionConfig
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
+  | TSentinelOneConnectionConfig
   | TLinearConnectionConfig
   | TRfc2136ConnectionConfig;
 
@@ -1046,6 +1073,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidatePortainerConnectionCredentialsSchema
   | TValidateJenkinsConnectionCredentialsSchema
   | TValidateCoolifyConnectionCredentialsSchema
+  | TValidateBuildkiteConnectionCredentialsSchema
   | TValidateHasuraCloudConnectionCredentialsSchema
   | TValidateQoveryConnectionCredentialsSchema
   | TValidateLiteLLMConnectionCredentialsSchema
@@ -1059,9 +1087,11 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateRedfishConnectionCredentialsSchema
   | TValidateServiceNowConnectionCredentialsSchema
   | TValidateS3CompatibleConnectionCredentialsSchema
+  | TValidateAzureBlobStorageConnectionCredentialsSchema
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
+  | TValidateSentinelOneConnectionCredentialsSchema
   | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 
@@ -1088,7 +1118,7 @@ export type TListAwsConnectionListeners = {
 
 export type TAppConnectionCredentialsValidator = (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">
 ) => Promise<TAppConnection["credentials"]>;
 
 export type TAppConnectionTransitionCredentialsToPlatform = (

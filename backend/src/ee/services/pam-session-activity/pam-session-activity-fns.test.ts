@@ -187,6 +187,7 @@ describe("buildPamSessionActivityEvents", () => {
     expect(event.eventMetadata.output?.length).toBeLessThan(70_000);
   });
 
+  // 50k events take seconds of pure CPU, more on a busy CI runner, hence the timeout.
   test("reports what it can't map from an oversized chunk instead of dropping it silently", () => {
     const entries = Array.from({ length: 50_002 }, () => ({ timestamp, input: "SELECT 1", output: "" }));
 
@@ -197,7 +198,7 @@ describe("buildPamSessionActivityEvents", () => {
       eventType: PamSessionActivityEventType.Skipped,
       eventMetadata: { reason: PamSessionActivitySkipReason.TooManyEvents, skippedEvents: 2 }
     });
-  });
+  }, 30_000);
 
   test("removes terminal escape sequences from what it sends", () => {
     const [event] = build([terminal("input", "$ ls\u001b[31m --color\u001b[0m", { channelType: "exec" })]);

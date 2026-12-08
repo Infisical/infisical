@@ -6,6 +6,8 @@ Set `resourceType` and `resourceId` to the certificates the alert covers:
 | Application | `cert-manager.application` | The application's ID, from [the list applications endpoint](/api-reference/endpoints/pki/applications/configuration/list) |
 | Signer certificate expiration | `cert-manager.signer` | Leave out |
 
+An application can have up to 20 alerts, of any type.
+
 Set `eventType` to the event the alert watches:
 
 | Event | Organization-wide alert | Application alert |

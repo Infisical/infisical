@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"net/http"
 	"sort"
@@ -123,6 +124,29 @@ func TestKmsKey_BulkImport(t *testing.T) {
 		require.Equal(t, local.Sum(nil), gotMac)
 	})
 
+	t.Run("should import an RSA 2048 key in PKCS#1 format, as GitHub issues App keys, and sign an RS256 JWT its public key verifies", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newProject(t, tn)
+		appKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+		appKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(appKey)})
+		jwtSigningInput := []byte(base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." +
+			base64.RawURLEncoding.EncodeToString([]byte(`{"iat":1700000000,"exp":1700000600,"iss":"123456"}`)))
+
+		// Action
+		res, result := bulkImport(t, tn.Admin.API, proj, importEntry{"github-app", kms.SignVerify, "RSA_2048", b64(appKeyPEM)})
+
+		// Assert
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		signature := signOK(t, tn.Admin.API, importedIDs(t, result)["github-app"], "RSASSA_PKCS1_V1_5_SHA_256", jwtSigningInput)
+		publicDER, err := x509.MarshalPKIXPublicKey(appKey.Public())
+		require.NoError(t, err)
+		require.NoError(t, verifyLocally(t, publicDER, "RSASSA_PKCS1_V1_5_SHA_256", jwtSigningInput, signature))
+	})
+
 	t.Run("should carry exported keys into another project, where they decrypt and sign as the originals", func(t *testing.T) {
 		t.Parallel()
 
@@ -156,12 +180,15 @@ func TestKmsKey_BulkImport(t *testing.T) {
 		existing := kms.NewKey(t, proj, kms.WithName("existing"))
 		rsa2048, err := rsa.GenerateKey(rand.Reader, 2048)
 		require.NoError(t, err)
+		rsa4096, err := rsa.GenerateKey(rand.Reader, 4096)
+		require.NoError(t, err)
 
 		// Action
 		res, result := bulkImport(t, tn.Admin.API, proj,
 			importEntry{"fresh", kms.EncryptDecrypt, "aes-256-gcm", b64(randomBytes(t, 32))},
 			importEntry{"existing", kms.EncryptDecrypt, "aes-256-gcm", b64(randomBytes(t, 32))},
 			importEntry{"short-rsa", kms.SignVerify, "RSA_4096", pkcs8PEM(t, rsa2048)},
+			importEntry{"long-rsa", kms.SignVerify, "RSA_2048", pkcs8PEM(t, rsa4096)},
 			importEntry{"short-aes", kms.EncryptDecrypt, "aes-256-gcm", b64(randomBytes(t, 16))},
 		)
 
@@ -176,6 +203,7 @@ func TestKmsKey_BulkImport(t *testing.T) {
 		require.Equal(t, map[string]string{
 			"existing":  `A key with the name "existing" already exists in this project`,
 			"short-rsa": "Key material does not match the declared algorithm. Expected an RSA 4096-bit key.",
+			"long-rsa":  "Key material does not match the declared algorithm. Expected an RSA 2048-bit key.",
 			"short-aes": "Invalid key material length for aes-256-gcm. Expected 32 bytes, got 16.",
 		}, errs)
 		require.Equal(t, existing, kms.GetKey(t, proj, existing.ID))

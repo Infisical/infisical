@@ -17,6 +17,8 @@ import { SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
+import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import {
   booleanSchema,
   SanitizedDynamicSecretSchema,
@@ -226,7 +228,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeProxiedServices: z
           .boolean()
           .default(true)
-          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices)
+          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeProxiedServices),
+        includeImportDetails: z.boolean().default(false).describe(DASHBOARD.SECRET_OVERVIEW_LIST.includeImportDetails)
       }),
       response: {
         200: z.object({
@@ -279,7 +282,11 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
               }),
               sourceProjectName: z.string().optional(),
               environment: z.string(),
-              isAccessRevoked: z.boolean()
+              isAccessRevoked: z.boolean(),
+              isSourceMissing: z.boolean().optional(),
+              isReplicationRunning: z.boolean().optional(),
+              hasNestedImports: z.boolean().optional(),
+              importedSecretCount: z.number().int().optional()
             })
             .array()
             .optional(),
@@ -358,6 +365,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         includeSecretRotations,
         includeHoneyTokens,
         includeProxiedServices,
+        includeImportDetails,
         environments
       } = req.body;
 
@@ -435,7 +443,8 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
             path: secretPath,
             // search: removing because this prevents searching imported secrets which are fetched separately client side
             limit: remainingLimit,
-            offset: adjustedOffset
+            offset: adjustedOffset,
+            includeImportDetails
           });
 
           await server.services.auditLog.createAuditLog({
@@ -1802,12 +1811,14 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { secretPath, projectId, environment, viewSecretValue, hideUnreadableValues } = req.query;
 
       const keys = req.query.keys?.split(",").filter((key) => Boolean(key.trim())) ?? [];
       if (!keys.length) throw new BadRequestError({ message: "One or more keys required" });
 
+      const orgBudget = server.secretsOrgBudget(req, reply);
+      const readSlot = server.secretReadSlot(req, reply);
       const { secrets } = await server.services.secret.getSecretsRaw({
         personalOverridesBehavior: PersonalOverridesBehavior.IncludeAll,
         secretImportReferencesBehavior: SecretImportReferencesBehavior.SourceEnvironment,
@@ -1817,8 +1828,13 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
         environment,
         projectId,
         path: secretPath,
-        keys
+        keys,
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
+      orgBudget.charge(countReturnedSecrets({ secrets }));
 
       if (viewSecretValue) {
         void server.services.secretReadActivity.recordRead({
@@ -1968,10 +1984,11 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { secretPath, projectId, environment, secretKey, isOverride } = req.query;
 
       const secret = await server.services.secret.getSecretByNameRaw({
+        secretReadSlot: secretImportSearchSlot(server.secretsOrgBudget(req, reply), server.secretReadSlot(req, reply)),
         actor: req.actor,
         viewSecretValue: true,
         environment,
@@ -2018,6 +2035,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
     config: {
       rateLimit: secretsLimit
     },
+    serializerCompiler: fastJsonSerializerCompiler,
     schema: {
       operationId: "getSecretImports",
       querystring: z.object({
@@ -2048,11 +2066,18 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
+      const orgBudget = server.secretsOrgBudget(req, reply);
+      const readSlot = server.secretReadSlot(req, reply);
       const importedSecrets = await server.services.secretImport.getRawSecretsFromImports({
         actor: req.actor,
-        ...req.query
+        ...req.query,
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
+      orgBudget.charge(countReturnedSecrets({ secrets: [], imports: importedSecrets }));
 
       await server.services.auditLog.createAuditLog({
         projectId: req.query.projectId,

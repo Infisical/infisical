@@ -51,6 +51,7 @@ export enum ApplicationCertificatePermissionActions {
   Edit = "edit",
   Delete = "delete",
   RequestRevocation = "request-revocation",
+  RequestDeletion = "request-deletion",
   ReadPrivateKey = "read-private-key",
   Import = "import"
 }
@@ -208,6 +209,7 @@ const buildApplicationOperatorPermissionRules = () => {
       ApplicationCertificatePermissionActions.Create,
       ApplicationCertificatePermissionActions.Edit,
       ApplicationCertificatePermissionActions.RequestRevocation,
+      ApplicationCertificatePermissionActions.RequestDeletion,
       ApplicationCertificatePermissionActions.ReadPrivateKey,
       ApplicationCertificatePermissionActions.Import
     ],

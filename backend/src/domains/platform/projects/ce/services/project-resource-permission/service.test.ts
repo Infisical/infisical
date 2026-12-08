@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -73,6 +74,34 @@ const arrange = ({ onProjectAccess }: { onProjectAccess?: TProjectAccessListener
 };
 
 describe("ProjectResourcePermissionService.getResourcePermission", () => {
+  test("should read the resource memberships with the caller's read option", async () => {
+    // Setup
+    const { actor, addProjectRole, addResourceRole, projectId, projects } = arrange();
+    await addProjectRole(ProjectMembershipRole.Member);
+    await addResourceRole("f1", "viewer");
+    const getActorGrants = vi.spyOn(projects.actorGrantsService, "getActorGrants");
+
+    // Action
+    await projects.projectResourcePermissionService.getResourcePermission<TSet>(
+      {
+        actor: actor(),
+        projectId,
+        type: ProjectType.PAM,
+        resources: [{ resourceType: "pam-folder", resourceId: "f1" }],
+        roles
+      },
+      { readFrom: ReadFrom.Primary }
+    );
+
+    // Assert
+    expect(getActorGrants).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: expect.objectContaining({ scope: RESOURCE_SCOPE, resourceId: "f1" }) as unknown
+      }),
+      { readFrom: ReadFrom.Primary }
+    );
+  });
+
   test("should give a project member the rules of its role on the resource", async () => {
     // Setup
     const { get, addProjectRole, addResourceRole } = arrange();

@@ -19,7 +19,7 @@ Generate strong cryptographic keys for your deployment:
 
 ```bash
 # Required - Generate secure encryption key
-ENCRYPTION_KEY=$(openssl rand -hex 16)
+ENCRYPTION_KEY=$(openssl rand -base64 32)
 
 # Required - Generate secure auth secret
 AUTH_SECRET=$(openssl rand -base64 32)
@@ -51,6 +51,19 @@ DB_CONNECTION_URI="postgresql://user:pass@host:5432/db?sslmode=require"
 
 # For base64-encoded SSL certificate
 DB_ROOT_CERT="<base64-encoded-certificate>"
+```
+
+#### Post-quantum key exchange
+
+Configure the load balancer or ingress that terminates TLS in front of Infisical to offer `X25519MLKEM768`, a hybrid key exchange group that adds post-quantum protection to TLS 1.3. If a client supports the group, an attacker who records its TLS 1.3 traffic can't decrypt the traffic later with a quantum computer. Clients that don't support the group keep using classical key exchange.
+
+- AWS Application Load Balancer: set the HTTPS listener's security policy to `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`
+- NGINX built with OpenSSL 3.5 or later: offers `X25519MLKEM768` by default (if you set `ssl_ecdh_curve`, keep `X25519MLKEM768` in the list, as in `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;`)
+
+To check a load balancer or ingress, run the following command with OpenSSL 3.5 or later. If the server offers `X25519MLKEM768`, the output includes `Negotiated TLS1.3 group: X25519MLKEM768`. If the server doesn't offer the group, the handshake fails and `openssl s_client` reports a handshake failure alert.
+
+```bash
+openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 
 #### Redis security
@@ -282,7 +295,7 @@ docker run --cap-drop=ALL infisical/infisical:latest
 
 ```bash
 # Use specific version tags
-docker run infisical/infisical:v0.93.1-postgres
+docker run infisical/infisical:v0.167.20
 ```
 
 #### Resource management
@@ -365,7 +378,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: infisical
-          image: infisical/infisical:v0.93.1-postgres
+          image: infisical/infisical:v0.167.20
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -509,7 +522,7 @@ metadata:
 type: Opaque
 stringData:
   AUTH_SECRET: "<generate-with-openssl-rand-base64-32>"
-  ENCRYPTION_KEY: "<generate-with-openssl-rand-hex-16>"
+  ENCRYPTION_KEY: "<generate-with-openssl-rand-base64-32>"
   DB_CONNECTION_URI: "<your-postgres-connection-string>"
   REDIS_URL: "<your-redis-connection-string>"
   SITE_URL: "<your-site-url>"
@@ -641,8 +654,8 @@ sudo chown root:root /etc/infisical/infisical.rb
 
 ```ruby
 # /etc/infisical/infisical.rb
-# Generate with: openssl rand -hex 16
-infisical_core['ENCRYPTION_KEY'] = '<secure-random-hex-key>'
+# Generate with: openssl rand -base64 32
+infisical_core['ENCRYPTION_KEY'] = '<secure-random-base64-key>'
 
 # Generate with: openssl rand -base64 32
 infisical_core['AUTH_SECRET'] = '<secure-random-base64-key>'

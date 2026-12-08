@@ -15,6 +15,7 @@ import { TWorkflowIntegrationDALFactory } from "../workflow-integration/workflow
 import { WorkflowIntegration } from "../workflow-integration/workflow-integration-types";
 import { fetchSlackChannels } from "./slack-fns";
 import { TSlackIntegrationDALFactory } from "./slack-integration-dal";
+import { isReturnPathInOrg, SLACK_CHANNEL_BOT_SCOPES, SLACK_DIRECT_MESSAGE_BOT_SCOPES } from "./slack-scopes";
 import {
   TCompleteSlackIntegrationDTO,
   TDeleteSlackIntegrationDTO,
@@ -63,7 +64,8 @@ export const slackServiceFactory = ({
     slackAppId,
     botAccessToken,
     slackBotId,
-    slackBotUserId
+    slackBotUserId,
+    botScopes
   }: TCompleteSlackIntegrationDTO) => {
     const { encryptor: orgDataKeyEncryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       orgId,
@@ -95,6 +97,7 @@ export const slackServiceFactory = ({
           slackAppId,
           slackBotId,
           slackBotUserId,
+          botScopes,
           encryptedBotAccessToken
         },
         tx
@@ -110,7 +113,8 @@ export const slackServiceFactory = ({
     slackAppId,
     botAccessToken,
     slackBotId,
-    slackBotUserId
+    slackBotUserId,
+    botScopes
   }: TReinstallSlackIntegrationDTO) => {
     const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(id);
 
@@ -136,6 +140,7 @@ export const slackServiceFactory = ({
       slackAppId,
       slackBotId,
       slackBotUserId,
+      botScopes,
       encryptedBotAccessToken
     });
   };
@@ -184,7 +189,8 @@ export const slackServiceFactory = ({
               slackAppId: installation.appId || "",
               botAccessToken: installation.bot?.token || "",
               slackBotId: installation.bot?.id || "",
-              slackBotUserId: installation.bot?.userId || ""
+              slackBotUserId: installation.bot?.userId || "",
+              botScopes: installation.bot?.scopes ?? []
             });
           }
 
@@ -198,7 +204,8 @@ export const slackServiceFactory = ({
             slackAppId: installation.appId || "",
             botAccessToken: installation.bot?.token || "",
             slackBotId: installation.bot?.id || "",
-            slackBotUserId: installation.bot?.userId || ""
+            slackBotUserId: installation.bot?.userId || "",
+            botScopes: installation.bot?.scopes ?? []
           });
         },
         // for our use-case we don't need to implement this because this will only be used
@@ -214,6 +221,15 @@ export const slackServiceFactory = ({
     });
   };
 
+  // Requesting scopes the Slack app lacks fails the install; the signing secret marks an app updated for DMs.
+  const isDirectMessagingConfigured = async () =>
+    Boolean((await instanceConfigService.getSlackCredentials()).signingSecret);
+
+  const $requestedScopes = async () =>
+    (await isDirectMessagingConfigured())
+      ? [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
+      : SLACK_CHANNEL_BOT_SCOPES;
+
   const getInstallUrl = async ({ actor, slug, description }: TGetSlackInstallUrlDTO) => {
     const appCfg = getConfig();
 
@@ -223,7 +239,7 @@ export const slackServiceFactory = ({
 
     const installer = await getSlackInstaller();
     const url = await installer.generateInstallUrl({
-      scopes: ["chat:write.public", "chat:write", "channels:read", "groups:read"],
+      scopes: await $requestedScopes(),
       metadata: JSON.stringify({
         slug,
         description,
@@ -235,7 +251,7 @@ export const slackServiceFactory = ({
     return url;
   };
 
-  const getReinstallUrl = async ({ actor, id }: TGetReinstallUrlDTO) => {
+  const getReinstallUrl = async ({ actor, id, returnTo }: TGetReinstallUrlDTO) => {
     const appCfg = getConfig();
     const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(id);
 
@@ -251,10 +267,11 @@ export const slackServiceFactory = ({
 
     const installer = await getSlackInstaller();
     const url = await installer.generateInstallUrl({
-      scopes: ["chat:write.public", "chat:write", "channels:read", "groups:read"],
+      scopes: await $requestedScopes(),
       metadata: JSON.stringify({
         id,
-        orgId: slackIntegration.orgId
+        orgId: slackIntegration.orgId,
+        returnTo: isReturnPathInOrg(slackIntegration.orgId, returnTo) ? returnTo : undefined
       }),
       redirectUri: `${appCfg.SITE_URL}/api/v1/workflow-integrations/slack/oauth_redirect`
     });
@@ -386,6 +403,7 @@ export const slackServiceFactory = ({
     updateSlackIntegration,
     deleteSlackIntegration,
     getSlackIntegrationChannels,
-    getSlackIntegrationAlertCount
+    getSlackIntegrationAlertCount,
+    isDirectMessagingConfigured
   };
 };

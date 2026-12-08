@@ -17,6 +17,7 @@ import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
+  TOrgMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -24,6 +25,7 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
@@ -66,7 +68,7 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { deleteOrgMembershipsFn } from "@app/services/org/org-fns";
 import { emitGroupRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
-import { OrgAuthMethod } from "@app/services/org/org-types";
+import { isScimCapableOrgAuthMethod, OrgAuthMethod } from "@app/services/org/org-types";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -127,9 +129,7 @@ type TScimServiceFactoryDep = {
     | "findEffectiveOrgMembership"
     | "findMembershipWithScimFilter"
     | "countMembershipWithScimFilter"
-    | "deleteMembershipById"
     | "transaction"
-    | "updateMembershipById"
     | "findOrgById"
   >;
   membershipUserDAL: TMembershipUserDALFactory;
@@ -159,7 +159,6 @@ type TScimServiceFactoryDep = {
     | "insertMany"
     | "filterProjectsByUserMembership"
     | "delete"
-    | "deleteByUserIdsInGroupsOwnedByOrgs"
     | "findGroupMembershipsByUserIdInOrg"
     | "findGroupMembershipsByGroupIdInOrg"
   >;
@@ -172,11 +171,13 @@ type TScimServiceFactoryDep = {
   externalGroupOrgRoleMappingDAL: TExternalGroupOrgRoleMappingDALFactory;
   additionalPrivilegeDAL: TAdditionalPrivilegeDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "findLiveByOrgAndUserIds" | "update">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   scimEventsDAL: Pick<TScimEventsDALFactory, "create" | "findEventsByOrgId">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -206,6 +207,7 @@ export const scimServiceFactory = ({
   membershipRoleDAL,
   additionalPrivilegeDAL,
   projectAccessRevokeService,
+  orgMembershipService,
   auditLogService,
   alertChannelRecipientDAL,
   scimEventsDAL,
@@ -214,10 +216,18 @@ export const scimServiceFactory = ({
   pamSessionDAL,
   pamAccountDAL,
   gatewayV2Service,
+  eventBusService,
   eventEmitter,
   agentVaultPersonalValueDAL
 }: TScimServiceFactoryDep): TScimServiceFactory => {
-  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
+  const pamSessionDeps = {
+    pamPermissionService,
+    pamAccountDAL,
+    pamSessionDAL,
+    userDAL,
+    gatewayV2Service,
+    eventBusService
+  };
 
   const createScimToken: TScimServiceFactory["createScimToken"] = async ({ actor, orgId, description, ttlDays }) => {
     const permission = await orgPermissionService.getOrgPermission({
@@ -453,7 +463,7 @@ export const scimServiceFactory = ({
         status: 403
       });
 
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -728,7 +738,7 @@ export const scimServiceFactory = ({
   // partial
   const updateScimUser: TScimServiceFactory["updateScimUser"] = async ({ orgMembershipId, orgId, operations }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -831,6 +841,7 @@ export const scimServiceFactory = ({
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }
@@ -899,7 +910,7 @@ export const scimServiceFactory = ({
     externalId
   }) => {
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    if (!org.orgAuthMethod) {
+    if (!isScimCapableOrgAuthMethod(org.orgAuthMethod)) {
       throw new ScimRequestError({
         detail: "Neither SAML or OIDC SSO is configured",
         status: 400
@@ -983,6 +994,7 @@ export const scimServiceFactory = ({
             userIds: [membership.actorUserId as string],
             pamSessionDAL,
             gatewayV2Service,
+            eventBusService,
             tx
           });
         }
@@ -1082,13 +1094,11 @@ export const scimServiceFactory = ({
       orgMembershipIds: [membership.id],
       orgId: membership.scopeOrgId,
       orgDAL,
+      orgMembershipService,
       userAliasDAL,
       usageMeteringService,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     // Deprovisioning cascades the user's project + group memberships, changing the identity meters.

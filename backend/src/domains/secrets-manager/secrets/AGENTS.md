@@ -1,7 +1,7 @@
 # Secrets domain
 
-Holds Secret Manager's permissions and the `secret_identities` usage counter for now; it grows as Secret Manager moves
-into domains.
+Holds Secret Manager's permissions, its environment reads and the `secret_identities` usage counter for now; it grows
+as Secret Manager moves into domains.
 
 - **Every Secret Manager check goes through `secretsPermissionService.getSecretsPermission({ actor, projectId })`**,
   never `projectPermissionService.getProjectPermission`: folder grants and service tokens live only here. It takes
@@ -28,9 +28,13 @@ into domains.
 - **Read checks:** use `SecretReadAccess.can`, `.assert` and `.assertMove` with the permission, which accept the
   combined `DescribeAndReadValue` action where Read Value or Describe Secret is asked, and refuse with the requested
   action named.
+- **Environment reads (`secretsEnvironmentService`):** a project's live environments in position order and those
+  waiting out their deletion grace period with who deleted them. Reads only, no access check: Project Management's
+  project reads call it after checking the actor.
 - **Declared read-only exceptions** (no domain owns these tables yet; move each read to its owner when one exists):
-  `secret_folders` and `project_environments` (`FolderLocationStore`), `service_tokens` (`ServiceTokenStore`),
-  `users` and `identities` names (`MemberNameStore`). A project read for a caller that need not be a member (a
+  `secret_folders` and `project_environments` (`FolderLocationStore`, `EnvironmentStore`), `service_tokens`
+  (`ServiceTokenStore`), `users` and `identities` names (`MemberNameStore`, and `EnvironmentStore` for who deleted an
+  environment). A project read for a caller that need not be a member (a
   service token's project, member listings, audits) goes through `projectsService.findProject`.
 - The usage counter counts through Projects (`countProjectIdentities`), which owns the membership queries.
 - Tests build the service with `testing/build-secrets-permission.ts`; other code's tests use

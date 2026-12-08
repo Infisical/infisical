@@ -171,7 +171,7 @@ describe("Auth SSO session binding", () => {
     const refusedUser = await get("/api/v1/user");
 
     expect(refusedMemberships.statusCode).toBe(401);
-    expect(refusedMemberships.json().message).toMatch(/Login with SAML SSO/);
+    expect(refusedMemberships.json().message).toMatch(/Login with your organization's SSO/);
     expect(refusedUser.statusCode).toBe(401);
   });
 
@@ -515,7 +515,7 @@ describe("Auth SSO session binding", () => {
     const { statusCode, payload } = await selectOrg(accessToken, ORG_A_ID);
 
     expect(statusCode).toBe(403);
-    expect(payload.message).toMatch(/Login with SAML SSO/);
+    expect(payload.message).toMatch(/Login with your organization's SSO/);
   });
 
   test("Deleting an organization re-issues tokens that keep the issuing org", async () => {

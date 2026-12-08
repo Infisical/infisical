@@ -1,11 +1,15 @@
 import { z } from "zod";
 
+import { TSlackPayload } from "@app/lib/slack/slack-webhook";
+import { escapeSlackText } from "@app/services/alert/channels/alert-channel-slack-fns";
 import {
   WorkflowIntegration,
   WorkflowIntegrationStatus
 } from "@app/services/workflow-integration/workflow-integration-types";
 
-import { PamNotificationEvent } from "../pam/pam-enums";
+import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
+
+const SLACK_REQUEST_COLOR = "#1f6feb";
 
 export const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]()#+\-!>|~]/g, "\\$&");
 
@@ -54,4 +58,67 @@ export const getSlackSendTargets = (configs: TFolderNotificationConfigRow[], eve
     workflowIntegrationId,
     channelIds: [...channelIds]
   }));
+};
+
+export const buildPamAccessRequestSlackMessage = ({
+  requesterName,
+  accountName,
+  folderName,
+  accessType,
+  duration,
+  reason,
+  approvalUrl
+}: {
+  requesterName: string;
+  accountName: string;
+  folderName: string;
+  accessType?: PamAccessType;
+  duration: string;
+  reason?: string;
+  approvalUrl: string;
+}): TSlackPayload => {
+  const accessLabel = accessType === PamAccessType.Credential ? "credential access" : "access";
+  const summary = `${requesterName} requested ${accessLabel} to ${accountName}`;
+  const fields: Array<{ type: "mrkdwn"; text: string }> = [
+    { type: "mrkdwn", text: `*Requester:*\n${escapeSlackText(requesterName)}` },
+    { type: "mrkdwn", text: `*Account:*\n${escapeSlackText(accountName)}` },
+    ...(folderName ? [{ type: "mrkdwn" as const, text: `*Folder:*\n${escapeSlackText(folderName)}` }] : []),
+    {
+      type: "mrkdwn",
+      text: `*Access Type:*\n${accessType === PamAccessType.Credential ? "Credentials" : "Session"}`
+    },
+    { type: "mrkdwn", text: `*Duration:*\n${escapeSlackText(duration)}` }
+  ];
+
+  return {
+    text: escapeSlackText(summary),
+    blocks: [{ type: "header", text: { type: "plain_text", text: "PAM Access Request", emoji: true } }],
+    attachments: [
+      {
+        color: SLACK_REQUEST_COLOR,
+        blocks: [
+          { type: "section", text: { type: "mrkdwn", text: `${escapeSlackText(summary)}.` } },
+          { type: "section", fields },
+          ...(reason
+            ? [
+                {
+                  type: "section" as const,
+                  text: { type: "mrkdwn" as const, text: `*Reason:*\n${escapeSlackText(reason)}` }
+                }
+              ]
+            : []),
+          {
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                text: { type: "plain_text", text: "View in Infisical", emoji: true },
+                url: approvalUrl
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
 };

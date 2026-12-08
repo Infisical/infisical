@@ -35,6 +35,10 @@ import {
   SanitizedAzureAppConfigurationConnectionSchema
 } from "@app/services/app-connection/azure-app-configuration";
 import {
+  AzureBlobStorageConnectionListItemSchema,
+  SanitizedAzureBlobStorageConnectionSchema
+} from "@app/services/app-connection/azure-blob-storage";
+import {
   AzureClientSecretsConnectionListItemSchema,
   SanitizedAzureClientSecretsConnectionSchema
 } from "@app/services/app-connection/azure-client-secrets";
@@ -58,6 +62,10 @@ import {
   BitbucketConnectionListItemSchema,
   SanitizedBitbucketConnectionSchema
 } from "@app/services/app-connection/bitbucket";
+import {
+  BuildkiteConnectionListItemSchema,
+  SanitizedBuildkiteConnectionSchema
+} from "@app/services/app-connection/buildkite";
 import {
   CamundaConnectionListItemSchema,
   SanitizedCamundaConnectionSchema
@@ -267,6 +275,10 @@ import {
   SanitizedSalesforceConnectionSchema
 } from "@app/services/app-connection/salesforce";
 import {
+  SentinelOneConnectionListItemSchema,
+  SanitizedSentinelOneConnectionSchema
+} from "@app/services/app-connection/sentinelone";
+import {
   SanitizedServiceNowConnectionSchema,
   ServiceNowConnectionListItemSchema
 } from "@app/services/app-connection/servicenow";
@@ -407,6 +419,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedPortainerConnectionSchema.options,
   ...SanitizedJenkinsConnectionSchema.options,
   ...SanitizedCoolifyConnectionSchema.options,
+  ...SanitizedBuildkiteConnectionSchema.options,
   ...SanitizedQoveryConnectionSchema.options,
   ...SanitizedLiteLLMConnectionSchema.options,
   ...SanitizedFireworksConnectionSchema.options,
@@ -419,9 +432,11 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedRedfishConnectionSchema.options,
   ...SanitizedServiceNowConnectionSchema.options,
   ...SanitizedS3CompatibleConnectionSchema.options,
+  ...SanitizedAzureBlobStorageConnectionSchema.options,
   ...SanitizedJiraConnectionSchema.options,
   ...SanitizedClickHouseConnectionSchema.options,
   ...SanitizedIncidentIoConnectionSchema.options,
+  ...SanitizedSentinelOneConnectionSchema.options,
   ...SanitizedLinearConnectionSchema.options,
   ...SanitizedRfc2136ConnectionSchema.options
 ]);
@@ -511,6 +526,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   PortainerConnectionListItemSchema,
   JenkinsConnectionListItemSchema,
   CoolifyConnectionListItemSchema,
+  BuildkiteConnectionListItemSchema,
   QoveryConnectionListItemSchema,
   LiteLLMConnectionListItemSchema,
   FireworksConnectionListItemSchema,
@@ -523,9 +539,11 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   RedfishConnectionListItemSchema,
   ServiceNowConnectionListItemSchema,
   S3CompatibleConnectionListItemSchema,
+  AzureBlobStorageConnectionListItemSchema,
   JiraConnectionListItemSchema,
   ClickHouseConnectionListItemSchema,
   IncidentIoConnectionListItemSchema,
+  SentinelOneConnectionListItemSchema,
   LinearConnectionListItemSchema,
   Rfc2136ConnectionListItemSchema
 ]);

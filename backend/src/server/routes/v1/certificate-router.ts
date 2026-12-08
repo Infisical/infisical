@@ -48,6 +48,7 @@ import {
   SanitizedCertificateSchema
 } from "@app/services/certificate/certificate-schemas";
 import {
+  CertificateDeletionStatus,
   CertificateRevocationStatus,
   CertKeyAlgorithm,
   CertSignatureAlgorithm,
@@ -59,6 +60,7 @@ import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-meta
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
+import { DeleteCertResponseSchemas, sendDeletionPendingApproval } from "./certificate-delete-response";
 import { RevokeCertResponseSchemas, sendRevocationPendingApproval } from "./certificate-revoke-response";
 
 type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertificateIssuanceResponse, "privateKey">;
@@ -601,6 +603,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION,
           metadata: {
             certificateRequestId: req.params.requestId,
+            ...(result.commonName && { commonName: result.commonName }),
             status: mappedStatus,
             orderStatus
           }
@@ -919,6 +922,12 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .max(100)
           .optional()
           .describe(CERTIFICATES.SEARCH.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .min(1)
+          .max(100)
+          .optional()
+          .describe(CERTIFICATES.SEARCH.excludeKeyAlgorithm),
         keySizes: z
           .array(z.number().int().positive())
           .min(1)
@@ -2071,22 +2080,23 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       operationId: "deleteCertificate",
       tags: [ApiDocsTags.PkiCertificates],
       description:
-        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it.",
+        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it. If a deletion approval policy in the certificate's Application covers its profile, the endpoint returns HTTP 202 and the certificate isn't deleted until the approval request is approved.",
       params: z.object({
         id: z.string().trim().uuid().describe(CERTIFICATES.DELETE.id)
       }),
-      response: {
-        200: z.object({
-          certificate: SanitizedCertificateSchema
-        })
-      }
+      response: DeleteCertResponseSchemas
     },
-    handler: async (req) => {
-      const { deletedCert, applicationName, statusAtDeletion } = await server.services.certificate.deleteCert({
+    handler: async (req, reply) => {
+      const result = await server.services.certificate.deleteCert({
         id: req.params.id,
         actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
+      if (result.status === CertificateDeletionStatus.PendingApproval) {
+        return sendDeletionPendingApproval(server, req, reply, result);
+      }
+
+      const { deletedCert, applicationName, statusAtDeletion } = result;
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

@@ -78,7 +78,10 @@ export const registerLdapRouter = async (
               .replaceAll("{{.UserDN}}", user.dn);
 
             if (!isValidLdapFilter(groupSearchFilter)) {
-              throw new Error("Generated LDAP search filter is invalid.");
+              throw new BadRequestError({
+                message:
+                  "The group search filter in this organization's LDAP configuration is invalid. Ask an organization admin to fix it under SSO & Provisioning > SSO."
+              });
             }
 
             groups = await searchGroups(ldapConfig, groupSearchFilter, ldapConfig.groupSearchBase);
@@ -343,7 +346,8 @@ export const registerLdapRouter = async (
             bindPassUpdated: req.body.bindPass !== undefined,
             caCertUpdated: req.body.caCert !== undefined,
             clientCertificateUpdated:
-              req.body.clientCertificate !== undefined || req.body.clientKeyCertificate !== undefined
+              req.body.clientCertificate !== undefined || req.body.clientKeyCertificate !== undefined,
+            ssoEnforcementDisabled: ldap.ssoEnforcementDisabled
           }
         }
       });

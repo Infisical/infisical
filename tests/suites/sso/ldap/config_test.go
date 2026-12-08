@@ -472,6 +472,7 @@ func TestLDAPConfig_AuditLog(t *testing.T) {
 		require.Equal(t, true, event["bindPassUpdated"])
 		require.Equal(t, false, event["caCertUpdated"])
 		require.Equal(t, false, event["clientCertificateUpdated"])
+		require.Equal(t, false, event["ssoEnforcementDisabled"])
 		require.NotContains(t, event, "bindPass")
 		require.NotContains(t, event, "url")
 	})

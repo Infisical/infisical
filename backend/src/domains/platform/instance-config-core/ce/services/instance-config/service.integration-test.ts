@@ -152,7 +152,8 @@ describe("InstanceConfigCoreModule.create", () => {
     });
     expect((await instanceConfigService.getSlackCredentials()).toJSON()).toEqual({
       clientId: "old-slack-id",
-      clientSecret: "old-slack-secret"
+      clientSecret: "old-slack-secret",
+      signingSecret: ""
     });
     expect(await instanceConfigService.isInstanceAdminIdentity("identity-1")).toBe(true);
   });

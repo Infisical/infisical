@@ -1,6 +1,7 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
+import type { TPrincipalActor } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -9,7 +10,6 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 type TMemberPermissionAuditServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
@@ -31,7 +31,7 @@ export const memberPermissionAuditServiceFactory = ({
     actor,
     projectId,
     includeFolderPermissions
-  }: Omit<TAuditInput, "actor"> & { actor: TActorContext; target: TGrantActor }) => {
+  }: Omit<TAuditInput, "actor"> & { actor: TActorContext; target: TPrincipalActor }) => {
     const { sources, grants } = await projectPermissionService.getPermissionAuditSources({
       target,
       orgId: actor.org.id,
@@ -50,7 +50,7 @@ export const memberPermissionAuditServiceFactory = ({
       projectId: input.projectId
     });
     permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
-    return $sources({ ...input, target: { type: ActorType.USER, id: targetUserId } });
+    return $sources({ ...input, target: Actor.user(targetUserId) });
   };
 
   const getIdentityPermissionAudit = async ({
@@ -66,7 +66,7 @@ export const memberPermissionAuditServiceFactory = ({
       subject: ProjectPermissionSub.Identity,
       fields: { identityId: targetIdentityId }
     });
-    return $sources({ ...input, target: { type: ActorType.IDENTITY, id: targetIdentityId } });
+    return $sources({ ...input, target: Actor.identity(targetIdentityId) });
   };
 
   return { getMembershipPermissionAudit, getIdentityPermissionAudit };

@@ -35,6 +35,7 @@ import { CaType } from "@app/services/certificate-authority/certificate-authorit
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
   assertCaSupportsCustomExtensions,
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
@@ -159,6 +160,7 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
+  describeExternalCaValidityRetry,
   formatIssuerAltNames,
   getFixedDefaultSubjectAltNames,
   resolveEffectiveTtl,
@@ -713,6 +715,7 @@ export const certificateV3ServiceFactory = ({
 
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
+        validityDates: certificateRequestWithDefaults,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
         flowDefaultTtl: ""
@@ -750,7 +753,7 @@ export const certificateV3ServiceFactory = ({
                   notAfter: certificateRequestWithDefaults.notAfter || null,
                   keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm || null,
                   signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm || null,
-                  ttl: resolvedTtl,
+                  ttl: certificateRequestWithDefaults.notAfter ? null : resolvedTtl,
                   enrollmentType: EnrollmentType.API,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
                   customExtensions: validationResult.resolvedCustomExtensions
@@ -798,7 +801,9 @@ export const certificateV3ServiceFactory = ({
                 keyUsages: certificateRequestWithDefaults.keyUsages,
                 extendedKeyUsages: certificateRequestWithDefaults.extendedKeyUsages,
                 altNames: certificateRequestWithDefaults.altNames,
-                validity: certificateRequestWithDefaults.validity,
+                validity: certificateRequestWithDefaults.notAfter
+                  ? certificateRequestWithDefaults.validity
+                  : { ttl: resolvedTtl },
                 notBefore: certificateRequestWithDefaults.notBefore?.toISOString(),
                 notAfter: certificateRequestWithDefaults.notAfter?.toISOString(),
                 signatureAlgorithm: certificateRequestWithDefaults.signatureAlgorithm,
@@ -901,6 +906,7 @@ export const certificateV3ServiceFactory = ({
     if (issuerType === IssuerType.SELF_SIGNED) {
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
+        validityDates: certificateRequestWithDefaults,
         profileDefaultTtlDays: profile.defaults?.ttlDays,
         policyMaxValidity: policy?.validity?.max,
         flowDefaultTtl: ""
@@ -1121,6 +1127,7 @@ export const certificateV3ServiceFactory = ({
 
     const effectiveTtl = resolveEffectiveTtl({
       requestTtl: certificateRequest.validity.ttl,
+      validityDates: certificateRequestWithDefaults,
       profileDefaultTtlDays: profile.defaults?.ttlDays,
       policyMaxValidity: policy?.validity?.max,
       flowDefaultTtl: ""
@@ -1505,6 +1512,14 @@ export const certificateV3ServiceFactory = ({
       }
     );
 
+    const effectiveTtl = resolveEffectiveTtl({
+      requestTtl: validity.ttl,
+      validityDates: { notBefore, notAfter },
+      profileDefaultTtlDays: profile.defaults?.ttlDays,
+      policyMaxValidity: policy?.validity?.max,
+      flowDefaultTtl: ""
+    });
+
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, enrollmentType);
 
@@ -1557,7 +1572,7 @@ export const certificateV3ServiceFactory = ({
                   notAfter: notAfter || null,
                   keyAlgorithm: extractedKeyAlgorithm || null,
                   signatureAlgorithm: extractedSignatureAlgorithm || null,
-                  ttl: validity.ttl,
+                  ttl: notAfter ? null : effectiveTtl,
                   enrollmentType,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
                   basicConstraints: resolvedBasicConstraints ? JSON.stringify(resolvedBasicConstraints) : null,
@@ -1596,7 +1611,7 @@ export const certificateV3ServiceFactory = ({
                 keyUsages: mappedCertificateRequest.keyUsages,
                 extendedKeyUsages: mappedCertificateRequest.extendedKeyUsages,
                 altNames: mappedCertificateRequest.subjectAlternativeNames,
-                validity,
+                validity: notAfter ? validity : { ttl: effectiveTtl },
                 notBefore: notBefore?.toISOString(),
                 notAfter: notAfter?.toISOString(),
                 signatureAlgorithm: extractedSignatureAlgorithm,
@@ -1649,13 +1664,6 @@ export const certificateV3ServiceFactory = ({
       ? { isCA: true, pathLength: policy.basicConstraints?.maxPathLength }
       : undefined;
 
-    const effectiveTtl = resolveEffectiveTtl({
-      requestTtl: validity.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      policyMaxValidity: policy?.validity?.max,
-      flowDefaultTtl: ""
-    });
-
     const subjectOverride = buildIssuanceSubject(csr, certificateRequest, issuerNameOverride);
 
     // Record intent before the irreversible act. Signing is an external side effect that no database
@@ -1683,7 +1691,7 @@ export const certificateV3ServiceFactory = ({
       status: CertificateRequestStatus.PENDING,
       basicConstraints,
       customExtensions: resolvedCustomExtensions,
-      ttl: validity.ttl,
+      ttl: effectiveTtl,
       enrollmentType,
       organization: mappedCertificateRequest.organization,
       organizationalUnit: mappedCertificateRequest.organizationalUnit,
@@ -1950,6 +1958,7 @@ export const certificateV3ServiceFactory = ({
     }
 
     const preflightCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
+    const orderCaType = preflightCa?.externalCa?.type as CaType | undefined;
     certificateRequest.subjectAlternativeNames = applyCommonNameDefaultSan({
       defaults: profile.defaults,
       enrollmentType: EnrollmentType.API,
@@ -1958,11 +1967,20 @@ export const certificateV3ServiceFactory = ({
       requestedSubjectAlternativeNames: certificateOrder.csr
         ? certificateRequest.subjectAlternativeNames
         : (certificateOrder.altNames ?? []),
-      isCsrSignedAsSent:
-        Boolean(certificateOrder.csr) && caSignsCsrAsSent(preflightCa?.externalCa?.type as CaType | undefined)
+      isCsrSignedAsSent: Boolean(certificateOrder.csr) && caSignsCsrAsSent(orderCaType)
     }).subjectAlternativeNames;
     if (preflightCa) {
       assertCaInProfileProject(preflightCa, profile);
+    }
+    if (preflightCa?.externalCa && (certificateOrder.notBefore || certificateOrder.notAfter)) {
+      throw new BadRequestError({
+        message: `This profile's certificate authority sets the validity dates itself, so it doesn't accept notBefore or notAfter. ${describeExternalCaValidityRetry(
+          {
+            caType: preflightCa.externalCa.type as CaType,
+            profileDefaultTtlDays: profile.defaults?.ttlDays
+          }
+        )}`
+      });
     }
 
     // Check if this is a CA certificate request (either explicit basicConstraints or keyCertSign in key usages)
@@ -1982,11 +2000,14 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    const orderEffectiveTtl = resolveEffectiveTtl({
-      requestTtl: certificateOrder.validity?.ttl,
-      profileDefaultTtlDays: profile.defaults?.ttlDays,
-      flowDefaultTtl: ""
-    });
+    const orderEffectiveTtl =
+      caAllowsOrderWithoutTtl(orderCaType) && !certificateOrder.validity?.ttl && !profile.defaults?.ttlDays
+        ? undefined
+        : resolveEffectiveTtl({
+            requestTtl: certificateOrder.validity?.ttl,
+            profileDefaultTtlDays: profile.defaults?.ttlDays,
+            flowDefaultTtl: ""
+          });
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
 
     if (certificateOrder.csr) {

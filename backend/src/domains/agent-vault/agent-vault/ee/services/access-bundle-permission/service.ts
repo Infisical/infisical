@@ -1,5 +1,6 @@
 import { ProjectMembershipRole, ProjectType, ResourceType } from "@app/db/schemas";
-import { Membership, TActorGrantsService, TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { Membership, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -41,7 +42,7 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
 
     const accessBundleIds = await this.findReachableAccessBundleIds({
       projectId,
-      actor: { type: principal.type, id: principal.id },
+      actor: Actor.restore({ type: principal.type, id: principal.id }),
       groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
     });
     return { reachesEveryBundle: false, accessBundleIds, permission };
@@ -64,7 +65,7 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
 
     const grantedAccessBundleIds = await this.findReachableAccessBundleIds({
       projectId,
-      actor: { type: principal.type, id: principal.id },
+      actor: Actor.restore({ type: principal.type, id: principal.id }),
       groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
     });
     return {
@@ -81,7 +82,7 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     groupIds
   }: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     groupIds: string[];
   }): Promise<string[]> {
     const memberships = await this.actorGrantsService.listResourceMemberships({

@@ -283,7 +283,10 @@ export const identityTlsCertAuthServiceFactory = ({
         });
 
         if (!chainResult.ok) {
-          const message = CHAIN_FAILURE_MESSAGES[chainResult.reasonCode];
+          const message =
+            chainResult.reasonCode === "ca_verification_failed" && presentedChain.length === 0
+              ? `${CHAIN_FAILURE_MESSAGES.ca_verification_failed} No intermediate certificates were forwarded with the client certificate. If an intermediate CA issued it, the proxy must forward the intermediates too.`
+              : CHAIN_FAILURE_MESSAGES[chainResult.reasonCode];
           throw new UnauthorizedError({
             message,
             detail: {

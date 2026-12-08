@@ -221,6 +221,27 @@ export const alertDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Reads the primary so an alert created a moment ago counts towards the limit.
+  const countForResource = async (
+    filter: { orgId: string; projectId?: string | null; resourceType: string; resourceId: string },
+    tx?: Knex
+  ): Promise<number> => {
+    try {
+      const query = (tx || db)(TableName.Alert)
+        .where(`${TableName.Alert}.orgId`, filter.orgId)
+        .where(`${TableName.Alert}.resourceType`, filter.resourceType)
+        .where(`${TableName.Alert}.resourceId`, filter.resourceId);
+
+      if (filter.projectId) void query.where(`${TableName.Alert}.projectId`, filter.projectId);
+      else void query.whereNull(`${TableName.Alert}.projectId`);
+
+      const result = (await query.count("* as count").first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountForResource" });
+    }
+  };
+
   // Principals on a resource's alert channels of one type, without loading or decrypting the channels.
   const findRecipientsForResources = async (
     {
@@ -354,6 +375,7 @@ export const alertDALFactory = (db: TDbClient) => {
     touchById,
     findActiveByScope,
     findByChannelId,
-    findScopedDuplicate
+    findScopedDuplicate,
+    countForResource
   };
 };

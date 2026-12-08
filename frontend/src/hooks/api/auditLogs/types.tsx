@@ -24,6 +24,7 @@ export type TGetAuditLogsFilter = {
   actor?: string; // user ID format
   secretPath?: string;
   secretKey?: string;
+  certificate?: string;
   startDate: Date;
   endDate: Date;
   limit: number;
@@ -736,6 +737,10 @@ interface DeleteCert {
     deletionAllowedReason?: string;
     applicationId?: string | null;
     applicationName?: string | null;
+    approvalRequestId?: string;
+    approvalPolicyName?: string;
+    requesterName?: string;
+    requesterEmail?: string;
   };
 }
 
@@ -783,6 +788,40 @@ interface CertRevocationFailed {
     approvalRequestId: string;
     requesterName: string;
     requesterEmail: string;
+    error: string;
+  };
+}
+
+interface RequestCertDeletion {
+  type: EventType.REQUEST_CERT_DELETION;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId?: string | null;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    requesterName: string;
+    requesterEmail: string;
+    approvalPolicyId: string;
+    approvalPolicyName: string;
+  };
+}
+
+interface CertDeletionFailed {
+  type: EventType.CERT_DELETION_FAILED;
+  metadata: {
+    certId: string;
+    cn: string;
+    friendlyName?: string | null;
+    serialNumber: string;
+    applicationId: string;
+    applicationName?: string | null;
+    approvalRequestId: string;
+    approvalPolicyName?: string;
+    requesterName: string;
+    requesterEmail?: string;
     error: string;
   };
 }
@@ -1184,6 +1223,8 @@ export type Event =
   | RevokeCert
   | RequestCertRevocation
   | CertRevocationFailed
+  | RequestCertDeletion
+  | CertDeletionFailed
   | GetCertBody
   | GetCertPrivateKey
   | GetCertBundle

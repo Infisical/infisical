@@ -40,6 +40,7 @@ import {
   encryptAppConnectionConfiguration,
   encryptAppConnectionCredentials,
   enterpriseAppCheck,
+  getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
   listAppConnectionOptions,
@@ -81,6 +82,7 @@ import { awsConnectionService } from "./aws/aws-connection-service";
 import { ValidateAzureADCSConnectionCredentialsSchema } from "./azure-adcs/azure-adcs-connection-schemas";
 import { azureAdcsConnectionService } from "./azure-adcs/azure-adcs-connection-service";
 import { ValidateAzureAppConfigurationConnectionCredentialsSchema } from "./azure-app-configuration";
+import { ValidateAzureBlobStorageConnectionCredentialsSchema } from "./azure-blob-storage";
 import { ValidateAzureClientSecretsConnectionCredentialsSchema } from "./azure-client-secrets";
 import { azureClientSecretsConnectionService } from "./azure-client-secrets/azure-client-secrets-service";
 import { ValidateAzureDevOpsConnectionCredentialsSchema } from "./azure-devops/azure-devops-schemas";
@@ -92,6 +94,8 @@ import { azureEntraIdConnectionService } from "./azure-entra-id/azure-entra-id-c
 import { ValidateAzureKeyVaultConnectionCredentialsSchema } from "./azure-key-vault";
 import { ValidateBitbucketConnectionCredentialsSchema } from "./bitbucket";
 import { bitbucketConnectionService } from "./bitbucket/bitbucket-connection-service";
+import { ValidateBuildkiteConnectionCredentialsSchema } from "./buildkite";
+import { buildkiteConnectionService } from "./buildkite/buildkite-connection-service";
 import { ValidateCamundaConnectionCredentialsSchema } from "./camunda";
 import { camundaConnectionService } from "./camunda/camunda-connection-service";
 import { ValidateChecklyConnectionCredentialsSchema } from "./checkly";
@@ -211,6 +215,7 @@ import { rundeckConnectionService } from "./rundeck/rundeck-connection-service";
 import { ValidateS3CompatibleConnectionCredentialsSchema } from "./s3-compatible";
 import { ValidateSalesforceConnectionCredentialsSchema } from "./salesforce";
 import { salesforceConnectionService } from "./salesforce/salesforce-connection-service";
+import { ValidateSentinelOneConnectionCredentialsSchema } from "./sentinelone";
 import { ValidateServiceNowConnectionCredentialsSchema } from "./servicenow";
 import { ValidateSmbConnectionCredentialsSchema } from "./smb";
 import { ValidateSnowflakeConnectionCredentialsSchema } from "./snowflake";
@@ -249,7 +254,7 @@ export type TAppConnectionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId" | "runWithPoolFailover"
@@ -358,6 +363,7 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Portainer]: ValidatePortainerConnectionCredentialsSchema,
   [AppConnection.Jenkins]: ValidateJenkinsConnectionCredentialsSchema,
   [AppConnection.Coolify]: ValidateCoolifyConnectionCredentialsSchema,
+  [AppConnection.Buildkite]: ValidateBuildkiteConnectionCredentialsSchema,
   [AppConnection.Qovery]: ValidateQoveryConnectionCredentialsSchema,
   [AppConnection.LiteLLM]: ValidateLiteLLMConnectionCredentialsSchema,
   [AppConnection.Fireworks]: ValidateFireworksConnectionCredentialsSchema,
@@ -370,9 +376,11 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.Redfish]: ValidateRedfishConnectionCredentialsSchema,
   [AppConnection.ServiceNow]: ValidateServiceNowConnectionCredentialsSchema,
   [AppConnection.S3Compatible]: ValidateS3CompatibleConnectionCredentialsSchema,
+  [AppConnection.AzureBlobStorage]: ValidateAzureBlobStorageConnectionCredentialsSchema,
   [AppConnection.Jira]: ValidateJiraConnectionCredentialsSchema,
   [AppConnection.ClickHouse]: ValidateClickHouseConnectionCredentialsSchema,
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
+  [AppConnection.SentinelOne]: ValidateSentinelOneConnectionCredentialsSchema,
   [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
   [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
 };
@@ -671,7 +679,10 @@ export const appConnectionServiceFactory = ({
     let validationGatewayId: string | null | undefined = gatewayId;
     let validatedCredentials: Awaited<ReturnType<typeof runValidation>>;
     if (gatewayPoolId) {
-      const outcome = await gatewayPoolService.runWithPoolFailover({ poolId: gatewayPoolId }, runValidation);
+      const outcome = await gatewayPoolService.runWithPoolFailover(
+        { poolId: gatewayPoolId, ...getAppConnectionGatewayPoolFilter(app, method) },
+        runValidation
+      );
       validatedCredentials = outcome.result;
       validationGatewayId = outcome.gatewayId;
     } else {
@@ -961,7 +972,7 @@ export const appConnectionServiceFactory = ({
         throw new BadRequestError({
           message: `Invalid credential format for ${
             APP_CONNECTION_NAME_MAP[app]
-          } Connection with method ${getAppConnectionMethodName(method)}`
+          } Connection with method ${getAppConnectionMethodName(method, app)}`
         });
 
       const updateProject = appConnection.projectId ? await projectDAL.findProjectById(appConnection.projectId) : null;
@@ -994,7 +1005,7 @@ export const appConnectionServiceFactory = ({
       // Validation only dials the target and reads back, so retrying it on another member is safe.
       if (effectiveGatewayPoolIdForUpdate) {
         const outcome = await gatewayPoolService.runWithPoolFailover(
-          { poolId: effectiveGatewayPoolIdForUpdate },
+          { poolId: effectiveGatewayPoolIdForUpdate, ...getAppConnectionGatewayPoolFilter(app, method) },
           runUpdateValidation
         );
         updatedCredentials = outcome.result;
@@ -1264,6 +1275,15 @@ export const appConnectionServiceFactory = ({
     try {
       const deletedAppConnection = await appConnectionDAL.transaction(async (tx) => {
         await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+
+        if (app === AppConnection.SentinelOne) {
+          const templateNames = await appConnectionDAL.findDevicePostureUsage(connectionId, tx);
+          if (templateNames.length) {
+            throw new BadRequestError({
+              message: `Cannot delete this App Connection because the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")} check devices with it. Remove it from their Require Device Posture settings first.`
+            });
+          }
+        }
 
         if (await externalCertificateAuthorityDAL.hasDigiCertCaLinkingDnsZoneConnection(appConnection.id, tx)) {
           throw new BadRequestError({
@@ -1600,6 +1620,7 @@ export const appConnectionServiceFactory = ({
     portainer: portainerConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     jenkins: jenkinsConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
     coolify: coolifyConnectionService(connectAppConnectionById, gatewayV2Service, gatewayPoolService),
+    buildkite: buildkiteConnectionService(connectAppConnectionById),
     digitalOcean: digitalOceanAppPlatformConnectionService(connectAppConnectionById),
     netlify: netlifyConnectionService(connectAppConnectionById),
     northflank: northflankConnectionService(connectAppConnectionById),

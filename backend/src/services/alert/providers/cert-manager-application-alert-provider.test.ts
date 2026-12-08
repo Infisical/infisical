@@ -111,6 +111,12 @@ const expiryConditionSchema = (provider: ReturnType<typeof buildProvider>["provi
   provider.events.find((event) => event.key === EXPIRY_EVENT)!.conditionSchema;
 
 describe("cert manager application alert provider", () => {
+  test("allows several alerts of the same event on an application", () => {
+    const { provider } = buildProvider();
+    // alert_unique_single_per_event lists this resource type in its NOT IN too; change both together.
+    expect(provider.supportsMultipleAlertsPerEvent).toBe(true);
+  });
+
   test("expiry condition accepts 1 to 365 days in any unit and rejects everything else", () => {
     const schema = expiryConditionSchema(buildProvider().provider);
     ["1d", "30d", "2w", "12m", "1y", "365d"].forEach((alertBefore) =>

@@ -79,18 +79,30 @@ export type DecryptedChunkResult =
 
 const fetchCiphertext = async (
   chunk: TPamPlaybackChunk,
-  fallbackUrlBuilder: (chunkIndex: number) => string
+  fallbackUrlBuilder: (chunkIndex: number) => string,
+  linkError?: string | null
 ): Promise<Uint8Array<ArrayBuffer>> => {
+  if (!chunk.presignedGetUrl && chunk.storageBackend !== "postgres") {
+    throw new Error(
+      linkError ??
+        "This part of the recording is in external storage, and Infisical could not create a link to it."
+    );
+  }
+
   if (chunk.presignedGetUrl) {
     const resp = await fetch(chunk.presignedGetUrl, { credentials: "omit" });
     if (!resp.ok) {
       if (resp.status === 404) {
-        throw new Error("Chunk data was not found in the external storage bucket.");
+        throw new Error("Chunk data was not found in the external storage bucket or container.");
       }
       if (resp.status === 403) {
-        throw new Error("Access denied when fetching chunk from external storage bucket.");
+        throw new Error(
+          "Access denied when fetching chunk from the external storage bucket or container."
+        );
       }
-      throw new Error(`Failed to fetch chunk from external storage bucket (HTTP ${resp.status})`);
+      throw new Error(
+        `Failed to fetch chunk from the external storage bucket or container (HTTP ${resp.status})`
+      );
     }
     const buf = await resp.arrayBuffer();
     return new Uint8Array(buf);
@@ -107,6 +119,7 @@ export type DecryptChunkInput = {
   projectId: string;
   sessionId: string;
   fallbackUrlBuilder: (chunkIndex: number) => string;
+  linkError?: string | null;
 };
 
 export const decryptOneChunk = async ({
@@ -114,7 +127,8 @@ export const decryptOneChunk = async ({
   sessionKey,
   projectId,
   sessionId,
-  fallbackUrlBuilder
+  fallbackUrlBuilder,
+  linkError
 }: DecryptChunkInput): Promise<DecryptedChunkResult> => {
   if (chunk.ciphertextBytes > PAM_PLAYBACK_MAX_CHUNK_BYTES) {
     return {
@@ -127,7 +141,7 @@ export const decryptOneChunk = async ({
 
   let body: Uint8Array<ArrayBuffer>;
   try {
-    body = await fetchCiphertext(chunk, fallbackUrlBuilder);
+    body = await fetchCiphertext(chunk, fallbackUrlBuilder, linkError);
   } catch (err) {
     return {
       ok: false,

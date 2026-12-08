@@ -16,7 +16,8 @@ const IDENTITY_ID = uuid(20);
 const PROJECT_A = uuid(40);
 const PROJECT_B = uuid(41);
 const PROJECT_C = uuid(42);
-const tx = {} as never;
+// sealKnexTransaction only accepts a Knex transaction, which carries executionPromise.
+const tx = { executionPromise: Promise.resolve() } as never;
 
 type TRow = {
   id: string;
@@ -29,28 +30,20 @@ type TRow = {
 };
 
 const build = (opts?: { projectRows?: TRow[]; resourceRows?: TRow[] }) => {
-  const ofActor = (rows: TRow[], filter: { $in?: { actorUserId?: string[]; actorIdentityId?: string[] } }) =>
-    rows.filter((row) => Boolean(filter.$in?.actorUserId ? row.actorUserId : row.actorIdentityId));
-  const deps = {
-    membershipDAL: {
-      find: vi.fn(),
-      delete: vi.fn((filter: { $in?: { actorUserId?: string[]; actorIdentityId?: string[] } }) =>
-        Promise.resolve(
-          ofActor(opts?.projectRows ?? [], filter).map((row) => ({
-            scopeOrgId: ORG_ID,
-            ...row,
-            scope: AccessScope.Project
-          }))
+  const revokeProjectAccessInOrgs = vi.fn((input: { orgIds: string[]; userIds: string[]; identityIds: string[] }) =>
+    Promise.resolve({
+      removed: (opts?.projectRows ?? [])
+        .filter((row) =>
+          row.actorUserId ? input.userIds.includes(row.actorUserId) : input.identityIds.includes(row.actorIdentityId!)
         )
-      )
-    },
-    projectDAL: {
-      findIncludingExpired: vi.fn().mockResolvedValue([{ id: PROJECT_A }, { id: PROJECT_B }, { id: PROJECT_C }])
-    },
-    projectKeyDAL: { delete: vi.fn().mockResolvedValue([]) },
-    additionalPrivilegeDAL: { delete: vi.fn().mockResolvedValue([]) },
+        .map((row) => ({ toJSON: () => ({ scopeOrgId: ORG_ID, ...row, scope: AccessScope.Project }) }))
+    })
+  );
+  const deps = {
+    membershipService: { within: vi.fn(() => ({ revokeProjectAccessInOrgs })) },
+    projectKeyDAL: { deleteForReceiversInOrgs: vi.fn().mockResolvedValue(undefined) },
     applicationMembershipCleanupService: {
-      cleanupActorsApplicationMembershipsInProjects: vi.fn((filter: { userIds: string[]; identityIds: string[] }) =>
+      cleanupActorsApplicationMembershipsInOrgs: vi.fn((filter: { userIds: string[]; identityIds: string[] }) =>
         Promise.resolve(
           (opts?.resourceRows ?? [])
             .filter((row) =>
@@ -67,7 +60,7 @@ const build = (opts?: { projectRows?: TRow[]; resourceRows?: TRow[] }) => {
     gatewayV2Service: { getPAMConnectionDetails: vi.fn() }
   };
   const service = projectAccessRevokeServiceFactory(deps as never);
-  return { service, deps };
+  return { service, deps: { ...deps, revokeProjectAccessInOrgs } };
 };
 
 describe("projectAccessRevokeService", () => {
@@ -84,7 +77,7 @@ describe("projectAccessRevokeService", () => {
 
     expect(forNoActors.revoked).toEqual([]);
     expect(forNoOrgs.revoked).toEqual([]);
-    expect(deps.membershipDAL.delete).not.toHaveBeenCalled();
+    expect(deps.revokeProjectAccessInOrgs).not.toHaveBeenCalled();
     expect(terminatePamSessionsForUsers).not.toHaveBeenCalled();
     expect(() => forNoActors.sendPamCancellations()).not.toThrow();
   });
@@ -97,32 +90,19 @@ describe("projectAccessRevokeService", () => {
       ]
     });
     const orgIds = [ORG_ID, SUB_ORG_ID];
-    const allProjects = [PROJECT_A, PROJECT_B, PROJECT_C];
 
     const { revoked, sendPamCancellations: send } = await service.revokeActorsInOrgs(
       { orgIds, userIds: [USER_ID] },
       tx
     );
 
-    expect(deps.membershipDAL.delete).toHaveBeenCalledTimes(1);
-    expect(deps.membershipDAL.delete).toHaveBeenCalledWith(
-      { scope: AccessScope.Project, $in: { scopeOrgId: orgIds, actorUserId: [USER_ID] } },
+    expect(deps.revokeProjectAccessInOrgs).toHaveBeenCalledTimes(1);
+    expect(deps.revokeProjectAccessInOrgs).toHaveBeenCalledWith({ orgIds, userIds: [USER_ID], identityIds: [] });
+    expect(deps.applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInOrgs).toHaveBeenCalledWith(
+      { orgIds, userIds: [USER_ID], identityIds: [] },
       tx
     );
-    expect(deps.projectDAL.findIncludingExpired).toHaveBeenCalledWith({ $in: { orgId: orgIds } }, { tx });
-    expect(deps.applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInProjects).toHaveBeenCalledWith(
-      { projectIds: allProjects, userIds: [USER_ID], identityIds: [] },
-      tx
-    );
-    expect(deps.projectKeyDAL.delete).toHaveBeenCalledWith(
-      { $in: { receiverId: [USER_ID], projectId: allProjects } },
-      tx
-    );
-    expect(deps.additionalPrivilegeDAL.delete).toHaveBeenCalledTimes(1);
-    expect(deps.additionalPrivilegeDAL.delete).toHaveBeenCalledWith(
-      { $in: { actorUserId: [USER_ID], projectId: allProjects } },
-      tx
-    );
+    expect(deps.projectKeyDAL.deleteForReceiversInOrgs).toHaveBeenCalledWith({ receiverIds: [USER_ID], orgIds }, tx);
     expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).toHaveBeenCalledWith({ userIds: [USER_ID] }, tx);
     expect(terminatePamSessionsForUsers).toHaveBeenCalledWith(
       expect.objectContaining({ orgIds, userIds: [USER_ID], tx })
@@ -150,15 +130,12 @@ describe("projectAccessRevokeService", () => {
 
     const { revoked } = await service.revokeActorsInOrgs({ orgIds: [ORG_ID], identityIds: [IDENTITY_ID] }, tx);
 
-    expect(deps.membershipDAL.delete).toHaveBeenCalledWith(
-      { scope: AccessScope.Project, $in: { scopeOrgId: [ORG_ID], actorIdentityId: [IDENTITY_ID] } },
-      tx
-    );
-    expect(deps.additionalPrivilegeDAL.delete).toHaveBeenCalledWith(
-      { $in: { actorIdentityId: [IDENTITY_ID], projectId: [PROJECT_A, PROJECT_B, PROJECT_C] } },
-      tx
-    );
-    expect(deps.projectKeyDAL.delete).not.toHaveBeenCalled();
+    expect(deps.revokeProjectAccessInOrgs).toHaveBeenCalledWith({
+      orgIds: [ORG_ID],
+      userIds: [],
+      identityIds: [IDENTITY_ID]
+    });
+    expect(deps.projectKeyDAL.deleteForReceiversInOrgs).not.toHaveBeenCalled();
     expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).not.toHaveBeenCalled();
     expect(revoked).toEqual([
       {
@@ -195,18 +172,20 @@ describe("projectAccessRevokeService", () => {
     ]);
   });
 
-  test("skips the per-project reaps when the orgs hold no projects", async () => {
+  test("reaps by org without loading the orgs' projects, and reports nothing when nothing was held", async () => {
     const { service, deps } = build();
-    deps.projectDAL.findIncludingExpired.mockResolvedValue([]);
 
     const { revoked } = await service.revokeActorsInOrgs({ orgIds: [ORG_ID], userIds: [USER_ID] }, tx);
 
     expect(revoked).toEqual([]);
-    expect(
-      deps.applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInProjects
-    ).not.toHaveBeenCalled();
-    expect(deps.projectKeyDAL.delete).not.toHaveBeenCalled();
-    expect(deps.additionalPrivilegeDAL.delete).not.toHaveBeenCalled();
+    expect(deps.applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInOrgs).toHaveBeenCalledWith(
+      { orgIds: [ORG_ID], userIds: [USER_ID], identityIds: [] },
+      tx
+    );
+    expect(deps.projectKeyDAL.deleteForReceiversInOrgs).toHaveBeenCalledWith(
+      { receiverIds: [USER_ID], orgIds: [ORG_ID] },
+      tx
+    );
     expect(deps.alertChannelRecipientDAL.pruneOutOfScopeRecipients).toHaveBeenCalledWith({ userIds: [USER_ID] }, tx);
   });
 });

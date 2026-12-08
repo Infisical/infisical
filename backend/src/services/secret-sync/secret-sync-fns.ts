@@ -28,6 +28,7 @@ import {
 import { SecretSync, SecretSyncPlanType } from "@app/services/secret-sync/secret-sync-enums";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import {
+  TExtendSyncLockForWait,
   TPreSaveTransformDeps,
   TPreSaveTransformDestinationConfigFn,
   TPreSaveTransformDestinationConfigParams,
@@ -55,6 +56,12 @@ import {
 } from "./azure-entra-id-scim";
 import { AZURE_KEY_VAULT_SYNC_LIST_OPTION, azureKeyVaultSyncFactory } from "./azure-key-vault";
 import { BITBUCKET_SYNC_LIST_OPTION, BitbucketSyncFns } from "./bitbucket";
+import {
+  BUILDKITE_SECRET_KEY_RULE,
+  BUILDKITE_SYNC_LIST_OPTION,
+  BuildkiteSyncFns,
+  isValidBuildkiteSecretKey
+} from "./buildkite";
 import { CAMUNDA_SYNC_LIST_OPTION, camundaSyncFactory } from "./camunda";
 import { CHECKLY_SYNC_LIST_OPTION } from "./checkly/checkly-sync-constants";
 import { ChecklySyncFns } from "./checkly/checkly-sync-fns";
@@ -170,7 +177,8 @@ const SECRET_SYNC_LIST_OPTIONS: Record<SecretSync, TSecretSyncListItem> = {
   [SecretSync.Daytona]: DAYTONA_SYNC_LIST_OPTION,
   [SecretSync.Keeper]: KEEPER_SYNC_LIST_OPTION,
   [SecretSync.Jenkins]: JENKINS_SYNC_LIST_OPTION,
-  [SecretSync.Coolify]: COOLIFY_SYNC_LIST_OPTION
+  [SecretSync.Coolify]: COOLIFY_SYNC_LIST_OPTION,
+  [SecretSync.Buildkite]: BUILDKITE_SYNC_LIST_OPTION
 };
 
 export const listSecretSyncOptions = () => {
@@ -194,7 +202,8 @@ const SECRET_SYNC_KEY_NAME_RULES: Partial<
   Record<SecretSync, { isValidName: (name: string) => boolean; rule: string }>
 > = {
   [SecretSync.Convex]: { isValidName: isValidConvexEnvVarName, rule: CONVEX_ENV_VAR_NAME_RULE },
-  [SecretSync.Coolify]: { isValidName: isValidCoolifyEnvVarName, rule: COOLIFY_ENV_VAR_NAME_RULE }
+  [SecretSync.Coolify]: { isValidName: isValidCoolifyEnvVarName, rule: COOLIFY_ENV_VAR_NAME_RULE },
+  [SecretSync.Buildkite]: { isValidName: isValidBuildkiteSecretKey, rule: BUILDKITE_SECRET_KEY_RULE }
 };
 
 export const assertKeySchemaProducesValidNames = ({
@@ -246,6 +255,7 @@ type TSyncSecretDeps = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  extendLockForWait?: TExtendSyncLockForWait;
 };
 
 // Strip schema from secret keys
@@ -395,7 +405,8 @@ export const SecretSyncFns = {
       gatewayV2Service,
       gatewayPoolService,
       oidcIssuerService,
-      keyStore
+      keyStore,
+      extendLockForWait
     }: TSyncSecretDeps & { keyStore: Pick<TKeyStoreFactory, "acquireLock"> }
   ): Promise<TSyncSecretsResult | void> => {
     switch (secretSync.destination) {
@@ -511,6 +522,8 @@ export const SecretSyncFns = {
         return JenkinsSyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Coolify:
         return CoolifySyncFns.syncSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+      case SecretSync.Buildkite:
+        return BuildkiteSyncFns.syncSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.syncSecrets(secretSync, payload);
       case SecretSync.Netlify:
@@ -715,6 +728,9 @@ export const SecretSyncFns = {
       case SecretSync.Coolify:
         secretMap = await CoolifySyncFns.getSecrets(secretSync, gatewayV2Service, gatewayPoolService);
         break;
+      case SecretSync.Buildkite:
+        secretMap = await BuildkiteSyncFns.getSecrets(secretSync);
+        break;
       case SecretSync.DigitalOceanAppPlatform:
         secretMap = await DigitalOceanAppPlatformSyncFns.getSecrets(secretSync);
         break;
@@ -795,7 +811,8 @@ export const SecretSyncFns = {
       instanceConfigService,
       gatewayV2Service,
       gatewayPoolService,
-      oidcIssuerService
+      oidcIssuerService,
+      extendLockForWait
     }: TSyncSecretDeps
   ): Promise<void> => {
     switch (secretSync.destination) {
@@ -911,6 +928,8 @@ export const SecretSyncFns = {
         return JenkinsSyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
       case SecretSync.Coolify:
         return CoolifySyncFns.removeSecrets(secretSync, payload, gatewayV2Service, gatewayPoolService);
+      case SecretSync.Buildkite:
+        return BuildkiteSyncFns.removeSecrets(secretSync, payload, extendLockForWait);
       case SecretSync.DigitalOceanAppPlatform:
         return DigitalOceanAppPlatformSyncFns.removeSecrets(secretSync, payload);
       case SecretSync.Netlify:

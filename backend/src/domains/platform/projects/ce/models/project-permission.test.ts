@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { userPrincipal } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import { ActorType } from "@app/lib/auth/actor-types";
 import type { TPrincipal } from "@app/lib/auth/principal";
 
 import {
@@ -48,10 +48,7 @@ const adminGrants = async () => {
     actor: { userId },
     roles: [{ role: ProjectMembershipRole.Admin }]
   });
-  return grantStore.findActorGrants(
-    { type: ActorType.USER, id: userId },
-    { scope: AccessScope.Project, orgId, projectId }
-  );
+  return grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Project, orgId, projectId });
 };
 
 const build = ({

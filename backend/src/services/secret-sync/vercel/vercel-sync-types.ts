@@ -31,6 +31,7 @@ export interface VercelApiSecret {
   target: string[];
   customEnvironmentIds?: string[];
   gitBranch?: string;
+  comment?: string;
   createdAt?: number;
   updatedAt?: number;
   configurationId?: string;

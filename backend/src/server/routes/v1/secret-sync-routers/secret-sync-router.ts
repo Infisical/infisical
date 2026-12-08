@@ -27,6 +27,7 @@ import {
 } from "@app/services/secret-sync/azure-entra-id-scim";
 import { AzureKeyVaultSyncListItemSchema, AzureKeyVaultSyncSchema } from "@app/services/secret-sync/azure-key-vault";
 import { BitbucketSyncListItemSchema, BitbucketSyncSchema } from "@app/services/secret-sync/bitbucket";
+import { BuildkiteSyncListItemSchema, BuildkiteSyncSchema } from "@app/services/secret-sync/buildkite";
 import { CamundaSyncListItemSchema, CamundaSyncSchema } from "@app/services/secret-sync/camunda";
 import { ChecklySyncListItemSchema, ChecklySyncSchema } from "@app/services/secret-sync/checkly/checkly-sync-schemas";
 import { CircleCISyncListItemSchema, CircleCISyncSchema } from "@app/services/secret-sync/circleci";
@@ -123,6 +124,7 @@ const SecretSyncSchema = z.discriminatedUnion("destination", [
   PortainerSyncSchema,
   JenkinsSyncSchema,
   CoolifySyncSchema,
+  BuildkiteSyncSchema,
   ZabbixSyncSchema,
   RailwaySyncSchema,
   ChecklySyncSchema,
@@ -185,6 +187,7 @@ const SecretSyncOptionsSchema = z.discriminatedUnion("destination", [
   PortainerSyncListItemSchema,
   JenkinsSyncListItemSchema,
   CoolifySyncListItemSchema,
+  BuildkiteSyncListItemSchema,
   NetlifySyncListItemSchema,
   NorthflankSyncListItemSchema,
   BitbucketSyncListItemSchema,

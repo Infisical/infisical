@@ -17,7 +17,7 @@ const RE_CSR_NEWLINES = new RE2("\\s", "g");
 const RE_CRLF_NORMALIZE = new RE2("\\r\\n?", "g");
 
 type TAdcsNativeGatewayDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
 };
 
@@ -41,26 +41,19 @@ export const submitCsrToNativeAdcs = async (
   const { appConnectionId, csr, template } = params;
   const { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService } = deps;
 
-  const { credentials, gatewayId, gatewayPoolId } = await getAdcsConnectionCredentials(
-    appConnectionId,
-    appConnectionDAL,
-    kmsDataKeyService
-  );
+  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService);
 
-  const resolvedCaName = await resolveAdcsCaName(
-    params.caName,
-    async () => ({ gatewayId, gatewayPoolId, credentials }),
-    { gatewayV2Service, gatewayPoolService }
-  );
+  const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
+    gatewayV2Service,
+    gatewayPoolService
+  });
 
   // MS-WCCE expects the CSR as base64-encoded DER PKCS#10.
   const csrDerBase64 = csr.replace(RE_CSR_BEGIN, "").replace(RE_CSR_END, "").replace(RE_CSR_NEWLINES, "");
 
   const enrollResult = await executeAdcsGatewayOperation<AdcsEnrollResult>(
     {
-      gatewayId,
-      gatewayPoolId,
-      credentials,
+      ...adcsConnection,
       endpoint: "/v1/enroll",
       caName: resolvedCaName,
       params: { template: template.trim(), csr: csrDerBase64 }

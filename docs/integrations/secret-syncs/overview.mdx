@@ -1,9 +1,13 @@
 ---
-sidebarTitle: "Overview"
+sidebarTitle: "Secret syncs"
 description: "Learn how to sync secrets to third-party services with Infisical."
 ---
 
 Secret Syncs enable you to sync secrets from Infisical to third-party services using [App Connections](/integrations/app-connections/overview).
+
+<Note>
+    Secret Syncs replace native integrations. To move an existing native integration to a Secret Sync, see [Migrating from native integrations](/integrations/secret-syncs/native-integrations-migration).
+</Note>
 
 ## Concept
 
@@ -61,9 +65,9 @@ Configuring a Secret Sync requires three components: a <strong>source</strong> l
 a <strong>destination</strong> endpoint to deploy secrets to, and <strong>configuration options</strong> to determine how your secrets
 should be synced. Follow these steps to start syncing:
 
-<Note>
-    For step-by-step guides on syncing to a particular third-party service, refer to the Secret Syncs section in the Navigation Bar.
-</Note>
+<Card title="Secret sync integrations" icon="refresh-cw" href="/integrations/overview?type=Secret%20Sync">
+    Set up a sync for each third-party service Infisical supports.
+</Card>
 
 1. <strong>Create App Connection:</strong> If you haven't already done so, create an [App Connection](/integrations/app-connections/overview)
 via the UI or API for the third-party service you intend to sync secrets to.

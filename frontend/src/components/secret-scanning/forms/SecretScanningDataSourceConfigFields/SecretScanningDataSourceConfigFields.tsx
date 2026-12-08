@@ -40,7 +40,11 @@ export const SecretScanningDataSourceConnectionFields = () => {
   );
 };
 
-type TScanToggleName = "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled";
+type TScanToggleName =
+  | "isHistoricalScanEnabled"
+  | "isScanNewCommitsEnabled"
+  | "config.isScanMergeCommitsEnabled"
+  | "isDiscoveryEnabled";
 
 const ScanToggleField = ({
   name,
@@ -89,6 +93,7 @@ export const SecretScanningDataSourceScanFields = () => {
   const { control } = useFormContext<TSecretScanningDataSourceForm>();
   const type = useWatch({ control, name: "type" });
   const config = useWatch({ control, name: "config" });
+  const isScanNewCommitsEnabled = useWatch({ control, name: "isScanNewCommitsEnabled" });
 
   const { name: platform } = SECRET_SCANNING_DATA_SOURCE_MAP[type];
   const { singularNoun, pluralNoun, pluralTitle } = RESOURCE_DESCRIPTION_HELPER[type];
@@ -105,6 +110,12 @@ export const SecretScanningDataSourceScanFields = () => {
         name="isScanNewCommitsEnabled"
         label="Scan New Commits"
         description={`Trigger a diff scan on every new commit, across new and existing ${pluralNoun}.`}
+      />
+      <ScanToggleField
+        name="config.isScanMergeCommitsEnabled"
+        label="Scan Merge Commits"
+        isDisabled={!isScanNewCommitsEnabled}
+        description="Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned."
       />
       <ScanToggleField
         name="isDiscoveryEnabled"

@@ -4,10 +4,10 @@ import { createMongoAbility, MongoAbility } from "@casl/ability";
 import { packRules, unpackRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { Grant, RuleIdentity, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { PAST, TSeedRole } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { userPrincipal } from "../testing/actor-context-fixture";
 import { OrgPermission } from "./org-permission";
@@ -39,7 +39,7 @@ const grantsWith = async ({ roles = [], customRules }: { roles?: TSeedRole[]; cu
     actor: { userId },
     roles: custom ? [...roles, { role: OrgMembershipRole.Custom, customRoleId: custom.id }] : roles
   });
-  return grantStore.findActorGrants({ type: ActorType.USER, id: userId }, { scope: AccessScope.Organization, orgId });
+  return grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Organization, orgId });
 };
 
 describe("OrgPermission.fromGrants", () => {
@@ -112,10 +112,7 @@ describe("OrgPermission.fromGrants", () => {
       actor: { userId },
       roles: [{ role: OrgMembershipRole.Custom, customRoleId: fakeAdmin.id }]
     });
-    const grants = await grantStore.findActorGrants(
-      { type: ActorType.USER, id: userId },
-      { scope: AccessScope.Organization, orgId }
-    );
+    const grants = await grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Organization, orgId });
 
     // Action
     const permission = OrgPermission.fromGrants({ grants, principal: userPrincipal(), usesNewPrivilegeSystem: false });

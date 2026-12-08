@@ -161,5 +161,6 @@ export type TGatewayConnectedResources = {
 
 export enum GatewayCapability {
   CertificateScan = "certificateScan",
-  WindowsCertificateScan = "windowsCertificateScan"
+  WindowsCertificateScan = "windowsCertificateScan",
+  AdcsKerberos = "adcsKerberos"
 }

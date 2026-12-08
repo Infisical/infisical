@@ -7,6 +7,8 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub,
@@ -135,15 +137,43 @@ export const assertCanRevokeCertificate = async ({ certificate, ...dto }: TAsser
   });
 };
 
-// An actor who can't revoke directly may still request a revocation, so the caller must refuse them
-// unless a revocation approval policy covers the certificate.
-export const assertCanRevokeOrRequestRevocation = async (
-  dto: TAssertCanRevokeCertificateDTO
-): Promise<{ canRevokeDirectly: boolean }> => {
+export const assertCanDeleteCertificate = async (dto: TAssertCanEditCertificateDTO) => {
+  await assertCertificatePermission({
+    ...dto,
+    resourceAction: ApplicationCertificatePermissionActions.Delete,
+    projectAction: ProjectPermissionCertificateActions.Delete
+  });
+};
+
+// Revoking and deleting a certificate both need Delete. An actor with only the request action may still ask for
+// either, so the caller must refuse them unless an approval policy covers the certificate. The backend reads this
+// rule here, at request time and when an approved action runs; the certificate list and details pages decide their
+// Delete and Revoke actions with it again in getApplicationCertificateAccess (CertificatesTable.utils.ts).
+const certificateActionAccess = (
+  permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>,
+  requestAction: ApplicationCertificatePermissionActions
+) => ({
+  canActDirectly: permission.can({
+    action: ApplicationCertificatePermissionActions.Delete,
+    subject: ApplicationPermissionSub.Certificates
+  }),
+  canRequest: permission.can({ action: requestAction, subject: ApplicationPermissionSub.Certificates })
+});
+
+const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificateDTO>(
+  dto: T,
+  {
+    requestAction,
+    assertCanActDirectly
+  }: {
+    requestAction: ApplicationCertificatePermissionActions;
+    assertCanActDirectly: (dto: T) => Promise<void>;
+  }
+): Promise<boolean> => {
   const { certificate } = dto;
   if (!certificate.applicationId) {
-    await assertCanRevokeCertificate(dto);
-    return { canRevokeDirectly: true };
+    await assertCanActDirectly(dto);
+    return true;
   }
 
   const permission = await dto.applicationPermissionService.getApplicationPermission({
@@ -152,19 +182,65 @@ export const assertCanRevokeOrRequestRevocation = async (
     applicationId: certificate.applicationId
   });
 
-  const canRevokeDirectly = permission.can({
-    action: ApplicationCertificatePermissionActions.Delete,
-    subject: ApplicationPermissionSub.Certificates
-  });
-  if (!canRevokeDirectly) {
-    permission.assert({
-      action: ApplicationCertificatePermissionActions.RequestRevocation,
-      subject: ApplicationPermissionSub.Certificates
-    });
+  const { canActDirectly, canRequest } = certificateActionAccess(permission, requestAction);
+  // Asserted rather than returned, so the refusal carries the denied action.
+  if (!canActDirectly && !canRequest) {
+    permission.assert({ action: requestAction, subject: ApplicationPermissionSub.Certificates });
   }
 
-  return { canRevokeDirectly };
+  return canActDirectly;
 };
+
+// certificateActionAccess answered without throwing, for an actor checked outside their own
+// request (the requester of an approved action). An actor with no role in the Application and no project Admin role
+// is refused as a PermissionDeniedError, which means they can't ask; any other error is the caller's to handle. The
+// caller checks organization access first: here it is read only for an actor outside the project. The Application
+// roles are read from the primary, since the approval can follow the actor's removal from the Application or a
+// change of their role in it within a replica's lag. The project Admin role is read as usual.
+export const canActOrRequestCertificateAction = async ({
+  actor,
+  projectId,
+  applicationId,
+  requestAction,
+  applicationPermissionService
+}: {
+  actor: TActorContext;
+  projectId: string;
+  applicationId: string;
+  requestAction: ApplicationCertificatePermissionActions;
+  applicationPermissionService: TApplicationPermissionService;
+}): Promise<boolean> => {
+  let permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>;
+  try {
+    permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      { readFrom: ReadFrom.Primary }
+    );
+  } catch (error) {
+    if (error instanceof PermissionDeniedError) return false;
+    throw error;
+  }
+  const { canActDirectly, canRequest } = certificateActionAccess(permission, requestAction);
+  return canActDirectly || canRequest;
+};
+
+export const assertCanRevokeOrRequestRevocation = async (
+  dto: TAssertCanRevokeCertificateDTO
+): Promise<{ canRevokeDirectly: boolean }> => ({
+  canRevokeDirectly: await assertCanActOrRequestApproval(dto, {
+    requestAction: ApplicationCertificatePermissionActions.RequestRevocation,
+    assertCanActDirectly: assertCanRevokeCertificate
+  })
+});
+
+export const assertCanDeleteOrRequestDeletion = async (
+  dto: TAssertCanEditCertificateDTO
+): Promise<{ canDeleteDirectly: boolean }> => ({
+  canDeleteDirectly: await assertCanActOrRequestApproval(dto, {
+    requestAction: ApplicationCertificatePermissionActions.RequestDeletion,
+    assertCanActDirectly: assertCanDeleteCertificate
+  })
+});
 
 export const assertCanEditCertificateResult = ({
   projectPermission,

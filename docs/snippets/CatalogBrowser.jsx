@@ -49,6 +49,28 @@ export const CatalogBrowser = ({
   }, [filtered]);
 
   const count = filtered.length;
+  const featured = items.filter((item) => item.featured).sort((a, b) => a.featured - b.featured);
+  const showFeatured = featured.length > 0 && selected === "All" && !searchTerm.trim();
+
+  const path = typeof window === "undefined" ? "" : window.location.pathname;
+  const base = path === "/docs" || path.startsWith("/docs/") ? "/docs" : "";
+
+  const renderCard = (item) => (
+    <a key={item.path} href={item.path} className="ifx-catalog__card">
+      <h3 className="ifx-catalog__title">
+        {item.icon && <img className="ifx-catalog__icon" src={`${base}${item.icon}`} alt="" aria-hidden="true" />}
+        {item.name}
+      </h3>
+      <div className="ifx-catalog__badges">
+        {badges(item).map((badge) => (
+          <Badge key={badge.label} color={badge.color || "gray"} size="sm">
+            {badge.label}
+          </Badge>
+        ))}
+      </div>
+      <p className="ifx-catalog__desc">{item.description}</p>
+    </a>
+  );
 
   return (
     <div className="ifx-catalog">
@@ -90,20 +112,15 @@ export const CatalogBrowser = ({
       </p>
 
       {count > 0 ? (
-        <div ref={listRef} className="ifx-catalog__grid">
-          {filtered.map((item) => (
-            <a key={item.path} href={item.path} className="ifx-catalog__card">
-              <h3 className="ifx-catalog__title">{item.name}</h3>
-              <div className="ifx-catalog__badges">
-                {badges(item).map((badge) => (
-                  <Badge key={badge.label} color={badge.color || "gray"} size="sm">
-                    {badge.label}
-                  </Badge>
-                ))}
-              </div>
-              <p className="ifx-catalog__desc">{item.description}</p>
-            </a>
-          ))}
+        <div ref={listRef}>
+          {showFeatured && (
+            <div>
+              <p className="ifx-catalog__section">Recommended</p>
+              <div className="ifx-catalog__grid">{featured.map(renderCard)}</div>
+              <p className="ifx-catalog__section">All {nounPlural}</p>
+            </div>
+          )}
+          <div className="ifx-catalog__grid">{filtered.map(renderCard)}</div>
         </div>
       ) : (
         <div className="ifx-catalog__empty">

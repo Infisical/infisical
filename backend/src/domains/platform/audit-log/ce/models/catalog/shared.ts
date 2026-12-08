@@ -162,12 +162,15 @@ export type TAuditLogAppConnection =
   | "redfish"
   | "servicenow"
   | "s3-compatible"
+  | "azure-blob-storage"
   | "jira"
   | "clickhouse"
   | "incident-io"
+  | "sentinelone"
   | "linear"
   | "jenkins"
   | "coolify"
+  | "buildkite"
   | "rfc2136";
 
 export type TAuditLogCaCrlRegenerationTrigger =
@@ -323,7 +326,8 @@ export type TAuditLogSecretSync =
   | "daytona"
   | "keeper-password-manager"
   | "jenkins"
-  | "coolify";
+  | "coolify"
+  | "buildkite";
 
 export type TAuditLogSecretSyncImportBehavior = "prioritize-source" | "prioritize-destination";
 

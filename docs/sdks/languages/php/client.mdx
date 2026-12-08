@@ -1,0 +1,75 @@
+---
+title: "Client and authentication"
+description: "Configure the PHP SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `InfisicalSDK` client. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Create the client with the URL of your Infisical instance.
+
+<CodeGroup>
+```php US Cloud
+use Infisical\SDK\InfisicalSDK;
+
+$sdk = new InfisicalSDK('https://app.infisical.com');
+```
+
+```php EU Cloud
+use Infisical\SDK\InfisicalSDK;
+
+$sdk = new InfisicalSDK('https://eu.infisical.com');
+```
+
+```php Self-hosted
+use Infisical\SDK\InfisicalSDK;
+
+$sdk = new InfisicalSDK('<your-instance-url>');
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="host" type="string" required>
+  The URL of your Infisical instance.
+</ResponseField>
+
+## Log in
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
+
+```php
+$credential = $sdk->auth()->universalAuth()->login('<client-id>', '<client-secret>');
+```
+
+**Parameters:**
+
+<ResponseField name="clientId" type="string" required>
+  The machine identity's client ID.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="string" required>
+  The machine identity's client secret.
+</ResponseField>
+
+**Returns:**
+
+<ResponseField name="credential" type="MachineIdentityCredential">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="accessToken" type="string">
+      The access token.
+    </ResponseField>
+    <ResponseField name="expiresIn" type="int">
+      The number of seconds until the access token expires.
+    </ResponseField>
+    <ResponseField name="accessTokenMaxTTL" type="int">
+      The longest lifetime in seconds that renewals can give the access token.
+    </ResponseField>
+    <ResponseField name="tokenType" type="string">
+      The type of the token, `Bearer`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, call `login` again before the token expires.

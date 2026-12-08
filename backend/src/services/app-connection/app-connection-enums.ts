@@ -93,12 +93,15 @@ export enum AppConnection {
   Redfish = "redfish",
   ServiceNow = "servicenow",
   S3Compatible = "s3-compatible",
+  AzureBlobStorage = "azure-blob-storage",
   Jira = "jira",
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
+  SentinelOne = "sentinelone",
   Linear = "linear",
   Jenkins = "jenkins",
   Coolify = "coolify",
+  Buildkite = "buildkite",
   Rfc2136 = "rfc2136"
 }
 

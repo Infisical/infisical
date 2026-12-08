@@ -168,7 +168,7 @@ With namespace isolation on, these references must be in the same namespace as t
 
 | Resource | References |
 | --- | --- |
-| [InfisicalAuth](/integrations/platforms/kubernetes/infisical-auth-crd) | Credential Secrets, `kubernetes.serviceAccountRef`, and `infisicalConnectionRef` |
+| [InfisicalAuth](/integrations/platforms/kubernetes/infisical-auth-crd) | Credential Secrets, `kubernetes.serviceAccountRef`, `gcpIdToken.workloadIdentity.serviceAccountRef`, and `infisicalConnectionRef` |
 | [InfisicalConnection](/integrations/platforms/kubernetes/infisical-connection-crd) | The CA certificate Secret in `tls.caCertificate` |
 | [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) | `infisicalAuthRef` and every entry in `targets` |
 | [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) | `infisicalAuthRef` and every entry in `sources.secrets` |

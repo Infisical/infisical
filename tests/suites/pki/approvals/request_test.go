@@ -3,11 +3,13 @@ package approvals_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
@@ -49,6 +51,37 @@ func TestCertificateApproval_Request(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "approving: %s", apierr.Body(res.Body))
 		issued := g.waitStatus(t, reqID, api.GetCertificateRequest200JSONResponseBodyStatusIssued)
 		require.NotNil(t, issued.JSON200.CertificateId)
+	})
+
+	t.Run("should issue for the requested dates once an approver approves a request that gives dates and no ttl", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "The profile has no default TTL, so the held request stores only its dates and the TTL comes from them at approval.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := newGated(t, tn, separateApproverOnly)
+		notBefore := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+		notAfter := notBefore.Add(30 * 24 * time.Hour)
+		body := pki.ServerCertificate(id.Short() + ".dated-approval.test")
+		body.Attributes.Ttl = nil
+		body.Attributes.NotBefore = new(notBefore.Format(time.RFC3339))
+		body.Attributes.NotAfter = new(notAfter.Format(time.RFC3339))
+		held := pki.Request(t, g.Operator, g.App, g.Profile, body)
+		require.NotNilf(t, held.JSON200, "requesting a certificate returned %d: %s", held.StatusCode(), apierr.Body(held.Body))
+		reqID := held.JSON200.CertificateRequestId
+		approval := pki.ApprovalFor(t, g.App, reqID)
+
+		// Action
+		res, err := g.approver.API.ApproveCertRequestApprovalRequestWithResponse(t.Context(), approval, api.ApproveCertRequestApprovalRequestJSONRequestBody{})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "approving: %s", apierr.Body(res.Body))
+		issued := g.waitStatus(t, reqID, api.GetCertificateRequest200JSONResponseBodyStatusIssued)
+		require.NotNil(t, issued.JSON200.Certificate)
+		leaf := pki.ParseLeaf(t, *issued.JSON200.Certificate)
+		require.True(t, notBefore.Equal(leaf.NotBefore), "notBefore: want %s, got %s", notBefore, leaf.NotBefore)
+		require.True(t, notAfter.Equal(leaf.NotAfter), "notAfter: want %s, got %s", notAfter, leaf.NotAfter)
 	})
 
 	t.Run("should reject the request and issue nothing once an approver rejects", func(t *testing.T) {

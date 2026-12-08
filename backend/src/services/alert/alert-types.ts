@@ -75,6 +75,7 @@ export const ALERT_SCAN_LEAD_DAYS = 1;
 export const ALERT_SCAN_LEAD_INTERVAL = "1 day";
 
 export const MAX_CHANNELS_PER_ALERT = 10;
+export const MAX_ALERTS_PER_RESOURCE = 20;
 export const MAX_TARGET_IDS_PER_EVENT = 25;
 export const MAX_RECIPIENTS_PER_CHANNEL = 20;
 
@@ -248,6 +249,10 @@ export interface IResourceAlertProvider<TTarget = unknown> {
   assertPermission(input: TAlertPermissionInput): Promise<void>;
 
   supportsScopeWideAlerts?: boolean;
+
+  // Lets a resource have several alerts of the same event type. Its resourceType must also be in the NOT IN list
+  // of the alert_unique_single_per_event index, which keeps one alert per event for every other resource type.
+  supportsMultipleAlertsPerEvent?: boolean;
 
   // Puts the alert's description in its notifications and channel tests. Off by default, because other
   // products' alert forms already saved descriptions as notes that were never sent.

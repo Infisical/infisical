@@ -25,6 +25,7 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 | `pam-membership/`                  | Product + resource membership management                                                                               |
 | `pam-project/`                     | PAM project bootstrap + resolver                                                                                       |
 | `pam-access-request/`              | PAM's face on the shared approvals system: folder config, notifications, read models, approval resource               |
+| `pam-device-posture/`              | Require Device Posture: device checks against EDR providers (SentinelOne), verification codes, enforcement            |
 | `pam-discovery/`                   | Discovery sources → staged accounts for import                                                                         |
 
 Routes: `backend/src/ee/routes/v1/pam-routers/`. DI wiring: `backend/src/server/routes/index.ts` (narrow
@@ -206,9 +207,11 @@ clamps every grant, break glass included, to the template's current max.
 gateway capability must also be added to the heartbeat body schema in `ee/routes/v2/gateway-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
 
-**External recording storage** is the `aws-s3` backend whether the connection is AWS or S3-Compatible Storage
-(`resolveS3RecordingAccess`). Don't add a backend per provider: the value is in each chunk's AAD and in the
-backend list gateways read. Hosts beyond the built-in providers come from the server admin's
+**External recording storage** is the `aws-s3` backend for both AWS and S3-Compatible Storage connections
+(`resolveS3RecordingAccess`), and `azure-blob` for Azure Blob Storage connections. Don't add a backend per S3 provider: the value is in each chunk's AAD and in the
+backend list gateways read. Only a store that doesn't speak the S3 API gets its own backend (`azure-blob`), and
+then it also needs a gateway capability (`recordingGatewayOptions`), an entry in `PAM_RECORDING_BACKEND_DETAILS`,
+and its hosts in the CSP `connect-src` in `frontend/index.html`. Hosts beyond the built-in providers come from the server admin's
 `allowedStorageHostnames`, which `serve-ui.ts` also adds to the CSP `connect-src`, since browsers fetch chunks directly.
 
 **Break-glass** lets a requester self-approve their own pending request, and needs **both** gates open:
@@ -252,6 +255,10 @@ only surfaces are `isStale` on the account and the source's Stale Accounts tab (
 /pam/discovery-sources/:sourceId/stale-accounts`), so an admin can decide whether to delete it. Don't add a
 staleness check to a code path; if the target is really gone, the operation's own failure is the signal.
 
+**Scan caps.** On Cloud a scan stores new discovered accounts only up to `pamDiscoveredAccountsPerSourceLimit` and
+keeps at most `pamDependenciesPerAccountLimit` dependencies per run-as account. Rows already stored always refresh. A
+scan over a cap still completes and records what it skipped in the run's `skippedAccountCount` and `skippedDependencyCount`, apart from its machine errors.
+
 ## Credential Rotation
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
@@ -286,6 +293,24 @@ same change there as in the session viewer. Only a PAM product admin can create 
 that receives session activity (`assertCanStreamPamSessionActivity`), since org-level stream access
 would otherwise hand session content to people PAM never let view it.
 
+**Never cut a recording short.** Recordings stored in Postgres count against the org's
+`pamPostgresRecordingStorageGbPerOrgLimit`. `assertPostgresRecordingQuota` checks it only when a session starts
+(CLI access and the web access ticket), before MFA, together with `pamActivePostgresRecordingSessionsPerOrgLimit`,
+which bounds how many sessions can overshoot the quota at once. A running session's chunks are always accepted. The only
+per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION` backstop, far above any real session. Reaching
+it terminates the session and signals the gateway, so the session never continues unrecorded.
+
+## Resource Caps
+
+Cloud-only plan caps follow `backend/AGENTS.md` (Resource Limits) with `pam_*_limit` License Server keys. Per-org caps
+count the whole org tree through `pamProjectIdsInOrgTree`. Where each one is checked:
+- Folders, templates, discovery sources: their service `create`.
+- Accounts per folder: `pam-account-service` create and folder moves, plus a whole-batch check in discovery import.
+- Folder and account members: `addResourceMember`.
+- Pending access requests: the approval resource's `assertCanCreatePendingRequest`, which skips break-glass.
+- CLI sessions per actor, live Postgres-recording sessions and recording storage: session start, before MFA.
+- Discovered accounts per source and dependencies per account: the scan job (see Discovery).
+
 ## Conventions
 
 - **DAL**: reads use `db.replicaNode()`, writes hit primary, all methods take an optional `tx`.
@@ -309,3 +334,13 @@ migration. Tracked items:
   `aiInsightsStatus`, `aiInsightsError`, `encryptedLogsBlob`.
 - **Stale Redis queue entries** in `queue-service.ts`: `pam-account-rotation`, `pam-session-ai-summary`,
   `pam-discovery-scan` (remove once all deployments have booted on the new code).
+
+## Device posture
+
+`pam-device-posture/` checks the user's device against the template's **Require Device Posture** policy, which the
+folder's `device-posture` auto-approval conditions reuse. The device is identified by the hardware serial the CLI
+reads. Every gated path (access request create in the approval resource, CLI `access`, web access tickets,
+credential reveal) calls `enforceDevicePosture` with a `deviceVerificationId`, before MFA so a CLI retry can reuse its MFA session.
+A verification is valid for 5 minutes, for one user, account and access type. A grant a device rule approved
+carries `deviceSerialNumber` in its attributes, and enforcement then requires a verification for that serial.
+The posture facts come from the provider, never from the client. Failures fail closed.

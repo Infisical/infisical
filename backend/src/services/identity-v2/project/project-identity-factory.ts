@@ -1,4 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub,
@@ -7,7 +8,6 @@ import {
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { InternalServerError } from "@app/lib/errors";
 import { TMembershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
-import { resolveMembershipRoleSlugs, toBoundsTargets } from "@app/services/membership/membership-fns";
 
 import { TIdentityV2Factory } from "../identity-types";
 
@@ -67,18 +67,18 @@ export const newProjectIdentityFactory = ({
       scopeData: dto.scopeData,
       identityId: dto.selector.identityId
     });
-    const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: ProjectPermissionIdentityActions.Delete,
       subject: ProjectPermissionSub.Identity,
       fields: { identityId: dto.selector.identityId },
-      targets: toBoundsTargets(targetPermissions),
+      held: targetPermissions,
       message: "Failed to remove a more privileged identity from the project"
     });
   };

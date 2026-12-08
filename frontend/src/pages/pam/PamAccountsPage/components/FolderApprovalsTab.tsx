@@ -68,6 +68,7 @@ import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   useGetPamApprovalConfig,
+  useGetPamSlackApproverMatches,
   useListFolderMembers,
   useListPamAccessRequests,
   usePamFolderPermission,
@@ -95,8 +96,11 @@ import { getRequesterSubtitle } from "../../components/requesterDisplay";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
 import { ApprovalRequestDetailSheet } from "../../PamApprovalRequestsPage/components/ApprovalRequestDetailSheet";
 import { FolderNotificationsSection } from "./FolderNotificationsSection";
+import { SlackApproverSettings, TSlackApproverDraft } from "./SlackApproverSettings";
 
 type ApproverEntry = { type: PamApproverType; id: string };
+
+const MAX_SLACK_MATCH_APPROVERS = 50;
 
 type ApproverOption = {
   value: string;
@@ -180,6 +184,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
   const savedEmailApprovers = config?.emailApproversOnRequest ?? true;
   const [emailApprovers, setEmailApprovers] = useState(savedEmailApprovers);
+  const savedSlackApprovers = useMemo<TSlackApproverDraft>(
+    () => ({
+      enabled: Boolean(config?.slackApprovers?.workflowIntegrationId),
+      workflowIntegrationId: config?.slackApprovers?.workflowIntegrationId ?? null,
+      allowDecisions: config?.slackApprovers?.allowDecisions ?? false
+    }),
+    [config]
+  );
+  const [slackApprovers, setSlackApprovers] = useState<TSlackApproverDraft>(savedSlackApprovers);
 
   const autoApprovalScope = {
     policyType: ApprovalPolicyType.PamAccess,
@@ -239,6 +252,10 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   }, [savedEmailApprovers]);
 
   useEffect(() => {
+    setSlackApprovers(savedSlackApprovers);
+  }, [savedSlackApprovers]);
+
+  useEffect(() => {
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
   }, [savedAutoApprovalDraft]);
@@ -258,8 +275,23 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     [autoApprovalDraft, savedAutoApprovalDraft]
   );
   const isEmailApproversDirty = emailApprovers !== savedEmailApprovers;
+  const isSlackApproversDirty =
+    JSON.stringify(slackApprovers) !== JSON.stringify(savedSlackApprovers);
   const isAnyDirty =
-    isDirty || isNotifDirty || isBreakGlassDirty || isAutoApprovalDirty || isEmailApproversDirty;
+    isDirty ||
+    isNotifDirty ||
+    isBreakGlassDirty ||
+    isAutoApprovalDirty ||
+    isEmailApproversDirty ||
+    isSlackApproversDirty;
+
+  const isSlackIntegrationSelected =
+    slackApprovers.enabled && Boolean(slackApprovers.workflowIntegrationId);
+  const { data: slackMatches } = useGetPamSlackApproverMatches({
+    folderId,
+    workflowIntegrationId: isSlackIntegrationSelected ? slackApprovers.workflowIntegrationId : null,
+    approvers: approvers.slice(0, MAX_SLACK_MATCH_APPROVERS)
+  });
 
   useEffect(() => {
     onDirtyChange?.(isAnyDirty);
@@ -285,6 +317,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     () => new Map((orgGroups ?? []).map((g) => [g.id, g.name])),
     [orgGroups]
   );
+
+  const isSlackCheckPartial = (slackMatches?.approvers ?? []).some((match) => !match.checked);
+  const unmatchedSlackApprovers = (slackMatches?.approvers ?? [])
+    .filter((match) => match.checked && match.matched < match.total)
+    .map((match) =>
+      match.type === PamApproverType.User
+        ? (userMap.get(match.id)?.label ?? match.id)
+        : `${groupMap.get(match.id) ?? match.id} (${match.total - match.matched} of ${match.total} members)`
+    );
 
   // Approvers must be members of the folder, so the picker only offers folder members.
   const memberUserIds = useMemo(
@@ -373,6 +414,11 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       return;
     }
 
+    if (slackApprovers.enabled && !slackApprovers.workflowIntegrationId) {
+      createNotification({ type: "error", text: "Select a Slack integration for Slack Approvers" });
+      return;
+    }
+
     if (autoApprovalDraft.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog))) {
       setShowAutoApprovalErrors(true);
       createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
@@ -387,7 +433,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         // Legacy Slack configs can only be removed, so they're sent only when one was.
         notificationConfigs: isNotifDirty ? notificationConfigs : undefined,
         autoApproval: isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined,
-        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined
+        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined,
+        slackApprovers: isSlackApproversDirty
+          ? {
+              workflowIntegrationId: slackApprovers.enabled
+                ? slackApprovers.workflowIntegrationId
+                : null,
+              allowDecisions: slackApprovers.allowDecisions
+            }
+          : undefined
       },
       {
         onSuccess: () => {
@@ -405,6 +459,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
     setEmailApprovers(savedEmailApprovers);
+    setSlackApprovers(savedSlackApprovers);
     setIsDirty(false);
   };
 
@@ -456,6 +511,23 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
               onCheckedChange={setEmailApprovers}
             />
           </Field>
+          <SlackApproverSettings
+            draft={slackApprovers}
+            onChange={setSlackApprovers}
+            matches={slackMatches}
+            unmatchedApprovers={unmatchedSlackApprovers}
+            isCheckPartial={isSlackCheckPartial}
+            isEmailOn={emailApprovers}
+            hasUnsavedChanges={isAnyDirty}
+            savedIntegration={
+              config?.slackApprovers?.workflowIntegrationId && config.slackApprovers.integrationSlug
+                ? {
+                    value: config.slackApprovers.workflowIntegrationId,
+                    label: config.slackApprovers.integrationSlug
+                  }
+                : undefined
+            }
+          />
           <Combobox
             isClearable={false}
             value={null}

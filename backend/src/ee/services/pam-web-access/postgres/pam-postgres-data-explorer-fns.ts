@@ -19,6 +19,16 @@ export const sendCancelRequest = (port: number, processId: number, secretKey: nu
     socket.once("close", () => resolve());
   });
 
+// The server splits a startup `options` string at whitespace, and a backslash escapes the next character
+const STARTUP_OPTION_ESCAPED_CHARS = new Set([" ", "\t", "\n", "\r", "\f", "\v", "\\"]);
+
+// Keeps PostgreSQL's default path after the schema, so tables in public still resolve without a schema
+export const buildSearchPathStartupOption = (schema: string) => {
+  const searchPath = `"${schema.split('"').join('""')}","$user",public`;
+  const escaped = Array.from(searchPath, (ch) => (STARTUP_OPTION_ESCAPED_CHARS.has(ch) ? `\\${ch}` : ch)).join("");
+  return `-c search_path=${escaped}`;
+};
+
 const DOLLAR_QUOTE_OPENER = new RE2(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
 const IDENTIFIER_CHAR = new RE2(/^[A-Za-z0-9_$]$/);
 

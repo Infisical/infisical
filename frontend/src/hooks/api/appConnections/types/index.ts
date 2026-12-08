@@ -7,12 +7,14 @@ import { TAuth0Connection } from "./auth0-connection";
 import { TAwsConnection } from "./aws-connection";
 import { TAzureADCSConnection } from "./azure-adcs-connection";
 import { TAzureAppConfigurationConnection } from "./azure-app-configuration-connection";
+import { TAzureBlobStorageConnection } from "./azure-blob-storage-connection";
 import { TAzureClientSecretsConnection } from "./azure-client-secrets-connection";
 import { TAzureDevOpsConnection } from "./azure-devops-connection";
 import { TAzureDNSConnection } from "./azure-dns-connection";
 import { TAzureEntraIdConnection } from "./azure-entra-id-connection";
 import { TAzureKeyVaultConnection } from "./azure-key-vault-connection";
 import { TBitbucketConnection } from "./bitbucket-connection";
+import { TBuildkiteConnection } from "./buildkite-connection";
 import { TCamundaConnection } from "./camunda-connection";
 import { TChecklyConnection } from "./checkly-connection";
 import { TChefConnection } from "./chef-connection";
@@ -83,6 +85,7 @@ import { TRfc2136Connection } from "./rfc2136-connection";
 import { TRundeckConnection } from "./rundeck-connection";
 import { TS3CompatibleConnection } from "./s3-compatible-connection";
 import { TSalesforceConnection } from "./salesforce-connection";
+import { TSentinelOneConnection } from "./sentinelone-connection";
 import { TServiceNowConnection } from "./servicenow-connection";
 import { TSmbConnection } from "./smb-connection";
 import { TSnowflakeConnection } from "./snowflake-connection";
@@ -103,6 +106,7 @@ import { TWinRMConnection } from "./winrm-connection";
 import { TZabbixConnection } from "./zabbix-connection";
 
 export * from "./1password-connection";
+export * from "./sentinelone-connection";
 export * from "./adcs-connection";
 export * from "./auth0-connection";
 export * from "./aws-connection";
@@ -149,6 +153,7 @@ export * from "./incident-io-connection";
 export * from "./linear-connection";
 export * from "./jenkins-connection";
 export * from "./coolify-connection";
+export * from "./buildkite-connection";
 export * from "./jira-connection";
 export * from "./keeper-connection";
 export * from "./kemp-loadmaster-connection";
@@ -181,6 +186,7 @@ export * from "./railway-connection";
 export * from "./redis-connection";
 export * from "./render-connection";
 export * from "./rundeck-connection";
+export * from "./azure-blob-storage-connection";
 export * from "./s3-compatible-connection";
 export * from "./salesforce-connection";
 export * from "./servicenow-connection";
@@ -272,6 +278,7 @@ export type TAppConnection =
   | TDopplerConnection
   | TOvhConnection
   | TDevinConnection
+  | TSentinelOneConnection
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
@@ -297,12 +304,14 @@ export type TAppConnection =
   | TRedfishConnection
   | TServiceNowConnection
   | TS3CompatibleConnection
+  | TAzureBlobStorageConnection
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
   | TLinearConnection
   | TJenkinsConnection
   | TCoolifyConnection
+  | TBuildkiteConnection
   | TRfc2136Connection;
 
 export type TAvailableAppConnection = Pick<TAppConnection, "name" | "id" | "projectId"> & {

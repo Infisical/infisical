@@ -5,7 +5,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, SPIFFE_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { identityLoginLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SpiffeTrustBundleProfile } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-types";
@@ -108,7 +108,7 @@ export const registerIdentitySpiffeAuthRouter = async (server: FastifyZodProvide
     method: "POST",
     url: "/spiffe-auth/login",
     config: {
-      rateLimit: writeLimit
+      rateLimit: identityLoginLimit
     },
     schema: {
       hide: false,
@@ -129,6 +129,7 @@ export const registerIdentitySpiffeAuthRouter = async (server: FastifyZodProvide
         })
       }
     },
+    preHandler: (req, reply) => server.identityLoginRateLimit(req, reply, req.body.identityId),
     handler: async (req) => {
       try {
         const { identitySpiffeAuth, accessToken, identityAccessToken, identity } =

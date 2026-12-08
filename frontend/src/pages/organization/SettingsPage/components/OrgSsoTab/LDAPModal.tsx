@@ -574,8 +574,9 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
             </AlertDialogMedia>
             <AlertDialogTitle>Delete LDAP Configuration?</AlertDialogTitle>
             <AlertDialogDescription>
-              This deletes the LDAP configuration and its group mappings. Members will no longer be
-              able to sign in via LDAP until it&apos;s configured again.
+              This deletes the LDAP configuration and its group mappings, and turns off SSO
+              enforcement for the organization. Members will no longer be able to sign in via LDAP
+              until it&apos;s configured again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

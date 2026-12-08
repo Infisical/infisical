@@ -40,6 +40,7 @@ export class InstanceConfigCache implements TInstanceConfigCache {
         updatedAt: new Date(row.updatedAt),
         encryptedSlackClientId: toBuffer(row.encryptedSlackClientId),
         encryptedSlackClientSecret: toBuffer(row.encryptedSlackClientSecret),
+        encryptedSlackSigningSecret: toBuffer(row.encryptedSlackSigningSecret),
         encryptedMicrosoftTeamsAppId: toBuffer(row.encryptedMicrosoftTeamsAppId),
         encryptedMicrosoftTeamsClientSecret: toBuffer(row.encryptedMicrosoftTeamsClientSecret),
         encryptedMicrosoftTeamsBotId: toBuffer(row.encryptedMicrosoftTeamsBotId),

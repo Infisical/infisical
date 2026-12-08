@@ -1,6 +1,7 @@
 import { render } from "@react-email/components";
 import { createTransport } from "nodemailer";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
+import type { XOAuth2ProvisionCallback } from "nodemailer/lib/xoauth2";
 import React from "react";
 
 import { getConfig } from "@app/lib/config/env";
@@ -257,7 +258,12 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
     return isConnected;
   };
 
-  return { sendMail, verify };
+  // set after construction: the token source needs the db and KMS, which are built later
+  const useOAuthAccessTokens = (provisionCallback: XOAuth2ProvisionCallback) => {
+    smtp.set("oauth2_provision_cb", provisionCallback);
+  };
+
+  return { sendMail, verify, useOAuthAccessTokens };
 };
 
 export const throwIfSmtpError = (err: unknown, logMessage: string) => {

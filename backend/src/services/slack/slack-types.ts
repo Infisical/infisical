@@ -10,6 +10,7 @@ export type TGetSlackInstallUrlDTO = {
 
 export type TGetReinstallUrlDTO = {
   id: string;
+  returnTo?: string;
 } & TActorInput;
 
 export type TGetSlackIntegrationByOrgDTO = TActorInput;
@@ -35,6 +36,7 @@ export type TCompleteSlackIntegrationDTO = {
   botAccessToken: string;
   slackBotId: string;
   slackBotUserId: string;
+  botScopes: string[];
 };
 
 export type TReinstallSlackIntegrationDTO = {
@@ -46,6 +48,7 @@ export type TReinstallSlackIntegrationDTO = {
   botAccessToken: string;
   slackBotId: string;
   slackBotUserId: string;
+  botScopes: string[];
 };
 
 export type TSendSlackNotificationDTO = {

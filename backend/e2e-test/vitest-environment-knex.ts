@@ -77,7 +77,7 @@ export default {
         envConfig: envCfg
       });
 
-      await bootstrapCheck({ db });
+      await bootstrapCheck({ db, smtp });
 
       // @ts-expect-error type
       globalThis.testServer = server;

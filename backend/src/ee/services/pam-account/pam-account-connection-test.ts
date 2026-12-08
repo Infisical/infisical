@@ -40,6 +40,7 @@ export type TestConnectionRequest =
       username: string;
       password?: string;
       database: string;
+      schema?: string;
       sslEnabled?: boolean;
       sslRejectUnauthorized?: boolean;
       sslCertificate?: string;
@@ -150,6 +151,19 @@ export const exceedsOraclePasswordLimit = (
   typeof credentials?.password === "string" &&
   credentials.password.length > ORACLE_MAX_PASSWORD_LENGTH;
 
+// An update without a credential normally gets a reachability check only, so an editor can't send the stored
+// credential to a host they choose. With the target unchanged, health checks already send it there, so it can
+// check a new default schema, which would otherwise save unchecked.
+export const checksNewDefaultSchemaWithStoredCredential = ({
+  previousSchema,
+  nextSchema,
+  targetChanged
+}: {
+  previousSchema?: string;
+  nextSchema?: string;
+  targetChanged: boolean;
+}): boolean => !targetChanged && Boolean(nextSchema) && nextSchema !== previousSchema;
+
 // resolves the gateway target and the per-type auth request
 export const buildGatewayConnectionTest = async (
   accountType: PamAccountType,
@@ -157,7 +171,9 @@ export const buildGatewayConnectionTest = async (
   credentials: Record<string, unknown> | null,
   orgId: string,
   // Off for account create and update, which must not fail against a gateway predating the test they need.
-  opts?: { allowNewerGatewayTests?: boolean }
+  // checkDefaultSchema is on only for them: the gateway reports a missing schema as a failure that scheduled
+  // checks would read as a rejected credential, and stop on.
+  opts?: { allowNewerGatewayTests?: boolean; checkDefaultSchema?: boolean }
 ): Promise<{
   host: string;
   port: number;
@@ -184,6 +200,7 @@ export const buildGatewayConnectionTest = async (
     case PamAccountType.OracleDB: {
       const cd = connectionDetails as {
         database: string;
+        schema?: string;
         sslEnabled?: boolean;
         sslRejectUnauthorized?: boolean;
         sslCertificate?: string;
@@ -227,6 +244,7 @@ export const buildGatewayConnectionTest = async (
           username: c.username,
           password,
           database: cd.database,
+          schema: opts?.checkDefaultSchema ? cd.schema : undefined,
           sslEnabled: cd.sslEnabled,
           sslRejectUnauthorized: cd.sslRejectUnauthorized,
           sslCertificate: cd.sslCertificate,

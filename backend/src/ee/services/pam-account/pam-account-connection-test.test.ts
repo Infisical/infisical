@@ -5,6 +5,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { GcpServiceAccountAuthMethod, PamAccountType, PamSshAuthMethod } from "../pam/pam-enums";
 import {
   buildGatewayConnectionTest,
+  checksNewDefaultSchemaWithStoredCredential,
   CLOUD_CONNECTION_VALIDATORS,
   ORACLE_MAX_PASSWORD_LENGTH,
   TestConnectionMode,
@@ -362,5 +363,86 @@ describe("CLOUD_CONNECTION_VALIDATORS: GCP service account", () => {
         instanceConfigService: new FakeInstanceConfigService()
       })
     ).rejects.toThrow('end with "11111111-1111"');
+  });
+});
+
+describe("buildGatewayConnectionTest: Postgres default schema", () => {
+  const connectionDetails = {
+    host: "db.example.com",
+    port: 5432,
+    database: "warehouse",
+    sslEnabled: false,
+    sslRejectUnauthorized: true
+  };
+  const credentials = { authMethod: "password", username: "reader", password: "pw" };
+
+  test.each([PamAccountType.Postgres, PamAccountType.CockroachDB])(
+    "%s sends the default schema when the account is saved, so the gateway can check it exists",
+    async (accountType) => {
+      const result = await buildGatewayConnectionTest(
+        accountType,
+        { ...connectionDetails, schema: "Analytics" },
+        credentials,
+        ORG_ID,
+        { checkDefaultSchema: true }
+      );
+
+      expect(result?.request).toMatchObject({
+        mode: TestConnectionMode.SQL,
+        dialect: "postgres",
+        database: "warehouse",
+        schema: "Analytics"
+      });
+    }
+  );
+
+  test("scheduled checks leave the schema out, so a dropped schema is not read as a rejected credential", async () => {
+    const result = await buildGatewayConnectionTest(
+      PamAccountType.Postgres,
+      { ...connectionDetails, schema: "analytics" },
+      credentials,
+      ORG_ID,
+      { allowNewerGatewayTests: true }
+    );
+
+    expect(wireKeys(result!.request)).not.toContain("schema");
+  });
+
+  test("an account without a default schema sends none", async () => {
+    const result = await buildGatewayConnectionTest(PamAccountType.Postgres, connectionDetails, credentials, ORG_ID, {
+      checkDefaultSchema: true
+    });
+
+    expect(wireKeys(result!.request)).not.toContain("schema");
+  });
+});
+
+describe("checksNewDefaultSchemaWithStoredCredential", () => {
+  test("checks a new or changed schema when the target stays the same", () => {
+    expect(checksNewDefaultSchemaWithStoredCredential({ nextSchema: "analytics", targetChanged: false })).toBe(true);
+    expect(
+      checksNewDefaultSchemaWithStoredCredential({
+        previousSchema: "analytics",
+        nextSchema: "reporting",
+        targetChanged: false
+      })
+    ).toBe(true);
+  });
+
+  test("never sends the stored credential to a changed target", () => {
+    expect(checksNewDefaultSchemaWithStoredCredential({ nextSchema: "analytics", targetChanged: true })).toBe(false);
+  });
+
+  test("leaves an unchanged or removed schema to the reachability check", () => {
+    expect(
+      checksNewDefaultSchemaWithStoredCredential({
+        previousSchema: "analytics",
+        nextSchema: "analytics",
+        targetChanged: false
+      })
+    ).toBe(false);
+    expect(checksNewDefaultSchemaWithStoredCredential({ previousSchema: "analytics", targetChanged: false })).toBe(
+      false
+    );
   });
 });

@@ -3,9 +3,11 @@ import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
+import { Meter } from "../models/meter";
 import { LicenseModule } from "../module";
-import { TUsageCounter } from "../services/dependencies";
+import { TProductUsageCounters } from "../services/dependencies";
 import { FakeLicenseServer } from "./fake-license-server";
+import { FakeUsageCounter } from "./fake-usage-counter";
 
 export const ROOT = { id: "11111111-1111-4111-8111-111111111111" };
 export const SUB_ORG_ID = "22222222-2222-4222-8222-222222222222";
@@ -13,11 +15,20 @@ export const OTHER_ROOT = { id: "33333333-3333-4333-8333-333333333333" };
 
 export type TBuildLicenseOptions = {
   licenseServer?: FakeLicenseServer;
-  counters?: TUsageCounter[];
+  // Every other product meter counts zero.
+  counters?: Partial<TProductUsageCounters>;
   // The key store's clock, for tests that let entries expire.
   now?: () => number;
   organizations?: Partial<FakeOrganizationsService>;
 };
+
+export const zeroProductCounters = (): TProductUsageCounters => ({
+  secret_identities: new FakeUsageCounter(Meter.SecretIdentities),
+  pam_identities: new FakeUsageCounter(Meter.PamIdentities),
+  internal_cas: new FakeUsageCounter(Meter.InternalCas),
+  active_certs: new FakeUsageCounter(Meter.ActiveCerts),
+  wildcard_certs: new FakeUsageCounter(Meter.WildcardCerts)
+});
 
 // resolveRootOrgId reads findRootOrgId, so overriding findRootOrgId changes both.
 const buildOrganizations = (overrides: Partial<FakeOrganizationsService> = {}) => {
@@ -30,7 +41,7 @@ const buildOrganizations = (overrides: Partial<FakeOrganizationsService> = {}) =
 
 export const buildLicense = async ({
   licenseServer = new FakeLicenseServer(),
-  counters = [],
+  counters = {},
   now,
   organizations
 }: TBuildLicenseOptions = {}) => {
@@ -53,9 +64,11 @@ export const buildLicense = async ({
     startLocalRefresh: () => ({ stop: () => undefined }) as never,
     licensePolicyService: licenseServer,
     licenseServer,
-    organizationsService: buildOrganizations(organizations),
-    now,
-    usageCounters: counters
+    now
+  });
+  module.register({
+    orgDirectory: buildOrganizations(organizations),
+    usageCounters: { ...zeroProductCounters(), ...counters }
   });
   module.start();
   return {

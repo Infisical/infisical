@@ -48,10 +48,17 @@ export const fetchSlackInstallUrl = async ({
   return data;
 };
 
-export const fetchSlackReinstallUrl = async ({ id }: { id: string }) => {
+export const fetchSlackReinstallUrl = async ({
+  id,
+  returnTo
+}: {
+  id: string;
+  returnTo?: string;
+}) => {
   const { data } = await apiRequest.get<string>("/api/v1/workflow-integrations/slack/reinstall", {
     params: {
-      id
+      id,
+      returnTo
     }
   });
 

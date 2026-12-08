@@ -1,0 +1,192 @@
+import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+
+import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
+import { TRoleInput } from "../../models/role-assignment";
+import {
+  TAccessControlStores,
+  TGrantStore,
+  TMembershipStore,
+  TReachableProjectsPage,
+  TRoleOwner
+} from "../dependencies";
+import {
+  addMembers,
+  changeMembership,
+  removeMembers,
+  TAddMembersInput,
+  TAddMembersResult,
+  TChangeMembershipInput,
+  TChangeMembershipResult,
+  TRemoveMembersInput,
+  TRemoveMembersResult
+} from "./membership-writes";
+import { MembershipsTransaction, TMembershipsTransaction } from "./memberships-transaction";
+
+// Passed in by the scope owner: Access Control never reads the plan.
+export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: boolean };
+
+export type TResolveMembershipRolesInput = {
+  scope: TMembershipScope;
+  // Names the kind of member in a refusal.
+  actor: Pick<Actor, "label">;
+  roles: TRoleInput[];
+  // Any slug not listed is read as a custom role of the scope.
+  builtInRoles: readonly string[];
+  plan: TMembershipPlanFlags;
+};
+
+export type TAddMembersRequest = Omit<TAddMembersInput, "customRoleIds"> & {
+  builtInRoles: readonly string[];
+  plan: TMembershipPlanFlags;
+};
+
+export type TChangeMembershipRequest = Omit<TChangeMembershipInput, "roles"> & {
+  roles?: TRoleInput[];
+  builtInRoles?: readonly string[];
+  plan?: TMembershipPlanFlags;
+};
+
+export type TMembershipService = {
+  // Validates roles against the plan and resolves custom slugs. Call it before a within(tx) transaction.
+  resolveRoles(input: TResolveMembershipRolesInput): Promise<TCustomRoleIds>;
+  addMembers(input: TAddMembersRequest): Promise<TAddMembersResult>;
+  changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
+  getMemberById(membershipId: string): Promise<Membership | null>;
+  removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
+  getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
+  // Project or resource scope, active or not. Groups don't count.
+  hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean>;
+  listMembers(scope: TMembershipScope, filter?: { actorType?: Actor["type"] }): Promise<Membership[]>;
+  getMembersByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    filter?: { actorType?: Actor["type"] }
+  ): Promise<Membership[]>;
+  // Direct or through a group. Reads the replica.
+  pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
+  // The orgs where the actor's membership is accepted and active (see Membership.activeOrgIds).
+  findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
+  within(tx: TTransaction): TMembershipsTransaction;
+};
+
+const roleOwnerOf = (scope: TMembershipScope): TRoleOwner =>
+  scope.scope === AccessScope.Organization || scope.scope === RESOURCE_SCOPE
+    ? { orgId: scope.orgId }
+    : { projectId: scope.projectId };
+
+export class MembershipService implements TMembershipService {
+  constructor(
+    private readonly membershipStore: TMembershipStore,
+    private readonly grantStore: TGrantStore,
+    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
+    private readonly eventEmitterService: TEventEmitterService
+  ) {}
+
+  pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }> {
+    return this.membershipStore.pageReachableProjects(input);
+  }
+
+  async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {
+    return Membership.activeOrgIds(await this.membershipStore.findOrgMembershipsReaching(input), input.actor);
+  }
+
+  async resolveRoles({
+    scope,
+    actor,
+    roles,
+    builtInRoles,
+    plan
+  }: TResolveMembershipRolesInput): Promise<TCustomRoleIds> {
+    Membership.assertValidRoles(actor, roles);
+    if (!plan.temporaryAccess && roles.some((role) => role.isTemporary)) {
+      throw new RuleViolationError({
+        message: "Temporary access is not available on your current plan. Please upgrade to continue."
+      });
+    }
+    const builtIn = new Set(builtInRoles);
+    const customSlugs = [...new Set(roles.map((role) => role.role).filter((slug) => !builtIn.has(slug)))];
+    if (!customSlugs.length) return new Map();
+    Membership.assertPlanAllowsRoles(actor, roles, builtInRoles, plan);
+
+    const customRoles = await this.grantStore.findRolesBySlugs({ owner: roleOwnerOf(scope), slugs: customSlugs });
+    if (customRoles.length !== customSlugs.length) {
+      throw new EntityNotFoundError({ message: "One or more custom roles not found" });
+    }
+    return new Map(customRoles.map((role) => [role.slug, role.id]));
+  }
+
+  async addMembers({ builtInRoles, plan, ...input }: TAddMembersRequest): Promise<TAddMembersResult> {
+    if (!input.actors.length) return { added: [] };
+    const customRoleIds = await this.resolveRoles({
+      scope: input.scope,
+      actor: input.actors[0],
+      roles: input.roles,
+      builtInRoles,
+      plan
+    });
+    return this.transactionRunner.run(({ stores }) => addMembers(stores, { ...input, customRoleIds }));
+  }
+
+  async changeMembership({
+    roles,
+    builtInRoles = [],
+    plan,
+    ...input
+  }: TChangeMembershipRequest): Promise<TChangeMembershipResult> {
+    let resolved: TChangeMembershipInput["roles"];
+    if (roles) {
+      const membership = await this.membershipStore.findById(input.membershipId);
+      if (!membership) {
+        throw new EntityNotFoundError({ message: `Membership with ID '${input.membershipId}' not found` });
+      }
+      const customRoleIds = await this.resolveRoles({
+        scope: membership.membershipScope,
+        actor: membership.actor,
+        roles,
+        builtInRoles,
+        plan: plan ?? { customRoles: false, temporaryAccess: false }
+      });
+      resolved = { roles, customRoleIds };
+    }
+    return this.transactionRunner.run(({ stores }) => changeMembership(stores, { ...input, roles: resolved }));
+  }
+
+  getMemberById(membershipId: string): Promise<Membership | null> {
+    return this.membershipStore.findById(membershipId);
+  }
+
+  removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult> {
+    return this.transactionRunner.run(({ stores, tx }) =>
+      removeMembers(stores, this.eventEmitterService.within(tx), input)
+    );
+  }
+
+  async getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null> {
+    const [membership] = await this.membershipStore.findByActors(scope, [actor]);
+    return membership ?? null;
+  }
+
+  async hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean> {
+    return (await this.membershipStore.findDirectInProject(input)).length > 0;
+  }
+
+  listMembers(scope: TMembershipScope, filter: { actorType?: Actor["type"] } = {}): Promise<Membership[]> {
+    return this.membershipStore.listByScope(scope, filter);
+  }
+
+  getMembersByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    filter: { actorType?: Actor["type"] } = {}
+  ): Promise<Membership[]> {
+    return this.membershipStore.findByIds(scope, ids, filter);
+  }
+
+  within(tx: TTransaction): TMembershipsTransaction {
+    return new MembershipsTransaction(this.transactionRunner.within(tx), this.eventEmitterService, tx);
+  }
+}

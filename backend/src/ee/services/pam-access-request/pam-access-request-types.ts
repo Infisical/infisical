@@ -31,6 +31,8 @@ export type TSetApprovalConfigurationDTO = {
   // undefined leaves the stored rules unchanged
   autoApproval?: TAutoApprovalConfig;
   emailApproversOnRequest?: boolean;
+  // undefined leaves the stored settings unchanged; a null integration turns Slack DMs off
+  slackApprovers?: TPamSlackApproversConfig;
 } & TActorInput;
 
 export type TBreakGlassAccessRequestDTO = {
@@ -48,6 +50,7 @@ export type TCreateAccessRequestDTO = {
   duration: string;
   accessType?: PamAccessType;
   autoApprovalInputs?: TAutoApprovalInputValue[];
+  deviceVerificationId?: string;
 } & TActorInput;
 
 export type TListAccessRequestsDTO = {
@@ -98,10 +101,23 @@ export type TPamAccessRequestData = {
   reason?: string;
   duration: string;
   accessType?: PamAccessType;
+  deviceVerificationId?: string;
 };
 
 export type TGetAccountApproversDTO = {
   accountId: string;
   projectId: string;
   accessType?: PamAccessType;
+} & TActorInput;
+
+export type TPamSlackApproversConfig = {
+  workflowIntegrationId: string | null;
+  allowDecisions: boolean;
+};
+
+export type TGetSlackApproverMatchesDTO = {
+  folderId: string;
+  projectId: string;
+  workflowIntegrationId: string;
+  approvers: { type: ApproverType; id: string }[];
 } & TActorInput;

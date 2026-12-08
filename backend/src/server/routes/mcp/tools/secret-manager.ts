@@ -1,15 +1,26 @@
 import { z } from "zod";
 
 import { ProjectType, SecretType, TSecretApprovalRequests } from "@app/db/schemas";
-import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
-import { FOLDERS, PROJECTS, RAW_SECRETS } from "@app/lib/api-docs";
+import {
+  EventType,
+  filterableSecretEvents,
+  SecretApprovalEvent,
+  UserAgentType
+} from "@app/ee/services/audit-log/audit-log-types";
+import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
+import { SECRET_READ_ACTIVITY_WINDOW_DAYS } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
+import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
+import { AUDIT_LOGS, ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
-import { ForbiddenRequestError } from "@app/lib/errors";
-import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { canonicalizeSecretPath, getLastMidnightDateISO, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
+import { SOFT_DELETE_GRACE_DAYS } from "@app/services/project-env/project-env-queue";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
@@ -43,10 +54,38 @@ const SecretTypeSchema = z
     "shared is the secret everyone with access uses. personal is your own value for the shared secret with the same name, which only you can see."
   );
 
+const SourcePathSchema = z.string().trim().min(1).max(1000).transform(canonicalizeSecretPath);
+const EnvironmentNameSchema = z.string().trim().min(1).max(255);
+const NewEnvironmentSlugSchema = slugSchema({ max: 64, field: "Environment slug" });
+const PositionSchema = z.number().int().min(1);
+const SecretImportIdSchema = z.string().trim().uuid();
+const AUDIT_LOG_EVENT_TYPES = new Set<string>(Object.values(EventType));
+
 const SecretLocationSchema = z.object({
   projectId: ProjectIdSchema,
   environmentSlug: EnvironmentSlugSchema,
   secretPath: PathSchema
+});
+
+type TEnvironment = { id: string; name: string; slug: string; position: number };
+
+type TSecretImport = {
+  id: string;
+  importPath: string;
+  position: number;
+  isReplication?: boolean | null;
+  importEnv: { slug: string; projectId: string };
+};
+
+const $toEnvironmentOutput = ({ id, name, slug, position }: TEnvironment) => ({ id, name, slug, position });
+
+const $toSecretImportOutput = ({ id, importEnv, importPath, position, isReplication }: TSecretImport) => ({
+  id,
+  sourceProjectId: importEnv.projectId,
+  sourceEnvironmentSlug: importEnv.slug,
+  sourceSecretPath: importPath,
+  position,
+  isReplication: Boolean(isReplication)
 });
 
 type TRawSecret = {
@@ -190,6 +229,15 @@ export const registerSecretManagerTools = ({
     return { id: secret.id, secretKey: secret.secretKey, version: secret.version };
   };
 
+  const $getEnvironmentId = async (projectId: string, environmentSlug: string) => {
+    const environment = await server.services.projectEnv.getEnvironmentBySlug({
+      ...actor,
+      projectId,
+      slug: environmentSlug
+    });
+    return environment.id;
+  };
+
   registerTool(
     "list-projects",
     {
@@ -199,7 +247,7 @@ export const registerSecretManagerTools = ({
     },
     async () => {
       $assertCanSeeProjectContents();
-      const { projects } = await server.services.project.getProjects({
+      const { projects } = await server.services.projectManagement.listProjects({
         ...actor,
         includeRoles: false,
         type: ProjectType.SecretManager
@@ -258,6 +306,139 @@ export const registerSecretManagerTools = ({
       });
 
       return { id: project.id, name: project.name, slug: project.slug };
+    }
+  );
+
+  registerTool(
+    "create-environment",
+    {
+      description: "Create an environment in a project.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        name: EnvironmentNameSchema.describe(ENVIRONMENTS.CREATE.name),
+        slug: NewEnvironmentSlugSchema.describe(ENVIRONMENTS.CREATE.slug),
+        position: PositionSchema.optional().describe(
+          `${ENVIRONMENTS.CREATE.position} list-projects lists each project's environments in position order.`
+        )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false }
+    },
+    async ({ projectId, name, slug, position }) => {
+      const environment = await server.services.projectEnv.createEnvironment({
+        ...actor,
+        projectId,
+        name,
+        slug,
+        position
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.CREATE_ENVIRONMENT,
+          metadata: { name: environment.name, slug: environment.slug }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.EnvironmentCreated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { projectId, environmentName: environment.name, environmentSlug: environment.slug }
+      });
+
+      return $toEnvironmentOutput(environment);
+    }
+  );
+
+  registerTool(
+    "update-environment",
+    {
+      description:
+        "Rename an environment, change its slug, or change its position. Anything that refers to the old slug, such as secret references and CLI commands, stops working.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        environmentSlug: EnvironmentSlugSchema.describe("The slug of the environment to update, from list-projects."),
+        name: EnvironmentNameSchema.optional().describe(ENVIRONMENTS.UPDATE.name),
+        newEnvironmentSlug: NewEnvironmentSlugSchema.optional().describe(ENVIRONMENTS.UPDATE.slug),
+        position: PositionSchema.optional().describe(
+          `${ENVIRONMENTS.UPDATE.position} list-projects lists each project's environments in position order.`
+        )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({ projectId, environmentSlug, name, newEnvironmentSlug, position }) => {
+      const { environment, old } = await server.services.projectEnv.updateEnvironment({
+        ...actor,
+        projectId,
+        id: await $getEnvironmentId(projectId, environmentSlug),
+        name,
+        slug: newEnvironmentSlug,
+        position
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.UPDATE_ENVIRONMENT,
+          metadata: {
+            oldName: old.name,
+            oldSlug: old.slug,
+            oldPos: old.position,
+            newName: environment.name,
+            newSlug: environment.slug,
+            newPos: environment.position
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.EnvironmentUpdated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { projectId, environmentId: environment.id }
+      });
+
+      return $toEnvironmentOutput(environment);
+    }
+  );
+
+  registerTool(
+    "delete-environment",
+    {
+      description: `Delete an environment with every folder and secret in it. It can be restored from the project's settings within ${SOFT_DELETE_GRACE_DAYS} days.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        environmentSlug: EnvironmentSlugSchema.describe("The slug of the environment to delete, from list-projects.")
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({ projectId, environmentSlug }) => {
+      const environment = await server.services.projectEnv.deleteEnvironment({
+        ...actor,
+        projectId,
+        id: await $getEnvironmentId(projectId, environmentSlug)
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.DELETE_ENVIRONMENT,
+          metadata: { slug: environment.slug, name: environment.name, hardDelete: false }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.EnvironmentDeleted,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { projectId, environmentId: environment.id }
+      });
+
+      return { id: environment.id, slug: environment.slug, deleted: true };
     }
   );
 
@@ -372,6 +553,8 @@ export const registerSecretManagerTools = ({
     }) => {
       // References expanded with the reader's own overrides are credited to the secrets they resolved to.
       const referencedSecretIds: string[] = [];
+      const orgBudget = server.secretsOrgBudget(req);
+      const readSlot = server.secretReadSlot(req);
       const { secrets, imports, etag, notModified } = await server.services.secret.getSecretsRaw({
         ...actor,
         onSecretReferenced: (secretId) => referencedSecretIds.push(secretId),
@@ -388,8 +571,13 @@ export const registerSecretManagerTools = ({
           ? PersonalOverridesBehavior.Priority
           : PersonalOverridesBehavior.NeverInclude,
         expandPersonalOverrides: includePersonalOverrides,
-        secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative
+        secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative,
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
+      orgBudget.charge(countReturnedSecrets({ secrets, imports }));
 
       if (canReadSecretValues) {
         void server.services.secretReadActivity.recordBulkRead({
@@ -464,7 +652,8 @@ export const registerSecretManagerTools = ({
         expandSecretReferences,
         expandPersonalOverrides: true,
         includeImports,
-        viewSecretValue: canReadSecretValues
+        viewSecretValue: canReadSecretValues,
+        secretReadSlot: secretImportSearchSlot(server.secretsOrgBudget(req), server.secretReadSlot(req))
       });
 
       if (canReadSecretValues) {
@@ -624,6 +813,618 @@ export const registerSecretManagerTools = ({
       await $sendSecretsEvent(PostHogEventTypes.SecretDeleted, args);
 
       return { id: secret.id, secretKey: secret.secretKey, deleted: true };
+    }
+  );
+
+  registerTool(
+    "list-secret-imports",
+    {
+      description:
+        "List the secret imports in a folder. Each one brings the secrets of another folder, its source, into this folder.",
+      inputSchema: SecretLocationSchema,
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath }) => {
+      // A replication keeps a second, reserved import that serves its copied secrets. The dashboard hides it too: an
+      // agent that deleted it would empty the replication while the replication still showed.
+      const secretImports = (
+        await server.services.secretImport.getImports({
+          ...actor,
+          projectId,
+          environment: environmentSlug,
+          path: secretPath
+        })
+      ).filter(({ isReserved }) => !isReserved);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.GET_SECRET_IMPORTS,
+          metadata: {
+            environment: environmentSlug,
+            folderId: secretImports[0]?.folderId,
+            numberOfImports: secretImports.length
+          }
+        }
+      });
+
+      return secretImports.map($toSecretImportOutput);
+    }
+  );
+
+  registerTool(
+    "create-secret-import",
+    {
+      description: "Import the secrets of another folder, the source, into a folder.",
+      inputSchema: SecretLocationSchema.extend({
+        secretPath: PathSchema.describe("The folder to import into, such as / or /app."),
+        sourceEnvironmentSlug: EnvironmentSlugSchema.describe(SECRET_IMPORTS.CREATE.import.environment),
+        sourceSecretPath: SourcePathSchema.describe(SECRET_IMPORTS.CREATE.import.path),
+        sourceProjectId: ProjectIdSchema.optional().describe(
+          "The ID of the project to import from, when it isn't projectId. The organization must allow cross-project secret sharing, and the source folder must be shared with this project."
+        ),
+        isReplication: z.boolean().default(false).describe(SECRET_IMPORTS.CREATE.isReplication)
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false }
+    },
+    async ({
+      projectId,
+      environmentSlug,
+      secretPath,
+      sourceEnvironmentSlug,
+      sourceSecretPath,
+      sourceProjectId,
+      isReplication
+    }) => {
+      const secretImport = await server.services.secretImport.createImport({
+        ...actor,
+        projectId,
+        environment: environmentSlug,
+        path: secretPath,
+        isReplication,
+        data: { environment: sourceEnvironmentSlug, path: sourceSecretPath, sourceProjectId }
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.CREATE_SECRET_IMPORT,
+          metadata: {
+            secretImportId: secretImport.id,
+            folderId: secretImport.folderId,
+            importFromSecretPath: secretImport.importPath,
+            importFromEnvironment: secretImport.importEnv.slug,
+            importToEnvironment: environmentSlug,
+            importToSecretPath: secretPath
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.SecretImportCreated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: {
+          projectId,
+          importFromEnvironment: secretImport.importEnv.slug,
+          importFromSecretPath: secretImport.importPath,
+          importToEnvironment: environmentSlug,
+          importToSecretPath: secretPath
+        }
+      });
+
+      return $toSecretImportOutput(secretImport);
+    }
+  );
+
+  registerTool(
+    "update-secret-import",
+    {
+      description: "Change a secret import's source, or its position among the folder's imports.",
+      inputSchema: SecretLocationSchema.extend({
+        secretPath: PathSchema.describe("The folder the secret import is in."),
+        secretImportId: SecretImportIdSchema.describe(
+          "The ID of the secret import to update, from list-secret-imports."
+        ),
+        sourceEnvironmentSlug: EnvironmentSlugSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.environment),
+        sourceSecretPath: SourcePathSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.path),
+        position: PositionSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.position)
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({
+      projectId,
+      environmentSlug,
+      secretPath,
+      secretImportId,
+      sourceEnvironmentSlug,
+      sourceSecretPath,
+      position
+    }) => {
+      const secretImport = await server.services.secretImport.updateImport({
+        ...actor,
+        id: secretImportId,
+        projectId,
+        environment: environmentSlug,
+        path: secretPath,
+        data: { environment: sourceEnvironmentSlug, path: sourceSecretPath, position }
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.UPDATE_SECRET_IMPORT,
+          metadata: {
+            secretImportId: secretImport.id,
+            folderId: secretImport.folderId,
+            position: secretImport.position,
+            importToEnvironment: environmentSlug,
+            importToSecretPath: secretPath
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.SecretImportUpdated,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { projectId, importId: secretImport.id }
+      });
+
+      return $toSecretImportOutput(secretImport);
+    }
+  );
+
+  registerTool(
+    "delete-secret-import",
+    {
+      description: "Delete a secret import. The source folder and its secrets are not changed.",
+      inputSchema: SecretLocationSchema.extend({
+        secretPath: PathSchema.describe("The folder the secret import is in."),
+        secretImportId: SecretImportIdSchema.describe(
+          "The ID of the secret import to delete, from list-secret-imports."
+        )
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretImportId }) => {
+      const secretImport = await server.services.secretImport.deleteImport({
+        ...actor,
+        id: secretImportId,
+        projectId,
+        environment: environmentSlug,
+        path: secretPath
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.DELETE_SECRET_IMPORT,
+          metadata: {
+            secretImportId: secretImport.id,
+            folderId: secretImport.folderId,
+            importFromEnvironment: secretImport.importEnv.slug,
+            importFromSecretPath: secretImport.importPath,
+            importToEnvironment: environmentSlug,
+            importToSecretPath: secretPath
+          }
+        }
+      });
+
+      await sendEvent({
+        event: PostHogEventTypes.SecretImportDeleted,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { projectId, importId: secretImport.id }
+      });
+
+      return { id: secretImport.id, deleted: true };
+    }
+  );
+
+  // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so these tools need
+  // no plan check of their own.
+  registerTool(
+    "list-stale-secrets",
+    {
+      description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. The list can be up to ${KeyStoreTtls.InsightsCacheInSeconds / 60} minutes old, so a secret changed in that time may still appear with its old change date; that doesn't mean the change failed. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many stale secrets to skip."),
+        limit: z.number().int().min(1).max(100).default(50).describe("How many stale secrets to return.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, offset, limit }) => {
+      const { staleSecrets, totalStaleCount } = await server.services.insights.getSummary(
+        { projectId, staleSecretsOffset: offset, staleSecretsLimit: limit },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+      });
+
+      return {
+        staleSecrets: staleSecrets.map(({ key, environment, secretPath, updatedAt }) => ({
+          secretKey: key,
+          environmentSlug: environment,
+          secretPath,
+          lastChangedAt: updatedAt
+        })),
+        totalStaleCount
+      };
+    }
+  );
+
+  registerTool(
+    "list-audit-logs",
+    {
+      description:
+        "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Every call adds a View Audit Logs entry, so to read further pages pass the endDate this call returns, or newer entries shift the pages. Needs a plan that includes audit logs.",
+      inputSchema: z
+        .object({
+          projectId: ProjectIdSchema,
+          environmentSlug: EnvironmentSlugSchema.optional().describe(AUDIT_LOGS.EXPORT.environment),
+          secretPath: z
+            .string()
+            .trim()
+            .max(1024)
+            .transform(prefixWithSlash)
+            .transform(removeTrailingSlash)
+            .optional()
+            .describe(AUDIT_LOGS.EXPORT.secretPath),
+          secretKey: SecretLookupNameSchema.optional().describe(AUDIT_LOGS.EXPORT.secretKey),
+          eventTypes: z
+            .array(
+              z
+                .string()
+                .trim()
+                .max(255)
+                .refine(
+                  (type): type is EventType => AUDIT_LOG_EVENT_TYPES.has(type),
+                  (type) => ({
+                    message: `${type} is not an audit log event type.`
+                  })
+                )
+            )
+            .min(1)
+            .max(50)
+            .optional()
+            .describe(
+              "Only these event types, such as get-secret, get-secrets, create-secret, update-secret or delete-secret."
+            ),
+          startDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
+          endDate: z.string().max(64).datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
+          offset: z.number().int().min(0).max(10_000).default(0).describe("How many audit logs to skip."),
+          limit: z.number().int().min(1).max(100).default(20).describe("How many audit logs to return.")
+        })
+        // A missing date gets its default before the range is checked, so one date alone can't escape the check.
+        .transform(({ startDate, endDate, ...filters }) => ({
+          ...filters,
+          startDate: startDate || getLastMidnightDateISO(),
+          endDate: endDate || new Date().toISOString()
+        }))
+        .superRefine(({ startDate, endDate, environmentSlug, secretPath, secretKey, eventTypes }, ctx) => {
+          const latestEndDate = new Date(startDate);
+          latestEndDate.setMonth(latestEndDate.getMonth() + 3);
+          if (new Date(endDate) < new Date(startDate)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["endDate"],
+              message:
+                "End date cannot be before start date. Without a start date, the range starts at the start of yesterday (UTC)."
+            });
+          } else if (new Date(endDate) > latestEndDate) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["endDate"],
+              message: "Dates must be within 3 months. Without an end date, the range ends now."
+            });
+          }
+
+          // The audit log store applies these filters only when the event types include a secret event, and would
+          // otherwise drop them without saying so.
+          if (
+            (environmentSlug || secretPath || secretKey) &&
+            eventTypes &&
+            !eventTypes.some((type) => filterableSecretEvents.includes(type))
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["eventTypes"],
+              message: `environmentSlug, secretPath and secretKey only filter these secret events: ${filterableSecretEvents.join(", ")}. Add one of them to eventTypes, or leave those filters out.`
+            });
+          }
+        }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretKey, eventTypes, startDate, endDate, offset, limit }) => {
+      // The connection's scopes are for Secrets Management, so other products' logs stay out of the tool, including
+      // PAM's, which PAM's own permissions decide rather than the project's.
+      const project = await server.services.projectManagement.getProject({
+        ...actor,
+        filter: { projectId }
+      });
+      if (project.type !== ProjectType.SecretManager) {
+        throw new BadRequestError({
+          message: `Project ${projectId} isn't a Secrets Management project. list-audit-logs only reads the audit logs of Secrets Management projects, which list-projects returns.`
+        });
+      }
+
+      const auditLogs = await server.services.auditLog.listAuditLogs({
+        ...actor,
+        filter: {
+          projectId,
+          environment: environmentSlug,
+          secretPath,
+          secretKey,
+          eventType: eventTypes,
+          startDate,
+          endDate,
+          offset,
+          limit
+        }
+      });
+
+      // Every page records a view, not only the first as on the REST route: the client picks the offset, so a reader
+      // could otherwise skip the one page that records it.
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId,
+        event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} }
+      });
+
+      const distinctId = getTelemetryDistinctId(req);
+      await sendEvent({
+        event: PostHogEventTypes.AuditLogsViewed,
+        distinctId,
+        organizationId: req.actor.orgId,
+        dedup: {
+          key: KeyStorePrefixes.TelemetryAuditLogsViewed(req.actor.orgId, distinctId),
+          ttlSeconds: KeyStoreTtls.TelemetryAuditLogsViewedInSeconds
+        },
+        properties: {
+          orgId: req.actor.orgId,
+          projectId,
+          resultCount: auditLogs.length,
+          dateRangeStart: startDate,
+          dateRangeEnd: endDate,
+          actorType: req.actor.type
+        }
+      });
+
+      return {
+        startDate,
+        endDate,
+        auditLogs: auditLogs.map(({ id, createdAt, event, actor: logActor, ipAddress, userAgent, userAgentType }) => ({
+          id,
+          createdAt,
+          event: { type: event.type, metadata: event.metadata },
+          actor: logActor,
+          ipAddress,
+          userAgent,
+          userAgentType
+        }))
+      };
+    }
+  );
+
+  registerTool(
+    "list-rotations-and-reminders",
+    {
+      description:
+        "List what needs attention in a project: secret rotations and reminders due in the next 7 days or overdue, and rotations that failed. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { upcomingRotations, failedRotations, upcomingReminders, overdueReminders } =
+        await server.services.insights.getSummary({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+      });
+
+      return { upcomingRotations, failedRotations, upcomingReminders, overdueReminders };
+    }
+  );
+
+  registerTool(
+    "get-secrets-calendar",
+    {
+      description:
+        "List the secret rotations and reminders a project has scheduled in one calendar month. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        month: z.number().int().min(1).max(12).describe("The month, from 1 for January to 12 for December."),
+        year: z.number().int().min(2000).max(2100).describe("The four-digit year.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, month, year }) => {
+      const calendar = await server.services.insights.getCalendar({ projectId, month, year }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_CALENDAR, metadata: { projectId, month, year } }
+      });
+
+      return calendar;
+    }
+  );
+
+  registerTool(
+    "get-secret-access-volume",
+    {
+      description:
+        "Get how many times a project's secrets were read on each of the last 7 days, and by which users and machine identities. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const accessVolume = await server.services.insights.getAccessVolume({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: { projectId } }
+      });
+
+      return accessVolume;
+    }
+  );
+
+  registerTool(
+    "get-auth-method-usage",
+    {
+      description:
+        "Get how many times each authentication method was used to read a project's secrets. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        days: z.number().int().min(1).max(90).default(30).describe("How many days back to count.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, days }) => {
+      const authMethods = await server.services.insights.getAuthMethodDistribution({ projectId, days }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { projectId, days } }
+      });
+
+      return authMethods;
+    }
+  );
+
+  registerTool(
+    "list-duplicate-secrets",
+    {
+      description:
+        "List the groups of secrets in a project that hold the same value, so the copies can be replaced with one shared secret. Returns no groups while secretBlindIndexEnabled is false. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const { result } = await server.services.insights.getSecretsDuplication({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "list-unused-access",
+    {
+      description: `List the users and machine identities in a project that can read secrets they haven't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days, those with the most such secrets first, so their access can be reduced. Project admins are left out. The list is recomputed at most once every ${KeyStoreTtls.InsightsUnusedAccessCacheInSeconds / 3600} hours and is empty until unusedAccessFrom. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many users and identities to skip."),
+        limit: z.number().int().min(1).max(100).default(20).describe("How many users and identities to return."),
+        search: z.string().trim().max(255).optional().describe("Only return users and identities whose name matches.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, offset, limit, search }) => {
+      const { result } = await server.services.secretReadActivity.listUnusedAccess(
+        { projectId, offset, limit, search },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: { projectId } }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "list-unused-access-secrets",
+    {
+      description: `List the secrets one user or machine identity can read but hasn't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days. Returns at most 200 secrets, and only those you can see. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        actorType: z
+          .enum([ActorType.USER, ActorType.IDENTITY])
+          .describe("Whether the ID belongs to a user or a machine identity, from list-unused-access."),
+        actorId: z.string().uuid().describe("The user or machine identity ID, from list-unused-access.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, actorType, actorId }) => {
+      const { result } = await server.services.secretReadActivity.getUnusedAccessActor(
+        { projectId, actorType, actorId },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: {
+          type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS,
+          metadata: { projectId, principalType: actorType, principalId: actorId, principalName: result.actor.name }
+        }
+      });
+
+      return result;
+    }
+  );
+
+  registerTool(
+    "get-secret-read-activity",
+    {
+      description:
+        "List the users and machine identities that can read a secret's value, with when each last read it and whether that counts as unused access. Needs a plan that includes Secret Access Insights.",
+      inputSchema: SecretLocationSchema.extend({
+        secretName: SecretLookupNameSchema.describe(RAW_SECRETS.GET.secretName)
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, environmentSlug, secretPath, secretName }) =>
+      server.services.secretReadActivity.getSecretReadActivity(
+        { projectId, environment: environmentSlug, secretPath, secretName },
+        req.actor
+      )
+  );
+
+  registerTool(
+    "get-project-counts",
+    {
+      description:
+        "Count the secrets, folders, dynamic secrets, secret rotations and honey tokens in a project. Needs a plan that includes Secret Access Insights.",
+      inputSchema: z.object({ projectId: ProjectIdSchema }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId }) => {
+      const counts = await server.services.insights.getCounts({ projectId }, req.actor);
+
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_COUNTS, metadata: { projectId } }
+      });
+
+      return counts;
     }
   );
 };

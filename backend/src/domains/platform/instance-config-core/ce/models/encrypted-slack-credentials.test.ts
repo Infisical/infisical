@@ -19,7 +19,8 @@ describe("EncryptedSlackCredentials.change", () => {
     // Assert
     expect(changed.toJSON()).toEqual({
       encryptedSlackClientId: Buffer.from("encrypted:id"),
-      encryptedSlackClientSecret: Buffer.from("encrypted:new-secret")
+      encryptedSlackClientSecret: Buffer.from("encrypted:new-secret"),
+      encryptedSlackSigningSecret: null
     });
   });
 
@@ -36,7 +37,11 @@ describe("EncryptedSlackCredentials.change", () => {
     // Assert
     expect(act).toThrow(RuleViolationError);
     expect(act).toThrow("Slack client secret cannot be empty");
-    expect(credentials.decrypt(decrypt).toJSON()).toEqual({ clientId: "id", clientSecret: "secret" });
+    expect(credentials.decrypt(decrypt).toJSON()).toEqual({
+      clientId: "id",
+      clientSecret: "secret",
+      signingSecret: ""
+    });
   });
 });
 
@@ -49,6 +54,18 @@ describe("EncryptedSlackCredentials.decrypt", () => {
     const decrypted = credentials.decrypt(decrypt);
 
     // Assert
-    expect(decrypted.toJSON()).toEqual({ clientId: "id", clientSecret: "" });
+    expect(decrypted.toJSON()).toEqual({ clientId: "id", clientSecret: "", signingSecret: "" });
+  });
+
+  test("should encrypt a signing secret and refuse to clear it once set", () => {
+    // Setup
+    const credentials = EncryptedSlackCredentials.restore({}).change({ signingSecret: "signing" }, encrypt);
+
+    // Action
+    const act = () => credentials.change({ signingSecret: "" }, encrypt);
+
+    // Assert
+    expect(credentials.decrypt(decrypt).toJSON()).toEqual({ clientId: "", clientSecret: "", signingSecret: "signing" });
+    expect(act).toThrow("Slack signing secret cannot be empty");
   });
 });

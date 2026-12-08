@@ -5,6 +5,7 @@ import {
   Clock,
   GitBranch,
   KeyRound,
+  Laptop,
   ListChecks,
   Rocket,
   Send,
@@ -61,6 +62,7 @@ import {
   AutoApprovalRequestInputs,
   toAutoApprovalInputValues
 } from "./auto-approval/AutoApprovalRequestInputs";
+import { DeviceVerification } from "./DeviceVerification";
 import { PamDetailSheet } from "./PamDetailSheet";
 
 // Reason requiredness follows the template's Require Reason policy, same as the API and CLI
@@ -199,7 +201,11 @@ export const RequestAccessSheet = ({
     !approverData.steps.some((step) => step.approvers.length > 0)
   );
   const [breakGlassChosen, setBreakGlassChosen] = useState(false);
+  const requireDevicePosture = Boolean(account?.requireDevicePosture);
+  const [deviceVerificationId, setDeviceVerificationId] = useState<string>();
+  const isDeviceBlocking = requireDevicePosture && !deviceVerificationId;
   const breakGlassOnSubmit = breakGlassChosen || isBreakGlassOnly;
+
   const requestLabel = isCredentialRequest ? "Request credentials" : "Request session access";
   const submitLabel = breakGlassOnSubmit ? "Break glass" : requestLabel;
   const schema = useMemo(
@@ -246,6 +252,7 @@ export const RequestAccessSheet = ({
       setBypassReason("");
       setBreakGlassChosen(false);
       setAutoApprovalValues({});
+      setDeviceVerificationId(undefined);
     }
     onOpenChange(open);
   };
@@ -297,7 +304,8 @@ export const RequestAccessSheet = ({
         reason: data.reason || undefined,
         accessType,
         breakGlass: breakGlassOnSubmit || undefined,
-        autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined
+        autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined,
+        deviceVerificationId
       },
       {
         onSuccess: ({ request }) => {
@@ -333,6 +341,7 @@ export const RequestAccessSheet = ({
           createNotification({ text, type });
           reset({ duration: defaultDuration, reason: "" });
           setAutoApprovalValues({});
+          setDeviceVerificationId(undefined);
           onOpenChange(false);
           if ((breakGlassOnSubmit || request?.autoApprovedAt) && account) {
             onGranted?.(account, accessType);
@@ -376,6 +385,7 @@ export const RequestAccessSheet = ({
               form={formId}
               variant={breakGlassOnSubmit ? "danger" : "pam"}
               isPending={createRequest.isPending}
+              isDisabled={isDeviceBlocking}
             >
               {!breakGlassOnSubmit && <Send className="mr-1.5 size-4" />}
               {submitLabel}
@@ -541,6 +551,29 @@ export const RequestAccessSheet = ({
                   onChange={setAutoApprovalValues}
                 />
               )}
+              {requireDevicePosture && account && (
+                <Card className="p-4">
+                  <Field>
+                    <FieldContent>
+                      <FieldTitle className="flex items-center gap-2">
+                        <Laptop className="size-4 shrink-0 text-product-pam" />
+                        Device Check
+                      </FieldTitle>
+                      <FieldDescription>
+                        Requests for this account must come from a device that passes the posture
+                        checks.
+                      </FieldDescription>
+                    </FieldContent>
+                    <DeviceVerification
+                      accountId={account.id}
+                      accessType={accessType}
+                      forRequest
+                      onVerified={setDeviceVerificationId}
+                      onExpired={() => setDeviceVerificationId(undefined)}
+                    />
+                  </Field>
+                </Card>
+              )}
               <ApprovalWorkflow accountId={account?.id} isPending={false} accessType={accessType} />
               {account?.canBreakGlass && (
                 <Card
@@ -550,7 +583,7 @@ export const RequestAccessSheet = ({
                     <FieldContent>
                       <FieldTitle className="flex items-center gap-2">
                         <ShieldAlert className="size-4 shrink-0 text-danger" />
-                        Break glass
+                        Break Glass
                       </FieldTitle>
                       <FieldDescription>
                         {isBreakGlassOnly

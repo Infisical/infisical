@@ -1,0 +1,81 @@
+---
+title: "List delegations"
+description: "List Agent Vault delegations with the Python SDK."
+---
+
+`client.agent_vault.delegations.list()` lists the [delegations](/documentation/platform/agent-vault/sessions-on-behalf-of-users) in an Agent Vault project. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list delegations from.
+</ResponseField>
+
+<ResponseField name="machine_identity_ids" type="List[str]">
+  The IDs of the machine identities whose delegations to list (up to 100).
+</ResponseField>
+
+<ResponseField name="limit" type="int">
+  The maximum number of delegations to return, from 1 to 100 (defaults to `100`).
+</ResponseField>
+
+<ResponseField name="offset" type="int">
+  The number of delegations to skip (defaults to `0`).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListAgentVaultDelegationsResponse">
+  The delegations in `delegations`, and the total number of matching delegations in `totalCount` (each delegation's `missingAccessBundles` is `None`; call `get` for it).
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.delegations.list(project_id="<project-id>")
+```
+
+```python One machine identity
+response = client.agent_vault.delegations.list(
+    project_id="<project-id>",
+    machine_identity_ids=["<machine-identity-id>"],
+    limit=100,
+    offset=0,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "delegations": [
+    {
+      "machineIdentity": {
+        "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+        "name": "deploy-bot"
+      },
+      "scope": "selected",
+      "users": [
+        {
+          "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          "username": "jsmith@example.com",
+          "email": "jsmith@example.com",
+          "firstName": "Jo",
+          "lastName": "Smith",
+          "addedAt": "2026-11-20T10:00:00.000Z",
+          "missingAccessBundles": null
+        }
+      ],
+      "groups": [],
+      "missingAccessBundles": null,
+      "createdAt": "2026-11-20T10:00:00.000Z",
+      "updatedAt": "2026-11-20T10:00:00.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

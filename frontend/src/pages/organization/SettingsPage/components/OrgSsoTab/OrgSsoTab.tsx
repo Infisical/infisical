@@ -391,7 +391,8 @@ export const OrgSsoTab = withPermission(
     const showEnforcement = shouldDisplaySection([
       LoginMethod.SAML,
       LoginMethod.GOOGLE,
-      LoginMethod.OIDC
+      LoginMethod.OIDC,
+      LoginMethod.LDAP
     ]);
 
     return (
@@ -426,6 +427,7 @@ export const OrgSsoTab = withPermission(
               <OrgGeneralAuthSection
                 isSamlConfigured={isSamlConfigured}
                 isOidcConfigured={isOidcConfigured}
+                isLdapConfigured={Boolean(isLdapConfigured)}
                 isGoogleConfigured={isGoogleConfigured}
                 isSamlActive={Boolean(samlConfig?.isActive)}
                 isOidcActive={Boolean(oidcConfig?.isActive)}

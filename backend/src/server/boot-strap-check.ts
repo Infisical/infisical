@@ -1,14 +1,15 @@
 /* eslint-disable no-console */
 import { Knex } from "knex";
-import { createTransport } from "nodemailer";
 
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
-import { formatSmtpConfig, getConfig } from "@app/lib/config/env";
+import { getConfig } from "@app/lib/config/env";
 import { buildRedisFromConfig } from "@app/lib/config/redis";
 import { logger } from "@app/lib/logger";
+import { TSmtpService } from "@app/services/smtp/smtp-service";
 
 type BootstrapOpt = {
   db: Knex;
+  smtp: Pick<TSmtpService, "verify">;
 };
 
 const bootstrapCb = async (db: Knex) => {
@@ -33,7 +34,7 @@ ${baseUrl}
   }
 };
 
-export const bootstrapCheck = async ({ db }: BootstrapOpt) => {
+export const bootstrapCheck = async ({ db, smtp }: BootstrapOpt) => {
   const appCfg = getConfig();
   if (appCfg.isDevelopmentMode) {
     console.log("Development mode. Skipping initial check");
@@ -43,16 +44,11 @@ export const bootstrapCheck = async ({ db }: BootstrapOpt) => {
   console.info("Checking configurations...");
   console.info("Testing smtp connection");
 
-  const smtpCfg = formatSmtpConfig();
-  await createTransport(smtpCfg)
-    .verify()
-    .then(async () => {
-      console.info(`SMTP - Verified connection to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
-    })
-    .catch((err: Error) => {
-      console.error(`SMTP - Failed to connect to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT} - ${err.message}`);
-      logger.error(err);
-    });
+  if (await smtp.verify()) {
+    console.info(`SMTP - Verified connection to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
+  } else {
+    console.error(`SMTP - Failed to connect to ${appCfg.SMTP_HOST}:${appCfg.SMTP_PORT}`);
+  }
 
   console.log("Testing Postgres connection");
   await db

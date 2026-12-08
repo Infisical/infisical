@@ -88,7 +88,8 @@ export const registerPkiApplicationAcmeEnrollmentRouter = async (server: Fastify
     schema: {
       hide: false,
       operationId: "clearPkiApplicationAcmeEnrollment",
-      description: "Disable the ACME enrollment method for a profile on an application.",
+      description:
+        "Disable the ACME enrollment method for a profile on an application. Registered ACME accounts can't place new orders, answer challenges, or finalize orders already in progress until ACME enrollment is enabled again. An order that was already finalized can still finish, and certificates already issued can still be downloaded.",
       tags: [ApiDocsTags.PkiApplications],
       params: z.object({ applicationId: z.string().uuid(), profileId: z.string().uuid() }),
       response: { 200: z.object({ applicationId: z.string().uuid(), profileId: z.string().uuid() }) }

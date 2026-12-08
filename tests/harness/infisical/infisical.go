@@ -144,6 +144,8 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 		// again by Docker's log driver, for nothing a failing test reads. Warnings and
 		// errors still reach the container log.
 		"PINO_LOG_LEVEL": "warn",
+		// Where an RFC 9440 proxy such as Cloudflare puts a client certificate's intermediates.
+		"IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY": "x-identity-tls-cert-auth-client-cert-chain",
 	}
 	if m.runModes != "" {
 		env["INFISICAL_RUN_MODES"] = m.runModes

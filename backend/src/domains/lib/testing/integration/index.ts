@@ -1,3 +1,4 @@
+export { MORE_PROJECTS_THAN_BINDS, seedBulkProjects } from "./bulk-projects";
 export type { TTenant, TPlatformFactories } from "./factories";
 export { container, startOnce } from "./harness";
 export type { TEmptyDatabase } from "./postgres";

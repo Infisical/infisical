@@ -102,6 +102,63 @@ func TestOrganization_IncidentContacts(t *testing.T) {
 		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
 		require.Empty(t, incidentContacts(t, tn))
 	})
+
+	t.Run("should answer a contact removed already as not found", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		added := addIncidentContact(t, tn, tn.Admin, tn.Email("oncall"))
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+		contactID := added.JSON200.IncidentContactsOrg.Id.String()
+		removed, err := tn.Admin.API.DeleteOrganizationIncidentContactWithResponse(t.Context(), tn.OrgID.String(), contactID)
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, removed.StatusCode(), removed.Body)
+
+		// Action
+		res, err := tn.Admin.API.DeleteOrganizationIncidentContactWithResponse(t.Context(), tn.OrgID.String(), contactID)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "Incident contact with ID")
+		require.Empty(t, incidentContacts(t, tn))
+	})
+
+	t.Run("should not remove another org's contact through its own org", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		mine, theirs := h.NewTenant(t), h.NewTenant(t)
+		addr := theirs.Email("oncall")
+		added := addIncidentContact(t, theirs, theirs.Admin, addr)
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+
+		// Action
+		res, err := mine.Admin.API.DeleteOrganizationIncidentContactWithResponse(t.Context(), mine.OrgID.String(),
+			added.JSON200.IncidentContactsOrg.Id.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+		require.Equal(t, []string{addr}, incidentContacts(t, theirs))
+	})
+
+	t.Run("should refuse reading another org's contacts", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		mine, theirs := h.NewTenant(t), h.NewTenant(t)
+		added := addIncidentContact(t, theirs, theirs.Admin, theirs.Email("oncall"))
+		requireStatus(t, http.StatusOK, added.StatusCode(), added.Body)
+
+		// Action
+		res, err := mine.Admin.API.ListOrganizationIncidentContactsWithResponse(t.Context(), theirs.OrgID.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+	})
 }
 
 func addIncidentContact(t *testing.T, tn *harness.Tenant, actor *harness.Principal, addr string) *api.CreateOrganizationIncidentContactResponse {

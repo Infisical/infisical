@@ -208,6 +208,7 @@ ALL TLS cert [login](/api-reference/endpoints/tls-cert-auth/login) requests **MU
 - **NEVER** allow direct connections to Infisical for TLS cert auth, since this enables header injection attacks
 - **NEVER** forward certificate headers without requiring proper TLS certificate presentation
 - **REQUIRED:** Always overwrite the client certificate header with the certificate from the TLS handshake, or with an empty value when none was presented (certificates are public, and a client-supplied header lets anyone claim any certificate)
+- **REQUIRED:** If your proxy forwards intermediate certificates in a separate header, overwrite that header the same way, or remove it when the proxy doesn't set it (otherwise the client chooses the intermediates)
 
 When **Bind Access Tokens to Client Certificate** is enabled on any identity, the proxy must set the header on **every** API request, not only on the login endpoint. Otherwise bound tokens are rejected on every request after login.
 

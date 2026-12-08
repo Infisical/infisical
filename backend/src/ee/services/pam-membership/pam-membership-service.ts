@@ -7,20 +7,22 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
-import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "@app/services/approval-policy/approval-policy-enums";
@@ -68,6 +70,8 @@ type TPamMembershipServiceFactoryDep = {
     | "findResourceMembershipsForActors"
     | "lockById"
     | "transaction"
+    | "countResourceMembers"
+    | "deleteLapsedResourceMembers"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "deleteStepApproversBySubject" | "deleteBypassersBySubject">;
@@ -85,7 +89,9 @@ type TPamMembershipServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   pamPermissionService: TPamPermissionService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   usageMeteringService: TUsageMeteringService;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPamMembershipServiceFactory = ReturnType<typeof pamMembershipServiceFactory>;
@@ -105,6 +111,8 @@ const kindLabel = (kind: PamMemberKind) => {
   if (kind === PamMemberKind.Group) return "Group";
   return "Identity";
 };
+
+const resourceLabel = (resourceType: ResourceType) => (resourceType === ResourceType.PamFolder ? "folder" : "account");
 
 const resourceScope = (projectId: string, resourceType: ResourceType, resourceId: string) => ({
   scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
@@ -131,7 +139,9 @@ export const pamMembershipServiceFactory = ({
   projectPermissionService,
   pamPermissionService,
   gatewayV2Service,
-  usageMeteringService
+  usageMeteringService,
+  licenseService,
+  eventBusService
 }: TPamMembershipServiceFactoryDep) => {
   // Shared helpers
 
@@ -303,18 +313,18 @@ export const pamMembershipServiceFactory = ({
   ): Promise<() => void> => {
     const actors: TPamSessionActor[] = [];
     if (subject.userId) {
-      actors.push({ type: ActorType.USER, id: subject.userId });
+      actors.push(Actor.user(subject.userId));
     } else if (subject.identityId) {
       // Machine identities can launch CLI sessions, so an identity membership has sessions to close too.
-      actors.push({ type: ActorType.IDENTITY, id: subject.identityId });
+      actors.push(Actor.identity(subject.identityId));
     } else if (subject.groupId) {
       // The group held the membership, so its members are the ones losing access through it — and a group
       // carries both user and machine-identity members, each inheriting its resource access.
       const userMembers = await userGroupMembershipDAL.find({ groupId: subject.groupId }, { tx });
       const identityMembers = await identityGroupMembershipDAL.find({ groupId: subject.groupId }, { tx });
       actors.push(
-        ...userMembers.map((member) => ({ type: ActorType.USER as const, id: member.userId })),
-        ...identityMembers.map((member) => ({ type: ActorType.IDENTITY as const, id: member.identityId }))
+        ...userMembers.map((member) => Actor.user(member.userId)),
+        ...identityMembers.map((member) => Actor.identity(member.identityId))
       );
     }
     if (actors.length === 0) return () => {};
@@ -328,6 +338,7 @@ export const pamMembershipServiceFactory = ({
       pamSessionDAL,
       userDAL,
       gatewayV2Service,
+      eventBusService,
       tx
     });
   };
@@ -609,7 +620,7 @@ export const pamMembershipServiceFactory = ({
         await assertWillRetainProjectAdmin({
           scopeProjectId: projectId,
           excludeMembershipIds: [membership.id],
-          productLabel: "Privileged Access Manager",
+          refusal: "Privileged Access Manager must keep at least one admin",
           tx
         });
       }
@@ -666,7 +677,7 @@ export const pamMembershipServiceFactory = ({
       await assertWillRetainProjectAdmin({
         scopeProjectId: projectId,
         excludeMembershipIds: [membership.id],
-        productLabel: "Privileged Access Manager",
+        refusal: "Privileged Access Manager must keep at least one admin",
         tx
       });
 
@@ -754,6 +765,10 @@ export const pamMembershipServiceFactory = ({
     const { column, id, kind } = await validateActorExists(dto, dto.actor.org.id, projectId);
     await validateProductMember(projectId, dto);
 
+    const isFolder = resourceType === ResourceType.PamFolder;
+    const memberLimit = isFolder ? ResourceLimit.PamMembersPerFolder : ResourceLimit.PamMembersPerAccount;
+    const resourceLimits = await getResourceLimits(licenseService, dto.actor.org.id);
+
     return membershipDAL.transaction(async (tx) => {
       await lockActorForGrant(kind, id, dto.actor.org.id, tx);
       const existing = await membershipDAL.find(
@@ -769,11 +784,38 @@ export const pamMembershipServiceFactory = ({
         );
         if (isStillActive) {
           throw new BadRequestError({
-            message: `${kindLabel(kind)} is already a member of this ${resourceKey}`
+            message: `${kindLabel(kind)} is already a member of this ${resourceLabel(resourceType)}`
           });
         }
         await membershipRoleDAL.delete({ membershipId: existing[0].id }, tx);
         await membershipDAL.deleteById(existing[0].id, tx);
+      }
+
+      if (resourceLimits.max(memberLimit) !== null) {
+        const lapsed = await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
+        if (isFolder) {
+          for (const member of lapsed) {
+            if (member.actorUserId || member.actorGroupId) {
+              const subject = {
+                projectId,
+                scopeType: ApprovalPolicyScope.PamFolder,
+                scopeId: resourceId,
+                userId: member.actorUserId ?? undefined,
+                groupId: member.actorGroupId ?? undefined
+              };
+              // eslint-disable-next-line no-await-in-loop
+              await approvalPolicyDAL.deleteStepApproversBySubject(subject, tx);
+              // eslint-disable-next-line no-await-in-loop
+              await approvalPolicyDAL.deleteBypassersBySubject(subject, tx);
+            }
+          }
+        }
+        resourceLimits.assertWithin({
+          limit: memberLimit,
+          used: await membershipDAL.countResourceMembers(resourceType, resourceId, tx),
+          describe: (max) =>
+            `This ${isFolder ? "folder" : "account"} already has the maximum of ${max} members. Remove members who no longer need access before adding another.`
+        });
       }
 
       const membership = await membershipDAL.create(
@@ -850,7 +892,7 @@ export const pamMembershipServiceFactory = ({
       );
       if (!membership) {
         throw new NotFoundError({
-          message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+          message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
         });
       }
 
@@ -897,7 +939,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+        message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
       });
     }
 
@@ -981,7 +1023,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this folderId`
+        message: `${kindLabel(kind)} is not a member of this folder`
       });
     }
 

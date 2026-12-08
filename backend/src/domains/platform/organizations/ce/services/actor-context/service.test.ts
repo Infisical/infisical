@@ -244,7 +244,7 @@ describe("ActorContextService.forSession", () => {
 
     // Assert
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
-    await expect(result).rejects.toThrow(/Login with SAML SSO/);
+    await expect(result).rejects.toThrow(/Login with your organization's SSO/);
     await expect(result).rejects.not.toMatchObject({ name: SSO_REQUIRED_ERROR_NAME });
   });
 

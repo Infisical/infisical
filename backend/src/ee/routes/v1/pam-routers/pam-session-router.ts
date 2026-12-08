@@ -288,16 +288,24 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
       description: "Access a PAM account by path and obtain gateway connection details",
       tags: [ApiDocsTags.PamSessions],
       body: z.object({
-        path: z.string().trim().min(3).describe("Account path in the format 'folderName/accountName'"),
+        path: z.string().trim().min(3).max(1024).describe("Account path in the format 'folderName/accountName'"),
         reason: auditSafeText(z.string().trim().max(1000), { allowMultiline: true })
           .optional()
           .describe("Optional reason for the session"),
         duration: z
           .string()
           .trim()
+          .max(32)
           .optional()
           .describe("Session duration (e.g. '1h', '30m'). Capped at the account's max session duration."),
         mfaSessionId: z.string().max(64).optional().describe("MFA session ID from a completed MFA verification"),
+        deviceVerificationId: z
+          .string()
+          .uuid()
+          .optional()
+          .describe(
+            "A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device."
+          ),
         accessMethod: z
           .nativeEnum(PamAccessMethod)
           .optional()
@@ -360,7 +368,8 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         mfaSessionId: req.body.mfaSessionId,
         tokenVersionId: isUserSessionAuth(req.auth) ? req.auth.tokenVersionId : undefined,
         accessMethod: req.body.accessMethod === "web" ? PamAccessMethod.Web : PamAccessMethod.Cli,
-        targetHost: req.body.targetHost
+        targetHost: req.body.targetHost,
+        deviceVerificationId: req.body.deviceVerificationId
       });
 
       await server.services.auditLog.createAuditLog({
@@ -425,6 +434,13 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
           .optional()
           .describe("Optional reason for the session"),
         mfaSessionId: z.string().max(64).optional().describe("MFA session ID from a completed MFA verification"),
+        deviceVerificationId: z
+          .string()
+          .uuid()
+          .optional()
+          .describe(
+            "A passed device check from POST /api/v1/pam/device-verifications. Required when the account's template requires device posture, or the access was approved for one device."
+          ),
         selectedHost: z
           .string()
           .trim()
@@ -455,7 +471,8 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
         auditLogInfo: req.auditLogInfo,
         reason: req.body.reason,
         mfaSessionId: req.body.mfaSessionId,
-        selectedHost: req.body.selectedHost
+        selectedHost: req.body.selectedHost,
+        deviceVerificationId: req.body.deviceVerificationId
       });
 
       return { ticket };
@@ -545,6 +562,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
             reason: z.string().nullable().optional(),
             maxSessionDurationMs: z.number().optional(),
             selectedHost: z.string().nullable().optional(),
+            grantId: z.string().uuid().nullable().optional(),
             auditLogInfo: z.object({
               ipAddress: z.string().optional(),
               userAgent: z.string().optional(),
@@ -589,6 +607,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
           reason: payload.reason,
           maxSessionDurationMs: payload.maxSessionDurationMs,
           selectedHost: payload.selectedHost,
+          grantId: payload.grantId,
           preAuthMessages,
           preAuthHandler
         });

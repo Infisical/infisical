@@ -67,6 +67,7 @@ const SanitizedSuperAdminSchema = z.object({
   isOfflineUsageReportsEnabled: z.boolean().optional(),
   isClickhouseAuditLogEnabled: z.boolean().optional(),
   isInstanceSetupTokenRequired: z.boolean().optional(),
+  maxSecretsPerBatchRequest: z.number().int().positive().nullable().optional(),
   defaultAuthOrgSlug: z.string().nullable(),
   defaultAuthOrgAuthEnforced: z.boolean().nullish(),
   defaultAuthOrgAuthMethod: z.string().nullish(),
@@ -146,6 +147,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
             isPublicSecretSharingDisabled: DISABLE_PUBLIC_SECRET_SHARING,
             isClickhouseAuditLogEnabled,
             isInstanceSetupTokenRequired,
+            maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
             latestAvailableVersion
           }
         };
@@ -181,6 +183,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           isOfflineUsageReportsEnabled: hasOfflineLicense,
           isClickhouseAuditLogEnabled,
           isInstanceSetupTokenRequired,
+          maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
           latestAvailableVersion
         }
       };
@@ -210,6 +213,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           }),
         slackClientId: z.string().optional(),
         slackClientSecret: z.string().optional(),
+        slackSigningSecret: z.string().trim().max(256).optional(),
         microsoftTeamsAppId: z.string().optional(),
         microsoftTeamsClientSecret: z.string().optional(),
         microsoftTeamsBotId: z.string().optional(),
@@ -481,7 +485,8 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           slack: z.object({
             clientId: z.string(),
-            clientSecret: z.string()
+            clientSecret: z.string(),
+            signingSecret: z.string()
           }),
           microsoftTeams: z.object({
             appId: z.string(),

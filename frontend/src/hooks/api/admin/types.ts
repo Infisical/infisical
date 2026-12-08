@@ -90,6 +90,8 @@ export type TServerConfig = {
   isPublicSecretSharingDisabled?: boolean;
   isClickhouseAuditLogEnabled?: boolean;
   isInstanceSetupTokenRequired?: boolean;
+  // The most secrets one batch request may include, null when the instance sets no limit
+  maxSecretsPerBatchRequest?: number | null;
   // populated on self-hosted instances when a newer release than the running version exists
   latestAvailableVersion?: string | null;
   // Super admin-only fields (omitted for non-super-admin callers)
@@ -108,6 +110,7 @@ export type TServerConfig = {
 export type TUpdateServerConfigDTO = {
   slackClientId?: string;
   slackClientSecret?: string;
+  slackSigningSecret?: string;
   microsoftTeamsAppId?: string;
   microsoftTeamsClientSecret?: string;
   microsoftTeamsBotId?: string;
@@ -179,6 +182,7 @@ export type AdminIntegrationsConfig = {
   slack: {
     clientId: string;
     clientSecret: string;
+    signingSecret: string;
   };
   microsoftTeams: {
     appId: string;

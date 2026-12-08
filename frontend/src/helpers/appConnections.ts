@@ -27,6 +27,7 @@ import {
   DaytonaConnectionMethod,
   DbtConnectionMethod,
   DevinConnectionMethod,
+  SentinelOneConnectionMethod,
   FlyioConnectionMethod,
   GcpConnectionMethod,
   GitHubConnectionMethod,
@@ -54,9 +55,11 @@ import {
 } from "@app/hooks/api/appConnections/types";
 import { AdcsConnectionMethod } from "@app/hooks/api/appConnections/types/adcs-connection";
 import { AnthropicConnectionMethod } from "@app/hooks/api/appConnections/types/anthropic-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureEntraIdConnectionMethod } from "@app/hooks/api/appConnections/types/azure-entra-id-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
+import { BuildkiteConnectionMethod } from "@app/hooks/api/appConnections/types/buildkite-connection";
 import { ChecklyConnectionMethod } from "@app/hooks/api/appConnections/types/checkly-connection";
 import { ChefConnectionMethod } from "@app/hooks/api/appConnections/types/chef-connection";
 import { CircleCIConnectionMethod } from "@app/hooks/api/appConnections/types/circleci-connection";
@@ -607,6 +610,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "AI",
     description: "Manage Devin API access."
   },
+  [AppConnection.SentinelOne]: {
+    name: "SentinelOne",
+    image: "SentinelOne.png",
+    category: "SECURITY",
+    description: "Check device posture with SentinelOne before PAM access."
+  },
   [AppConnection.Ona]: {
     name: "Ona",
     image: "Ona.png",
@@ -724,6 +733,13 @@ export const APP_CONNECTION_MAP: Record<
     category: "STORAGE",
     description: "Connect to AWS S3, Cloudflare R2, Google Cloud Storage or OCI Object Storage."
   },
+  [AppConnection.AzureBlobStorage]: {
+    name: "Azure Blob Storage",
+    image: "Microsoft Azure.png",
+    aliases: ["azure storage", "blob"],
+    category: "STORAGE",
+    description: "Store PAM session recordings in an Azure storage account."
+  },
   [AppConnection.Jira]: {
     name: "Jira",
     image: "Jira.svg",
@@ -753,6 +769,12 @@ export const APP_CONNECTION_MAP: Record<
     image: "Coolify.png",
     category: "HOSTING",
     description: "Application, service and database access for Coolify."
+  },
+  [AppConnection.Buildkite]: {
+    name: "Buildkite",
+    image: "Buildkite.png",
+    category: "CI/CD",
+    description: "Cluster secret access for Buildkite."
   }
 };
 
@@ -835,7 +857,15 @@ export const isFederatedAppConnection = ({
   }
 };
 
-export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) => {
+// ADCS shares its "username-password" value with other apps, so its NTLM label needs the app to be known.
+export const getAppConnectionMethodDetails = (
+  method: TAppConnection["method"],
+  app?: AppConnection
+) => {
+  if (app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword) {
+    return { name: "NTLM", icon: LockIcon };
+  }
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
@@ -857,6 +887,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case AwsConnectionMethod.AccessKey:
     case OCIConnectionMethod.AccessKey:
     case S3CompatibleConnectionMethod.AccessKey:
+    case AzureBlobStorageConnectionMethod.AccessKey:
       return { name: "Access Key", icon: KeyRoundIcon };
     case AwsConnectionMethod.AssumeRole:
       return { name: "Assume Role", icon: UserIcon };
@@ -876,6 +907,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case BitbucketConnectionMethod.ApiToken:
     case ZabbixConnectionMethod.ApiToken:
     case DigitalOceanConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
     case NorthflankConnectionMethod.ApiToken:
     case OktaConnectionMethod.ApiToken:
     case LaravelForgeConnectionMethod.ApiToken:
@@ -888,6 +920,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case JiraConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
       return { name: "API Token", icon: KeyRoundIcon };
     case VenafiConnectionMethod.ApiKey:
       return { name: "API Key", icon: KeyRoundIcon };
@@ -902,6 +935,8 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case ClickHouseConnectionMethod.UsernameAndPassword:
     case UltraDNSConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case AdcsConnectionMethod.Kerberos:
+      return { name: "Kerberos", icon: KeyRoundIcon };
     case SnowflakeConnectionMethod.UsernameAndToken:
       return { name: "Username & Token", icon: KeyRoundIcon };
     case HCVaultConnectionMethod.AccessToken:
@@ -953,6 +988,7 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
       return { name: "User Key", icon: KeyRoundIcon };
     case Rfc2136ConnectionMethod.TsigKey:
       return { name: "TSIG Key", icon: KeyRoundIcon };
+    case AzureBlobStorageConnectionMethod.ClientSecret:
     case AzureClientSecretsConnectionMethod.ClientSecret:
     case AzureAppConfigurationConnectionMethod.ClientSecret:
     case AzureKeyVaultConnectionMethod.ClientSecret:
@@ -1043,6 +1079,7 @@ export const AWS_REGIONS = [
 
 export const CSRF_TOKEN_STORAGE_KEY = "latestCSRFToken";
 export const GITHUB_CONNECTION_FORM_STORAGE_KEY = "githubConnectionFormData";
+export const V4_CONNECTION_REDIRECT_STORAGE_KEY = "v4-app-connection-redirect";
 
 export const buildGitHubHostUrl = (host?: string | null) =>
   host && host.trim().length > 0 ? `https://${host.trim()}` : "https://github.com";
