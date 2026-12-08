@@ -6,7 +6,7 @@ import { Badge } from "../../generic/Badge";
 import { Button } from "../../generic/Button";
 import { cn } from "../../utils";
 import { MissingPermissions } from "./MissingPermissions";
-import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./missingPermissions";
+import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./permissionRequirements";
 
 const RBAC_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/access-controls/role-based-access-controls";
