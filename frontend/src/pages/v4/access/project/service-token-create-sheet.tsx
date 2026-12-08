@@ -186,7 +186,7 @@ export const ServiceTokenCreateSheet = ({
                           placeholder="Select environment"
                           value={scope.environment || defaultEnvironment}
                           options={environments}
-                          disabled={project.isPending}
+                          loading={project.isPending}
                           onChange={(environment) => setScope(scope.key, { environment })}
                         />
                       </Field>

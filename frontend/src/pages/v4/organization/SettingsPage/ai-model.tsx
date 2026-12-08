@@ -143,6 +143,12 @@ const ConnectionField = ({
   );
 };
 
+const modelBlock = (canEdit: boolean, connectionId: string, loadFailed: boolean) => {
+  if (!canEdit) return "Your role doesn't allow editing settings";
+  if (!connectionId) return "Select an Anthropic connection first";
+  return loadFailed ? "Models couldn't be loaded for this connection" : undefined;
+};
+
 const ModelField = ({
   connectionId,
   value,
@@ -167,7 +173,7 @@ const ModelField = ({
         label="Model"
         value={value}
         placeholder={connectionId && isPending ? "Loading models" : "Select a model"}
-        disabled={!canEdit || !connectionId || Boolean(error)}
+        disabledReason={modelBlock(canEdit, connectionId, Boolean(error))}
         invalid={Boolean(error)}
         options={options}
         onValueChange={onChange}

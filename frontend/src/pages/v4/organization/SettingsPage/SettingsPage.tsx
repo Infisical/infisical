@@ -193,7 +193,7 @@ const OrganizationDetails = ({
               placeholder="Select role"
               options={roles.map((role) => ({ value: role.slug, label: role.name }))}
               value={draft.role}
-              disabled={!canEdit}
+              disabledReason={canEdit ? undefined : "Your role doesn't allow editing settings"}
               onChange={(role: string) => setDraft({ ...draft, role })}
             />
           </Field>

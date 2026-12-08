@@ -35,7 +35,7 @@ export const RoleGrantRow = ({
         <Combobox
           label="Role"
           value={grant.role}
-          disabled={Boolean(disabledReason)}
+          disabledReason={disabledReason}
           options={options.map((role) => ({ value: role.slug, label: role.name }))}
           onChange={(role) => onChange({ ...grant, role })}
         />

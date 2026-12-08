@@ -147,7 +147,9 @@ export const SubjectAttributesField = ({
                   <Combobox
                     label="Attribute type"
                     width="xs"
-                    disabled={policy?.isLocked}
+                    disabledReason={
+                      policy?.isLocked ? "The certificate policy sets this attribute" : undefined
+                    }
                     options={allowedTypes
                       .filter((type) => type === row.type || isMulti(type) || !used.has(type))
                       .map((type) => ruleTypeOption(type, SUBJECT_SHORT_LABELS, SUBJECT_LABELS))}
@@ -256,7 +258,9 @@ export const SubjectAltNamesField = ({
                   <Combobox
                     label="SAN type"
                     width="xs"
-                    disabled={policy?.isLocked}
+                    disabledReason={
+                      policy?.isLocked ? "The certificate policy sets this name" : undefined
+                    }
                     options={[...new Set([row.type, ...allowedTypes])].map((type) =>
                       ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
                     )}
@@ -379,11 +383,11 @@ const AlgorithmSelect = ({
 }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   return (
-    <Field label={label} error={error} description={disabledReason}>
+    <Field label={label} error={error}>
       <Combobox
         label={label}
         placeholder={options.length ? placeholder : "No algorithms available"}
-        disabled={Boolean(disabledReason)}
+        disabledReason={disabledReason}
         invalid={Boolean(error)}
         options={availableFirst(
           options.map((option) => {

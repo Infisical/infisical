@@ -43,7 +43,7 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { usePlanGate } from "../plan-gate";
 import { failed, saved, toast } from "../toast";
-import { Gate, RESTRICTED, type Sort } from "../ui";
+import { RESTRICTED, type Sort } from "../ui";
 import { type GroupDraft, GroupDialog } from "./group-dialog";
 import { useDebounced } from "./use-debounced";
 
@@ -231,22 +231,20 @@ export const OrgGroupsTab = () => {
           onClick={(event) => event.stopPropagation()}
           role="presentation"
         >
-          <Gate allowed={canEdit}>
-            <Combobox
-              label={`Organization role for ${group.name}`}
-              value={groupRoleSlug(group)}
-              disabled={!canEdit}
-              options={roles.map((role) => ({ value: role.slug, label: role.name }))}
-              onChange={async (role) => {
-                try {
-                  await update.mutateAsync({ id: group.id, role, organizationId: orgId });
-                  saved("Successfully updated group role");
-                } catch (error) {
-                  failed("Failed to update group role", error);
-                }
-              }}
-            />
-          </Gate>
+          <Combobox
+            label={`Organization role for ${group.name}`}
+            value={groupRoleSlug(group)}
+            disabledReason={canEdit ? undefined : RESTRICTED}
+            options={roles.map((role) => ({ value: role.slug, label: role.name }))}
+            onChange={async (role) => {
+              try {
+                await update.mutateAsync({ id: group.id, role, organizationId: orgId });
+                saved("Successfully updated group role");
+              } catch (error) {
+                failed("Failed to update group role", error);
+              }
+            }}
+          />
         </span>
       )
     },

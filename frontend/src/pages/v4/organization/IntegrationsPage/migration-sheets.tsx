@@ -31,7 +31,6 @@ import { ExternalMigrationProviders } from "@app/hooks/api/migration/types";
 
 import { useOrgPermission } from "../../access/permissions";
 import { failed, toast } from "../../access/toast";
-import { Gate } from "../../access/ui";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -263,22 +262,22 @@ export const VaultImportSheet = ({ onClose }: { onClose: () => void }) => {
             name="gatewayId"
             render={({ field }) => (
               <Field label="Gateway" optional>
-                <Gate
-                  allowed={canAttachGateway}
-                  reason="You don't have permission to attach gateways to resources"
-                >
-                  <Combobox
-                    label="Gateway"
-                    value={field.value}
-                    disabled={!canAttachGateway || gatewaysPending}
-                    onValueChange={field.onChange}
-                    placeholder={gatewaysPending ? "Loading gateways" : undefined}
-                    options={[
-                      { value: INTERNET_GATEWAY, label: "Internet gateway" },
-                      ...gateways.map((gateway) => ({ value: gateway.id, label: gateway.name }))
-                    ]}
-                  />
-                </Gate>
+                <Combobox
+                  label="Gateway"
+                  value={field.value}
+                  disabledReason={
+                    canAttachGateway
+                      ? undefined
+                      : "You don't have permission to attach gateways to resources"
+                  }
+                  loading={gatewaysPending}
+                  onValueChange={field.onChange}
+                  placeholder={gatewaysPending ? "Loading gateways" : undefined}
+                  options={[
+                    { value: INTERNET_GATEWAY, label: "Internet gateway" },
+                    ...gateways.map((gateway) => ({ value: gateway.id, label: gateway.name }))
+                  ]}
+                />
               </Field>
             )}
           />

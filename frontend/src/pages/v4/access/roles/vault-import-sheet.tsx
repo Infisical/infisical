@@ -198,7 +198,7 @@ export const VaultImportSheet = ({
                 placeholder={
                   connectionId ? "Select namespace..." : "Select an app connection first..."
                 }
-                disabled={!connectionId}
+                disabledReason={connectionId ? undefined : "Select an app connection first"}
                 value={namespace}
                 options={(namespaces ?? []).map((item) => ({
                   value: item.name,
@@ -218,7 +218,7 @@ export const VaultImportSheet = ({
               <Combobox
                 label="Select Vault policy"
                 placeholder="Choose a policy to import..."
-                disabled={!namespace}
+                disabledReason={namespace ? undefined : "Select a namespace first"}
                 value={policy}
                 options={(policies ?? []).map((item) => ({
                   value: item.name,

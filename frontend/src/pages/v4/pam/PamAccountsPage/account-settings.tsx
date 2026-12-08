@@ -415,6 +415,9 @@ export const RotationPanel = ({
   const { can } = pam.useAccountActions(accountId);
   const canManage = can(PamResourcePermissionActions.ManageRotation);
   const updateRotation = pamAccess.useUpdateRotation();
+  let rotationAccountBlock: string | undefined;
+  if (!canManage) rotationAccountBlock = "You don't have permission to manage rotation";
+  else if (updateRotation.isPending) rotationAccountBlock = "Wait for the change to save";
   const [draft, setDraftState] = useState<string>();
   const stored = rotation?.rotationAccountId ?? NONE;
   const setDraft = (next?: string) => {
@@ -491,7 +494,7 @@ export const RotationPanel = ({
                 label="Rotation account"
                 value={draft ?? stored}
                 options={options}
-                disabled={!canManage || updateRotation.isPending}
+                disabledReason={rotationAccountBlock}
                 onValueChange={(next) => setDraft(next)}
               />
             </Field>

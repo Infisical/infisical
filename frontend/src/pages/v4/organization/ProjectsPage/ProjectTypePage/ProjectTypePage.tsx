@@ -953,14 +953,12 @@ const TemplateField = ({
   return (
     <Field
       label="Project template"
-      description={
-        disabledReason || "Provisions the project with the template's environments and roles."
-      }
+      description="Provisions the project with the template's environments and roles."
       wide
     >
       <Combobox
         label="Project template"
-        disabled={Boolean(disabledReason)}
+        disabledReason={disabledReason}
         options={
           ofType.length
             ? ofType.map((template) => ({ value: template.name, label: template.name }))

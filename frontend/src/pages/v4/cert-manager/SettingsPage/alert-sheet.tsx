@@ -246,7 +246,7 @@ const DetailsStep = ({
         <Combobox
           label="Alert type"
           value={eventType}
-          disabled={isEditing}
+          disabledReason={isEditing ? "The alert type can't be changed after creation" : undefined}
           options={getScopeEventGroups(scope).flatMap((group) =>
             group.events.map((event) => ({
               value: event,

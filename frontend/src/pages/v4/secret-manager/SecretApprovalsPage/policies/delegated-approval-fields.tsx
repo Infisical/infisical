@@ -117,7 +117,7 @@ export const DelegatedApprovalFields = ({
               label="Provider"
               placeholder="Select a provider"
               value={value ?? ""}
-              disabled={isPending}
+              loading={isPending}
               invalid={Boolean(error)}
               options={options.map((option) => ({
                 value: option.type,

@@ -574,7 +574,7 @@ const AcmeFields = ({ draft, errors, projectId, editing, set, patch }: FieldsPro
       <Combobox
         label="DNS provider"
         value={draft.dnsProvider}
-        disabled={editing}
+        disabledReason={editing ? "The DNS provider can't be changed after creation" : undefined}
         options={Object.values(AcmeDnsProvider).map((provider) => ({
           value: provider,
           label: ACME_DNS_PROVIDER_NAME_MAP[provider],
