@@ -22,7 +22,6 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
-import { setV4Preference } from "@app/helpers/v4AppFlag";
 import { classicHrefOf, toV3Href } from "@app/helpers/v4Bridge";
 import type { TAnnouncement } from "@app/hooks/api/announcement/types";
 
@@ -35,6 +34,7 @@ import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { ServerAdminsDialog } from "./server-admins";
+import { useSwitchToClassic } from "./switch-to-classic";
 
 const publishedDate = (iso: string, options: Intl.DateTimeFormatOptions) => {
   const date = new Date(iso);
@@ -117,6 +117,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   });
   const navigate = useNavigate();
   const router = useRouter();
+  const toClassic = useSwitchToClassic();
   const org = useV4Adapter("org");
   const live = useV4Mode() === "live";
   const logout = org.useLogout();
@@ -145,20 +146,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
       failed("Failed to log out", error);
     }
   };
-  const switchToClassic = () => {
-    if (!setV4Preference(false)) {
-      toast({
-        tone: "bad",
-        title: "Couldn't switch to classic UI",
-        description: "This browser blocked saving the setting."
-      });
-      return;
-    }
-    const { location: current, matches } = router.state;
-    const toClassic = matches.at(-1)?.staticData.classicHref;
-    const href = classicHrefOf(current.href);
-    navigate({ href: toClassic && href !== "/" ? toClassic(href) : href, replace: true });
-  };
+  const switchToClassic = () => toClassic(classicHrefOf(router.state.location.href));
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",

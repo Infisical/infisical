@@ -565,6 +565,28 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Folders the user created. The root is created with the environment, and a reserved replication folder
+  // is hidden and already bounded by the imports-per-folder cap, so neither counts. Null isReserved is a
+  // folder from before that column. idx_secret_folders_env_id serves the envId lookup.
+  const countByEnvId = async (envId: string, tx?: Knex) => {
+    try {
+      const result = await (tx || db.replicaNode())(TableName.SecretFolder)
+        .where({ envId })
+        .whereNotNull(`${TableName.SecretFolder}.parentId`)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.SecretFolder}.isReserved`, false)
+            .orWhereNull(`${TableName.SecretFolder}.isReserved`);
+        })
+        .count("* as count")
+        .first();
+
+      return Number((result as { count?: string | number })?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "countByEnvId" });
+    }
+  };
+
   const countByProject = async (projectId: string, tx?: Knex) => {
     try {
       const result = await (tx || db.replicaNode())(TableName.SecretFolder)
@@ -599,6 +621,7 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     findByEnvId,
     findFoldersByRootAndIds,
     lockFoldersForUpdate,
+    countByEnvId,
     countByProject
   };
 };

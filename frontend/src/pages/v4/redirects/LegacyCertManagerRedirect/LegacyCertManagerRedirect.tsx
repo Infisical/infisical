@@ -1,13 +1,14 @@
-import { useEffect } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Navigate, useLocation, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { LEGACY_PKI_DEPRECATION_DATE } from "@app/const/legacyPkiDeprecation";
-import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
+import { toV3Href } from "@app/helpers/v4Bridge";
 
+import { useV4Mode } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { useSwitchToClassic } from "../../shell/switch-to-classic";
 
 const POLICIES_ROUTE = v4Path("/organizations/$orgId/cert-manager/policies");
 
@@ -52,23 +53,21 @@ const ToCertManagerPage = ({ page }: { page: "inventory" }) => {
 
 const LegacyPkiNotice = ({ resource }: { resource: string }) => {
   const { pathname } = useLocation();
-  const classicHref = toV3Href(pathname);
-  useEffect(() => {
-    keepInClassic(classicHref);
-  }, [classicHref]);
+  const switchToClassic = useSwitchToClassic();
+  const live = useV4Mode() === "live";
   return (
     <>
       <PageTitle title={resource} />
       <EmptyState
         icon="archive"
         title={`${resource} are only in the classic app`}
-        description={`They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
+        description={`${live ? "Switching moves this browser to the classic UI for the whole app. " : ""}They're removed on ${LEGACY_PKI_DEPRECATION_DATE}.`}
         actions={
-          <Button asChild>
-            <a href={classicHref} data-open-classic>
-              Open in classic
-            </a>
-          </Button>
+          live && (
+            <Button onClick={() => switchToClassic(toV3Href(pathname))}>
+              Switch to classic UI
+            </Button>
+          )
         }
       />
     </>

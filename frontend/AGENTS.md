@@ -4,6 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is the **frontend** package of the Infisical monorepo — a React 19 SPA built with Vite 8, TanStack Router, React Query, and Tailwind CSS v4.
 
+## Temporary: v3 and v4 frontends run side by side
+
+Until v3 is removed, every user-facing frontend change lands in both v3 and v4. Follow the rule in the [root AGENTS.md](../AGENTS.md#temporary-v3-and-v4-frontends-run-side-by-side).
+
 ## Essential Commands
 
 All commands run from the `frontend/` directory:
@@ -48,7 +52,7 @@ Middleware pages in `src/pages/middlewares/`: `authenticate.tsx` (auth guard + r
 
 - **`src/pages/`** — Route-level components organized by product feature (secret-manager, cert-manager, kms, pam, secret-scanning, organization, project, admin, auth). Each has `route.tsx` + page component + local `components/`.
 - **`src/views/`** — Reusable page-level UI composed into multiple pages. Pages import views with configuration props.
-- **`src/components/v3/`** — Latest shared UI component library (preferred). Contains `generic/` (Accordion, Alert, Button, Dialog, Select, Table, etc.) and `platform/` (domain-specific components such as `PageHeader`, scope icons, `ProjectPermissionSubjects`, and `SecretManagerResources`). **Always use v3 components.** Policy group tiles look up `getProjectPermissionSubjectPresentation`. Secret Manager overview resources (name/slug/icon/color) come from `SecretManagerResources`, which points at that subject catalog.
+- **`src/components/v3/`** — Latest shared UI component library (preferred). Contains `generic/` (Accordion, Alert, Button, Dialog, Select, Table, etc.) and `platform/` (domain-specific components such as `PageHeader`, scope icons, `ProjectPermissionSubjects`, and `SecretManagerResources`). **Always use v3 components on v3 pages** (v4 pages use Cipher, see the v4 app section). Policy group tiles look up `getProjectPermissionSubjectPresentation`. Secret Manager overview resources (name/slug/icon/color) come from `SecretManagerResources`, which points at that subject catalog.
 - **Navigable rows and cards** — A table row, card or command item that opens a page is a real link, so cmd/ctrl+click, middle-click and "Open link in new tab" work: set `linked` on `TableRow` or `Card` and put a `RowLink` in the main cell (`CommandItemLink` inside a `CommandItem`). Never navigate from a row's `onClick`. Controls inside a linked row are lifted above the link automatically; mark a non-interactive tooltip anchor (a badge) with `data-row-interactive`. Certificate Manager and Secret Scanning URLs have no project id, so links into a specific instance go through `getInstancePinningLink` (`helpers/project.ts`), whose legacy URL redirect pins the instance in the new tab. When you touch a row that still navigates from `onClick`, move it onto `linked`. See the Table "Example: Linked Rows" story.
 
 ### API Layer (React Query + Axios)

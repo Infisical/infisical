@@ -374,8 +374,9 @@ export const CreateSkillDialog = ({
           {
             title: "Skill",
             validate,
+            fill: true,
             content: (
-              <Stack gap={16}>
+              <Stack gap={16} className={styles.createBody}>
                 <Field label="Name" name="name" wide>
                   <Input
                     value={fields.name}
@@ -406,6 +407,7 @@ export const CreateSkillDialog = ({
                     defaultView="code"
                     onChange={changeFiles}
                     changedPaths={changedPaths}
+                    fill
                   />
                 </Field>
               </Stack>
