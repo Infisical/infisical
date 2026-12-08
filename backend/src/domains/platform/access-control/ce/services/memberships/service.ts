@@ -14,6 +14,10 @@ import {
   TEffectiveOrgMembership,
   TGrantStore,
   TIdentityAttributeStore,
+  TIdentityMembershipDetail,
+  TIdentityMembershipRow,
+  TIdentityMembershipRowsQuery,
+  TIdentityOrgLogin,
   TMembershipStore,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -161,6 +165,20 @@ export type TMembershipService = {
   ): Promise<Set<string>>;
   // Distinct identities with an active row in any of these projects, their own or one held by a group they are in.
   countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number>;
+  // The rows an identity listing pages in memory: a whole org's identity rows, slim. Read-only, not models.
+  listIdentityMembershipRows(
+    query: TIdentityMembershipRowsQuery,
+    options?: TReadOptions
+  ): Promise<TIdentityMembershipRow[]>;
+  // Every column and role of these identity memberships, for the page a listing returns.
+  listIdentityMembershipDetails(membershipIds: string[], options?: TReadOptions): Promise<TIdentityMembershipDetail[]>;
+  // The org rows of these identities in these orgs that have a login stamped.
+  listIdentityOrgLogins(
+    input: { orgIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<TIdentityOrgLogin[]>;
+  // Identity rows in the scope, whatever their roles.
+  countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number>;
   // The attributes (identity_metadata) of these users or identities; without orgId, every org's rows.
   listAttributes(
     input: { actorType: TPrincipalActorKind; actorIds: string[]; orgId?: string },
@@ -349,6 +367,28 @@ export class MembershipService implements TMembershipService {
 
   countIdentitiesInProjects(projectIds: string[], options?: TReadOptions): Promise<number> {
     return this.membershipStore.countIdentitiesInProjects(projectIds, options);
+  }
+
+  listIdentityMembershipRows(
+    query: TIdentityMembershipRowsQuery,
+    options?: TReadOptions
+  ): Promise<TIdentityMembershipRow[]> {
+    return this.membershipStore.listIdentityMembershipRows(query, options);
+  }
+
+  listIdentityMembershipDetails(membershipIds: string[], options?: TReadOptions): Promise<TIdentityMembershipDetail[]> {
+    return this.membershipStore.listIdentityMembershipDetails(membershipIds, options);
+  }
+
+  listIdentityOrgLogins(
+    input: { orgIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<TIdentityOrgLogin[]> {
+    return this.membershipStore.listIdentityOrgLogins(input, options);
+  }
+
+  countIdentityMemberships(scope: TMembershipScope, options?: TReadOptions): Promise<number> {
+    return this.membershipStore.countIdentityMemberships(scope, options);
   }
 
   listAttributes(

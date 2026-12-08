@@ -26,11 +26,7 @@ import type { TAliCloudAuthStore } from "./alicloud-auth/dependencies";
 import type { TAwsAuthStore } from "./aws-auth/dependencies";
 import type { TAzureAuthStore } from "./azure-auth/dependencies";
 import type { TGcpAuthStore } from "./gcp-auth/dependencies";
-import type {
-  TAvailableIdentity,
-  TIdentityMembershipListingStore,
-  TIdentityMembershipReads
-} from "./identity-memberships/dependencies";
+import type { TAvailableIdentity, TIdentityMembershipReads } from "./identity-memberships/dependencies";
 import type { TJwtAuthStore } from "./jwt-auth/dependencies";
 import type { TKubernetesAuthStore } from "./kubernetes-auth/dependencies";
 import type { TLdapAuthStore } from "./ldap-auth/dependencies";
@@ -720,39 +716,16 @@ export type TPage = { limit?: number; offset?: number };
 
 export type TOrgMemberIdentity = { identity: TIdentityRecord; authMethods: IdentityAuthMethod[] };
 
-// Read-only. The paged listings still join tables other domains own (memberships, roles, metadata, projects) until a
-// cross-domain paging design lands; see the domain AGENTS.md. Every read goes to a replica unless options say otherwise.
-export type TIdentityListingStore = TIdentityMembershipListingStore & {
-  listOrgIdentityMemberships(
-    input: TPage & {
-      orgId: string;
-      identityId?: string;
-      orderBy?: OrgIdentityOrderBy;
-      orderDirection?: OrderByDirection;
-      search?: string;
-    },
-    options?: TReadOptions
-  ): Promise<TOrgIdentityMembership[]>;
-  countOrgIdentityMemberships(input: { orgId: string; search?: string }, options?: TReadOptions): Promise<number>;
-  searchOrgIdentityMemberships(
-    input: TPage & {
-      orgId: string;
-      orderBy?: OrgIdentityOrderBy;
-      orderDirection?: OrderByDirection;
-      searchFilter?: TIdentitySearchFilter;
-    },
-    options?: TReadOptions
-  ): Promise<{ docs: TOrgIdentityMembership[]; totalCount: number }>;
-  searchScopedIdentityMemberships(
-    input: TPage & TScopedIdentitySearch & { orderBy?: OrgIdentitySearchOrderBy; orderDirection?: OrderByDirection },
-    options?: TReadOptions
-  ): Promise<{ docs: TScopedIdentityMembership[]; totalCount: number }>;
-  countScopedIdentityMemberships(
-    input: TScopedIdentitySearch,
-    options?: TReadOptions
-  ): Promise<{ organization?: number; project?: number }>;
-  // Only what a per-identity permission check reads, for counting under conditional rules.
-  listScopedIdentityRefs(input: TScopedIdentitySearch, options?: TReadOptions): Promise<TScopedIdentityRef[]>;
+export type TIdentityListingFact = {
+  id: string;
+  name: string;
+  orgId: string;
+  projectId: string | null;
+  hasDeleteProtection: boolean;
+};
+
+// Read-only, on this domain's tables. Every read goes to a replica unless options say otherwise.
+export type TIdentityListingStore = {
   // The identity, whichever org or project owns it, and the auth methods it has. Null for an id that is not a uuid.
   findIdentityWithAuthMethods(identityId: string, options?: TReadOptions): Promise<TOrgMemberIdentity | null>;
   // projectId null reads an org-owned identity, a project id an identity that project owns.
@@ -766,16 +739,13 @@ export type TIdentityListingStore = TIdentityMembershipListingStore & {
   ): Promise<{ docs: TIdentityRecord[]; count: number }>;
   // Of these identities, those no project owns.
   listOrgLevelIdentitiesByIds(identityIds: string[], options?: TReadOptions): Promise<TAvailableIdentity[]>;
-  listIdentityProjectMemberships(
-    input: TPage & {
-      identityId: string;
-      orgId: string;
-      search?: string;
-      orderDirection?: OrderByDirection;
-      excludeProjectType?: ProjectType;
-    },
+  // What the identity listings filter and sort by: these identities, or every identity the org owns.
+  listIdentityFacts(
+    filter: { identityIds: string[] } | { orgId: string },
     options?: TReadOptions
-  ): Promise<{ identityMemberships: TIdentityProjectMembership[]; totalCount: number }>;
+  ): Promise<TIdentityListingFact[]>;
+  // By identity id, in the order the API lists them. Ids that don't exist are left out.
+  listAuthMethods(identityIds: string[], options?: TReadOptions): Promise<Map<string, IdentityAuthMethod[]>>;
 };
 
 export type TIdentityMetadataInput = { key: string; value: string }[];

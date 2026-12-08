@@ -402,6 +402,7 @@ describe("IdentityProjectMembershipService.listProjectIdentities", () => {
 
     // Assert
     expect(t.identityService.listProjectIdentityMembers).toHaveBeenCalledWith({
+      orgId: t.org.id,
       projectId: t.project.id,
       limit: 10,
       offset: 5,
@@ -410,6 +411,7 @@ describe("IdentityProjectMembershipService.listProjectIdentities", () => {
       search: "bot"
     });
     expect(t.identityService.countProjectIdentityMembers).toHaveBeenCalledWith({
+      orgId: t.org.id,
       projectId: t.project.id,
       search: "bot"
     });
@@ -454,6 +456,7 @@ describe("IdentityProjectMembershipService.getProjectIdentityByMembershipId", ()
     // Assert
     expect(result).toBe(found);
     expect(t.identityService.listProjectIdentityMembers).toHaveBeenCalledWith({
+      orgId: t.org.id,
       projectId: t.project.id,
       identityId: identity.id
     });

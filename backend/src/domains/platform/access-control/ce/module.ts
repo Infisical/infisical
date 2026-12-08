@@ -57,6 +57,13 @@ export type {
   TGroupMembershipScope,
   TGroupMembershipView
 } from "./services/dependencies";
+export type {
+  TIdentityMembershipDetail,
+  TIdentityMembershipRoleKey,
+  TIdentityMembershipRow,
+  TIdentityMembershipRowsQuery,
+  TIdentityRoleFilterColumn
+} from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
 export type {

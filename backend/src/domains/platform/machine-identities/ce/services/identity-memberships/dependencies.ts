@@ -1,8 +1,7 @@
 import { AccessScopeData, IdentityAuthMethod, TMemberships } from "@app/db/schemas";
-import { TReadOptions } from "@app/domains/lib/data-access";
 import { OrderByDirection } from "@app/lib/types";
 
-import type { TIdentityMetadata, TIdentitySearchFilter, TPage } from "../dependencies";
+import type { TIdentityMetadata, TPage } from "../dependencies";
 
 // An identity's own membership at org or project scope, as Org and Project Management's membership routes list it.
 export type TIdentityMembershipScope = AccessScopeData;
@@ -68,26 +67,12 @@ export type TProjectIdentityMember = {
 };
 
 export type TProjectIdentityMemberFilter = {
+  orgId: string;
   projectId: string;
   identityId?: string;
   search?: string;
   orderBy?: "name";
   orderDirection?: OrderByDirection;
-};
-
-// Read-only, on the tables the listing store already declares. Every read goes to a replica unless options say otherwise.
-export type TIdentityMembershipListingStore = {
-  // Project-owned identities included, as their org rows have always been listed here.
-  pageIdentityMemberships(
-    input: TPage & { scope: TIdentityMembershipScope; searchFilter?: TIdentitySearchFilter },
-    options?: TReadOptions
-  ): Promise<{ docs: TIdentityMembershipView[]; totalCount: number }>;
-  // Without limit, every identity membership of the project.
-  listProjectIdentityMembers(
-    input: TPage & TProjectIdentityMemberFilter,
-    options?: TReadOptions
-  ): Promise<TProjectIdentityMember[]>;
-  countProjectIdentityMembers(input: { projectId: string; search?: string }, options?: TReadOptions): Promise<number>;
 };
 
 export type TWithLockedAuthMethods<T extends { identity: object }> = T & {
@@ -105,7 +90,7 @@ export type TIdentityMembershipReads = {
   ): Promise<{ docs: TIdentityMembershipView[]; totalCount: number }>;
   listAvailableIdentities(input: { scope: TIdentityMembershipScope; rootOrgId: string }): Promise<TAvailableIdentity[]>;
   listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]>;
-  countProjectIdentityMembers(input: { projectId: string; search?: string }): Promise<number>;
+  countProjectIdentityMembers(input: { orgId: string; projectId: string; search?: string }): Promise<number>;
   // Adds the auth methods each row's identity is locked out of right now (Universal Auth, LDAP).
   withLockedAuthMethods<T extends { identity: { id: string } }>(rows: T[]): Promise<TWithLockedAuthMethods<T>[]>;
 };

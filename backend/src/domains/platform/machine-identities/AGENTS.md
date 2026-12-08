@@ -158,13 +158,13 @@ Access Control's `membershipService.getMember` (org-member checks, identity memb
 keeps a scan to identities the alert's org owns, and the alert provider then drops identities with no row of their own
 in the org (and project) through `listDirectIdentityIds`.
 
-Pending a design for paging and sorting across domains, the paged listings in `IdentityListingStore`
-(`ce/data-access/identity-listing-store.ts`: `listOrgIdentityMemberships`, `countOrgIdentityMemberships`,
-`searchOrgIdentityMemberships`, `searchScopedIdentityMemberships`, `countScopedIdentityMemberships`,
-`listScopedIdentityRefs`, `listIdentityProjectMemberships`, `pageIdentityMemberships`, `listProjectIdentityMembers`,
-`countProjectIdentityMembers`) still join Access Control's `memberships`, `membership_roles`, `roles` and
-`identity_metadata`, and Projects' `projects`. Don't add another method that joins them. `memberships.scopeProjectId`
-is text, not uuid: bind project id lists with `inList(..., "text")`.
+The paged identity listings (`IdentityMembershipListing`, `ce/services/helpers/identity-membership-listing.ts`) load
+the whole scope into memory: Access Control's slim rows (`listIdentityMembershipRows`) and this domain's identities
+(`listIdentityFacts`), then filter, sort, count and page in Node (`identity-listing-rows.ts`), and load only the page in
+full. That is sized for identities being a billed seat, so an org rarely holds more than 10k; a scope over 20k rows logs
+a warning. Keep the filter matching the SQL it replaced: a role term is checked per role row, together with the name and
+`$or` terms on that same row (`compileIdentitySearch`), and strings sort by code point, which is what Postgres does on
+the default Alpine image. Don't push a sort or a page back into SQL by joining Access Control's tables.
 
 Identity membership reads (`findIdentityMembership`, `pageIdentityMemberships`, `listAvailableIdentities`,
 `listProjectIdentityMembers`, `countProjectIdentityMembers`, `listLockedAuthMethods`) are on `identityService` with no

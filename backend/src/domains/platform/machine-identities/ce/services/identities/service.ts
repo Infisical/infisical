@@ -61,6 +61,7 @@ import {
 } from "../dependencies";
 import { IdentityDirectory } from "../helpers/identity-directory";
 import { IdentityLifecycle } from "../helpers/identity-lifecycle";
+import { IdentityMembershipListing } from "../helpers/identity-membership-listing";
 import {
   assertIdentitySeatAvailable,
   CUSTOM_ROLE_NEEDS_RBAC,
@@ -72,7 +73,19 @@ import { filterByIdentityPermission, TProjectReadAccess } from "./identity-searc
 export type TIdentityServiceDeps = {
   transactionRunner: TTransactionRunner<TMachineIdentitiesStores>;
   identityStore: Pick<TIdentityStore, "findById" | "findByIds" | "searchByName">;
-  listingStore: TIdentityListingStore;
+  listingStore: Pick<TIdentityListingStore, "listOrgLevelIdentitiesByIds">;
+  membershipListing: Pick<
+    IdentityMembershipListing,
+    | "listOrgIdentityMemberships"
+    | "countOrgIdentityMemberships"
+    | "searchOrgIdentityMemberships"
+    | "searchScopedIdentityMemberships"
+    | "countScopedIdentityMemberships"
+    | "listIdentityProjectMemberships"
+    | "pageIdentityMemberships"
+    | "listProjectIdentityMembers"
+    | "countProjectIdentityMembers"
+  >;
   identityDirectory: Pick<IdentityDirectory, "findIdentityDetails" | "listIdentities" | "findIdentityMembership">;
   lockoutCache: Pick<TLockoutCache, "listLockedAuthMethods">;
   lifecycle: IdentityLifecycle;
@@ -359,7 +372,7 @@ export class IdentityService implements TIdentityService {
       identity: { activeLockoutAuthMethods: string[] };
     }
   > {
-    const [doc] = await this.deps.listingStore.listOrgIdentityMemberships({
+    const [doc] = await this.deps.membershipListing.listOrgIdentityMemberships({
       orgId: actor.org.id,
       identityId
     });
@@ -408,7 +421,7 @@ export class IdentityService implements TIdentityService {
       subject: OrgPermissionSubjects.Identity
     });
 
-    const identityMemberships = await this.deps.listingStore.listOrgIdentityMemberships({
+    const identityMemberships = await this.deps.membershipListing.listOrgIdentityMemberships({
       orgId,
       limit,
       offset,
@@ -416,7 +429,7 @@ export class IdentityService implements TIdentityService {
       orderDirection,
       search
     });
-    const totalCount = await this.deps.listingStore.countOrgIdentityMemberships({ orgId, search });
+    const totalCount = await this.deps.membershipListing.countOrgIdentityMemberships({ orgId, search });
     return { identityMemberships, totalCount };
   }
 
@@ -447,7 +460,7 @@ export class IdentityService implements TIdentityService {
       subject: OrgPermissionSubjects.Identity
     });
 
-    const { docs, totalCount } = await this.deps.listingStore.searchOrgIdentityMemberships({
+    const { docs, totalCount } = await this.deps.membershipListing.searchOrgIdentityMemberships({
       orgId: actor.org.id,
       limit,
       offset,
@@ -474,7 +487,7 @@ export class IdentityService implements TIdentityService {
   }> {
     await this.requireOrgMembership(actor, identityId, OrgPermissionIdentityActions.Read);
 
-    return this.deps.listingStore.listIdentityProjectMemberships({
+    return this.deps.membershipListing.listIdentityProjectMemberships({
       identityId,
       orgId: actor.org.id,
       ...filter
@@ -666,36 +679,18 @@ export class IdentityService implements TIdentityService {
     const access = await this.resolveSearchAccess(actor, scope);
     if (!access.scope.size) return { identityMemberships: [], totalCount: 0 };
 
-    const search = {
+    const { docs, totalCount } = await this.deps.membershipListing.searchScopedIdentityMemberships({
       orgId: actor.org.id,
       scope: Array.from(access.scope),
       accessibleProjectIds: access.accessibleProjectIds,
-      searchFilter
-    };
-    if (access.conditionalProjectIds.size === 0) {
-      const { docs, totalCount } = await this.deps.listingStore.searchScopedIdentityMemberships({
-        ...search,
-        limit,
-        offset,
-        orderBy,
-        orderDirection
-      });
-      return { identityMemberships: await this.withLockedAuthMethods(docs), totalCount };
-    }
-
-    // A conditional Read rule hides some rows SQL can't tell apart, so page in memory after the per-row check.
-    const { docs } = await this.deps.listingStore.searchScopedIdentityMemberships({
-      ...search,
+      searchFilter,
+      visible: (rows) => filterByIdentityPermission(rows, access),
+      limit,
+      offset,
       orderBy,
       orderDirection
     });
-    const visible = filterByIdentityPermission(docs, access);
-    const pageOffset = offset ?? 0;
-    const pageLimit = limit ?? visible.length;
-    return {
-      identityMemberships: await this.withLockedAuthMethods(visible.slice(pageOffset, pageOffset + pageLimit)),
-      totalCount: visible.length
-    };
+    return { identityMemberships: await this.withLockedAuthMethods(docs), totalCount };
   }
 
   async countIdentities({
@@ -716,37 +711,15 @@ export class IdentityService implements TIdentityService {
     if (requestedProject) counts.project = 0;
     if (!access.scope.size) return counts;
 
-    if (access.conditionalProjectIds.size === 0) {
-      const found = await this.deps.listingStore.countScopedIdentityMemberships({
-        orgId: actor.org.id,
-        scope: Array.from(access.scope),
-        accessibleProjectIds: access.accessibleProjectIds,
-        searchFilter
-      });
-      if (requestedOrg && found.organization !== undefined) counts.organization = found.organization;
-      if (requestedProject && found.project !== undefined) counts.project = found.project;
-      return counts;
-    }
-
-    // Org rows take no per-identity conditions, so SQL still counts them; project rows are listed and checked.
-    if (requestedOrg && access.scope.has(SearchIdentitiesScope.OrganizationScope)) {
-      const found = await this.deps.listingStore.countScopedIdentityMemberships({
-        orgId: actor.org.id,
-        scope: [SearchIdentitiesScope.OrganizationScope],
-        accessibleProjectIds: [],
-        searchFilter
-      });
-      counts.organization = found.organization ?? 0;
-    }
-    if (requestedProject && access.scope.has(SearchIdentitiesScope.ProjectScope)) {
-      const refs = await this.deps.listingStore.listScopedIdentityRefs({
-        orgId: actor.org.id,
-        scope: [SearchIdentitiesScope.ProjectScope],
-        accessibleProjectIds: access.accessibleProjectIds,
-        searchFilter
-      });
-      counts.project = filterByIdentityPermission(refs, access).length;
-    }
+    const found = await this.deps.membershipListing.countScopedIdentityMemberships({
+      orgId: actor.org.id,
+      scope: Array.from(access.scope),
+      accessibleProjectIds: access.accessibleProjectIds,
+      searchFilter,
+      visible: (rows) => filterByIdentityPermission(rows, access)
+    });
+    if (requestedOrg && found.organization !== undefined) counts.organization = found.organization;
+    if (requestedProject && found.project !== undefined) counts.project = found.project;
     return counts;
   }
 
@@ -891,7 +864,7 @@ export class IdentityService implements TIdentityService {
     docs: TIdentityMembershipView[];
     totalCount: number;
   }> {
-    return this.deps.listingStore.pageIdentityMemberships({
+    return this.deps.membershipListing.pageIdentityMemberships({
       scope,
       limit,
       offset,
@@ -922,10 +895,10 @@ export class IdentityService implements TIdentityService {
   }
 
   async listProjectIdentityMembers(input: TPage & TProjectIdentityMemberFilter): Promise<TProjectIdentityMember[]> {
-    return this.deps.listingStore.listProjectIdentityMembers(input);
+    return this.deps.membershipListing.listProjectIdentityMembers(input);
   }
 
-  async countProjectIdentityMembers(input: { projectId: string; search?: string }): Promise<number> {
-    return this.deps.listingStore.countProjectIdentityMembers(input);
+  async countProjectIdentityMembers(input: { orgId: string; projectId: string; search?: string }): Promise<number> {
+    return this.deps.membershipListing.countProjectIdentityMembers(input);
   }
 }

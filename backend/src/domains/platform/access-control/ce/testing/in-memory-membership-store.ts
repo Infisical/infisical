@@ -1,6 +1,7 @@
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
 import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { matchesSearchCondition } from "@app/lib/search-resource/match";
 import { OrderByDirection } from "@app/lib/types";
 
 import { MembershipStore } from "../data-access/membership-store";
@@ -15,6 +16,11 @@ import {
   TGroupMembershipRoleView,
   TGroupMembershipScope,
   TGroupMembershipView,
+  TIdentityMembershipDetail,
+  TIdentityMembershipRoleKey,
+  TIdentityMembershipRow,
+  TIdentityMembershipRowsQuery,
+  TIdentityOrgLogin,
   TMembershipStore,
   TOrgActors,
   TOwnOrgMembershipState,
@@ -320,6 +326,124 @@ export class InMemoryMembershipStore implements TMembershipStore {
         }
       });
     return identityIds.size;
+  }
+
+  async listIdentityMembershipRows({
+    orgId,
+    includeOrgScope,
+    projectIds = [],
+    identityId,
+    withRoles,
+    includeRoleless,
+    roleFilter
+  }: TIdentityMembershipRowsQuery): Promise<TIdentityMembershipRow[]> {
+    const projects = projectIds === "all" ? null : new Set(projectIds);
+    const { membershipRoles, roles } = this.grantStore.rows;
+    return this.rows()
+      .filter(
+        (row) =>
+          row.scopeOrgId === orgId &&
+          row.actorIdentityId &&
+          (!identityId || row.actorIdentityId === identityId) &&
+          ((includeOrgScope && row.scope === AccessScope.Organization) ||
+            (row.scope === AccessScope.Project &&
+              row.scopeProjectId &&
+              (!projects || projects.has(row.scopeProjectId))))
+      )
+      .flatMap((row): TIdentityMembershipRow[] => {
+        const keys = [...membershipRoles.values()]
+          .filter((assignment) => assignment.membershipId === row.id)
+          .map((assignment): TIdentityMembershipRoleKey => {
+            const customRole = assignment.customRoleId ? roles.get(assignment.customRoleId) : undefined;
+            return {
+              role: assignment.role,
+              customRoleSlug: customRole?.slug ?? null,
+              customRoleName: customRole?.name ?? null
+            };
+          });
+        const kept = roleFilter
+          ? keys.filter((key) =>
+              matchesSearchCondition(
+                roleFilter.columns.map((column) => key[column]),
+                roleFilter.condition
+              )
+            )
+          : keys;
+        if (withRoles ? !kept.length : !includeRoleless && !keys.length) return [];
+        return [
+          {
+            id: row.id,
+            identityId: row.actorIdentityId as string,
+            scope: row.scope as AccessScope.Organization | AccessScope.Project,
+            projectId: row.scopeProjectId ?? null,
+            lastLoginTime: row.lastLoginTime ?? null,
+            lastLoginAuthMethod: row.lastLoginAuthMethod ?? null,
+            roles: withRoles ? kept : []
+          }
+        ];
+      });
+  }
+
+  async listIdentityMembershipDetails(membershipIds: string[]): Promise<TIdentityMembershipDetail[]> {
+    const { memberships, membershipRoles, roles } = this.grantStore.rows;
+    return membershipIds.flatMap((id): TIdentityMembershipDetail[] => {
+      const row = memberships.get(id);
+      if (!row?.actorIdentityId) return [];
+      const assignments = [...membershipRoles.values()]
+        .filter((assignment) => assignment.membershipId === id)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || compare(a.id, b.id))
+        .map((assignment) => {
+          const customRole = assignment.customRoleId ? roles.get(assignment.customRoleId) : undefined;
+          return {
+            id: assignment.id,
+            role: assignment.role,
+            customRoleId: assignment.customRoleId ?? null,
+            customRoleSlug: customRole?.slug ?? null,
+            customRoleName: customRole?.name ?? null,
+            customRoleDescription: customRole?.description ?? null,
+            customRolePermissions: customRole?.permissions ?? null,
+            isTemporary: Boolean(assignment.isTemporary),
+            temporaryMode: assignment.temporaryMode ?? null,
+            temporaryRange: assignment.temporaryRange ?? null,
+            temporaryAccessStartTime: assignment.temporaryAccessStartTime ?? null,
+            temporaryAccessEndTime: assignment.temporaryAccessEndTime ?? null,
+            createdAt: assignment.createdAt,
+            updatedAt: assignment.updatedAt
+          };
+        });
+      return [{ ...row, roles: assignments }];
+    });
+  }
+
+  async listIdentityOrgLogins({
+    orgIds,
+    identityIds
+  }: {
+    orgIds: string[];
+    identityIds: string[];
+  }): Promise<TIdentityOrgLogin[]> {
+    const orgs = new Set(orgIds);
+    const identities = new Set(identityIds);
+    return this.rows().flatMap((row): TIdentityOrgLogin[] =>
+      row.scope === AccessScope.Organization &&
+      orgs.has(row.scopeOrgId) &&
+      row.actorIdentityId &&
+      identities.has(row.actorIdentityId) &&
+      row.lastLoginTime
+        ? [
+            {
+              identityId: row.actorIdentityId,
+              orgId: row.scopeOrgId,
+              lastLoginTime: row.lastLoginTime,
+              lastLoginAuthMethod: row.lastLoginAuthMethod ?? null
+            }
+          ]
+        : []
+    );
+  }
+
+  async countIdentityMemberships(scope: TMembershipScope): Promise<number> {
+    return this.rows().filter((row) => inScope(row, scope) && row.actorIdentityId).length;
   }
 
   async findUsersWithActiveOrgMembership({

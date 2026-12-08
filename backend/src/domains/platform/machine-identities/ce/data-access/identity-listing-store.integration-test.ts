@@ -19,6 +19,7 @@ describe("IdentityListingStore", () => {
   const h = setupIntegration();
   const store = () => new IdentityListingStore(poolStoreConnection(h.db, () => h.db));
   const reads = () => buildIdentityReads(h.db);
+  const listing = () => reads().membershipListing;
 
   const identity = async ({
     orgId,
@@ -95,7 +96,7 @@ describe("IdentityListingStore", () => {
   test("lists the org's identity memberships by name, with auth methods and metadata, leaving out project identities", async () => {
     const { org, deployer } = await seed();
 
-    const docs = await store().listOrgIdentityMemberships({ orgId: org.id });
+    const docs = await listing().listOrgIdentityMemberships({ orgId: org.id });
 
     expect(docs.map((doc) => doc.identity.name)).toEqual(["auditor", "deployer", "inherited"]);
     const deployerDoc = docs.find((doc) => doc.identityId === deployer);
@@ -108,34 +109,34 @@ describe("IdentityListingStore", () => {
     const { org, deployer } = await seed();
 
     expect(
-      (await store().listOrgIdentityMemberships({ orgId: org.id, identityId: deployer })).map((d) => d.identityId)
+      (await listing().listOrgIdentityMemberships({ orgId: org.id, identityId: deployer })).map((d) => d.identityId)
     ).toEqual([deployer]);
     expect(
-      (await store().listOrgIdentityMemberships({ orgId: org.id, search: "DEPLOY" })).map((d) => d.identity.name)
+      (await listing().listOrgIdentityMemberships({ orgId: org.id, search: "DEPLOY" })).map((d) => d.identity.name)
     ).toEqual(["deployer"]);
     expect(
-      (await store().listOrgIdentityMemberships({ orgId: org.id, limit: 1, offset: 1 })).map((d) => d.identity.name)
+      (await listing().listOrgIdentityMemberships({ orgId: org.id, limit: 1, offset: 1 })).map((d) => d.identity.name)
     ).toEqual(["deployer"]);
   });
 
   test("the v1 count includes project identities, unlike the listing", async () => {
     const { org } = await seed();
 
-    expect(await store().countOrgIdentityMemberships({ orgId: org.id })).toBe(4);
-    expect(await store().countOrgIdentityMemberships({ orgId: org.id, search: "bot" })).toBe(1);
+    expect(await listing().countOrgIdentityMemberships({ orgId: org.id })).toBe(4);
+    expect(await listing().countOrgIdentityMemberships({ orgId: org.id, search: "bot" })).toBe(1);
   });
 
   test("the v1 search filters on name and role", async () => {
     const { org } = await seed();
 
-    const byRole = await store().searchOrgIdentityMemberships({
+    const byRole = await listing().searchOrgIdentityMemberships({
       orgId: org.id,
       searchFilter: { role: { [SearchResourceOperators.$in]: [OrgMembershipRole.Admin, OrgMembershipRole.Member] } }
     });
     expect(byRole.docs.map((doc) => doc.identity.name)).toEqual(["deployer", "inherited"]);
     expect(byRole.totalCount).toBe(2);
 
-    const byName = await store().searchOrgIdentityMemberships({
+    const byName = await listing().searchOrgIdentityMemberships({
       orgId: org.id,
       searchFilter: { name: { [SearchResourceOperators.$eq]: "auditor" } }
     });
@@ -146,7 +147,7 @@ describe("IdentityListingStore", () => {
     const { org, project, deployer, auditor, projectBot, inherited } = await seed();
     const scope = [SearchIdentitiesScope.OrganizationScope, SearchIdentitiesScope.ProjectScope];
 
-    const visible = await store().searchScopedIdentityMemberships({
+    const visible = await listing().searchScopedIdentityMemberships({
       orgId: org.id,
       scope,
       accessibleProjectIds: [project.id]
@@ -161,18 +162,23 @@ describe("IdentityListingStore", () => {
     );
     expect(visible.totalCount).toBe(4);
 
-    const hidden = await store().searchScopedIdentityMemberships({ orgId: org.id, scope, accessibleProjectIds: [] });
+    const hidden = await listing().searchScopedIdentityMemberships({ orgId: org.id, scope, accessibleProjectIds: [] });
     expect(hidden.docs.map((doc) => doc.identityId)).not.toContain(projectBot);
 
     expect(
-      await store().countScopedIdentityMemberships({ orgId: org.id, scope, accessibleProjectIds: [project.id] })
+      await listing().countScopedIdentityMemberships({ orgId: org.id, scope, accessibleProjectIds: [project.id] })
     ).toEqual({ organization: 3, project: 1 });
     expect(
-      (await store().listScopedIdentityRefs({ orgId: org.id, scope, accessibleProjectIds: [project.id] })).length
-    ).toBe(4);
+      await listing().countScopedIdentityMemberships({
+        orgId: org.id,
+        scope,
+        accessibleProjectIds: [project.id],
+        visible: (rows) => rows.filter((row) => row.identityId !== projectBot)
+      })
+    ).toEqual({ organization: 3, project: 0 });
   });
 
-  test("the v2 search pages, orders and filters in SQL", async () => {
+  test("the v2 search pages, orders and filters", async () => {
     const { org, project, deployer, auditor, inherited, projectBot } = await seed();
     const search = {
       orgId: org.id,
@@ -180,11 +186,11 @@ describe("IdentityListingStore", () => {
       accessibleProjectIds: [project.id]
     };
 
-    const page = await store().searchScopedIdentityMemberships({ ...search, limit: 2, offset: 1 });
+    const page = await listing().searchScopedIdentityMemberships({ ...search, limit: 2, offset: 1 });
     expect(page.docs.map((doc) => doc.identityId)).toEqual([deployer, inherited]);
     expect(page.totalCount).toBe(4);
 
-    const byRoleDesc = await store().searchScopedIdentityMemberships({
+    const byRoleDesc = await listing().searchScopedIdentityMemberships({
       ...search,
       orderBy: OrgIdentitySearchOrderBy.Role,
       orderDirection: OrderByDirection.DESC
@@ -192,7 +198,7 @@ describe("IdentityListingStore", () => {
     expect(byRoleDesc.docs.map((doc) => doc.identityId)[0]).toBe(auditor);
     expect(byRoleDesc.docs).toHaveLength(4);
 
-    const byLastLogin = await store().searchScopedIdentityMemberships({
+    const byLastLogin = await listing().searchScopedIdentityMemberships({
       ...search,
       orderBy: OrgIdentitySearchOrderBy.LastLogin,
       limit: 10
@@ -201,7 +207,7 @@ describe("IdentityListingStore", () => {
       [deployer, auditor, inherited, projectBot].sort()
     );
 
-    const filtered = await store().searchScopedIdentityMemberships({
+    const filtered = await listing().searchScopedIdentityMemberships({
       ...search,
       limit: 10,
       searchFilter: {
@@ -216,7 +222,7 @@ describe("IdentityListingStore", () => {
   test("the v1 lists and searches page on identities", async () => {
     const { org, project, pam, deployer } = await seed();
 
-    const v1Search = await store().searchOrgIdentityMemberships({
+    const v1Search = await listing().searchOrgIdentityMemberships({
       orgId: org.id,
       limit: 1,
       offset: 1,
@@ -231,7 +237,7 @@ describe("IdentityListingStore", () => {
     expect(owned.count).toBe(2);
 
     await membership({ identityId: deployer, orgId: org.id, projectId: project.id, role: ProjectMembershipRole.Admin });
-    const memberships = await store().listIdentityProjectMemberships({
+    const memberships = await listing().listIdentityProjectMemberships({
       identityId: deployer,
       orgId: org.id,
       limit: 1,
@@ -242,13 +248,68 @@ describe("IdentityListingStore", () => {
     expect(memberships.totalCount).toBe(2);
 
     const pamName = (await h.db(TableName.Project).where({ id: pam.id }).first())?.name as string;
-    const searched = await store().listIdentityProjectMemberships({
+    const searched = await listing().listIdentityProjectMemberships({
       identityId: deployer,
       orgId: org.id,
       limit: 5,
       search: pamName
     });
     expect(searched.identityMemberships.map((doc) => doc.project.id)).toEqual([pam.id]);
+  });
+
+  test("the v1 search counts and pages memberships, not their role rows", async () => {
+    const { org } = await seed();
+    const deployerRow = (await h
+      .db(TableName.Membership)
+      .join(TableName.Identity, `${TableName.Identity}.id`, `${TableName.Membership}.actorIdentityId`)
+      .where(`${TableName.Identity}.name`, "deployer")
+      .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+      .first(`${TableName.Membership}.id`)) as { id: string };
+    await h.db(TableName.MembershipRole).insert({ membershipId: deployerRow.id, role: OrgMembershipRole.Member });
+
+    const first = await listing().searchOrgIdentityMemberships({ orgId: org.id, limit: 2, offset: 0 });
+    const second = await listing().searchOrgIdentityMemberships({ orgId: org.id, limit: 2, offset: 2 });
+
+    expect(first.docs.map((doc) => doc.identity.name)).toEqual(["auditor", "deployer"]);
+    expect(second.docs.map((doc) => doc.identity.name)).toEqual(["inherited"]);
+    expect(first.totalCount).toBe(3);
+  });
+
+  test("the v2 search counts and pages only the rows the caller may see", async () => {
+    const { org, project, deployer } = await seed();
+
+    const result = await listing().searchScopedIdentityMemberships({
+      orgId: org.id,
+      scope: [SearchIdentitiesScope.OrganizationScope, SearchIdentitiesScope.ProjectScope],
+      accessibleProjectIds: [project.id],
+      visible: (rows) => rows.filter((row) => row.identityId !== deployer),
+      limit: 2
+    });
+
+    expect(result.docs.map((doc) => doc.identity.name)).toEqual(["auditor", "inherited"]);
+    expect(result.totalCount).toBe(3);
+  });
+
+  test("the v2 search shows the login stamped on the owning org's row where a row has none", async () => {
+    const { parent, org, inherited } = await seed();
+    const loggedIn = new Date("2026-03-04T05:06:07.000Z");
+    await h
+      .db(TableName.Membership)
+      .where({ actorIdentityId: inherited, scopeOrgId: parent.id, scope: AccessScope.Organization })
+      .update({ lastLoginTime: loggedIn, lastLoginAuthMethod: IdentityAuthMethod.UNIVERSAL_AUTH });
+
+    const { docs } = await listing().searchScopedIdentityMemberships({
+      orgId: org.id,
+      scope: [SearchIdentitiesScope.OrganizationScope],
+      accessibleProjectIds: [],
+      orderBy: OrgIdentitySearchOrderBy.LastLogin
+    });
+
+    expect(docs[0]).toMatchObject({
+      identityId: inherited,
+      lastLoginTime: loggedIn,
+      lastLoginAuthMethod: IdentityAuthMethod.UNIVERSAL_AUTH
+    });
   });
 
   test("reads an identity's details in its own scope only", async () => {
@@ -316,12 +377,12 @@ describe("IdentityListingStore", () => {
   test("lists an identity's project memberships, leaving out a product type on request", async () => {
     const { org, pam, deployer } = await seed();
 
-    const all = await store().listIdentityProjectMemberships({ identityId: deployer, orgId: org.id });
+    const all = await listing().listIdentityProjectMemberships({ identityId: deployer, orgId: org.id });
     expect(all.identityMemberships.map((doc) => doc.project.id)).toEqual([pam.id]);
     expect(all.identityMemberships[0].roles).toEqual([expect.objectContaining({ role: ProjectMembershipRole.Admin })]);
     expect(all.totalCount).toBe(1);
 
-    const withoutPam = await store().listIdentityProjectMemberships({
+    const withoutPam = await listing().listIdentityProjectMemberships({
       identityId: deployer,
       orgId: org.id,
       excludeProjectType: ProjectType.PAM

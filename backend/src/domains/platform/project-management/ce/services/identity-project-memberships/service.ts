@@ -264,6 +264,7 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
     permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
     const members = await this.identityService.listProjectIdentityMembers({
+      orgId: actor.org.id,
       projectId,
       limit,
       offset,
@@ -271,7 +272,11 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       orderDirection,
       search
     });
-    const totalCount = await this.identityService.countProjectIdentityMembers({ projectId, search });
+    const totalCount = await this.identityService.countProjectIdentityMembers({
+      orgId: actor.org.id,
+      projectId,
+      search
+    });
     const identityMemberships = members.filter((member) =>
       permission.can({
         action: ProjectPermissionIdentityActions.Read,
@@ -294,7 +299,11 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       fields: { identityId }
     });
 
-    const [member] = await this.identityService.listProjectIdentityMembers({ projectId, identityId });
+    const [member] = await this.identityService.listProjectIdentityMembers({
+      orgId: actor.org.id,
+      projectId,
+      identityId
+    });
     if (!member) {
       throw new EntityNotFoundError({
         message: `Project membership for identity with ID '${identityId} in project with ID '${projectId}' not found`
@@ -332,7 +341,11 @@ export class IdentityProjectMembershipService implements TIdentityProjectMembers
       fields: { identityId }
     });
 
-    const [member] = await this.identityService.listProjectIdentityMembers({ projectId, identityId });
+    const [member] = await this.identityService.listProjectIdentityMembers({
+      orgId: actor.org.id,
+      projectId,
+      identityId
+    });
     if (!member) throw notFound();
     return member;
   }

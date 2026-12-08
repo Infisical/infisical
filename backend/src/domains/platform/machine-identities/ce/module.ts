@@ -90,6 +90,7 @@ import { KubernetesAuthGatewayUsageProvider } from "./services/gateway-usage-pro
 import { GcpAuthService } from "./services/gcp-auth/service";
 import { IdentityDirectory } from "./services/helpers/identity-directory";
 import { IdentityLifecycle } from "./services/helpers/identity-lifecycle";
+import { IdentityMembershipListing } from "./services/helpers/identity-membership-listing";
 import { MachineIdentitiesDependents } from "./services/helpers/machine-identities-dependents";
 import { IdentityService } from "./services/identities/service";
 import { IdentityLoginService } from "./services/identity-login/service";
@@ -367,6 +368,11 @@ export class MachineIdentitiesModule {
       transactionRunner: this.transactionRunner,
       identityStore: this.stores.identityStore,
       listingStore,
+      membershipListing: new IdentityMembershipListing({
+        listingStore,
+        membershipService: deps.membershipService,
+        projectsService: deps.projectsService
+      }),
       identityDirectory,
       lockoutCache: this.lockoutCache,
       lifecycle,

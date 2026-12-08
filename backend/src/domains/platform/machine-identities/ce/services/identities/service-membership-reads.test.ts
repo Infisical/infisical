@@ -13,13 +13,13 @@ const scope = { scope: AccessScope.Organization as const, orgId: ORG_ID };
 describe("IdentityService.pageIdentityMemberships", () => {
   test("should filter by name containing and by any of the roles", async () => {
     // Setup
-    const { identityService, listingStore } = buildIdentityServices();
+    const { identityService, membershipListing } = buildIdentityServices();
 
     // Action
     await identityService.pageIdentityMemberships({ scope, limit: 20, offset: 40, name: "ci", roles: ["admin"] });
 
     // Assert
-    expect(listingStore.pageIdentityMemberships).toHaveBeenCalledWith({
+    expect(membershipListing.pageIdentityMemberships).toHaveBeenCalledWith({
       scope,
       limit: 20,
       offset: 40,
@@ -29,13 +29,13 @@ describe("IdentityService.pageIdentityMemberships", () => {
 
   test("should apply neither filter for an empty name and no roles", async () => {
     // Setup
-    const { identityService, listingStore } = buildIdentityServices();
+    const { identityService, membershipListing } = buildIdentityServices();
 
     // Action
     await identityService.pageIdentityMemberships({ scope, name: "", roles: [] });
 
     // Assert
-    expect(listingStore.pageIdentityMemberships).toHaveBeenCalledWith({
+    expect(membershipListing.pageIdentityMemberships).toHaveBeenCalledWith({
       scope,
       limit: undefined,
       offset: undefined,

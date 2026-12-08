@@ -6,6 +6,7 @@ import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/p
 
 import { IdentityListingStore } from "../data-access/identity-listing-store";
 import { IdentityDirectory } from "../services/helpers/identity-directory";
+import { IdentityMembershipListing } from "../services/helpers/identity-membership-listing";
 import { IdentityService, TIdentityServiceDeps } from "../services/identities/service";
 
 // IdentityService's reads over real Postgres, with Access Control, Projects and Organizations as they run. Reads only:
@@ -14,13 +15,16 @@ export const buildIdentityReads = (db: TDbClient) => {
   const { membershipService } = accessControlServices(db);
   const listingStore = new IdentityListingStore(poolStoreConnection(db, () => db));
   const identityDirectory = new IdentityDirectory({ listingStore, membershipService });
+  const { projectsService } = buildProjectsModule(db);
+  const membershipListing = new IdentityMembershipListing({ listingStore, membershipService, projectsService });
   const deps: Partial<TIdentityServiceDeps> = {
     listingStore,
+    membershipListing,
     identityDirectory,
     membershipService,
-    projectsService: buildProjectsModule(db).projectsService,
+    projectsService,
     organizationsService: buildOrganizationsModule(db).organizationsService
   };
   const identityService = new IdentityService(deps as TIdentityServiceDeps);
-  return { listingStore, identityDirectory, identityService };
+  return { listingStore, membershipListing, identityDirectory, identityService };
 };
