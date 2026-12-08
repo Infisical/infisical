@@ -11,6 +11,9 @@ import {
 
 vi.mock("@app/components/analytics/posthog", () => ({ getPostHog: () => undefined }));
 
+const envConfigMock = vi.hoisted(() => ({ TELEMETRY_CAPTURING_ENABLED: true }));
+vi.mock("@app/config/env", () => ({ envConfig: envConfigMock }));
+
 const clearCookie = () => {
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; domain=.infisical.com; path=/; max-age=0`;
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; path=/; max-age=0`;
@@ -43,6 +46,7 @@ const createMemoryStorage = (): Storage => {
 describe("captureFirstTouch after an OAuth return", () => {
   beforeEach(() => {
     vi.stubGlobal("localStorage", createMemoryStorage());
+    envConfigMock.TELEMETRY_CAPTURING_ENABLED = true;
   });
 
   afterEach(() => {
@@ -78,6 +82,15 @@ describe("captureFirstTouch after an OAuth return", () => {
     captureFirstTouch();
 
     expect(getFirstTouch()).toEqual({ landingPage: "https://app.infisical.com/login" });
+  });
+
+  test("records and sends nothing when telemetry is off", () => {
+    envConfigMock.TELEMETRY_CAPTURING_ENABLED = false;
+
+    captureFirstTouch();
+
+    expect(document.cookie).not.toContain(FIRST_TOUCH_COOKIE_NAME);
+    expect(getFirstTouch()).toBeUndefined();
   });
 
   test("records the current page when nothing was saved", () => {

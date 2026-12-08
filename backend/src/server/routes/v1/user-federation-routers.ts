@@ -61,7 +61,7 @@ export const registerUserFederationRouters = async (server: FastifyZodProvider, 
       sendLoopsEvent: (...args) => server.services.telemetry.sendLoopsEvent(...args),
       sendHubSpotSignupEvent: (...args) => server.services.telemetry.sendHubSpotSignupEvent(...args),
       sendPostHogEvents: (...args) => server.services.telemetry.sendPostHogEvents(...args),
-      isHubSpotSignupTrackingEnabled: () => server.services.telemetry.isHubSpotSignupTrackingEnabled()
+      isHubSpotSignupAttributionEnabled: () => server.services.telemetry.isHubSpotSignupAttributionEnabled()
     }
   });
 

@@ -1,4 +1,5 @@
 import { getPostHog } from "@app/components/analytics/posthog";
+import { envConfig } from "@app/config/env";
 
 import { isInfisicalCloud } from "./platform";
 
@@ -38,6 +39,9 @@ const IGNORED_REFERRER_HOSTS = ["accounts.google.com", "github.com", "gitlab.com
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/g;
+
+// Attribution follows the instance's telemetry setting, the same one PostHog follows.
+const isAttributionEnabled = () => isInfisicalCloud() && envConfig.TELEMETRY_CAPTURING_ENABLED;
 
 const cleanValue = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined;
@@ -203,11 +207,11 @@ const writeCookie = (firstTouch: TFirstTouch) => {
 
 /**
  * Records where this visitor first came from, once, in a cookie shared with every infisical.com site. An existing
- * cookie is never overwritten, so the first visit wins. Infisical Cloud only.
+ * cookie is never overwritten, so the first visit wins. Infisical Cloud with telemetry on only.
  */
 export const captureFirstTouch = (): void => {
   try {
-    if (!isInfisicalCloud() || readCookie()) return;
+    if (!isAttributionEnabled() || readCookie()) return;
 
     // A return from OAuth can find the cookie cleared; the copy saved before the redirect is the real first touch.
     const firstTouch =
@@ -222,11 +226,11 @@ export const captureFirstTouch = (): void => {
 
 /**
  * Returns the first-touch data to send with a signup, falling back to the copy saved before an OAuth redirect
- * and then to PostHog. Infisical Cloud only.
+ * and then to PostHog. Infisical Cloud with telemetry on only.
  */
 export const getFirstTouch = (): TFirstTouch | undefined => {
   try {
-    if (!isInfisicalCloud()) return undefined;
+    if (!isAttributionEnabled()) return undefined;
     return readCookie() ?? readStoredFirstTouch() ?? readPostHogFirstTouch();
   } catch {
     return undefined;
@@ -239,7 +243,7 @@ export const getFirstTouch = (): TFirstTouch | undefined => {
  */
 export const preserveFirstTouch = (): void => {
   try {
-    const firstTouch = isInfisicalCloud() ? readCookie() : undefined;
+    const firstTouch = isAttributionEnabled() ? readCookie() : undefined;
     if (firstTouch) {
       localStorage.setItem(
         FIRST_TOUCH_STORAGE_KEY,
@@ -251,6 +255,6 @@ export const preserveFirstTouch = (): void => {
   }
 };
 
-/** The current page, reduced to what is safe to send as the signup page. Infisical Cloud only. */
+/** The current page, reduced to what is safe to send as the signup page. Infisical Cloud with telemetry on only. */
 export const getSignupPageUri = (): string | undefined =>
-  isInfisicalCloud() ? sanitizeAttributionUrl(window.location.href, true) : undefined;
+  isAttributionEnabled() ? sanitizeAttributionUrl(window.location.href, true) : undefined;
