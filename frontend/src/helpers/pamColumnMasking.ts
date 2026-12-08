@@ -12,7 +12,7 @@ export type TColumnRuleShape = {
 };
 
 const SQL_MASK_LISTED_HELP =
-  "Renamed columns are still masked, but computed values like upper(ssn) aren't, and columns read through a view need their own entries. Use Show only listed columns to cover those.";
+  "Renamed columns are still masked, but computed values like upper(ssn) aren't, and views, partitioned tables and their partitions each need their own entries. Use Show only listed columns to cover those.";
 const SQL_SHOW_ONLY_HELP =
   "Computed values are masked too, so some client tools show [MASKED] in their schema views.";
 
