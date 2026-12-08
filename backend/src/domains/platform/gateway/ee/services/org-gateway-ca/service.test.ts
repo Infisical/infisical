@@ -93,7 +93,7 @@ describe("OrgGatewayCaService.findOrgCas", () => {
     expect(await orgGatewayCaStore.findByOrg(orgId)).toBeNull();
   });
 
-  test("should decrypt the set getOrgCas stored", async () => {
+  test("should decrypt only what client certificate issuance needs from the set getOrgCas stored", async () => {
     // Setup
     const { orgGatewayCaService } = setup();
     const orgId = randomUUID();
@@ -103,6 +103,11 @@ describe("OrgGatewayCaService.findOrgCas", () => {
     const found = await orgGatewayCaService.findOrgCas(orgId);
 
     // Assert
-    expect(await found?.decrypt()).toEqual(created);
+    expect(await found?.decryptForClientIssuance()).toEqual({
+      rootGatewayCaCertificate: created.rootGatewayCaCertificate,
+      gatewayServerCaCertificate: created.gatewayServerCaCertificate,
+      gatewayClientCaCertificate: created.gatewayClientCaCertificate,
+      gatewayClientCaPrivateKey: created.gatewayClientCaPrivateKey
+    });
   });
 });

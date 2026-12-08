@@ -32,11 +32,17 @@ export type TOrgGatewayCaService = {
   // Creates the org's CA set on first use.
   getOrgCas(orgId: string): Promise<TOrgGatewayCas>;
   // Never creates: null when the org has no CA set yet. Replica read, as connection details always did. KMS is only
-  // called by decrypt(), so a caller can refuse the request on cheaper checks first.
+  // called by decryptForClientIssuance(), so a caller can refuse the request on cheaper checks first.
   findOrgCas(orgId: string): Promise<TOrgGatewayCaHandle | null>;
 };
 
-export type TOrgGatewayCaHandle = { decrypt(): Promise<TOrgGatewayCas> };
+// What signing a tunnel client certificate needs: the root and server CA private keys stay encrypted.
+export type TOrgGatewayClientIssuanceCas = Pick<
+  TOrgGatewayCas,
+  "rootGatewayCaCertificate" | "gatewayServerCaCertificate" | "gatewayClientCaCertificate" | "gatewayClientCaPrivateKey"
+>;
+
+export type TOrgGatewayCaHandle = { decryptForClientIssuance(): Promise<TOrgGatewayClientIssuanceCas> };
 
 const CA_EXPIRY_YEAR = 2045;
 
@@ -166,11 +172,19 @@ export class OrgGatewayCaService implements TOrgGatewayCaService {
     const ca = await this.orgGatewayCaStore.findByOrg(orgId);
     if (!ca) return null;
     return {
-      decrypt: async () =>
-        decryptCas(
-          ca,
-          await this.kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId })
-        )
+      decryptForClientIssuance: async () => {
+        const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
+          type: KmsDataKey.Organization,
+          orgId
+        });
+        const decrypt = (cipherTextBlob: Buffer) => decryptor({ cipherTextBlob });
+        return {
+          rootGatewayCaCertificate: decrypt(ca.encryptedRootGatewayCaCertificate),
+          gatewayServerCaCertificate: decrypt(ca.encryptedGatewayServerCaCertificate),
+          gatewayClientCaCertificate: decrypt(ca.encryptedGatewayClientCaCertificate),
+          gatewayClientCaPrivateKey: decrypt(ca.encryptedGatewayClientCaPrivateKey)
+        };
+      }
     };
   }
 }
