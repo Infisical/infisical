@@ -79,6 +79,13 @@ describe("Agent Vault sidebar", () => {
     expect(asMember("/sessions").current?.id).toBe("sessions");
   });
 
+  test("a member on a page in a hidden group keeps that page as current, not the first row", () => {
+    expect(asMember("/settings", "tab-project-general")).toMatchObject({
+      current: { id: "general" },
+      group: undefined
+    });
+  });
+
   test("the row that's left in a collapsed group stays current", () => {
     const location = ["all-access-bundles", "all-services"].reduce(
       (shown, itemId) => withoutNavItem(shown, itemId),

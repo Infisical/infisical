@@ -71,7 +71,9 @@ export const withoutNavItem = (location: ShellLocation, itemId: string): ShellLo
   if (standIn) return { ...location, sections, current: standIn.row, group: standIn.group };
   if (!location.group) return { ...location, sections };
   const collapsed = rows.find(({ row }) => row.id === location.group?.id)?.row;
-  return { ...location, sections, current: collapsed, group: undefined };
+  // With the whole group hidden the page keeps its own row, so the trail still names it and the shell doesn't fall
+  // back to highlighting the first row.
+  return { ...location, sections, current: collapsed ?? current, group: undefined };
 };
 
 const productResources = new Set([
