@@ -1,0 +1,21 @@
+.card {
+  position: fixed;
+  right: var(--cipher-space-16);
+  bottom: var(--cipher-space-16);
+  z-index: 40;
+  width: min(24rem, calc(100vw - 2 * var(--cipher-space-16)));
+}
+.footer {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cipher-space-8);
+}
+.sent {
+  display: flex;
+  align-items: center;
+  gap: var(--cipher-space-8);
+  margin: 0;
+  color: var(--cipher-color-success);
+}
