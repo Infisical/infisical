@@ -15,7 +15,7 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Link } from "@tanstack/react-router";
-import { format, formatDistanceToNow, isSameMonth } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 
 import type { TCalendarReminder, TCalendarRotation } from "@app/hooks/api/secretInsights/types";
 
@@ -179,15 +179,7 @@ const EventSheet = ({
   );
 };
 
-export const CalendarCard = ({
-  orgId,
-  projectId,
-  hasRotations
-}: {
-  orgId: string;
-  projectId: string;
-  hasRotations: boolean;
-}) => {
+export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const [month, setMonth] = useState(() => new Date());
   const [selected, setSelected] = useState<CalendarItem | null>(null);
   const { data, isPending } = useV4Adapter("secretInsights").useCalendar({
@@ -221,8 +213,6 @@ export const CalendarCard = ({
       category: "Reminder"
     });
   });
-
-  if (!hasRotations && !isPending && !events.length && isSameMonth(month, new Date())) return null;
 
   return (
     <Card title="Rotation & Reminder Calendar">
