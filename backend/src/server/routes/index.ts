@@ -4145,6 +4145,7 @@ export const registerRoutes = async (
     kmsKeyService,
     pkiSubscriberDAL,
     projectDAL,
+    certificateSyncDAL,
     pkiSyncDAL,
     pkiSyncQueue,
     certificateProfileDAL,
@@ -4213,6 +4214,8 @@ export const registerRoutes = async (
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
+    certificateSyncDAL,
+    resourceMetadataDAL,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -4698,12 +4701,14 @@ export const registerRoutes = async (
     certificateAuthorityDAL,
     appConnectionDAL,
     kmsDataKeyService,
-    resourceMetadataDAL,
     digicertFns: digicertCaFns,
     projectDAL,
     telemetryService,
     pkiAlertV2Queue,
-    certificateAlertEventEmitter
+    certificateAlertEventEmitter,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    pkiSyncQueue
   });
 
   const scepIntuneRevocationSyncQueue = scepIntuneRevocationSyncQueueFactory({

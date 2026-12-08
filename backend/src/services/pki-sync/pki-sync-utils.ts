@@ -74,12 +74,15 @@ export const triggerAutoSyncForCertificate = async (
       return;
     }
 
-    const allPkiSyncs = await dependencies.pkiSyncDAL.find({
-      isAutoSyncEnabled: true,
-      $in: {
-        id: pkiSyncIds
-      }
-    });
+    const allPkiSyncs = await dependencies.pkiSyncDAL.find(
+      {
+        isAutoSyncEnabled: true,
+        $in: {
+          id: pkiSyncIds
+        }
+      },
+      tx
+    );
 
     const syncPromises = allPkiSyncs.map((pkiSync) =>
       dependencies.pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: pkiSync.id })

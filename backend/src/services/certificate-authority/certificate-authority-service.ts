@@ -34,6 +34,7 @@ import { TCertificateProfileDALFactory } from "../certificate-profile/certificat
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import {
   attachIssuedCertificate,
+  recordApprovedRenewalIssued,
   recordCertificateRequestFailure,
   TRecordCertificateRequestFailureDeps
 } from "../certificate-request/certificate-request-fns";
@@ -42,6 +43,7 @@ import {
   TAttachCertificateToRequestDTO,
   TUpdateCertificateRequestStatusDTO
 } from "../certificate-request/certificate-request-types";
+import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateAlertEventEmitter } from "../certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -113,6 +115,7 @@ import {
   TDeprecatedUpdateCertificateAuthorityDTO,
   TUpdateCertificateAuthorityDTO
 } from "./certificate-authority-types";
+import { DigiCertProcessorOutcome } from "./digicert/digicert-certificate-authority-enums";
 import {
   castDbEntryToDigiCertCertificateAuthority,
   DigiCertCertificateAuthorityFns
@@ -179,8 +182,16 @@ type TCertificateAuthorityServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   kmsKeyService: TKmsKeyService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
+  certificateSyncDAL: Pick<
+    TCertificateSyncDALFactory,
+    | "findPkiSyncIdsByCertificateId"
+    | "addCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "updateSyncMetadata"
+    | "primaryNode"
+  >;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
+  pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId" | "findById" | "findByIdWithConfigs">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateRequestDAL: Pick<
@@ -227,6 +238,7 @@ export const certificateAuthorityServiceFactory = ({
   instanceConfigService,
   kmsKeyService,
   pkiSubscriberDAL,
+  certificateSyncDAL,
   pkiSyncDAL,
   pkiSyncQueue,
   certificateProfileDAL,
@@ -337,6 +349,8 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
+    certificateSyncDAL,
+    resourceMetadataDAL,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -1573,6 +1587,24 @@ export const certificateAuthorityServiceFactory = ({
             certificateRequestDAL
           },
           { certificateRequestId: id, certificateId }
+        ),
+      recordApprovedRenewalIssued: ({
+        certificateRequest: attachedRequest,
+        certificateId
+      }: {
+        certificateRequest: Parameters<typeof recordApprovedRenewalIssued>[1]["certificateRequest"];
+        certificateId: string;
+      }) =>
+        recordApprovedRenewalIssued(
+          {
+            auditLogService,
+            approvalRequestDAL,
+            approvalPolicyDAL,
+            certificateDAL,
+            certificateProfileDAL,
+            pkiApplicationDAL
+          },
+          { certificateRequest: attachedRequest, certificateId }
         )
     };
 
@@ -1601,18 +1633,33 @@ export const certificateAuthorityServiceFactory = ({
               kmsDataKeyService,
               certificateRequestDAL,
               certificateRequestService,
-              resourceMetadataDAL,
               digicertFns,
               projectDAL,
               telemetryService,
               pkiAlertV2Queue,
-              certificateAlertEventEmitter
+              certificateAlertEventEmitter,
+              certificateSyncDAL,
+              pkiSyncDAL,
+              pkiSyncQueue
             },
             certificateRequest
           );
 
+    let resolvedStatus: typeof result.status | CertificateRequestStatus = result.status;
+    if (ca.externalCa.type === CaType.DIGICERT && result.status === DigiCertProcessorOutcome.Skipped) {
+      const latestRequest = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
+      if (
+        latestRequest &&
+        (latestRequest.status === CertificateRequestStatus.ISSUED ||
+          latestRequest.status === CertificateRequestStatus.FAILED)
+      ) {
+        resolvedStatus = latestRequest.status;
+      }
+    }
+
     return {
       ...result,
+      status: resolvedStatus,
       projectId: certificateRequest.projectId,
       commonName: certificateRequest.commonName ?? null,
       applicationId: certificateRequest.applicationId ?? null,

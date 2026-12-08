@@ -843,3 +843,169 @@ describe("DigiCert CA DNS zones", () => {
     ).rejects.toThrow(BadRequestError);
   });
 });
+
+describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
+  const TX = { tx: true };
+
+  const buildAttachFns = (certsById: Record<string, Record<string, unknown>>) => {
+    const metadataRows: Array<{
+      key: string;
+      value: string;
+      orgId: string;
+      certificateId?: string;
+      certificateRequestId?: string;
+    }> = [];
+    const certificateDAL = {
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(TX)),
+      create: vi.fn().mockResolvedValue({ id: "cert-new" }),
+      findById: vi.fn(async (id: string) => certsById[id]),
+      updateById: vi.fn()
+    };
+    const certificateBodyDAL = { create: vi.fn() };
+    const certificateSecretDAL = { create: vi.fn() };
+    const certificateSyncDAL = {
+      findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue(["sync-1"]),
+      findByPkiSyncAndCertificate: vi
+        .fn()
+        .mockResolvedValue({ externalIdentifier: "ext-1", syncMetadata: { isDefault: true } }),
+      addCertificates: vi.fn().mockResolvedValue([]),
+      updateSyncMetadata: vi.fn().mockResolvedValue(undefined)
+    };
+    const resourceMetadataDAL = {
+      find: vi.fn(async (filter: { certificateId?: string; certificateRequestId?: string }) =>
+        metadataRows.filter(
+          (row) =>
+            (filter.certificateId && row.certificateId === filter.certificateId) ||
+            (filter.certificateRequestId && row.certificateRequestId === filter.certificateRequestId)
+        )
+      ),
+      insertMany: vi.fn(async (rows: typeof metadataRows) => {
+        metadataRows.push(...rows);
+      })
+    };
+    const fns = DigiCertCertificateAuthorityFns({
+      certificateAuthorityDAL: {
+        findByIdWithAssociatedCa: vi
+          .fn()
+          .mockResolvedValue({ id: CA_ID, projectId: "project-1", externalCa: { type: CaType.DIGICERT } })
+      },
+      certificateDAL,
+      certificateBodyDAL,
+      certificateSecretDAL,
+      certificateSyncDAL,
+      resourceMetadataDAL,
+      kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+      kmsKeyService: {
+        encryptWithKmsKey: vi.fn().mockResolvedValue(({ plainText }: { plainText: Buffer }) => ({
+          cipherTextBlob: plainText
+        }))
+      }
+    } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
+
+    return { fns, metadataRows, certificateDAL, certificateBodyDAL, certificateSyncDAL, resourceMetadataDAL };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.downloadCertificatePem.mockResolvedValue(digicertCertificate.toString("pem"));
+  });
+
+  test("links the chain tail, carries over syncs and current predecessor metadata inside the transaction, and returns the replaced ID", async () => {
+    const { fns, metadataRows, certificateDAL, certificateSyncDAL, resourceMetadataDAL } = buildAttachFns({
+      "cert-a": { id: "cert-a", renewedByCertificateId: "cert-b" },
+      "cert-b": {
+        id: "cert-b",
+        renewedByCertificateId: null,
+        deletedAt: null,
+        applicationId: "app-assigned-during-dcv"
+      }
+    });
+    metadataRows.push(
+      { key: "removed-during-dcv", value: "stale", orgId: "org-1", certificateRequestId: "req-1" },
+      { key: "current-tag", value: "v2", orgId: "org-1", certificateId: "cert-b" }
+    );
+
+    const result = await fns.fetchAndAttachIssuedCertificate({
+      caId: CA_ID,
+      certificateRequest: { id: "req-1", commonName: "example.com" },
+      digicertCertificateId: 50002,
+      digicertOrderId: ORDER_ID,
+      isRenewal: true,
+      originalCertificateId: "cert-a"
+    });
+
+    expect(result.certificateId).toBe("cert-new");
+    expect(result.replacedCertificateId).toBe("cert-b");
+    expect(result.applicationId).toBe("app-assigned-during-dcv");
+    expect(certificateDAL.updateById).toHaveBeenCalledWith(
+      "cert-new",
+      { applicationId: "app-assigned-during-dcv" },
+      TX
+    );
+    expect(certificateSyncDAL.findPkiSyncIdsByCertificateId).toHaveBeenCalledWith("cert-b", TX);
+    expect(certificateSyncDAL.addCertificates).toHaveBeenCalledWith(
+      "sync-1",
+      [{ certificateId: "cert-new", externalIdentifier: "ext-1" }],
+      TX
+    );
+    expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-new", { isDefault: true }, TX);
+    expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-b", null, TX);
+    expect(resourceMetadataDAL.insertMany).toHaveBeenCalledTimes(1);
+    expect(resourceMetadataDAL.insertMany).toHaveBeenCalledWith(
+      [{ key: "current-tag", value: "v2", certificateId: "cert-new", orgId: "org-1" }],
+      TX
+    );
+  });
+
+  test("returns null replacedCertificateId and skips sync carryover when the renewal chain loops or predecessor is deleted", async () => {
+    const looped = buildAttachFns({
+      "cert-a": { id: "cert-a", renewedByCertificateId: "cert-b" },
+      "cert-b": { id: "cert-b", renewedByCertificateId: "cert-a" }
+    });
+    const loopedResult = await looped.fns.fetchAndAttachIssuedCertificate({
+      caId: CA_ID,
+      certificateRequest: { id: "req-1", commonName: "example.com" },
+      digicertCertificateId: 50002,
+      digicertOrderId: ORDER_ID,
+      isRenewal: true,
+      originalCertificateId: "cert-a"
+    });
+    expect(loopedResult.replacedCertificateId).toBeNull();
+    expect(looped.certificateSyncDAL.findPkiSyncIdsByCertificateId).not.toHaveBeenCalled();
+
+    const deleted = buildAttachFns({
+      "cert-a": { id: "cert-a", renewedByCertificateId: null, deletedAt: new Date() }
+    });
+    const deletedResult = await deleted.fns.fetchAndAttachIssuedCertificate({
+      caId: CA_ID,
+      certificateRequest: { id: "req-2", commonName: "example.com" },
+      digicertCertificateId: 50003,
+      digicertOrderId: ORDER_ID,
+      isRenewal: true,
+      originalCertificateId: "cert-a"
+    });
+    expect(deletedResult.replacedCertificateId).toBeNull();
+    expect(deleted.certificateSyncDAL.findPkiSyncIdsByCertificateId).not.toHaveBeenCalled();
+  });
+
+  test("aborts the transaction without carrying over syncs when onAttachCertificate declines attachment", async () => {
+    const { fns, certificateBodyDAL, certificateSyncDAL } = buildAttachFns({
+      "cert-a": { id: "cert-a", renewedByCertificateId: null, deletedAt: null }
+    });
+
+    const result = await fns.fetchAndAttachIssuedCertificate({
+      caId: CA_ID,
+      certificateRequest: { id: "req-1", commonName: "example.com" },
+      digicertCertificateId: 50002,
+      digicertOrderId: ORDER_ID,
+      isRenewal: true,
+      originalCertificateId: "cert-a",
+      onAttachCertificate: vi.fn().mockResolvedValue(false)
+    });
+
+    expect(result.certificateId).toBeNull();
+    expect(result.replacedCertificateId).toBeNull();
+    expect(certificateBodyDAL.create).not.toHaveBeenCalled();
+    expect(certificateSyncDAL.findPkiSyncIdsByCertificateId).not.toHaveBeenCalled();
+  });
+});
