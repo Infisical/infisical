@@ -1271,7 +1271,7 @@ If the export type is set to `otlp`, you'll have to configure a value for `OTEL_
 </ParamField>
 
 <ParamField query="OTEL_HTTP_INSTRUMENTATION_ENABLED" type="string" default="true" optional>
-  When set to `false`, Infisical stops measuring the duration of each HTTP request and no longer emits the [`http.server.request.duration` and `http.client.request.duration`](/self-hosting/guides/monitoring-telemetry#system-metrics) metrics.
+  When set to `false`, Infisical no longer emits the [`http.server.request.duration` and `http.client.request.duration`](/self-hosting/guides/monitoring-telemetry#system-metrics) metrics. The high-cardinality `infisical.http.server.request.duration` metric keeps measuring API request duration unless you also set `OTEL_DROP_HIGH_CARDINALITY_METERS=true`.
 </ParamField>
 
 <ParamField query="OTEL_SEMCONV_STABILITY_OPT_IN" type="string" default="http" optional>
