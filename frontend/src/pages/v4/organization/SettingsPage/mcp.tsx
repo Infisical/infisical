@@ -213,7 +213,7 @@ const McpConnections = ({ organization }: { organization: Organization }) => {
       <SettingsCard
         flush
         title="MCP connections"
-        badges={total > 0 || searching ? <Count tone="neutral">{total}</Count> : undefined}
+        badges={total > 0 || searching ? <Count tone="hue">{total}</Count> : undefined}
         description={
           organization.mcpEnabled
             ? undefined

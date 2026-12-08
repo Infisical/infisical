@@ -34,7 +34,7 @@
   align-items: baseline;
   gap: var(--cipher-space-8);
   min-width: 0;
-  color: var(--cipher-ink);
+  color: var(--cipher-chrome-fg);
   font-weight: var(--cipher-type-label-font-weight);
 }
 .meta {
@@ -46,6 +46,9 @@
   flex: none;
   color: var(--cipher-muted);
   transition: transform var(--cipher-duration-fast) var(--cipher-ease-fade);
+}
+.toggle:hover .title {
+  color: var(--cipher-ink);
 }
 .toggle[aria-expanded="false"] .chevron {
   transform: rotate(180deg);
@@ -98,11 +101,12 @@
   display: flex;
   align-items: center;
   gap: var(--cipher-space-8);
-  color: var(--cipher-ink);
+  color: var(--cipher-chrome-fg);
   text-decoration: none;
   cursor: pointer;
 }
 .steps a:hover {
+  color: var(--cipher-ink);
   text-decoration: underline;
 }
 .steps a[data-done] {

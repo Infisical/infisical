@@ -412,7 +412,7 @@ const MemberCard = ({
       variant="framed"
       flush
       title={title}
-      badges={<Count tone="neutral">{rows.length}</Count>}
+      badges={<Count tone="hue">{rows.length}</Count>}
       action={action}
     >
       <DataTable
