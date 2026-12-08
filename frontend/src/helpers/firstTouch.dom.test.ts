@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://app.infisical.com/login"}
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   captureFirstTouch,
@@ -20,10 +20,34 @@ const setCookie = (value: object) => {
   document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(value))}; path=/`;
 };
 
+// Node 25+ defines its own `localStorage` global, which shadows jsdom's and is unusable without
+// `--localstorage-file`, so the tests bring their own.
+const createMemoryStorage = (): Storage => {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    setItem: (key, value) => {
+      items.set(key, String(value));
+    }
+  };
+};
+
 describe("captureFirstTouch after an OAuth return", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+  });
+
   afterEach(() => {
     clearCookie();
-    localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   test("restores the copy saved before the redirect instead of recording the return page", () => {
