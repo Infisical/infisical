@@ -49,6 +49,18 @@ export const WithRequirement: Story = {
   }
 };
 
+export const SeveralMissing: Story = {
+  name: "Example: Several Missing",
+  args: {
+    missing: [
+      { action: "read", subject: "member", scope: "org" },
+      { action: "read", subject: "identity", scope: "org" },
+      { action: "search-all-secret-values", subject: "secrets-management-insights", scope: "org" },
+      { action: "read", subject: "project-templates", scope: "org" }
+    ]
+  }
+};
+
 export const WithAction: Story = {
   name: "Example: With Action",
   args: {

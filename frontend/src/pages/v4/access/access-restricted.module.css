@@ -41,7 +41,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
   }
-  .row dd:not(:last-child) {
+  .row:not(:last-child) dd {
     margin-bottom: var(--cipher-space-6);
   }
 }
