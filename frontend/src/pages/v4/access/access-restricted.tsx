@@ -1,4 +1,4 @@
-import { Card } from "@infisical/cipher/ui/card";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Empty,
   EmptyDescription,
@@ -83,11 +83,16 @@ export const AccessRestricted = ({
   const labels = missing.map(permissionLabel);
   const copy = copyFor(labels.length);
   const noun = labels.length > 1 ? "permissions" : "permission";
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const [framed, setFramed] = useState(false);
+  useLayoutEffect(() => {
+    setFramed(emptyRef.current?.dataset.size === "sm");
+  }, []);
   return (
-    <Empty className={styles.root}>
+    <div className={styles.page} data-framed={framed || undefined}>
       <Backdrop layout={layout} />
-      <Card className={styles.card}>
-        <div className={styles.cardBody}>
+      <div className={styles.card}>
+        <Empty ref={emptyRef}>
           <EmptyMedia>
             <Icon icon="lock" />
           </EmptyMedia>
@@ -113,8 +118,8 @@ export const AccessRestricted = ({
               />
             </div>
           )}
-        </div>
-      </Card>
-    </Empty>
+        </Empty>
+      </div>
+    </div>
   );
 };

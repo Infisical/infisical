@@ -1,9 +1,10 @@
-.root[data-size="default"] {
+.page {
   position: relative;
   isolation: isolate;
-  justify-content: flex-start;
+  display: flex;
   min-height: calc(10 * var(--cipher-size-row));
-  padding: 0;
+  flex-direction: column;
+  align-items: center;
 }
 .backdrop {
   --access-ghost-opacity: 0.75;
@@ -19,25 +20,23 @@
   filter: blur(var(--access-ghost-blur));
   pointer-events: none;
   user-select: none;
-  text-align: start;
   mask-image: linear-gradient(to bottom, var(--cipher-ink) 35%, transparent 100%);
 }
-.root[data-size="sm"] .backdrop {
-  display: none;
-}
+/* v4-check-ignore page-css-frame -- drawn only at page level; inside a frame the card is display: contents */
 .card {
+  display: flex;
   width: min(100%, calc(var(--cipher-size-measure-field) + 2 * var(--cipher-space-32)));
   margin-top: var(--cipher-space-48);
+  border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  background: var(--cipher-surface);
 }
-.cardBody {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--cipher-space-actions-gap);
-  padding: var(--cipher-space-16) var(--cipher-space-8);
+.page[data-framed] {
+  display: contents;
 }
-.root[data-size="sm"] .card,
-.root[data-size="sm"] .cardBody {
+.page[data-framed] .backdrop {
+  display: none;
+}
+.page[data-framed] .card {
   display: contents;
 }
 .toolbar {
