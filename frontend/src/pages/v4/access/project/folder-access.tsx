@@ -15,6 +15,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -242,8 +243,8 @@ const GrantFolderAccessDialog = ({
               <Stack gap={16}>
                 <Field label="Folder" error={targetError}>
                   <Inline gap={8} wrap={false}>
-                    <Select
-                      aria-label="Environment"
+                    <Combobox
+                      label="Environment"
                       width="sm"
                       value={env}
                       onChange={(value) => {
