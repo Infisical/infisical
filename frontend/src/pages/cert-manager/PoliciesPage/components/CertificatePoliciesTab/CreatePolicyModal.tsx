@@ -1583,7 +1583,9 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                   <AlertDescription>
                     Once saved, this policy refuses requests that rely on a wildcard default common
                     name or DNS SAN, renewals that keep a wildcard name, and wildcard requests still
-                    waiting for approval.
+                    waiting for approval. A wildcard certificate whose renewal is refused stops
+                    renewing automatically, even if you turn this back on, until you renew it
+                    manually.
                   </AlertDescription>
                 </Alert>
               )}

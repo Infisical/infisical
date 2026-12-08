@@ -741,7 +741,8 @@ const SubjectStep = ({
           <Alert tone="warn">
             Once saved, this policy refuses requests that rely on a wildcard default common name or
             DNS SAN, renewals that keep a wildcard name, and wildcard requests still waiting for
-            approval.
+            approval. A wildcard certificate whose renewal is refused stops renewing automatically,
+            even if you turn this back on, until you renew it manually.
           </Alert>
         )}
       </Stack>

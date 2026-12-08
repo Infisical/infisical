@@ -212,14 +212,21 @@ const EMPTY_POLICY_RULES: CertificatePolicyRules = {
 
 const WILDCARD_BLOCKED_ERROR = "This policy does not allow wildcard names. Enter a specific name.";
 
+const NON_ASCII_BLOCKED_ERROR =
+  "This policy allows ASCII names only. Enter internationalized names in their xn-- form, such as xn--bcher-kva.example.com.";
+
+const NON_PRINTABLE_ASCII_REGEX = /[^\x20-\x7E]/;
+
 const findWildcardError = (
   rules: CertificatePolicyRules,
   isWildcardField: boolean,
   value: string
-) =>
-  rules.blocksWildcards && isWildcardField && isWildcardPattern(value)
-    ? WILDCARD_BLOCKED_ERROR
-    : undefined;
+) => {
+  if (!rules.blocksWildcards || !isWildcardField) return undefined;
+  if (isWildcardPattern(value)) return WILDCARD_BLOCKED_ERROR;
+  if (NON_PRINTABLE_ASCII_REGEX.test(value.trim())) return NON_ASCII_BLOCKED_ERROR;
+  return undefined;
+};
 
 export const buildPolicyRules = (policy?: TCertificatePolicy | null): CertificatePolicyRules => {
   if (!policy) return EMPTY_POLICY_RULES;
