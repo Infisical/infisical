@@ -7,6 +7,7 @@ import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch } from "../resource-view";
 
 const DISMISSED_STORAGE_KEY = "agentVaultSetupChecklistDismissed";
 
@@ -96,7 +97,8 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
 
 export type TAgentVaultSetupProgress = ReturnType<typeof useAgentVaultSetupProgress>;
 
-// Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams).
+// Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams). Setting a project up is
+// admin work, so a bundle step opens the Administration view of the bundles.
 export const agentVaultSetupStepLink = (
   step: AgentVaultSetupStep,
   orgId: string,
@@ -113,7 +115,8 @@ export const agentVaultSetupStepLink = (
       to: v4Path(
         "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
       ),
-      params: { orgId, projectId, accessBundleId: newestBundleId }
+      params: { orgId, projectId, accessBundleId: newestBundleId },
+      search: allResourcesSearch
     } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
@@ -122,7 +125,8 @@ export const agentVaultSetupStepLink = (
     } as const;
   return {
     to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles"),
-    params: { orgId, projectId }
+    params: { orgId, projectId },
+    search: allResourcesSearch
   } as const;
 };
 
@@ -147,7 +151,10 @@ export const useOpenAgentVaultSetupStep = (
     navigate({
       to: link.to,
       params: link.params as never,
-      search: (opensCreate ? { create: true } : {}) as never,
+      search: {
+        ...("search" in link ? link.search : {}),
+        ...(opensCreate ? { create: true } : {})
+      } as never,
       // The same URL again would push a duplicate history entry.
       replace: isHere
     });

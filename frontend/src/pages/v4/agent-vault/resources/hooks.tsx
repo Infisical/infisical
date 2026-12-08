@@ -47,6 +47,7 @@ import { slugSchema } from "@app/lib/schemas";
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch } from "../resource-view";
 import { ServiceGlyph, ServiceIconStack } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
@@ -294,7 +295,13 @@ export const HookViewSheet = ({
                           hostPattern={service.hostPattern}
                           serviceType={service.type}
                         />
-                        <Link link={{ to: servicesRoute, params: { orgId, projectId } }}>
+                        <Link
+                          link={{
+                            to: servicesRoute,
+                            params: { orgId, projectId },
+                            search: allResourcesSearch
+                          }}
+                        >
                           {service.name}
                         </Link>
                       </Inline>

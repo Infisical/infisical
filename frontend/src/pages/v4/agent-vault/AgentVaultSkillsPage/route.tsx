@@ -4,6 +4,7 @@ import { zodValidator } from "@tanstack/zod-adapter";
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 import { agentVaultSkillSheetSearchParams } from "@app/hooks/useAgentVaultSheetState";
 
+import { agentVaultResourceViewSearchParams } from "../resource-view";
 import { AgentVaultSkillsPage } from "./AgentVaultSkillsPage";
 
 export const Route = createFileRoute(
@@ -14,7 +15,9 @@ export const Route = createFileRoute(
   },
   component: AgentVaultSkillsPage,
   validateSearch: zodValidator(
-    agentVaultCreateIntentSearchParams.merge(agentVaultSkillSheetSearchParams)
+    agentVaultCreateIntentSearchParams
+      .merge(agentVaultSkillSheetSearchParams)
+      .merge(agentVaultResourceViewSearchParams)
   ),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

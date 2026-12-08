@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 
+import { agentVaultResourceViewSearchParams } from "../resource-view";
 import { AgentVaultServicesPage } from "./AgentVaultServicesPage";
 
 export const Route = createFileRoute(
@@ -12,7 +13,7 @@ export const Route = createFileRoute(
   staticData: { readiness: "full" },
   component: AgentVaultServicesPage,
   validateSearch: zodValidator(
-    agentVaultCreateIntentSearchParams.extend({
+    agentVaultCreateIntentSearchParams.merge(agentVaultResourceViewSearchParams).extend({
       requiresSetup: z.boolean().optional().catch(undefined)
     })
   ),

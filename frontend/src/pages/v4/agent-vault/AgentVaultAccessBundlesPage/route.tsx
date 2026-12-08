@@ -3,6 +3,7 @@ import { zodValidator } from "@tanstack/zod-adapter";
 
 import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCreateIntent";
 
+import { agentVaultResourceViewSearchParams } from "../resource-view";
 import { AgentVaultAccessBundlesPage } from "./AgentVaultAccessBundlesPage";
 
 export const Route = createFileRoute(
@@ -12,6 +13,8 @@ export const Route = createFileRoute(
     readiness: "full"
   },
   component: AgentVaultAccessBundlesPage,
-  validateSearch: zodValidator(agentVaultCreateIntentSearchParams),
+  validateSearch: zodValidator(
+    agentVaultCreateIntentSearchParams.merge(agentVaultResourceViewSearchParams)
+  ),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

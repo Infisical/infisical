@@ -17,7 +17,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -37,6 +37,7 @@ import { AccessRestricted } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch, isAllResourcesView } from "../resource-view";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { DateCell } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
@@ -75,7 +76,7 @@ const Bundles = ({ bundles }: { bundles: TAgentVaultSkill["accessBundles"] }) =>
   );
 };
 
-const Skills = ({ projectId }: { projectId: string }) => {
+const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => {
   const resources = useV4Adapter("agentVaultResources");
   const { permission } = useProjectPermission(projectId);
   const can = (action: ProjectPermissionAgentVaultSkillActions) =>
@@ -109,6 +110,7 @@ const Skills = ({ projectId }: { projectId: string }) => {
 
   const { data, isPending } = resources.useSkills(projectId, {
     search: searchTerm || undefined,
+    granted: isAll ? undefined : true,
     limit: perPage,
     offset: (page - 1) * perPage
   });
@@ -189,14 +191,54 @@ const Skills = ({ projectId }: { projectId: string }) => {
     )
   };
 
+  let empty = (
+    <EmptyState
+      size="sm"
+      media="bare"
+      icon="book"
+      title="No skills granted to you"
+      description="Skills in the access bundles granted to you show up here."
+      actions={
+        canManageAgentVaultSkills(permission) ? (
+          <Button variant="outline" onClick={() => navigate({ search: allResourcesSearch })}>
+            View all skills
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+  if (searchTerm) empty = <NoResultsState onClear={() => setSearch("")} />;
+  else if (isAll)
+    empty = (
+      <EmptyState
+        size="sm"
+        media="bare"
+        icon="book"
+        title="No skills yet"
+        description="A skill holds instructions agents follow, delivered through access bundles."
+        actions={
+          canCreate ? (
+            <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
+              Create skill
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+
   return (
     <>
       <Stack gap={24}>
         <PageHeader
-          title="Skills"
+          title={isAll ? "All skills" : "Skills"}
+          description={
+            isAll
+              ? "Write the instructions agents follow once, then add each skill to the access bundles that need it."
+              : "The instructions your agents get with the access bundles granted to you."
+          }
           badges={<DocumentationLink href={AgentVaultDocs.skills} subject="skills" />}
           actions={
-            canCreate ? (
+            isAll && canCreate ? (
               <Button variant="accent" icon="plus" onClick={() => setCreating(true)}>
                 Create skill
               </Button>
@@ -226,26 +268,7 @@ const Skills = ({ projectId }: { projectId: string }) => {
           // v4-check-ignore row-activate-navigates -- opens the skill sheet in place; the search param only keeps it addressable
           onRowActivate={(skill) => openSheet(skill.id)}
           focusedRowId={skillId}
-          empty={
-            searchTerm ? (
-              <NoResultsState onClear={() => setSearch("")} />
-            ) : (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="book"
-                title="No skills yet"
-                description="A skill holds instructions agents follow, delivered through access bundles."
-                actions={
-                  canCreate ? (
-                    <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
-                      Create skill
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )
-          }
+          empty={empty}
           pagination={
             totalCount > 0 ? (
               <Pagination
@@ -291,14 +314,22 @@ const Skills = ({ projectId }: { projectId: string }) => {
   );
 };
 
+// My skills lists the skills in bundles granted to the caller. All skills is the library, which lists every
+// skill in the project, so it is for whoever can change it.
 export const AgentVaultSkillsPage = () => {
   const { projectId } = useParams({ from: route });
+  const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
+  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultSkills(permission));
+  const canRead = permission.can(
+    ProjectPermissionAgentVaultSkillActions.Read,
+    ProjectPermissionSub.AgentVaultSkills
+  );
   return (
     <TooltipProvider>
-      <PageTitle title="Skills" />
-      {isPending || canManageAgentVaultSkills(permission) ? (
-        <Skills key={projectId} projectId={projectId} />
+      <PageTitle title={isAll ? "All Skills" : "Skills"} />
+      {isPending || canRead ? (
+        <Skills key={`${projectId}:${isAll}`} projectId={projectId} isAll={isAll} />
       ) : (
         <AccessRestricted />
       )}

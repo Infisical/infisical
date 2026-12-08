@@ -1633,6 +1633,15 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const rows = state.skills
       .filter((seed) => matches(params.search, seed.skill.name, seed.skill.description))
       .filter((seed) => !params.name || seed.skill.name === params.name)
+      .filter(
+        (seed) =>
+          !params.granted ||
+          state.bundles.some(
+            (bundle) =>
+              bundle.skillIds.includes(seed.skill.id) &&
+              bundle.members.some((granted) => granted.id === CURRENT_USER_ID)
+          )
+      )
       .map((seed) => skillWithBundles(state, seed))
       .sort((a, b) => a.name.localeCompare(b.name));
     return { skills: page(rows, params.limit, params.offset), totalCount: rows.length };

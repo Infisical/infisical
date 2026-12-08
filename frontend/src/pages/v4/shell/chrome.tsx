@@ -249,7 +249,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
               icon: Info,
               onSelect: () => {
                 setIntroDismissed(false);
-                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/sessions`));
+                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/services`));
               }
             }
           ]

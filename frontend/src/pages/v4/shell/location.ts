@@ -39,19 +39,39 @@ export const withoutNavItems = (
         .map((item) => {
           if (!item.children) return item;
           const children = item.children.filter((child) => !hidden.has(child.id));
-          return { ...item, children: children.length > 1 ? children : undefined };
+          if (children.length > 1) return { ...item, children };
+          // A group whose children open different pages has to land on the one that's left.
+          const [only] = children;
+          return only
+            ? { ...item, path: only.path, search: only.search, children: undefined }
+            : { ...item, children: undefined };
         })
     }))
     .filter((section) => section.items.length > 0);
 };
 
+const navRows = (sections: readonly ShellNavSection[]) =>
+  sections.flatMap((section) =>
+    section.items.flatMap((item) =>
+      (item.children ?? [item]).map((row) => ({ row, group: item.children && item }))
+    )
+  );
+
 export const withoutNavItem = (location: ShellLocation, itemId: string): ShellLocation => {
   const sections = withoutNavItems(location.sections, [itemId]);
-  const group = sections
-    .flatMap((section) => section.items)
-    .find((item) => item.id === location.group?.id);
-  if (!location.group || group?.children) return { ...location, sections, group };
-  return { ...location, sections, current: group, group: undefined };
+  const rows = navRows(sections);
+  const { current } = location;
+  const kept = rows.find(({ row }) => row.id === current?.id);
+  if (kept) return { ...location, sections, group: kept.group };
+  // A page opened on a view the caller can't use shows them their own view, so that row stands in.
+  const samePage = rows.filter(({ row }) => row.path === current?.path);
+  const standIn =
+    samePage.find(({ row }) => row.search?.selectedTab === current?.search?.selectedTab) ??
+    samePage[0];
+  if (standIn) return { ...location, sections, current: standIn.row, group: standIn.group };
+  if (!location.group) return { ...location, sections };
+  const collapsed = rows.find(({ row }) => row.id === location.group?.id)?.row;
+  return { ...location, sections, current: collapsed, group: undefined };
 };
 
 const productResources = new Set([
@@ -110,11 +130,7 @@ export const resolveShellLocation = (
   isSubOrganization: boolean
 ): ShellLocation => {
   const at = locate(path, isSubOrganization);
-  const rows = at.sections.flatMap((section) =>
-    section.items.flatMap((item) =>
-      (item.children ?? [item]).map((row) => ({ row, group: item.children && item }))
-    )
-  );
+  const rows = navRows(at.sections);
   const longest = rows
     .filter(({ row }) => path === row.path || path.startsWith(`${row.path}/`))
     .sort((a, b) => b.row.path.length - a.row.path.length)[0]?.row.path;

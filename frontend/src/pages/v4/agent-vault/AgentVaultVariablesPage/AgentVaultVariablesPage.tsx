@@ -32,10 +32,9 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -62,6 +61,7 @@ import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { allResourcesSearch } from "../resource-view";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
@@ -81,6 +81,7 @@ const isOAuthVariable = (variable: TAgentVaultVariable) =>
   variable.type === AgentVaultVariableType.OAuth;
 
 const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
+  const isGlobal = variable.scope === AgentVaultVariableScope.Global;
   const { orgId, projectId } = useParams({ from: route });
   const services = variable.usedByServices;
   if (!services.length) return <Meta>Unused</Meta>;
@@ -102,6 +103,7 @@ const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
               <Link
                 to={servicesRoute}
                 params={{ orgId, projectId }}
+                search={isGlobal ? allResourcesSearch : undefined}
                 onClick={(event) => event.stopPropagation()}
               >
                 {service.name}
@@ -621,49 +623,33 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   );
 };
 
+// The sidebar picks the scope: Personal variables under My resources, Global variables under Administration.
 export const AgentVaultVariablesPage = () => {
-  const { orgId, projectId } = useParams({ from: route });
+  const { projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
-  const navigate = useNavigate();
   const { permission, isPending } = useProjectPermission(projectId);
   const canReadGlobalVariables = permission.can(
     ProjectPermissionAgentVaultVariableActions.Read,
     ProjectPermissionSub.AgentVaultVariables
   );
   const scope =
-    canReadGlobalVariables && selectedTab !== AgentVaultVariableScope.Personal
+    canReadGlobalVariables && selectedTab === AgentVaultVariableScope.Global
       ? AgentVaultVariableScope.Global
       : AgentVaultVariableScope.Personal;
+  const isPersonal = scope === AgentVaultVariableScope.Personal;
 
   return (
     <TooltipProvider>
-      <PageTitle title="Variables" />
+      <PageTitle title={isPersonal ? "Personal Variables" : "Global Variables"} />
       <Stack gap={24}>
         <PageHeader
-          title="Variables"
-          badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
-          tabs={
-            canReadGlobalVariables ? (
-              <Tabs
-                label="Variable scope"
-                value={scope}
-                onValueChange={(next) =>
-                  navigate({
-                    to: route,
-                    params: { orgId, projectId },
-                    search: (prev) => ({
-                      ...prev,
-                      selectedTab: next as AgentVaultVariableScope
-                    })
-                  })
-                }
-                tabs={[
-                  { value: AgentVaultVariableScope.Global, label: "Global" },
-                  { value: AgentVaultVariableScope.Personal, label: "Personal" }
-                ]}
-              />
-            ) : undefined
+          title={isPersonal ? "Personal variables" : "Global variables"}
+          description={
+            isPersonal
+              ? "Keep a value once and reuse it in your personal values for any service."
+              : "Store a value once for the whole project and use it in any service as {{KEY}}."
           }
+          badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
         />
         {!isPending && (
           <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
