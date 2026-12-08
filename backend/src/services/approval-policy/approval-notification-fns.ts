@@ -88,7 +88,7 @@ const findDeciderName = async (
   try {
     const [user] = await userDAL.find({ id: actorId });
     if (!user) return undefined;
-    return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email || user.username;
+    return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || undefined;
   } catch (err) {
     logger.error(
       { err, actorId, requestId: request.id },
