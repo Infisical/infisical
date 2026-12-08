@@ -705,6 +705,33 @@ describe("dynamic secret tools", () => {
     expect(auditLog.event.metadata).toMatchObject({ leaseId: "lease-id", dynamicSecretId: "dynamic-secret-id" });
   });
 
+  test("create-dynamic-secret-lease records the project the lease was created in if the slug moved to another project", async () => {
+    const createAuditLog = vi.fn();
+    const create = vi.fn().mockResolvedValue({
+      lease: { id: "lease-id", externalEntityId: "infisical-user-abc", expireAt: createdAt, createdAt },
+      data: {},
+      dynamicSecret,
+      projectId: "other-project-id",
+      environment: "dev",
+      secretPath: "/db"
+    });
+
+    await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "create-dynamic-secret-lease", arguments: { ...location, dynamicSecretName: "postgres-readonly" } },
+      {
+        projectManagement: { getProject: getProject() },
+        dynamicSecretLease: { create },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+    const [[auditLog]] = createAuditLog.mock.calls as [[{ projectId: string; event: { metadata: object } }]];
+    expect(auditLog.projectId).toBe("other-project-id");
+    expect(auditLog.event.metadata).toMatchObject({ projectId: "other-project-id" });
+  });
+
   test.each(["30", "forever", "11y"])("create-dynamic-secret-lease refuses the TTL %s", async (ttl) => {
     const create = vi.fn();
 

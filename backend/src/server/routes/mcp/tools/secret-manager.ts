@@ -350,6 +350,8 @@ export const registerSecretManagerTools = ({
     return environment.id;
   };
 
+  // The dynamic secret services look the project up again by this slug, so the tools record the project ID they return:
+  // if the slug moves to another project in between, the event names the project that was changed.
   const $getProjectSlug = async (projectId: string) => {
     const project = await server.services.projectManagement.getProject({ ...actor, filter: { projectId } });
     return project.slug;
@@ -1195,7 +1197,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
     async ({
-      projectId,
+      projectId: requestedProjectId,
       environmentSlug,
       secretPath,
       dynamicSecretName,
@@ -1206,9 +1208,9 @@ export const registerSecretManagerTools = ({
       usernameTemplate
     }) => {
       $assertCanManageDynamicSecrets();
-      const dynamicSecret = await server.services.dynamicSecret.create({
+      const { projectId, ...dynamicSecret } = await server.services.dynamicSecret.create({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName,
@@ -1292,7 +1294,7 @@ export const registerSecretManagerTools = ({
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
     async ({
-      projectId,
+      projectId: requestedProjectId,
       environmentSlug,
       secretPath,
       dynamicSecretName,
@@ -1304,9 +1306,9 @@ export const registerSecretManagerTools = ({
       inputs
     }) => {
       $assertCanManageDynamicSecrets();
-      const { dynamicSecret, updatedFields } = await server.services.dynamicSecret.updateByName({
+      const { dynamicSecret, updatedFields, projectId } = await server.services.dynamicSecret.updateByName({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName,
@@ -1362,11 +1364,11 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
-    async ({ projectId, environmentSlug, secretPath, dynamicSecretName, isForced }) => {
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName, isForced }) => {
       $assertCanManageDynamicSecrets();
-      const dynamicSecret = await server.services.dynamicSecret.deleteByName({
+      const { projectId, ...dynamicSecret } = await server.services.dynamicSecret.deleteByName({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName,
@@ -1433,11 +1435,11 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
-    async ({ projectId, environmentSlug, secretPath, dynamicSecretName, ttl, config }) => {
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName, ttl, config }) => {
       $assertCanManageDynamicSecrets();
-      const { lease, data, dynamicSecret } = await server.services.dynamicSecretLease.create({
+      const { lease, data, dynamicSecret, projectId } = await server.services.dynamicSecretLease.create({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName,
@@ -1489,11 +1491,11 @@ export const registerSecretManagerTools = ({
       inputSchema: SecretLocationSchema.extend({ dynamicSecretName: DynamicSecretNameSchema }),
       annotations: { readOnlyHint: true }
     },
-    async ({ projectId, environmentSlug, secretPath, dynamicSecretName }) => {
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, dynamicSecretName }) => {
       $assertCanManageDynamicSecrets();
-      const { leases, dynamicSecret } = await server.services.dynamicSecretLease.listLeases({
+      const { leases, dynamicSecret, projectId } = await server.services.dynamicSecretLease.listLeases({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         name: dynamicSecretName
@@ -1533,11 +1535,11 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
-    async ({ projectId, environmentSlug, secretPath, leaseId, ttl }) => {
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, leaseId, ttl }) => {
       $assertCanManageDynamicSecrets();
-      const { lease, dynamicSecret } = await server.services.dynamicSecretLease.renewLease({
+      const { lease, dynamicSecret, projectId } = await server.services.dynamicSecretLease.renewLease({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         leaseId,
@@ -1596,11 +1598,11 @@ export const registerSecretManagerTools = ({
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
-    async ({ projectId, environmentSlug, secretPath, leaseId, isForced }) => {
+    async ({ projectId: requestedProjectId, environmentSlug, secretPath, leaseId, isForced }) => {
       $assertCanManageDynamicSecrets();
-      const { lease, dynamicSecret } = await server.services.dynamicSecretLease.revokeLease({
+      const { lease, dynamicSecret, projectId } = await server.services.dynamicSecretLease.revokeLease({
         ...actor,
-        projectSlug: await $getProjectSlug(projectId),
+        projectSlug: await $getProjectSlug(requestedProjectId),
         environmentSlug,
         path: secretPath,
         leaseId,
