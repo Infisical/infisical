@@ -719,6 +719,10 @@ export const AwsPcaCertificateAuthorityFns = ({
       appConnectionDAL,
       kmsDataKeyService,
       instanceConfigService
+    }).catch((error: unknown) => {
+      if (!isAwsTransientError(error)) throw error;
+      if (resume?.certificateArn) throw awsPcaIssuancePendingError(resume.certificateArn);
+      throw awsTransientCaError("AWS STS", error as Error);
     });
 
     let certificateArn = resume?.certificateArn;

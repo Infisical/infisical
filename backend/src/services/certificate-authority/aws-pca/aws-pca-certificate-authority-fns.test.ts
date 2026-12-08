@@ -318,6 +318,25 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
     await expect(result).rejects.toThrow(CERTIFICATE_ARN);
   });
 
+  it("keeps waiting on the issued ARN when AWS STS can't assume the connection's role", async () => {
+    vi.mocked(getAwsConnectionConfig).mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
+
+    const result = order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: (await generateKeyPem()).pem } });
+
+    await expect(result).rejects.toBeInstanceOf(ExternalCaPendingError);
+    await expect(result).rejects.toThrow(CERTIFICATE_ARN);
+  });
+
+  it("retries when AWS STS can't assume the connection's role, before anything is issued", async () => {
+    vi.mocked(getAwsConnectionConfig).mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
+
+    const result = order({});
+
+    await expect(result).rejects.toBeInstanceOf(RetryableCaError);
+    await expect(result).rejects.toThrow("AWS STS is temporarily unavailable (ServiceUnavailable).");
+    expect(commandsSent()).toEqual([]);
+  });
+
   it("doesn't build a new CSR when it resumes polling a saved ARN", async () => {
     const { keys, pem } = await generateKeyPem();
     const certificate = await certificateFor(keys);
