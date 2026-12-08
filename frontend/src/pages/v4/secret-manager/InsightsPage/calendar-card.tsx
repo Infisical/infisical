@@ -3,6 +3,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { Detail, DetailGroup, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
+import { EmptyState } from "@infisical/cipher/ui/empty";
 import { EventCalendar, type EventCalendarEvent } from "@infisical/cipher/ui/event-calendar";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import {
@@ -19,6 +20,7 @@ import { format, formatDistanceToNow } from "date-fns";
 
 import type { TCalendarReminder, TCalendarRotation } from "@app/hooks/api/secretInsights/types";
 
+import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { overviewLink } from "./insights.utils";
 
@@ -182,7 +184,7 @@ const EventSheet = ({
 export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const [month, setMonth] = useState(() => new Date());
   const [selected, setSelected] = useState<CalendarItem | null>(null);
-  const { data, isPending } = useV4Adapter("secretInsights").useCalendar({
+  const { data, isPending, error } = useV4Adapter("secretInsights").useCalendar({
     projectId,
     month: month.getMonth() + 1,
     year: month.getFullYear()
@@ -216,15 +218,24 @@ export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: s
 
   return (
     <Card title="Rotation & Reminder Calendar">
-      <EventCalendar
-        aria-label="Rotations and reminders"
-        events={events}
-        month={month}
-        onMonthChange={setMonth}
-        categories={CATEGORIES}
-        loading={isPending}
-        onEventSelect={(event) => setSelected(items.get(event.id) ?? null)}
-      />
+      {error ? (
+        <EmptyState
+          size="sm"
+          icon="alert-c"
+          title="Couldn't load rotations and reminders"
+          description={errorMessage(error) ?? "Try again in a moment."}
+        />
+      ) : (
+        <EventCalendar
+          aria-label="Rotations and reminders"
+          events={events}
+          month={month}
+          onMonthChange={setMonth}
+          categories={CATEGORIES}
+          loading={isPending}
+          onEventSelect={(event) => setSelected(items.get(event.id) ?? null)}
+        />
+      )}
       <EventSheet
         orgId={orgId}
         projectId={projectId}
