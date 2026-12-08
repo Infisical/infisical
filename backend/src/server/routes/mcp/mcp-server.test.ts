@@ -485,6 +485,40 @@ describe("dynamic secret tools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [
+      "create-dynamic-secret",
+      {
+        dynamicSecretName: "github-totp",
+        defaultTTL: "1h",
+        provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+      }
+    ],
+    ["update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }]
+  ])("%s refuses more than 50 metadata entries before writing anything", async (tool, args) => {
+    const create = vi.fn();
+    const updateByName = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: tool,
+        arguments: {
+          ...location,
+          ...args,
+          metadata: Array.from({ length: 51 }, (_, i) => ({ key: `key-${i}`, value: "value" }))
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create, updateByName } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("at most 50 metadata entries");
+    expect(create).not.toHaveBeenCalled();
+    expect(updateByName).not.toHaveBeenCalled();
+  });
+
   // The service checks the metadata against the role, so a role that allows creating only with certain metadata needs it.
   test("create-dynamic-secret creates it in the project the ID names, with its metadata and username template", async () => {
     const create = vi.fn().mockResolvedValue({

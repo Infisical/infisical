@@ -103,6 +103,10 @@ const TtlSchema = z
       message: "Use a duration from 1m to 10y, such as 30m, 12h or 7d."
     })
   );
+// The REST routes take any number of entries, but limiting them there would refuse requests they accept today.
+const DynamicSecretMetadataSchema = ResourceMetadataNonEncryptionSchema.max(50, {
+  message: "A dynamic secret can have at most 50 metadata entries."
+});
 // Each provider takes different inputs. Typing them all here would add every provider's fields to every client's tool
 // list, so the type and inputs are checked against the provider's own schema instead.
 const DynamicSecretProviderInputSchema = z
@@ -1181,7 +1185,7 @@ export const registerSecretManagerTools = ({
         maxTTL: TtlSchema.optional().describe(
           "The longest a lease can last from when it's created, renewals included, such as 24h. Without it, there's no limit."
         ),
-        metadata: ResourceMetadataNonEncryptionSchema.optional().describe(
+        metadata: DynamicSecretMetadataSchema.optional().describe(
           'Metadata as key and value pairs, such as [{"key": "team", "value": "platform"}]. A role can allow creating, changing or leasing only the dynamic secrets that have certain metadata.'
         ),
         usernameTemplate: DynamicSecretUsernameTemplateSchema.optional().describe(
@@ -1270,7 +1274,7 @@ export const registerSecretManagerTools = ({
           .describe(
             "The longest a lease can last from when it's created, renewals included, such as 24h. null removes the limit."
           ),
-        metadata: ResourceMetadataNonEncryptionSchema.optional().describe(
+        metadata: DynamicSecretMetadataSchema.optional().describe(
           'Replaces all of the dynamic secret\'s metadata, such as [{"key": "team", "value": "platform"}]. [] removes it. list-dynamic-secrets shows the current metadata.'
         ),
         usernameTemplate: DynamicSecretUsernameTemplateSchema.nullable()
