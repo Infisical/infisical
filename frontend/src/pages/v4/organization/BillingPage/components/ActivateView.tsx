@@ -291,8 +291,11 @@ export const ActivateView = ({
             </Button>
             <Button
               onClick={trialFlow ? onStartTrial : handleActivate}
-              disabled={!trialFlow && isCalculating}
-              disabledReason={primaryReason}
+              disabledReason={
+                primaryReason ||
+                (!trialFlow && isCalculating && "Wait for the price to calculate") ||
+                undefined
+              }
               loading={!trialFlow && pending}
             >
               {primaryLabel}

@@ -253,8 +253,9 @@ export const PoolSheet = ({
                     <Button
                       variant="outline"
                       loading={adding}
-                      disabledReason={addReason}
-                      disabled={!selected.length}
+                      disabledReason={
+                        addReason || (selected.length ? undefined : "Select a gateway first")
+                      }
                       onClick={async () => {
                         setAdding(true);
                         try {

@@ -173,8 +173,9 @@ export const UpgradeView = ({
             </Button>
             <Button
               onClick={handleUpgrade}
-              disabled={isCalculating}
-              disabledReason={disabledReason}
+              disabledReason={
+                disabledReason || (isCalculating && "Wait for the price to calculate") || undefined
+              }
               loading={pending}
             >
               {isCalculating ? `Upgrade to ${plan.name}` : `Upgrade and pay ${dueLabel} today`}

@@ -239,7 +239,6 @@ export const GroupRoles = ({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Edit roles for ${groupName}`}
-                disabled={!canEdit}
                 disabledReason={canEdit ? undefined : RESTRICTED}
               >
                 <Icon name="pencil" />

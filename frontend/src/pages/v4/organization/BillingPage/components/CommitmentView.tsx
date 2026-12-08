@@ -221,8 +221,9 @@ export const CommitmentView = ({
             </Button>
             <Button
               onClick={handleConfirm}
-              disabled={isCalculating}
-              disabledReason={confirmReason}
+              disabledReason={
+                confirmReason || (isCalculating && "Wait for the price to calculate") || undefined
+              }
               loading={pending}
             >
               Confirm &amp; pay

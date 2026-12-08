@@ -151,12 +151,12 @@ export const disabledButtonsInTooltips = (text: string) => {
   return [...found].map(([index, match]) => ({ index, text: match }));
 };
 
-/** Buttons and dropdown menu items disabled without disabledReason, so nothing tells the user why. */
+/** Buttons and dropdown menu items that set disabled. Beside a disabledReason, disabled either repeats it or blocks the control for a cause the reason never names. */
 export const disabledWithoutReason = (text: string) =>
   [...text.matchAll(/<(?:Button|DropdownMenuItem)(?=[\s>])/g)].flatMap((open) => {
     const at = open.index ?? 0;
     const tag = text.slice(at, jsxTagEnd(text, at));
-    if (!/\sdisabled(?=[\s=/>]|$)/.test(tag) || /\sdisabledReason\b/.test(tag)) return [];
+    if (!/\sdisabled(?=[\s=/>]|$)/.test(tag)) return [];
     return [{ index: at, text: tag.split("\n")[0].trim() }];
   });
 
@@ -1072,7 +1072,7 @@ export const v4Checks: readonly V4Check[] = [
     id: "disabled-without-reason",
     rule: "disabled-reason-tooltip",
     message:
-      "A disabled Button or DropdownMenuItem always says why. Replace disabled with disabledReason and a short reason (the cause or what unblocks it), which keeps the control focusable and shows the reason in a tooltip. A loading Button needs no reason.",
+      "A disabled Button or DropdownMenuItem always says why. Replace disabled with disabledReason and a short reason (the cause or what unblocks it), which keeps the control focusable and shows the reason in a tooltip. Fold every cause into that one reason rather than keeping disabled beside it. A loading Button needs no reason.",
     appliesTo: (file) => isAuthored(file) && isMarkup(file),
     source: disabledWithoutReason
   },

@@ -185,11 +185,10 @@ export const RootKeysSection = () => {
           <Button
             icon="plus"
             loading={generating}
-            disabled={isPending}
             disabledReason={
-              isHsmManaged
-                ? "Rotate the key on the HSM, or switch to software encryption"
-                : undefined
+              (isHsmManaged && "Rotate the key on the HSM, or switch to software encryption") ||
+              (isPending && "Wait for the root key to load") ||
+              undefined
             }
             onClick={generate}
           >
