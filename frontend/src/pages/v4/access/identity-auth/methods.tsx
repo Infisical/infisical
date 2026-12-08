@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Button } from "@infisical/cipher/ui/button";
 import { FieldDescription } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import type { DataListItem } from "@infisical/cipher/ui/list";
@@ -118,6 +117,10 @@ type TokenDraft = {
 const toSeconds = (amount: string, unit: SecondsDurationUnit) =>
   Number(joinSeconds({ amount, unit }));
 const secondsLabel = (seconds: number) => describeDurationSeconds(seconds).label;
+const zeroUnitReason = (amount: string) =>
+  WHOLE.test(amount) && Number(amount) === 0 ? "The unit has no effect on a value of 0" : undefined;
+const ttlLabel = (seconds: number) => (seconds > 0 ? secondsLabel(seconds) : "Uses max TTL");
+const maxTtlLabel = (seconds: number) => (seconds > 0 ? secondsLabel(seconds) : "No maximum");
 
 const tokenDraft = (config?: TokenConfig): TokenDraft => {
   const ttl = splitSeconds(String(config?.accessTokenTTL ?? DEFAULT_TTL), "d");
@@ -173,12 +176,6 @@ const tokenErrors = (draft: TokenDraft, maxTtl: number, skipTtl = false): FieldE
   return errors;
 };
 
-const SetToMaxButton = ({ onClick }: { onClick: () => void }) => (
-  <Button type="button" variant="link" size="xs" onClick={onClick}>
-    Set to max
-  </Button>
-);
-
 const TokenFields = <D extends TokenDraft>({
   draft,
   set,
@@ -194,20 +191,6 @@ const TokenFields = <D extends TokenDraft>({
   extraTokenFields?: ReactNode;
   extraIps?: ReactNode;
 }) => {
-  const max = splitSeconds(String(maxTtl), "d");
-  const setTtlToMax = () => {
-    const patch: Partial<TokenDraft> = { accessTokenTTL: max.amount, accessTokenTTLUnit: max.unit };
-    // A TTL above a lower max TTL is rejected, so raise that too. 0 means no maximum.
-    const currentMaxTtl = toSeconds(draft.accessTokenMaxTTL, draft.accessTokenMaxTTLUnit);
-    if (currentMaxTtl > 0 && currentMaxTtl < maxTtl) {
-      patch.accessTokenMaxTTL = max.amount;
-      patch.accessTokenMaxTTLUnit = max.unit;
-    }
-    set(patch as Partial<D>);
-  };
-  const setMaxTtlToMax = () =>
-    set({ accessTokenMaxTTL: max.amount, accessTokenMaxTTLUnit: max.unit } as Partial<D>);
-
   return (
     <>
       <Group legend="Access tokens">
@@ -219,8 +202,7 @@ const TokenFields = <D extends TokenDraft>({
                 label="Access token TTL"
                 type="number"
                 placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}`}
-                actions={<SetToMaxButton onClick={setTtlToMax} />}
+                description={`Max: ${secondsLabel(maxTtl)}. 0 uses the max TTL.`}
                 value={draft.accessTokenTTL}
                 onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
               />
@@ -228,6 +210,7 @@ const TokenFields = <D extends TokenDraft>({
                 name="accessTokenTTLUnit"
                 label="Access token TTL unit"
                 value={draft.accessTokenTTLUnit}
+                disabledReason={zeroUnitReason(draft.accessTokenTTL)}
                 options={SECONDS_DURATION_UNIT_OPTIONS}
                 onChange={(accessTokenTTLUnit) => set({ accessTokenTTLUnit } as Partial<D>)}
               />
@@ -238,8 +221,7 @@ const TokenFields = <D extends TokenDraft>({
                 label="Access token max TTL"
                 type="number"
                 placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}`}
-                actions={<SetToMaxButton onClick={setMaxTtlToMax} />}
+                description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum.`}
                 value={draft.accessTokenMaxTTL}
                 onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
               />
@@ -247,6 +229,7 @@ const TokenFields = <D extends TokenDraft>({
                 name="accessTokenMaxTTLUnit"
                 label="Access token max TTL unit"
                 value={draft.accessTokenMaxTTLUnit}
+                disabledReason={zeroUnitReason(draft.accessTokenMaxTTL)}
                 options={SECONDS_DURATION_UNIT_OPTIONS}
                 onChange={(accessTokenMaxTTLUnit) => set({ accessTokenMaxTTLUnit } as Partial<D>)}
               />
@@ -539,8 +522,8 @@ export const accessTokenItems = (config: TokenConfig): DataListItem[] => [
   ...(config.accessTokenPeriod
     ? [["Access token period", secondsLabel(config.accessTokenPeriod)] as DataListItem]
     : [
-        ["Access token TTL", secondsLabel(config.accessTokenTTL)] as DataListItem,
-        ["Access token max TTL", secondsLabel(config.accessTokenMaxTTL)] as DataListItem
+        ["Access token TTL", ttlLabel(config.accessTokenTTL)] as DataListItem,
+        ["Access token max TTL", maxTtlLabel(config.accessTokenMaxTTL)] as DataListItem
       ]),
   [
     "Access token max number of uses",
@@ -593,12 +576,6 @@ const universal = define<IdentityUniversalAuth, UniversalDraft>({
   validate: (draft, ctx) => {
     const usesPeriod = periodSeconds(draft) > 0;
     const errors = { ...tokenErrors(draft, ctx.maxTtl, usesPeriod), ...lockoutErrors(draft) };
-    if (
-      !usesPeriod &&
-      !errors.accessTokenTTL &&
-      toSeconds(draft.accessTokenTTL, draft.accessTokenTTLUnit) < 1
-    )
-      errors.accessTokenTTL = "Access token TTL must be at least 1 second";
     if (!WHOLE.test(draft.accessTokenPeriod)) errors.accessTokenPeriod = "Enter a whole number";
     else if (periodSeconds(draft) > ctx.maxTtl)
       errors.accessTokenPeriod = `Access token period cannot exceed ${secondsLabel(ctx.maxTtl)}`;
@@ -634,6 +611,7 @@ const universal = define<IdentityUniversalAuth, UniversalDraft>({
                 name="accessTokenPeriodUnit"
                 label="Access token period unit"
                 value={draft.accessTokenPeriodUnit}
+                disabledReason={zeroUnitReason(draft.accessTokenPeriod)}
                 options={SECONDS_DURATION_UNIT_OPTIONS}
                 onChange={(accessTokenPeriodUnit) =>
                   set({ accessTokenPeriodUnit: accessTokenPeriodUnit as SecondsDurationUnit })

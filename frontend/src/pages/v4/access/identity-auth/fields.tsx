@@ -23,7 +23,6 @@ type TextProps = {
   description?: ReactNode;
   optional?: boolean;
   type?: "text" | "password" | "number";
-  actions?: ReactNode;
 };
 
 export const TextField = ({
@@ -34,10 +33,9 @@ export const TextField = ({
   placeholder,
   description,
   optional,
-  type = "text",
-  actions
+  type = "text"
 }: TextProps) => (
-  <Field name={name} label={label} description={description} optional={optional} actions={actions}>
+  <Field name={name} label={label} description={description} optional={optional}>
     <Input
       type={type}
       autoComplete="off"
@@ -60,7 +58,7 @@ export const TextAreaField = ({
   optional,
   rows = 4,
   readOnly
-}: Omit<TextProps, "type" | "actions"> & { rows?: number; readOnly?: boolean }) => (
+}: Omit<TextProps, "type"> & { rows?: number; readOnly?: boolean }) => (
   <Field name={name} label={label} description={description} optional={optional}>
     <Textarea
       mono
@@ -150,7 +148,8 @@ export const SelectField = ({
   options,
   onChange,
   placeholder,
-  description
+  description,
+  disabledReason
 }: {
   name: string;
   label: string;
@@ -159,6 +158,7 @@ export const SelectField = ({
   onChange: (value: string) => void;
   placeholder?: string;
   description?: ReactNode;
+  disabledReason?: string;
 }) => (
   <Field name={name} label={label} description={description}>
     <Select
@@ -166,6 +166,7 @@ export const SelectField = ({
       placeholder={placeholder}
       value={value}
       options={options}
+      disabledReason={disabledReason}
       onChange={onChange}
     />
   </Field>

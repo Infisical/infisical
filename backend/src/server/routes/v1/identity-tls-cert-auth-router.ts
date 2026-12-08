@@ -252,7 +252,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
           accessTokenMaxTTL: z
             .number()
             .int()
-            .min(1)
+            .min(0)
             .max(315360000)
             .default(2592000)
             .describe(TLS_CERT_AUTH.ATTACH.accessTokenMaxTTL),
@@ -264,7 +264,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             .describe(TLS_CERT_AUTH.ATTACH.accessTokenNumUsesLimit)
         })
         .refine(
-          (val) => val.accessTokenTTL <= val.accessTokenMaxTTL,
+          (val) => val.accessTokenMaxTTL === 0 || val.accessTokenTTL <= val.accessTokenMaxTTL,
           "Access Token TTL cannot be greater than Access Token Max TTL."
         ),
       response: {

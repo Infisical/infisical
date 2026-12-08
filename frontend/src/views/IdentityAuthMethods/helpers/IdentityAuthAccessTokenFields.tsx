@@ -31,10 +31,10 @@ export const IdentityAuthAccessTokenFields = ({
     ) : (
       <>
         <IdentityAuthFieldDisplay label="Access Token TTL">
-          {describeDurationSeconds(accessTokenTTL).label}
+          {accessTokenTTL > 0 ? describeDurationSeconds(accessTokenTTL).label : "Uses max TTL"}
         </IdentityAuthFieldDisplay>
         <IdentityAuthFieldDisplay label="Access Token Max TTL">
-          {describeDurationSeconds(accessTokenMaxTTL).label}
+          {accessTokenMaxTTL > 0 ? describeDurationSeconds(accessTokenMaxTTL).label : "No maximum"}
         </IdentityAuthFieldDisplay>
       </>
     )}

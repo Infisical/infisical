@@ -14,8 +14,6 @@ import {
   useSecondsDuration
 } from "@app/hooks/useSecondsDuration";
 
-export const SECONDS_DURATION_GRID = "grid grid-cols-[minmax(0,1fr)_9rem] gap-2";
-
 type Props = {
   id: string;
   /** A form field that holds whole seconds as a string. */
@@ -41,7 +39,7 @@ export const SecondsDurationInput = ({
   );
 
   return (
-    <div className={SECONDS_DURATION_GRID}>
+    <div className="grid grid-cols-[minmax(0,1fr)_9rem] gap-2">
       <Input
         ref={field.ref}
         id={id}
@@ -57,6 +55,7 @@ export const SecondsDurationInput = ({
       />
       <Select
         value={unit}
+        disabled={Number(amount) === 0 && amount !== ""}
         onValueChange={(next) => setDuration({ amount, unit: next as SecondsDurationUnit })}
       >
         <SelectTrigger aria-label={unitAriaLabel} className="w-full" isError={isError}>

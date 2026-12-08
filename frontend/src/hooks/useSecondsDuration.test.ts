@@ -9,14 +9,18 @@ describe("splitSeconds", () => {
     ["7200", { amount: "2", unit: "h" }],
     ["129600", { amount: "36", unit: "h" }],
     ["120", { amount: "2", unit: "m" }],
-    ["5000", { amount: "5000", unit: "s" }],
-    ["0", { amount: "0", unit: "s" }]
+    ["5000", { amount: "5000", unit: "s" }]
   ])("shows %s seconds in its largest whole unit", (seconds, expected) => {
     expect(splitSeconds(seconds, "d")).toEqual(expected);
   });
 
   it("never picks weeks, even for a whole number of weeks", () => {
     expect(splitSeconds("604800", "d")).toEqual({ amount: "7", unit: "d" });
+  });
+
+  it("keeps the given unit for 0, which has no unit of its own", () => {
+    expect(splitSeconds("0", "d")).toEqual({ amount: "0", unit: "d" });
+    expect(splitSeconds("0", "h")).toEqual({ amount: "0", unit: "h" });
   });
 
   it("keeps the given unit for an empty value", () => {

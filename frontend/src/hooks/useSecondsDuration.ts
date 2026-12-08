@@ -16,6 +16,8 @@ export const SECONDS_DURATION_UNIT_OPTIONS: { value: SecondsDurationUnit; label:
 
 export const splitSeconds = (seconds: string, emptyUnit: SecondsDurationUnit): Draft => {
   if (seconds === "") return { amount: "", unit: emptyUnit };
+  // 0 has no largest unit, and falling back to seconds would make a typed "1" mean 1 second.
+  if (Number(seconds) === 0) return { amount: "0", unit: emptyUnit };
   const { value, unit } = getObjectFromSeconds(Number(seconds), ["s", "m", "h", "d"]);
   return { amount: String(value), unit: unit as SecondsDurationUnit };
 };

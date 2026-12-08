@@ -238,7 +238,7 @@ export const registerIdentityOidcAuthRouter = async (server: FastifyZodProvider)
             }
           }
 
-          if (data.accessTokenTTL > data.accessTokenMaxTTL) {
+          if (data.accessTokenMaxTTL > 0 && data.accessTokenTTL > data.accessTokenMaxTTL) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,
