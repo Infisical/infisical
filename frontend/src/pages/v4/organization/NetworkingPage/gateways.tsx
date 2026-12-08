@@ -101,15 +101,25 @@ const AutomaticUpdates = () => {
   const editBlock = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings)
     ? undefined
     : RESTRICTED;
+  const isSubOrganization =
+    Boolean(organization?.rootOrgId) && organization?.rootOrgId !== organization?.id;
   return (
     <Card
       title="Automatic gateway updates"
-      description="Gateways update their Infisical CLI to new releases on their own. Turn off to keep every gateway on the version it runs."
+      description={`Gateways update their Infisical CLI to new releases on their own. ${
+        isSubOrganization
+          ? "Set in the root organization, which covers the gateways in its sub-organizations."
+          : "Turn off to keep every gateway on the version it runs."
+      }`}
       action={
         <Switch
           aria-label="Automatic gateway updates"
           checked={organization?.gatewayAutoUpdateEnabled ?? true}
-          disabledReason={editBlock ?? (update.isPending ? "Saving" : undefined)}
+          disabledReason={
+            isSubOrganization
+              ? "Set in the root organization"
+              : (editBlock ?? (update.isPending ? "Saving" : undefined))
+          }
           onCheckedChange={async (next) => {
             try {
               await update.mutateAsync({ orgId, gatewayAutoUpdateEnabled: next });

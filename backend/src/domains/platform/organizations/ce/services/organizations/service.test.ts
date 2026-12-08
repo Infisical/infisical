@@ -64,6 +64,18 @@ describe("OrganizationsService.getOrganization", () => {
     expect(organization).toMatchObject({ id: subOrg.id, pamProjectId: null });
   });
 
+  test("should give a sub-org its root org's gateway auto-update setting", async () => {
+    // Setup
+    const { service, organizationStore, root, subOrg, inSubOrg } = await arrange();
+    organizationStore.add(root, `org-${root.id}`, { gatewayAutoUpdateEnabled: false });
+
+    // Action
+    const organization = await service.getOrganization({ actor: inSubOrg(), orgId: subOrg.id });
+
+    // Assert
+    expect(organization).toMatchObject({ id: subOrg.id, gatewayAutoUpdateEnabled: false });
+  });
+
   test("should refuse a non-member", async () => {
     // Setup
     const { service, root } = await arrange();

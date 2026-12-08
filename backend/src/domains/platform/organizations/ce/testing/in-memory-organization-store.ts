@@ -59,8 +59,13 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   // orgId -> id of its newest PAM project.
   readonly pamProjects = new Map<string, string>();
 
-  add(org: TActorOrg, slug = `org-${org.id}`): void {
-    this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
+  add(org: TActorOrg, slug = `org-${org.id}`, settings: Partial<TOrganizationRow> = {}): void {
+    this.orgs.set(org.id, {
+      ...org,
+      ssoPolicy: { ...org.ssoPolicy },
+      slug,
+      row: { ...rowFor(org, slug), ...settings }
+    });
   }
 
   // For InMemorySubOrgStore.

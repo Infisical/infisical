@@ -127,7 +127,8 @@ export class OrganizationsService implements TOrganizationsService {
     if (OrgLevel.of(actor.org).isSubOrg()) {
       const subOrg = await this.organizationStore.findSubOrg(rootOrgId, actorOrgId);
       if (!subOrg) throw new EntityNotFoundError({ message: `Sub-organization with ID '${actorOrgId}' not found` });
-      organization = subOrg;
+      // A sub-org can't change it, and its gateways follow the root org's.
+      organization = { ...subOrg, gatewayAutoUpdateEnabled: rootOrg.gatewayAutoUpdateEnabled };
     }
 
     return {

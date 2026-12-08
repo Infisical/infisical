@@ -28,7 +28,7 @@ import { useUpdateOrg } from "@app/hooks/api/organization/queries";
 
 export const GatewayPoliciesSection = () => {
   const scopeVariant = useScopeVariant();
-  const { currentOrg } = useOrganization();
+  const { currentOrg, isSubOrganization } = useOrganization();
   const { subscription } = useSubscription();
   const { mutateAsync: updateOrg, isPending } = useUpdateOrg();
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp(["upgradePlan"] as const);
@@ -121,8 +121,10 @@ export const GatewayPoliciesSection = () => {
               <FieldContent>
                 <FieldTitle>Automatic Gateway Updates</FieldTitle>
                 <FieldDescription>
-                  Let gateways update their Infisical CLI to new releases on their own. Turn off to
-                  keep every gateway on the version it runs.
+                  Let gateways update their Infisical CLI to new releases on their own.{" "}
+                  {isSubOrganization
+                    ? "Set in the root organization, which covers the gateways in its sub-organizations."
+                    : "Turn off to keep every gateway on the version it runs."}
                 </FieldDescription>
               </FieldContent>
               <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Settings}>
@@ -133,7 +135,7 @@ export const GatewayPoliciesSection = () => {
                     variant={scopeVariant}
                     checked={isAutoUpdateEnabled}
                     onCheckedChange={handleAutoUpdateToggle}
-                    disabled={!isAllowed || isPending}
+                    disabled={!isAllowed || isPending || isSubOrganization}
                   />
                 )}
               </OrgPermissionCan>
