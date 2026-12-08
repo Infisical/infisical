@@ -85,16 +85,16 @@ export const assertCaInProfileProject = (ca: { projectId: string }, profile: { p
   }
 };
 
-/**
- * Create an RFC 4514 Distinguished Name string from parts.
- * Uses x509 library's Name class to handle all escaping automatically.
- */
 // x509.Name reads a value that starts with # as hex-encoded DER, so "#0c0d2a2e..." would be signed as
 // "*.example.com". Escaping the # keeps the value literal, matching what the policy checked.
 const escapeLeadingHash = (value: string) => (value.startsWith("#") ? `\\${value}` : value);
 
+/**
+ * Create an RFC 4514 Distinguished Name string from parts.
+ * Uses x509 library's Name class for escaping, except a leading # that escapeLeadingHash handles.
+ */
 export const createDistinguishedName = (parts: TDNParts) => {
-  // Build JSON array for x509.Name - the library handles all RFC 4514 escaping
+  // Build JSON array for x509.Name - the library handles RFC 4514 escaping apart from a leading #
   const jsonName: Array<{ [type: string]: string[] }> = [];
   const push = (type: string, value: string) => jsonName.push({ [type]: [escapeLeadingHash(value)] });
 

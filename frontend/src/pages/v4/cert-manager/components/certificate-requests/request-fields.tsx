@@ -194,7 +194,8 @@ export const SubjectAltNamesField = ({
   error,
   rowErrors,
   guidance,
-  revealPolicy
+  revealPolicy,
+  allowsWildcards = true
 }: {
   rows: SanRow[];
   onChange: (rows: SanRow[]) => void;
@@ -203,6 +204,7 @@ export const SubjectAltNamesField = ({
   rowErrors?: Record<string, string>;
   guidance?: SectionGuidance;
   revealPolicy?: boolean;
+  allowsWildcards?: boolean;
 }) => {
   const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -275,7 +277,7 @@ export const SubjectAltNamesField = ({
                     >
                       <Input
                         aria-label={`${SAN_LABELS[row.type]} value`}
-                        placeholder={getSanPlaceholder(row.type)}
+                        placeholder={getSanPlaceholder(row.type, allowsWildcards && !noWildcards)}
                         value={row.value}
                         invalid={Boolean(rowError)}
                         autoComplete="off"
