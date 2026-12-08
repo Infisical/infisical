@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { webcrypto } from "node:crypto";
+
+import * as x509 from "@peculiar/x509";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { KubernetesConnectionMethod } from "./kubernetes-connection-enums";
 import {
@@ -9,7 +12,20 @@ import {
 } from "./kubernetes-connection-schemas";
 
 const GATEWAY_ID = "4b6f2c1e-8a5d-4c3b-9e7f-1a2b3c4d5e6f";
-const CA_CERTIFICATE = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+let CA_CERTIFICATE = "";
+
+beforeAll(async () => {
+  x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  const keys = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const cert = await x509.X509CertificateGenerator.createSelfSigned({
+    name: "CN=Cluster CA",
+    keys: keys as CryptoKeyPair,
+    signingAlgorithm: { name: "ECDSA", hash: "SHA-256" },
+    notBefore: new Date(),
+    notAfter: new Date(Date.now() + 86_400_000)
+  });
+  CA_CERTIFICATE = cert.toString("pem");
+});
 
 const parseCredentials = (overrides: Record<string, unknown>) =>
   KubernetesServiceAccountTokenCredentialsSchema.safeParse({
@@ -52,10 +68,12 @@ describe("KubernetesServiceAccountTokenCredentialsSchema", () => {
     expect(parseCredentials({ sslCertificate: `${CA_CERTIFICATE}\n${CA_CERTIFICATE}` }).success).toBe(true);
   });
 
-  it("requires a token and a PEM CA certificate", () => {
+  it("requires a token and a CA certificate that parses", () => {
     expect(parseCredentials({ token: "   " }).success).toBe(false);
     expect(parseCredentials({ sslCertificate: CA_CERTIFICATE }).success).toBe(true);
-    expect(parseCredentials({ sslCertificate: "MIIB" }).error?.issues[0].message).toMatch(/PEM format/);
+    expect(parseCredentials({ sslCertificate: "MIIB" }).error?.issues[0].message).toMatch(/only PEM certificates/);
+    const unreadable = ["-----BEGIN CERTIFICATE-----", "MIIB", "-----END CERTIFICATE-----"].join("\n");
+    expect(parseCredentials({ sslCertificate: unreadable }).success).toBe(false);
   });
 });
 

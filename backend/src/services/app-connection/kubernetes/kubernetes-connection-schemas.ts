@@ -6,6 +6,7 @@ import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "@app/services/app-connection/app-connection-schemas";
+import { parsePemCertificateChain } from "@app/services/certificate/certificate-fns";
 
 import { APP_CONNECTION_NAME_MAP } from "../app-connection-maps";
 import { KubernetesConnectionMethod } from "./kubernetes-connection-enums";
@@ -44,15 +45,6 @@ const KubernetesClusterUrlSchema = z
     }
   });
 
-const PEM_BEGIN = "-----BEGIN ";
-
-// The CA certificate is returned on reads, so a pasted bundle that also holds a private key must not be stored.
-export const holdsOnlyCertificateBlocks = (pem: string) =>
-  pem
-    .split(PEM_BEGIN)
-    .slice(1)
-    .every((block) => block.startsWith("CERTIFICATE-----"));
-
 export const KubernetesGatewayServiceAccountCredentialsSchema = z.object({});
 
 export const KubernetesServiceAccountTokenCredentialsSchema = z.object({
@@ -70,10 +62,10 @@ export const KubernetesServiceAccountTokenCredentialsSchema = z.object({
     .string()
     .trim()
     .max(16384)
-    .refine((value) => value.includes("-----BEGIN CERTIFICATE-----"), "CA certificate must be in PEM format")
+    // The CA certificate is returned on reads, so a pasted bundle that also holds a private key must not be stored.
     .refine(
-      holdsOnlyCertificateBlocks,
-      "CA certificate can only contain certificates. Remove the private key or any other block from it."
+      (value) => (parsePemCertificateChain(value)?.length ?? 0) > 0,
+      "CA certificate must contain only PEM certificates. Remove the private key or any other block from it."
     )
     .optional()
     .describe("The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.")
