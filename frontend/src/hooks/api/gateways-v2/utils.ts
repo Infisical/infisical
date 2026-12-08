@@ -155,6 +155,14 @@ export const getGatewayUpdateState = (
   };
 };
 
+// These states change on the gateway's next heartbeats, without anyone acting on the page.
+export const isGatewayUpdateInFlight = (
+  gateway?: Pick<TGatewayV2, "autoUpdate" | "cliVersion" | "cliVersionReportedAt">
+) => {
+  const kind = gateway && getGatewayUpdateState(gateway)?.kind;
+  return kind === "updating" || kind === "update-pending";
+};
+
 export type TGatewayTransportHealth = {
   transport: "direct" | "relay";
   label: string;

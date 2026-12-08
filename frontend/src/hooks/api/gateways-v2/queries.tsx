@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import { TGatewayConnectedResources, TGatewayV2WithAuthMethod } from "./types";
+import { isGatewayUpdateInFlight } from "./utils";
+
+const UPDATE_IN_FLIGHT_POLL_MS = 15_000;
 
 export const gatewaysV2QueryKeys = {
   allKey: () => ["gateways-v2"],
@@ -42,5 +45,9 @@ export const useGetGatewayConnectedResources = (gatewayId: string) => {
 };
 
 export const useGetGatewayV2ById = (gatewayId: string) => {
-  return useQuery(gatewaysV2QueryKeys.byId(gatewayId));
+  return useQuery({
+    ...gatewaysV2QueryKeys.byId(gatewayId),
+    refetchInterval: (query) =>
+      isGatewayUpdateInFlight(query.state.data) ? UPDATE_IN_FLIGHT_POLL_MS : false
+  });
 };
