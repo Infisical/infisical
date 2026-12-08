@@ -1,4 +1,5 @@
 import { requestContext } from "@fastify/request-context";
+import { isAxiosError } from "axios";
 import { PostHog } from "posthog-node";
 
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -230,6 +231,12 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   // answer) follows the telemetry setting, so turning telemetry off stops it.
   const isHubSpotSignupAttributionEnabled = () => appCfg.TELEMETRY_ENABLED && isHubSpotSignupTrackingEnabled();
 
+  // HubSpot can echo the submitted fields back in an error response, so only the status and code are logged.
+  const describeHubSpotError = (error: unknown) =>
+    isAxiosError(error)
+      ? { status: error.response?.status, code: error.code }
+      : { message: error instanceof Error ? error.message : String(error) };
+
   const submitHubSpotForm = async (
     formId: string,
     fields: { name: string; value: string }[],
@@ -297,7 +304,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
         await submitHubSpotForm(appCfg.HUBSPOT_SIGNUP_FORM_ID as string, fields, context);
       } catch (error) {
-        logger.error(error, "Failed to send HubSpot signup event");
+        logger.error(describeHubSpotError(error), "Failed to send HubSpot signup event");
       }
     }
   };
@@ -337,7 +344,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
       await submitHubSpotForm(surveyFormId, fields, context);
     } catch (error) {
-      logger.error(error, `Failed to send HubSpot signup attribution [userId=${userId}]`);
+      logger.error(describeHubSpotError(error), `Failed to send HubSpot signup attribution [userId=${userId}]`);
     }
   };
 
