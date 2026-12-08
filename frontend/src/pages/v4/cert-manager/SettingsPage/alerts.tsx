@@ -47,12 +47,11 @@ import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import {
   ALERT_EVENT_LABELS,
-  ALERT_SUBJECT_DEFINITIONS,
   FILTER_DEFINITIONS,
   formatAlertBefore,
   formatRunTimestamp,
   fromApiEventType,
-  getAlertSubject,
+  getAllFiltersLabel,
   getFilterKinds,
   getFilterName,
   LAST_RUN_BADGES,
@@ -73,10 +72,7 @@ const FiltersSummary = ({ alert }: { alert: TAlert }) => {
     const ids: string[] = alert.condition?.[kind] ?? [];
     return ids.length ? [{ kind, ids }] : [];
   });
-  if (!active.length)
-    return (
-      <Meta mono={false}>{ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].allLabel}</Meta>
-    );
+  if (!active.length) return <Meta mono={false}>{getAllFiltersLabel(eventType)}</Meta>;
   const detail = active
     .map(
       ({ kind, ids }) =>

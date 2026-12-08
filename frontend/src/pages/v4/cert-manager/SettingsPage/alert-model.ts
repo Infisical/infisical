@@ -137,7 +137,7 @@ export const getAlertSubject = (eventType: TCertificateAlertEventType) =>
 export const ALERT_SUBJECT_DEFINITIONS: Record<
   AlertSubject,
   {
-    allLabel: string;
+    allLabel?: string;
     filtersHint: string;
     noFilters: string;
     filtersHeading: string;
@@ -153,7 +153,6 @@ export const ALERT_SUBJECT_DEFINITIONS: Record<
       "Narrow which certificates this alert covers, or leave it on every certificate."
   },
   [AlertSubject.Signers]: {
-    allLabel: "All signers",
     filtersHint: "The alert covers only the signers selected below.",
     noFilters: "This alert covers every active signer.",
     filtersHeading: "Signer filters",
@@ -161,7 +160,6 @@ export const ALERT_SUBJECT_DEFINITIONS: Record<
       "Narrow which signers this alert covers, or leave it on every active signer."
   },
   [AlertSubject.CertificateAuthorities]: {
-    allLabel: "All internal CAs",
     filtersHint: "The alert covers only the internal CAs selected below.",
     noFilters: "This alert covers every internal CA with a certificate, whatever its status.",
     filtersHeading: "CA filters",
@@ -363,6 +361,14 @@ export const SOURCE_OPTIONS = Object.values(CertSource).map((source) => ({
 
 export const getNoFiltersDescription = (eventType: TCertificateAlertEventType) =>
   ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].noFilters;
+
+export const getAllFiltersLabel = (eventType: TCertificateAlertEventType) => {
+  const subject = getAlertSubject(eventType);
+  return (
+    ALERT_SUBJECT_DEFINITIONS[subject].allLabel ??
+    FILTER_DEFINITIONS[FILTER_KINDS_BY_SUBJECT[subject][0]].allLabel
+  );
+};
 
 export const getFilterName = (
   kind: CertificateFilterKind,

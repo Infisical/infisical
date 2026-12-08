@@ -100,7 +100,7 @@ export const getAlertSubject = (eventType: TCertificateAlertEventType) =>
 export const ALERT_SUBJECT_DEFINITIONS: Record<
   CertificateAlertSubject,
   {
-    allLabel: string;
+    allLabel?: string;
     filtersHint: string;
     noFilters: string;
     filtersStep: { shortDescription: string; title: string; subtitle: string };
@@ -117,7 +117,6 @@ export const ALERT_SUBJECT_DEFINITIONS: Record<
     }
   },
   [CertificateAlertSubject.Signers]: {
-    allLabel: "All signers",
     filtersHint: "The alert covers only the signers selected below.",
     noFilters: "No filters. This alert covers every active signer.",
     filtersStep: {
@@ -127,9 +126,9 @@ export const ALERT_SUBJECT_DEFINITIONS: Record<
     }
   },
   [CertificateAlertSubject.CertificateAuthorities]: {
-    allLabel: "All internal CAs",
-    filtersHint: "The alert covers only the CAs selected below.",
-    noFilters: "No filters. This alert covers every internal CA with a certificate.",
+    filtersHint: "The alert covers only the internal CAs selected below.",
+    noFilters:
+      "No filters. This alert covers every internal CA with a certificate, whatever its status.",
     filtersStep: {
       shortDescription: "Which CAs",
       title: "CA Filters",
@@ -191,7 +190,7 @@ const ALERT_EVENT_DESCRIPTIONS: Record<TCertificateAlertEventType, (where: strin
   [SignerAlertEventType.CertificateExpiry]: () =>
     "Fires ahead of the expiry date of the certificate each signer currently signs with.",
   [CaAlertEventType.CertificateExpiry]: () =>
-    "Fires ahead of the expiry date of each internal CA's certificate."
+    "Fires ahead of the expiry date of each internal CA's current certificate. External CAs aren't covered."
 };
 
 export const getAlertEventDescription = (
@@ -320,6 +319,14 @@ export const CERTIFICATE_FILTER_DEFINITIONS: Record<
 export const getNoFiltersDescription = (eventType: TCertificateAlertEventType) =>
   ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].noFilters;
 
+export const getAllFiltersLabel = (eventType: TCertificateAlertEventType) => {
+  const subject = getAlertSubject(eventType);
+  return (
+    ALERT_SUBJECT_DEFINITIONS[subject].allLabel ??
+    CERTIFICATE_FILTER_DEFINITIONS[FILTER_KINDS_BY_SUBJECT[subject][0]].allLabel
+  );
+};
+
 export const getFilterName = (
   kind: CertificateFilterKind,
   id: string,
@@ -361,8 +368,7 @@ const STEP_DEFINITIONS = {
     subtitle: "Choose the event that triggers this alert and name it."
   },
   [CertificateAlertStep.Filters]: {
-    name: "Filters",
-    ...ALERT_SUBJECT_DEFINITIONS[CertificateAlertSubject.Certificates].filtersStep
+    name: "Filters"
   },
   [CertificateAlertStep.Channels]: {
     name: "Channels",

@@ -70,8 +70,7 @@ import {
   getAlertResourceId,
   getFilterKinds,
   getFilterName,
-  ALERT_SUBJECT_DEFINITIONS,
-  getAlertSubject,
+  getAllFiltersLabel,
   MAX_ALERTS_PER_APPLICATION,
   pluralize,
   TCertificateAlertScope,
@@ -105,11 +104,7 @@ const AlertFiltersSummary = ({ alert }: { alert: TAlert }) => {
   });
 
   if (!activeFilters.length) {
-    return (
-      <span className="text-muted">
-        {ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)].allLabel}
-      </span>
-    );
+    return <span className="text-muted">{getAllFiltersLabel(eventType)}</span>;
   }
 
   return (
