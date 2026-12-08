@@ -9,7 +9,7 @@ const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth/i;
 const SENSITIVE_PATH = /\/(mfa-session|shared\/secret|secret-request\/secret)\/[^/?#]+/g;
 
 const scrubUrl = (value: string) => {
-  if (!/^(https?:\/\/|\/)/.test(value)) return value;
+  if (!/^(https?:\/\/|\/|\?)/.test(value)) return value;
   const redacted = value.replace(SENSITIVE_PATH, "/$1/:id");
   if (!/[?#]/.test(redacted)) return redacted;
   try {
@@ -17,28 +17,36 @@ const scrubUrl = (value: string) => {
     const sensitive = [...url.searchParams.keys()].filter((key) => SENSITIVE_PARAM.test(key));
     sensitive.forEach((key) => url.searchParams.delete(key));
     url.hash = "";
-    const scrubbed = redacted.startsWith("/") ? `${url.pathname}${url.search}` : url.toString();
-    return sensitive.length || redacted.includes("#") ? scrubbed : redacted;
+    if (!sensitive.length && !redacted.includes("#")) return redacted;
+    if (redacted.startsWith("?")) return url.search;
+    return redacted.startsWith("/") ? `${url.pathname}${url.search}` : url.toString();
   } catch {
     return redacted.replace(/[?#].*$/, "");
   }
 };
 
+const scrubValue = (value: unknown, dropSensitiveKeys = false): unknown => {
+  if (typeof value === "string") return scrubUrl(value);
+  if (Array.isArray(value)) return value.map((item) => scrubValue(item, dropSensitiveKeys));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !dropSensitiveKeys || !SENSITIVE_PARAM.test(key))
+        .map(([key, nested]) => [key, scrubValue(nested, dropSensitiveKeys)])
+    );
+  }
+  return value;
+};
+
 const scrubUrls = (properties?: Record<string, unknown>) =>
-  properties &&
-  Object.fromEntries(
-    Object.entries(properties).map(([key, value]) => [
-      key,
-      typeof value === "string" ? scrubUrl(value) : value
-    ])
-  );
+  properties && (scrubValue(properties) as Record<string, unknown>);
 
 // Feature flag requests send the stored first-touch URLs without passing through before_send.
 const scrubStoredAttribution = (client: PostHog) => {
   ["$initial_person_info", "$initial_referrer_info"].forEach((key) => {
     const stored: unknown = client.persistence?.get_property(key);
     if (!stored || typeof stored !== "object") return;
-    const scrubbed = scrubUrls(stored as Record<string, unknown>);
+    const scrubbed = scrubValue(stored, true);
     if (JSON.stringify(scrubbed) !== JSON.stringify(stored)) {
       client.persistence?.set_property(key, scrubbed);
     }
