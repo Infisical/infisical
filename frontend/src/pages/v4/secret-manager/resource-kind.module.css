@@ -1,3 +1,6 @@
+.kind[data-kind="secret"] {
+  color: var(--cipher-kind-secret);
+}
 .kind[data-kind="folder"] {
   color: var(--cipher-kind-folder);
 }

@@ -32,6 +32,7 @@ export type ShellProductNavItem = {
   id: string;
   label: string;
   icon: IconName;
+  hue: number;
   path: string;
   children?: readonly ShellNavItem[];
 };
@@ -299,6 +300,7 @@ export const productNavItems = (blocked: ReadonlySet<ProjectType>): ShellProduct
         id: product.slug,
         label: product.sidebarLabel,
         icon: product.icon,
+        hue: product.hue,
         path: productHome(product),
         children: pages.length > 1 ? pages : undefined
       };
