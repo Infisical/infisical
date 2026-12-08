@@ -392,6 +392,8 @@ describe("dynamic secret tools", () => {
       dynamicSecrets: [
         {
           ...dynamicSecret,
+          usernameTemplate: "{{identity.name}}-{{random 5}}",
+          metadata: [{ id: "metadata-id", key: "team", value: "platform" }],
           status: DynamicSecretStatus.FailedDeletion,
           statusDetails: "Failed to revoke lease from provider: password authentication failed"
         }
@@ -418,6 +420,8 @@ describe("dynamic secret tools", () => {
         provider: "sql-database",
         defaultTTL: "1h",
         maxTTL: null,
+        usernameTemplate: "{{identity.name}}-{{random 5}}",
+        metadata: [{ key: "team", value: "platform" }],
         status: DynamicSecretStatus.FailedDeletion,
         createdAt: createdAt.toISOString(),
         updatedAt: createdAt.toISOString()
@@ -457,7 +461,32 @@ describe("dynamic secret tools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test("create-dynamic-secret creates it in the project the ID names", async () => {
+  test("create-dynamic-secret refuses a username template with an unknown variable before creating anything", async () => {
+    const create = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "github-totp",
+          defaultTTL: "1h",
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+          usernameTemplate: "{{identity.email}}"
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("usernameTemplate");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  // The service checks the metadata against the role, so a role that allows creating only with certain metadata needs it.
+  test("create-dynamic-secret creates it in the project the ID names, with its metadata and username template", async () => {
     const create = vi.fn().mockResolvedValue({
       ...dynamicSecret,
       type: "totp",
@@ -465,7 +494,7 @@ describe("dynamic secret tools", () => {
       environment: "dev",
       secretPath: "/db",
       gatewayV2Id: null,
-      usernameTemplate: null
+      usernameTemplate: "{{randomUsername}}"
     });
 
     const result = await callMcp<TToolResult>(
@@ -477,7 +506,9 @@ describe("dynamic secret tools", () => {
           ...location,
           dynamicSecretName: "github-totp",
           defaultTTL: "1h",
-          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+          metadata: [{ key: "team", value: "platform" }],
+          usernameTemplate: "{{randomUsername}}"
         }
       },
       { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
@@ -491,7 +522,43 @@ describe("dynamic secret tools", () => {
         path: "/db",
         name: "github-totp",
         defaultTTL: "1h",
-        provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+        provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+        metadata: [{ key: "team", value: "platform" }],
+        usernameTemplate: "{{randomUsername}}"
+      })
+    );
+  });
+
+  test("update-dynamic-secret replaces the metadata and removes the username template when asked", async () => {
+    const updateByName = vi.fn().mockResolvedValue({
+      dynamicSecret: { ...dynamicSecret, usernameTemplate: null },
+      updatedFields: ["metadata", "usernameTemplate"],
+      projectId: "project-id",
+      environment: "dev",
+      secretPath: "/db"
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "update-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "postgres-readonly",
+          metadata: [{ key: "team", value: "data" }],
+          usernameTemplate: null
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { updateByName } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(updateByName).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "postgres-readonly",
+        metadata: [{ key: "team", value: "data" }],
+        usernameTemplate: null
       })
     );
   });

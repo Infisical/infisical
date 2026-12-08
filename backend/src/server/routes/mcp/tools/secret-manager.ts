@@ -14,6 +14,7 @@ import {
   UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
+import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { DynamicSecretStatus, TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { DynamicSecretProviders, DynamicSecretProviderSchema } from "@app/ee/services/dynamic-secret/providers/models";
 import { STALE_SECRET_THRESHOLD_DAYS } from "@app/ee/services/insights/insights-fns";
@@ -31,6 +32,7 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 import { SOFT_DELETE_GRACE_DAYS } from "@app/services/project-env/project-env-queue";
+import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
@@ -136,22 +138,30 @@ const $toSecretImportOutput = ({ id, importEnv, importPath, position, isReplicat
 });
 
 // statusDetails is left out: when deletion fails it holds the provider's raw error text, which can carry connection
-// details, and list-dynamic-secrets is open to Describe Only connections.
+// details, and list-dynamic-secrets is open to Describe Only connections. Only the list has metadata to return: the
+// create and update services don't load it.
 const $toDynamicSecretOutput = ({
   id,
   name,
   type,
   defaultTTL,
   maxTTL,
+  usernameTemplate,
+  metadata,
   status,
   createdAt,
   updatedAt
-}: Pick<TDynamicSecrets, "id" | "name" | "type" | "defaultTTL" | "maxTTL" | "status" | "createdAt" | "updatedAt">) => ({
+}: Pick<
+  TDynamicSecrets,
+  "id" | "name" | "type" | "defaultTTL" | "maxTTL" | "usernameTemplate" | "status" | "createdAt" | "updatedAt"
+> & { metadata?: { key: string; value: string }[] }) => ({
   id,
   name,
   provider: type,
   defaultTTL,
   maxTTL,
+  usernameTemplate,
+  metadata: metadata?.map(({ key, value }) => ({ key, value })),
   status,
   createdAt,
   updatedAt
@@ -1170,11 +1180,27 @@ export const registerSecretManagerTools = ({
         defaultTTL: TtlSchema.describe("How long a lease lasts when it's created without a TTL, such as 1h."),
         maxTTL: TtlSchema.optional().describe(
           "The longest a lease can last from when it's created, renewals included, such as 24h. Without it, there's no limit."
+        ),
+        metadata: ResourceMetadataNonEncryptionSchema.optional().describe(
+          'Metadata as key and value pairs, such as [{"key": "team", "value": "platform"}]. A role can allow creating, changing or leasing only the dynamic secrets that have certain metadata.'
+        ),
+        usernameTemplate: DynamicSecretUsernameTemplateSchema.optional().describe(
+          "How each lease's username is built, such as {{randomUsername}} or {{identity.name}}-{{random 5}}. It can use randomUsername, unixTimestamp, identity.name, dynamicSecret.name, dynamicSecret.type and random N, and the helpers truncate, replace, uppercase and lowercase. Without it, usernames are random. Providers that don't create users ignore it."
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
     },
-    async ({ projectId, environmentSlug, secretPath, dynamicSecretName, provider, defaultTTL, maxTTL }) => {
+    async ({
+      projectId,
+      environmentSlug,
+      secretPath,
+      dynamicSecretName,
+      provider,
+      defaultTTL,
+      maxTTL,
+      metadata,
+      usernameTemplate
+    }) => {
       $assertCanManageDynamicSecrets();
       const dynamicSecret = await server.services.dynamicSecret.create({
         ...actor,
@@ -1184,7 +1210,9 @@ export const registerSecretManagerTools = ({
         name: dynamicSecretName,
         provider,
         defaultTTL,
-        maxTTL
+        maxTTL,
+        metadata,
+        usernameTemplate
       });
 
       await server.services.auditLog.createAuditLog({
@@ -1230,7 +1258,7 @@ export const registerSecretManagerTools = ({
     "update-dynamic-secret",
     {
       description:
-        "Change a dynamic secret's name, TTLs or provider settings. Only what you pass changes. Needs a plan that includes dynamic secrets.",
+        "Change a dynamic secret's name, TTLs, metadata, username template or provider settings. Only what you pass changes. Needs a plan that includes dynamic secrets.",
       inputSchema: SecretLocationSchema.extend({
         dynamicSecretName: DynamicSecretNameSchema,
         newDynamicSecretName: NewDynamicSecretNameSchema.optional().describe("A new name for the dynamic secret."),
@@ -1241,6 +1269,14 @@ export const registerSecretManagerTools = ({
           .optional()
           .describe(
             "The longest a lease can last from when it's created, renewals included, such as 24h. null removes the limit."
+          ),
+        metadata: ResourceMetadataNonEncryptionSchema.optional().describe(
+          'Replaces all of the dynamic secret\'s metadata, such as [{"key": "team", "value": "platform"}]. [] removes it. list-dynamic-secrets shows the current metadata.'
+        ),
+        usernameTemplate: DynamicSecretUsernameTemplateSchema.nullable()
+          .optional()
+          .describe(
+            "A new username template for leases created from now on, written as in create-dynamic-secret. null removes it, so usernames are random."
           ),
         inputs: z
           .record(z.unknown())
@@ -1259,6 +1295,8 @@ export const registerSecretManagerTools = ({
       newDynamicSecretName,
       defaultTTL,
       maxTTL,
+      metadata,
+      usernameTemplate,
       inputs
     }) => {
       $assertCanManageDynamicSecrets();
@@ -1271,6 +1309,8 @@ export const registerSecretManagerTools = ({
         newName: newDynamicSecretName,
         defaultTTL,
         maxTTL,
+        metadata,
+        usernameTemplate,
         // Partial: the service lays these over the stored inputs and checks the result with the provider's schema.
         inputs: inputs as TUpdateDynamicSecretDTO["inputs"]
       });
