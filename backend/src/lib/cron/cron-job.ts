@@ -54,6 +54,7 @@ export const CronJobName = {
   DailyAlertProcessing: "daily-alert-processing",
   SecretScanningStuckScanReaper: "secret-scanning-stuck-scan-reaper",
   InstanceUpdateCheck: "instance-update-check",
+  GatewayCliReleaseRefresh: "gateway-cli-release-refresh",
   SecretReadActivityFlush: "secret-read-activity-flush",
   SecretReadActivityPrune: "secret-read-activity-prune"
 } as const;

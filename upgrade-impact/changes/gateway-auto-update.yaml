@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Gateways update themselves by default
+description: Once a gateway runs an Infisical CLI release with automatic updates, it downloads each new CLI release from GitHub 48 hours after it's published and restarts into it. The instance also checks api.github.com for the latest release every hour, even with an offline license.
+action: To keep gateways on the version you install, turn off Automatic Gateway Updates under Settings > Networking > Gateways before you update their CLI, or set DISABLE_UPDATE_CHECK=true to update only gateways pinned to a version.

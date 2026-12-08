@@ -29,7 +29,14 @@ const gateway = (id: string, name: string, online: boolean, pkcs11: boolean): TG
   canRevoke: false,
   connectedResourcesCount: 0,
   identity: null,
-  capabilities: pkcs11 ? { pkcs11: true } : {}
+  capabilities: pkcs11 ? { pkcs11: true } : {},
+  autoUpdate: {
+    mode: "latest",
+    pinnedVersion: null,
+    organizationEnabled: true,
+    targetVersion: "0.45.20",
+    status: null
+  }
 });
 
 const gateways = () => [

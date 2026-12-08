@@ -493,6 +493,7 @@ export enum EventType {
   // Gateway
   GATEWAY_CREATE = "gateway-create",
   GATEWAY_UPDATE = "gateway-update",
+  GATEWAY_AUTO_UPDATE_SETTINGS_UPDATE = "gateway-auto-update-settings-update",
   GATEWAY_DELETE = "gateway-delete",
   GATEWAY_ENROLL = "gateway-enroll",
   GATEWAY_CONNECT = "gateway-connect",

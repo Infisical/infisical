@@ -195,8 +195,8 @@ describe("gatewayLoadTracker", () => {
     await tracker.recordReportedLoad(GW_B, 7);
 
     const scores = await tracker.getScores([GW_A, GW_B]);
-    expect(scores.get(GW_A)).toEqual({ base: 0, reported: false });
-    expect(scores.get(GW_B)).toEqual({ base: 7, reported: true });
+    expect(scores.get(GW_A)).toEqual({ base: 0, reported: false, draining: false });
+    expect(scores.get(GW_B)).toEqual({ base: 7, reported: true, draining: false });
 
     void tracker.shutdown();
   });
@@ -211,7 +211,25 @@ describe("gatewayLoadTracker", () => {
     // Past the freshness window the stale 40 must not pin the member out of rotation forever. It
     // drops to unreported, which takes the whole pool off load-aware selection.
     await vi.advanceTimersByTimeAsync(40_000);
-    expect((await tracker.getScores([GW_A])).get(GW_A)).toEqual({ base: 0, reported: false });
+    expect((await tracker.getScores([GW_A])).get(GW_A)).toEqual({ base: 0, reported: false, draining: false });
+
+    void tracker.shutdown();
+  });
+
+  test("marks a draining gateway until a report without the flag replaces it", async () => {
+    const tracker = initGatewayLoadTracker(inMemoryKeyStore());
+
+    await tracker.recordReportedLoad(GW_A, 3, true);
+    expect((await tracker.getScores([GW_A])).get(GW_A)).toEqual({ base: 3, reported: true, draining: true });
+
+    // The first report from the restarted gateway leaves the flag off, which puts it back in rotation.
+    await tracker.recordReportedLoad(GW_A, 0);
+    expect((await tracker.getScores([GW_A])).get(GW_A)).toEqual({ base: 0, reported: true, draining: false });
+
+    // A gateway that went quiet while draining is no longer trusted for either value.
+    await tracker.recordReportedLoad(GW_A, 3, true);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect((await tracker.getScores([GW_A])).get(GW_A)).toEqual({ base: 0, reported: false, draining: false });
 
     void tracker.shutdown();
   });

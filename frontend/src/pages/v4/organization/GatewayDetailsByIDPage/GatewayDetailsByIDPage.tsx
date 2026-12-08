@@ -26,11 +26,7 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TGatewayV2WithAuthMethod } from "@app/hooks/api/gateways-v2/types";
-import {
-  formatGatewayCliVersion,
-  getGatewayTransportHealth,
-  getLastSeenHeartbeat
-} from "@app/hooks/api/gateways-v2/utils";
+import { getGatewayTransportHealth, getLastSeenHeartbeat } from "@app/hooks/api/gateways-v2/utils";
 
 import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
@@ -50,35 +46,11 @@ import { TruncatedValue } from "../../networking/truncated-value";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { GatewayDeployCard } from "./deploy";
 import { ConnectedResourcesCard } from "./resources";
+import { GatewayVersion, GatewayVersionDialog } from "./version";
 
 const backHref = (orgId: string) => orgHref(orgId, "/networking?selectedTab=gateways");
 
 const dateTime = (value: string) => format(new Date(value), "PPpp");
-
-const CliVersion = ({ gateway }: { gateway: TGatewayV2WithAuthMethod }) => {
-  if (gateway.cliVersionReportedAt && gateway.cliVersion)
-    return (
-      <Tooltip content={`Reported by the gateway on ${dateTime(gateway.cliVersionReportedAt)}.`}>
-        <span>{formatGatewayCliVersion(gateway.cliVersion)}</span>
-      </Tooltip>
-    );
-  if (gateway.cliVersionReportedAt)
-    return (
-      <Tooltip content="This gateway runs an Infisical CLI release that doesn't report its version. Upgrade it to v0.43.131 or later to see the exact version here.">
-        <span>
-          <Muted>Older than v0.43.131</Muted>
-        </span>
-      </Tooltip>
-    );
-  if (!isGatewayRegistered(gateway)) return <Dash />;
-  return (
-    <Tooltip content="The gateway hasn't reported its Infisical CLI version yet.">
-      <span>
-        <Dash />
-      </span>
-    </Tooltip>
-  );
-};
 
 const Connection = ({ gateway }: { gateway: TGatewayV2WithAuthMethod }) => {
   const transports = getGatewayTransportHealth(gateway);
@@ -165,7 +137,7 @@ export const GatewayDetailsByIDPage = () => {
   const deleteGateway = networking.useDeleteGateway();
   const revokeGateway = networking.useRevokeGateway();
   const heartbeat = networking.useTriggerGatewayHeartbeat();
-  const [dialog, setDialog] = useState<"rename" | "revoke" | "delete">();
+  const [dialog, setDialog] = useState<"rename" | "version" | "revoke" | "delete">();
 
   if (permissionPending || (canList && isPending))
     return <Loader size="page" label="Loading gateway" />;
@@ -280,7 +252,24 @@ export const GatewayDetailsByIDPage = () => {
                 ],
                 ["Health", <GatewayHealth key="health" gateway={gateway} size="md" />],
                 ["Connection", <Connection key="connection" gateway={gateway} />],
-                ["CLI version", <CliVersion key="cli-version" gateway={gateway} />],
+                [
+                  "Version",
+                  <GatewayVersion key="version" gateway={gateway} />,
+                  {
+                    action: (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        icon="pencil"
+                        iconOnly
+                        disabledReason={canEdit ? undefined : RESTRICTED}
+                        onClick={() => setDialog("version")}
+                      >
+                        Edit version
+                      </Button>
+                    )
+                  }
+                ],
                 [
                   "Last seen",
                   lastSeen ? (
@@ -303,6 +292,9 @@ export const GatewayDetailsByIDPage = () => {
           <AuthenticationCard gateway={gateway} canEdit={canEdit} />
         </Stack>
       </DetailLayout>
+      {dialog === "version" && (
+        <GatewayVersionDialog gateway={gateway} onClose={() => setDialog(undefined)} />
+      )}
       <NameDialog
         open={dialog === "rename"}
         onOpenChange={(open) => setDialog(open ? "rename" : undefined)}

@@ -78,6 +78,7 @@ export type TUpdateOrgDTO = {
     blockDuplicateSecretSyncDestinations: boolean;
     allowCrossProjectSecretSharing: boolean;
     requireGatewayPools: boolean;
+    gatewayAutoUpdateEnabled: boolean;
     mcpEnabled: boolean;
     secretShareBrandConfig: TSecretShareBrandConfig;
   }>;

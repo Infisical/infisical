@@ -4,7 +4,7 @@ import { canLoadBalance, pickRandomGateway, shuffleForTieBreak } from "./gateway
 
 // Every member reports unless a test says otherwise; a mixed pool is covered separately.
 const reported = (entries: Record<string, number>): Map<string, TGatewayScore> =>
-  new Map(Object.entries(entries).map(([id, score]) => [id, { score, base: score, reported: true }]));
+  new Map(Object.entries(entries).map(([id, score]) => [id, { score, base: score, reported: true, draining: false }]));
 
 const gateways = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -14,15 +14,15 @@ describe("canLoadBalance", () => {
   });
 
   test("false when no member reports, because a platform-side count is not the same measurement", () => {
-    const legacy = new Map(["a", "b", "c"].map((id) => [id, { score: 1, base: 1, reported: false }]));
+    const legacy = new Map(["a", "b", "c"].map((id) => [id, { score: 1, base: 1, reported: false, draining: false }]));
     expect(canLoadBalance(gateways, legacy)).toBe(false);
   });
 
   test("false when the pool is mid-rollout", () => {
     const mixed = new Map([
-      ["a", { score: 40, base: 40, reported: true }],
-      ["b", { score: 0, base: 0, reported: false }],
-      ["c", { score: 41, base: 41, reported: true }]
+      ["a", { score: 40, base: 40, reported: true, draining: false }],
+      ["b", { score: 0, base: 0, reported: false, draining: false }],
+      ["c", { score: 41, base: 41, reported: true, draining: false }]
     ]);
     expect(canLoadBalance(gateways, mixed)).toBe(false);
   });

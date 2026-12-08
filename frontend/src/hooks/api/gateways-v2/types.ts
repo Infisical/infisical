@@ -1,3 +1,22 @@
+export type TGatewayAutoUpdateState = "idle" | "pending" | "failed" | "disabled";
+
+export type TGatewayAutoUpdateMode = "latest" | "pinned" | "manual";
+
+export type TGatewayAutoUpdate = {
+  mode: TGatewayAutoUpdateMode;
+  // Set only when mode is pinned.
+  pinnedVersion: string | null;
+  organizationEnabled: boolean;
+  targetVersion: string | null;
+  // Null when the gateway runs an Infisical CLI that can't update itself, or hasn't reported yet.
+  status: {
+    state: TGatewayAutoUpdateState;
+    version: string | null;
+    message: string | null;
+    reportedAt: string;
+  } | null;
+};
+
 export type TGatewayV2 = {
   id: string;
   identityId: string | null;
@@ -18,6 +37,7 @@ export type TGatewayV2 = {
     id: string;
   } | null;
   capabilities?: Record<string, unknown>;
+  autoUpdate: TGatewayAutoUpdate;
 };
 
 export type GatewayAwsAuthConfig = {
@@ -101,6 +121,13 @@ export type SettableAuthMethodInput =
       verifyTlsCertificate?: boolean;
     }
   | { method: "token" };
+
+export type TUpdateGatewayDTO = {
+  gatewayId: string;
+  name?: string;
+  authMethod?: SettableAuthMethodInput;
+  autoUpdate?: { mode: "latest" | "manual" } | { mode: "pinned"; pinnedVersion: string };
+};
 
 export type TGatewayEnrollmentToken = {
   token: string;

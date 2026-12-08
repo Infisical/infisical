@@ -1083,6 +1083,7 @@ Run an Infisical [gateway](/documentation/platform/gateways/overview), which let
   ]}
   flags={[
     { name: "--auth-method", value: "<string>", type: "string", description: "Log in as a machine identity with this method instead of enrolling: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, or `oidc-auth`. Can also be set with `INFISICAL_AUTH_METHOD`." },
+    { name: "--auto-update", type: "bool", default: "true", description: "Let the gateway [update itself](/documentation/platform/gateways/auto-update) to the releases Infisical rolls out. Pass `--auto-update=false` to keep the version installed on this host. Can also be set with `INFISICAL_GATEWAY_AUTO_UPDATE`." },
     { name: "--bind", value: "<string>", type: "string", description: "The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port. Can also be set with `INFISICAL_GATEWAY_BIND_ADDRESS`." },
     { name: "--client-id", value: "<string>", type: "string", description: "The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`." },
     { name: "--client-secret", value: "<string>", type: "string", description: "The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`." },
@@ -1136,6 +1137,7 @@ Install or remove a systemd service that runs a gateway. Both commands run only 
     { name: "name", usage: "<name>", required: true, description: "The gateway's name. The service is named after it." },
   ]}
   flags={[
+    { name: "--auto-update", type: "bool", default: "true", description: "Let the service [update the gateway](/documentation/platform/gateways/auto-update) to the releases Infisical rolls out. Pass `--auto-update=false` to keep the version installed on this host." },
     { name: "--bind", value: "<string>", type: "string", description: "The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port." },
     { name: "--domain", value: "<string>", type: "string", description: "The Infisical instance to connect to." },
     { name: "--enroll-method", value: "<string>", type: "string", description: "How the gateway authenticates: `token` for a one-time enrollment token, or `aws` or `gcp` to prove its cloud identity each time the service starts. `kubernetes` isn't available, because in-cluster gateways aren't managed by systemd." },

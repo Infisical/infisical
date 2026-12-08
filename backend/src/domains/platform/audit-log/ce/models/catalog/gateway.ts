@@ -1,6 +1,7 @@
 import { EventType } from "../event-type";
 import type {
   TAuditLogCertKeyAlgorithm,
+  TAuditLogGatewayAutoUpdateMode,
   TAuditLogGatewayTransport,
   TAuditLogResourceAuthMethodType,
   TAuditLogSettableAuthMethod
@@ -42,6 +43,18 @@ export interface GatewayUpdateEvent {
     gatewayId: string;
     name: string;
     previousName: string;
+  };
+}
+
+export interface GatewayAutoUpdateSettingsUpdateEvent {
+  type: EventType.GATEWAY_AUTO_UPDATE_SETTINGS_UPDATE;
+  metadata: {
+    gatewayId: string;
+    name: string;
+    mode: TAuditLogGatewayAutoUpdateMode;
+    pinnedVersion: string | null;
+    previousMode: TAuditLogGatewayAutoUpdateMode;
+    previousPinnedVersion: string | null;
   };
 }
 
@@ -274,6 +287,7 @@ export type TGatewayAuditLogEvent =
   | KmipServerConnectEvent
   | GatewayCreateEvent
   | GatewayUpdateEvent
+  | GatewayAutoUpdateSettingsUpdateEvent
   | GatewayDeleteEvent
   | GatewayEnrollmentTokenCreateEvent
   | GatewayEnrollEvent

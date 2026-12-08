@@ -522,6 +522,7 @@ export interface OrgUpdateEvent {
     kmsProductEnabled?: boolean;
     scannerProductEnabled?: boolean;
     shareSecretsProductEnabled?: boolean;
+    gatewayAutoUpdateEnabled?: boolean;
     mcpEnabled?: boolean;
   };
 }

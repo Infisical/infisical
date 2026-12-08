@@ -2,6 +2,11 @@ import z from "zod";
 
 import { GatewaysV2Schema } from "@app/db/schemas";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { GatewayAutoUpdateMode } from "@app/ee/services/gateway-v2/gateway-v2-auto-update-fns";
+import {
+  GatewayAutoUpdateSettingsInputSchema,
+  GatewayAutoUpdateViewSchema
+} from "@app/ee/services/gateway-v2/gateway-v2-auto-update-schemas";
 import { gatewayTransports } from "@app/ee/services/gateway-v2/gateway-v2-transport-fns";
 import { validateAccountIds, validatePrincipalArns } from "@app/ee/services/resource-auth-method/aws-auth-validators";
 import {
@@ -52,7 +57,8 @@ const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
 });
 
 const GatewayWithAuthMethodSchema = SanitizedGatewayV2Schema.extend({
-  authMethod: AuthMethodViewSchema
+  authMethod: AuthMethodViewSchema,
+  autoUpdate: GatewayAutoUpdateViewSchema
 });
 
 const AwsAuthMethodInputSchema = z
@@ -286,7 +292,8 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
       });
 
       const canRevoke = await server.services.resourceAuthMethod.canRevoke(gateway);
-      return { ...gateway, canRevoke, authMethod: view };
+      const [withAutoUpdate] = await server.services.gatewayV2.withAutoUpdate(gateway.orgId, [gateway]);
+      return { ...withAutoUpdate, canRevoke, authMethod: view };
     }
   });
 
@@ -311,7 +318,8 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
         actor: req.actor
       });
       const canRevoke = await server.services.resourceAuthMethod.canRevoke(gateway);
-      return { ...gateway, canRevoke, authMethod: view };
+      const [withAutoUpdate] = await server.services.gatewayV2.withAutoUpdate(gateway.orgId, [gateway]);
+      return { ...withAutoUpdate, canRevoke, authMethod: view };
     }
   });
 
@@ -327,7 +335,8 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
       params: z.object({ gatewayId: z.string().trim().uuid() }),
       body: z.object({
         name: slugSchema({ field: "name" }).optional().describe(GATEWAYS.UPDATE.name),
-        authMethod: SettableAuthMethodInputSchema.optional().describe(GATEWAYS.UPDATE.authMethod)
+        authMethod: SettableAuthMethodInputSchema.optional().describe(GATEWAYS.UPDATE.authMethod),
+        autoUpdate: GatewayAutoUpdateSettingsInputSchema.optional()
       }),
       response: { 200: GatewayWithAuthMethodSchema }
     },
@@ -407,13 +416,48 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
         }
       }
 
-      const gateway = renamed ?? (await server.services.gatewayV2.getGatewayById({ gatewayId: req.params.gatewayId }));
+      let autoUpdated;
+      const { autoUpdate } = req.body;
+      if (autoUpdate) {
+        const result = await server.services.gatewayV2.updateAutoUpdateSettings({
+          orgPermission: req.actor,
+          gatewayId: req.params.gatewayId,
+          settings: {
+            mode: autoUpdate.mode,
+            pinnedVersion: autoUpdate.mode === GatewayAutoUpdateMode.Pinned ? autoUpdate.pinnedVersion : null
+          }
+        });
+        if (result.isChanged) {
+          // Only a row this request wrote comes from the primary; an unchanged one may be a replica read.
+          autoUpdated = result.gateway;
+
+          await server.services.auditLog.createAuditLog({
+            ...req.auditLogInfo,
+            orgId: req.actor.orgId,
+            event: {
+              type: EventType.GATEWAY_AUTO_UPDATE_SETTINGS_UPDATE,
+              metadata: {
+                gatewayId: result.gateway.id,
+                name: result.gateway.name,
+                mode: result.settings.mode,
+                pinnedVersion: result.settings.pinnedVersion,
+                previousMode: result.previousSettings.mode,
+                previousPinnedVersion: result.previousSettings.pinnedVersion
+              }
+            }
+          });
+        }
+      }
+
+      const gateway =
+        autoUpdated ?? renamed ?? (await server.services.gatewayV2.getGatewayById({ gatewayId: req.params.gatewayId }));
       const view = await server.services.resourceAuthMethod.getByGatewayId({
         resource: { type: "gateway", id: req.params.gatewayId },
         actor: req.actor
       });
       const canRevoke = await server.services.resourceAuthMethod.canRevoke(gateway);
-      return { ...gateway, canRevoke, authMethod: view };
+      const [withAutoUpdate] = await server.services.gatewayV2.withAutoUpdate(gateway.orgId, [gateway]);
+      return { ...withAutoUpdate, canRevoke, authMethod: view };
     }
   });
 

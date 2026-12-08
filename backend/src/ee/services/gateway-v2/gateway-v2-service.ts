@@ -50,6 +50,16 @@ import {
   TGcpAuthMethodConfig,
   TKubernetesAuthMethodConfig
 } from "../resource-auth-method/resource-auth-method-types";
+import {
+  GatewayAutoUpdateMode,
+  getAutoUpdateStatusFields,
+  getGatewayAutoUpdateSettings,
+  resolveGatewayAutoUpdateTarget,
+  TGatewayAutoUpdateReport,
+  TGatewayAutoUpdateSettings,
+  TGatewayAutoUpdateTarget,
+  toGatewayAutoUpdateView
+} from "./gateway-v2-auto-update-fns";
 import { issueGatewayServerCertificate } from "./gateway-v2-certificate-fns";
 import {
   DEFAULT_HEARTBEAT_TTL,
@@ -60,6 +70,7 @@ import {
 } from "./gateway-v2-constants";
 import { TGatewayV2DALFactory, TOfflineGateway } from "./gateway-v2-dal";
 import { emitGatewayOffline, GATEWAY_OFFLINE_BATCH_SIZE } from "./gateway-v2-events";
+import { TGatewayV2ReleaseServiceFactory } from "./gateway-v2-release-service";
 import {
   parseDirectAddress,
   rearmsOfflineAlert,
@@ -79,7 +90,7 @@ type TGatewayV2ServiceFactoryDep = {
   gatewayV2DAL: TGatewayV2DALFactory;
   relayDAL: TRelayDALFactory;
   orgPermissionService: TOrgPermissionService;
-  orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole">;
+  orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole" | "findById">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   eventEmitter: TEventEmitter;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findByGatewayId" | "countByGatewayId">;
@@ -98,6 +109,7 @@ type TGatewayV2ServiceFactoryDep = {
     | "preflightKubernetesConfig"
     | "findKubernetesProxyDependents"
   >;
+  gatewayV2ReleaseService: Pick<TGatewayV2ReleaseServiceFactory, "getLatestVersion">;
 };
 
 // Written on every connect, register and heartbeat, nulls included, so a downgrade or a non-CLI caller clears
@@ -133,12 +145,28 @@ export const gatewayV2ServiceFactory = ({
   pkiDiscoveryConfigDAL,
   pamAccountDAL,
   pamAccountTemplateDAL,
-  resourceAuthMethodService
+  resourceAuthMethodService,
+  gatewayV2ReleaseService
 }: TGatewayV2ServiceFactoryDep) => {
   const $validateIdentityAccessToGateway = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
 
     permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
+  };
+
+  const $getAutoUpdateContext = async (orgId: string) => {
+    const [org, latestVersion] = await Promise.all([
+      orgDAL.findById(orgId),
+      gatewayV2ReleaseService.getLatestVersion()
+    ]);
+    return { orgAutoUpdateEnabled: org?.gatewayAutoUpdateEnabled ?? true, latestVersion };
+  };
+
+  // What each gateway is told to run and what it last reported about getting there, for the gateway pages.
+  const withAutoUpdate = async <T extends TGatewaysV2>(orgId: string, gateways: T[]) => {
+    if (!gateways.length) return [];
+    const context = await $getAutoUpdateContext(orgId);
+    return gateways.map((gateway) => ({ ...gateway, autoUpdate: toGatewayAutoUpdateView({ gateway, ...context }) }));
   };
 
   const $getOrgCAs = async (orgId: string) => {
@@ -372,10 +400,13 @@ export const gatewayV2ServiceFactory = ({
       countMap.set(id, (countMap.get(id) ?? 0) + count);
     }
 
-    return gateways.map((gateway) => ({
-      ...gateway,
-      connectedResourcesCount: countMap.get(gateway.id) ?? 0
-    }));
+    return withAutoUpdate(
+      orgPermission.org.id,
+      gateways.map((gateway) => ({
+        ...gateway,
+        connectedResourcesCount: countMap.get(gateway.id) ?? 0
+      }))
+    );
   };
 
   const getPlatformConnectionDetailsByGatewayId = async ({
@@ -1078,7 +1109,8 @@ export const gatewayV2ServiceFactory = ({
   const heartbeat = async ({
     orgPermission,
     capabilities,
-    userAgent
+    userAgent,
+    autoUpdate
   }: {
     orgPermission: TActorContext;
     userAgent?: string;
@@ -1092,43 +1124,52 @@ export const gatewayV2ServiceFactory = ({
       certificateScan?: boolean;
       windowsCertificateScan?: boolean;
       adcsKerberos?: boolean;
+      autoUpdate?: boolean;
       supported_account_types?: string[];
     };
-  }) => {
+    autoUpdate?: TGatewayAutoUpdateReport;
+  }): Promise<{ autoUpdate: TGatewayAutoUpdateTarget }> => {
     const nextCapabilities = capabilities ?? {};
-    const cliVersionFields = getCliVersionFields(userAgent);
+    const reportedFields = {
+      capabilities: nextCapabilities,
+      ...getCliVersionFields(userAgent),
+      ...getAutoUpdateStatusFields(autoUpdate)
+    };
 
+    let gateway: TGatewaysV2 | undefined;
     if (orgPermission.principal.type === ActorType.GATEWAY) {
-      const gateway = await gatewayV2DAL.findById(orgPermission.principal.id);
+      gateway = await gatewayV2DAL.findById(orgPermission.principal.id);
       if (!gateway || gateway.orgId !== orgPermission.org.id) {
         throw new NotFoundError({ message: `Gateway ${orgPermission.principal.id} not found.` });
       }
-      await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities, ...cliVersionFields });
-      await $checkAllGatewayTransports(gateway.id);
-      return;
+    } else {
+      await $validateIdentityAccessToGateway(orgPermission);
+
+      gateway = await gatewayV2DAL.findOne({
+        orgId: orgPermission.org.id,
+        identityId: orgPermission.principal.id
+      });
+
+      if (!gateway) {
+        throw new NotFoundError({ message: `Gateway for identity ${orgPermission.principal.id} not found.` });
+      }
     }
 
-    await $validateIdentityAccessToGateway(orgPermission);
-
-    const gateway = await gatewayV2DAL.findOne({
-      orgId: orgPermission.org.id,
-      identityId: orgPermission.principal.id
-    });
-
-    if (!gateway) {
-      throw new NotFoundError({ message: `Gateway for identity ${orgPermission.principal.id} not found.` });
-    }
-
-    await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities, ...cliVersionFields });
+    await gatewayV2DAL.updateById(gateway.id, reportedFields);
     await $checkAllGatewayTransports(gateway.id);
+
+    const { orgAutoUpdateEnabled, latestVersion } = await $getAutoUpdateContext(gateway.orgId);
+    return { autoUpdate: resolveGatewayAutoUpdateTarget({ orgAutoUpdateEnabled, gateway, latestVersion }) };
   };
 
   const reportMetrics = async ({
     orgPermission,
-    activeChannels
+    activeChannels,
+    draining
   }: {
     orgPermission: TActorContext;
     activeChannels: number;
+    draining?: boolean;
   }) => {
     let gateway;
     if (orgPermission.principal.type === ActorType.GATEWAY) {
@@ -1147,7 +1188,7 @@ export const gatewayV2ServiceFactory = ({
     // Do not mark the gateway alive here. A load report only proves the gateway can reach us;
     // heartbeat proves we can reach it back over one of its transports. Updating liveness from this
     // would keep a gateway whose inbound path is broken looking healthy.
-    await getGatewayLoadTracker()?.recordReportedLoad(gateway.id, activeChannels);
+    await getGatewayLoadTracker()?.recordReportedLoad(gateway.id, activeChannels, draining);
 
     return { gatewayId: gateway.id, activeChannels };
   };
@@ -1409,6 +1450,29 @@ export const gatewayV2ServiceFactory = ({
     }
   };
 
+  const updateAutoUpdateSettings = async ({
+    orgPermission,
+    gatewayId,
+    settings
+  }: {
+    orgPermission: TActorContext;
+    gatewayId: string;
+    settings: TGatewayAutoUpdateSettings;
+  }) => {
+    const gateway = await $assertCanEditGateway(orgPermission, gatewayId);
+    const previousSettings = getGatewayAutoUpdateSettings(gateway);
+    const pinnedVersion = settings.mode === GatewayAutoUpdateMode.Pinned ? settings.pinnedVersion : null;
+    if (settings.mode === previousSettings.mode && pinnedVersion === previousSettings.pinnedVersion) {
+      return { gateway, settings: previousSettings, previousSettings, isChanged: false };
+    }
+
+    const updated = await gatewayV2DAL.updateById(gateway.id, {
+      autoUpdateMode: settings.mode,
+      autoUpdatePinnedVersion: pinnedVersion
+    });
+    return { gateway: updated, settings: getGatewayAutoUpdateSettings(updated), previousSettings, isChanged: true };
+  };
+
   const createGateway = async ({
     actor,
     name,
@@ -1562,6 +1626,8 @@ export const gatewayV2ServiceFactory = ({
     createGateway,
     renameGateway,
     assertGatewayNameAvailable,
-    connectGateway
+    connectGateway,
+    updateAutoUpdateSettings,
+    withAutoUpdate
   };
 };

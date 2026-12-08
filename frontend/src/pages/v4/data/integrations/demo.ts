@@ -555,7 +555,14 @@ const migrationGateways = [
   cliVersionReportedAt: null,
   canRevoke: true,
   connectedResourcesCount: 0,
-  identity: null
+  identity: null,
+  autoUpdate: {
+    mode: "latest",
+    pinnedVersion: null,
+    organizationEnabled: true,
+    targetVersion: "0.45.20",
+    status: null
+  }
 }));
 
 export const demoConnections = () => store.get();

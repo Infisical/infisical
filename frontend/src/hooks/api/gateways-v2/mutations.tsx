@@ -7,7 +7,8 @@ import { gatewaysV2QueryKeys } from "./queries";
 import {
   SettableAuthMethodInput,
   TGatewayEnrollmentToken,
-  TGatewayV2WithAuthMethod
+  TGatewayV2WithAuthMethod,
+  TUpdateGatewayDTO
 } from "./types";
 
 const invalidateGatewayQueries = (
@@ -68,18 +69,10 @@ export const useCreateGateway = () => {
 export const useUpdateGateway = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      gatewayId,
-      name,
-      authMethod
-    }: {
-      gatewayId: string;
-      name?: string;
-      authMethod?: SettableAuthMethodInput;
-    }) => {
+    mutationFn: async ({ gatewayId, name, authMethod, autoUpdate }: TUpdateGatewayDTO) => {
       const { data } = await apiRequest.patch<TGatewayV2WithAuthMethod>(
         `/api/v3/gateways/${gatewayId}`,
-        { name, authMethod }
+        { name, authMethod, autoUpdate }
       );
       return data;
     },

@@ -1,0 +1,196 @@
+---
+title: "Automatic gateway updates"
+sidebarTitle: "Automatic updates"
+description: "Keep gateways on the latest Infisical CLI release without updating their hosts by hand."
+---
+
+Gateways install new releases of the Infisical CLI on their own, so fixes and new gateway features reach every [gateway](/documentation/platform/gateways/overview) without anyone updating its host. By default, a gateway updates to the latest release once the release has been public for 48 hours, and restarts into it in place. If the new release doesn't work, the gateway goes back to the version it ran before.
+
+Automatic updates are on by default. To keep a gateway on a release you've tested, or on the version you install on its host, [change its version setting](#set-the-gateway-version). To stop updates, [turn them off](#turn-off-automatic-updates) for the organization or on a gateway's host.
+
+## Set the gateway version
+
+Each gateway has a **Version** setting with three options:
+
+- **Latest Release**: the gateway updates to [each new release](#latest-release) once the release has been public for 48 hours (the default)
+- **Pinned Version**: the gateway runs the version you enter, even if someone installs a newer version on its host
+- **Manual Updates**: the gateway keeps the version it runs until you install another version on its host (the gateway runs the new version after it restarts)
+
+To change the setting, your [organization role](/documentation/platform/access-controls/role-based-access-controls) needs the **Edit Gateways** action on the **Gateways** policy.
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        Go to **Settings**, select **Networking**, then open the **Gateways** tab and select the gateway.
+      </Step>
+      <Step>
+        In the **Details** card, select the edit icon next to **Version**.
+      </Step>
+      <Step>
+        Select an option. For **Pinned Version**, enter the version, such as `0.45.19`.
+      </Step>
+      <Step>
+        Select **Save Changes**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the Gateways [Update](/api-reference/endpoints/gateways/update) endpoint with `autoUpdate.mode` set to `latest`, `pinned`, or `manual`. For `pinned`, also send the version in `autoUpdate.pinnedVersion`:
+
+    ```bash
+    curl -X PATCH <your-infisical-domain>/api/v3/gateways/<gateway-id> \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{"autoUpdate": {"mode": "pinned", "pinnedVersion": "0.45.19"}}'
+    ```
+  </Tab>
+</Tabs>
+
+## Turn off automatic updates
+
+If you turn off updates for the organization, each gateway stays on the version it runs. If you turn them off on a gateway's host, the gateway also goes back to the version installed on the host the next time it starts.
+
+### For the organization
+
+To change this setting, you need permission to edit organization settings.
+
+<Steps>
+  <Step>
+    Go to **Settings**, select **Networking**, then open the **Gateways** tab.
+  </Step>
+  <Step>
+    In the **Updates** section, turn off **Automatic Gateway Updates**.
+  </Step>
+</Steps>
+
+Each gateway keeps its **Version** setting, and follows it again when you turn the organization setting back on.
+
+### On the gateway host
+
+Turn off updates on the host to keep the gateway on the version you install there, whatever its settings in Infisical. The gateway's detail page then shows **Off on Host**.
+
+<Tabs>
+  <Tab title="Linux (Production)">
+    Pass `--auto-update=false` when you install the service with [`infisical gateway systemd install`](/cli/reference#gateway-systemd-install):
+
+    ```bash
+    sudo infisical gateway systemd install <gateway-name> \
+      --auto-update=false \
+      --enroll-method=token \
+      --token=<enrollment-token> \
+      --domain=<your-infisical-domain>
+    ```
+
+    If the service is already installed, add `INFISICAL_GATEWAY_AUTO_UPDATE=false` to `/etc/infisical/gateways/<gateway-name>.conf`, then restart the service:
+
+    ```bash
+    sudo systemctl restart <gateway-name>
+    ```
+  </Tab>
+  <Tab title="Foreground">
+    Pass `--auto-update=false` to [`infisical gateway start`](/cli/reference#gateway-start), or set `INFISICAL_GATEWAY_AUTO_UPDATE=false`:
+
+    ```bash
+    infisical gateway start <gateway-name> --auto-update=false
+    ```
+  </Tab>
+  <Tab title="Docker">
+    The gateway updates itself inside its container, so it can run a newer version than the image tag. To keep it on the image's version, set `INFISICAL_GATEWAY_AUTO_UPDATE=false` in the container's environment.
+  </Tab>
+  <Tab title="Kubernetes (Helm)">
+    The gateway updates itself inside its pod, so it can run a newer version than `image.tag`. To keep it on `image.tag`, set `gateway.autoUpdate.enabled` to `false` in the [Gateway Helm chart](/self-hosting/helm-charts/gateway):
+
+    ```bash
+    helm upgrade infisical-gateway infisical/infisical-gateway \
+      --reuse-values \
+      --set gateway.autoUpdate.enabled=false
+    ```
+  </Tab>
+</Tabs>
+
+## Latest release
+
+If a gateway follows the latest release, it updates to the newest stable CLI release that's been public for at least 48 hours. The 48 hours give Infisical time to withdraw a bad release before gateways install it.
+
+If a gateway follows the latest release, it never moves to an older one. If you install a newer release yourself, the gateway keeps it. If you install an older one, the gateway updates again. Changing the image tag of a Docker or Kubernetes gateway counts as installing a release yourself. To keep the versions you install yourself, [set the gateway's version](#set-the-gateway-version) to **Manual Updates**.
+
+If you self-host Infisical, gateways update to the latest release only if your instance can look up the latest release on GitHub, which it does every hour. Your instance can't look up the latest release if it:
+
+- Can't reach `api.github.com`
+- Has [`DISABLE_UPDATE_CHECK`](/self-hosting/configuration/envars#param-disable-update-check) set to `true`
+
+Pinned gateways update either way.
+
+## Update process
+
+When a gateway needs to move to another version, it starts the update at its next check-in with Infisical, within 3 minutes:
+
+1. It waits a random delay of up to 10 minutes, so the gateways in a [pool](/documentation/platform/gateways/gateway-pools) don't all restart at once
+2. It downloads the release and checks the download against the checksums published with the release
+3. If the gateway is in a pool, Infisical opens new connections through the pool's other gateways until the restarted gateway connects to Infisical again
+4. The gateway waits for its open connections, including PAM sessions, to close (after 6 hours, it restarts anyway, which closes them)
+5. It restarts into the new release in place, in the same service, container, or pod
+
+The gateway is offline for the few seconds the restart takes. If the gateway isn't in a pool, Infisical can't reach the gateway's resources during those seconds.
+
+### Failed updates
+
+If an update fails, the gateway keeps running the version it ran before:
+
+- If the download fails, the gateway tries again later, and waits longer after each failure, up to 6 hours
+- If the new release can't run on the host, the gateway doesn't restart into it
+- If the new release doesn't connect to Infisical within 10 minutes of the restart, the gateway goes back to the version it ran before
+- If the new release stops before it connects, the gateway starts on the version it ran before the next time it's started, such as when systemd, Docker, or Kubernetes restarts it
+
+If the new release can't run or doesn't connect, the gateway doesn't try that release again until the gateway restarts, such as when you restart its service or pod. The gateway still moves to another version if you pin one, or if a newer release comes out.
+
+## Update status
+
+The gateway's detail page shows its update status next to its **Version** setting. Hover over the status to see details, such as the version the gateway is updating to or the reason an update failed.
+
+| Status | Meaning |
+| --- | --- |
+| **Up to Date** | The gateway runs its pinned version, or it follows the latest release and runs that release or a newer one |
+| **Update Pending** | The gateway starts the update at its next check-in |
+| **Updating** | The gateway is downloading the release, or waiting for open connections to close |
+| **Update Failed** | The gateway couldn't update and runs the version it ran before |
+| **Off for Org** | Updates are off for every gateway in the organization |
+| **Off on Host** | Updates are off on the gateway's host, or the gateway doesn't run on Linux |
+| **Update Manually** | The gateway's CLI release is too old to update itself, so [update the CLI](/cli/install) on the host once |
+
+## Host requirements
+
+To update itself, a gateway needs:
+
+- Linux, on amd64, arm64, 386, ARMv6, or ARMv7
+- About 400 MB of free disk space in `/var/lib/infisical/gateway-updates`, or in `~/.infisical/gateway-updates` if the gateway doesn't run as root
+- Outbound HTTPS on port 443 to `github.com` and to `release-assets.githubusercontent.com`, which serves GitHub's release downloads
+
+### Release mirror
+
+If the gateway can't reach GitHub, it can download releases from your own server instead:
+
+<Steps>
+  <Step>
+    For each [Infisical CLI release](https://github.com/Infisical/cli/releases) your gateways update to, copy these files to `<base-url>/v<version>/` on your server:
+
+    - `checksums.txt`
+    - The archive for each platform your gateways run on, such as `cli_0.45.19_linux_amd64.tar.gz`
+    - For gateways that use an HSM, the matching `infisical-pkcs11` archive, such as `infisical-pkcs11_0.45.19_linux_amd64.tar.gz`
+  </Step>
+  <Step>
+    On the gateway host, set `INFISICAL_GATEWAY_RELEASE_URL_BASE` to the base URL, such as `https://mirror.example.com/infisical-cli`.
+  </Step>
+</Steps>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Gateway pools" icon="layers" href="/documentation/platform/gateways/gateway-pools">
+    Group gateways so a gateway that's restarting or down doesn't interrupt your resources.
+  </Card>
+  <Card title="Gateway deployment" icon="server" href="/documentation/platform/gateways/gateway-deployment">
+    Deploy a gateway on Linux or Kubernetes.
+  </Card>
+</CardGroup>

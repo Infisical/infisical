@@ -1324,6 +1324,7 @@
                   "documentation/platform/gateways/gateway-deployment",
                   "documentation/platform/gateways/terraform",
                   "documentation/platform/gateways/gateway-pools",
+                  "documentation/platform/gateways/auto-update",
                   "documentation/platform/gateways/security"
                 ]
               },

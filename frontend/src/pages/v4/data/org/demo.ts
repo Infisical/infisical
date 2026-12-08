@@ -47,11 +47,16 @@ const organization = createFixtureStore<Organization>({
   blockDuplicateSecretSyncDestinations: false,
   allowCrossProjectSecretSharing: false,
   requireGatewayPools: false,
+  gatewayAutoUpdateEnabled: true,
   mcpEnabled: true,
   parentOrgId: null,
   rootOrgId: null,
   pamProjectId: null
 });
+
+export const demoGatewayAutoUpdateEnabled = () => organization.get().gatewayAutoUpdateEnabled;
+
+export const useDemoGatewayAutoUpdateEnabled = () => organization.use().gatewayAutoUpdateEnabled;
 
 const announcements = createFixtureStore<TRecentAnnouncementsResponse>({
   lastSeenAnnouncementId: null,

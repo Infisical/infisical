@@ -88,6 +88,7 @@ import { gatewayPoolDalFactory } from "@app/ee/services/gateway-pool/gateway-poo
 import { gatewayPoolMembershipDalFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
 import { gatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { gatewayV2DalFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import { gatewayV2ReleaseServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-release-service";
 import { gatewayV2ServiceFactory, TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { orgGatewayConfigV2DalFactory } from "@app/ee/services/gateway-v2/org-gateway-config-v2-dal";
 import { githubOrgSyncDALFactory } from "@app/ee/services/github-org-sync/github-org-sync-dal";
@@ -2291,6 +2292,11 @@ export const registerRoutes = async (
     resourceAuthMethodService
   });
 
+  const gatewayV2ReleaseService = gatewayV2ReleaseServiceFactory({
+    cronJob,
+    keyStore
+  });
+
   const gatewayV2Service = gatewayV2ServiceFactory({
     orgPermissionService,
     kmsDataKeyService,
@@ -2307,7 +2313,8 @@ export const registerRoutes = async (
     pkiDiscoveryConfigDAL,
     pamAccountDAL,
     pamAccountTemplateDAL,
-    resourceAuthMethodService
+    resourceAuthMethodService,
+    gatewayV2ReleaseService
   });
 
   const gatewayPoolService = gatewayPoolServiceFactory({
@@ -5172,6 +5179,7 @@ export const registerRoutes = async (
   telemetryQueue.startAggregatedEventsJob();
   telemetryQueue.startPkiOrgUsageJob();
   updateCheckService.init();
+  gatewayV2ReleaseService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();
   projectCleanupQueue.init();

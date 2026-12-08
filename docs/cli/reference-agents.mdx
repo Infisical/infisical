@@ -1390,6 +1390,7 @@ With `--auth-method` or `--token`, the gateway logs in as a machine identity ins
 ### Flags
 
 - `--auth-method <string>`: Log in as a machine identity with this method instead of enrolling: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, or `oidc-auth`. Can also be set with `INFISICAL_AUTH_METHOD`.
+- `--auto-update` (default `true`): Let the gateway [update itself](/documentation/platform/gateways/auto-update) to the releases Infisical rolls out. Pass `--auto-update=false` to keep the version installed on this host. Can also be set with `INFISICAL_GATEWAY_AUTO_UPDATE`.
 - `--bind <string>`: The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port. Can also be set with `INFISICAL_GATEWAY_BIND_ADDRESS`.
 - `--client-id <string>`: The machine identity's client ID, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
 - `--client-secret <string>`: The machine identity's client secret, for `--auth-method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
@@ -1458,6 +1459,7 @@ Install and enable a systemd service that runs the gateway. The service is named
 
 ### Flags
 
+- `--auto-update` (default `true`): Let the service [update the gateway](/documentation/platform/gateways/auto-update) to the releases Infisical rolls out. Pass `--auto-update=false` to keep the version installed on this host.
 - `--bind <string>`: The local `host:port` to listen on when Infisical connects to the gateway directly. Defaults to all interfaces on the configured direct port.
 - `--domain <string>`: The Infisical instance to connect to.
 - `--enroll-method <string>`: How the gateway authenticates: `token` for a one-time enrollment token, or `aws` or `gcp` to prove its cloud identity each time the service starts. `kubernetes` isn't available, because in-cluster gateways aren't managed by systemd.

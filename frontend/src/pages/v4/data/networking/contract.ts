@@ -11,7 +11,8 @@ import type {
   TGatewayConnectedResources,
   TGatewayEnrollmentToken,
   TGatewayV2,
-  TGatewayV2WithAuthMethod
+  TGatewayV2WithAuthMethod,
+  TUpdateGatewayDTO
 } from "@app/hooks/api/gateways-v2/types";
 import type { TRelayConnectedGateway } from "@app/hooks/api/relays/queries";
 import type {
@@ -34,10 +35,7 @@ export type NetworkingAdapter = {
     { name: string; authMethod: SettableAuthMethodInput },
     TGatewayV2WithAuthMethod
   >;
-  useUpdateGateway: V4Mutation<
-    { gatewayId: string; name?: string; authMethod?: SettableAuthMethodInput },
-    TGatewayV2WithAuthMethod
-  >;
+  useUpdateGateway: V4Mutation<TUpdateGatewayDTO, TGatewayV2WithAuthMethod>;
   useDeleteGateway: V4Mutation<string>;
   useTriggerGatewayHeartbeat: V4Mutation<string>;
   useMintGatewayToken: V4Mutation<{ gatewayId: string }, TGatewayEnrollmentToken>;

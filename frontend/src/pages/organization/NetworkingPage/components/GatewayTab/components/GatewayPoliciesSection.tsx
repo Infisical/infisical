@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { RefreshCwIcon, ShieldCheck } from "lucide-react";
 
 import { GatewayPoolsUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
@@ -34,6 +34,20 @@ export const GatewayPoliciesSection = () => {
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp(["upgradePlan"] as const);
 
   const isPoolRequired = Boolean(currentOrg?.requireGatewayPools);
+  const isAutoUpdateEnabled = currentOrg?.gatewayAutoUpdateEnabled ?? true;
+
+  const handleAutoUpdateToggle = async (state: boolean) => {
+    if (!currentOrg?.id) return;
+
+    await updateOrg({ orgId: currentOrg.id, gatewayAutoUpdateEnabled: state });
+
+    createNotification({
+      text: state
+        ? "Gateways in this organization now update automatically"
+        : "Gateways in this organization now stay on the version they run",
+      type: "success"
+    });
+  };
 
   const handleToggle = async (state: boolean) => {
     if (!currentOrg?.id) return;
@@ -83,6 +97,42 @@ export const GatewayPoliciesSection = () => {
                     variant={scopeVariant}
                     checked={isPoolRequired}
                     onCheckedChange={handleToggle}
+                    disabled={!isAllowed || isPending}
+                  />
+                )}
+              </OrgPermissionCan>
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle>
+            <RefreshCwIcon className="size-4 text-accent" />
+            Updates
+          </CardTitle>
+          <CardDescription>
+            Control how gateways in your organization keep their Infisical CLI up to date.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>Automatic Gateway Updates</FieldTitle>
+                <FieldDescription>
+                  Let gateways update their Infisical CLI to new releases on their own. Turn off to
+                  keep every gateway on the version it runs.
+                </FieldDescription>
+              </FieldContent>
+              <OrgPermissionCan I={OrgPermissionActions.Edit} a={OrgPermissionSubjects.Settings}>
+                {(isAllowed) => (
+                  <Toggle
+                    id="gateway-auto-update"
+                    aria-label="Automatic gateway updates"
+                    variant={scopeVariant}
+                    checked={isAutoUpdateEnabled}
+                    onCheckedChange={handleAutoUpdateToggle}
                     disabled={!isAllowed || isPending}
                   />
                 )}

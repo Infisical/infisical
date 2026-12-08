@@ -14,10 +14,12 @@ export type TGatewayScore = {
   base: number;
   /** False when this member is too old to report, which disables load-aware selection. */
   reported: boolean;
+  /** The gateway is waiting for its connections to close so it can restart into an update. */
+  draining: boolean;
 };
 
 type TGatewayLoadTracker = {
-  recordReportedLoad: (gatewayId: string, activeChannels: number) => Promise<void>;
+  recordReportedLoad: (gatewayId: string, activeChannels: number, draining?: boolean) => Promise<void>;
   reserve: (gatewayId: string) => Promise<void>;
   claimLeastLoaded: (candidates: { id: string; base: number }[]) => Promise<string | undefined>;
   channelOpened: (gatewayId: string) => void;
@@ -32,6 +34,7 @@ let tracker: TGatewayLoadTracker | undefined;
 
 const REPORTED_LOAD_TTL_SECONDS = 60;
 const REPORTED_LOAD_MAX_AGE_MS = 35_000;
+const DRAINING_FLAG = "draining";
 
 export const initGatewayLoadTracker = (keyStore: TKeyStoreFactory): TGatewayLoadTracker => {
   const reportedKey = KeyStorePrefixes.GatewayReportedLoad;
@@ -66,11 +69,12 @@ export const initGatewayLoadTracker = (keyStore: TKeyStoreFactory): TGatewayLoad
     else pendingReservations.set(gatewayId, [timer]);
   }
 
-  const recordReportedLoad = async (gatewayId: string, activeChannels: number) => {
+  // Pods of the previous release read only the first two fields during a rolling deploy, so new fields go last.
+  const recordReportedLoad = async (gatewayId: string, activeChannels: number, draining = false) => {
     await keyStore.setItemWithExpiry(
       reportedKey(gatewayId),
       REPORTED_LOAD_TTL_SECONDS,
-      `${activeChannels}:${Date.now()}`
+      `${activeChannels}:${Date.now()}${draining ? `:${DRAINING_FLAG}` : ""}`
     );
   };
 
@@ -143,11 +147,11 @@ export const initGatewayLoadTracker = (keyStore: TKeyStoreFactory): TGatewayLoad
 
     const parseStamped = (raw: string | null) => {
       if (!raw) return undefined;
-      const [countStr, tsStr] = raw.split(":");
+      const [countStr, tsStr, flag] = raw.split(":");
       const count = Number(countStr);
       const at = Number(tsStr);
       if (!Number.isFinite(count) || !Number.isFinite(at) || at < reportedCutoff) return undefined;
-      return { count, at };
+      return { count, at, draining: flag === DRAINING_FLAG };
     };
 
     gatewayIds.forEach((gatewayId, idx) => {
@@ -162,7 +166,7 @@ export const initGatewayLoadTracker = (keyStore: TKeyStoreFactory): TGatewayLoad
         occupancy = report.count + openedSinceReport;
       }
 
-      scores.set(gatewayId, { base: occupancy, reported: report !== undefined });
+      scores.set(gatewayId, { base: occupancy, reported: report !== undefined, draining: report?.draining ?? false });
     });
 
     return scores;

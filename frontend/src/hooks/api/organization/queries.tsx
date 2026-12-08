@@ -170,6 +170,7 @@ export const useUpdateOrg = () => {
       blockDuplicateSecretSyncDestinations,
       allowCrossProjectSecretSharing,
       requireGatewayPools,
+      gatewayAutoUpdateEnabled,
       mcpEnabled,
       secretShareBrandConfig
     }) => {
@@ -192,6 +193,7 @@ export const useUpdateOrg = () => {
         blockDuplicateSecretSyncDestinations,
         allowCrossProjectSecretSharing,
         requireGatewayPools,
+        gatewayAutoUpdateEnabled,
         mcpEnabled,
         secretShareBrandConfig
       });

@@ -91,6 +91,11 @@ Example values:
   Air-gapped deployments should set this to `true` to suppress the outbound
   request entirely. Instances configured with an offline license disable the
   check automatically.
+
+  Setting this to `true` also stops the hourly check for the latest Infisical CLI
+  release, so gateways [update themselves](/documentation/platform/gateways/auto-update#latest-release)
+  only if they're pinned to a version. The CLI release check runs even with an
+  offline license, so set this to `true` on any air-gapped instance.
 </ParamField>
 
 <ParamField query="BREACHED_PASSWORD_CHECK_ENABLED" type="bool" optional>

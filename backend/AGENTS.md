@@ -1217,6 +1217,13 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
+Read `src/ee/services/gateway-v2/AGENTS.md` before changing which release a gateway is told to install or what its
+heartbeat or load report may say about updating.
+
+**Route work to a gateway pool only through `selectGatewayFromPool`** (or `runWithPoolFailover`, which calls it), never
+by picking from `findHealthyGatewaysByPoolId` or `listHealthyGateways`. Those only list reachable members, while
+selection also skips members marked suspect after a failed tunnel and members draining before an update restart, and
+balances by reported load.
 
 ### Recording Audit Logs
 

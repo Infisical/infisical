@@ -1,5 +1,6 @@
-## 1.6.1 (Unreleased)
+## 1.7.0 (Unreleased)
 * Bumped the default CLI image from `0.43.134` to `0.44.6`.
+* Added `gateway.autoUpdate.enabled`, on by default. A gateway on a CLI release with auto-update installs the releases Infisical rolls out and restarts into them in place, so it can run a newer version than `image.tag`. Set it to `false` to keep the gateway on `image.tag`.
 
 ## 1.6.0 (September 29, 2026)
 * Added GCP auth enrollment (`gateway.enrollment.method: gcp`). The gateway proves its identity with a token from the GCP metadata server, so no credential is distributed to the cluster or the VM.

@@ -32,6 +32,7 @@ flowchart LR
 |---|---|---|---|---|---|
 | Relay tunnel | Gateway | Relay server | 2222 | TCP (SSH) | Establishes the SSH reverse tunnel. **Egress** |
 | Infisical API | Gateway | Infisical instance host | 443 | TCP (HTTPS) | API communication and certificate requests. **Egress** |
+| Gateway releases | Gateway | `github.com` and `release-assets.githubusercontent.com` | 443 | TCP (HTTPS) | Downloads new releases for [automatic updates](/documentation/platform/gateways/auto-update). **Egress** |
 | Platform to relay | Infisical Platform | Relay server | 8443 | TCP + TLS | Platform connects to the relay, which routes the traffic over the gateway's existing tunnel |
 | Resource access | Gateway | Private resource | the resource's own port (e.g. 5432) | TCP or HTTP | Gateway forwards platform requests to the internal service. Raw TCP for most resources such as databases, HTTP for resources like Kubernetes. **Local** |
 
@@ -39,6 +40,7 @@ On the Gateway host, allow **outbound** access only:
 
 - **TCP 2222** to the relay server (managed relay IP/hostname, or your self-hosted relay's address)
 - **TCP 443** to the Infisical instance host (`app.infisical.com` for US, `eu.infisical.com` for EU, or your self-hosted domain)
+- **TCP 443** to `github.com` and `release-assets.githubusercontent.com`, for [automatic updates](/documentation/platform/gateways/auto-update)
 
 No inbound rules are required.
 
@@ -72,12 +74,14 @@ flowchart LR
 |---|---|---|---|---|---|
 | Gateway listener | Infisical Platform | Gateway's listen address | the port you set with `--listen-address` | TCP + mTLS | Platform connects to the gateway to serve every operation. **Ingress** on the Gateway host |
 | Infisical API | Gateway | Infisical instance host | 443 | TCP (HTTPS) | API communication and certificate requests. **Egress** |
+| Gateway releases | Gateway | `github.com` and `release-assets.githubusercontent.com` | 443 | TCP (HTTPS) | Downloads new releases for [automatic updates](/documentation/platform/gateways/auto-update). **Egress** |
 | Resource access | Gateway | Private resource | the resource's own port (e.g. 5432) | TCP or HTTP | Gateway forwards platform requests to the internal service. **Local** |
 
 On the Gateway host, allow:
 
 - **Inbound** access on the port you set with `--listen-address`, from the Infisical instance host only
 - **Outbound TCP 443** to the Infisical instance host
+- **Outbound TCP 443** to `github.com` and `release-assets.githubusercontent.com`, for [automatic updates](/documentation/platform/gateways/auto-update)
 
 The listen address is the one Infisical dials, and it's written into the Gateway's server certificate, so it has to be stable. An internal DNS name or a load balancer in front of the Gateway both work. Changing it means updating `--listen-address` and restarting the Gateway, so it's issued a certificate for the new address.
 
@@ -87,7 +91,7 @@ By default the Gateway binds the port from `--listen-address` on every interface
 
 <AccordionGroup>
   <Accordion title="Does the Gateway require any inbound ports?">
-    In relay mode, no. The Gateway makes only outbound connections (TCP 2222 to the relay and TCP 443 to the Infisical API), and the platform reaches it back over that same tunnel.
+    In relay mode, no. The Gateway makes only outbound connections (TCP 2222 to the relay, and TCP 443 to the Infisical API and to GitHub for releases), and the platform reaches it back over that same tunnel.
 
     In direct listen mode, yes. The Gateway accepts inbound connections on the port you set with `--listen-address`, and that port needs to be open to the Infisical instance host. Scope the rule to that host rather than opening the port broadly.
   </Accordion>

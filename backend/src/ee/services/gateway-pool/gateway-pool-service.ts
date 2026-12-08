@@ -275,7 +275,7 @@ export const gatewayPoolServiceFactory = ({
     const loadTracker = getGatewayLoadTracker();
     let selected: (typeof eligible)[number] | undefined;
     let claimedAtomically = false;
-    // Outlives the try so the fallback keeps the suspect filter.
+    // Outlives the try so the fallback keeps the suspect and draining filters.
     let pool = eligible;
 
     if (loadTracker) {
@@ -287,6 +287,10 @@ export const gatewayPoolServiceFactory = ({
         pool = candidates.length > 0 ? candidates : eligible;
 
         const scores = await loadTracker.getScores(pool.map((gateway) => gateway.id));
+        // A draining member restarts into an update once its connections close. It still works, so it takes new
+        // work only when every other candidate is draining too.
+        const settled = pool.filter((gateway) => !scores.get(gateway.id)?.draining);
+        if (settled.length > 0) pool = settled;
 
         if (canLoadBalance(pool, scores)) {
           // Two calls would let every concurrent selection read the same minimum and pile onto it.

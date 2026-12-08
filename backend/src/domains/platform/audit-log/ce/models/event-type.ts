@@ -816,6 +816,7 @@ export enum EventType {
   GATEWAY_ENROLLMENT_TOKEN_CREATE = "gateway-enrollment-token-create",
   GATEWAY_ENROLL = "gateway-enroll",
   GATEWAY_CONNECT = "gateway-connect",
+  GATEWAY_AUTO_UPDATE_SETTINGS_UPDATE = "gateway-auto-update-settings-update",
 
   // Resource Auth Methods
   RESOURCE_AUTH_METHOD_LOGIN = "resource-auth-method-login",

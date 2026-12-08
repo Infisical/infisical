@@ -128,5 +128,8 @@ If all gateways in a pool are unhealthy when a request is made, the request fail
   <Accordion title="Can a gateway belong to multiple pools?">
     Yes. A gateway can belong to as many pools as needed, as long as it has connectivity to the resources served by each pool.
   </Accordion>
+  <Accordion title="What happens when a gateway in a pool updates?">
+    When a gateway is about to restart for an [update](/documentation/platform/gateways/auto-update), the platform sends new work to the pool's other gateways until the restarted gateway connects to the platform again.
+  </Accordion>
 </AccordionGroup>
 

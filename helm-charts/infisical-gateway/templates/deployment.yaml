@@ -1,5 +1,6 @@
 {{- $sessionPath := .Values.gateway.pamSessionRecordingsDirectory | default "/var/lib/infisical/session_recordings" }}
 {{- $usePVC := and .Values.persistence.enabled (or .Values.gateway.enrollment.method .Values.persistence.existingClaim) }}
+{{- $autoUpdate := dig "autoUpdate" "enabled" true .Values.gateway }}
 {{- if eq .Values.gateway.enrollment.method "kubernetes" }}
   {{- if not .Values.serviceAccount.automount }}
     {{- fail "serviceAccount.automount must be true when gateway.enrollment.method is 'kubernetes'. The gateway authenticates with the projected service account token of its own pod." }}
@@ -109,6 +110,10 @@ spec:
           env:
             - name: HOME
               value: /home/infisical
+            {{- if not $autoUpdate }}
+            - name: INFISICAL_GATEWAY_AUTO_UPDATE
+              value: "false"
+            {{- end }}
             {{- if eq .Values.gateway.enrollment.method "token" }}
             - name: INFISICAL_ENROLLMENT_TOKEN
               valueFrom:
@@ -204,9 +209,15 @@ spec:
             {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- with .Values.extraEnv }}
+          {{- if or .Values.extraEnv (not $autoUpdate) }}
           env:
+            {{- if not $autoUpdate }}
+            - name: INFISICAL_GATEWAY_AUTO_UPDATE
+              value: "false"
+            {{- end }}
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           {{- if .Values.gateway.listenAddress }}
           ports:

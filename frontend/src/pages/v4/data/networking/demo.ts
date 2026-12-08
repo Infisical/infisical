@@ -1,7 +1,10 @@
+import { useMemo } from "react";
+
 import type { TGatewayPool } from "@app/hooks/api/gateway-pools/types";
 import type {
   GatewayAuthMethodView,
   SettableAuthMethodInput,
+  TGatewayAutoUpdate,
   TGatewayConnectedResources,
   TGatewayV2WithAuthMethod
 } from "@app/hooks/api/gateways-v2/types";
@@ -11,6 +14,7 @@ import type { SubscriptionPlan } from "@app/hooks/api/types";
 
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { demoGatewayAutoUpdateEnabled, useDemoGatewayAutoUpdateEnabled } from "../org/demo";
 import type { NetworkingAdapter } from "./contract";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -42,6 +46,40 @@ const authConfig = (input: SettableAuthMethodInput): GatewayAuthMethodView => {
   return { method: "token", config: {} };
 };
 
+const LATEST_CLI_VERSION = "0.45.20";
+
+const autoUpdateFixture = (
+  status: TGatewayAutoUpdate["status"] = null,
+  pinnedVersion: string | null = null
+): TGatewayAutoUpdate => ({
+  mode: pinnedVersion ? "pinned" : "latest",
+  pinnedVersion,
+  organizationEnabled: true,
+  targetVersion: pinnedVersion ?? LATEST_CLI_VERSION,
+  status
+});
+
+const fixtureTargetVersion = (
+  { mode, pinnedVersion }: TGatewayAutoUpdate,
+  organizationEnabled: boolean
+) => {
+  if (!organizationEnabled || mode === "manual") return null;
+  return mode === "pinned" ? pinnedVersion : LATEST_CLI_VERSION;
+};
+
+// The organization switch lives in the org demo, so the target is resolved on read, as the API does.
+const withOrgAutoUpdate = (
+  gw: TGatewayV2WithAuthMethod,
+  organizationEnabled: boolean
+): TGatewayV2WithAuthMethod => ({
+  ...gw,
+  autoUpdate: {
+    ...gw.autoUpdate,
+    organizationEnabled,
+    targetVersion: fixtureTargetVersion(gw.autoUpdate, organizationEnabled)
+  }
+});
+
 const gateway = (
   gatewayId: string,
   name: string,
@@ -64,6 +102,7 @@ const gateway = (
   connectedResourcesCount: 0,
   identity: null,
   authMethod: { method: "token", config: {} },
+  autoUpdate: autoUpdateFixture(),
   ...extra
 });
 
@@ -78,8 +117,16 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     heartbeat: minutesAgo(1),
     directHeartbeat: minutesAgo(1),
     heartbeatTTL: 180,
+    cliVersion: "0.45.20",
+    cliVersionReportedAt: minutesAgo(1),
     canRevoke: true,
     connectedResourcesCount: 6,
+    autoUpdate: autoUpdateFixture({
+      state: "idle",
+      version: null,
+      message: null,
+      reportedAt: minutesAgo(1)
+    }),
     authMethod: authConfig({
       method: "aws",
       allowedPrincipalArns: "arn:aws:iam::441789203316:role/infisical-gateway",
@@ -90,8 +137,16 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     relayId: RELAY_EU,
     heartbeat: minutesAgo(2),
     heartbeatTTL: 180,
+    cliVersion: "0.45.19",
+    cliVersionReportedAt: minutesAgo(2),
     canRevoke: true,
     connectedResourcesCount: 3,
+    autoUpdate: autoUpdateFixture({
+      state: "pending",
+      version: "0.45.20",
+      message: "Waiting for 3 active connections to close before restarting.",
+      reportedAt: minutesAgo(2)
+    }),
     authMethod: authConfig({
       method: "kubernetes",
       kubernetesHost: "https://k8s.eu-west.internal:6443",
@@ -107,8 +162,19 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     directAddress: "10.20.4.12:8443",
     directHeartbeat: minutesAgo(48),
     heartbeatTTL: 180,
+    cliVersion: "0.45.18",
+    cliVersionReportedAt: minutesAgo(48),
     canRevoke: true,
     connectedResourcesCount: 1,
+    autoUpdate: autoUpdateFixture(
+      {
+        state: "failed",
+        version: "0.45.19",
+        message: "Couldn't download the release: connection to github.com timed out.",
+        reportedAt: minutesAgo(48)
+      },
+      "0.45.19"
+    ),
     authMethod: authConfig({
       method: "gcp",
       type: "gce",
@@ -121,6 +187,8 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     relayId: RELAY_US,
     heartbeat: minutesAgo(1),
     heartbeatTTL: 180,
+    cliVersion: "0.45.12",
+    cliVersionReportedAt: minutesAgo(1),
     canRevoke: true
   }),
   gateway("1d7b3e95-4f2a-4c68-9b0d-6e8f2a4c7b13", "edge-lab", daysAgo(0))
@@ -258,7 +326,19 @@ const ok = <T>(data: T) => ({ data, isPending: false, error: null });
 
 const updateGateway = (gatewayId: string, change: Partial<TGatewayV2WithAuthMethod>) => {
   gateways.update((all) => all.map((gw) => (gw.id === gatewayId ? { ...gw, ...change } : gw)));
-  return gateways.get().find((gw) => gw.id === gatewayId) as TGatewayV2WithAuthMethod;
+  return withOrgAutoUpdate(
+    gateways.get().find((gw) => gw.id === gatewayId) as TGatewayV2WithAuthMethod,
+    demoGatewayAutoUpdateEnabled()
+  );
+};
+
+const useGatewayRows = () => {
+  const all = gateways.use();
+  const organizationEnabled = useDemoGatewayAutoUpdateEnabled();
+  return useMemo(
+    () => all.map((gw) => withOrgAutoUpdate(gw, organizationEnabled)),
+    [all, organizationEnabled]
+  );
 };
 
 const updateRelay = (relayId: string, change: Partial<TRelayWithAuthMethod>) => {
@@ -276,9 +356,10 @@ const enrollment = () => ({
 export const networkingDemo: NetworkingAdapter = {
   useSubscription: () =>
     ok({ gateway: true, gatewayPool: true, enterpriseAppConnections: true } as SubscriptionPlan),
-  useGateways: () => ok(gateways.use()),
-  useConnectedGateways: () => ok(gateways.use().filter((gw) => gw.heartbeat || gw.directHeartbeat)),
-  useGateway: (gatewayId) => ok(gateways.use().find((gw) => gw.id === gatewayId)),
+  useGateways: () => ok(useGatewayRows()),
+  useConnectedGateways: () =>
+    ok(useGatewayRows().filter((gw) => gw.heartbeat || gw.directHeartbeat)),
+  useGateway: (gatewayId) => ok(useGatewayRows().find((gw) => gw.id === gatewayId)),
   useGatewayResources: (gatewayId) =>
     ok(
       (gateways.use().find((gw) => gw.id === gatewayId)?.connectedResourcesCount ?? 0) > 0
@@ -292,12 +373,22 @@ export const networkingDemo: NetworkingAdapter = {
     gateways.update((all) => [...all, created]);
     return created;
   }),
-  useUpdateGateway: fixtureMutation(({ gatewayId, name, authMethod }) =>
-    updateGateway(gatewayId, {
+  useUpdateGateway: fixtureMutation(({ gatewayId, name, authMethod, autoUpdate }) => {
+    const current = gateways.get().find((gw) => gw.id === gatewayId);
+    return updateGateway(gatewayId, {
       ...(name ? { name } : {}),
-      ...(authMethod ? { authMethod: authConfig(authMethod) } : {})
-    })
-  ),
+      ...(authMethod ? { authMethod: authConfig(authMethod) } : {}),
+      ...(current && autoUpdate
+        ? {
+            autoUpdate: {
+              ...current.autoUpdate,
+              mode: autoUpdate.mode,
+              pinnedVersion: autoUpdate.mode === "pinned" ? autoUpdate.pinnedVersion : null
+            }
+          }
+        : {})
+    });
+  }),
   useDeleteGateway: fixtureMutation((gatewayId: string) => {
     gateways.update((all) => all.filter((gw) => gw.id !== gatewayId));
     pools.update((all) =>

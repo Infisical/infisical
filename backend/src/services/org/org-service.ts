@@ -358,6 +358,7 @@ export const orgServiceFactory = ({
       blockDuplicateSecretSyncDestinations,
       allowCrossProjectSecretSharing,
       requireGatewayPools,
+      gatewayAutoUpdateEnabled,
       mcpEnabled,
       secretShareBrandConfig
     }
@@ -487,6 +488,7 @@ export const orgServiceFactory = ({
       blockDuplicateSecretSyncDestinations,
       allowCrossProjectSecretSharing,
       requireGatewayPools,
+      gatewayAutoUpdateEnabled,
       mcpEnabled,
       secretShareBrandConfig
     });

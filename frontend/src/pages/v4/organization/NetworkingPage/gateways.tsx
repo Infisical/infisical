@@ -25,7 +25,7 @@ import type { TGatewayPool } from "@app/hooks/api/gateway-pools/types";
 import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 
 import { useOrgPermission } from "../../access/permissions";
-import { toast } from "../../access/toast";
+import { failed, saved, toast } from "../../access/toast";
 import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
@@ -85,6 +85,42 @@ const Enforcement = ({ onUpgrade }: { onUpgrade: () => void }) => {
                 ? "Resources in this organization now require a gateway pool"
                 : "Resources in this organization can now use individual gateways"
             });
+          }}
+        />
+      }
+    />
+  );
+};
+
+const AutomaticUpdates = () => {
+  const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
+  const org = useV4Adapter("org");
+  const { data: organization } = org.useOrganization(orgId);
+  const update = org.useUpdateOrganization();
+  const { permission } = useOrgPermission();
+  const editBlock = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings)
+    ? undefined
+    : RESTRICTED;
+  return (
+    <Card
+      title="Automatic gateway updates"
+      description="Gateways update their Infisical CLI to new releases on their own. Turn off to keep every gateway on the version it runs."
+      action={
+        <Switch
+          aria-label="Automatic gateway updates"
+          checked={organization?.gatewayAutoUpdateEnabled ?? true}
+          disabledReason={editBlock ?? (update.isPending ? "Saving" : undefined)}
+          onCheckedChange={async (next) => {
+            try {
+              await update.mutateAsync({ orgId, gatewayAutoUpdateEnabled: next });
+              saved(
+                next
+                  ? "Gateways in this organization now update automatically"
+                  : "Gateways in this organization now stay on the version they run"
+              );
+            } catch (error) {
+              failed("Automatic gateway updates were not changed", error);
+            }
           }}
         />
       }
@@ -316,6 +352,7 @@ export const GatewaysPanel = ({
         />
       )}
       <Enforcement onUpgrade={() => onDialogChange("upgrade")} />
+      <AutomaticUpdates />
       <NameDialog
         open={dialog === "gateway"}
         onOpenChange={(open) => !open && onDialogChange(undefined)}

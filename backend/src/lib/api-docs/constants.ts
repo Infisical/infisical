@@ -952,7 +952,9 @@ export const MCP_CONNECTIONS = {
 export const ORGANIZATIONS = {
   UPDATE: {
     mcpEnabled:
-      "Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting."
+      "Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting.",
+    gatewayAutoUpdateEnabled:
+      "Whether the organization's gateways update their Infisical CLI on their own. Turning it off keeps every gateway on the version it runs, whatever its own setting."
   },
   LIST_USER_MEMBERSHIPS: {
     organizationId: "The ID of the organization to get memberships from."
@@ -5053,11 +5055,40 @@ export const GATEWAYS = {
     cliVersion:
       "Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.",
     cliVersionReportedAt:
-      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified."
+      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified.",
+    autoUpdate: "How the gateway keeps its Infisical CLI up to date, and what it last reported about it.",
+    autoUpdateMode:
+      "latest: the gateway updates to each Infisical CLI release 48 hours after it's published, and never moves to an older one. pinned: the gateway moves to pinnedVersion, even when it is older than the version the gateway runs. manual: Infisical doesn't update the gateway, which keeps the version it runs until someone installs another one on its host.",
+    autoUpdatePinnedVersion:
+      "Infisical CLI version the gateway is pinned to, such as 0.45.19. Null unless mode is pinned.",
+    autoUpdateOrganizationEnabled:
+      "Whether automatic gateway updates are on for the organization. When off, no gateway in the organization updates itself.",
+    autoUpdateTargetVersion:
+      "Infisical CLI version Infisical tells the gateway to run: the pinned version, or else the newest release that has been public for 48 hours. A gateway that follows the latest release never moves to an older one. Null when automatic gateway updates are off for the organization, mode is manual, or the gateway follows the latest release and no release is known yet.",
+    autoUpdateStatus:
+      "What the gateway last reported about updating itself. Null when the gateway runs an Infisical CLI that can't update itself.",
+    autoUpdateStatusState:
+      "idle: nothing to do. pending: downloading the target, or waiting for active connections to close before restarting into it. failed: the last attempt at version failed and the gateway still runs its previous version. disabled: the gateway can't update itself, see message.",
+    autoUpdateStatusVersion: "The version the status is about: the one being installed, or the one that failed.",
+    autoUpdateStatusMessage: "Details from the gateway, such as why an update failed.",
+    autoUpdateStatusReportedAt: "When the gateway reported this status."
+  },
+  HEARTBEAT: {
+    autoUpdate:
+      "The gateway's report on updating itself. Sent by Infisical CLI releases that can update themselves; leave it out otherwise.",
+    autoUpdateStatus: "Where the gateway is with updating itself.",
+    autoUpdateVersion: "The version the status is about: the one being installed, or the one that failed.",
+    autoUpdateMessage: "Details to show an admin, such as why an update failed.",
+    autoUpdateTargetVersion:
+      "Infisical CLI version the gateway should run. Null when it should keep its current version.",
+    autoUpdatePinned:
+      "Whether targetVersion is pinned, in which case the gateway installs it even when it is older than the version it runs."
   },
   METRICS_REPORT: {
     activeChannels:
       "Number of channels the gateway is currently serving. Used to route new work to the least busy member of a gateway pool.",
+    draining:
+      "True while the gateway waits for its open connections to close so it can restart into another Infisical CLI release. A gateway pool sends new work to its other members meanwhile.",
     gatewayId: "ID of the gateway the report was recorded against."
   },
   CREATE: {
@@ -5068,7 +5099,12 @@ export const GATEWAYS = {
   UPDATE: {
     name: "New name for the gateway. Renaming does not affect the gateway's ID, so resources referencing it keep working.",
     authMethod:
-      "Replacement auth method. Same shape as in create: `aws` with allowlists, `gcp` with GCP allowlists, `kubernetes` with cluster config, or `token` with no config. Existing gateways keep working until they restart and re-authenticate via the new method."
+      "Replacement auth method. Same shape as in create: `aws` with allowlists, `gcp` with GCP allowlists, `kubernetes` with cluster config, or `token` with no config. Existing gateways keep working until they restart and re-authenticate via the new method.",
+    autoUpdate: "How the gateway keeps its Infisical CLI up to date.",
+    autoUpdateMode:
+      "latest: update to each Infisical CLI release 48 hours after it's published. pinned: run pinnedVersion, even when the gateway runs a newer one. manual: don't update the gateway, which keeps the version it runs until someone installs another one on its host.",
+    autoUpdatePinnedVersion:
+      "Infisical CLI version to pin the gateway to, such as 0.45.19. The gateway refuses a release too old to update itself and reports why in its status."
   },
   AUTH_METHOD: {
     allowedPrincipalArns:

@@ -2,6 +2,11 @@ import z from "zod";
 
 import { GatewaysV2Schema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import {
+  GatewayAutoUpdateDirectiveSchema,
+  GatewayAutoUpdateViewSchema,
+  GatewayHeartbeatAutoUpdateReportSchema
+} from "@app/ee/services/gateway-v2/gateway-v2-auto-update-schemas";
 import { gatewayTransports } from "@app/ee/services/gateway-v2/gateway-v2-transport-fns";
 import { GATEWAYS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -108,7 +113,8 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     schema: {
       operationId: "gatewayMetricsReport",
       body: z.object({
-        activeChannels: z.number().int().min(0).max(1_000_000).describe(GATEWAYS.METRICS_REPORT.activeChannels)
+        activeChannels: z.number().int().min(0).max(1_000_000).describe(GATEWAYS.METRICS_REPORT.activeChannels),
+        draining: z.boolean().optional().describe(GATEWAYS.METRICS_REPORT.draining)
       }),
       response: {
         200: z.object({
@@ -121,7 +127,8 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       return server.services.gatewayV2.reportMetrics({
         orgPermission: req.actor,
-        activeChannels: req.body.activeChannels
+        activeChannels: req.body.activeChannels,
+        draining: req.body.draining
       });
     }
   });
@@ -147,26 +154,30 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
               certificateScan: z.boolean().optional(),
               windowsCertificateScan: z.boolean().optional(),
               adcsKerberos: z.boolean().optional(),
+              autoUpdate: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
-            .optional()
+            .optional(),
+          autoUpdate: GatewayHeartbeatAutoUpdateReportSchema
         })
         .nullish(),
       response: {
         200: z.object({
-          message: z.string()
+          message: z.string(),
+          autoUpdate: GatewayAutoUpdateDirectiveSchema
         })
       }
     },
     onRequest: verifyAuth([AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.GATEWAY_ACCESS_TOKEN]),
     handler: async (req) => {
-      await server.services.gatewayV2.heartbeat({
+      const { autoUpdate } = await server.services.gatewayV2.heartbeat({
         orgPermission: req.actor,
         capabilities: req.body?.capabilities,
+        autoUpdate: req.body?.autoUpdate,
         userAgent: req.headers["user-agent"]
       });
 
-      return { message: "Successfully triggered heartbeat" };
+      return { message: "Successfully triggered heartbeat", autoUpdate };
     }
   });
 
@@ -178,7 +189,8 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
       response: {
         200: SanitizedGatewayV2Schema.extend({
           identity: z.object({ name: z.string(), id: z.string() }).nullable(),
-          connectedResourcesCount: z.number()
+          connectedResourcesCount: z.number(),
+          autoUpdate: GatewayAutoUpdateViewSchema
         }).array()
       }
     },

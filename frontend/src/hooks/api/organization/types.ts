@@ -43,6 +43,7 @@ export type Organization = {
   blockDuplicateSecretSyncDestinations: boolean;
   allowCrossProjectSecretSharing: boolean;
   requireGatewayPools: boolean;
+  gatewayAutoUpdateEnabled: boolean;
   mcpEnabled: boolean;
   parentOrgId: string | null;
   rootOrgId: string | null;
@@ -85,6 +86,7 @@ export type UpdateOrgDTO = {
   blockDuplicateSecretSyncDestinations?: boolean;
   allowCrossProjectSecretSharing?: boolean;
   requireGatewayPools?: boolean;
+  gatewayAutoUpdateEnabled?: boolean;
   mcpEnabled?: boolean;
   secretShareBrandConfig?: TSecretShareBrandConfig;
 };

@@ -202,7 +202,14 @@ const gateway = (id: string, name: string): TGatewayV2 => ({
   cliVersionReportedAt: null,
   canRevoke: true,
   connectedResourcesCount: 3,
-  identity: null
+  identity: null,
+  autoUpdate: {
+    mode: "latest",
+    pinnedVersion: null,
+    organizationEnabled: true,
+    targetVersion: "0.45.20",
+    status: null
+  }
 });
 
 const relay = (id: string): TRelay => ({

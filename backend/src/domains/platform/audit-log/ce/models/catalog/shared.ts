@@ -14,6 +14,8 @@ export type TAuditLogTrustedIp = {
 
 export type TAuditLogGatewayTransport = "direct" | "relay";
 
+export type TAuditLogGatewayAutoUpdateMode = "latest" | "pinned" | "manual";
+
 export type TAuditLogCertificateSource = "issued" | "discovered" | "imported";
 
 export type TAuditLogPkiKeystorePasswordChange = "set" | "cleared";

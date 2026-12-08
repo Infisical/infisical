@@ -45,7 +45,9 @@ describe("selectGatewayFromPool under load-tracker failure", () => {
     // Without this the load-aware branch throws and every test silently measures the random fallback.
     claimLeastLoaded.mockImplementation(async (c: { id: string }[]) => c[0]?.id);
     getSuspect.mockResolvedValue(new Set<string>());
-    getScores.mockResolvedValue(new Map(MEMBERS.map((m) => [m.id, { score: 0, base: 0, reported: true }])));
+    getScores.mockResolvedValue(
+      new Map(MEMBERS.map((m) => [m.id, { score: 0, base: 0, reported: true, draining: false }]))
+    );
   });
 
   test("still selects, and spreads, when Redis reads fail", async () => {
@@ -89,6 +91,36 @@ describe("selectGatewayFromPool under load-tracker failure", () => {
     getSuspect.mockResolvedValue(new Set(["gw-a", "gw-b", "gw-c"]));
     // Refusing to route at all would be a guaranteed outage; the marks may simply have aged badly.
     await expect(svc.selectGatewayFromPool({ poolId: POOL_ID })).resolves.toBeDefined();
+  });
+
+  test("skips a draining member but still routes when every member is draining", async () => {
+    const svc = buildService();
+    const scoresWithDraining = (draining: string[]) =>
+      new Map(MEMBERS.map((m) => [m.id, { base: 0, reported: true, draining: draining.includes(m.id) }]));
+    getScores.mockResolvedValue(scoresWithDraining(["gw-a"]));
+    const picked = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      picked.add((await svc.selectGatewayFromPool({ poolId: POOL_ID })).id);
+    }
+    expect(picked).toEqual(new Set(["gw-b", "gw-c"]));
+
+    getScores.mockResolvedValue(scoresWithDraining(["gw-a", "gw-b", "gw-c"]));
+    // A draining member still serves, so refusing it would turn an update into an outage.
+    await expect(svc.selectGatewayFromPool({ poolId: POOL_ID })).resolves.toBeDefined();
+  });
+
+  test("prefers a draining member over a suspect one", async () => {
+    const svc = buildService();
+    getSuspect.mockResolvedValue(new Set(["gw-b", "gw-c"]));
+    getScores.mockResolvedValue(
+      new Map(MEMBERS.map((m) => [m.id, { base: 0, reported: true, draining: m.id === "gw-a" }]))
+    );
+
+    for (let i = 0; i < 50; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect((await svc.selectGatewayFromPool({ poolId: POOL_ID })).id).toBe("gw-a");
+    }
   });
 
   test("actually uses the load-aware claim, not the random fallback", async () => {
@@ -186,7 +218,9 @@ describe("runWithPoolFailover", () => {
     markSuspect.mockResolvedValue(undefined);
     reserve.mockResolvedValue(undefined);
     getSuspect.mockResolvedValue(new Set<string>());
-    getScores.mockResolvedValue(new Map(MEMBERS.map((m) => [m.id, { score: 0, base: 0, reported: true }])));
+    getScores.mockResolvedValue(
+      new Map(MEMBERS.map((m) => [m.id, { score: 0, base: 0, reported: true, draining: false }]))
+    );
   });
 
   test("returns the result and the member it ran on", async () => {

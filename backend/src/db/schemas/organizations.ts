@@ -50,7 +50,8 @@ export const OrganizationsSchema = z.object({
   aiConnectionId: z.string().uuid().nullable().optional(),
   aiModel: z.string().nullable().optional(),
   allowedMfaMethods: z.string().array().nullable().optional(),
-  mcpEnabled: z.boolean().default(true)
+  mcpEnabled: z.boolean().default(true),
+  gatewayAutoUpdateEnabled: z.boolean().default(true)
 });
 
 export type TOrganizations = z.infer<typeof OrganizationsSchema>;

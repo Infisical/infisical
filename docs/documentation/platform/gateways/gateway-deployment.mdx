@@ -82,6 +82,7 @@ General use is the gateway acting as a network path to a private resource, such 
     | -------- | ------------------------------------ | ---- | ------------------------------------------ |
     | TCP      | Relay Server IP/Hostname             | 2222 | SSH reverse tunnel establishment           |
     | TCP      | Infisical instance host (US/EU, other)  | 443  | API communication and certificate requests |
+    | TCP      | `github.com` and `release-assets.githubusercontent.com` | 443 | Downloads for [automatic updates](/documentation/platform/gateways/auto-update) |
 
     For managed relays, allow outbound traffic to the provided relay server IP/hostname. For self-hosted relays, allow outbound traffic to your own relay server address.
 
@@ -91,6 +92,7 @@ General use is the gateway acting as a network path to a private resource, such 
 
     - **Inbound** on the port in your listen address, from the Infisical instance host only
     - **Outbound TCP 443** to the Infisical instance host
+    - **Outbound TCP 443** to `github.com` and `release-assets.githubusercontent.com`, for [automatic updates](/documentation/platform/gateways/auto-update)
 
     <Tip>
       For the full connection model, a complete port reference, and firewall details (including self-hosted relays and HTTP forward proxies), see the [Network Architecture](/documentation/platform/gateways/network-architecture) page.
@@ -440,6 +442,7 @@ In relay mode, no. The gateway only makes outbound connections:
 
 - **Outbound SSH** to relay servers on port 2222
 - **Outbound HTTPS** to Infisical API endpoints on port 443
+- **Outbound HTTPS** to GitHub on port 443, for [automatic updates](/documentation/platform/gateways/auto-update)
 - **SSH reverse tunnels** carry all return traffic, so nothing needs to be configured for it
 
 In direct listen mode, one inbound port has to be open: the port in your listen address, reachable from the Infisical instance host. Scope the rule to that host so the port isn't open to anything else.

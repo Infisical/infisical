@@ -808,6 +808,7 @@ const organization = (state: AccessState, subOrganization: boolean): Organizatio
   blockDuplicateSecretSyncDestinations: false,
   allowCrossProjectSecretSharing: false,
   requireGatewayPools: false,
+  gatewayAutoUpdateEnabled: true,
   mcpEnabled: true,
   parentOrgId: subOrganization ? DEMO_ROOT_ORG_ID : null,
   rootOrgId: subOrganization ? DEMO_ROOT_ORG_ID : null,

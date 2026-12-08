@@ -72,6 +72,12 @@ gateway:
 
   pamSessionRecordingsDirectory: /var/lib/infisical/session_recordings
 
+  autoUpdate:
+    # The gateway installs the releases Infisical rolls out and restarts into them in place, so it can
+    # run a newer version than image.tag. Set to false to keep the gateway on image.tag. Images older
+    # than gateway auto-update ignore this.
+    enabled: true
+
 # Persistent storage for the gateway (credentials and session recordings).
 # Required when enrollment.method=token so credentials survive pod restarts.
 # Optional when enrollment.method is aws, gcp or kubernetes, since all three re-authenticate

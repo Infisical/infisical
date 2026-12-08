@@ -499,6 +499,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.IMPORT_VAULT_SECRETS]: "Import Vault secrets",
   [EventType.GATEWAY_CREATE]: "Create gateway",
   [EventType.GATEWAY_UPDATE]: "Update gateway",
+  [EventType.GATEWAY_AUTO_UPDATE_SETTINGS_UPDATE]: "Update gateway auto-update settings",
   [EventType.GATEWAY_DELETE]: "Delete gateway",
   [EventType.GATEWAY_ENROLL]: "Enroll gateway (legacy)",
   [EventType.GATEWAY_CONNECT]: "Gateway connect",
