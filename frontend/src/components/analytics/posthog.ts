@@ -86,9 +86,10 @@ const withoutPageUrls = (properties?: Properties) =>
   properties &&
   Object.fromEntries(Object.entries(properties).filter(([key]) => !PAGE_URL_PROPERTY.test(key)));
 
-// Feedback carries its own route-level page, so the concrete URL (resource names, folder paths) stays out.
-const scrubFeedbackUrls = (result: CaptureResult | null) =>
-  result?.event === "survey sent"
+// Feedback carries its own route-level page, and v4 events need only their own properties, so the
+// concrete URL (OAuth codes, resource names, folder paths) stays out of both.
+const scrubPageUrls = (result: CaptureResult | null) =>
+  result && (result.event === "survey sent" || result.event.startsWith("V4 "))
     ? {
         ...result,
         properties: withoutPageUrls(result.properties) ?? {},
@@ -131,7 +132,7 @@ export const initPostHog = (): PostHog | undefined => {
       disable_conversations: true,
       disable_web_experiments: true,
       disable_external_dependency_loading: true,
-      before_send: (event) => scrubFeedbackUrls(beforeSend(event))
+      before_send: (event) => scrubPageUrls(beforeSend(event))
     });
     postHogClient = posthog;
     scrubStoredAttribution(posthog);

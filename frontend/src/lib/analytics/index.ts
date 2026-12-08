@@ -7,9 +7,12 @@ import {
   OrganizationAnalyticsEventMap,
   SignupFlowCompletedProperties,
   ThemePreferenceChangedProperties,
-  UiVersion
+  UiVersion,
+  V4SwitchSource
 } from "./events";
 import { type FeedbackSubmission, feedbackSurveyProperties } from "./feedback";
+
+const V4_SESSION_DAY_KEY = "v4-session-day";
 
 export const analytics = {
   isFeedbackAvailable: isPostHogEnabled,
@@ -46,6 +49,31 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
+  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
+    analytics.captureForOrganization(
+      enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff,
+      orgId,
+      { source }
+    );
+  },
+  captureV4DailySession({ userId, orgId }: { userId: string; orgId: string }) {
+    if (!new Telemetry().getInstance().api) return;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const stored: unknown = JSON.parse(window.localStorage.getItem(V4_SESSION_DAY_KEY) ?? "{}");
+      const seen = Object.fromEntries(
+        Object.entries(stored && typeof stored === "object" ? stored : {}).filter(
+          ([, day]) => day === today
+        )
+      );
+      if (seen[userId]) return;
+      window.localStorage.setItem(V4_SESSION_DAY_KEY, JSON.stringify({ ...seen, [userId]: today }));
+    } catch {
+      return;
+    }
+    analytics.registerUiVersion("v4");
+    analytics.captureForOrganization(AnalyticsEvent.V4DailySession, orgId, {});
+  },
   captureForOrganization<Event extends OrganizationAnalyticsEvent>(
     event: Event,
     orgId: string,
@@ -71,5 +99,6 @@ export type {
   OnboardingResource,
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
-  SecretsAddResourceMenuSource
+  SecretsAddResourceMenuSource,
+  V4SwitchSource
 } from "./events";
