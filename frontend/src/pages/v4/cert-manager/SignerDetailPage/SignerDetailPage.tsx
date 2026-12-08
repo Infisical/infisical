@@ -189,17 +189,12 @@ const SignerActionsMenu = ({
           <Icon name="copy" />
           Copy signer ID
         </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={Boolean(exportBlocked)}
-          description={exportBlocked}
-          onSelect={() => onOpen("export")}
-        >
+        <DropdownMenuItem disabledReason={exportBlocked} onSelect={() => onOpen("export")}>
           <Icon name="download" />
           Export certificate
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!can(SignerPermissionActions.Edit)}
-          description={blocked(SignerPermissionActions.Edit)}
+          disabledReason={blocked(SignerPermissionActions.Edit)}
           onSelect={() => onOpen("edit")}
         >
           <Icon name="pencil" />
@@ -207,8 +202,7 @@ const SignerActionsMenu = ({
         </DropdownMenuItem>
         {signer.status === SignerStatus.Active && (
           <DropdownMenuItem
-            disabled={Boolean(statusBlocked)}
-            description={statusBlocked}
+            disabledReason={statusBlocked}
             onSelect={() =>
               run(
                 () => disable.mutateAsync({ signerId: signer.id }),
@@ -222,8 +216,7 @@ const SignerActionsMenu = ({
         )}
         {signer.status === SignerStatus.Disabled && (
           <DropdownMenuItem
-            disabled={Boolean(statusBlocked)}
-            description={statusBlocked}
+            disabledReason={statusBlocked}
             onSelect={() =>
               run(
                 () => enable.mutateAsync({ signerId: signer.id }),
@@ -237,8 +230,10 @@ const SignerActionsMenu = ({
         )}
         {actions.hasPendingCertificateRequest && (
           <DropdownMenuItem
-            disabled={Boolean(reissueBlocked) || checkIssuance.isPending}
-            description={reissueBlocked}
+            disabledReason={
+              reissueBlocked ??
+              (checkIssuance.isPending ? "Wait for the issuance check to finish" : undefined)
+            }
             onSelect={() =>
               run(
                 () => checkIssuance.mutateAsync(signer.id),
@@ -252,8 +247,9 @@ const SignerActionsMenu = ({
         )}
         {actions.canRetry && (
           <DropdownMenuItem
-            disabled={Boolean(reissueBlocked) || reissue.isPending}
-            description={reissueBlocked}
+            disabledReason={
+              reissueBlocked ?? (reissue.isPending ? "Wait for the reissue to finish" : undefined)
+            }
             onSelect={() =>
               run(
                 () => reissue.mutateAsync({ signerId: signer.id, caId: signer.caId! }),
@@ -267,8 +263,9 @@ const SignerActionsMenu = ({
         )}
         {actions.canReissueRevoked && (
           <DropdownMenuItem
-            disabled={Boolean(reissueBlocked) || reissue.isPending}
-            description={reissueBlocked}
+            disabledReason={
+              reissueBlocked ?? (reissue.isPending ? "Wait for the reissue to finish" : undefined)
+            }
             onSelect={() => onOpen("reissue")}
           >
             <Icon name="sync" />
@@ -276,11 +273,7 @@ const SignerActionsMenu = ({
           </DropdownMenuItem>
         )}
         {actions.canRenew && (
-          <DropdownMenuItem
-            disabled={Boolean(reissueBlocked)}
-            description={reissueBlocked}
-            onSelect={() => onOpen("renew")}
-          >
+          <DropdownMenuItem disabledReason={reissueBlocked} onSelect={() => onOpen("renew")}>
             <Icon name="sync" />
             Renew certificate
           </DropdownMenuItem>
@@ -289,8 +282,7 @@ const SignerActionsMenu = ({
         {actions.canRevoke && (
           <DropdownMenuItem
             variant="destructive"
-            disabled={!can(SignerPermissionActions.RevokeCertificate)}
-            description={blocked(SignerPermissionActions.RevokeCertificate)}
+            disabledReason={blocked(SignerPermissionActions.RevokeCertificate)}
             onSelect={() => onOpen("revoke")}
           >
             <Icon name="shield" />
@@ -299,8 +291,7 @@ const SignerActionsMenu = ({
         )}
         <DropdownMenuItem
           variant="destructive"
-          disabled={!can(SignerPermissionActions.Delete)}
-          description={blocked(SignerPermissionActions.Delete)}
+          disabledReason={blocked(SignerPermissionActions.Delete)}
           onSelect={() => onOpen("delete")}
         >
           <Icon name="trash" />

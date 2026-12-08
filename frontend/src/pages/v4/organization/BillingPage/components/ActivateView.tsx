@@ -277,7 +277,16 @@ export const ActivateView = ({
       footer={
         <SheetFooter>
           <Inline justify="between">
-            <Button variant="ghost" icon="chev-left" onClick={onBack} disabled={pending}>
+            <Button
+              variant="ghost"
+              icon="chev-left"
+              onClick={onBack}
+              disabledReason={
+                pending
+                  ? `Wait for the ${trialFlow ? "trial to start" : "activation to finish"}`
+                  : undefined
+              }
+            >
               Back to plans
             </Button>
             <Button

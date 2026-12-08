@@ -298,8 +298,7 @@ export const PoolSheet = ({
                     renderMenu: (gateway) => (
                       <DropdownMenuItem
                         variant="destructive"
-                        disabled={!canEdit}
-                        description={canEdit ? undefined : RESTRICTED}
+                        disabledReason={canEdit ? undefined : RESTRICTED}
                         onSelect={() => setRemoving(gateway)}
                       >
                         <Icon name="trash" />
@@ -453,8 +452,7 @@ export const PoolsTable = ({
                 Manage gateways
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!pool.connectedResourcesCount}
-                description={pool.connectedResourcesCount ? undefined : "No connected resources"}
+                disabledReason={pool.connectedResourcesCount ? undefined : "No connected resources"}
                 onSelect={() => setResourcesOf(pool)}
               >
                 <Icon name="link" />
@@ -463,8 +461,7 @@ export const PoolsTable = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete}
-                description={canDelete ? undefined : RESTRICTED}
+                disabledReason={canDelete ? undefined : RESTRICTED}
                 onSelect={() => setDeleting(pool)}
               >
                 <Icon name="trash" />

@@ -304,7 +304,11 @@ const EditSigningSheet = ({
             <Button variant="accent" type="submit" form={formId} loading={update.isPending}>
               Save
             </Button>
-            <Button variant="outline" disabled={update.isPending} onClick={requestDiscard}>
+            <Button
+              variant="outline"
+              disabledReason={update.isPending ? "Wait for the save to finish" : undefined}
+              onClick={requestDiscard}
+            >
               Cancel
             </Button>
           </SheetFooter>

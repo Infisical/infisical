@@ -1065,7 +1065,11 @@ const ProviderHeading = ({
           {provider?.name}
         </Heading>
       </Inline>
-      <Button variant="link" disabled={pending} onClick={onChange}>
+      <Button
+        variant="link"
+        disabledReason={pending ? "Wait for the save to finish" : undefined}
+        onClick={onChange}
+      >
         Change provider
       </Button>
     </Inline>
@@ -1256,7 +1260,13 @@ const ExternalCaFooterActions = ({
     >
       {editing ? "Update" : "Create"}
     </Button>
-    <Button variant="outline" disabled={pending} onClick={onCancel}>
+    <Button
+      variant="outline"
+      disabledReason={
+        pending ? `Wait for the CA to be ${editing ? "updated" : "created"}` : undefined
+      }
+      onClick={onCancel}
+    >
       Cancel
     </Button>
   </>

@@ -163,7 +163,12 @@ export const UpgradeView = ({
       footer={
         <SheetFooter>
           <Inline justify="between">
-            <Button variant="ghost" icon="chev-left" onClick={onBack} disabled={pending}>
+            <Button
+              variant="ghost"
+              icon="chev-left"
+              onClick={onBack}
+              disabledReason={pending ? "Wait for the upgrade to finish" : undefined}
+            >
               Back to plans
             </Button>
             <Button

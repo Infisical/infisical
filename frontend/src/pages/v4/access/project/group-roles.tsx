@@ -197,7 +197,7 @@ const GroupRolesForm = ({
           type="submit"
           variant="primary"
           icon="check"
-          disabled={!dirty}
+          disabledReason={dirty ? undefined : "No changes to save"}
           loading={pending}
         >
           Save

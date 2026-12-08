@@ -215,8 +215,12 @@ const RequestBody = ({
                 variant="accent"
                 icon="check"
                 loading={decision === PamAccessRequestDecision.Approved}
-                disabled={Boolean(decision)}
-                disabledReason={isOwnRequest ? "You cannot approve your own request" : undefined}
+                disabledReason={
+                  (isOwnRequest && "You can't approve your own request") ||
+                  (decision === PamAccessRequestDecision.Rejected &&
+                    "Wait for the denial to finish") ||
+                  undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Approved)}
               >
                 Approve
@@ -225,7 +229,11 @@ const RequestBody = ({
                 variant="outline"
                 icon="x"
                 loading={decision === PamAccessRequestDecision.Rejected}
-                disabled={Boolean(decision)}
+                disabledReason={
+                  decision === PamAccessRequestDecision.Approved
+                    ? "Wait for the approval to finish"
+                    : undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Rejected)}
               >
                 Deny

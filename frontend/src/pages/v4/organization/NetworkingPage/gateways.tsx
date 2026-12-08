@@ -286,8 +286,7 @@ export const GatewaysPanel = ({
                   Copy ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => setRenaming(gateway)}
                 >
                   <Icon name="pencil" />
@@ -296,8 +295,7 @@ export const GatewaysPanel = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(gateway)}
                 >
                   <Icon name="trash" />

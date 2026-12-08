@@ -109,7 +109,7 @@ const Content = ({ projectId, onClose }: { projectId: string; onClose: () => voi
     footer = (
       <>
         {cancel}
-        <Button variant="accent" loading disabled>
+        <Button variant="accent" loading>
           Add
         </Button>
       </>

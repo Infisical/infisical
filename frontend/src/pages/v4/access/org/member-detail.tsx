@@ -65,14 +65,7 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
-import {
-  AccessRestricted,
-  EditDetailsButton,
-  Gate,
-  ListToolbar,
-  usePagedList,
-  RESTRICTED
-} from "../ui";
+import { AccessRestricted, EditDetailsButton, ListToolbar, usePagedList, RESTRICTED } from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 import { Dash, MetadataBadges, VerifiedMark } from "./detail-parts";
 import { type InviteLink, InviteUsersSheet } from "./invite-users-sheet";
@@ -204,8 +197,7 @@ const UserGroupsSection = ({ username }: { username: string }) => {
     renderMenu: (group) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
+        disabledReason={canEdit ? undefined : RESTRICTED}
         onSelect={() => setRemoving(group)}
       >
         <Icon name="trash" />
@@ -395,16 +387,14 @@ export const OrgMemberDetail = () => {
                     Copy user ID
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={!canEdit}
-                    description={canEdit ? undefined : RESTRICTED}
+                    disabledReason={canEdit ? undefined : RESTRICTED}
                     onSelect={() => setEditing(true)}
                   >
                     <Icon name="pencil" />
                     Edit user
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={!canEdit}
-                    description={canEdit ? undefined : RESTRICTED}
+                    disabledReason={canEdit ? undefined : RESTRICTED}
                     onSelect={() => (membership.isActive ? setDeactivating(true) : setActive(true))}
                   >
                     <Icon name="user" />
@@ -413,13 +403,7 @@ export const OrgMemberDetail = () => {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={
-                      !permission.can(
-                        OrgPermissionMemberActions.Delete,
-                        OrgPermissionSubjects.Member
-                      )
-                    }
-                    description={
+                    disabledReason={
                       permission.can(
                         OrgPermissionMemberActions.Delete,
                         OrgPermissionSubjects.Member
@@ -501,16 +485,14 @@ export const OrgMemberDetail = () => {
                 {membership.isActive &&
                   !isSubOrg &&
                   (membership.status === "invited" || membership.status === "verified") && (
-                    <Gate allowed={canCreate}>
-                      <Button
-                        variant="primary"
-                        loading={resending}
-                        disabled={!canCreate}
-                        onClick={resend}
-                      >
-                        Resend invite
-                      </Button>
-                    </Gate>
+                    <Button
+                      variant="primary"
+                      loading={resending}
+                      disabledReason={canCreate ? undefined : RESTRICTED}
+                      onClick={resend}
+                    >
+                      Resend invite
+                    </Button>
                   )}
               </Stack>
             </Card>

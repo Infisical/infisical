@@ -238,7 +238,10 @@ export const PermissionAuditSheet = ({
               variant="outline"
               size="sm"
               icon="download"
-              disabled={isPending || !sources}
+              disabledReason={
+                (isPending && "Loading permissions") ||
+                (sources ? undefined : "Couldn't load permissions")
+              }
               onClick={() =>
                 download(
                   `permission-audit-${fileSlug(projectName)}-${fileSlug(targetName)}-${new Date()

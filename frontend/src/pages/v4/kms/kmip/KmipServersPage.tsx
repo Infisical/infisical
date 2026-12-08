@@ -161,8 +161,7 @@ export const KmipServersPage = () => {
             renderMenu: (server) => (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete}
-                description={canDelete ? undefined : RESTRICTED}
+                disabledReason={canDelete ? undefined : RESTRICTED}
                 onSelect={() => setDeleting(server)}
               >
                 <Icon name="trash" />

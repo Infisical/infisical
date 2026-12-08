@@ -92,7 +92,11 @@ export const AddRoleSheet = ({
         </SheetBody>
         <SheetFooter>
           <Inline gap={8} justify="end">
-            <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+            <Button
+              variant="ghost"
+              disabledReason={pending ? "Wait for the role to be added" : undefined}
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button
@@ -100,7 +104,7 @@ export const AddRoleSheet = ({
               type="submit"
               form={formId}
               loading={pending}
-              disabled={!grant.role}
+              disabledReason={grant.role ? undefined : "Select a role first"}
             >
               Add role
             </Button>

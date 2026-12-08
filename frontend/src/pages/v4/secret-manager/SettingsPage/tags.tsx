@@ -248,8 +248,8 @@ export const TagsSettings = () => {
     renderMenu: (tag) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
+
           onSelect={() => openEdit(tag)}
         >
           <Icon name="pencil" />
@@ -258,8 +258,8 @@ export const TagsSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
+
           onSelect={() => setDeleting(tag)}
         >
           <Icon name="trash" />

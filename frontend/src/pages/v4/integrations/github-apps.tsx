@@ -230,7 +230,11 @@ const GitHubAppsDialog = ({
                 <Button key="continue" type="submit" form={FORM_ID} loading={isSubmitting}>
                   Continue to GitHub
                 </Button>
-                <Button variant="outline" onClick={() => request(back)} disabled={isSubmitting}>
+                <Button
+                  variant="outline"
+                  onClick={() => request(back)}
+                  disabledReason={isSubmitting ? "Wait for the redirect to GitHub" : undefined}
+                >
                   Back
                 </Button>
               </>
@@ -301,14 +305,14 @@ const GitHubAppsDialog = ({
 export const GitHubAppsField = ({
   projectId,
   throughGateway,
-  disabled,
+  disabledReason,
   readInstance,
   onCreate,
   onDeleted
 }: {
   projectId?: string;
   throughGateway: boolean;
-  disabled: boolean;
+  disabledReason?: string;
   readInstance: () => GitHubInstance;
   onCreate: (input: { name: string; githubOrg: string }) => Promise<void>;
   onDeleted: (appId: string) => void;
@@ -320,7 +324,7 @@ export const GitHubAppsField = ({
         variant="outline"
         size="sm"
         icon="settings"
-        disabled={disabled}
+        disabledReason={disabledReason}
         onClick={() => setInstance(readInstance())}
       >
         Manage GitHub Apps

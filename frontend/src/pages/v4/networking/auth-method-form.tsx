@@ -700,7 +700,10 @@ export const NetworkingAuthMethodForm = ({
                           <Button
                             type="button"
                             variant="outline"
-                            disabled={locked}
+                            disabledReason={
+                              disabledReason ??
+                              (isSaving ? "Wait for the update to finish" : undefined)
+                            }
                             onClick={() =>
                               setValue("resetTokenReviewerJwt", true, { shouldDirty: true })
                             }
@@ -727,10 +730,20 @@ export const NetworkingAuthMethodForm = ({
 
         {isDirty && (
           <Inline gap={8} justify="end">
-            <Button type="button" variant="ghost" disabled={isSaving} onClick={() => reset()}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabledReason={isSaving ? "Wait for the update to finish" : undefined}
+              onClick={() => reset()}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={isSaving} disabled={locked}>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={isSaving}
+              disabledReason={disabledReason}
+            >
               Update
             </Button>
           </Inline>
