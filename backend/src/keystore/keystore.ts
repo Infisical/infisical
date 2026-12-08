@@ -481,8 +481,8 @@ export type TKeyStoreFactory = {
   deleteIndexedItems: (arg: { indexKey: string; members: string[]; itemKeys: string[] }) => Promise<void>;
   sortedSetRangeByScore: (key: string, min: string | number, max: string | number) => Promise<string[]>;
   sortedSetMembersPrimary: (key: string) => Promise<string[]>;
-  // sorted-set slots: members are scored by their expiry, so a slot frees itself when its holder stops refreshing it.
-  // claimSortedSetSlot prunes expired slots and adds the member only while fewer than `limit` remain, atomically.
+  // Slots are scored by expiry, so one frees itself once its holder stops refreshing. Claim prunes expired slots and
+  // only adds while under `limit`, atomically.
   claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
   refreshSortedSetSlot: (key: string, member: string, expiryInSeconds: number) => Promise<void>;
   releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
@@ -933,7 +933,7 @@ export const keyStoreFactory = (
     return 1
   `;
 
-  // XX: a slot that was released or already pruned as expired is never brought back by a late refresh.
+  // XX so a late refresh can't bring back a slot that was released or pruned.
   const REFRESH_SORTED_SET_SLOT = `
     if redis.call("ZADD", KEYS[1], "XX", "CH", ARGV[1], ARGV[2]) == 1 then
       redis.call("EXPIRE", KEYS[1], ARGV[3])

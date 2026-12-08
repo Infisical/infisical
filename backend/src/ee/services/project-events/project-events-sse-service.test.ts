@@ -30,8 +30,7 @@ const subscribeToCreation: TPermissionRule<ProjectPermissionSet>[] = [
   }
 ];
 
-// By default the plan refuses event subscriptions, so a subscribe that passes the permission checks stops there,
-// before any stream opens.
+// Plan says no by default, so subscribe bails right after the permission checks.
 const buildService = ({
   rules,
   planAllowsSubscriptions = false,
@@ -102,13 +101,11 @@ describe("projectEventsSSEService.subscribe connection cap", () => {
     close = undefined;
   });
 
-  // Fills all but `free` of the project's 100 connection slots, as other pods' subscribers would.
-  const fillSlots = async (keyStore: TKeyStoreFactory, free: number) => {
-    for (let i = 0; i < 100 - free; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
-      await keyStore.claimSortedSetSlot(slotsKey, `other-${i}`, 100, 180);
-    }
-  };
+  // Other pods' subscribers hold all but `free` of the 100 slots.
+  const fillSlots = (keyStore: TKeyStoreFactory, free: number) =>
+    Promise.all(
+      Array.from({ length: 100 - free }, (_, i) => keyStore.claimSortedSetSlot(slotsKey, `other-${i}`, 100, 180))
+    );
 
   test("should take the project's last free connection slot", async () => {
     // Setup
