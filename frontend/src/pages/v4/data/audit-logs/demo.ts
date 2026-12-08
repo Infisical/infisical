@@ -164,6 +164,7 @@ export const auditLogsDemo: AuditLogsAdapter = {
       environment: projectId ? "prod" : null,
       secretPath: null,
       secretKey: null,
+      certificate: null,
       startDate: at(7),
       endDate: at(0)
     },

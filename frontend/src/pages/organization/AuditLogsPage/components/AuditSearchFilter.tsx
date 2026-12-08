@@ -185,6 +185,18 @@ const formatAiTimeRange = ({ relative, startDate, endDate }: AiTimeRange, timeZo
   return `${formatter.format(startDate)} to ${formatter.format(endDate)}${timeZone === "UTC" ? " UTC" : ""}`;
 };
 
+// The filters an AI answer sets. A refined search keeps every other current filter, such as event class or project
+const AI_FILTER_KEYS = new Set([
+  "event",
+  "actor",
+  "actor_id",
+  "source",
+  "environment",
+  "secret_path",
+  "secret_key",
+  "certificate"
+]);
+
 const toChips = ({ filter, actorName }: TGeneratedAuditLogFilter): AppliedFilter[] => {
   const entries: [string, string | null, string?][] = [
     ...filter.eventType.map((value): [string, string] => ["event", value]),
@@ -193,7 +205,8 @@ const toChips = ({ filter, actorName }: TGeneratedAuditLogFilter): AppliedFilter
     ["source", filter.userAgentType],
     ["environment", filter.environment],
     ["secret_path", filter.secretPath],
-    ["secret_key", filter.secretKey]
+    ["secret_key", filter.secretKey],
+    ["certificate", filter.certificate]
   ];
   return entries.flatMap(([property, value, label]) =>
     value ? [{ property, value, label, isGenerated: true }] : []
@@ -367,12 +380,9 @@ export const AuditSearchFilter = ({
               ? {
                   question,
                   preview: {
-                    // The AI can't express these, so a refined search keeps them
                     chips: [
                       ...(result.refinesCurrentSearch
-                        ? filters.filter(
-                            ({ property }) => property === "class" || property === "project"
-                          )
+                        ? filters.filter(({ property }) => !AI_FILTER_KEYS.has(property))
                         : []),
                       ...toChips(result)
                     ],

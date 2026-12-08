@@ -32,6 +32,13 @@ export const AUDIT_LOG_AI_FILTER_TOOL = {
     environment: z.string().trim().min(1).max(64).optional().describe("Environment slug. Project scope only."),
     secretPath: z.string().trim().min(1).max(500).optional().describe("Folder path. Project scope only."),
     secretKey: z.string().trim().min(1).max(500).optional().describe("Exact secret name. Project scope only."),
+    certificate: z
+      .string()
+      .trim()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe("One certificate's common name, ID, serial number or thumbprint. Organization scope only."),
     timeRange: z
       .object({
         last: z.string().regex(RELATIVE_TIME_RANGE_REGEX).optional().describe("Window ending now, e.g. 30d."),
@@ -58,6 +65,7 @@ Fields:
 - actor: one specific user or machine identity, as the question names them. Give an email or username when the question has one, otherwise the person's name or the machine identity's name as the question gives it. Set actorType with it.
 - userAgentType: the client the request came from. "web" is the Infisical web app and "cli" is the Infisical CLI.
 - environment, secretPath, secretKey: only in a project. environment is a slug from the project's environments. secretPath is one folder, such as /app/services, and doesn't include the folders inside it. secretKey is the exact secret name. These filters apply only when eventType is empty or includes one of ${filterableSecretEvents.join(", ")}, and then keep only events that record the same value. Events that don't record it drop out of the results: dashboard-get-secret-version-value, move-secrets, duplicate-secret and pit-revert-commit record no environment or folder, pit-rollback-commit records no folder, and get-secrets and dashboard-list-secrets read many secrets at once without recording their names.
+- certificate: only at the organization level. One certificate the question names, as the question gives it: its common name (such as api.example.com), ID, serial number, or SHA-1 or SHA-256 thumbprint. It matches every event about that certificate, such as its issuance, renewal and revocation, so set eventType too only when the question asks for certain events.
 - timeRange: the period the question asks about. Use "last" for a window that ends now: a number and a unit, m (minutes), h (hours), d (days), w (weeks) or M (months), up to ${MAX_RANGE_MONTHS}M. Use "start" and "end" for a fixed period such as yesterday or last Sunday, as ISO 8601 times with the user's UTC offset. Leave timeRange out when the question doesn't name a period.
 
 Event guide. Event names don't always say what they cover, so use these sets:

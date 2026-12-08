@@ -121,6 +121,13 @@ describe("auditLogAiFilterService", () => {
     expect(result.filter.environment).toBe("prod");
   });
 
+  test("keeps a certificate at the organization level, and drops it in a project", async () => {
+    const answer = { certificate: "api.example.com" };
+
+    expect((await ask(createHarness({ answer }))).filter.certificate).toBe("api.example.com");
+    expect((await ask(createHarness({ answer }), "project-1")).filter.certificate).toBeNull();
+  });
+
   test("refuses other project types", async () => {
     await expect(ask(createHarness({ answer: {}, projectType: ProjectType.PAM }), "project-1")).rejects.toThrow(
       "Secrets Management projects"

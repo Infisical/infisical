@@ -451,6 +451,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
               environment: z.string().nullable(),
               secretPath: z.string().nullable(),
               secretKey: z.string().nullable(),
+              certificate: z.string().nullable(),
               startDate: z.string().datetime().nullable(),
               endDate: z.string().datetime().nullable()
             })

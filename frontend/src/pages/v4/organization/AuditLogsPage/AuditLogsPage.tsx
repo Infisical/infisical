@@ -655,7 +655,10 @@ const LogsTable = ({
   };
   const applyAiAnswer = (answer: TGeneratedAuditLogFilter) => {
     setBeforeAi({ filters, range, custom });
-    setFilters(aiFilters(answer, filters));
+    // An answer can set a filter this page doesn't offer yet, such as certificate
+    setFilters(
+      aiFilters(answer, filters).filter(({ field }) => fields.some(({ key }) => key === field))
+    );
     if (answer.filter.actor && answer.actorName) {
       setAiActor({
         value: `${answer.filter.actorType}:${answer.filter.actor}`,

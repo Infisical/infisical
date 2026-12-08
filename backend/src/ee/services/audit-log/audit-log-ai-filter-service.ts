@@ -192,6 +192,8 @@ export const auditLogAiFilterServiceFactory = ({
       null;
     const secretPath = secretFiltersApply && answer.secretPath ? canonicalizeSecretPath(answer.secretPath) : null;
     const secretKey = (secretFiltersApply && answer.secretKey) || null;
+    // The audit log page offers the certificate filter at the organization level, not in a Secrets Management project
+    const certificate = (!projectId && answer.certificate) || null;
 
     const timeRange = resolveAuditLogAiTimeRange(answer.timeRange, now);
 
@@ -204,6 +206,7 @@ export const auditLogAiFilterServiceFactory = ({
         environment,
         secretPath,
         secretKey,
+        certificate,
         startDate: timeRange?.startDate.toISOString() ?? null,
         endDate: timeRange?.endDate.toISOString() ?? null
       },

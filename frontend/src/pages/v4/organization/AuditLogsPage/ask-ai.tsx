@@ -10,29 +10,32 @@ import { failed } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { AUDIT_LOG_RANGE_PRESETS } from "./date-range-presets";
 
-// The AI can't set these, so a question that refines the search keeps them
-const keptWhenRefining = new Set(["class", "project"]);
-
 export const aiFilters = (
   { filter, refinesCurrentSearch }: TGeneratedAuditLogFilter,
   current: FilterBarFilter[]
-): FilterBarFilter[] => [
-  ...(refinesCurrentSearch ? current.filter(({ field }) => keptWhenRefining.has(field)) : []),
-  ...(
-    [
-      ["event", filter.eventType],
-      ["actor", [filter.actorType]],
-      ["actor_id", [filter.actor && `${filter.actorType}:${filter.actor}`]],
-      ["source", [filter.userAgentType]],
-      ["environment", [filter.environment]],
-      ["secret_path", [filter.secretPath]],
-      ["secret_key", [filter.secretKey]]
-    ] as [string, (string | null)[]][]
-  ).flatMap(([field, values]) => {
-    const set = values.filter((value): value is string => Boolean(value));
-    return set.length ? [{ field, values: set }] : [];
-  })
-];
+): FilterBarFilter[] => {
+  const answer: [string, (string | null)[]][] = [
+    ["event", filter.eventType],
+    ["actor", [filter.actorType]],
+    ["actor_id", [filter.actor && `${filter.actorType}:${filter.actor}`]],
+    ["source", [filter.userAgentType]],
+    ["environment", [filter.environment]],
+    ["secret_path", [filter.secretPath]],
+    ["secret_key", [filter.secretKey]],
+    ["certificate", [filter.certificate]]
+  ];
+  // A refined search keeps every current filter the AI can't set, such as event class or project
+  const kept = refinesCurrentSearch
+    ? current.filter(({ field }) => !answer.some(([key]) => key === field))
+    : [];
+  return [
+    ...kept,
+    ...answer.flatMap(([field, values]) => {
+      const set = values.filter((value): value is string => Boolean(value));
+      return set.length ? [{ field, values: set }] : [];
+    })
+  ];
+};
 
 export const aiRange = ({
   filter,

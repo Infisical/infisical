@@ -1291,6 +1291,7 @@ export type TGeneratedAuditLogFilter = {
     environment: string | null;
     secretPath: string | null;
     secretKey: string | null;
+    certificate: string | null;
     startDate: string | null;
     endDate: string | null;
   };
