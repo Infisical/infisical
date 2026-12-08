@@ -30,7 +30,7 @@ import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/type
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -445,7 +445,16 @@ const Page = () => {
       subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name })
     )
   )
-    return <AccessRestricted requirement="Read certificate policies" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificatePolicyActions.Read,
+            ProjectPermissionSub.CertificatePolicies
+          )
+        ]}
+      />
+    );
   return <PolicyDetail orgId={orgId} projectId={projectId} policy={policy} />;
 };
 

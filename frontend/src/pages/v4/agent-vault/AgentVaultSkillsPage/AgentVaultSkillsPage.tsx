@@ -33,7 +33,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -300,7 +300,14 @@ export const AgentVaultSkillsPage = () => {
       {isPending || canManageAgentVaultSkills(permission) ? (
         <Skills key={projectId} projectId={projectId} />
       ) : (
-        <AccessRestricted />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionAgentVaultSkillActions.Edit,
+              ProjectPermissionSub.AgentVaultSkills
+            )
+          ]}
+        />
       )}
     </TooltipProvider>
   );

@@ -22,7 +22,7 @@ import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificate
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -264,7 +264,16 @@ const Page = () => {
       ProjectPermissionSub.CertificateProfiles
     )
   )
-    return <AccessRestricted requirement="Read certificate profiles" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificateProfileActions.Read,
+            ProjectPermissionSub.CertificateProfiles
+          )
+        ]}
+      />
+    );
   return <ProfileList orgId={orgId} projectId={projectId} />;
 };
 

@@ -54,7 +54,7 @@ import { useOrgPermission, useProjectPermission } from "../permissions";
 import { AgentVaultIdentityDelegationSection } from "../product/agent-vault/delegation";
 import { formatDateTime } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, Muted, RESTRICTED } from "../ui";
+import { AccessRestricted, EditDetailsButton, Muted, RESTRICTED, projectPermission } from "../ui";
 import { ProjectAccessExtras } from "./access-extras";
 import { ProjectIdentityAuthSection } from "./identity-auth";
 import {
@@ -436,7 +436,11 @@ export const ProjectIdentityDetail = () => {
     return (
       <Stack gap={24}>
         <PageHeader breadcrumb={breadcrumb} title="Machine identity" />
-        <AccessRestricted requirement="read Identity" />
+        <AccessRestricted
+          missing={[
+            projectPermission(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity)
+          ]}
+        />
       </Stack>
     );
 
