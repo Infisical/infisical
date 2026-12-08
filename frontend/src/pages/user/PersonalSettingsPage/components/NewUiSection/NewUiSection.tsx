@@ -9,7 +9,7 @@ import {
 import { useSwitchToNewUi } from "@app/components/v4-rollout";
 
 export const NewUiSection = () => {
-  const switchToNewUi = useSwitchToNewUi();
+  const switchToNewUi = useSwitchToNewUi("settings-card");
 
   return (
     <Card className="gap-0 overflow-hidden p-0">

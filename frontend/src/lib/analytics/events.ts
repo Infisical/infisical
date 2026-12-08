@@ -1,3 +1,5 @@
+import type { FeedbackSurveySentProperties } from "./feedback";
+
 export const AnalyticsEvent = {
   SecretsOverviewViewed: "Secrets Overview Viewed",
   SecretsOverviewLoaded: "Secrets Overview Loaded",
@@ -23,6 +25,10 @@ export const AnalyticsEvent = {
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
   NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
   SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  FeedbackSurveySent: "survey sent",
+  V4SwitchedOn: "V4 Switched On",
+  V4SwitchedOff: "V4 Switched Off",
+  V4DailySession: "V4 Daily Session",
   V4ShoutViewed: "V4 Shout Viewed",
   V4ShoutDismissed: "V4 Shout Dismissed"
 } as const;
@@ -284,6 +290,10 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
   [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
   [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.FeedbackSurveySent]: FeedbackSurveySentProperties;
+  [AnalyticsEvent.V4SwitchedOn]: V4SwitchedProperties;
+  [AnalyticsEvent.V4SwitchedOff]: V4SwitchedProperties;
+  [AnalyticsEvent.V4DailySession]: Record<string, never>;
   [AnalyticsEvent.V4ShoutViewed]: V4ShoutProperties;
   [AnalyticsEvent.V4ShoutDismissed]: V4ShoutProperties;
 };
@@ -291,6 +301,17 @@ export type OrganizationAnalyticsEventMap = {
 export type OrganizationAnalyticsEvent = keyof OrganizationAnalyticsEventMap;
 
 export type UiVersion = "v4";
+
+export type V4SwitchSource =
+  | "settings-card"
+  | "account-menu"
+  | "shout"
+  | "legacy-notice"
+  | "other";
+
+export type V4SwitchedProperties = {
+  source: V4SwitchSource;
+};
 
 export type ThemePreferenceChangedProperties = {
   source: "command-menu" | "navbar-toggle" | "profile-menu";

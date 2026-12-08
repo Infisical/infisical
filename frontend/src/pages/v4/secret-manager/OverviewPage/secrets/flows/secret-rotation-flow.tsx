@@ -24,7 +24,7 @@ import { useProjectPermission } from "../../../../access/permissions";
 import { failed } from "../../../../access/toast";
 import { useAlertMembers } from "../../../../cert-manager/SettingsPage/alert-members";
 import { useConnectionCreateAction } from "../../../../components/connection-create-action";
-import { ProviderIcon } from "../../../../components/provider-icon";
+import { ProviderIcon, providerIconPath } from "../../../../components/provider-icon";
 import { providerMedia } from "../../../../components/provider-label";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
@@ -139,19 +139,17 @@ const getRotateAtLocal = ({ hours, minutes }: { hours: number; minutes: number }
 };
 const pad = (value: number) => String(value).padStart(2, "0");
 
-const LIGHT_LOGOS: Record<string, string> = {
-  "DatadogWhite.png": "Datadog.png",
-  "Amazon Web Services.png": "Amazon Web Services.on-light.png",
-  "SSH.png": "SSH.on-light.png"
-};
-
 function ProviderLogo({ type, size = "md" }: { type: SecretRotation; size?: "sm" | "md" }) {
   const theme = useScheme();
   const { image, name } = SECRET_ROTATION_MAP[type];
-  const source = theme === "light" ? (LIGHT_LOGOS[image] ?? image) : image;
   return (
     <Media size={size}>
-      <img src={`/images/integrations/${source}`} alt={`${name} logo`} width={20} height={20} />
+      <img
+        src={providerIconPath(image, theme ?? "light")}
+        alt={`${name} logo`}
+        width={20}
+        height={20}
+      />
     </Media>
   );
 }

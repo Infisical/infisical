@@ -2,19 +2,22 @@ import { useState } from "react";
 import { useScheme } from "@infisical/cipher/scope";
 import { Icon } from "@infisical/cipher/ui/icon";
 
+import { providerIconPath } from "@app/pages/v4/components/provider-icon";
+
 import styles from "./flows.module.css";
 
 export function ProviderLogo({ image, size = 20 }: { image?: string; size?: number }) {
-  const theme = useScheme();
-  const onLight = image?.replace(/\.(png|svg)$/, ".on-light.$1");
+  const theme = useScheme() ?? "light";
   const [failed, setFailed] = useState<string[]>([]);
-  const candidates = [theme === "light" ? onLight : undefined, image].filter(
-    (entry): entry is string => Boolean(entry) && !failed.includes(entry as string)
-  );
+  const candidates = image
+    ? [providerIconPath(image, theme), `/images/integrations/${image}`].filter(
+        (src, index, all) => all.indexOf(src) === index && !failed.includes(src)
+      )
+    : [];
   if (!candidates.length) return <Icon name="globe" size={size} />;
   return (
     <img
-      src={`/images/integrations/${candidates[0]}`}
+      src={candidates[0]}
       alt=""
       width={size}
       height={size}

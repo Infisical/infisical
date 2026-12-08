@@ -32,7 +32,7 @@ const markViewedThisSession = (orgId: string) => {
 
 export const V4RolloutShout = () => {
   const { orgId, isInRollout, rolloutBucket, rolloutPercentage } = useV4Rollout();
-  const switchToNewUi = useSwitchToNewUi();
+  const switchToNewUi = useSwitchToNewUi("shout");
   const [isDismissed, setIsDismissed] = useState(() => hasV4Preference() || isV4ShoutDismissed());
   const isVisible = isInRollout && !isDismissed;
 

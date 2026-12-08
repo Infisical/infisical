@@ -151,7 +151,7 @@ export const Navbar = () => {
   const { permission } = useOrgPermission();
   const { config: serverConfig } = useServerConfig();
   const { isInRollout: isInV4Rollout } = useV4Rollout();
-  const switchToNewUi = useSwitchToNewUi();
+  const switchToNewUi = useSwitchToNewUi("account-menu");
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
