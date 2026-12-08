@@ -1,3 +1,5 @@
+import { DiagLogLevel } from "@opentelemetry/api";
+
 // Allowlist for the "InfisicalCore" meter. Any attribute not listed is dropped by the SDK View.
 // Per-tenant/per-actor ids (org id, user id/email, identity id, ip, user agent, reqId) and free-form
 // values (environment slug) are excluded on purpose: they scale series with customer count. Use audit logs.
@@ -89,6 +91,26 @@ export const resolveHttpSemconvOptIn = (current?: string): string => {
 
   const otherNamespaces = tokens.filter((token) => token.toLowerCase() !== "http");
   return [...otherNamespaces, "http"].join(",");
+};
+
+export const DEFAULT_DIAG_LOG_LEVEL = DiagLogLevel.WARN;
+
+const DIAG_LOG_LEVELS = new Map<string, DiagLogLevel>([
+  ["NONE", DiagLogLevel.NONE],
+  ["ERROR", DiagLogLevel.ERROR],
+  ["WARN", DiagLogLevel.WARN],
+  ["INFO", DiagLogLevel.INFO],
+  ["DEBUG", DiagLogLevel.DEBUG],
+  ["VERBOSE", DiagLogLevel.VERBOSE],
+  ["ALL", DiagLogLevel.ALL]
+]);
+
+// Accepts OTel's level names in any case. Returns undefined for anything else, so the caller can warn and
+// fall back instead of refusing to boot.
+export const parseDiagLogLevel = (value?: string): DiagLogLevel | undefined => {
+  const name = value?.trim().toUpperCase();
+  if (!name) return DEFAULT_DIAG_LOG_LEVEL;
+  return DIAG_LOG_LEVELS.get(name);
 };
 
 // Allowlist for http.server.duration: bounded labels only; drops unbounded host/peer attrs an upgrade might reintroduce.

@@ -1457,6 +1457,8 @@ Heap usage, GC pause, event loop lag, and other Node runtime metrics are auto-em
 
 These low-level HTTP metrics are automatically collected by OpenTelemetry's instrumentation layer, providing baseline performance data for all HTTP traffic.
 
+To stop collecting them, set `OTEL_HTTP_INSTRUMENTATION_ENABLED=false`. Infisical then stops measuring inbound and outbound HTTP requests and emits neither metric. `infisical.core.http.request.count` and `infisical.core.http.error.count` keep emitting, but they don't measure latency. The high-cardinality `infisical.http.server.request.duration` metric still does, so if you also set `OTEL_DROP_HIGH_CARDINALITY_METERS=true`, no metric measures HTTP request duration.
+
 <Warning>
   Infisical now follows the stable OpenTelemetry HTTP semantic conventions, which renamed both of these metrics and changed their unit from milliseconds to seconds.
 
@@ -1519,6 +1521,7 @@ These low-level HTTP metrics are automatically collected by OpenTelemetry's inst
   - For pull-based monitoring: Verify port 9464 is exposed and accessible
   - For push-based monitoring: Verify the OTLP endpoint URL is correct and reachable
   - Check Infisical backend logs for any errors related to metrics export
+  - For more detail than the warnings and errors that Infisical logs by default, set `OTEL_DIAG_LOG_LEVEL=debug`
 </Accordion>
 
 <Accordion title="Authentication errors">
