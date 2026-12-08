@@ -75,35 +75,40 @@ type Binding =
   | { kind: "value"; node: Node; file: string }
   | { kind: "enum"; size: number }
   | { kind: "input" };
+type Scoped = Binding & { scope: [number, number] };
+type Env = ReadonlyMap<string, { node: Node; file: string; env: Env }>;
+const noEnv: Env = new Map();
 
-/** Every binding of a name in a file: declarations, enums, imports, and parameters or destructured props. */
-const bindings = (file: string, name: string, seen: Set<string>): Binding[] => {
+const isFunction = (node: Node) =>
+  ["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(node.type);
+
+/** Every binding of a name in a file with the scope it is visible in: declarations, enums, imports, and parameters or destructured props. Names imported from another file resolve to that file's top-level bindings. */
+const scopedBindings = (file: string, name: string, seen: Set<string>): Scoped[] => {
   const program = parse(file);
   if (!program) return [];
-  const found: Binding[] = [];
-  walk(program, (node) => {
+  const found: Scoped[] = [];
+  const top: [number, number] = [program.start, program.end];
+  const follow = (target: string | undefined, imported: string) => {
+    const key = `${target}#${imported}`;
+    if (!target || seen.has(key)) return target ? [] : undefined;
+    seen.add(key);
+    return bindings(target, imported, seen);
+  };
+  const visit = (node: Node, scope: [number, number]) => {
     if (node.type === "VariableDeclarator") {
       const id = node.id as Node & { name?: string };
       if (id.type === "Identifier" && id.name === name && node.init)
-        found.push({ kind: "value", node: node.init as Node, file });
+        found.push({ kind: "value", node: node.init as Node, file, scope });
       else if (id.type !== "Identifier" && boundNames(id).includes(name))
-        found.push({ kind: "input" });
+        found.push({ kind: "input", scope });
     } else if (node.type === "TSEnumDeclaration" && (node.id as { name: string }).name === name) {
       const body = node.body as { members?: unknown[] } | undefined;
-      found.push({
-        kind: "enum",
-        size: (body?.members ?? (node.members as unknown[]) ?? []).length
-      });
+      found.push({ kind: "enum", size: (body?.members ?? []).length, scope });
     } else if (
       node.type === "FunctionDeclaration" &&
       (node.id as { name?: string } | null)?.name === name
     ) {
-      found.push({ kind: "value", node, file });
-    } else if (
-      ["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(node.type)
-    ) {
-      const params = node.params as Node[];
-      if (params.some((param) => boundNames(param).includes(name))) found.push({ kind: "input" });
+      found.push({ kind: "value", node, file, scope });
     } else if (
       node.type === "ExportAllDeclaration" ||
       (node.type === "ExportNamedDeclaration" && node.source)
@@ -113,28 +118,43 @@ const bindings = (file: string, name: string, seen: Set<string>): Binding[] => {
       )?.find((item) => item.exported.name === name);
       if (node.type === "ExportNamedDeclaration" && !specifier) return;
       const target = resolveImport(file, (node.source as { value: string }).value);
-      const imported = specifier?.local.name ?? name;
-      const key = `${target}#${imported}`;
-      if (!target || seen.has(key)) return;
-      seen.add(key);
-      found.push(...bindings(target, imported, seen));
+      follow(target, specifier?.local.name ?? name)?.forEach((item) =>
+        found.push({ ...item, scope: top })
+      );
+      return;
     } else if (node.type === "ImportDeclaration") {
       const specifier = (
         node.specifiers as (Node & { local: { name: string }; imported?: { name: string } })[]
       ).find((item) => item.local.name === name);
       if (!specifier) return;
       const target = resolveImport(file, (node.source as { value: string }).value);
-      const key = `${target}#${specifier.imported?.name ?? name}`;
-      if (!target) {
-        found.push({ kind: "input" });
-        return;
-      }
-      if (seen.has(key)) return;
-      seen.add(key);
-      found.push(...bindings(target, specifier.imported?.name ?? "default", seen));
+      const imported = follow(target, specifier.imported?.name ?? "default");
+      if (!imported) found.push({ kind: "input", scope: top });
+      else imported.forEach((item) => found.push({ ...item, scope: top }));
+      return;
     }
-  });
+    const inner: [number, number] = isFunction(node) ? [node.start, node.end] : scope;
+    if (
+      isFunction(node) &&
+      (node.params as Node[]).some((param) => boundNames(param).includes(name))
+    )
+      found.push({ kind: "input", scope: inner });
+    children(node).forEach((child) => visit(child, inner));
+  };
+  visit(program, top);
   return found;
+};
+
+/** The bindings of a name visible at a position: those in the innermost scope that encloses it. Without a position, the file's top-level bindings. */
+const bindings = (file: string, name: string, seen: Set<string>, at?: number): Binding[] => {
+  const all = scopedBindings(file, name, seen);
+  const program = parse(file);
+  const visible =
+    at === undefined
+      ? all.filter((item) => item.scope[0] === program?.start && item.scope[1] === program?.end)
+      : all.filter((item) => item.scope[0] <= at && at < item.scope[1]);
+  const innermost = Math.max(...visible.map((item) => item.scope[0]));
+  return visible.filter((item) => item.scope[0] === innermost);
 };
 
 const most = (counts: Count[]): Count =>
@@ -151,88 +171,146 @@ const returned = (fn: Node): Node[] => {
   const out: Node[] = [];
   const visit = (node: Node) => {
     if (node.type === "ReturnStatement" && node.argument) out.push(node.argument as Node);
-    else if (!/Function/.test(node.type)) children(node).forEach(visit);
+    else if (!isFunction(node)) children(node).forEach(visit);
   };
   children(body).forEach(visit);
   return out;
 };
 
-const keysOf = (binding: Binding): number | undefined => {
+const unwrap = (node: Node) => {
+  let current = node;
+  while (
+    [
+      "TSAsExpression",
+      "TSSatisfiesExpression",
+      "ParenthesizedExpression",
+      "TSNonNullExpression"
+    ].includes(current.type)
+  )
+    current = current.expression as Node;
+  return current;
+};
+
+/** How many keys a record holds, following spreads of other records; undefined when any part comes from data. */
+const keyCount = (node: Node, file: string, depth: number): number | undefined => {
+  const object = unwrap(node);
+  if (depth > 40 || object.type !== "ObjectExpression") return undefined;
+  return (object.properties as Node[]).reduce<number | undefined>((total, property) => {
+    if (total === undefined) return undefined;
+    if (property.type !== "SpreadElement") return total + 1;
+    const argument = unwrap(property.argument as Node);
+    if (argument.type === "ObjectExpression") {
+      const inner = keyCount(argument, file, depth + 1);
+      return inner === undefined ? undefined : total + inner;
+    }
+    if (argument.type !== "Identifier") return undefined;
+    const sizes = bindings(file, argument.name as string, new Set(), argument.start).map((item) =>
+      bindingKeys(item, depth + 1)
+    );
+    if (!sizes.length || sizes.some((size) => size === undefined)) return undefined;
+    return total + Math.max(...(sizes as number[]));
+  }, 0);
+};
+
+const bindingKeys = (binding: Binding, depth: number): number | undefined => {
   if (binding.kind === "enum") return binding.size;
   if (binding.kind !== "value") return undefined;
-  let node = binding.node;
-  while (["TSAsExpression", "TSSatisfiesExpression", "ParenthesizedExpression"].includes(node.type))
-    node = node.expression as Node;
-  return node.type === "ObjectExpression" ? (node.properties as unknown[]).length : undefined;
+  return keyCount(binding.node, binding.file, depth);
+};
+
+/** The identifier a spread draws from, through filter, map and sort calls, so a list split into parts is counted once. */
+const spreadSource = (node: Node): string | undefined => {
+  const current = unwrap(node);
+  if (current.type === "Identifier") return current.name as string;
+  if (current.type === "CallExpression") {
+    const callee = current.callee as Node;
+    if (callee.type === "MemberExpression" && !callee.computed)
+      return spreadSource(callee.object as Node);
+  }
+  return undefined;
 };
 
 const sourceText = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 
 /** How many options an expression holds: a count when it is written out in source, otherwise why it isn't. */
-export const countOptions = (expression: Node, file: string, depth = 0): Count => {
-  if (depth > 12) return { dynamic: "deep" };
+export const countOptions = (
+  expression: Node,
+  file: string,
+  depth = 0,
+  env: Env = noEnv
+): Count => {
+  if (depth > 40) return { dynamic: "deep" };
   const text = () => sourceText(file).slice(expression.start, expression.end).replace(/\s+/g, " ");
-  const again = (node: Node) => countOptions(node, file, depth + 1);
+  const again = (node: Node) => countOptions(node, file, depth + 1, env);
   switch (expression.type) {
     case "ParenthesizedExpression":
     case "TSAsExpression":
     case "TSSatisfiesExpression":
     case "TSNonNullExpression":
       return again(expression.expression as Node);
-    case "ObjectExpression":
-      return { count: (expression.properties as unknown[]).length };
-    case "ArrayExpression":
-      return (expression.elements as (Node | null)[]).reduce<Count>(
-        (total, element) => {
-          if ("dynamic" in total) return total;
-          if (element?.type !== "SpreadElement") return { count: total.count + 1 };
-          const spread = again(element.argument as Node);
-          return "dynamic" in spread ? spread : { count: total.count + spread.count };
-        },
-        { count: 0 }
-      );
+    case "ObjectExpression": {
+      const keys = keyCount(expression, file, depth);
+      return keys === undefined ? { dynamic: text() } : { count: keys };
+    }
+    case "ArrayExpression": {
+      const parts = new Map<string, Count>();
+      let plain = 0;
+      for (const element of expression.elements as (Node | null)[]) {
+        if (element?.type !== "SpreadElement") plain += 1;
+        else {
+          const argument = element.argument as Node;
+          const counted = again(argument);
+          if ("dynamic" in counted) return counted;
+          const key = spreadSource(argument) ?? `#${argument.start}`;
+          parts.set(key, most([parts.get(key) ?? { count: 0 }, counted]));
+        }
+      }
+      return {
+        count: [...parts.values()].reduce(
+          (sum, part) => sum + ("count" in part ? part.count : 0),
+          plain
+        )
+      };
+    }
     case "ConditionalExpression":
       return most([again(expression.consequent as Node), again(expression.alternate as Node)]);
     case "LogicalExpression":
       return most([again(expression.left as Node), again(expression.right as Node)]);
     case "Identifier": {
       const name = expression.name as string;
-      const found = bindings(file, name, new Set());
+      const bound = env.get(name);
+      if (bound) return countOptions(bound.node, bound.file, depth + 1, bound.env);
+      const found = bindings(file, name, new Set(), expression.start);
       if (!found.length || found.some((item) => item.kind === "input"))
         return { dynamic: `${name} comes from props or data` };
       return most(
-        found.map((item) =>
-          item.kind === "enum"
-            ? { count: item.size }
-            : item.kind === "value"
-              ? countOptions(item.node, item.file, depth + 1)
-              : { dynamic: name }
-        )
+        found.map((item) => {
+          if (item.kind === "enum") return { count: item.size };
+          if (item.kind === "value")
+            return countOptions(item.node, item.file, depth + 1, item.file === file ? env : noEnv);
+          return { dynamic: name };
+        })
       );
     }
     case "MemberExpression": {
       const object = expression.object as Node;
       if (object.type !== "Identifier") return { dynamic: text() };
       const key = expression.computed ? undefined : (expression.property as { name: string }).name;
-      const records = bindings(file, object.name as string, new Set());
+      const records = bindings(file, object.name as string, new Set(), object.start);
       if (!records.length || records.some((item) => item.kind !== "value"))
         return { dynamic: text() };
       return most(
         records.flatMap((item) => {
-          let node = (item as { node: Node }).node;
-          while (
-            ["TSAsExpression", "TSSatisfiesExpression", "ParenthesizedExpression"].includes(
-              node.type
-            )
-          )
-            node = node.expression as Node;
-          if (node.type !== "ObjectExpression") return [{ dynamic: text() }];
-          return (node.properties as Node[])
-            .filter((property) => property.type === "Property")
+          const record = unwrap((item as { node: Node }).node);
+          if (record.type !== "ObjectExpression") return [{ dynamic: text() }];
+          const properties = record.properties as Node[];
+          if (properties.some((property) => property.type !== "Property"))
+            return [{ dynamic: text() }];
+          return properties
             .filter(
               (property) =>
                 !key ||
-                (property.key as { name?: string; value?: string }).name === key ||
+                (property.key as { name?: string }).name === key ||
                 (property.key as { value?: string }).value === key
             )
             .map((property) =>
@@ -244,6 +322,17 @@ export const countOptions = (expression: Node, file: string, depth = 0): Count =
     case "CallExpression": {
       const callee = expression.callee as Node;
       const args = expression.arguments as Node[];
+      const callFunction = (fn: Node, fnFile: string): Count => {
+        const params = fn.params as Node[];
+        const scope = new Map(env);
+        if (fnFile !== file) scope.clear();
+        params.forEach((param, index) => {
+          if (param.type === "Identifier" && args[index])
+            scope.set(param.name as string, { node: args[index], file, env });
+        });
+        const results = returned(fn).map((node) => countOptions(node, fnFile, depth + 1, scope));
+        return results.length ? most(results) : { dynamic: text() };
+      };
       if (callee.type === "MemberExpression" && !callee.computed) {
         const method = (callee.property as { name: string }).name;
         const object = callee.object as Node;
@@ -252,11 +341,34 @@ export const countOptions = (expression: Node, file: string, depth = 0): Count =
           object.name === "Object" &&
           ["values", "keys", "entries"].includes(method)
         ) {
-          const target = args[0];
+          const target = args[0] && unwrap(args[0]);
           if (target?.type === "Identifier") {
-            const sizes = bindings(file, target.name as string, new Set()).map(keysOf);
+            const bound = env.get(target.name as string);
+            if (bound) {
+              const keys = keyCount(bound.node, bound.file, depth + 1);
+              if (keys !== undefined) return { count: keys };
+              const named = unwrap(bound.node);
+              if (named.type === "Identifier") {
+                const sizes = bindings(
+                  bound.file,
+                  named.name as string,
+                  new Set(),
+                  named.start
+                ).map((item) => bindingKeys(item, depth + 1));
+                if (sizes.length && sizes.every((size) => size !== undefined))
+                  return { count: Math.max(...(sizes as number[])) };
+              }
+              return { dynamic: text() };
+            }
+            const sizes = bindings(file, target.name as string, new Set(), target.start).map(
+              (item) => bindingKeys(item, depth + 1)
+            );
             if (sizes.length && sizes.every((size) => size !== undefined))
               return { count: Math.max(...(sizes as number[])) };
+          }
+          if (target?.type === "ObjectExpression") {
+            const keys = keyCount(target, file, depth + 1);
+            if (keys !== undefined) return { count: keys };
           }
           return { dynamic: text() };
         }
@@ -275,27 +387,23 @@ export const countOptions = (expression: Node, file: string, depth = 0): Count =
         }
         return { dynamic: text() };
       }
-      if (/Function/.test(callee.type)) return most(returned(callee).map(again));
-      if (
-        callee.type === "ParenthesizedExpression" &&
-        /Function/.test((callee.expression as Node).type)
-      )
-        return most(returned(callee.expression as Node).map(again));
+      const inline = unwrap(callee);
+      if (isFunction(inline)) return callFunction(inline, file);
       if (callee.type === "Identifier") {
-        if (["useMemo", "useCallback"].includes(callee.name as string) && args[0])
+        if (
+          ["useMemo", "useCallback"].includes(callee.name as string) &&
+          args[0] &&
+          isFunction(args[0])
+        )
           return most(returned(args[0]).map(again));
-        const found = bindings(file, callee.name as string, new Set());
-        const fns = found.flatMap((item) =>
-          item.kind === "value" && /Function/.test(item.node.type) ? [item] : []
-        );
-        if (fns.length) {
-          const results = fns.flatMap((fn) =>
-            returned(fn.node).map((node) => countOptions(node, fn.file, depth + 1))
-          );
-          if (results.length && results.every((item) => "count" in item)) return most(results);
-          if (args[0]) return again(args[0]);
-        }
-        if (args[0]) return again(args[0]);
+        const found = bindings(file, callee.name as string, new Set(), callee.start);
+        const fns = found.flatMap((item) => {
+          if (item.kind !== "value") return [];
+          const fn = unwrap(item.node);
+          return isFunction(fn) ? [{ fn, file: item.file }] : [];
+        });
+        if (fns.length && fns.length === found.length)
+          return most(fns.map(({ fn, file: fnFile }) => callFunction(fn, fnFile)));
       }
       return { dynamic: text() };
     }
