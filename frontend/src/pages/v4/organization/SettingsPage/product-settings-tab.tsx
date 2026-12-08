@@ -230,7 +230,7 @@ const CertManagerInstances = () => {
           rowLabel={(row) => row.name}
           rowActions={{
             menuDisabledReason: (row) => {
-              if (!canManage) return "Access restricted";
+              if (!canManage) return "Your role doesn't allow this";
               return row.isActive ? "This is the active project" : undefined;
             },
             renderMenu: (row) => (
