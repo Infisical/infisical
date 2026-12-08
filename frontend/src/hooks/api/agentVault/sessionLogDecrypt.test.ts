@@ -44,6 +44,22 @@ describe("parseSessionLogRecords", () => {
     assert.equal(parseSessionLogRecords({ records: [record] }), null);
   });
 
+  it("keeps how an app's request arrived and which app made it", () => {
+    const appRecord = {
+      ...record,
+      via: "mcp-endpoint",
+      client: { id: "https://claude.ai/client", name: "Claude", host: "claude.ai", key: "claude" }
+    };
+    assert.deepEqual(parseSessionLogRecords([appRecord]), [appRecord]);
+  });
+
+  it("drops a malformed app detail without dropping the record", () => {
+    const parsed = parseSessionLogRecords([{ ...record, client: { name: 42 } }]);
+    assert.equal(parsed?.length, 1);
+    assert.equal(parsed?.[0].client, undefined);
+    assert.equal(parsed?.[0].host, record.host);
+  });
+
   it("keeps the service type and MCP calls of an MCP record", () => {
     const mcpRecord = {
       ...record,
