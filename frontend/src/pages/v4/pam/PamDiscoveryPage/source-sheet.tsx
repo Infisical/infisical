@@ -39,6 +39,7 @@ import {
 import { useDebounce } from "@app/hooks/useDebounce";
 import { PamSheetTab } from "@app/hooks/usePamSheetState";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
@@ -587,7 +588,7 @@ export const SourceSheet = ({
         <SheetContent size="xl">
           <SheetAside
             mainLabel="Source"
-            media={typeMeta && <ProviderIcon icon={typeMeta.icon} alt={typeMeta.name} size="md" />}
+            media={typeMeta && <ProviderLogo icon={typeMeta.icon} alt={typeMeta.name} />}
             title={source?.name ?? "Discovery source"}
             badges={
               source && <Badge tone="outline">{typeMeta?.name ?? source.discoveryType}</Badge>

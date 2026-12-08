@@ -39,8 +39,8 @@ import {
   type TUpdatePamAccountTemplateDTO
 } from "@app/hooks/api/pam";
 import { PamSheetTab } from "@app/hooks/usePamSheetState";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { errorMessage, failed, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -971,7 +971,7 @@ export const TemplateSheet = ({
         <SheetContent size="xl">
           <SheetAside
             mainLabel="Template"
-            media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+            media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
             title={template?.name ?? "Template"}
             badges={template && <Badge tone="outline">{meta?.name ?? template.type}</Badge>}
           >
