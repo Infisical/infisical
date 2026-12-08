@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
+import { type TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ActorGrants,
   Membership,
   TActorGrantsService,
   TActorMembership,
-  TGrantActor,
   TMembershipRecord
 } from "@app/domains/platform/access-control/ce/module";
 import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
@@ -91,11 +90,21 @@ export class FakePamPermissionService implements TPamPermissionService {
   private readonly memberships = new PamPermissionService(
     {} as TProjectResourcePermissionService,
     {
-      listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TGrantActor[]; projectId: string }) =>
-        this.membershipsOf(actors, projectId),
+      listResourceMembershipsForActors: async ({
+        actors,
+        projectId
+      }: {
+        actors: TPrincipalActor[];
+        projectId: string;
+      }) => this.membershipsOf(actors, projectId),
       within: () => ({
-        listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TGrantActor[]; projectId: string }) =>
-          this.membershipsOf(actors, projectId)
+        listResourceMembershipsForActors: async ({
+          actors,
+          projectId
+        }: {
+          actors: TPrincipalActor[];
+          projectId: string;
+        }) => this.membershipsOf(actors, projectId)
       })
     } as unknown as TActorGrantsService
   );
@@ -112,11 +121,15 @@ export class FakePamPermissionService implements TPamPermissionService {
     return this.memberships.getResourceIdsWithActions(input);
   }
 
-  getResourceIdsWithActionsForActors(input: { actors: TGrantActor[]; projectId: string; actions: TPamActionFilter }) {
+  getResourceIdsWithActionsForActors(input: {
+    actors: TPrincipalActor[];
+    projectId: string;
+    actions: TPamActionFilter;
+  }) {
     return this.memberships.getResourceIdsWithActionsForActors(input);
   }
 
-  getLaunchAccessRemainingMs(input: { actor: TGrantActor; projectId: string; account: TPamAccountRef }) {
+  getLaunchAccessRemainingMs(input: { actor: TPrincipalActor; projectId: string; account: TPamAccountRef }) {
     return this.memberships.getLaunchAccessRemainingMs(input);
   }
 
@@ -128,7 +141,7 @@ export class FakePamPermissionService implements TPamPermissionService {
     return this.memberships.within({} as never);
   }
 
-  private membershipsOf(actors: TGrantActor[], projectId: string): TActorMembership[] {
+  private membershipsOf(actors: TPrincipalActor[], projectId: string): TActorMembership[] {
     const now = new Date();
     return actors.flatMap((actor) =>
       [...this.roles.entries()].flatMap(([key, slugs]) => {

@@ -1,15 +1,9 @@
-import { z } from "zod";
-
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { TActorInput } from "@app/lib/types";
 
 import { SsoMfaTrust } from "../auth/auth-type";
 import { TListActorProjectMembershipsFilter } from "../project-membership/project-membership-types";
-import { OrgWithSubOrgsSchema } from "./org-schema";
-
-/** Root org with accessible sub-orgs (basic info only) */
-export type TOrgWithSubOrgs = z.infer<typeof OrgWithSubOrgsSchema>;
 
 export type TUpdateOrgMembershipDTO = {
   membershipId: string;
@@ -54,11 +48,6 @@ export type TVerifyUserToOrgDTO = {
   orgId: string;
   code: string;
 };
-
-export type TFindOrgMembersByEmailDTO = {
-  orgId: string;
-  emails: string[];
-} & TActorInput;
 
 export type TFindAllWorkspacesDTO = {
   orgId: string;
@@ -107,8 +96,6 @@ export type TUpdateOrgSsoSettingsDTO = {
   actor: TActorContext;
   data: Partial<Omit<TOrgSsoSettings, "orgId">>;
 };
-
-export type TUpgradePrivilegeSystemDTO = { orgId: string } & TActorInput;
 
 export type TGetOrgGroupsDTO = { orgId: string } & TActorInput;
 

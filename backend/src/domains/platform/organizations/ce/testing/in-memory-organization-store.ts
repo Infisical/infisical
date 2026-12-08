@@ -1,11 +1,18 @@
+import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
+import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
+  TNewSubOrganizationRow,
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationStore
+  TOrganizationRow,
+  TOrganizationStore,
+  TOrganizationWithAuthMethod,
+  TOrganizationWithSubOrgs,
+  TUserOrganization
 } from "../services/dependencies";
 
 const toName = (org: TActorOrg): TOrganizationName => ({
@@ -14,12 +21,55 @@ const toName = (org: TActorOrg): TOrganizationName => ({
   rootOrgId: org.rootOrgId === org.id ? null : org.rootOrgId
 });
 
+// Direct memberships only. Reach through a group is tested on Postgres.
+export type TInMemoryUserMembership = {
+  orgId: string;
+  userId: string;
+  role: string;
+  status: OrgMembershipStatus | null;
+  isActive: boolean;
+  joinedAt: Date;
+};
+
+type TStoredOrg = TActorOrg & { slug: string; row: TOrganizationRow };
+
+const rowFor = (org: TActorOrg, slug: string): TOrganizationRow => {
+  const now = new Date();
+  return OrganizationsSchema.parse({
+    id: org.id,
+    name: org.name,
+    slug,
+    createdAt: now,
+    updatedAt: now,
+    shouldUseNewPrivilegeSystem: org.shouldUseNewPrivilegeSystem,
+    authEnforced: org.ssoPolicy.authEnforced,
+    googleSsoAuthEnforced: org.ssoPolicy.googleSsoAuthEnforced,
+    bypassOrgAuthEnabled: org.ssoPolicy.bypassOrgAuthEnabled,
+    rootOrgId: org.rootOrgId === org.id ? null : org.rootOrgId,
+    parentOrgId: org.rootOrgId === org.id ? null : org.parentOrgId
+  });
+};
+
 // Sub-orgs get their root's sign-in policy, same as the real store.
 export class InMemoryOrganizationStore implements TOrganizationStore {
-  private readonly orgs = new Map<string, TActorOrg & { slug: string }>();
+  private readonly orgs = new Map<string, TStoredOrg>();
+
+  readonly userMemberships: TInMemoryUserMembership[] = [];
+
+  // orgId -> id of its newest PAM project.
+  readonly pamProjects = new Map<string, string>();
 
   add(org: TActorOrg, slug = `org-${org.id}`): void {
-    this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug });
+    this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
+  }
+
+  // For InMemorySubOrgStore.
+  subOrgRows(): TOrganizationRow[] {
+    return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
+  }
+
+  addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
+    this.userMemberships.push({ isActive: true, ...membership });
   }
 
   async findRootOrgId(orgId: string): Promise<string | null> {
@@ -34,7 +84,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async findActorOrg(orgId: string): Promise<TActorOrg | null> {
     const org = this.orgs.get(orgId);
     if (!org) return null;
-    const { slug: _slug, ...actorOrg } = org;
+    const { slug: _slug, row: _row, ...actorOrg } = org;
     const root = this.orgs.get(org.rootOrgId) ?? org;
     return { ...actorOrg, ssoPolicy: { ...root.ssoPolicy } };
   }
@@ -61,5 +111,167 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
         .map((org) => ({ id: org.id, name: org.name, slug: org.slug })),
       totalCount: matches.length
     };
+  }
+
+  // No SSO configs in memory, so orgAuthMethod is always "".
+  async findRootWithAuthMethod(orgId: string): Promise<TOrganizationWithAuthMethod | null> {
+    const org = this.orgs.get(orgId);
+    if (!org || org.rootOrgId !== org.id) return null;
+    return { ...org.row, orgAuthMethod: "" };
+  }
+
+  async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
+    const org = this.orgs.get(subOrgId);
+    return org && org.id !== org.rootOrgId && org.rootOrgId === rootOrgId ? { ...org.row } : null;
+  }
+
+  async findLatestPamProjectId(orgId: string): Promise<string | null> {
+    return this.pamProjects.get(orgId) ?? null;
+  }
+
+  async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
+    return this.userMemberships.flatMap((membership) => {
+      const org = this.orgs.get(membership.orgId);
+      if (membership.userId !== userId || !org || org.rootOrgId !== org.id) return [];
+      return [
+        {
+          ...org.row,
+          orgAuthMethod: "",
+          userRole: membership.role,
+          userStatus: membership.status,
+          userJoinedAt: membership.joinedAt
+        }
+      ];
+    });
+  }
+
+  async listUserOrganizationsWithSubOrgs(userId: string): Promise<TOrganizationWithSubOrgs[]> {
+    const mine = this.userMemberships.filter((membership) => membership.userId === userId);
+    return mine.flatMap((membership) => {
+      const org = this.orgs.get(membership.orgId);
+      if (!org || org.rootOrgId !== org.id) return [];
+      const subOrganizations = mine.flatMap((subMembership) => {
+        const subOrg = this.orgs.get(subMembership.orgId);
+        if (!subOrg || subOrg.id === subOrg.rootOrgId || subOrg.rootOrgId !== org.id) return [];
+        return [{ id: subOrg.id, name: subOrg.name, slug: subOrg.slug, userJoinedAt: subMembership.joinedAt }];
+      });
+      return [{ ...org.row, orgAuthMethod: "", userJoinedAt: membership.joinedAt, subOrganizations }];
+    });
+  }
+
+  async countJoinedRootOrgsCreatedBy(userId: string): Promise<number> {
+    return [...this.orgs.values()].filter(
+      (org) =>
+        org.rootOrgId === org.id &&
+        org.row.createdByUserId === userId &&
+        this.userMemberships.some(
+          (membership) =>
+            membership.orgId === org.id &&
+            membership.userId === userId &&
+            membership.isActive &&
+            membership.status === OrgMembershipStatus.Accepted
+        )
+    ).length;
+  }
+
+  async insert(organization: Organization): Promise<TOrganizationRow> {
+    const record = organization.toJSON();
+    const now = new Date();
+    const row = OrganizationsSchema.parse({
+      id: record.id,
+      name: record.name,
+      slug: record.slug,
+      createdByUserId: record.createdByUserId,
+      orgWideSecretValueTrackingEnabled: record.orgWideSecretValueTrackingEnabled,
+      rootOrgId: null,
+      parentOrgId: null,
+      createdAt: now,
+      updatedAt: now
+    });
+    this.orgs.set(record.id, {
+      id: record.id,
+      name: record.name,
+      rootOrgId: record.id,
+      parentOrgId: record.id,
+      shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
+      ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
+      slug: row.slug,
+      row
+    });
+    return { ...row };
+  }
+
+  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
+    const now = new Date();
+    const row = OrganizationsSchema.parse({
+      orgWideSecretValueTrackingEnabled: true,
+      ...subOrg,
+      createdAt: now,
+      updatedAt: now
+    });
+    this.orgs.set(row.id, {
+      id: row.id,
+      name: row.name,
+      rootOrgId: subOrg.rootOrgId,
+      parentOrgId: subOrg.parentOrgId,
+      shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
+      ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
+      slug: row.slug,
+      row
+    });
+    return { ...row };
+  }
+
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
+    const org = this.orgs.get(id);
+    if (!org || org.rootOrgId === org.id) return null;
+    const row = { ...org.row, ...changes, updatedAt: new Date() };
+    this.orgs.set(id, { ...org, name: row.name, slug: row.slug, row });
+    return { ...row };
+  }
+
+  // Mirrors the foreign key cascade: sub-orgs and memberships go too.
+  async deleteById(orgId: string): Promise<TOrganizationRow | null> {
+    const org = this.orgs.get(orgId);
+    if (!org) return null;
+    [...this.orgs.values()]
+      .filter((candidate) => candidate.rootOrgId === orgId)
+      .forEach((candidate) => this.orgs.delete(candidate.id));
+    this.orgs.delete(orgId);
+    const kept = this.userMemberships.filter((membership) => this.orgs.has(membership.orgId));
+    this.userMemberships.splice(0, this.userMemberships.length, ...kept);
+    return { ...org.row };
+  }
+
+  async markPrivilegeSystemUpgraded(
+    orgId: string,
+    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
+  ): Promise<TOrganizationRow | null> {
+    const org = this.orgs.get(orgId);
+    if (!org || org.row.shouldUseNewPrivilegeSystem) return null;
+    const row = {
+      ...org.row,
+      shouldUseNewPrivilegeSystem: true,
+      privilegeUpgradeInitiatedAt: at,
+      privilegeUpgradeInitiatedByUsername: initiatedByUsername,
+      updatedAt: at
+    };
+    this.orgs.set(orgId, { ...org, shouldUseNewPrivilegeSystem: true, row });
+    return { ...row };
+  }
+
+  // For an in-memory transaction runner's rollback.
+  snapshot(): unknown {
+    return { orgs: new Map(this.orgs), userMemberships: [...this.userMemberships] };
+  }
+
+  restore(snapshot: unknown): void {
+    const { orgs, userMemberships } = snapshot as {
+      orgs: Map<string, TStoredOrg>;
+      userMemberships: TInMemoryUserMembership[];
+    };
+    this.orgs.clear();
+    orgs.forEach((org, id) => this.orgs.set(id, org));
+    this.userMemberships.splice(0, this.userMemberships.length, ...userMemberships);
   }
 }

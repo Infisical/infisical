@@ -1,3 +1,7 @@
+## 1.12.13
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.22` to `v0.167.23`.
+
 ## 1.12.12
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.21` to `v0.167.22`.

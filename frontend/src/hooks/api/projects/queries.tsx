@@ -644,6 +644,7 @@ export const useListWorkspaceCertificates = ({
   metadataFilter,
   extendedKeyUsage,
   keyAlgorithm,
+  excludeKeyAlgorithm,
   signatureAlgorithm,
   keySizes,
   caIds,
@@ -673,6 +674,7 @@ export const useListWorkspaceCertificates = ({
   metadataFilter?: Array<{ key: string; value?: string }>;
   extendedKeyUsage?: string;
   keyAlgorithm?: string | string[];
+  excludeKeyAlgorithm?: string[];
   signatureAlgorithm?: string;
   keySizes?: number[];
   caIds?: string[];
@@ -704,6 +706,7 @@ export const useListWorkspaceCertificates = ({
       metadataFilter,
       extendedKeyUsage,
       keyAlgorithm,
+      excludeKeyAlgorithm,
       signatureAlgorithm,
       keySizes,
       caIds,
@@ -738,6 +741,7 @@ export const useListWorkspaceCertificates = ({
           ...(metadataFilter && metadataFilter.length > 0 && { metadata: metadataFilter }),
           ...(extendedKeyUsage && { extendedKeyUsage }),
           ...(keyAlgorithm && { keyAlgorithm }),
+          ...(excludeKeyAlgorithm && excludeKeyAlgorithm.length > 0 && { excludeKeyAlgorithm }),
           ...(signatureAlgorithm && { signatureAlgorithm }),
           ...(keySizes && keySizes.length > 0 && { keySizes }),
           ...(caIds && caIds.length > 0 && { caIds }),

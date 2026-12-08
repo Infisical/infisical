@@ -59,6 +59,8 @@ export type TPamDiscoveryRun = {
   newCount: number;
   dependencyCount?: number | null;
   newDependencyCount?: number | null;
+  skippedAccountCount?: number | null;
+  skippedDependencyCount?: number | null;
   errorMessage?: string | null;
   machineErrors?: { machine: string; error: string }[] | null;
   startedAt?: string | null;

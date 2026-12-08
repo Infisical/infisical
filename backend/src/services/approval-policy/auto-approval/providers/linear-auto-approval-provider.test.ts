@@ -10,13 +10,8 @@ import {
 } from "@app/services/app-connection/linear";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
-import {
-  LINEAR_AUTO_APPROVAL_PROVIDER,
-  LINEAR_SUBMITTED_ISSUE_SUBJECT,
-  LinearIssueConstraint,
-  parseLinearIssue,
-  TLinearIssueFacts
-} from "./linear-auto-approval-provider";
+import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "./linear-auto-approval-constants";
+import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/linear", async (importOriginal) => ({
@@ -40,14 +35,16 @@ const facts = (overrides: Partial<TLinearIssueFacts> = {}): TLinearIssueFacts =>
   statusNames: { "state-approved": "Approved (ENG)", "state-done": "Done (ENG)" },
   teamKey: "ENG",
   labels: ["prod-access"],
+  createdAt: null,
   assignee: null,
   statusSetter: null,
   ...overrides
 });
 
 const subject = LINEAR_AUTO_APPROVAL_PROVIDER.subjects[LINEAR_SUBMITTED_ISSUE_SUBJECT];
+const { constraints } = subject;
 const check = (constraint: LinearIssueConstraint, issue: TLinearIssueFacts, values: string[] = []) =>
-  subject.constraints[constraint].test(issue, values, ctx);
+  constraints[constraint].test(issue, values, ctx);
 
 describe("parseLinearIssue", () => {
   test("accepts an issue ID in any case", () => {
@@ -152,6 +149,7 @@ describe("resolving a Linear issue", () => {
     state: { id: "approved", name: "Approved", type: "started" },
     team: { key: "ENG", name: "Engineering" },
     labels: { nodes: [{ name: "prod-access" }] },
+    createdAt: "2026-01-01T09:00:00.000Z",
     assignee
   });
 
@@ -179,6 +177,7 @@ describe("resolving a Linear issue", () => {
       statusNames: {},
       teamKey: "ENG",
       labels: ["prod-access"],
+      createdAt: "2026-01-01T09:00:00.000Z",
       assignee: null,
       statusSetter: null
     });

@@ -1,17 +1,21 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
-import { ActorContextMemo, roleHolderOf, TActorContext } from "@app/domains/lib/actor-context";
+import {
+  Actor,
+  ActorContextMemo,
+  TActorContext,
+  TActorRecord,
+  TPrincipalActorKind
+} from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   Permission,
   RuleIdentity,
   TActorGrantsService,
-  TGrantActor,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
+import { OrgLevel } from "../../models/org-level";
 import { OrgPermission } from "../../models/org-permission";
-import { Organization } from "../../models/organization";
 import { OrgPermissionSet } from "../../models/permissions/org-permission-set";
 
 export type TGetOrgPermissionInput = {
@@ -40,7 +44,7 @@ export type TOrgPermissionService = {
   }): Promise<TOrgRolePermission[]>;
   // One permission per active org role/privilege the actor holds. The name fills `{{identity.*}}` placeholders.
   getGrantPermissions(input: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]>;
   // Checked against the user's full root org roles.
@@ -60,7 +64,7 @@ export class OrgPermissionService implements TOrgPermissionService {
     scope = OrganizationActionScope.Any
   }: TGetOrgPermissionInput): Promise<OrgPermission> {
     const { principal } = actor;
-    const holder = roleHolderOf(principal);
+    const holder = Actor.fromPrincipal(principal);
     if (orgId !== actor.org.id) {
       throw new PermissionDeniedError({
         message: `Your token is scoped to organization with ID ${actor.org.id}, but this resource belongs to a different organization.`
@@ -77,7 +81,7 @@ export class OrgPermissionService implements TOrgPermissionService {
           message: `You are not a member of this organization with ID ${orgId}. Please assign this ${holder.type} to the organization with the appropriate permissions, then try again.`
         });
       }
-      Organization.fromActorOrg(actor.org).assertLevel(scope);
+      OrgLevel.of(actor.org).assertLevel(scope);
       return OrgPermission.fromGrants({
         grants,
         principal,
@@ -112,11 +116,11 @@ export class OrgPermissionService implements TOrgPermissionService {
     actor,
     orgId
   }: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]> {
     const grants = await this.actorGrantsService.getActorGrants({
-      actor: { type: actor.type, id: actor.id },
+      actor: Actor.restore({ type: actor.type, id: actor.id }),
       scope: { scope: AccessScope.Organization, orgId }
     });
     const identity = RuleIdentity.create({ id: actor.id, username: actor.name, metadata: grants.attributeMap() });
@@ -127,7 +131,7 @@ export class OrgPermissionService implements TOrgPermissionService {
 
   async canBypassSso({ userId, rootOrgId }: { userId: string; rootOrgId: string }): Promise<boolean> {
     const grants = await this.actorGrantsService.getActorGrants({
-      actor: { type: ActorType.USER, id: userId },
+      actor: Actor.user(userId),
       scope: { scope: AccessScope.Organization, orgId: rootOrgId }
     });
     if (!grants.hasMembership) return false;

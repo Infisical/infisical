@@ -9,7 +9,7 @@ import {
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
-import type { TActorContext, TRoleHolder } from "@app/domains/lib/actor-context";
+import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
@@ -1655,7 +1655,7 @@ export const certificateServiceFactory = ({
 
   // An approval can follow the requester's removal from the organization within a replica's lag, and a replica that
   // hasn't seen the removal would let the action run in their name.
-  const $hasActiveOrgAccess = async (target: TRoleHolder, orgId: string) => {
+  const $hasActiveOrgAccess = async (target: TPrincipalActor, orgId: string) => {
     const primary = certificateDAL.primaryNode();
     if (target.type === ActorType.USER) {
       return (await findUsersWhoCanSignIn({ orgDAL, userDAL }, { orgId, userIds: [target.id] }, primary)).has(
@@ -1683,10 +1683,10 @@ export const certificateServiceFactory = ({
     const notRun = `so the approved ${noun} didn't run.`;
 
     // Deleting the requester clears its ID on the request.
-    let target: TRoleHolder | null = null;
-    if (approvalRequest.requesterId) target = { type: ActorType.USER, id: approvalRequest.requesterId };
+    let target: TPrincipalActor | null = null;
+    if (approvalRequest.requesterId) target = Actor.user(approvalRequest.requesterId);
     else if (approvalRequest.machineIdentityId) {
-      target = { type: ActorType.IDENTITY, id: approvalRequest.machineIdentityId };
+      target = Actor.identity(approvalRequest.machineIdentityId);
     }
     if (!target) return `${requester}, who requested this ${noun}, was deleted, ${notRun} ${askAgain}`;
 

@@ -37,19 +37,27 @@ export const certSignatureAlgorithmToNameMap: Record<string, string> = {
   "ML-DSA-87": "ML-DSA-87"
 };
 
+// Kept out of CertKeyAlgorithm so issuance pickers never offer SLH-DSA; discovery can still find it.
+export const SLH_DSA_KEY_ALGORITHMS = [
+  "SLH-DSA-SHA2-128f",
+  "SLH-DSA-SHA2-128s",
+  "SLH-DSA-SHA2-192f",
+  "SLH-DSA-SHA2-192s",
+  "SLH-DSA-SHA2-256f",
+  "SLH-DSA-SHA2-256s",
+  "SLH-DSA-SHAKE-128f",
+  "SLH-DSA-SHAKE-128s",
+  "SLH-DSA-SHAKE-192f",
+  "SLH-DSA-SHAKE-192s",
+  "SLH-DSA-SHAKE-256f",
+  "SLH-DSA-SHAKE-256s"
+] as const;
+
 export const PQC_KEY_ALGORITHMS = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
-] as const;
-
-export const NON_PQC_KEY_ALGORITHMS = [
-  CertKeyAlgorithm.RSA_2048,
-  CertKeyAlgorithm.RSA_3072,
-  CertKeyAlgorithm.RSA_4096,
-  CertKeyAlgorithm.ECDSA_P256,
-  CertKeyAlgorithm.ECDSA_P384,
-  CertKeyAlgorithm.ECDSA_P521
+  CertKeyAlgorithm.ML_DSA_87,
+  ...SLH_DSA_KEY_ALGORITHMS
 ] as const;
 
 export const isPqcAlgorithm = (label: string): boolean =>
@@ -171,6 +179,14 @@ export const getCaSignatureIncompatibilityReason = (
   if (getSignatureAlgorithmFamily(signatureAlgorithm) === caFamily) return undefined;
 
   return `Incompatible with the profile's CA. Its ${caKeyName} key can only sign ${caFamily} signature algorithms.`;
+};
+
+export const getCaSignatureIncompatibilityGroup = (caKeyAlgorithm?: string | null) => {
+  if (!caKeyAlgorithm) return undefined;
+  const caKeyName =
+    (certKeyAlgorithmToNameMap as Record<string, string | undefined>)[caKeyAlgorithm] ??
+    caKeyAlgorithm;
+  return `Incompatible with ${caKeyName}`;
 };
 
 export const SIGNATURE_ALGORITHMS_OPTIONS = [

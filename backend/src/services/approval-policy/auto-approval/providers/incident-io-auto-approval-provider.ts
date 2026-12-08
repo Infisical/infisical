@@ -16,10 +16,7 @@ import {
   AutoApprovalConstraintValue,
   TAutoApprovalProvider
 } from "../auto-approval-types";
-
-export enum IncidentIoRequesterConstraint {
-  OnCall = "on-call"
-}
+import { IncidentIoRequesterConstraint } from "./incident-io-auto-approval-constants";
 
 export type TIncidentIoRequesterFacts = {
   // Only the schedules the policy's rules name

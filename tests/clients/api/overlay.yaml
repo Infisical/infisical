@@ -188,6 +188,9 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/secret-change/auto-approval/catalog'].get
+    update:
+      operationId: getSecretChangeApprovalPolicyAutoApprovalCatalog
   # PAM access is another approval type on the same generic routes.
   - target: $.paths['/api/v1/approval-policies/pam-access'].post
     update:
