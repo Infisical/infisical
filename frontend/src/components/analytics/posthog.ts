@@ -6,18 +6,21 @@ import { envConfig } from "@app/config/env";
 let postHogClient: PostHog | undefined;
 
 const SENSITIVE_PARAM = /token|secret|password|key|code|state|session|auth/i;
+const SENSITIVE_PATH = /\/(mfa-session|shared\/secret)\/[^/?#]+/g;
 
 const scrubUrl = (value: string) => {
-  if (!/^(https?:\/\/|\/)/.test(value) || !/[?#]/.test(value)) return value;
+  if (!/^(https?:\/\/|\/)/.test(value)) return value;
+  const redacted = value.replace(SENSITIVE_PATH, "/$1/:id");
+  if (!/[?#]/.test(redacted)) return redacted;
   try {
-    const url = new URL(value, window.location.origin);
+    const url = new URL(redacted, window.location.origin);
     const sensitive = [...url.searchParams.keys()].filter((key) => SENSITIVE_PARAM.test(key));
     sensitive.forEach((key) => url.searchParams.delete(key));
     url.hash = "";
-    const scrubbed = value.startsWith("/") ? `${url.pathname}${url.search}` : url.toString();
-    return sensitive.length || value.includes("#") ? scrubbed : value;
+    const scrubbed = redacted.startsWith("/") ? `${url.pathname}${url.search}` : url.toString();
+    return sensitive.length || redacted.includes("#") ? scrubbed : redacted;
   } catch {
-    return value.replace(/[?#].*$/, "");
+    return redacted.replace(/[?#].*$/, "");
   }
 };
 
@@ -30,14 +33,31 @@ const scrubUrls = (properties?: Record<string, unknown>) =>
     ])
   );
 
-// PostHog attaches the page URL to every event, and OAuth callbacks put credentials in the query.
-const beforeSend: BeforeSendFn = (event) =>
-  event && {
-    ...event,
-    properties: scrubUrls(event.properties) ?? event.properties,
-    $set: scrubUrls(event.$set),
-    $set_once: scrubUrls(event.$set_once)
-  };
+// Feature flag requests send the stored first-touch URLs without passing through before_send.
+const scrubStoredAttribution = (client: PostHog) => {
+  ["$initial_person_info", "$initial_referrer_info"].forEach((key) => {
+    const stored: unknown = client.persistence?.get_property(key);
+    if (!stored || typeof stored !== "object") return;
+    const scrubbed = scrubUrls(stored as Record<string, unknown>);
+    if (JSON.stringify(scrubbed) !== JSON.stringify(stored)) {
+      client.persistence?.set_property(key, scrubbed);
+    }
+  });
+};
+
+// PostHog attaches page URLs to every event, and some pages carry credentials in the query or path.
+const beforeSend: BeforeSendFn = (event) => {
+  if (postHogClient) scrubStoredAttribution(postHogClient);
+  return (
+    event && {
+      ...event,
+      properties: scrubUrls(event.properties) ?? event.properties,
+      $set: scrubUrls(event.$set),
+      $set_once: scrubUrls(event.$set_once)
+    }
+  );
+};
+
 let initializationAttempted = false;
 
 export const isPostHogEnabled = () =>
@@ -77,6 +97,7 @@ export const initPostHog = (): PostHog | undefined => {
       before_send: beforeSend
     });
     postHogClient = posthog;
+    scrubStoredAttribution(posthog);
   } catch (error) {
     console.error("PostHog initialization failed", error);
   }
