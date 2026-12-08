@@ -1,216 +1,89 @@
 ---
 title: "Programmatic provisioning"
-description: "Learn how to provision and configure Infisical instances programmatically without UI interaction"
+description: "Set up a new Infisical instance from the API, the CLI, or the Helm chart without using the UI."
 ---
 
-Infisical's Automated Bootstrapping feature enables you to provision and configure an Infisical instance without using the UI, allowing for complete automation through static configuration files, API calls, or CLI commands. This is especially valuable for enterprise environments where automated deployment and infrastructure-as-code practices are essential.
+You can bootstrap a new Infisical instance without the UI, from the API, the CLI, or the Helm chart. This automatically:
 
-The bootstrapping workflow automates creating an admin user account, initializing an organization for the entire instance, establishing an **instance admin machine identity** with full administrative permissions, and returning the machine identity credentials for further automation.
+1. Creates an admin user account
+2. Creates an organization for the instance
+3. Creates an instance admin machine identity with full administrative permissions
+4. Returns the machine identity's credentials, which you use for the rest of your automation
 
 ## Prerequisites
 
-- An Infisical instance launched with all required configuration variables
-- Access to the Infisical CLI or the ability to make API calls to the instance
-- Network connectivity to the Infisical instance
+- An Infisical instance started with the required [environment variables](/self-hosting/configuration/envars)
+- Network access to the instance, from the machine you run the bootstrap on
+- The [Infisical CLI](/cli/overview), if you bootstrap with the CLI
 
-## Key concepts
-
-- **Instance Initialization**: Infisical requires [configuration variables](/self-hosting/configuration/envars) to be set during launch, after which the bootstrap process can be triggered.
-- **Instance Admin Machine Identity**: The bootstrapping process creates a machine identity with instance-level admin privileges, which can be used to programmatically manage all aspects of the Infisical instance. It appears under **Resource Overview > Machine Identities** in the [Server Console](/documentation/platform/admin-panel/server-admin).
-  ![Instance Admin Identity](/images/self-hosting/guides/automated-bootstrapping/identity-instance-admin.png)
-- **Token Auth**: The instance admin machine identity uses [Token Auth](/documentation/platform/identities/token-auth), providing a JWT token that can be used directly to make authenticated requests to the Infisical API.
-
-## Bootstrap methods
-
-You can bootstrap an Infisical instance using the API, CLI, or Helm chart.
+## Bootstrap the instance
 
 <Tabs>
-  <Tab title="Using the API">
-    Make a POST request to the bootstrap endpoint:
-
-    ```
-    POST: http://your-infisical-instance.com/api/v1/admin/bootstrap
-    {
-        "email": "admin@example.com",
-        "password": "your-secure-password",
-        "organization": "your-org-name"
-    }
-    ```
-
-    If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token)
-    on the instance, add the token to the request body as `setupToken`. Without it, the
-    request fails with a `403` response.
-
-    Example using curl:
+  <Tab title="API">
+    Call the [Bootstrap instance](/api-reference/endpoints/admin/bootstrap-instance) endpoint:
 
     ```bash
     curl -X POST \
       -H "Content-Type: application/json" \
-      -d '{"email":"admin@example.com","password":"your-secure-password","organization":"your-org-name"}' \
+      -d '{"email":"admin@example.com","password":"<your-secure-password>","organization":"<your-org-name>"}' \
       http://your-infisical-instance.com/api/v1/admin/bootstrap
     ```
 
-    ### API response structure
-
-    The bootstrap process returns a JSON response with details about the created user, organization, and machine identity:
-
-    ```json
-    {
-      "identity": {
-        "credentials": {
-          "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZGVudGl0eUlkIjoiZGIyMjQ3OTItZWQxOC00Mjc3LTlkYWUtNTdlNzUyMzE1ODU0IiwiaWRlbnRpdHlBY2Nlc3NUb2tlbklkIjoiZmVkZmZmMGEtYmU3Yy00NjViLWEwZWEtZjM5OTNjMTg4OGRlIiwiYXV0aFRva2VuVHlwZSI6ImlkZW50aXR5QWNjZXNzVG9rZW4iLCJpYXQiOjE3NDIzMjI0ODl9.mqcZZqIFqER1e9ubrQXp8FbzGYi8nqqZwfMvz09g-8Y"
-        },
-        "id": "db224792-ed18-4277-9dae-57e752315854",
-        "name": "Instance Admin Identity"
-      },
-      "message": "Successfully bootstrapped instance",
-      "organization": {
-        "id": "b56bece0-42f5-4262-b25e-be7bf5f84957",
-        "name": "dog",
-        "slug": "dog-v-e5l"
-      },
-      "user": {
-        "email": "admin@example.com",
-        "firstName": "Admin",
-        "id": "a418f355-c8da-453c-bbc8-6c07208eeb3c",
-        "lastName": "User",
-        "superAdmin": true,
-        "username": "admin@example.com"
-      }
-    }
-    ```
-
+    If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token) on the instance, add the token to the request body as `setupToken`. Without it, the request fails with a `403` response.
   </Tab>
-  <Tab title="Using the CLI">
-    Use the [Infisical CLI](/cli/reference#bootstrap) to bootstrap the instance and extract the token for immediate use in automation:
+  <Tab title="CLI">
+    Run [`infisical bootstrap`](/cli/reference#bootstrap). This example uses `jq` to print only the machine identity's token:
 
     ```bash
-    infisical bootstrap --domain="http://localhost:8080" --email="admin@example.com" --password="your-secure-password" --organization="your-org-name" | jq ".identity.credentials.token"
+    infisical bootstrap --domain="http://localhost:8080" --email="admin@example.com" --password="<your-secure-password>" --organization="<your-org-name>" | jq ".identity.credentials.token"
     ```
 
-    This example command pipes the output through `jq` to extract only the machine identity token, making it easy to capture and use directly in automation scripts or export as an environment variable for tools like Terraform.
-
-    If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token)
-    on the instance, pass the token with `--setup-token`, or set `INSTANCE_SETUP_TOKEN` in the
-    CLI's environment. Without it, the command fails.
-    
-    ### API response structure
-
-    The bootstrap process returns a JSON response with details about the created user, organization, and machine identity:
-
-    ```json
-    {
-      "identity": {
-        "credentials": {
-          "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZGVudGl0eUlkIjoiZGIyMjQ3OTItZWQxOC00Mjc3LTlkYWUtNTdlNzUyMzE1ODU0IiwiaWRlbnRpdHlBY2Nlc3NUb2tlbklkIjoiZmVkZmZmMGEtYmU3Yy00NjViLWEwZWEtZjM5OTNjMTg4OGRlIiwiYXV0aFRva2VuVHlwZSI6ImlkZW50aXR5QWNjZXNzVG9rZW4iLCJpYXQiOjE3NDIzMjI0ODl9.mqcZZqIFqER1e9ubrQXp8FbzGYi8nqqZwfMvz09g-8Y"
-        },
-        "id": "db224792-ed18-4277-9dae-57e752315854",
-        "name": "Instance Admin Identity"
-      },
-      "message": "Successfully bootstrapped instance",
-      "organization": {
-        "id": "b56bece0-42f5-4262-b25e-be7bf5f84957",
-        "name": "dog",
-        "slug": "dog-v-e5l"
-      },
-      "user": {
-        "email": "admin@example.com",
-        "firstName": "Admin",
-        "id": "a418f355-c8da-453c-bbc8-6c07208eeb3c",
-        "lastName": "User",
-        "superAdmin": true,
-        "username": "admin@example.com"
-      }
-    }
-    ```
+    If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token) on the instance, pass the token with `--setup-token`, or set `INSTANCE_SETUP_TOKEN` in the CLI's environment. Without it, the command fails.
   </Tab>
-  <Tab title="Helm Chart">
-    When deploying Infisical using the official [Helm chart](/self-hosting/deployment-options/kubernetes-helm), you can enable automatic bootstrapping that runs as part of the deployment process. This eliminates the need to manually bootstrap the instance after deployment.
+  <Tab title="Helm chart">
+    If you deploy Infisical with the [Helm chart](/self-hosting/deployment-options/kubernetes-helm), the chart can bootstrap the instance as part of the deployment. It stores the instance admin token in a Kubernetes secret, which other automation, such as Terraform or Crossplane, can read.
 
-    The bootstrapping process automatically generates a Kubernetes secret containing the instance admin token, which can then be referenced by Crossplane providers, Terraform operators, or other automation systems for further infrastructure provisioning and configuration.
+    <Steps>
+      <Step>
+        Before you deploy, create a secret with the admin user's credentials in the release namespace. It must contain the `INFISICAL_ADMIN_EMAIL` and `INFISICAL_ADMIN_PASSWORD` keys:
 
-    ### Configuration
+        ```bash
+        kubectl create secret generic infisical-bootstrap-credentials \
+          --from-literal=INFISICAL_ADMIN_EMAIL="admin@example.com" \
+          --from-literal=INFISICAL_ADMIN_PASSWORD="<your-secure-password>" \
+          --namespace=<release-namespace>
+        ```
 
-    Enable auto bootstrapping in your Helm values by setting `autoBootstrap.enabled: true` and providing the necessary configuration:
+        If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token) in the `infisical.kubeSecretRef` secret, the bootstrap job reads the token from there, so you don't add it to this secret.
+      </Step>
+      <Step>
+        Turn on bootstrapping in your Helm values:
 
-    ```yaml
-    autoBootstrap:
-      enabled: true
-      organization: "My Organization"
-      secretTemplate: '{"data":{"token":"{{.Identity.Credentials.Token}}"}}'
+        ```yaml
+        autoBootstrap:
+          enabled: true
+          organization: "My Organization"
+          secretTemplate: '{"data":{"token":"{{.Identity.Credentials.Token}}"}}'
 
-      secretDestination:
-        name: "infisical-bootstrap-secret"
-        namespace: "" # leave empty to use the release namespace
+          secretDestination:
+            name: "infisical-bootstrap-secret"
+            namespace: "" # empty means the release namespace
 
-      credentialSecret:
-        name: "infisical-bootstrap-credentials"
-    ```
+          credentialSecret:
+            name: "infisical-bootstrap-credentials"
+        ```
+
+        The chart gives the bootstrap job permission to `get`, `create`, and `update` secrets in the destination namespace.
+      </Step>
+    </Steps>
 
     <Warning>
-      Chart versions before 1.11.0 shipped `secretDestination.namespace` as the literal string
-      `default`, so the fallback to the release namespace never applied. Those releases wrote the
-      instance admin token to the `default` namespace and still reported a successful install.
-
-      This default applies to future bootstrap runs only. Upgrading an existing release does not move
-      the secret that is already there, so follow the migration steps below.
+      Chart versions before 1.11.0 set `secretDestination.namespace` to `default`, so they wrote the instance admin token to the `default` namespace, even though the install succeeded. Upgrading doesn't move a secret that's already there, so [migrate it](#migrate-from-chart-versions-before-1110).
     </Warning>
 
-    You'll also need to create a secret containing the bootstrap credentials before deployment. The secret must contain `INFISICAL_ADMIN_EMAIL` and `INFISICAL_ADMIN_PASSWORD` keys:
+    ### Secret template
 
-    ```bash
-    kubectl create secret generic infisical-bootstrap-credentials \
-      --from-literal=INFISICAL_ADMIN_EMAIL="admin@example.com" \
-      --from-literal=INFISICAL_ADMIN_PASSWORD="your-secure-password" \
-      --namespace=release-namespace
-    ```
-
-    If you set [`INSTANCE_SETUP_TOKEN`](/self-hosting/configuration/envars#param-instance-setup-token)
-    in the `infisical.kubeSecretRef` secret, the bootstrap job reads the token from there, so you
-    don't need to add it to the bootstrap credentials secret.
-
-    ### Migrating from chart versions before 1.11.0
-
-    Upgrading moves the bootstrap Role and RoleBinding to the release namespace, but it leaves the
-    secret itself in `default`. The bootstrap job is a post-install hook, and an instance can be
-    bootstrapped only once, so the job neither re-runs on upgrade nor can reissue the token. Until
-    you migrate, the instance admin token stays readable in `default` while your automation looks for
-    it in the release namespace.
-
-    Copy the secret into the release namespace, keeping whatever keys your `secretTemplate` produced:
-
-    ```bash
-    release_namespace=<your-release-namespace>
-
-    kubectl get secret infisical-bootstrap-secret -n default -o json \
-      | jq 'del(.metadata.namespace, .metadata.uid, .metadata.resourceVersion,
-                .metadata.creationTimestamp, .metadata.managedFields, .metadata.ownerReferences)' \
-      | kubectl apply -n "$release_namespace" -f -
-    ```
-
-    Confirm the copy, then remove the original:
-
-    ```bash
-    kubectl get secret infisical-bootstrap-secret -n "$release_namespace"
-    kubectl delete secret infisical-bootstrap-secret -n default
-    ```
-
-    The token was readable by anything with secret access in `default` for as long as it sat there,
-    so treat it as exposed and rotate the root identity credentials after you migrate.
-
-    ### How it works
-
-    The Helm chart auto bootstrap feature:
-
-    1. **Post-Install Hook**: Runs automatically after the main Infisical deployment is complete
-    2. **Readiness Check**: Uses an init container with curl to wait for Infisical to be ready by polling the `/api/status` endpoint
-    3. **Bootstrap Execution**: Uses the Infisical CLI to bootstrap the instance
-    4. **Kubernetes Secret Creation**: Creates a Kubernetes secret directly via the Kubernetes API using the rendered template
-    5. **RBAC**: Automatically configures the necessary permissions (`get`, `create`, `update` on secrets) for the bootstrap job
-
-    ### Template system
-
-    The `secretTemplate` field allows you to customize the data section of the created Kubernetes secret. The template has access to the full bootstrap response with the following available data fields:
+    `secretTemplate` sets the `data` section of the Kubernetes secret the chart creates. The template can use these fields from the bootstrap response:
 
     - `{{ .Identity.Credentials.Token }}`: The admin machine identity token
     - `{{ .Identity.ID }}`: The identity ID
@@ -223,9 +96,7 @@ You can bootstrap an Infisical instance using the API, CLI, or Helm chart.
     - `{{ .User.FirstName }}`: The admin user first name
     - `{{ .User.LastName }}`: The admin user last name
 
-    The template also supports the `encodeBase64` function for base64 encoding values.
-
-    Example template for storing multiple values:
+    To base64-encode a value, use the `encodeBase64` function. For example, this template stores three values:
 
     ```yaml
     secretTemplate: |
@@ -238,55 +109,83 @@ You can bootstrap an Infisical instance using the API, CLI, or Helm chart.
       }
     ```
 
-    ### Benefits
+    ### Migrate from chart versions before 1.11.0
 
-    - **Zero-Touch Deployment**: Complete Infisical setup without manual intervention
-    - **Infrastructure as Code**: Bootstrap configuration is versioned with your Helm values
-    - **Secure Token Storage**: Admin identity credentials are immediately stored in Kubernetes secrets
-    - **Integration Ready**: The created secret can be referenced by other applications or automation tools
+    Upgrading the chart moves the bootstrap Role and RoleBinding to the release namespace, but leaves the secret in `default`. An instance can only be bootstrapped once, so the chart can't create the secret again. Until you migrate, the instance admin token stays readable in `default`, while your automation looks for it in the release namespace.
 
-    ### Security considerations
+    <Steps>
+      <Step>
+        Copy the secret into the release namespace, with whatever keys your `secretTemplate` produced:
 
-    - The bootstrap job requires permissions to create secrets in the specified namespace
-    - Bootstrap credentials should be stored securely and rotated regularly
-    - The generated admin token has full instance privileges and should be protected accordingly
-    - Consider using Kubernetes RBAC to restrict access to the generated secret
+        ```bash
+        release_namespace=<your-release-namespace>
 
+        kubectl get secret infisical-bootstrap-secret -n default -o json \
+          | jq 'del(.metadata.namespace, .metadata.uid, .metadata.resourceVersion,
+                    .metadata.creationTimestamp, .metadata.managedFields, .metadata.ownerReferences)' \
+          | kubectl apply -n "$release_namespace" -f -
+        ```
+      </Step>
+      <Step>
+        Check the copy, then delete the original:
+
+        ```bash
+        kubectl get secret infisical-bootstrap-secret -n "$release_namespace"
+        kubectl delete secret infisical-bootstrap-secret -n default
+        ```
+      </Step>
+      <Step>
+        Rotate the root identity's credentials. Anything with secret access in `default` could read the token while it was there, so treat it as exposed.
+      </Step>
+    </Steps>
   </Tab>
 </Tabs>
 
-## Using the instance admin machine identity token
+### Response
 
-The bootstrap process automatically creates a machine identity with Token Auth configured. The returned token has instance-level admin privileges (the highest level of access) and should be treated with the same security considerations as a root credential.
+The API and the CLI return the created user, organization, and machine identity:
 
-The token enables full programmatic control of your Infisical instance and can be used in the following ways:
-
-### 1. Infrastructure automation
-
-Store the token securely for use with infrastructure automation tools. Due to the sensitive nature of this token, ensure it's protected using appropriate secret management practices:
-
-#### Kubernetes secret (with appropriate RBAC restrictions)
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: infisical-admin-credentials
-type: Opaque
-data:
-  token: <base64-encoded-token>
+```json expandable
+{
+  "identity": {
+    "credentials": {
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZGVudGl0eUlkIjoiZGIyMjQ3OTItZWQxOC00Mjc3LTlkYWUtNTdlNzUyMzE1ODU0IiwiaWRlbnRpdHlBY2Nlc3NUb2tlbklkIjoiZmVkZmZmMGEtYmU3Yy00NjViLWEwZWEtZjM5OTNjMTg4OGRlIiwiYXV0aFRva2VuVHlwZSI6ImlkZW50aXR5QWNjZXNzVG9rZW4iLCJpYXQiOjE3NDIzMjI0ODl9.mqcZZqIFqER1e9ubrQXp8FbzGYi8nqqZwfMvz09g-8Y"
+    },
+    "id": "db224792-ed18-4277-9dae-57e752315854",
+    "name": "Instance Admin Identity"
+  },
+  "message": "Successfully bootstrapped instance",
+  "organization": {
+    "id": "b56bece0-42f5-4262-b25e-be7bf5f84957",
+    "name": "dog",
+    "slug": "dog-v-e5l"
+  },
+  "user": {
+    "email": "admin@example.com",
+    "firstName": "Admin",
+    "id": "a418f355-c8da-453c-bbc8-6c07208eeb3c",
+    "lastName": "User",
+    "superAdmin": true,
+    "username": "admin@example.com"
+  }
+}
 ```
 
-#### Environment variable for Terraform
+## Instance admin machine identity
 
-```bash
-export INFISICAL_TOKEN=your-access-token
-terraform apply
-```
+Bootstrapping creates a machine identity with instance-level admin permissions, which can manage every part of the Infisical instance. The identity appears under **Resource Overview** > **Machine Identities** in the [Server Console](/documentation/platform/admin-panel/server-admin).
 
-### 2. Programmatic resource management
+![Instance Admin Identity](/images/self-hosting/guides/automated-bootstrapping/identity-instance-admin.png)
 
-Use the token to authenticate API calls for creating and managing Infisical resources. The token works exactly like any other Token Auth access token in the Infisical API:
+### Use the token
+
+The identity uses [Token Auth](/documentation/platform/identities/token-auth), and bootstrapping returns its access token in the `identity.credentials.token` field of the [response](#response).
+
+<Warning>
+  The token has instance-level admin privileges (the highest level of access) and should be treated with the same security considerations as a root credential.
+</Warning>
+
+The token has full programmatic control of your Infisical instance, so you can use it to make authenticated requests that create and manage Infisical resources. For example, to call the [Create project](/api-reference/endpoints/projects/create-project) endpoint:
 
 ```bash
 curl -X POST \
@@ -302,11 +201,8 @@ curl -X POST \
   https://your-infisical-instance.com/api/v1/projects
 ```
 
-## Important notes
+### Manage the identity
 
-- **Security Warning**: The instance admin machine identity has the highest level of privileges in your Infisical deployment. The token should be treated with the utmost security and handled like a root credential. Unauthorized access to this token could compromise your entire Infisical instance.
-- Security controls prevent privilege escalation: instance admin identities can't be managed by non-instance admin users and identities
-- The instance admin permission of the generated identity can be revoked later in the server admin panel if needed
-- The generated admin user account can still be used for UI access if needed, or can be removed if you prefer to manage everything through the machine identity
-- This process is designed to work with future Crossplane providers and the existing Terraform provider for full infrastructure-as-code capabilities
-- All necessary configuration variables should be set during the initial launch of the Infisical instance
+- Only instance admins can manage an instance admin identity
+- You can revoke the identity's instance admin permission in the [Server Console](/documentation/platform/admin-panel/server-admin)
+- You can keep using the admin user account to sign in to the UI, or delete it if you manage everything through the machine identity

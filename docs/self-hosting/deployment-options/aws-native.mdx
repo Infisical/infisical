@@ -1,721 +1,747 @@
 ---
 title: "Deploy Infisical on AWS ECS with Fargate"
 sidebarTitle: "ECS with Fargate"
-description: "Deploy Infisical on AWS using ECS Fargate, RDS, ElastiCache, and ALB."
+description: "Deploy Infisical on AWS with ECS Fargate, RDS, ElastiCache, and an Application Load Balancer."
 ---
 
-Learn how to deploy **Infisical** on Amazon Web Services using **Elastic Container Service (ECS)** with Fargate. This guide covers setting up Infisical in a production-ready AWS environment using **Amazon RDS** (PostgreSQL) for the database, **Amazon ElastiCache** (Redis) for caching, and an **Application Load Balancer (ALB)** for routing traffic.
+This guide sets up a production-ready Infisical deployment on Amazon Elastic Container Service (ECS) with Fargate. It uses Amazon RDS for PostgreSQL as the database, Amazon ElastiCache for Redis as the cache, and an Application Load Balancer (ALB) to route traffic.
 
 ## Prerequisites
 
 - An AWS account with permissions to create VPCs, ECS clusters, RDS, ElastiCache, and ALB resources
-- Basic knowledge of AWS networking (VPC, subnets, security groups) and ECS concepts
-- [AWS CLI](https://aws.amazon.com/cli/) installed and configured (optional, for CLI examples)
+- The [AWS CLI](https://aws.amazon.com/cli/), installed and configured, to run the CLI examples
 - An Infisical Docker image tag from [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags)
 
 <Warning>
-  Don't use the `latest` tag in production. Always pin to a specific version to avoid unexpected changes during upgrades.
+  Don't use the `latest` tag in production. Pin a specific version, so upgrades don't bring unexpected changes.
 </Warning>
 
-## System requirements
+### System requirements
 
-The following are minimum requirements for running Infisical on AWS ECS:
-
-| Component | Minimum | Recommended (Production) |
+| Component | Minimum | Recommended for production |
 |-----------|---------|--------------------------|
-| ECS Task vCPU | 0.25 vCPU | 1 vCPU |
-| ECS Task Memory | 512 MB | 2 GB |
-| RDS Instance | db.t3.micro | db.t3.small or larger |
-| ElastiCache Node | cache.t3.micro | cache.t3.small or larger |
+| ECS task vCPU | 0.25 vCPU | 1 vCPU |
+| ECS task memory | 512 MB | 2 GB |
+| RDS instance | db.t3.micro | db.t3.small or larger |
+| ElastiCache node | cache.t3.micro | cache.t3.small or larger |
 
-For production deployments with many users or secrets, increase these values accordingly.
+For production deployments with many users or secrets, increase these values.
 
-## Deployment steps
+## Setup
+
+
+### Step 1: Set up the network
 
 <Steps>
-<Step title="Set up network infrastructure (VPC, subnets, security groups)">
-  Create an AWS Virtual Private Cloud (VPC) network for hosting Infisical:
+  <Step>
+    Create a VPC that spans at least two Availability Zones (AZs). In each AZ, create a public subnet for the ALB, and a private subnet for the ECS tasks, RDS, and Redis.
+  </Step>
+  <Step>
+    Deploy a NAT gateway in a public subnet, so the private subnets have outbound internet access to pull container images and send email.
+  </Step>
+  <Step>
+    Configure the route tables: public subnets route to an internet gateway, and private subnets route to the NAT gateway.
+  </Step>
+  <Step>
+    Create these security groups:
 
-  **VPC and Subnets:**
-  - Create a VPC spanning at least two Availability Zones
-  - In each AZ, create one **public subnet** (for the ALB) and one **private subnet** (for ECS tasks, RDS, and Redis)
-  - Configure route tables: public subnets route to an Internet Gateway, private subnets route to a NAT Gateway
+    | Security group | Inbound rules | Purpose |
+    |----------------|---------------|---------|
+    | ALB SG | 80, 443 from 0.0.0.0/0 | Allow HTTP and HTTPS from the internet |
+    | ECS tasks SG | 8080 from ALB SG | Allow traffic from the ALB only |
+    | RDS SG | 5432 from ECS tasks SG | Allow PostgreSQL from ECS |
+    | Redis SG | 6379 from ECS tasks SG | Allow Redis from ECS |
 
-  **NAT Gateway:**
-  - Deploy a NAT Gateway in a public subnet to allow outbound internet access from private subnets
-  - This is required for pulling container images and sending emails
+    <Note>
+      For more security, put CloudFront in front of the ALB, add AWS WAF, or limit the ALB security group to the IP ranges your users connect from.
+    </Note>
+  </Step>
+  <Step>
+    Check that you have at least two public and two private subnets in different AZs, a NAT gateway with an Elastic IP, and the security groups:
 
-  **Security Groups:**
-  Create the following security groups:
-
-  | Security Group | Inbound Rules | Purpose |
-  |----------------|---------------|---------|
-  | ALB SG | 80, 443 from 0.0.0.0/0 | Allow HTTP/HTTPS from internet |
-  | ECS Tasks SG | 8080 from ALB SG | Allow traffic from ALB only |
-  | RDS SG | 5432 from ECS Tasks SG | Allow PostgreSQL from ECS |
-  | Redis SG | 6379 from ECS Tasks SG | Allow Redis from ECS |
-
-  <Note>
-    For additional security, consider placing CloudFront in front of the ALB, using AWS WAF for web application firewall protection, or restricting the ALB security group to specific IP ranges if your users access Infisical from known networks.
-  </Note>
-
-  **Verify:** After creating the VPC, confirm you have:
-  - At least 2 public subnets and 2 private subnets across different AZs
-  - A NAT Gateway with an Elastic IP
-  - Security groups with the rules described above
-
-  ```bash
-  # Verify VPC and subnets
-  aws ec2 describe-vpcs --filters "Name=tag:Name,Values=*infisical*"
-  aws ec2 describe-subnets --filters "Name=vpc-id,Values=<vpc-id>"
-  ```
-</Step>
-
-<Step title="Provision the database (PostgreSQL) and cache (Redis)">
-  Set up the persistence layers for Infisical:
-
-  **Amazon RDS (PostgreSQL):**
-  - Create a PostgreSQL 14+ database instance in the private subnets
-  - Enable **Multi-AZ** deployment for high availability
-  - Disable public accessibility
-  - Enable automated backups with at least 7-day retention
-  - Use the RDS security group created earlier
-
-  ```bash
-  aws rds create-db-instance \
-    --db-instance-identifier infisical-db \
-    --db-instance-class db.t3.small \
-    --engine postgres \
-    --engine-version 14 \
-    --master-username infisical \
-    --master-user-password <your-secure-password> \
-    --allocated-storage 20 \
-    --db-name infisical \
-    --vpc-security-group-ids <rds-sg-id> \
-    --db-subnet-group-name <db-subnet-group> \
-    --multi-az \
-    --backup-retention-period 7 \
-    --no-publicly-accessible
-  ```
-
-  **Amazon ElastiCache (Redis):**
-  - Create a Redis replication group in the private subnets
-  - Enable Multi-AZ with automatic failover
-  - Enable encryption in-transit and at-rest
-  - Use the Redis security group created earlier
-
-  ```bash
-  aws elasticache create-replication-group \
-    --replication-group-id infisical-redis \
-    --replication-group-description "Redis for Infisical" \
-    --engine redis \
-    --cache-node-type cache.t3.small \
-    --num-cache-clusters 2 \
-    --automatic-failover-enabled \
-    --multi-az-enabled \
-    --at-rest-encryption-enabled \
-    --transit-encryption-enabled \
-    --security-group-ids <redis-sg-id> \
-    --cache-subnet-group-name <cache-subnet-group>
-  ```
-
-  **Verify:** Wait for both services to become available:
-  ```bash
-  # Check RDS status
-  aws rds describe-db-instances --db-instance-identifier infisical-db --query 'DBInstances[0].DBInstanceStatus'
-
-  # Check ElastiCache status
-  aws elasticache describe-replication-groups --replication-group-id infisical-redis --query 'ReplicationGroups[0].Status'
-  ```
-
-  Note the connection endpoints:
-  - **Database URI:** `postgresql://infisical:<password>@<rds-endpoint>:5432/infisical`
-  - **Redis URI:** `redis://<elasticache-endpoint>:6379`
-</Step>
-
-<Step title="Securely store Infisical secrets and configuration">
-  Generate and store the required secrets using AWS Systems Manager Parameter Store or Secrets Manager:
-
-  **Generate secrets:**
-  ```bash
-  # Generate ENCRYPTION_KEY (32-byte base64 string)
-  ENCRYPTION_KEY=$(openssl rand -base64 32)
-  echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
-
-  # Generate AUTH_SECRET (32-byte base64 string)
-  AUTH_SECRET=$(openssl rand -base64 32)
-  echo "AUTH_SECRET: $AUTH_SECRET"
-  ```
-
-  <Warning>
-    Store your `ENCRYPTION_KEY` securely outside of AWS as well. Without this key, you cannot decrypt your secrets even if you restore the database.
-  </Warning>
-
-  <Tabs>
-    <Tab title="Parameter Store (SSM)">
-      ```bash
-      # Store secrets in Parameter Store
-      aws ssm put-parameter --name "/infisical/ENCRYPTION_KEY" --value "$ENCRYPTION_KEY" --type "SecureString"
-      aws ssm put-parameter --name "/infisical/AUTH_SECRET" --value "$AUTH_SECRET" --type "SecureString"
-      aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical" --type "SecureString"
-      aws ssm put-parameter --name "/infisical/REDIS_URL" --value "redis://<elasticache-endpoint>:6379" --type "SecureString"
-      ```
-    </Tab>
-    <Tab title="Secrets Manager">
-      ```bash
-      # Store secrets in Secrets Manager
-      aws secretsmanager create-secret --name "infisical/ENCRYPTION_KEY" --secret-string "$ENCRYPTION_KEY"
-      aws secretsmanager create-secret --name "infisical/AUTH_SECRET" --secret-string "$AUTH_SECRET"
-      aws secretsmanager create-secret --name "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical"
-      aws secretsmanager create-secret --name "infisical/REDIS_URL" --secret-string "redis://<elasticache-endpoint>:6379"
-      ```
-    </Tab>
-  </Tabs>
-
-  **Verify:** Confirm secrets are stored:
-  ```bash
-  # For Parameter Store
-  aws ssm get-parameters --names "/infisical/ENCRYPTION_KEY" "/infisical/AUTH_SECRET" --with-decryption
-
-  # For Secrets Manager
-  aws secretsmanager list-secrets --filters Key=name,Values=infisical
-  ```
-</Step>
-
-<Step title="Set up IAM roles for ECS">
-  Create IAM roles with the necessary permissions for ECS tasks:
-
-  **Task Execution Role** (for ECS agent operations):
-  
-  Create a file named `ecs-task-execution-trust-policy.json`:
-  ```json
-  {
-    "Version": "2012-10-17",
-    "Statement": [
-      {
-        "Effect": "Allow",
-        "Principal": {
-          "Service": "ecs-tasks.amazonaws.com"
-        },
-        "Action": "sts:AssumeRole"
-      }
-    ]
-  }
-  ```
-
-  Create the role and attach policies:
-  ```bash
-  # Create the execution role
-  aws iam create-role \
-    --role-name InfisicalECSExecutionRole \
-    --assume-role-policy-document file://ecs-task-execution-trust-policy.json
-
-  # Attach the managed policy
-  aws iam attach-role-policy \
-    --role-name InfisicalECSExecutionRole \
-    --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-  ```
-
-  **Task Role** (for application access to AWS services):
-
-  Create a file named `infisical-task-policy.json`:
-  ```json
-  {
-    "Version": "2012-10-17",
-    "Statement": [
-      {
-        "Effect": "Allow",
-        "Action": [
-          "ssm:GetParameter",
-          "ssm:GetParameters",
-          "ssm:GetParametersByPath"
-        ],
-        "Resource": "arn:aws:ssm:*:*:parameter/infisical/*"
-      },
-      {
-        "Effect": "Allow",
-        "Action": [
-          "secretsmanager:GetSecretValue"
-        ],
-        "Resource": "arn:aws:secretsmanager:*:*:secret:infisical/*"
-      },
-      {
-        "Effect": "Allow",
-        "Action": [
-          "kms:Decrypt"
-        ],
-        "Resource": "*",
-        "Condition": {
-          "StringEquals": {
-            "kms:ViaService": "ssm.*.amazonaws.com"
-          }
-        }
-      }
-    ]
-  }
-  ```
-
-  <Note>
-    For production environments, scope down the KMS `Resource` to specific key ARNs used by SSM Parameter Store in your account instead of using `"*"`. You can find your KMS key ARN in the AWS KMS console or by running `aws kms list-keys`.
-  </Note>
-
-  Create the task role:
-  ```bash
-  # Create the task role
-  aws iam create-role \
-    --role-name InfisicalTaskRole \
-    --assume-role-policy-document file://ecs-task-execution-trust-policy.json
-
-  # Create and attach the custom policy
-  aws iam put-role-policy \
-    --role-name InfisicalTaskRole \
-    --policy-name InfisicalSecretsAccess \
-    --policy-document file://infisical-task-policy.json
-  ```
-
-  **Enable ECS Exec** (for container debugging):
-  
-  Add the following to the task role policy to enable `aws ecs execute-command`:
-  ```json
-  {
-    "Effect": "Allow",
-    "Action": [
-      "ssmmessages:CreateControlChannel",
-      "ssmmessages:CreateDataChannel",
-      "ssmmessages:OpenControlChannel",
-      "ssmmessages:OpenDataChannel"
-    ],
-    "Resource": "*"
-  }
-  ```
-
-  **Verify:** Confirm roles are created:
-  ```bash
-  aws iam get-role --role-name InfisicalECSExecutionRole
-  aws iam get-role --role-name InfisicalTaskRole
-  ```
-</Step>
-
-<Step title="Create the ECS cluster and task definition">
-  **Create ECS Cluster:**
-  ```bash
-  aws ecs create-cluster \
-    --cluster-name infisical-cluster \
-    --capacity-providers FARGATE FARGATE_SPOT \
-    --default-capacity-provider-strategy capacityProvider=FARGATE,weight=1
-  ```
-
-  **Create Task Definition:**
-
-  Create a file named `infisical-task-definition.json`:
-  ```json
-  {
-    "family": "infisical",
-    "networkMode": "awsvpc",
-    "requiresCompatibilities": ["FARGATE"],
-    "cpu": "1024",
-    "memory": "2048",
-    "executionRoleArn": "arn:aws:iam::<account-id>:role/InfisicalECSExecutionRole",
-    "taskRoleArn": "arn:aws:iam::<account-id>:role/InfisicalTaskRole",
-    "containerDefinitions": [
-      {
-        "name": "infisical",
-        "image": "infisical/infisical:v0.167.20",
-        "essential": true,
-        "portMappings": [
-          {
-            "containerPort": 8080,
-            "protocol": "tcp"
-          }
-        ],
-        "environment": [
-          { "name": "HOST", "value": "0.0.0.0" },
-          { "name": "SITE_URL", "value": "https://infisical.example.com" }
-        ],
-        "secrets": [
-          {
-            "name": "ENCRYPTION_KEY",
-            "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/ENCRYPTION_KEY"
-          },
-          {
-            "name": "AUTH_SECRET",
-            "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/AUTH_SECRET"
-          },
-          {
-            "name": "DB_CONNECTION_URI",
-            "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/DB_CONNECTION_URI"
-          },
-          {
-            "name": "REDIS_URL",
-            "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/REDIS_URL"
-          }
-        ],
-        "logConfiguration": {
-          "logDriver": "awslogs",
-          "options": {
-            "awslogs-group": "/ecs/infisical",
-            "awslogs-region": "<region>",
-            "awslogs-stream-prefix": "infisical",
-            "awslogs-create-group": "true"
-          }
-        },
-        "healthCheck": {
-          "command": ["CMD-SHELL", "wget -q --spider http://localhost:8080/api/status || exit 1"],
-          "interval": 30,
-          "timeout": 5,
-          "retries": 3,
-          "startPeriod": 60
-        }
-      }
-    ]
-  }
-  ```
-
-  Register the task definition:
-  ```bash
-  aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
-  ```
-
-  **Verify:** Confirm task definition is registered:
-  ```bash
-  aws ecs describe-task-definition --task-definition infisical
-  ```
-</Step>
-
-<Step title="Create the Application Load Balancer">
-  **Create ALB:**
-  ```bash
-  aws elbv2 create-load-balancer \
-    --name infisical-alb \
-    --subnets <public-subnet-1> <public-subnet-2> \
-    --security-groups <alb-sg-id> \
-    --scheme internet-facing \
-    --type application
-  ```
-
-  **Create Target Group:**
-  ```bash
-  aws elbv2 create-target-group \
-    --name infisical-tg \
-    --protocol HTTP \
-    --port 8080 \
-    --vpc-id <vpc-id> \
-    --target-type ip \
-    --health-check-path /api/status \
-    --health-check-interval-seconds 30 \
-    --healthy-threshold-count 2 \
-    --unhealthy-threshold-count 3
-  ```
-
-  **Create HTTP Listener:**
-  ```bash
-  aws elbv2 create-listener \
-    --load-balancer-arn <alb-arn> \
-    --protocol HTTP \
-    --port 80 \
-    --default-actions Type=forward,TargetGroupArn=<target-group-arn>
-  ```
-
-  **Verify:** Check ALB is active:
-  ```bash
-  aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].State.Code'
-  ```
-
-  Note the ALB DNS name for accessing Infisical:
-  ```bash
-  aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].DNSName' --output text
-  ```
-</Step>
-
-<Step title="Deploy the ECS service">
-  Create the ECS service with the ALB integration:
-
-  ```bash
-  aws ecs create-service \
-    --cluster infisical-cluster \
-    --service-name infisical-service \
-    --task-definition infisical \
-    --desired-count 2 \
-    --launch-type FARGATE \
-    --platform-version LATEST \
-    --network-configuration "awsvpcConfiguration={subnets=[<private-subnet-1>,<private-subnet-2>],securityGroups=[<ecs-tasks-sg-id>],assignPublicIp=DISABLED}" \
-    --load-balancers "targetGroupArn=<target-group-arn>,containerName=infisical,containerPort=8080" \
-    --enable-execute-command \
-    --deployment-configuration "minimumHealthyPercent=50,maximumPercent=200"
-  ```
-
-  **Verify deployment:**
-  ```bash
-  # Check service status
-  aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].status'
-
-  # Watch task status
-  aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service
-  aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn>
-
-  # Check target health
-  aws elbv2 describe-target-health --target-group-arn <target-group-arn>
-  ```
-
-  Once tasks are running and healthy, access Infisical via the ALB DNS name:
-  ```bash
-  curl http://<alb-dns-name>/api/status
-  ```
-
-  <Tip>
-    For production, run at least **2 Infisical tasks** spread across different Availability Zones for high availability and zero-downtime deployments.
-  </Tip>
-</Step>
+    ```bash
+    aws ec2 describe-vpcs --filters "Name=tag:Name,Values=*infisical*"
+    aws ec2 describe-subnets --filters "Name=vpc-id,Values=<vpc-id>"
+    ```
+  </Step>
 </Steps>
 
-After completing the above steps, your Infisical instance should be running on AWS. Visit `http://<alb-dns-name>` to access the Infisical web interface and create your admin account.
+### Step 2: Create the database and cache
 
-![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
+<Steps>
+  <Step>
+    Create a PostgreSQL 14 or later RDS instance in the private subnets, with the RDS security group, Multi-AZ deployment, no public access, and automated backups kept for at least 7 days:
 
----
-
-## Additional configuration
-
-<AccordionGroup>
-  <Accordion title="Custom Domain with Route 53 and HTTPS">
-    Set up a custom domain with SSL/TLS using AWS Certificate Manager and Route 53:
-
-    **1. Request an SSL Certificate:**
     ```bash
-    aws acm request-certificate \
-      --domain-name infisical.example.com \
-      --validation-method DNS \
-      --region <region>
+    aws rds create-db-instance \
+      --db-instance-identifier infisical-db \
+      --db-instance-class db.t3.small \
+      --engine postgres \
+      --engine-version 14 \
+      --master-username infisical \
+      --master-user-password <your-secure-password> \
+      --allocated-storage 20 \
+      --db-name infisical \
+      --vpc-security-group-ids <rds-sg-id> \
+      --db-subnet-group-name <db-subnet-group> \
+      --multi-az \
+      --backup-retention-period 7 \
+      --no-publicly-accessible
+    ```
+  </Step>
+  <Step>
+    Create an ElastiCache Redis replication group in the private subnets, with the Redis security group, Multi-AZ with automatic failover, and encryption in transit and at rest:
+
+    ```bash
+    aws elasticache create-replication-group \
+      --replication-group-id infisical-redis \
+      --replication-group-description "Redis for Infisical" \
+      --engine redis \
+      --cache-node-type cache.t3.small \
+      --num-cache-clusters 2 \
+      --automatic-failover-enabled \
+      --multi-az-enabled \
+      --at-rest-encryption-enabled \
+      --transit-encryption-enabled \
+      --security-group-ids <redis-sg-id> \
+      --cache-subnet-group-name <cache-subnet-group>
+    ```
+  </Step>
+  <Step>
+    Wait for both to become available:
+
+    ```bash
+    aws rds describe-db-instances --db-instance-identifier infisical-db --query 'DBInstances[0].DBInstanceStatus'
+    aws elasticache describe-replication-groups --replication-group-id infisical-redis --query 'ReplicationGroups[0].Status'
     ```
 
-    **2. Validate the certificate** by adding the CNAME record to your DNS (Route 53 or external DNS).
+    Note the connection strings:
 
-    **3. Create HTTPS Listener:**
+    - **Database:** `postgresql://infisical:<password>@<rds-endpoint>:5432/infisical`
+    - **Redis:** `redis://<elasticache-endpoint>:6379`
+  </Step>
+</Steps>
+
+### Step 3: Store the secrets
+
+<Steps>
+  <Step>
+    Generate the encryption key and auth secret:
+
     ```bash
-    aws elbv2 create-listener \
-      --load-balancer-arn <alb-arn> \
-      --protocol HTTPS \
-      --port 443 \
-      --ssl-policy ELBSecurityPolicy-TLS13-1-2-2021-06 \
-      --certificates CertificateArn=<acm-certificate-arn> \
-      --default-actions Type=forward,TargetGroupArn=<target-group-arn>
+    ENCRYPTION_KEY=$(openssl rand -base64 32)
+    echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
+
+    AUTH_SECRET=$(openssl rand -base64 32)
+    echo "AUTH_SECRET: $AUTH_SECRET"
     ```
 
-    **4. Redirect HTTP to HTTPS:**
-    ```bash
-    aws elbv2 modify-listener \
-      --listener-arn <http-listener-arn> \
-      --default-actions Type=redirect,RedirectConfig="{Protocol=HTTPS,Port=443,StatusCode=HTTP_301}"
-    ```
+    <Warning>
+      Also store your `ENCRYPTION_KEY` securely outside of AWS. Without it, you can't decrypt your secrets, even if you restore the database.
+    </Warning>
+  </Step>
+  <Step>
+    Store the secrets in AWS Systems Manager Parameter Store or AWS Secrets Manager:
 
-    **5. Create Route 53 Record:**
-    ```bash
-    aws route53 change-resource-record-sets \
-      --hosted-zone-id <hosted-zone-id> \
-      --change-batch '{
-        "Changes": [{
-          "Action": "CREATE",
-          "ResourceRecordSet": {
-            "Name": "infisical.example.com",
-            "Type": "A",
-            "AliasTarget": {
-              "HostedZoneId": "<alb-hosted-zone-id>",
-              "DNSName": "<alb-dns-name>",
-              "EvaluateTargetHealth": true
-            }
-          }
-        }]
-      }'
-    ```
+    <Tabs>
+      <Tab title="Parameter Store">
+        ```bash
+        aws ssm put-parameter --name "/infisical/ENCRYPTION_KEY" --value "$ENCRYPTION_KEY" --type "SecureString"
+        aws ssm put-parameter --name "/infisical/AUTH_SECRET" --value "$AUTH_SECRET" --type "SecureString"
+        aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical" --type "SecureString"
+        aws ssm put-parameter --name "/infisical/REDIS_URL" --value "redis://<elasticache-endpoint>:6379" --type "SecureString"
+        ```
 
-    **6. Update SITE_URL** in your ECS task definition to use `https://infisical.example.com`.
-  </Accordion>
+        Check that the parameters exist:
 
-  <Accordion title="SMTP/Email Configuration (AWS SES)">
-    Configure AWS SES for sending emails (invitations, password resets, etc.):
+        ```bash
+        aws ssm get-parameters --names "/infisical/ENCRYPTION_KEY" "/infisical/AUTH_SECRET" --with-decryption
+        ```
+      </Tab>
+      <Tab title="Secrets Manager">
+        ```bash
+        aws secretsmanager create-secret --name "infisical/ENCRYPTION_KEY" --secret-string "$ENCRYPTION_KEY"
+        aws secretsmanager create-secret --name "infisical/AUTH_SECRET" --secret-string "$AUTH_SECRET"
+        aws secretsmanager create-secret --name "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical"
+        aws secretsmanager create-secret --name "infisical/REDIS_URL" --secret-string "redis://<elasticache-endpoint>:6379"
+        ```
 
-    **1. Verify your domain in SES:**
-    ```bash
-    aws ses verify-domain-identity --domain example.com
-    ```
+        Check that the secrets exist:
 
-    **2. Create SMTP credentials:**
-    - Go to AWS SES Console > SMTP Settings > Create SMTP Credentials
-    - Note the SMTP username and password
+        ```bash
+        aws secretsmanager list-secrets --filters Key=name,Values=infisical
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
 
-    **3. Add SMTP environment variables** to your ECS task definition:
-    ```json
+### Step 4: Create the IAM roles
+
+<Steps>
+  <Step>
+    Create the task execution role, which the ECS agent uses. Save this trust policy as `ecs-task-execution-trust-policy.json`:
+
+    ```json ecs-task-execution-trust-policy.json
     {
-      "environment": [
-        { "name": "SMTP_HOST", "value": "email-smtp.<region>.amazonaws.com" },
-        { "name": "SMTP_PORT", "value": "587" },
-        { "name": "SMTP_SECURE", "value": "false" },
-        { "name": "SMTP_FROM_ADDRESS", "value": "noreply@example.com" },
-        { "name": "SMTP_FROM_NAME", "value": "Infisical" }
-      ],
-      "secrets": [
-        { "name": "SMTP_USERNAME", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/SMTP_USERNAME" },
-        { "name": "SMTP_PASSWORD", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/SMTP_PASSWORD" }
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "ecs-tasks.amazonaws.com"
+          },
+          "Action": "sts:AssumeRole"
+        }
       ]
     }
     ```
 
-    **4. Request production access** if you're in the SES sandbox (limited to verified emails only).
+    Create the role and attach the managed policy:
 
-    | SMTP Provider | Host | Port |
+    ```bash
+    aws iam create-role \
+      --role-name InfisicalECSExecutionRole \
+      --assume-role-policy-document file://ecs-task-execution-trust-policy.json
+
+    aws iam attach-role-policy \
+      --role-name InfisicalECSExecutionRole \
+      --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+    ```
+  </Step>
+  <Step>
+    Create the task role, which Infisical uses to reach AWS services. Save this policy as `infisical-task-policy.json`:
+
+    ```json infisical-task-policy.json expandable
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ssm:GetParameter",
+            "ssm:GetParameters",
+            "ssm:GetParametersByPath"
+          ],
+          "Resource": "arn:aws:ssm:*:*:parameter/infisical/*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
+            "secretsmanager:GetSecretValue"
+          ],
+          "Resource": "arn:aws:secretsmanager:*:*:secret:infisical/*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
+            "kms:Decrypt"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": {
+              "kms:ViaService": "ssm.*.amazonaws.com"
+            }
+          }
+        }
+      ]
+    }
+    ```
+
+    <Note>
+      In production, set the KMS `Resource` to the ARNs of the keys that Parameter Store uses in your account, instead of `"*"`. You can find the key ARNs in the AWS KMS console or by running `aws kms list-keys`.
+    </Note>
+
+    Create the role and attach the policy:
+
+    ```bash
+    aws iam create-role \
+      --role-name InfisicalTaskRole \
+      --assume-role-policy-document file://ecs-task-execution-trust-policy.json
+
+    aws iam put-role-policy \
+      --role-name InfisicalTaskRole \
+      --policy-name InfisicalSecretsAccess \
+      --policy-document file://infisical-task-policy.json
+    ```
+  </Step>
+  <Step>
+    To debug containers with `aws ecs execute-command` (ECS Exec), add this statement to the task role policy:
+
+    ```json
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel"
+      ],
+      "Resource": "*"
+    }
+    ```
+  </Step>
+  <Step>
+    Check that the roles exist:
+
+    ```bash
+    aws iam get-role --role-name InfisicalECSExecutionRole
+    aws iam get-role --role-name InfisicalTaskRole
+    ```
+  </Step>
+</Steps>
+
+### Step 5: Create the ECS cluster and task definition
+
+<Steps>
+  <Step>
+    Create the cluster:
+
+    ```bash
+    aws ecs create-cluster \
+      --cluster-name infisical-cluster \
+      --capacity-providers FARGATE FARGATE_SPOT \
+      --default-capacity-provider-strategy capacityProvider=FARGATE,weight=1
+    ```
+  </Step>
+  <Step>
+    Save the task definition as `infisical-task-definition.json`:
+
+    ```json infisical-task-definition.json expandable
+    {
+      "family": "infisical",
+      "networkMode": "awsvpc",
+      "requiresCompatibilities": ["FARGATE"],
+      "cpu": "1024",
+      "memory": "2048",
+      "executionRoleArn": "arn:aws:iam::<account-id>:role/InfisicalECSExecutionRole",
+      "taskRoleArn": "arn:aws:iam::<account-id>:role/InfisicalTaskRole",
+      "containerDefinitions": [
+        {
+          "name": "infisical",
+          "image": "infisical/infisical:v0.167.20",
+          "essential": true,
+          "portMappings": [
+            {
+              "containerPort": 8080,
+              "protocol": "tcp"
+            }
+          ],
+          "environment": [
+            { "name": "HOST", "value": "0.0.0.0" },
+            { "name": "SITE_URL", "value": "https://infisical.example.com" }
+          ],
+          "secrets": [
+            {
+              "name": "ENCRYPTION_KEY",
+              "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/ENCRYPTION_KEY"
+            },
+            {
+              "name": "AUTH_SECRET",
+              "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/AUTH_SECRET"
+            },
+            {
+              "name": "DB_CONNECTION_URI",
+              "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/DB_CONNECTION_URI"
+            },
+            {
+              "name": "REDIS_URL",
+              "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/REDIS_URL"
+            }
+          ],
+          "logConfiguration": {
+            "logDriver": "awslogs",
+            "options": {
+              "awslogs-group": "/ecs/infisical",
+              "awslogs-region": "<region>",
+              "awslogs-stream-prefix": "infisical",
+              "awslogs-create-group": "true"
+            }
+          },
+          "healthCheck": {
+            "command": ["CMD-SHELL", "wget -q --spider http://localhost:8080/api/status || exit 1"],
+            "interval": 30,
+            "timeout": 5,
+            "retries": 3,
+            "startPeriod": 60
+          }
+        }
+      ]
+    }
+    ```
+  </Step>
+  <Step>
+    Register the task definition, and check that it's registered:
+
+    ```bash
+    aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
+    aws ecs describe-task-definition --task-definition infisical
+    ```
+  </Step>
+</Steps>
+
+### Step 6: Create the load balancer
+
+<Steps>
+  <Step>
+    Create the ALB in the public subnets:
+
+    ```bash
+    aws elbv2 create-load-balancer \
+      --name infisical-alb \
+      --subnets <public-subnet-1> <public-subnet-2> \
+      --security-groups <alb-sg-id> \
+      --scheme internet-facing \
+      --type application
+    ```
+  </Step>
+  <Step>
+    Create a target group:
+
+    ```bash
+    aws elbv2 create-target-group \
+      --name infisical-tg \
+      --protocol HTTP \
+      --port 8080 \
+      --vpc-id <vpc-id> \
+      --target-type ip \
+      --health-check-path /api/status \
+      --health-check-interval-seconds 30 \
+      --healthy-threshold-count 2 \
+      --unhealthy-threshold-count 3
+    ```
+  </Step>
+  <Step>
+    Create an HTTP listener:
+
+    ```bash
+    aws elbv2 create-listener \
+      --load-balancer-arn <alb-arn> \
+      --protocol HTTP \
+      --port 80 \
+      --default-actions Type=forward,TargetGroupArn=<target-group-arn>
+    ```
+  </Step>
+  <Step>
+    Check that the ALB is active, and note its DNS name:
+
+    ```bash
+    aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].State.Code'
+    aws elbv2 describe-load-balancers --names infisical-alb --query 'LoadBalancers[0].DNSName' --output text
+    ```
+  </Step>
+</Steps>
+
+### Step 7: Deploy the ECS service
+
+<Steps>
+  <Step>
+    Create the ECS service behind the ALB:
+
+    ```bash
+    aws ecs create-service \
+      --cluster infisical-cluster \
+      --service-name infisical-service \
+      --task-definition infisical \
+      --desired-count 2 \
+      --launch-type FARGATE \
+      --platform-version LATEST \
+      --network-configuration "awsvpcConfiguration={subnets=[<private-subnet-1>,<private-subnet-2>],securityGroups=[<ecs-tasks-sg-id>],assignPublicIp=DISABLED}" \
+      --load-balancers "targetGroupArn=<target-group-arn>,containerName=infisical,containerPort=8080" \
+      --enable-execute-command \
+      --deployment-configuration "minimumHealthyPercent=50,maximumPercent=200"
+    ```
+
+    <Tip>
+      In production, run at least two Infisical tasks in different Availability Zones, for high availability and deployments without downtime.
+    </Tip>
+  </Step>
+  <Step>
+    Check the service, its tasks, and the target health:
+
+    ```bash
+    aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].status'
+
+    aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service
+    aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn>
+
+    aws elbv2 describe-target-health --target-group-arn <target-group-arn>
+    ```
+  </Step>
+  <Step>
+    Once the tasks are running and healthy, check Infisical through the ALB DNS name:
+
+    ```bash
+    curl http://<alb-dns-name>/api/status
+    ```
+  </Step>
+  <Step>
+    Open `http://<alb-dns-name>` in a browser and create your admin account.
+
+    ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
+  </Step>
+</Steps>
+
+## Additional configuration
+
+<AccordionGroup>
+  <Accordion title="Custom domain with Route 53 and HTTPS">
+    <Steps>
+      <Step>
+        Request a certificate from AWS Certificate Manager:
+
+        ```bash
+        aws acm request-certificate \
+          --domain-name infisical.example.com \
+          --validation-method DNS \
+          --region <region>
+        ```
+      </Step>
+      <Step>
+        Validate the certificate by adding its CNAME record to your DNS, in Route 53 or elsewhere.
+      </Step>
+      <Step>
+        Create an HTTPS listener:
+
+        ```bash
+        aws elbv2 create-listener \
+          --load-balancer-arn <alb-arn> \
+          --protocol HTTPS \
+          --port 443 \
+          --ssl-policy ELBSecurityPolicy-TLS13-1-2-2021-06 \
+          --certificates CertificateArn=<acm-certificate-arn> \
+          --default-actions Type=forward,TargetGroupArn=<target-group-arn>
+        ```
+      </Step>
+      <Step>
+        Redirect HTTP to HTTPS:
+
+        ```bash
+        aws elbv2 modify-listener \
+          --listener-arn <http-listener-arn> \
+          --default-actions Type=redirect,RedirectConfig="{Protocol=HTTPS,Port=443,StatusCode=HTTP_301}"
+        ```
+      </Step>
+      <Step>
+        Create a Route 53 record for the domain:
+
+        ```bash
+        aws route53 change-resource-record-sets \
+          --hosted-zone-id <hosted-zone-id> \
+          --change-batch '{
+            "Changes": [{
+              "Action": "CREATE",
+              "ResourceRecordSet": {
+                "Name": "infisical.example.com",
+                "Type": "A",
+                "AliasTarget": {
+                  "HostedZoneId": "<alb-hosted-zone-id>",
+                  "DNSName": "<alb-dns-name>",
+                  "EvaluateTargetHealth": true
+                }
+              }
+            }]
+          }'
+        ```
+      </Step>
+      <Step>
+        Set `SITE_URL` in your task definition to `https://infisical.example.com`.
+      </Step>
+    </Steps>
+  </Accordion>
+
+  <Accordion title="Email with Amazon SES">
+    Infisical sends email for invitations, password resets, and other notifications.
+
+    <Steps>
+      <Step>
+        Verify your domain in Amazon SES:
+
+        ```bash
+        aws ses verify-domain-identity --domain example.com
+        ```
+      </Step>
+      <Step>
+        In the Amazon SES console, go to **SMTP settings** > **Create SMTP credentials**, and note the SMTP username and password.
+      </Step>
+      <Step>
+        Add the SMTP variables to your task definition:
+
+        ```json
+        {
+          "environment": [
+            { "name": "SMTP_HOST", "value": "email-smtp.<region>.amazonaws.com" },
+            { "name": "SMTP_PORT", "value": "587" },
+            { "name": "SMTP_SECURE", "value": "false" },
+            { "name": "SMTP_FROM_ADDRESS", "value": "noreply@example.com" },
+            { "name": "SMTP_FROM_NAME", "value": "Infisical" }
+          ],
+          "secrets": [
+            { "name": "SMTP_USERNAME", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/SMTP_USERNAME" },
+            { "name": "SMTP_PASSWORD", "valueFrom": "arn:aws:ssm:<region>:<account-id>:parameter/infisical/SMTP_PASSWORD" }
+          ]
+        }
+        ```
+      </Step>
+      <Step>
+        If your account is in the SES sandbox, which only sends to verified addresses, request production access.
+      </Step>
+    </Steps>
+
+    Other SMTP providers work too:
+
+    | SMTP provider | Host | Port |
     |---------------|------|------|
-    | AWS SES | email-smtp.{region}.amazonaws.com | 587 |
+    | Amazon SES | email-smtp.{region}.amazonaws.com | 587 |
     | SendGrid | smtp.sendgrid.net | 587 |
     | Mailgun | smtp.mailgun.org | 587 |
   </Accordion>
 
-  <Accordion title="VPC Endpoints for ECR (Air-Gapped Environments)">
-    For environments without internet access, configure VPC endpoints to pull container images from ECR:
+  <Accordion title="VPC endpoints for air-gapped environments">
+    Without internet access, the tasks pull the container image from Amazon ECR through VPC endpoints.
 
-    **Create VPC Endpoints:**
-    ```bash
-    # ECR API endpoint
-    aws ec2 create-vpc-endpoint \
-      --vpc-id <vpc-id> \
-      --service-name com.amazonaws.<region>.ecr.api \
-      --vpc-endpoint-type Interface \
-      --subnet-ids <private-subnet-1> <private-subnet-2> \
-      --security-group-ids <vpc-endpoint-sg>
+    <Steps>
+      <Step>
+        Create the VPC endpoints for ECR, the S3 gateway that serves ECR image layers, and CloudWatch Logs:
 
-    # ECR Docker endpoint
-    aws ec2 create-vpc-endpoint \
-      --vpc-id <vpc-id> \
-      --service-name com.amazonaws.<region>.ecr.dkr \
-      --vpc-endpoint-type Interface \
-      --subnet-ids <private-subnet-1> <private-subnet-2> \
-      --security-group-ids <vpc-endpoint-sg>
+        ```bash expandable
+        aws ec2 create-vpc-endpoint \
+          --vpc-id <vpc-id> \
+          --service-name com.amazonaws.<region>.ecr.api \
+          --vpc-endpoint-type Interface \
+          --subnet-ids <private-subnet-1> <private-subnet-2> \
+          --security-group-ids <vpc-endpoint-sg>
 
-    # S3 Gateway endpoint (for ECR image layers)
-    aws ec2 create-vpc-endpoint \
-      --vpc-id <vpc-id> \
-      --service-name com.amazonaws.<region>.s3 \
-      --vpc-endpoint-type Gateway \
-      --route-table-ids <private-route-table-id>
+        aws ec2 create-vpc-endpoint \
+          --vpc-id <vpc-id> \
+          --service-name com.amazonaws.<region>.ecr.dkr \
+          --vpc-endpoint-type Interface \
+          --subnet-ids <private-subnet-1> <private-subnet-2> \
+          --security-group-ids <vpc-endpoint-sg>
 
-    # CloudWatch Logs endpoint
-    aws ec2 create-vpc-endpoint \
-      --vpc-id <vpc-id> \
-      --service-name com.amazonaws.<region>.logs \
-      --vpc-endpoint-type Interface \
-      --subnet-ids <private-subnet-1> <private-subnet-2> \
-      --security-group-ids <vpc-endpoint-sg>
-    ```
+        aws ec2 create-vpc-endpoint \
+          --vpc-id <vpc-id> \
+          --service-name com.amazonaws.<region>.s3 \
+          --vpc-endpoint-type Gateway \
+          --route-table-ids <private-route-table-id>
 
-    **Push Infisical image to ECR:**
-    ```bash
-    # Create ECR repository
-    aws ecr create-repository --repository-name infisical
+        aws ec2 create-vpc-endpoint \
+          --vpc-id <vpc-id> \
+          --service-name com.amazonaws.<region>.logs \
+          --vpc-endpoint-type Interface \
+          --subnet-ids <private-subnet-1> <private-subnet-2> \
+          --security-group-ids <vpc-endpoint-sg>
+        ```
+      </Step>
+      <Step>
+        Push the Infisical image to an ECR repository:
 
-    # Login to ECR
-    aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <account-id>.dkr.ecr.<region>.amazonaws.com
+        ```bash
+        aws ecr create-repository --repository-name infisical
 
-    # Pull and push image
-    docker pull infisical/infisical:v0.167.20
-    docker tag infisical/infisical:v0.167.20 <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
-    docker push <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
-    ```
+        aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <account-id>.dkr.ecr.<region>.amazonaws.com
 
-    Update your task definition to use the ECR image URL.
+        docker pull infisical/infisical:v0.167.20
+        docker tag infisical/infisical:v0.167.20 <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
+        docker push <account-id>.dkr.ecr.<region>.amazonaws.com/infisical:v0.167.20
+        ```
+      </Step>
+      <Step>
+        Set the image in your task definition to the ECR image URL.
+      </Step>
+    </Steps>
   </Accordion>
 
-  <Accordion title="Database Migrations">
-    Infisical automatically runs database migrations on startup. For manual migration handling:
+  <Accordion title="Database migrations">
+    Infisical runs database migrations automatically when it starts. To manage them yourself, open a shell in a running container with ECS Exec:
 
-    **Check migration status:**
     ```bash
-    # Exec into a running container
     aws ecs execute-command \
       --cluster infisical-cluster \
       --task <task-id> \
       --container infisical \
       --interactive \
       --command "/bin/sh"
+    ```
 
-    # Inside the container, check migration status
+    Then, in the container:
+
+    ```bash
+    # Check the migration status
     npm run migration:status
-    ```
 
-    **Run migrations manually:**
-    ```bash
-    # Inside the container
+    # Run the pending migrations
     npm run migration:latest
-    ```
 
-    **Rollback migrations:**
-    ```bash
-    # Inside the container
+    # Roll back the last migration batch
     npm run migration:rollback
     ```
 
     <Warning>
-      Always back up your database before running migrations manually. Take an RDS snapshot before any upgrade.
+      Take an RDS snapshot before you run migrations yourself, and before every upgrade.
     </Warning>
   </Accordion>
 
-  <Accordion title="Container Debugging (ECS Exec)">
-    Use ECS Exec to troubleshoot running containers:
+  <Accordion title="Debug containers with ECS Exec">
+    ECS Exec needs:
 
-    **Prerequisites:**
-    - ECS service must have `--enable-execute-command` flag
-    - Task role must have SSM permissions (included in IAM setup above)
-    - AWS CLI Session Manager plugin installed locally
+    - The `--enable-execute-command` flag on the ECS service
+    - The SSM permissions on the task role, from [Step 4](#step-4-create-the-iam-roles)
+    - The Session Manager plugin for the AWS CLI on your machine
 
-    **Install Session Manager plugin:**
-    ```bash
-    # macOS
-    brew install session-manager-plugin
+    <Steps>
+      <Step>
+        Install the Session Manager plugin:
 
-    # Linux
-    curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o "session-manager-plugin.deb"
-    sudo dpkg -i session-manager-plugin.deb
-    ```
+        ```bash
+        # macOS
+        brew install session-manager-plugin
 
-    **Exec into a container:**
-    ```bash
-    # Get task ID
-    TASK_ID=$(aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service --query 'taskArns[0]' --output text | cut -d'/' -f3)
+        # Linux
+        curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o "session-manager-plugin.deb"
+        sudo dpkg -i session-manager-plugin.deb
+        ```
+      </Step>
+      <Step>
+        Open a shell in a container:
 
-    # Start interactive session
-    aws ecs execute-command \
-      --cluster infisical-cluster \
-      --task $TASK_ID \
-      --container infisical \
-      --interactive \
-      --command "/bin/sh"
-    ```
+        ```bash
+        TASK_ID=$(aws ecs list-tasks --cluster infisical-cluster --service-name infisical-service --query 'taskArns[0]' --output text | cut -d'/' -f3)
 
-    **Common debugging commands:**
-    ```bash
-    # Check environment variables
-    env | grep -E "DB_|REDIS_|SITE_"
+        aws ecs execute-command \
+          --cluster infisical-cluster \
+          --task $TASK_ID \
+          --container infisical \
+          --interactive \
+          --command "/bin/sh"
+        ```
+      </Step>
+      <Step>
+        Check the environment, the connections to the database and Redis, and the logs:
 
-    # Test database connectivity
-    nc -zv <rds-endpoint> 5432
+        ```bash
+        env | grep -E "DB_|REDIS_|SITE_"
 
-    # Test Redis connectivity
-    nc -zv <elasticache-endpoint> 6379
+        nc -zv <rds-endpoint> 5432
+        nc -zv <elasticache-endpoint> 6379
 
-    # Check application logs
-    cat /app/logs/*.log
-    ```
+        cat /app/logs/*.log
+        ```
+      </Step>
+    </Steps>
   </Accordion>
 
-  <Accordion title="Backup Strategy">
-    **Database Backups:**
-    - RDS automated backups are enabled by default (7-day retention recommended)
-    - Take manual snapshots before upgrades:
+  <Accordion title="Backups">
+    RDS automated backups are on by default. Keep them for at least 7 days, and take a manual snapshot before each upgrade:
+
     ```bash
     aws rds create-db-snapshot \
       --db-instance-identifier infisical-db \
       --db-snapshot-identifier infisical-pre-upgrade-$(date +%Y%m%d)
     ```
 
-    **Export to S3 (for cross-region DR):**
+    For disaster recovery in another region, export snapshots to S3:
+
     ```bash
     aws rds start-export-task \
       --export-task-identifier infisical-export-$(date +%Y%m%d) \
@@ -725,51 +751,53 @@ After completing the above steps, your Infisical instance should be running on A
       --kms-key-id <kms-key-id>
     ```
 
-    **Encryption Key Backup:**
-    Store your `ENCRYPTION_KEY` in multiple secure locations:
-    - AWS Secrets Manager (already done)
-    - Offline secure storage (e.g., hardware security module, safe deposit box)
-    - Secondary AWS region
+    Keep copies of your `ENCRYPTION_KEY` in several secure places, such as AWS Secrets Manager, offline storage like an HSM or a safe deposit box, and a second AWS region.
 
     <Warning>
-      Without the `ENCRYPTION_KEY`, encrypted secrets cannot be recovered even with a database restore.
+      Without the `ENCRYPTION_KEY`, you can't recover encrypted secrets, even if you restore the database.
     </Warning>
   </Accordion>
 
-  <Accordion title="Upgrade Instructions">
-    **1. Back up the database:**
-    ```bash
-    aws rds create-db-snapshot \
-      --db-instance-identifier infisical-db \
-      --db-snapshot-identifier infisical-pre-upgrade-$(date +%Y%m%d)
-    ```
+  <Accordion title="Upgrade Infisical">
+    <Steps>
+      <Step>
+        Back up the database:
 
-    **2. Update the task definition** with the new image tag:
-    ```bash
-    # Edit infisical-task-definition.json with new version
-    # Then register the new revision
-    aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
-    ```
+        ```bash
+        aws rds create-db-snapshot \
+          --db-instance-identifier infisical-db \
+          --db-snapshot-identifier infisical-pre-upgrade-$(date +%Y%m%d)
+        ```
+      </Step>
+      <Step>
+        Set the new image tag in `infisical-task-definition.json`, and register the new revision:
 
-    **3. Update the service:**
-    ```bash
-    aws ecs update-service \
-      --cluster infisical-cluster \
-      --service infisical-service \
-      --task-definition infisical:<new-revision>
-    ```
+        ```bash
+        aws ecs register-task-definition --cli-input-json file://infisical-task-definition.json
+        ```
+      </Step>
+      <Step>
+        Update the service to the new revision:
 
-    **4. Monitor the deployment:**
-    ```bash
-    aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].deployments'
-    ```
+        ```bash
+        aws ecs update-service \
+          --cluster infisical-cluster \
+          --service infisical-service \
+          --task-definition infisical:<new-revision>
+        ```
+      </Step>
+      <Step>
+        Watch the deployment, then check Infisical's health:
 
-    **5. Verify health:**
-    ```bash
-    curl https://infisical.example.com/api/status
-    ```
+        ```bash
+        aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].deployments'
+        curl https://infisical.example.com/api/status
+        ```
+      </Step>
+    </Steps>
 
-    **Rollback if needed:**
+    To roll back, update the service to the previous revision:
+
     ```bash
     aws ecs update-service \
       --cluster infisical-cluster \
@@ -778,17 +806,16 @@ After completing the above steps, your Infisical instance should be running on A
     ```
   </Accordion>
 
-  <Accordion title="Monitoring and Alerting">
-    **CloudWatch Logs:**
-    - Logs are automatically sent to `/ecs/infisical` log group
-    - Set retention policy:
+  <Accordion title="Monitoring and alerting">
+    The tasks send their logs to the `/ecs/infisical` CloudWatch log group. Set a retention period for it:
+
     ```bash
     aws logs put-retention-policy --log-group-name /ecs/infisical --retention-in-days 30
     ```
 
-    **CloudWatch Alarms:**
+    Create CloudWatch alarms for high CPU and unhealthy targets:
+
     ```bash
-    # High CPU alarm
     aws cloudwatch put-metric-alarm \
       --alarm-name infisical-high-cpu \
       --metric-name CPUUtilization \
@@ -801,7 +828,6 @@ After completing the above steps, your Infisical instance should be running on A
       --evaluation-periods 2 \
       --alarm-actions <sns-topic-arn>
 
-    # Unhealthy target alarm
     aws cloudwatch put-metric-alarm \
       --alarm-name infisical-unhealthy-targets \
       --metric-name UnHealthyHostCount \
@@ -815,7 +841,8 @@ After completing the above steps, your Infisical instance should be running on A
       --alarm-actions <sns-topic-arn>
     ```
 
-    **Enable Container Insights:**
+    Turn on Container Insights:
+
     ```bash
     aws ecs update-cluster-settings \
       --cluster infisical-cluster \
@@ -823,49 +850,51 @@ After completing the above steps, your Infisical instance should be running on A
     ```
   </Accordion>
 
-  <Accordion title="Auto Scaling">
-    Configure ECS Service Auto Scaling to handle load changes:
+  <Accordion title="Auto scaling">
+    <Steps>
+      <Step>
+        Register the service as a scalable target:
 
-    **Register scalable target:**
-    ```bash
-    aws application-autoscaling register-scalable-target \
-      --service-namespace ecs \
-      --scalable-dimension ecs:service:DesiredCount \
-      --resource-id service/infisical-cluster/infisical-service \
-      --min-capacity 2 \
-      --max-capacity 10
-    ```
+        ```bash
+        aws application-autoscaling register-scalable-target \
+          --service-namespace ecs \
+          --scalable-dimension ecs:service:DesiredCount \
+          --resource-id service/infisical-cluster/infisical-service \
+          --min-capacity 2 \
+          --max-capacity 10
+        ```
+      </Step>
+      <Step>
+        Create a target tracking scaling policy:
 
-    **Create scaling policy (target tracking):**
-    ```bash
-    aws application-autoscaling put-scaling-policy \
-      --service-namespace ecs \
-      --scalable-dimension ecs:service:DesiredCount \
-      --resource-id service/infisical-cluster/infisical-service \
-      --policy-name infisical-cpu-scaling \
-      --policy-type TargetTrackingScaling \
-      --target-tracking-scaling-policy-configuration '{
-        "TargetValue": 70.0,
-        "PredefinedMetricSpecification": {
-          "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
-        },
-        "ScaleOutCooldown": 60,
-        "ScaleInCooldown": 120
-      }'
-    ```
+        ```bash
+        aws application-autoscaling put-scaling-policy \
+          --service-namespace ecs \
+          --scalable-dimension ecs:service:DesiredCount \
+          --resource-id service/infisical-cluster/infisical-service \
+          --policy-name infisical-cpu-scaling \
+          --policy-type TargetTrackingScaling \
+          --target-tracking-scaling-policy-configuration '{
+            "TargetValue": 70.0,
+            "PredefinedMetricSpecification": {
+              "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+            },
+            "ScaleOutCooldown": 60,
+            "ScaleInCooldown": 120
+          }'
+        ```
+      </Step>
+    </Steps>
   </Accordion>
 </AccordionGroup>
-
----
 
 ## Infrastructure as code
 
 <AccordionGroup>
-  <Accordion title="Terraform Example">
-    A basic Terraform configuration for deploying Infisical on AWS:
+  <Accordion title="Terraform example">
+    This basic Terraform configuration deploys the infrastructure for Infisical on AWS:
 
-    ```hcl
-    # main.tf
+    ```hcl main.tf expandable
     terraform {
       required_providers {
         aws = {
@@ -1011,15 +1040,14 @@ After completing the above steps, your Infisical instance should be running on A
     ```
 
     <Note>
-      This is a simplified example to get you started. For a complete deployment, you'll need to add ECS task definitions, services, ALB configuration, and target groups. Consider using community Terraform modules for ECS or adapting this example to your infrastructure standards.
+       This is a simplified example to get you started. For a complete deployment, you’ll need to add ECS task definitions, services, ALB configuration, and target groups. Consider using community Terraform modules for ECS or adapting this example to your infrastructure standards.
     </Note>
   </Accordion>
 
-  <Accordion title="CloudFormation Example">
-    A CloudFormation template for deploying Infisical on AWS:
+  <Accordion title="CloudFormation example">
+    This CloudFormation template deploys Infisical on AWS:
 
-    ```yaml
-    # infisical-cloudformation.yaml
+    ```yaml infisical-cloudformation.yaml expandable
     AWSTemplateFormatVersion: '2010-09-09'
     Description: 'Infisical on AWS ECS Fargate'
 
@@ -1224,110 +1252,93 @@ After completing the above steps, your Infisical instance should be running on A
   </Accordion>
 </AccordionGroup>
 
----
-
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="ECS tasks fail to start">
-    **Check task status and stopped reason:**
+    Check why the task stopped, and read its logs:
+
     ```bash
     aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn> --query 'tasks[0].stoppedReason'
-    ```
-
-    **View CloudWatch logs:**
-    ```bash
     aws logs tail /ecs/infisical --follow
     ```
 
-    **Common causes:**
-    - **Secrets not found:** Verify SSM parameters exist and task role has permissions
-    - **Image pull failed:** Check ECR permissions or Docker Hub rate limits
-    - **Insufficient resources:** Increase task CPU/memory or check Fargate capacity
-    - **Network issues:** Verify NAT Gateway is working and security groups allow egress
+    Common causes:
+
+    - **Secrets not found:** Check that the SSM parameters exist and that the task role can read them
+    - **Image pull failed:** Check the ECR permissions or the Docker Hub rate limits
+    - **Insufficient resources:** Increase the task CPU or memory, or check Fargate capacity
+    - **Network issues:** Check that the NAT gateway works and that the security groups allow outbound traffic
   </Accordion>
 
   <Accordion title="Database connection errors">
-    **Test connectivity from ECS task:**
+    Open a shell in the container, and test the connection to the database:
+
     ```bash
-    # Exec into container
     aws ecs execute-command --cluster infisical-cluster --task <task-id> --container infisical --interactive --command "/bin/sh"
 
-    # Test database connection
     nc -zv <rds-endpoint> 5432
     ```
 
-    **Check security groups:**
-    - RDS security group must allow inbound 5432 from ECS tasks security group
-    - ECS tasks security group must allow outbound to RDS
+    Check that the RDS security group allows inbound port 5432 from the ECS tasks security group, and that the ECS tasks security group allows outbound traffic to RDS.
 
-    **Verify connection string:**
+    Check the connection string:
+
     ```bash
     aws ssm get-parameter --name /infisical/DB_CONNECTION_URI --with-decryption
     ```
   </Accordion>
 
-  <Accordion title="ALB health checks failing">
-    **Check target health:**
+  <Accordion title="ALB health checks fail">
+    Check the target health, and the health check endpoint from inside the container:
+
     ```bash
     aws elbv2 describe-target-health --target-group-arn <target-group-arn>
-    ```
 
-    **Verify health check endpoint:**
-    ```bash
-    # From inside the container
+    # In the container
     curl http://localhost:8080/api/status
     ```
 
-    **Common causes:**
-    - Health check path is wrong (should be `/api/status`)
-    - Security group doesn't allow ALB to reach ECS tasks on port 8080
-    - Application is crashing on startup (check logs)
-    - Health check timeout is too short (increase to 10 seconds)
+    Common causes:
+
+    - The health check path isn't `/api/status`
+    - The security group doesn't let the ALB reach the ECS tasks on port 8080
+    - The application crashes on startup, which the logs show
+    - The health check timeout is too short (increase it to 10 seconds)
   </Accordion>
 
-  <Accordion title="Cannot access Infisical in browser">
-    **Check ALB is accessible:**
+  <Accordion title="Infisical doesn't load in the browser">
+    Check that the ALB responds, and that your domain resolves:
+
     ```bash
     curl -v http://<alb-dns-name>/api/status
-    ```
-
-    **Verify DNS resolution:**
-    ```bash
     nslookup infisical.example.com
     ```
 
-    **Check ALB security group:**
-    - Must allow inbound 80/443 from 0.0.0.0/0
-
-    **Check SITE_URL:**
-    - Must match the URL you're accessing (including protocol)
+    Check that the ALB security group allows inbound ports 80 and 443 from 0.0.0.0/0, and that `SITE_URL` matches the URL you open, including the protocol.
   </Accordion>
 
-  <Accordion title="Emails not sending">
-    **Check SES sending status:**
+  <Accordion title="Emails aren't sent">
+    Check the SES sending quota:
+
     ```bash
     aws ses get-send-quota
     ```
 
-    **Verify SMTP credentials:**
-    - Ensure SMTP username/password are correct
-    - Check if you're still in SES sandbox (can only send to verified emails)
+    Check that the SMTP username and password are correct, and whether your account is still in the SES sandbox, which only sends to verified addresses.
 
-    **Test SMTP connectivity:**
+    Test the SMTP connection from inside the container, and search the logs for email errors:
+
     ```bash
-    # From inside container
     nc -zv email-smtp.<region>.amazonaws.com 587
-    ```
 
-    **Check application logs for email errors:**
-    ```bash
     aws logs filter-log-events --log-group-name /ecs/infisical --filter-pattern "smtp OR email OR mail"
     ```
   </Accordion>
 
   <Accordion title="Performance issues">
-    **Check ECS task metrics:**
+    Check the CPU use of the ECS tasks and the RDS instance:
+
     ```bash
     aws cloudwatch get-metric-statistics \
       --namespace AWS/ECS \
@@ -1337,10 +1348,7 @@ After completing the above steps, your Infisical instance should be running on A
       --end-time $(date -u +%Y-%m-%dT%H:%M:%SZ) \
       --period 300 \
       --statistics Average
-    ```
 
-    **Check RDS metrics:**
-    ```bash
     aws cloudwatch get-metric-statistics \
       --namespace AWS/RDS \
       --metric-name CPUUtilization \
@@ -1351,33 +1359,29 @@ After completing the above steps, your Infisical instance should be running on A
       --statistics Average
     ```
 
-    **Solutions:**
-    - Scale ECS tasks horizontally (increase desired count)
-    - Scale RDS vertically (larger instance class)
-    - Enable RDS Performance Insights for query analysis
-    - Tune the per-task connection pool with [`DB_POOL_MAX`](/self-hosting/configuration/envars#connection-pool-sizing-optional). Connection pools are per task, so `DatabaseConnections` scales with your task count and rolling deploys briefly double it. Lowering `DB_POOL_MAX` is usually the cheaper fix.
-    - Offload reads to replicas with `DB_READ_REPLICAS`
-    - Consider a connection pooler (RDS Proxy or PgBouncer) only once task count alone pushes you near `max_connections`
+    To fix it:
+
+    - Run more ECS tasks
+    - Move RDS to a larger instance class
+    - Turn on RDS Performance Insights to analyze queries
+    - Tune the per-task connection pool with [`DB_POOL_MAX`](/self-hosting/configuration/envars#connection-pool-sizing-optional) (pools are per task, so `DatabaseConnections` grows with the number of tasks and briefly doubles during rolling deploys, and lowering `DB_POOL_MAX` is usually the cheaper fix)
+    - Send reads to replicas with `DB_READ_REPLICAS`
+    - Add a connection pooler, such as RDS Proxy or PgBouncer, only once the number of tasks alone takes you near `max_connections`
   </Accordion>
 
-  <Accordion title="ECS Exec not working">
-    **Verify prerequisites:**
+  <Accordion title="ECS Exec doesn't work">
+    Check that the service has ECS Exec turned on, that the task role has the SSM permissions, and the status of the managed agent:
+
     ```bash
-    # Check service has execute-command enabled
     aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].enableExecuteCommand'
-
-    # Check task role has SSM permissions
     aws iam get-role-policy --role-name InfisicalTaskRole --policy-name InfisicalSecretsAccess
-    ```
-
-    **Check managed agent status:**
-    ```bash
     aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn> --query 'tasks[0].containers[0].managedAgents'
     ```
 
-    **Common fixes:**
-    - Ensure Session Manager plugin is installed locally
-    - Verify VPC has route to SSM endpoints (via NAT or VPC endpoint)
-    - Redeploy service after enabling execute-command
+    Common fixes:
+
+    - Install the Session Manager plugin on your machine
+    - Check that the VPC has a route to the SSM endpoints, through the NAT gateway or a VPC endpoint
+    - Redeploy the service after you turn on ECS Exec
   </Accordion>
 </AccordionGroup>

@@ -1299,6 +1299,7 @@
                 "pages": [
                   {
                     "group": "Docker",
+                    "icon": "/images/integrations/logos/docker.png",
                     "pages": [
                       "self-hosting/deployment-options/standalone-infisical",
                       "self-hosting/deployment-options/docker-compose"
@@ -1306,6 +1307,7 @@
                   },
                   {
                     "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
                     "pages": [
                       "self-hosting/deployment-options/kubernetes-helm",
                       {
@@ -1324,6 +1326,7 @@
                   },
                   {
                     "group": "Linux",
+                    "icon": "terminal",
                     "pages": [
                       "self-hosting/deployment-options/native/linux-package/installation",
                       "self-hosting/deployment-options/native/linux-package/commands-configuration",
@@ -1333,6 +1336,7 @@
                   },
                   {
                     "group": "AWS",
+                    "icon": "/images/integrations/logos/aws-mono.png",
                     "pages": [
                       "self-hosting/deployment-options/aws-native",
                       "self-hosting/reference-architectures/aws-ecs"
@@ -1340,6 +1344,7 @@
                   },
                   {
                     "group": "GCP",
+                    "icon": "/images/integrations/logos/gcp.png",
                     "pages": [
                       "self-hosting/deployment-options/gcp-native",
                       "self-hosting/reference-architectures/google-cloud-run"

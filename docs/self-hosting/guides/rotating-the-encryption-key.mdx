@@ -1,6 +1,6 @@
 ---
-title: "Rotating the encryption key"
-description: "Replace the ENCRYPTION_KEY protecting your Infisical instance"
+title: "Rotate the encryption key"
+description: "Replace the encryption key that protects a self-hosted Infisical instance."
 ---
 
 <Info>
@@ -10,73 +10,59 @@ description: "Replace the ENCRYPTION_KEY protecting your Infisical instance"
 </Info>
 
 [`ENCRYPTION_KEY`](/self-hosting/configuration/envars#param-encryption-key) protects every secret in your
-instance. Rotating it means a key that leaks stops being useful once you finish, and some compliance
-programs require it on a fixed schedule.
+instance. If the key leaks, rotating it makes the leaked key useless once you finish. Some compliance
+programs also require rotation on a fixed schedule.
 
-Infisical generates the new key. **The rotation takes effect when an instance first starts with the new
-value**, so generating a key changes nothing until you deploy it.
+Infisical generates the new key. The rotation takes effect when an instance first starts with the new
+value, so generating a key changes nothing until you deploy it.
 
 <Note>
-  Secrets remain encrypted throughout the rotation process. Both the previous
-  and new keys remain valid simultaneously until all instances have completed
-  the transition, ensuring continuous availability with no scheduled downtime.
+Secrets remain encrypted throughout the rotation process. Both the previous and new keys remain valid until all instances have completed the transition, ensuring continuous availability with no scheduled downtime.
 </Note>
 
-## Before you start
+## Prerequisites
 
-- You need **server admin** access.
-- Have somewhere to store two keys. You hold both the new and the old key until you finish.
-- Know which rotation you're doing. A scheduled rotation can take its time. If you're responding to a
-  leaked key, your exposure isn't reduced until you remove the old key in step 5.
+- Server admin access
+- Somewhere to store two keys, since you need to hold both the new and the old key until you finish
 
-## Rotate
+## Rotate the key
 
 <Steps>
-  <Step title="Generate a new key">
+  <Step>
     In the [Server Console](/documentation/platform/admin-panel/server-admin), go to **Encryption** and select **Generate New Key** under **Root Encryption Keys**.
 
     ![Root encryption key panel in the Server Console](/images/self-hosting/guides/rotating-encryption-key/generate-key.png)
-
   </Step>
-
-  <Step title="Store the key">
-    The key is shown once and is never recoverable. Copy it into your secret store before you close the
-    dialog, together with the **Label** shown below it.
+  <Step>
+    Copy the key into your secret store before you close the dialog, together with the **Label** shown
+    with it. The key is shown once and can't be recovered.
 
     If the key may have been exposed while you copied it, select the discard icon on the generated key's row, or generate another key.
 
     ![Discard generated encryption key](/images/self-hosting/guides/rotating-encryption-key/discard-key.png)
-
   </Step>
-
-  <Step title="Deploy">
-    Set `ENCRYPTION_KEY` to the new value and restart your instances as you normally would. A rolling
-    restart works and needs no downtime.
+  <Step>
+    Set `ENCRYPTION_KEY` to the new value and restart your instances as you normally would. You can
+    restart them one at a time in a rolling restart, so the rotation doesn't need any downtime.
 
     Set the new value only in `ENCRYPTION_KEY`. If your deployment also sets `ROOT_ENCRYPTION_KEY`, remove
     it, because Infisical replaces it with the new key.
 
     The first instance that starts with the new key applies the rotation. Instances that haven't restarted
     yet keep serving normally, and instances that restart on the old key still start.
-
   </Step>
-
-  <Step title="Confirm the rotation applied">
+  <Step>
     Return to **Encryption** and check the key table under **Root Encryption Keys**. The new key is
     listed as **Active**, and the old one shows the date it expires.
 
     If the new key isn't listed yet, no instance has started with the new value. Check that
     `ENCRYPTION_KEY` reached your instances, then restart one.
-
   </Step>
-
-  <Step title="Remove the old key">
-    Until you remove it, the old key still opens your database, so the rotation hasn't reduced your
-    exposure yet.
-
+  <Step>
     When every instance has restarted on the new key, select **Deactivate Now** in the rotation banner,
-    or select the deactivate icon on the previous key's row. The confirmation dialog tells you when an
-    instance last started on the old key.
+    or select the deactivate icon on the previous key's row. The confirmation dialog shows when an
+    instance last started on the old key, but Infisical only sees instances that have restarted, so check
+    yourself that your rollout is complete.
 
     ![Remove encryption key panel in the Server Console](/images/self-hosting/guides/rotating-encryption-key/remove-key.png)
 
@@ -85,14 +71,13 @@ value**, so generating a key changes nothing until you deploy it.
       instance, and any database backup taken before the rotation needs the old key to restore.
     </Warning>
 
-    Infisical only sees instances that have restarted, so confirm your rollout is complete yourself
-    rather than relying on that dialog alone. If you do nothing, Infisical removes the old key on the first
-    weekly cleanup after it has been superseded for `KMS_ROOT_KEY_RETENTION_DAYS` (7 by default).
+    Until you remove the old key, it still opens your database, so the rotation hasn't reduced your
+    exposure yet. If you don't remove it:
 
-    Rotating again before you remove the old key removes it for you, at the moment the new key is first
-    used. Infisical warns you about this when it generates the key. Only one old key is ever kept, so an
-    instance two rotations behind won't be able to restart.
+    - Infisical removes it on the first weekly cleanup after it has been superseded for `KMS_ROOT_KEY_RETENTION_DAYS` (7 by default)
+    - If you rotate again first, Infisical removes it when the newer key is first used, and warns you about this when it generates that key
 
+    Infisical keeps only one old key, so an instance two rotations behind can't restart.
   </Step>
 </Steps>
 
@@ -100,39 +85,41 @@ value**, so generating a key changes nothing until you deploy it.
 
 Do one of these:
 
-- **Archive the old key.** Keep it in your secret store for at least as long as your oldest restorable
-  backup, tagged with the label from the key table under **Root Encryption Keys**. That table is kept
-  permanently, so a restored backup can always be matched to the key it needs.
-- **Crypto-shred.** Remove the old key, take a fresh full backup immediately, and expire backups taken
-  before the rotation. A backup nobody can decrypt is also a backup that can't leak.
+- **Archive the old key:** Keep it in your secret store for at least as long as your oldest restorable
+  backup, tagged with its label from the key table under **Root Encryption Keys** (the table is kept
+  permanently, so you can always match a restored backup to the key it needs)
+- **Crypto-shred:** Remove the old key, take a fresh full backup right away, and expire the backups taken
+  before the rotation, so no one can decrypt them
 
-The key table lists every key the instance has used and when. If an instance ever fails to
-start with "the configured encryption key doesn't decrypt this database's root key", the error names the
-label it needs, which you can look up there.
+The key table lists every key the instance has used and when. If an instance fails to start with an
+error like this one, look up the labels it names in the table:
 
-## What is reversible when
+```text
+The configured encryption key (label <label>) does not decrypt this database's root key. This database was last written with encryption key label(s): <labels>. Set the matching key and restart.
+```
 
-There is no rollback once a rotation has been applied. What reverting `ENCRYPTION_KEY` does depends on how
-far you have got.
+## Revert the key
 
-| When you revert `ENCRYPTION_KEY`                            | What happens                                                                                                                     |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Before any instance restarts                                | Nothing has changed. The generated key is still waiting, so select the discard icon on its row if you're abandoning the rotation. |
-| After an instance applied it, before you remove the old key | Instances boot on the old key and keep serving. The rotation isn't undone: the new key is still the active one.                 |
-| After you removed the old key                               | Those instances won't start. Give them the new key to bring them back.                                                        |
+Once a rotation is applied, you can't roll it back. What reverting `ENCRYPTION_KEY` does depends on how
+far the rotation got:
 
-The window in the middle row exists so instances can finish rolling over. It isn't a way to undo the
-rotation.
+| When you revert `ENCRYPTION_KEY` | What happens |
+| --- | --- |
+| Before any instance restarts | Nothing changes (to abandon the rotation, select the discard icon on the generated key's row) |
+| After an instance applied the rotation, before you remove the old key | Instances start on the old key and keep serving, but the new key stays the active one |
+| After you remove the old key | Those instances don't start until you give them the new key |
 
-### Rolling back to a version before v0.168.0
+The window in the middle row exists so instances can finish rolling over. It isn’t a way to undo the rotation.
+
+### Roll back to a version before v0.168.0
 
 Versions before v0.168.0 can't read the 256-bit key that rotation generates. Whether you can roll back after a
 rotation depends on the previous key and on the version you roll back to:
 
-- **The previous key is a 32-character key, and the version supports key rotation:** set `ENCRYPTION_KEY` back
+- **The previous key is a 32-character key, and the version supports key rotation:** Set `ENCRYPTION_KEY` back
   to the previous key before you remove it (a version supports key rotation if the **Encryption**
   page of its Server Console has a **Generate New Key** button)
-- **The previous key is also a 256-bit key:** versions before v0.168.0 can't read it either, so you can't roll
+- **The previous key is also a 256-bit key:** Versions before v0.168.0 can't read it either, so you can't roll
   back to them
-- **The version doesn't support key rotation:** it can't find the previous key once the rotation applies, so
+- **The version doesn't support key rotation:** It can't find the previous key once the rotation applies, so
   restore a database backup taken before the rotation

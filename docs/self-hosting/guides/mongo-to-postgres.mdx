@@ -1,212 +1,184 @@
 ---
 title: "Migrate Mongo to PostgreSQL"
-description: "Learn how to migrate Infisical from MongoDB to PostgreSQL."
+description: "Move a self-hosted Infisical instance from MongoDB to PostgreSQL."
 ---
 
-This guide will provide step by step instructions on migrating your Infisical instance running on MongoDB to the newly released PostgreSQL version of Infisical.
-The newly released PostgreSQL version of Infisical is the only version of Infisical that will receive feature updates and patches going forward. 
+Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature updates and patches. If your instance still runs on MongoDB, migrate its data to PostgreSQL with the migration script.
 
 <Tip>
-  If you have a small set of secrets, we recommend you to download the secrets and upload them to your new instance of Infisical instead of running the migration script.
+  If you have only a few secrets, download them and upload them to a new Infisical instance instead of running the migration script.
 </Tip>
 
 ## Prerequisites
 
-Before starting the migration, ensure you have the following command line tools installed:
-
 - [git](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git)
-- [pg_dump](https://www.postgresql.org/docs/current/app-pgrestore.html) 
-- [pg_restore](https://www.postgresql.org/docs/current/app-pgdump.html)
+- [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)
+- [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html)
 - [mongodump](https://www.mongodb.com/docs/database-tools/mongodump/)
 - [mongorestore](https://www.mongodb.com/docs/database-tools/mongorestore/)
-- [Docker](https://docs.docker.com/engine/install/) 
+- [Docker](https://docs.docker.com/engine/install/)
 
-## Prepare for migration
+## Step 1: Prepare for the migration
 
 <Steps>
-  <Step title="Backup Production MongoDB Data">
-     While the migration script won't mutate any MongoDB production data, we recommend you to take a backup of your MongoDB instance if possible.
+  <Step>
+    While the migration script won’t mutate any MongoDB production data, we recommend backing up your production MongoDB instance if possible.
   </Step>
-  <Step title="Set Migration Mode">
-    To prevent new data entries during the migration, set your Infisical instance to migration mode by setting the environment variable `MIGRATION_MODE=true` and redeploying your instance. 
-    This mode will block all write operations, only allowing GET requests. It also disables user logins and sets up a migration page to prevent UI interactions.
+  <Step>
+    Set `MIGRATION_MODE=true` on your Infisical instance and redeploy it, so no new data is written during the migration. Migration mode blocks every request except `GET` requests, turns off logins, and shows a migration page in the UI.
+
     ![migration mode](/images/self-hosting/guides/mongo-postgres/mongo-migration.png)
   </Step>
-  <Step title="Start local instances of Mongo and PostgreSQL databases">
-    Start local instances of MongoDB and PostgreSQL. This will be used in later steps to process and transform the data locally.
-
-    To start local instances of the two databases, create a file called `docker-compose.yaml` as shown below.
+  <Step>
+    Start local MongoDB and PostgreSQL instances to transform the data in. Create a `docker-compose.yaml` file:
 
     ```yaml docker-compose.yaml
-      version: '3.1'
+    version: '3.1'
 
-      services:
-        mongodb:
-          image: mongo
-          restart: always
-          environment:
-            MONGO_INITDB_ROOT_USERNAME: root
-            MONGO_INITDB_ROOT_PASSWORD: example
-          ports:
-            - "27017:27017"
-          volumes:
-            - mongodb_data:/data/db
+    services:
+      mongodb:
+        image: mongo
+        restart: always
+        environment:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: example
+        ports:
+          - "27017:27017"
+        volumes:
+          - mongodb_data:/data/db
 
-        postgres:
-          image: postgres
-          restart: always
-          environment:
-            POSTGRES_PASSWORD: example
-          ports:
-            - "5432:5432"
-          volumes:
-            - postgres_data:/var/lib/postgresql/data
+      postgres:
+        image: postgres
+        restart: always
+        environment:
+          POSTGRES_PASSWORD: example
+        ports:
+          - "5432:5432"
+        volumes:
+          - postgres_data:/var/lib/postgresql/data
 
-      volumes:
-        mongodb_data:
-        postgres_data:
+    volumes:
+      mongodb_data:
+      postgres_data:
     ```
 
-    Next, run the command below in the same working directory where the `docker-compose.yaml` file resides to start both services.
+    In the same directory, start both services:
 
-    ```
+    ```bash
     docker-compose up
     ```
-
   </Step>
 </Steps>
 
-## Dump MongoDB
-To speed up the data transformation process, the first step involves transferring the production data from Infisical's MongoDB to a local machine. 
-This is achieved by creating a dump of the production database and then uploading this dumped data into a local Mongo instance. 
-By having a running local instance of the production database, we will significantly reduce the time it takes to run the migration script.
+## Step 2: Copy the MongoDB data to your machine
+
+The migration script runs much faster against a local copy of the production database.
 
 <Steps>
-  <Step title="Dump MongoDB data to your local machine using">
-  
-   ```
-   mongodump --uri=<your_mongo_prod_uri> --archive="mongodump-db" --db=<db name> --excludeCollection=auditlogs
-   ```
+  <Step>
+    Dump the production MongoDB data to your machine:
 
-  </Step>
-  <Step title="Restore this data to the local MongoDB instance">
-   ```
-   mongorestore --uri=mongodb://root:example@localhost:27017/ --archive="mongodump-db"
-   ```
-  </Step>
-</Steps>
-
-## Start the migration
-
-Once started, the migration script will transform MongoDB data into an equivalent PostgreSQL format.
-
-<Steps>
-  <Step title="Clone Infisical Repository">
-    Clone the Infisical MongoDB repository.
+    ```bash
+    mongodump --uri=<your_mongo_prod_uri> --archive="mongodump-db" --db=<db name> --excludeCollection=auditlogs
     ```
+  </Step>
+  <Step>
+    Restore the dump to the local MongoDB instance:
+
+    ```bash
+    mongorestore --uri=mongodb://root:example@localhost:27017/ --archive="mongodump-db"
+    ```
+  </Step>
+</Steps>
+
+## Step 3: Run the migration script
+
+The migration script transforms the MongoDB data into its PostgreSQL equivalent.
+
+<Steps>
+  <Step>
+    Clone the Infisical repository at the migration version:
+
+    ```bash
     git clone -b infisical/v0.46.11-postgres https://github.com/Infisical/infisical.git
     ```
   </Step>
-  <Step title="Install dependencies for backend">
-    ```
-    cd backend
-    ```
+  <Step>
+    Install the backend dependencies:
 
-    ```
+    ```bash
+    cd backend
     npm install
     ```
   </Step>
-  <Step title="Install dependencies for script">
-    ```
-    cd pg-migrator
-    ```
+  <Step>
+    Install the script's dependencies:
 
-    ```
-      npm install
+    ```bash
+    cd pg-migrator
+    npm install
     ```
   </Step>
-  <Step title="Execute Migration Script">
-    ```
-      npm run migration
+  <Step>
+    Run the migration script:
+
+    ```bash
+    npm run migration
     ```
 
-    When executing the above command, you'll be asked to provide the MongoDB connection string for the database containing your production Infisical data. Since our production Mongo data is transferred to a local Mongo instance, you should input the connection string for this local instance.
-    
-    ```
+    When the script asks for the MongoDB connection string, enter the one for the local MongoDB instance, with the name of your MongoDB database in place of `<db-name>`. If you don't know the name, look it up in [Compass](https://www.mongodb.com/products/tools/compass).
+
+    ```text
     mongodb://root:example@localhost:27017/<db-name>?authSource=admin
     ```
 
-    <Tip>
-      Remember to replace `<db-name>` with the name of the MongoDB database. If you are not sure the name, you can use [Compass](https://www.mongodb.com/products/tools/compass) to view the available databases.
-    </Tip>
+    When the script asks for the PostgreSQL connection string, enter the one for the local PostgreSQL instance:
 
-    
-    Next, you will be asked to enter the PostgreSQL connection string for the database where the transformed data should be stored. 
-    Input the connection string of the local PostgreSQL instance that was set up earlier in the guide.
-    
-    ```
+    ```text
     postgres://infisical:infisical@localhost/infisical?sslmode=disable
     ```
   </Step>
-
-  <Step title="Store migration metadata">
-    Once the script has completed, you will notice a new folder has been created called `db` in the `pg-migrator` folder. 
-    This folder contains meta data for schema mapping and can be helpful when debugging migration related issues. 
-    We highly recommend you to make a copy of this folder in case you need assistance from the Infisical team during your migration process.  
-
-    <Info>
-      The `db` folder does not contain any sensitive data
-    </Info>
+  <Step>
+    Keep a copy of the `db` folder that the script creates in the `pg-migrator` folder. It contains the schema mapping metadata, which helps the Infisical team debug the migration if you need help. It doesn't contain any sensitive data.
   </Step>
 </Steps>
 
-## Finalizing migration
-At this stage, the data from the Mongo instance of Infisical should have been successfully converted into its PostgreSQL equivalent. 
-The remaining step involves transferring the local PostgreSQL database, which now contains all the migrated data, to your chosen production PostgreSQL environment. 
-Rather than transferring the data row-by-row from your local machine to the production PostgreSQL database, we will first create a dump file from the local PostgreSQL and then upload this file to your production PostgreSQL instance.
+## Step 4: Move the data to production PostgreSQL
+
+Dump the local PostgreSQL database, which now holds the migrated data, and restore the dump to your production PostgreSQL instance.
 
 <Steps>
-  <Step title="Dump from local PostgreSQL">
-   ```
-   pg_dump -h localhost -U infisical -Fc -b -v -f dumpfilelocation.sql -d infisical
-   ```
-  </Step>
-  <Step title="Upload to production PostgreSQL">
-   ```
-   pg_restore --clean -v -h <host> -U <db-user-name> -d <database-name> -j 2 dumpfilelocation.sql 
-   ```
+  <Step>
+    Dump the local PostgreSQL database:
 
-   <Tip>
-    Remember to replace `<host>`, `<db-user-name>`, `<database-name>` with the corresponding details of your production PostgreSQL database.
-   </Tip>
+    ```bash
+    pg_dump -h localhost -U infisical -Fc -b -v -f dumpfilelocation.sql -d infisical
+    ```
   </Step>
-  <Step title="Verify Data Upload">
-    Use a tool like Beekeeper Studio to confirm that the data has been successfully transferred to your production PostgreSQL DB.
+  <Step>
+    Restore the dump to your production PostgreSQL database, with its host, user, and database name:
+
+    ```bash
+    pg_restore --clean -v -h <host> -U <db-user-name> -d <database-name> -j 2 dumpfilelocation.sql
+    ```
+  </Step>
+  <Step>
+    Check the data in your production PostgreSQL database with a database client, such as Beekeeper Studio.
   </Step>
 </Steps>
 
-## Post-migration steps
+## Step 5: Deploy Infisical on PostgreSQL
 
-Once the data migration to PostgreSQL is complete, you're ready to deploy Infisical using the deployment method of your choice.
-For guidance on deployment options, please visit the [self-hosting documentation](/self-hosting/overview). 
-Remember to transfer the necessary [environment variables](/self-hosting/configuration/envars) from the MongoDB version of Infisical to the new PostgreSQL based Infisical; rest assured, they are fully compatible.
+Deploy Infisical with any of the [deployment options](/self-hosting/overview), with the same [environment variables](/self-hosting/configuration/envars) as your MongoDB instance. The variables work the same on PostgreSQL.
 
 <Warning>
-The first deployment of PostgreSQL based Infisical must be deployed with Docker image tag `v0.46.11-postgres`. 
-After deploying this version, you can proceed to update to any subsequent versions.
+  The first deployment of PostgreSQL-based Infisical must be deployed with the Docker image tag `v0.46.11-postgres`. After that, you can upgrade to any later version.
 </Warning>
 
-## Important notes
+## Docker image tags
 
-Infisical's [Docker Hub repository](https://hub.docker.com/r/infisical/infisical) uses different tagging conventions to indicate which database backend is used:
+The tags in Infisical's [Docker Hub repository](https://hub.docker.com/r/infisical/infisical) show which database a version runs on:
 
-- **Before v0.46.11**
-  - Infisical ran on MongoDB backend
-
-- **After v0.46.11** 
-  - Version tags started to be suffixed with `-postgres`
-  - Infisical transitioned to PostgreSQL backend
-
-- **After v0.147.0**
-  - Infisical remains on PostgreSQL backend
-  - The `-postgres` suffix was removed from tags for brevity
+- **Before v0.46.11:** Infisical ran on MongoDB
+- **v0.46.11 to v0.147.0:** Infisical runs on PostgreSQL, and tags end in `-postgres`
+- **After v0.147.0:** Tags no longer end in `-postgres`

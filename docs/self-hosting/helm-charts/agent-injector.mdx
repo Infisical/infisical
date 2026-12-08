@@ -1,24 +1,28 @@
 ---
 title: "Agent Injector Helm chart"
 sidebarTitle: "Agent Injector"
-description: "Deploy the Infisical Agent Injector on Kubernetes using the official Helm chart."
+description: "Deploy the Infisical Agent Injector with its Helm chart."
 ---
 
-The Infisical Agent Injector automatically injects [Infisical Agent](/integrations/platforms/infisical-agent) sidecar or init containers into your Kubernetes pods via a mutating admission webhook. Pods with the `org.infisical.com/inject: "true"` annotation are patched to include an agent that fetches secrets from Infisical and renders them into a shared volume.
+The [Infisical Agent Injector](/integrations/platforms/kubernetes-injector) is a mutating admission webhook. When you create a pod with the `org.infisical.com/inject: "true"` annotation, it adds an [Infisical Agent](/integrations/platforms/infisical-agent) sidecar or init container to the pod. The agent fetches secrets from Infisical and writes them to a volume shared by the pod's containers.
 
-For usage details including annotations reference, injection modes, and agent configuration, see the [Agent Injector documentation](/integrations/platforms/kubernetes-injector).
+This page covers installing and configuring the Agent Injector's Helm chart.
 
 ## Installation
 
 <Steps>
-  <Step title="Add the Helm repository">
+  <Step>
+    Add the Infisical Helm repository:
+
     ```bash
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     ```
   </Step>
 
-  <Step title="Install the chart">
+  <Step>
+    Install the chart:
+
     ```bash
     helm install infisical-agent-injector infisical-helm-charts/infisical-agent-injector \
       --namespace infisical \
@@ -26,7 +30,9 @@ For usage details including annotations reference, injection modes, and agent co
     ```
   </Step>
 
-  <Step title="Verify the deployment">
+  <Step>
+    Check that the injector is running:
+
     ```bash
     kubectl get pods -n infisical
     kubectl logs -n infisical deployment/infisical-agent-injector
@@ -42,50 +48,62 @@ helm uninstall infisical-agent-injector --namespace infisical
 
 ## Configuration reference
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `replicaCount` | `1` | Number of injector replicas. |
-| `image.repository` | `infisical/infisical-agent-injector` | Container image. |
-| `image.tag` | `v0.1.12` | Image tag. |
-| `failurePolicy` | `Ignore` | Webhook failure policy. `Ignore` means pods still deploy if the webhook is unavailable. |
-| `resources.requests.cpu` | `100m` | CPU request. |
-| `resources.requests.memory` | `128Mi` | Memory request. |
-| `resources.limits.cpu` | `200m` | CPU limit. |
-| `resources.limits.memory` | `256Mi` | Memory limit. |
+<Tip>
+  The chart's [values.yaml](https://github.com/Infisical/infisical-agent-injector/blob/main/helm/values.yaml) lists every option the chart accepts along with its default value.
+</Tip>
 
-## Default Helm values
+<ResponseField name="replicaCount" type="integer" default="1">
+  Number of injector replicas.
+</ResponseField>
 
-```yaml
-replicaCount: 1
+<ResponseField name="image" type="object">
+  The container image.
 
-resources:
-  requests:
-    cpu: 100m
-    memory: 128Mi
-  limits:
-    cpu: 200m
-    memory: 256Mi
+  <Expandable title="properties">
+    <ResponseField name="repository" type="string" default="infisical/infisical-agent-injector">
+      Container image.
+    </ResponseField>
 
-failurePolicy: Ignore
+    <ResponseField name="tag" type="string" default="v0.1.12">
+      Image tag.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
 
-image:
-  repository: infisical/infisical-agent-injector
-  tag: v0.1.12
+<ResponseField name="failurePolicy" type="string" default="Ignore">
+  Webhook failure policy. With `Ignore`, pods still deploy if the webhook is unavailable.
+</ResponseField>
 
-livenessProbe:
-  failureThreshold: 2
-  initialDelaySeconds: 5
-  periodSeconds: 2
-  successThreshold: 1
-  timeoutSeconds: 5
+<ResponseField name="resources" type="object">
+  The container's resource requests and limits.
 
-readinessProbe:
-  failureThreshold: 2
-  initialDelaySeconds: 5
-  periodSeconds: 2
-  successThreshold: 1
-  timeoutSeconds: 5
+  <Expandable title="properties">
+    <ResponseField name="requests" type="object">
+      The resources the container requests.
 
-# nodeSelector:
-  # kubernetes.io/os: windows
-```
+      <Expandable title="properties">
+        <ResponseField name="cpu" type="string" default="100m">
+          CPU request.
+        </ResponseField>
+
+        <ResponseField name="memory" type="string" default="128Mi">
+          Memory request.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="limits" type="object">
+      The most resources the container can use.
+
+      <Expandable title="properties">
+        <ResponseField name="cpu" type="string" default="200m">
+          CPU limit.
+        </ResponseField>
+
+        <ResponseField name="memory" type="string" default="256Mi">
+          Memory limit.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>

@@ -1,671 +1,671 @@
 ---
 title: "Deploy Infisical on GKE with Cloud SQL and Memorystore"
 sidebarTitle: "GKE with Cloud SQL"
-description: "Deploy Infisical securely on Google Cloud Platform using GKE, Cloud SQL, and Memorystore."
+description: "Deploy Infisical on Google Cloud with GKE, Cloud SQL, and Memorystore."
 ---
 
-Learn how to deploy **Infisical** on Google Cloud Platform using **Google Kubernetes Engine (GKE)** for container orchestration. This guide covers setting up Infisical in a production-ready GCP environment using **Cloud SQL** (PostgreSQL) for the database, **Memorystore** (Redis) for caching, and **Google Cloud Load Balancing** for routing traffic.
+This guide sets up a production-ready Infisical deployment on Google Kubernetes Engine (GKE). It uses Cloud SQL for PostgreSQL as the database, Memorystore for Redis as the cache, and Cloud Load Balancing to route traffic.
 
 ## Prerequisites
 
-- A Google Cloud Platform account with permissions to create VPCs, GKE clusters, Cloud SQL instances, Memorystore instances, and Load Balancers
-- Basic knowledge of GCP networking (VPC, subnets, firewall rules) and Kubernetes concepts
-- [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed and configured
-- [kubectl](https://kubernetes.io/docs/tasks/tools/) installed for interacting with your GKE cluster
-- [Helm](https://helm.sh/docs/intro/install/) installed (version 3.x) for deploying the Infisical Helm chart
+- A Google Cloud account with permissions to create VPCs, GKE clusters, Cloud SQL instances, Memorystore instances, and load balancers
+- The [gcloud CLI](https://cloud.google.com/sdk/docs/install), installed and configured
+- [kubectl](https://kubernetes.io/docs/tasks/tools/), to work with your GKE cluster
+- [Helm](https://helm.sh/docs/intro/install/) 3, to deploy the Infisical Helm chart
 - An Infisical Docker image tag from [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags)
 
 <Warning>
-  Don't use the `latest` tag in production. Always pin to a specific version to avoid unexpected changes during upgrades.
+  Don't use the `latest` tag in production. Pin a specific version, so upgrades don't bring unexpected changes.
 </Warning>
 
-## System requirements
+### System requirements
 
-The following are minimum requirements for running Infisical on GCP GKE:
-
-| Component | Minimum | Recommended (Production) |
+| Component | Minimum | Recommended for production |
 |-----------|---------|--------------------------|
-| GKE Node Machine Type | e2-small | n2-standard-2 or larger |
-| GKE Nodes per Zone | 1 | 2+ |
-| Cloud SQL Instance | db-f1-micro | db-n1-standard-2 or larger |
-| Memorystore Capacity | 1 GB | 2 GB or larger |
-| Infisical Pod Memory | 512 MB | 1 GB |
-| Infisical Pod CPU | 500m | 1000m |
+| GKE node machine type | e2-small | n2-standard-2 or larger |
+| GKE nodes per zone | 1 | 2 or more |
+| Cloud SQL instance | db-f1-micro | db-n1-standard-2 or larger |
+| Memorystore capacity | 1 GB | 2 GB or larger |
+| Infisical pod memory | 512 MB | 1 GB |
+| Infisical pod CPU | 500m | 1000m |
 
-For production deployments with many users or secrets, increase these values accordingly.
+For production deployments with many users or secrets, increase these values.
 
-## Deployment steps
+## Setup
+
+
+### Step 1: Set up the network
 
 <Steps>
-<Step title="Set up network infrastructure (VPC, subnets, firewall rules)">
-  Create a VPC network for hosting Infisical:
-
-  **VPC & Subnets:**
-  - Create a **VPC-native network** that will host your GKE cluster, Cloud SQL instance, and Memorystore instance
-  - Create a **subnet** for your GKE cluster with an appropriate IP range
-  - Define **secondary IP ranges** for Kubernetes pods and services:
-    - Primary range: `10.0.0.0/20` (for nodes)
-    - Secondary range for pods: `10.4.0.0/14`
-    - Secondary range for services: `10.8.0.0/20`
-
-  ```bash
-  # Create VPC
-  gcloud compute networks create infisical-vpc --subnet-mode=custom
-
-  # Create subnet with secondary ranges
-  gcloud compute networks subnets create infisical-subnet \
-    --network=infisical-vpc \
-    --region=us-central1 \
-    --range=10.0.0.0/20 \
-    --secondary-range=pods=10.4.0.0/14,services=10.8.0.0/20
-  ```
-
-  **Cloud Router & Cloud NAT:**
-  - Deploy a Cloud Router and NAT gateway for outbound internet access from private GKE nodes
-
-  ```bash
-  # Create Cloud Router
-  gcloud compute routers create infisical-router \
-    --network=infisical-vpc \
-    --region=us-central1
-
-  # Create Cloud NAT
-  gcloud compute routers nats create infisical-nat \
-    --router=infisical-router \
-    --region=us-central1 \
-    --nat-all-subnet-ip-ranges \
-    --auto-allocate-nat-external-ips
-  ```
-
-  **Firewall Rules:**
-
-  | Rule | Source | Destination | Ports | Purpose |
-  |------|--------|-------------|-------|---------|
-  | Allow internal | VPC CIDR | VPC CIDR | All | Internal communication |
-  | Allow health checks | 130.211.0.0/22, 35.191.0.0/16 | GKE nodes | 8080 | Load balancer health checks |
-  | Allow GKE to Cloud SQL | GKE pods | Cloud SQL | 5432 | Database access |
-  | Allow GKE to Memorystore | GKE pods | Memorystore | 6379 | Redis access |
-
-  ```bash
-  # Allow health check traffic
-  gcloud compute firewall-rules create allow-health-checks \
-    --network=infisical-vpc \
-    --allow=tcp:8080 \
-    --source-ranges=130.211.0.0/22,35.191.0.0/16 \
-    --target-tags=gke-infisical
-  ```
-
-  **Enable Private Google Access:**
-
-  ```bash
-  gcloud compute networks subnets update infisical-subnet \
-    --region=us-central1 \
-    --enable-private-ip-google-access
-  ```
-
-  **Verify:** Confirm your network infrastructure is created:
-  ```bash
-  # Verify VPC and subnet
-  gcloud compute networks describe infisical-vpc
-  gcloud compute networks subnets describe infisical-subnet --region=us-central1
-
-  # Verify NAT gateway
-  gcloud compute routers nats describe infisical-nat --router=infisical-router --region=us-central1
-  ```
-</Step>
-
-<Step title="Provision Google Kubernetes Engine (GKE) cluster">
-  Create a GKE cluster to host your Infisical deployment:
-
-  ```bash
-  gcloud container clusters create infisical-cluster \
-    --region us-central1 \
-    --machine-type n2-standard-2 \
-    --num-nodes 1 \
-    --enable-ip-alias \
-    --network infisical-vpc \
-    --subnetwork infisical-subnet \
-    --cluster-secondary-range-name pods \
-    --services-secondary-range-name services \
-    --enable-private-nodes \
-    --master-ipv4-cidr 172.16.0.0/28 \
-    --no-enable-basic-auth \
-    --no-issue-client-certificate \
-    --enable-stackdriver-kubernetes \
-    --enable-autoscaling \
-    --min-nodes 1 \
-    --max-nodes 5 \
-    --enable-autorepair \
-    --enable-autoupgrade \
-    --enable-workload-identity \
-    --workload-pool=<YOUR_PROJECT_ID>.svc.id.goog
-  ```
-
-  **Connect to the cluster:**
-
-  ```bash
-  gcloud container clusters get-credentials infisical-cluster --region us-central1
-  ```
-
-  **Verify:** Confirm cluster is ready:
-  ```bash
-  # Check nodes are ready
-  kubectl get nodes
-
-  # Verify cluster info
-  kubectl cluster-info
-  ```
-
-  You should see your nodes listed and in a `Ready` state.
-
-  <Note>
-    For private GKE clusters, you'll need to access the cluster from within the VPC (via a bastion host or Cloud Shell) or configure authorized networks to allow your IP to access the control plane endpoint.
-  </Note>
-</Step>
-
-<Step title="Provision Cloud SQL for PostgreSQL">
-  Set up the PostgreSQL database for Infisical:
-
-  ```bash
-  # Enable required APIs
-  gcloud services enable sqladmin.googleapis.com
-  gcloud services enable servicenetworking.googleapis.com
-
-  # Allocate IP range for private services
-  gcloud compute addresses create google-managed-services-infisical-vpc \
-    --global \
-    --purpose=VPC_PEERING \
-    --prefix-length=16 \
-    --network=infisical-vpc
-
-  # Create private connection
-  gcloud services vpc-peerings connect \
-    --service=servicenetworking.googleapis.com \
-    --ranges=google-managed-services-infisical-vpc \
-    --network=infisical-vpc
-
-  # Create Cloud SQL instance
-  gcloud sql instances create infisical-db \
-    --database-version=POSTGRES_15 \
-    --tier=db-n1-standard-2 \
-    --region=us-central1 \
-    --network=infisical-vpc \
-    --no-assign-ip \
-    --availability-type=REGIONAL \
-    --storage-type=SSD \
-    --storage-size=20GB \
-    --storage-auto-increase \
-    --backup-start-time=03:00 \
-    --enable-point-in-time-recovery \
-    --retained-backups-count=7
-  ```
-
-  **Create database and user:**
-
-  ```bash
-  # Set root password
-  gcloud sql users set-password postgres \
-    --instance=infisical-db \
-    --password=<your-secure-password>
-
-  # Create database
-  gcloud sql databases create infisical --instance=infisical-db
-
-  # Create user
-  gcloud sql users create infisical_user \
-    --instance=infisical-db \
-    --password=<your-secure-password>
-  ```
-
-  **Verify:** Confirm Cloud SQL is ready:
-  ```bash
-  # Check instance status
-  gcloud sql instances describe infisical-db --format="value(state)"
-
-  # Get private IP address
-  gcloud sql instances describe infisical-db --format="value(ipAddresses[0].ipAddress)"
-  ```
-
-  Note the **private IP address** for your connection string:
-  ```
-  postgresql://infisical_user:<password>@<private-ip>:5432/infisical
-  ```
-</Step>
-
-<Step title="Provision Memorystore for Redis">
-  Set up Redis caching for Infisical:
-
-  ```bash
-  # Enable Memorystore API
-  gcloud services enable redis.googleapis.com
-
-  # Create Memorystore instance
-  gcloud redis instances create infisical-redis \
-    --size=1 \
-    --region=us-central1 \
-    --network=infisical-vpc \
-    --tier=STANDARD_HA \
-    --redis-version=redis_7_0
-  ```
-
-  **Verify:** Confirm Memorystore is ready:
-  ```bash
-  # Check instance status
-  gcloud redis instances describe infisical-redis --region=us-central1 --format="value(state)"
-
-  # Get host IP
-  gcloud redis instances describe infisical-redis --region=us-central1 --format="value(host)"
-  ```
-
-  Note the **host IP** for your connection string:
-  ```
-  redis://<memorystore-ip>:6379
-  ```
-
-  <Warning>
-    Memorystore for Redis does not support AUTH passwords. Security relies on VPC isolation and firewall rules. Ensure only your GKE cluster's pods can access the Memorystore IP.
-  </Warning>
-</Step>
-
-<Step title="Securely store Infisical secrets and configuration">
-  Generate and store the required secrets:
-
-  **Generate secrets:**
-  ```bash
-  # Generate ENCRYPTION_KEY (32-byte base64 string)
-  ENCRYPTION_KEY=$(openssl rand -base64 32)
-  echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
-
-  # Generate AUTH_SECRET (32-byte base64 string)
-  AUTH_SECRET=$(openssl rand -base64 32)
-  echo "AUTH_SECRET: $AUTH_SECRET"
-  ```
-
-  <Warning>
-    Store your `ENCRYPTION_KEY` securely outside of GCP as well. Without this key, you cannot decrypt your secrets even if you restore the database.
-  </Warning>
-
-  <Tabs>
-    <Tab title="Google Secret Manager (Recommended)">
-      ```bash
-      # Enable the Secret Manager API
-      gcloud services enable secretmanager.googleapis.com
-
-      # Store each secret
-      echo -n "$ENCRYPTION_KEY" | gcloud secrets create infisical-encryption-key --data-file=-
-      echo -n "$AUTH_SECRET" | gcloud secrets create infisical-auth-secret --data-file=-
-      echo -n "postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" | gcloud secrets create infisical-db-uri --data-file=-
-      echo -n "redis://<memorystore-ip>:6379" | gcloud secrets create infisical-redis-url --data-file=-
-      ```
-
-      **Verify:** Confirm secrets are stored:
-      ```bash
-      gcloud secrets list --filter="name:infisical"
-      ```
-    </Tab>
-
-    <Tab title="Kubernetes Secrets">
-      ```bash
-      # Create namespace
-      kubectl create namespace infisical
-
-      # Create the secret
-      kubectl create secret generic infisical-secrets \
-        --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY" \
-        --from-literal=AUTH_SECRET="$AUTH_SECRET" \
-        --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" \
-        --from-literal=REDIS_URL="redis://<memorystore-ip>:6379" \
-        --from-literal=SITE_URL="https://infisical.example.com" \
-        -n infisical
-      ```
-
-      **Verify:** Confirm secret is created:
-      ```bash
-      kubectl get secrets -n infisical
-      ```
-    </Tab>
-  </Tabs>
-
-  **Configure IAM for Secret Access (if using Secret Manager with Workload Identity):**
-
-  ```bash
-  # Create Google Cloud IAM service account
-  gcloud iam service-accounts create infisical-gsa \
-    --display-name="Infisical GKE Service Account"
-
-  # Grant access to secrets
-  for secret in infisical-encryption-key infisical-auth-secret infisical-db-uri infisical-redis-url; do
-    gcloud secrets add-iam-policy-binding $secret \
-      --member="serviceAccount:infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com" \
-      --role="roles/secretmanager.secretAccessor"
-  done
-
-  # Bind to Kubernetes service account
-  gcloud iam service-accounts add-iam-policy-binding \
-    infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com \
-    --role roles/iam.workloadIdentityUser \
-    --member "serviceAccount:<YOUR_PROJECT_ID>.svc.id.goog[infisical/infisical]"
-  ```
-</Step>
-
-<Step title="Deploy Infisical using Helm">
-  Deploy Infisical to your GKE cluster using the official Helm chart:
-
-  **Add the Infisical Helm Repository:**
-
-  ```bash
-  helm repo add infisical-helm-charts https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
-  helm repo update
-  ```
-
-  **Create a Helm Values File:**
-
-  Create a file named `infisical-values.yaml`:
-
-  ```yaml
-  # infisical-values.yaml
-
-  replicaCount: 2
-
-  image:
-    repository: infisical/infisical
-    tag: "v0.167.20"  # Use a specific version
-    pullPolicy: IfNotPresent
-
-  service:
-    type: ClusterIP
-    port: 8080
-
-  ingress:
-    enabled: true
-    className: "gce"
-    annotations:
-      kubernetes.io/ingress.class: "gce"
-      kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
-      networking.gke.io/managed-certificates: "infisical-cert"
-    hosts:
-      - host: infisical.example.com
-        paths:
-          - path: /
-            pathType: Prefix
-
-  env:
-    - name: SITE_URL
-      value: "https://infisical.example.com"
-    - name: HOST
-      value: "0.0.0.0"
-    - name: PORT
-      value: "8080"
-
-  envFrom:
-    - secretRef:
-        name: infisical-secrets
-
-  resources:
-    requests:
-      memory: "512Mi"
-      cpu: "500m"
-    limits:
-      memory: "1Gi"
-      cpu: "1000m"
-
-  livenessProbe:
-    httpGet:
-      path: /api/status
-      port: 8080
-    initialDelaySeconds: 30
-    periodSeconds: 10
-
-  readinessProbe:
-    httpGet:
-      path: /api/status
-      port: 8080
-    initialDelaySeconds: 10
-    periodSeconds: 5
-
-  podDisruptionBudget:
-    enabled: true
-    minAvailable: 1
-
-  autoscaling:
-    enabled: true
-    minReplicas: 2
-    maxReplicas: 10
-    targetCPUUtilizationPercentage: 70
-
-  serviceAccount:
-    create: true
-    name: infisical
-    annotations:
-      iam.gke.io/gcp-service-account: infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
-
-  podSecurityContext:
-    fsGroup: 1000
-    runAsNonRoot: true
-    runAsUser: 1000
-
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 100
-          podAffinityTerm:
-            labelSelector:
-              matchExpressions:
-                - key: app.kubernetes.io/name
-                  operator: In
-                  values:
-                    - infisical
-            topologyKey: topology.kubernetes.io/zone
-  ```
-
-  **Reserve a Static IP Address:**
-
-  ```bash
-  gcloud compute addresses create infisical-ip --global
-  gcloud compute addresses describe infisical-ip --global --format="value(address)"
-  ```
-
-  **Deploy Infisical:**
-
-  ```bash
-  helm install infisical infisical-helm-charts/infisical \
-    --namespace infisical \
-    --create-namespace \
-    --values infisical-values.yaml
-  ```
-
-  **Verify:** Confirm deployment is successful:
-  ```bash
-  # Check pods are running
-  kubectl get pods -n infisical
-
-  # Check service
-  kubectl get svc -n infisical
-
-  # Check ingress
-  kubectl get ingress -n infisical
-
-  # Check pod logs
-  kubectl logs -l app.kubernetes.io/name=infisical -n infisical --tail=50
-  ```
-
-  Wait for all pods to be in `Running` state.
-</Step>
-
-<Step title="Configure HTTPS access with SSL/TLS">
-  Secure your Infisical deployment with HTTPS:
-
-  <Tabs>
-    <Tab title="Google-Managed Certificates (Recommended)">
-      **Create a ManagedCertificate Resource:**
-
-      ```yaml
-      # managed-cert.yaml
-      apiVersion: networking.gke.io/v1
-      kind: ManagedCertificate
-      metadata:
-        name: infisical-cert
-        namespace: infisical
-      spec:
-        domains:
-          - infisical.example.com
-      ```
-
-      ```bash
-      kubectl apply -f managed-cert.yaml
-      ```
-
-      **Update DNS:**
-
-      Create an **A record** in your DNS provider pointing `infisical.example.com` to the static IP address.
-
-      **Verify:** Check certificate status:
-      ```bash
-      kubectl describe managedcertificate infisical-cert -n infisical
-      ```
-
-      Certificate provisioning can take 15-60 minutes.
-    </Tab>
-
-    <Tab title="cert-manager with Let's Encrypt">
-      **Install cert-manager:**
-
-      ```bash
-      kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-      ```
-
-      **Create a ClusterIssuer:**
-
-      ```yaml
-      # letsencrypt-prod.yaml
-      apiVersion: cert-manager.io/v1
-      kind: ClusterIssuer
-      metadata:
-        name: letsencrypt-prod
-      spec:
-        acme:
-          server: https://acme-v02.api.letsencrypt.org/directory
-          email: admin@example.com
-          privateKeySecretRef:
-            name: letsencrypt-prod
-          solvers:
-            - http01:
-                ingress:
-                  class: gce
-      ```
-
-      ```bash
-      kubectl apply -f letsencrypt-prod.yaml
-      ```
-
-      Update your ingress annotations to use cert-manager:
-
-      ```yaml
-      ingress:
-        annotations:
-          cert-manager.io/cluster-issuer: "letsencrypt-prod"
-      ```
-    </Tab>
-  </Tabs>
-
-  **Force HTTPS Redirect:**
-
-  ```yaml
-  # frontend-config.yaml
-  apiVersion: networking.gke.io/v1beta1
-  kind: FrontendConfig
-  metadata:
-    name: ssl-redirect
-    namespace: infisical
-  spec:
-    redirectToHttps:
-      enabled: true
-  ```
-
-  ```bash
-  kubectl apply -f frontend-config.yaml
-  ```
-
-  Add the annotation to your ingress:
-  ```yaml
-  annotations:
-    networking.gke.io/v1beta1.FrontendConfig: "ssl-redirect"
-  ```
-
-  **Verify:** Test HTTPS access:
-  ```bash
-  curl -I https://infisical.example.com/api/status
-  ```
-</Step>
+  <Step>
+    Create a VPC-native network for the GKE cluster, Cloud SQL, and Memorystore, with a subnet for the cluster. Give the subnet `10.0.0.0/20` for nodes, and secondary ranges for pods (`10.4.0.0/14`) and services (`10.8.0.0/20`):
+
+    ```bash
+    gcloud compute networks create infisical-vpc --subnet-mode=custom
+
+    gcloud compute networks subnets create infisical-subnet \
+      --network=infisical-vpc \
+      --region=us-central1 \
+      --range=10.0.0.0/20 \
+      --secondary-range=pods=10.4.0.0/14,services=10.8.0.0/20
+    ```
+  </Step>
+  <Step>
+    Create a Cloud Router and Cloud NAT, so the private GKE nodes have outbound internet access:
+
+    ```bash
+    gcloud compute routers create infisical-router \
+      --network=infisical-vpc \
+      --region=us-central1
+
+    gcloud compute routers nats create infisical-nat \
+      --router=infisical-router \
+      --region=us-central1 \
+      --nat-all-subnet-ip-ranges \
+      --auto-allocate-nat-external-ips
+    ```
+  </Step>
+  <Step>
+    Create the firewall rules:
+
+    | Rule | Source | Destination | Ports | Purpose |
+    |------|--------|-------------|-------|---------|
+    | Allow internal | VPC CIDR | VPC CIDR | All | Internal communication |
+    | Allow health checks | 130.211.0.0/22, 35.191.0.0/16 | GKE nodes | 8080 | Load balancer health checks |
+    | Allow GKE to Cloud SQL | GKE pods | Cloud SQL | 5432 | Database access |
+    | Allow GKE to Memorystore | GKE pods | Memorystore | 6379 | Redis access |
+
+    For example, the rule for health checks:
+
+    ```bash
+    gcloud compute firewall-rules create allow-health-checks \
+      --network=infisical-vpc \
+      --allow=tcp:8080 \
+      --source-ranges=130.211.0.0/22,35.191.0.0/16 \
+      --target-tags=gke-infisical
+    ```
+  </Step>
+  <Step>
+    Turn on Private Google Access for the subnet:
+
+    ```bash
+    gcloud compute networks subnets update infisical-subnet \
+      --region=us-central1 \
+      --enable-private-ip-google-access
+    ```
+  </Step>
+  <Step>
+    Check the network, the subnet, and the NAT gateway:
+
+    ```bash
+    gcloud compute networks describe infisical-vpc
+    gcloud compute networks subnets describe infisical-subnet --region=us-central1
+    gcloud compute routers nats describe infisical-nat --router=infisical-router --region=us-central1
+    ```
+  </Step>
 </Steps>
 
-After completing the above steps, your Infisical instance should be up and running on GCP. You can now proceed with creating an admin account and configuring additional features.
+### Step 2: Create the GKE cluster
+
+<Steps>
+  <Step>
+    Create the cluster:
+
+    ```bash
+    gcloud container clusters create infisical-cluster \
+      --region us-central1 \
+      --machine-type n2-standard-2 \
+      --num-nodes 1 \
+      --enable-ip-alias \
+      --network infisical-vpc \
+      --subnetwork infisical-subnet \
+      --cluster-secondary-range-name pods \
+      --services-secondary-range-name services \
+      --enable-private-nodes \
+      --master-ipv4-cidr 172.16.0.0/28 \
+      --no-enable-basic-auth \
+      --no-issue-client-certificate \
+      --enable-stackdriver-kubernetes \
+      --enable-autoscaling \
+      --min-nodes 1 \
+      --max-nodes 5 \
+      --enable-autorepair \
+      --enable-autoupgrade \
+      --enable-workload-identity \
+      --workload-pool=<YOUR_PROJECT_ID>.svc.id.goog
+    ```
+  </Step>
+  <Step>
+    Connect to the cluster:
+
+    ```bash
+    gcloud container clusters get-credentials infisical-cluster --region us-central1
+    ```
+
+    <Note>
+      For private GKE clusters, you’ll need to access the cluster from within the VPC (via a bastion host or Cloud Shell) or configure authorized networks to allow your IP to access the control plane endpoint.
+    </Note>
+  </Step>
+  <Step>
+    Check that the nodes are listed as `Ready`:
+
+    ```bash
+    kubectl get nodes
+    kubectl cluster-info
+    ```
+  </Step>
+</Steps>
+
+### Step 3: Create the Cloud SQL database
+
+<Steps>
+  <Step>
+    Turn on the APIs, and set up a private connection between your VPC and Google's services:
+
+    ```bash
+    gcloud services enable sqladmin.googleapis.com
+    gcloud services enable servicenetworking.googleapis.com
+
+    gcloud compute addresses create google-managed-services-infisical-vpc \
+      --global \
+      --purpose=VPC_PEERING \
+      --prefix-length=16 \
+      --network=infisical-vpc
+
+    gcloud services vpc-peerings connect \
+      --service=servicenetworking.googleapis.com \
+      --ranges=google-managed-services-infisical-vpc \
+      --network=infisical-vpc
+    ```
+  </Step>
+  <Step>
+    Create the Cloud SQL for PostgreSQL instance:
+
+    ```bash
+    gcloud sql instances create infisical-db \
+      --database-version=POSTGRES_15 \
+      --tier=db-n1-standard-2 \
+      --region=us-central1 \
+      --network=infisical-vpc \
+      --no-assign-ip \
+      --availability-type=REGIONAL \
+      --storage-type=SSD \
+      --storage-size=20GB \
+      --storage-auto-increase \
+      --backup-start-time=03:00 \
+      --enable-point-in-time-recovery \
+      --retained-backups-count=7
+    ```
+  </Step>
+  <Step>
+    Set the root password, and create the database and its user:
+
+    ```bash
+    gcloud sql users set-password postgres \
+      --instance=infisical-db \
+      --password=<your-secure-password>
+
+    gcloud sql databases create infisical --instance=infisical-db
+
+    gcloud sql users create infisical_user \
+      --instance=infisical-db \
+      --password=<your-secure-password>
+    ```
+  </Step>
+  <Step>
+    Check that the instance is ready, and get its private IP address:
+
+    ```bash
+    gcloud sql instances describe infisical-db --format="value(state)"
+    gcloud sql instances describe infisical-db --format="value(ipAddresses[0].ipAddress)"
+    ```
+
+    Your connection string uses the private IP address:
+
+    ```text
+    postgresql://infisical_user:<password>@<private-ip>:5432/infisical
+    ```
+  </Step>
+</Steps>
+
+### Step 4: Create the Memorystore instance
+
+<Steps>
+  <Step>
+    Turn on the Memorystore API and create the Redis instance:
+
+    ```bash
+    gcloud services enable redis.googleapis.com
+
+    gcloud redis instances create infisical-redis \
+      --size=1 \
+      --region=us-central1 \
+      --network=infisical-vpc \
+      --tier=STANDARD_HA \
+      --redis-version=redis_7_0
+    ```
+
+    <Warning>
+      Memorystore for Redis doesn't support AUTH passwords, so the VPC and firewall rules are its only protection. Make sure only your GKE cluster's pods can reach the Memorystore IP address.
+    </Warning>
+  </Step>
+  <Step>
+    Check that the instance is ready and get its host IP address:
+
+    ```bash
+    gcloud redis instances describe infisical-redis --region=us-central1 --format="value(state)"
+    gcloud redis instances describe infisical-redis --region=us-central1 --format="value(host)"
+    ```
+
+    Your connection string uses the host IP address:
+
+    ```text
+    redis://<memorystore-ip>:6379
+    ```
+  </Step>
+</Steps>
+
+### Step 5: Store the secrets
+
+<Steps>
+  <Step>
+    Generate the encryption key and auth secret:
+
+    ```bash
+    ENCRYPTION_KEY=$(openssl rand -base64 32)
+    echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
+
+    AUTH_SECRET=$(openssl rand -base64 32)
+    echo "AUTH_SECRET: $AUTH_SECRET"
+    ```
+
+    <Warning>
+      Store your `ENCRYPTION_KEY` securely outside of Google Cloud. Without it, you can't decrypt your secrets, even if you restore the database.
+    </Warning>
+  </Step>
+  <Step>
+    Store the secrets in Google Secret Manager or in a Kubernetes secret:
+
+    <Tabs>
+      <Tab title="Google Secret Manager">
+        ```bash
+        gcloud services enable secretmanager.googleapis.com
+
+        echo -n "$ENCRYPTION_KEY" | gcloud secrets create infisical-encryption-key --data-file=-
+        echo -n "$AUTH_SECRET" | gcloud secrets create infisical-auth-secret --data-file=-
+        echo -n "postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" | gcloud secrets create infisical-db-uri --data-file=-
+        echo -n "redis://<memorystore-ip>:6379" | gcloud secrets create infisical-redis-url --data-file=-
+        ```
+
+        Check that the secrets exist:
+
+        ```bash
+        gcloud secrets list --filter="name:infisical"
+        ```
+
+        Then let the Infisical pods read the secrets through Workload Identity. Create a Google Cloud service account, give it access to the secrets, and bind it to the `infisical` Kubernetes service account:
+
+        ```bash
+        gcloud iam service-accounts create infisical-gsa \
+          --display-name="Infisical GKE Service Account"
+
+        for secret in infisical-encryption-key infisical-auth-secret infisical-db-uri infisical-redis-url; do
+          gcloud secrets add-iam-policy-binding $secret \
+            --member="serviceAccount:infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com" \
+            --role="roles/secretmanager.secretAccessor"
+        done
+
+        gcloud iam service-accounts add-iam-policy-binding \
+          infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com \
+          --role roles/iam.workloadIdentityUser \
+          --member "serviceAccount:<YOUR_PROJECT_ID>.svc.id.goog[infisical/infisical]"
+        ```
+      </Tab>
+      <Tab title="Kubernetes secret">
+        ```bash
+        kubectl create namespace infisical
+
+        kubectl create secret generic infisical-secrets \
+          --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+          --from-literal=AUTH_SECRET="$AUTH_SECRET" \
+          --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" \
+          --from-literal=REDIS_URL="redis://<memorystore-ip>:6379" \
+          --from-literal=SITE_URL="https://infisical.example.com" \
+          -n infisical
+        ```
+
+        Check that the secret exists:
+
+        ```bash
+        kubectl get secrets -n infisical
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+### Step 6: Deploy Infisical with Helm
+
+<Steps>
+  <Step>
+    Add the Infisical Helm repository:
+
+    ```bash
+    helm repo add infisical-helm-charts https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
+    helm repo update
+    ```
+  </Step>
+  <Step>
+    Create an `infisical-values.yaml` file:
+
+    ```yaml infisical-values.yaml expandable
+    replicaCount: 2
+
+    image:
+      repository: infisical/infisical
+      tag: "v0.167.20"  # Use a specific version
+      pullPolicy: IfNotPresent
+
+    service:
+      type: ClusterIP
+      port: 8080
+
+    ingress:
+      enabled: true
+      className: "gce"
+      annotations:
+        kubernetes.io/ingress.class: "gce"
+        kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
+        networking.gke.io/managed-certificates: "infisical-cert"
+      hosts:
+        - host: infisical.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+
+    env:
+      - name: SITE_URL
+        value: "https://infisical.example.com"
+      - name: HOST
+        value: "0.0.0.0"
+      - name: PORT
+        value: "8080"
+
+    envFrom:
+      - secretRef:
+          name: infisical-secrets
+
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+
+    livenessProbe:
+      httpGet:
+        path: /api/status
+        port: 8080
+      initialDelaySeconds: 30
+      periodSeconds: 10
+
+    readinessProbe:
+      httpGet:
+        path: /api/status
+        port: 8080
+      initialDelaySeconds: 10
+      periodSeconds: 5
+
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 70
+
+    serviceAccount:
+      create: true
+      name: infisical
+      annotations:
+        iam.gke.io/gcp-service-account: infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
+
+    podSecurityContext:
+      fsGroup: 1000
+      runAsNonRoot: true
+      runAsUser: 1000
+
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - infisical
+              topologyKey: topology.kubernetes.io/zone
+    ```
+  </Step>
+  <Step>
+    Reserve a static IP address, and note it:
+
+    ```bash
+    gcloud compute addresses create infisical-ip --global
+    gcloud compute addresses describe infisical-ip --global --format="value(address)"
+    ```
+  </Step>
+  <Step>
+    Install the chart:
+
+    ```bash
+    helm install infisical infisical-helm-charts/infisical \
+      --namespace infisical \
+      --create-namespace \
+      --values infisical-values.yaml
+    ```
+  </Step>
+  <Step>
+    Check the pods, service, ingress, and logs, and wait until every pod is `Running`:
+
+    ```bash
+    kubectl get pods -n infisical
+    kubectl get svc -n infisical
+    kubectl get ingress -n infisical
+    kubectl logs -l app.kubernetes.io/name=infisical -n infisical --tail=50
+    ```
+  </Step>
+</Steps>
+
+### Step 7: Set up HTTPS
+
+<Steps>
+  <Step>
+    Set up a certificate:
+
+    <Tabs>
+      <Tab title="Google-managed certificate">
+        Create a `ManagedCertificate` resource, and apply it:
+
+        ```yaml managed-cert.yaml
+        apiVersion: networking.gke.io/v1
+        kind: ManagedCertificate
+        metadata:
+          name: infisical-cert
+          namespace: infisical
+        spec:
+          domains:
+            - infisical.example.com
+        ```
+
+        ```bash
+        kubectl apply -f managed-cert.yaml
+        ```
+
+        In your DNS provider, create an A record that points `infisical.example.com` to the static IP address.
+
+        Check the certificate's status. Provisioning can take 15 to 60 minutes:
+
+        ```bash
+        kubectl describe managedcertificate infisical-cert -n infisical
+        ```
+      </Tab>
+      <Tab title="cert-manager with Let's Encrypt">
+        Install cert-manager:
+
+        ```bash
+        kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
+        ```
+
+        Create a `ClusterIssuer`, and apply it:
+
+        ```yaml letsencrypt-prod.yaml
+        apiVersion: cert-manager.io/v1
+        kind: ClusterIssuer
+        metadata:
+          name: letsencrypt-prod
+        spec:
+          acme:
+            server: https://acme-v02.api.letsencrypt.org/directory
+            email: admin@example.com
+            privateKeySecretRef:
+              name: letsencrypt-prod
+            solvers:
+              - http01:
+                  ingress:
+                    class: gce
+        ```
+
+        ```bash
+        kubectl apply -f letsencrypt-prod.yaml
+        ```
+
+        Add the cert-manager annotation to your ingress:
+
+        ```yaml
+        ingress:
+          annotations:
+            cert-manager.io/cluster-issuer: "letsencrypt-prod"
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step>
+    Redirect HTTP to HTTPS with a `FrontendConfig`:
+
+    ```yaml frontend-config.yaml
+    apiVersion: networking.gke.io/v1beta1
+    kind: FrontendConfig
+    metadata:
+      name: ssl-redirect
+      namespace: infisical
+    spec:
+      redirectToHttps:
+        enabled: true
+    ```
+
+    ```bash
+    kubectl apply -f frontend-config.yaml
+    ```
+
+    Add the annotation to your ingress:
+
+    ```yaml
+    annotations:
+      networking.gke.io/v1beta1.FrontendConfig: "ssl-redirect"
+    ```
+  </Step>
+  <Step>
+    Check HTTPS access:
+
+    ```bash
+    curl -I https://infisical.example.com/api/status
+    ```
+  </Step>
+  <Step>
+    Open your Infisical URL in a browser and create your admin account.
+  </Step>
+</Steps>
 
 ## Additional configuration
 
 <AccordionGroup>
-  <Accordion title="SMTP/Email Configuration">
-    Configure email sending for Infisical notifications and invitations:
+  <Accordion title="Email">
+    Infisical sends notifications and invitations by email.
 
-    **Using SendGrid:**
-    ```bash
-    kubectl create secret generic infisical-smtp \
-      --from-literal=SMTP_HOST="smtp.sendgrid.net" \
-      --from-literal=SMTP_PORT="587" \
-      --from-literal=SMTP_USERNAME="apikey" \
-      --from-literal=SMTP_PASSWORD="<your-sendgrid-api-key>" \
-      --from-literal=SMTP_FROM_ADDRESS="noreply@example.com" \
-      --from-literal=SMTP_FROM_NAME="Infisical" \
-      -n infisical
-    ```
+    <Steps>
+      <Step>
+        Create a Kubernetes secret with your SMTP settings, such as for SendGrid:
 
-    **Using Gmail:**
-    ```bash
-    kubectl create secret generic infisical-smtp \
-      --from-literal=SMTP_HOST="smtp.gmail.com" \
-      --from-literal=SMTP_PORT="587" \
-      --from-literal=SMTP_USERNAME="your-email@gmail.com" \
-      --from-literal=SMTP_PASSWORD="<app-password>" \
-      --from-literal=SMTP_FROM_ADDRESS="your-email@gmail.com" \
-      --from-literal=SMTP_FROM_NAME="Infisical" \
-      -n infisical
-    ```
+        ```bash
+        kubectl create secret generic infisical-smtp \
+          --from-literal=SMTP_HOST="smtp.sendgrid.net" \
+          --from-literal=SMTP_PORT="587" \
+          --from-literal=SMTP_USERNAME="apikey" \
+          --from-literal=SMTP_PASSWORD="<your-sendgrid-api-key>" \
+          --from-literal=SMTP_FROM_ADDRESS="noreply@example.com" \
+          --from-literal=SMTP_FROM_NAME="Infisical" \
+          -n infisical
+        ```
 
-    Update your Helm values to include the SMTP secret:
-    ```yaml
-    envFrom:
-      - secretRef:
-          name: infisical-secrets
-      - secretRef:
-          name: infisical-smtp
-    ```
+        Or for Gmail:
 
-    Upgrade the deployment:
-    ```bash
-    helm upgrade infisical infisical-helm-charts/infisical \
-      --namespace infisical \
-      --values infisical-values.yaml
-    ```
+        ```bash
+        kubectl create secret generic infisical-smtp \
+          --from-literal=SMTP_HOST="smtp.gmail.com" \
+          --from-literal=SMTP_PORT="587" \
+          --from-literal=SMTP_USERNAME="<your-email>@gmail.com" \
+          --from-literal=SMTP_PASSWORD="<your-app-password>" \
+          --from-literal=SMTP_FROM_ADDRESS="<your-email>@gmail.com" \
+          --from-literal=SMTP_FROM_NAME="Infisical" \
+          -n infisical
+        ```
+      </Step>
+      <Step>
+        Add the secret to `envFrom` in your Helm values:
 
-    **Verify:** Check logs for SMTP configuration:
-    ```bash
-    kubectl logs -l app.kubernetes.io/name=infisical -n infisical | grep -i smtp
-    ```
+        ```yaml infisical-values.yaml
+        envFrom:
+          - secretRef:
+              name: infisical-secrets
+          - secretRef:
+              name: infisical-smtp
+        ```
+      </Step>
+      <Step>
+        Upgrade the deployment:
+
+        ```bash
+        helm upgrade infisical infisical-helm-charts/infisical \
+          --namespace infisical \
+          --values infisical-values.yaml
+        ```
+      </Step>
+      <Step>
+        Check the logs for the SMTP settings:
+
+        ```bash
+        kubectl logs -l app.kubernetes.io/name=infisical -n infisical | grep -i smtp
+        ```
+      </Step>
+    </Steps>
   </Accordion>
 
   <Accordion title="Debugging with kubectl exec">
-    Access running containers for debugging:
+    Get the name of an Infisical pod, and open a shell in it:
 
-    **Exec into an Infisical pod:**
     ```bash
-    # Get pod name
     kubectl get pods -n infisical
-
-    # Exec into the pod
     kubectl exec -it <pod-name> -n infisical -- /bin/sh
     ```
 
-    **Common debugging commands:**
+    Commands that help with debugging:
+
     ```bash
     # Check environment variables
     kubectl exec -it <pod-name> -n infisical -- env | grep -E "(DB_|REDIS_|SITE_)"
@@ -676,108 +676,105 @@ After completing the above steps, your Infisical instance should be up and runni
     # Test Redis connectivity
     kubectl exec -it <pod-name> -n infisical -- nc -zv <memorystore-ip> 6379
 
-    # View application logs
+    # Follow application logs
     kubectl logs <pod-name> -n infisical --tail=100 -f
     ```
 
-    **Run a debug pod:**
+    To debug from a separate pod:
+
     ```bash
     kubectl run debug-pod --rm -it --image=busybox -n infisical -- /bin/sh
     ```
   </Accordion>
 
-  <Accordion title="Database Migrations">
-    Infisical automatically runs database migrations on startup. To manually manage migrations:
+  <Accordion title="Database migrations">
+    Infisical runs database migrations when it starts. To check their status:
 
-    **Check migration status:**
     ```bash
     kubectl logs -l app.kubernetes.io/name=infisical -n infisical | grep -i migration
     ```
 
-    **Run migrations manually:**
+    To run migrations by hand:
+
     ```bash
-    # Exec into a pod and run migrations
     kubectl exec -it <pod-name> -n infisical -- npm run migration:latest
     ```
 
-    **Rollback migrations (if needed):**
+    To roll back migrations:
+
     ```bash
     kubectl exec -it <pod-name> -n infisical -- npm run migration:rollback
     ```
 
     <Warning>
-      Always backup your database before running manual migrations. Use Cloud SQL automated backups or create a manual snapshot first.
+      Back up your database before you run migrations by hand, with a Cloud SQL automated backup or a manual one.
     </Warning>
   </Accordion>
 
-  <Accordion title="Backup Strategy">
-    **Database Backups:**
+  <Accordion title="Backups">
+    Cloud SQL turns on automated backups by default. To create a manual backup:
 
-    Cloud SQL automated backups are enabled by default. To create a manual backup:
     ```bash
     gcloud sql backups create --instance=infisical-db
     ```
 
     To restore from a backup:
+
     ```bash
     gcloud sql backups restore <backup-id> \
       --restore-instance=infisical-db \
       --backup-instance=infisical-db
     ```
 
-    **Encryption Key Backup:**
+    Without the `ENCRYPTION_KEY`, a restored database can't be decrypted. Store the key:
 
-    The `ENCRYPTION_KEY` is critical. Store it securely:
-    - In Google Secret Manager with restricted IAM permissions
-    - In an offline encrypted backup in a secure physical location
-    - Never store it in version control
+    - In Google Secret Manager, with restricted IAM permissions
+    - In an encrypted offline backup, in a secure physical location
+    - Never in version control
 
-    **Export secrets for backup:**
+    To export the key from Secret Manager, then encrypt the file and store it offline:
+
     ```bash
     gcloud secrets versions access latest --secret=infisical-encryption-key > encryption-key-backup.txt
-    # Encrypt and store this file securely offline
     ```
   </Accordion>
 
-  <Accordion title="Upgrade Instructions">
-    **Pre-upgrade checklist:**
-    1. Review Infisical release notes for breaking changes
-    2. Backup your database
-    3. Verify your `ENCRYPTION_KEY` is backed up
+  <Accordion title="Upgrades">
+    <Steps>
+      <Step>
+        Read the Infisical release notes for breaking changes, back up your database, and check that your `ENCRYPTION_KEY` is backed up.
+      </Step>
+      <Step>
+        Set `image.tag` in `infisical-values.yaml` to the new version.
+      </Step>
+      <Step>
+        Upgrade the deployment, and watch the rollout:
 
-    **Upgrade process:**
-    ```bash
-    # Update Helm repo
-    helm repo update
+        ```bash
+        helm repo update
 
-    # Update image tag in values file
-    # Edit infisical-values.yaml: image.tag: "v0.X.X"
+        helm upgrade infisical infisical-helm-charts/infisical \
+          --namespace infisical \
+          --values infisical-values.yaml
 
-    # Upgrade deployment
-    helm upgrade infisical infisical-helm-charts/infisical \
-      --namespace infisical \
-      --values infisical-values.yaml
+        kubectl rollout status deployment/infisical -n infisical
+        ```
+      </Step>
+    </Steps>
 
-    # Monitor rollout
-    kubectl rollout status deployment/infisical -n infisical
-    ```
+    To roll back:
 
-    **Rollback if needed:**
     ```bash
     helm rollback infisical -n infisical
     ```
   </Accordion>
 
-  <Accordion title="Monitoring & Telemetry">
-    **Google Cloud Logging:**
+  <Accordion title="Monitoring and telemetry">
+    To view Infisical logs, go to **Logging > Logs Explorer** in the Google Cloud console, and filter on `resource.type="k8s_container" resource.labels.namespace_name="infisical"`.
 
-    View Infisical logs in Cloud Logging:
-    - Navigate to **Logging > Logs Explorer** in the GCP Console
-    - Filter: `resource.type="k8s_container" resource.labels.namespace_name="infisical"`
+    To alert on high CPU usage with Cloud Monitoring:
 
-    **Set up Cloud Monitoring alerts:**
     ```bash
-    # Create alert for high CPU usage
     gcloud alpha monitoring policies create \
       --notification-channels=<channel-id> \
       --display-name="Infisical High CPU" \
@@ -787,13 +784,11 @@ After completing the above steps, your Infisical instance should be up and runni
       --condition-filter='resource.type="k8s_pod" AND resource.labels.namespace_name="infisical"'
     ```
 
-    **Uptime checks:**
-    - Navigate to **Monitoring > Uptime checks** in the GCP Console
-    - Create a check for `https://infisical.example.com/api/status`
-    - Set check frequency (e.g., every 1 minute)
+    To add an uptime check, go to **Monitoring > Uptime checks** in the Google Cloud console, and create a check for `https://infisical.example.com/api/status` at a frequency such as every minute.
 
-    **Enable OpenTelemetry:**
-    ```yaml
+    To send telemetry to an OpenTelemetry collector, add these variables to your Helm values:
+
+    ```yaml infisical-values.yaml
     env:
       - name: OTEL_TELEMETRY_COLLECTION_ENABLED
         value: "true"
@@ -802,26 +797,25 @@ After completing the above steps, your Infisical instance should be up and runni
     ```
   </Accordion>
 
-  <Accordion title="Auto-Scaling Configuration">
-    **Horizontal Pod Autoscaler:**
+  <Accordion title="Autoscaling">
+    The Helm values set up the Horizontal Pod Autoscaler. To check it:
 
-    The HPA is configured in the Helm values. To verify:
     ```bash
     kubectl get hpa -n infisical
     kubectl describe hpa infisical -n infisical
     ```
 
-    **GKE Cluster Autoscaler:**
+    The cluster autoscaler was turned on when you created the cluster. To check it:
 
-    Already enabled during cluster creation. To verify:
     ```bash
     gcloud container clusters describe infisical-cluster \
       --region=us-central1 \
       --format="value(autoscaling)"
     ```
 
-    **Adjust scaling parameters:**
-    ```yaml
+    To change the scaling limits, edit `autoscaling` in your Helm values:
+
+    ```yaml infisical-values.yaml
     autoscaling:
       enabled: true
       minReplicas: 2
@@ -831,63 +825,48 @@ After completing the above steps, your Infisical instance should be up and runni
     ```
   </Accordion>
 
-  <Accordion title="Clean Up / Delete Resources">
-    To completely remove Infisical and associated resources:
+  <Accordion title="Delete the deployment">
+    <Warning>
+      Deleting the Cloud SQL instance deletes all of its data. Back it up first.
+    </Warning>
 
-    **Delete Helm release:**
+    Delete the Helm release and the namespace:
+
     ```bash
     helm uninstall infisical -n infisical
     kubectl delete namespace infisical
     ```
 
-    **Delete GCP resources:**
+    Then delete the Google Cloud resources. Delete the VPC last, once nothing uses it:
+
     ```bash
-    # Delete Memorystore
     gcloud redis instances delete infisical-redis --region=us-central1
-
-    # Delete Cloud SQL (WARNING: This deletes all data!)
     gcloud sql instances delete infisical-db
-
-    # Delete GKE cluster
     gcloud container clusters delete infisical-cluster --region=us-central1
-
-    # Delete static IP
     gcloud compute addresses delete infisical-ip --global
 
-    # Delete NAT and router
     gcloud compute routers nats delete infisical-nat --router=infisical-router --region=us-central1
     gcloud compute routers delete infisical-router --region=us-central1
-
-    # Delete firewall rules
     gcloud compute firewall-rules delete allow-health-checks
 
-    # Delete VPC (after all resources are removed)
-    gcloud compute networks subnets delete infisical-subnet --region=us-central1
-    gcloud compute networks delete infisical-vpc
-
-    # Delete secrets
     for secret in infisical-encryption-key infisical-auth-secret infisical-db-uri infisical-redis-url; do
       gcloud secrets delete $secret
     done
-
-    # Delete service account
     gcloud iam service-accounts delete infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
-    ```
 
-    <Warning>
-      Deleting Cloud SQL will permanently delete all data. Ensure you have backups before proceeding.
-    </Warning>
+    gcloud compute networks subnets delete infisical-subnet --region=us-central1
+    gcloud compute networks delete infisical-vpc
+    ```
   </Accordion>
 </AccordionGroup>
 
 ## Infrastructure as code
 
 <AccordionGroup>
-  <Accordion title="Terraform Example">
-    A Terraform configuration for deploying Infisical infrastructure on GCP:
+  <Accordion title="Terraform example">
+    This Terraform configuration creates the network, GKE cluster, Cloud SQL instance, and Memorystore instance:
 
-    ```hcl
-    # main.tf
+    ```hcl main.tf expandable
     terraform {
       required_providers {
         google = {
@@ -1085,7 +1064,7 @@ After completing the above steps, your Infisical instance should be up and runni
     ```
 
     <Note>
-      This is a simplified example to get you started. For a complete deployment, you'll need to add Secret Manager resources, IAM bindings, and Kubernetes resources. Adapt this example to your infrastructure standards.
+      The example leaves out the Secret Manager resources, IAM bindings, and Kubernetes resources. Add them, and adapt the example to your infrastructure standards.
     </Note>
   </Accordion>
 </AccordionGroup>
@@ -1093,123 +1072,119 @@ After completing the above steps, your Infisical instance should be up and runni
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title="Pods not starting">
-    **Symptoms:** Pods stuck in `Pending`, `CrashLoopBackOff`, or `Error` state.
+  <Accordion title="Pods don't start">
+    Pods are stuck in `Pending`, `CrashLoopBackOff`, or `Error`. Check the pod's events and the logs of its last run:
 
-    **Check pod status:**
     ```bash
     kubectl describe pod <pod-name> -n infisical
     kubectl logs <pod-name> -n infisical --previous
     ```
 
-    **Common causes:**
-    - Insufficient resources: Check node capacity and resource requests
-    - Image pull errors: Verify image tag and registry access
-    - Secret not found: Ensure `infisical-secrets` exists in the namespace
-    - Database connection failed: Verify Cloud SQL private IP and credentials
+    Common causes:
+
+    - **Insufficient resources:** Check the capacity of the nodes and the pod's resource requests
+    - **Image pull errors:** Check the image tag and access to the registry
+    - **Missing secret:** Check that `infisical-secrets` exists in the namespace
+    - **Database connection failure:** Check the private IP address and credentials of Cloud SQL
   </Accordion>
 
-  <Accordion title="Cannot connect to Cloud SQL">
-    **Symptoms:** Database connection errors in logs.
+  <Accordion title="Infisical can't connect to Cloud SQL">
+    The logs show database connection errors. Check the instance, and connect from a debug pod:
 
-    **Verify connectivity:**
     ```bash
-    # Check Cloud SQL instance status
     gcloud sql instances describe infisical-db
 
-    # Test from a debug pod
     kubectl run debug --rm -it --image=postgres:15 -n infisical -- \
       psql "postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical"
     ```
 
-    **Common causes:**
-    - VPC peering not established: Check private service connection
-    - Firewall rules blocking traffic: Verify firewall allows port 5432
-    - Wrong credentials: Verify username and password
-    - Cloud SQL not in same VPC: Ensure private IP is configured
+    Common causes:
+
+    - **No VPC peering:** Check the private service connection
+    - **Firewall rules:** Check that the firewall allows port 5432
+    - **Wrong credentials:** Check the username and password
+    - **Different VPC:** Check that the Cloud SQL instance has a private IP address in the cluster's VPC
   </Accordion>
 
-  <Accordion title="Cannot connect to Memorystore">
-    **Symptoms:** Redis connection errors in logs.
+  <Accordion title="Infisical can't connect to Memorystore">
+    The logs show Redis connection errors. Check the instance, and connect from a debug pod:
 
-    **Verify connectivity:**
     ```bash
-    # Check Memorystore status
     gcloud redis instances describe infisical-redis --region=us-central1
 
-    # Test from a debug pod
     kubectl run debug --rm -it --image=redis:7 -n infisical -- \
       redis-cli -h <memorystore-ip> ping
     ```
 
-    **Common causes:**
-    - Memorystore not in same VPC: Verify network configuration
-    - Firewall rules blocking traffic: Verify firewall allows port 6379
-    - Wrong IP address: Verify the Memorystore host IP
+    Common causes:
+
+    - **Different VPC:** Check the network of the Memorystore instance
+    - **Firewall rules:** Check that the firewall allows port 6379
+    - **Wrong IP address:** Check the host IP address of the Memorystore instance
   </Accordion>
 
-  <Accordion title="Ingress not working">
-    **Symptoms:** Can't access Infisical via the external URL.
+  <Accordion title="The ingress doesn't work">
+    Infisical isn't reachable at its external URL. Check the ingress and the namespace events:
 
-    **Check ingress status:**
     ```bash
     kubectl describe ingress -n infisical
     kubectl get events -n infisical --sort-by='.lastTimestamp'
     ```
 
-    **Common causes:**
-    - DNS not configured: Verify A record points to static IP
-    - Certificate not ready: Check ManagedCertificate status
-    - Backend unhealthy: Verify pods are passing health checks
-    - Static IP not reserved: Ensure `infisical-ip` exists
+    Common causes:
+
+    - **DNS:** Check that the A record points to the static IP address
+    - **Certificate:** Check the status of the `ManagedCertificate`
+    - **Unhealthy backend:** Check that the pods pass their health checks
+    - **No static IP address:** Check that `infisical-ip` exists
   </Accordion>
 
-  <Accordion title="SSL certificate not provisioning">
-    **Symptoms:** ManagedCertificate stuck in `Provisioning` state.
+  <Accordion title="The certificate doesn't provision">
+    The `ManagedCertificate` stays in `Provisioning`. Check its status:
 
-    **Check certificate status:**
     ```bash
     kubectl describe managedcertificate infisical-cert -n infisical
     ```
 
-    **Common causes:**
-    - DNS not propagated: Wait for DNS propagation (can take up to 48 hours)
-    - Domain verification failed: Ensure A record is correct
-    - Rate limiting: Let's Encrypt has rate limits for certificate issuance
-    - Ingress not ready: Ensure ingress has an external IP assigned
+    Common causes:
+
+    - **DNS propagation:** DNS changes can take up to 48 hours to propagate
+    - **Domain verification:** Check that the A record is correct
+    - **Rate limits:** Let's Encrypt limits how many certificates it issues
+    - **Ingress not ready:** Check that the ingress has an external IP address
   </Accordion>
 
   <Accordion title="High memory or CPU usage">
-    **Symptoms:** Pods being OOMKilled or throttled.
+    Pods are OOMKilled or throttled. Check their resource usage:
 
-    **Check resource usage:**
     ```bash
     kubectl top pods -n infisical
     kubectl describe pod <pod-name> -n infisical | grep -A5 "Limits\|Requests"
     ```
 
-    **Solutions:**
-    - Increase resource limits in Helm values
-    - Enable HPA for automatic scaling
-    - Check for memory leaks in application logs
-    - Review Cloud Monitoring dashboards for trends
+    To fix it:
+
+    - Raise the resource limits in your Helm values
+    - Turn on the HPA, to scale automatically
+    - Look for memory leaks in the application logs
+    - Look for trends in Cloud Monitoring dashboards
   </Accordion>
 
   <Accordion title="Encryption key errors">
-    **Symptoms:** Errors about decryption or invalid encryption key.
+    The logs show decryption errors or an invalid encryption key. Check that the key is set:
 
-    **Common causes:**
-    - Wrong `ENCRYPTION_KEY`: Verify the key matches what was used to encrypt data
-    - Key not set: Ensure the secret contains `ENCRYPTION_KEY`
-    - Key changed: The encryption key cannot be changed after initial setup
-
-    **Verify key is set:**
     ```bash
     kubectl get secret infisical-secrets -n infisical -o jsonpath='{.data.ENCRYPTION_KEY}' | base64 -d
     ```
 
+    Common causes:
+
+    - **Wrong key:** Check that `ENCRYPTION_KEY` matches the key the data was encrypted with
+    - **Missing key:** Check that the secret contains `ENCRYPTION_KEY`
+    - **Changed key:** The encryption key can't be changed after the initial setup
+
     <Warning>
-      If you've lost your encryption key, encrypted data cannot be recovered. Always maintain secure backups of your encryption key.
+      If you lose your encryption key, you can't recover encrypted data. Keep secure backups of the key.
     </Warning>
   </Accordion>
 </AccordionGroup>
