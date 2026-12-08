@@ -30,8 +30,8 @@ const subscribeToCreation: TPermissionRule<ProjectPermissionSet>[] = [
   }
 ];
 
-// The plan refuses event subscriptions, so a subscribe that passes the permission checks stops there, before any
-// stream opens.
+// By default the plan refuses event subscriptions, so a subscribe that passes the permission checks stops there,
+// before any stream opens.
 const buildService = ({
   rules,
   planAllowsSubscriptions = false,

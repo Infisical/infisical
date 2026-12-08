@@ -448,11 +448,6 @@ export type TKeyStoreFactory = {
   probeDistinctMember: (key: string, member: string, expiryInSeconds: number) => Promise<boolean>;
   incrementSeededWithExpiry: (key: string, seed: number, expiryInSeconds: number) => Promise<number>;
   getKeysByPattern: (pattern: string, limit?: number) => Promise<string[]>;
-  // list operations
-  listPush: (key: string, value: string) => Promise<number>;
-  listRange: (key: string, start: number, stop: number) => Promise<string[]>;
-  listRemove: (key: string, count: number, value: string) => Promise<number>;
-  listLength: (key: string) => Promise<number>;
   // stream operations
   streamAdd: (
     key: string,
@@ -976,16 +971,6 @@ export const keyStoreFactory = (
     await primaryRedis.zrem(key, member);
   };
 
-  // List operations
-  const listPush = async (key: string, value: string) => primaryRedis.rpush(key, value);
-
-  const listRange = async (key: string, start: number, stop: number) =>
-    pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).lrange(key, start, stop);
-
-  const listRemove = async (key: string, count: number, value: string) => primaryRedis.lrem(key, count, value);
-
-  const listLength = async (key: string) => pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).llen(key);
-
   // Stream operations
   const streamAdd = async (
     key: string,
@@ -1126,10 +1111,6 @@ export const keyStoreFactory = (
     claimSortedSetSlot,
     refreshSortedSetSlot,
     releaseSortedSetSlot,
-    listPush,
-    listRange,
-    listRemove,
-    listLength,
     streamAdd,
     streamLength,
     streamRange,
