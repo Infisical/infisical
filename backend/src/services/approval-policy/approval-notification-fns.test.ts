@@ -31,19 +31,21 @@ const deliver = async (
   {
     decision = request,
     actorId,
-    activeUserIds = ["requester"]
-  }: { decision?: TApprovalRequests; actorId?: string; activeUserIds?: string[] } = {}
+    activeUserIds = ["requester"],
+    users = [{ id: "approver-1", firstName: "Alice", lastName: "Approver", username: "alice" }]
+  }: {
+    decision?: TApprovalRequests;
+    actorId?: string;
+    activeUserIds?: string[];
+    users?: { id: string; firstName?: string; lastName?: string; username: string; email?: string }[];
+  } = {}
 ) => {
   const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
   const deps = {
     userGroupMembershipDAL: {
       find: vi.fn().mockResolvedValue([{ userId: "approver-1" }, { userId: "group-member" }])
     },
-    userDAL: {
-      find: vi
-        .fn()
-        .mockResolvedValue([{ id: "approver-1", firstName: "Alice", lastName: "Approver", username: "alice" }])
-    },
+    userDAL: { find: vi.fn().mockResolvedValue(users) },
     inAppNotificationService,
     orgDAL: orgDALWith(activeUserIds)
   } as unknown as TApprovalNotificationDeps;
@@ -86,6 +88,15 @@ describe("dispatchApprovalNotification recipients", () => {
     const { recipients } = await deliver(ApprovalNotificationEvent.Approved, { decision, actorId });
 
     expect(recipients).toEqual([]);
+  });
+
+  it("leaves out the name of a decider who has none, rather than their email", async () => {
+    const { buildNotification } = await deliver(ApprovalNotificationEvent.Rejected, {
+      actorId: "approver-1",
+      users: [{ id: "approver-1", username: "alice@example.com", email: "alice@example.com" }]
+    });
+
+    expect(buildNotification).toHaveBeenCalledWith(expect.objectContaining({ decidedBy: undefined }));
   });
 
   it("doesn't look up the decider when nobody gets the notice", async () => {
