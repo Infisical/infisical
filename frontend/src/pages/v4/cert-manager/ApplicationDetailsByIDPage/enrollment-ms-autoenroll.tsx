@@ -458,9 +458,10 @@ const ReenrollField = ({
           <Button
             variant="outline"
             size="sm"
-            disabled={busy}
             disabledReason={
-              dirty ? "Save or discard your changes before re-enrolling computers" : undefined
+              (dirty && "Save or discard your changes before re-enrolling computers") ||
+              (busy && "Wait for the save to finish") ||
+              undefined
             }
             onClick={() => setOpen(true)}
           >

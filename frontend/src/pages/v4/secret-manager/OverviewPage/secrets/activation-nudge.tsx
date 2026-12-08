@@ -297,6 +297,11 @@ function InviteMembersCard({
     }
   };
 
+  let sendBlock: string | undefined;
+  if (!role)
+    sendBlock = rolesPending
+      ? "Wait for project roles to load"
+      : "You can't assign a project role here";
   let roleDescription: string | undefined;
   if (rolesPending) roleDescription = "Loading project roles...";
   else if (role) roleDescription = `Invited teammates join this project as ${role.name}.`;
@@ -319,14 +324,19 @@ function InviteMembersCard({
             icon={XIcon}
             iconOnly
             aria-label="Dismiss"
-            disabled={pending}
+            disabledReason={pending ? "Wait for the invites to send" : undefined}
             onClick={success ? close : dismiss}
           />
         }
         footer={
           success ? undefined : (
             <div className={styles.actions}>
-              <Button variant="ghost" size="sm" disabled={pending} onClick={dismiss}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabledReason={pending ? "Wait for the invites to send" : undefined}
+                onClick={dismiss}
+              >
                 Not now
               </Button>
               <Button
@@ -334,7 +344,7 @@ function InviteMembersCard({
                 size="sm"
                 icon={SendHorizontalIcon}
                 loading={pending}
-                disabled={!role}
+                disabledReason={sendBlock}
                 onClick={submit}
               >
                 Send invites

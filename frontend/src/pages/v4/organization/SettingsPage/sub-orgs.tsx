@@ -46,7 +46,7 @@ import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
-import { Gate, ListToolbar } from "../../access/ui";
+import { ListToolbar, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -155,7 +155,15 @@ const SubOrgDialog = ({ editing, onClose }: { editing?: Editing; onClose: () => 
             </Stack>
           </form>
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={guard.requestDiscard}>
+            <Button
+              variant="outline"
+              disabledReason={
+                pending
+                  ? `Wait for the sub-organization to ${current ? "save" : "be created"}`
+                  : undefined
+              }
+              onClick={guard.requestDiscard}
+            >
               Cancel
             </Button>
             <Button type="submit" form={formId} loading={pending}>
@@ -383,16 +391,14 @@ export const SubOrgsTab = () => {
               }}
               placeholder="Search sub-organizations"
             />
-            <Gate allowed={canCreate}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canCreate}
-                onClick={() => setEditing({ mode: "create" })}
-              >
-                Add sub-organization
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={canCreate ? undefined : RESTRICTED}
+              onClick={() => setEditing({ mode: "create" })}
+            >
+              Add sub-organization
+            </Button>
           </Inline>
         }
       >

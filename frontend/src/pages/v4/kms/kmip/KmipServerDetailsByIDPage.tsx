@@ -172,8 +172,7 @@ export const KmipServerDetailsByIDPage = () => {
                   {server.canRevoke && (
                     <DropdownMenuItem
                       variant="destructive"
-                      disabled={!canRevoke}
-                      description={canRevoke ? undefined : RESTRICTED}
+                      disabledReason={canRevoke ? undefined : RESTRICTED}
                       onSelect={() => setDialog("revoke")}
                     >
                       <Icon name="lock" />
@@ -182,8 +181,7 @@ export const KmipServerDetailsByIDPage = () => {
                   )}
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!canDelete}
-                    description={canDelete ? undefined : RESTRICTED}
+                    disabledReason={canDelete ? undefined : RESTRICTED}
                     onSelect={() => setDialog("delete")}
                   >
                     <Icon name="trash" />

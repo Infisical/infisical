@@ -50,7 +50,7 @@ import { useOrgPermission, useProjectPermission } from "../permissions";
 import { useProjectPlanGates } from "../plan-gate";
 import { useProjectScope } from "../project/scope";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, Gate, RESTRICTED } from "../ui";
+import { AccessRestricted, RESTRICTED } from "../ui";
 import type { PermissionSubject } from "./catalog";
 import {
   orgToApi,
@@ -72,7 +72,7 @@ import { VaultImportSheet } from "./vault-import-sheet";
 const BUILT_IN = "Built-in roles are read only";
 const ADMIN_OR_MEMBER_PRODUCTS = new Set<ProjectType>([ProjectType.PAM, ProjectType.AgentVault]);
 const BACK_LABEL: Record<RoleScope, string> = { org: "Roles", project: "Project roles" };
-const DEFAULT_ROLE = "This is the default role for new members. Set another default to delete it.";
+const DEFAULT_ROLE = "Set another role as the default first";
 
 type Overlay = "edit" | "duplicate" | "delete" | "discard" | "template" | "vault";
 
@@ -106,16 +106,14 @@ const RoleOptions = ({
           Copy slug
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!isCustom || !can.edit}
-          description={builtInNote}
+          disabledReason={builtInNote ?? (can.edit ? undefined : RESTRICTED)}
           onSelect={() => onOpen("edit")}
         >
           <Icon name="pencil" />
           Edit role
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!isCustom || !can.create}
-          description={builtInNote}
+          disabledReason={builtInNote ?? (can.create ? undefined : RESTRICTED)}
           onSelect={() => onOpen("duplicate")}
         >
           <Icon name="copy" />
@@ -124,8 +122,9 @@ const RoleOptions = ({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!isCustom || !can.delete || isDefault}
-          description={isDefault ? DEFAULT_ROLE : builtInNote}
+          disabledReason={
+            isDefault ? DEFAULT_ROLE : (builtInNote ?? (can.delete ? undefined : RESTRICTED))
+          }
           onSelect={() => onOpen("delete")}
         >
           <Icon name="trash" />
@@ -207,27 +206,36 @@ const ImportMenu = ({
   withVault: boolean;
   onOpen: (overlay: Overlay) => void;
 }) => (
-  <Gate allowed={editable} reason={reason}>
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button layout="trigger" type="button" variant="outline" disabled={!editable}>
-          Import
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={!editable} onSelect={() => onOpen("template")}>
-          <Icon name="layers" />
-          Add from template
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
+        layout="trigger"
+        type="button"
+        variant="outline"
+        disabledReason={editable ? undefined : reason}
+      >
+        Import
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem
+        disabledReason={editable ? undefined : reason}
+        onSelect={() => onOpen("template")}
+      >
+        <Icon name="layers" />
+        Add from template
+      </DropdownMenuItem>
+      {withVault && (
+        <DropdownMenuItem
+          disabledReason={editable ? undefined : reason}
+          onSelect={() => onOpen("vault")}
+        >
+          <Icon name="download" />
+          Add from HashiCorp Vault
         </DropdownMenuItem>
-        {withVault && (
-          <DropdownMenuItem disabled={!editable} onSelect={() => onOpen("vault")}>
-            <Icon name="download" />
-            Add from HashiCorp Vault
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  </Gate>
+      )}
+    </DropdownMenuContent>
+  </DropdownMenu>
 );
 
 const DeleteRoleDialog = ({
@@ -395,23 +403,24 @@ export const RoleEditor = ({
             <Button
               type="button"
               variant="ghost"
-              disabled={!dirty || saving}
+              disabledReason={
+                (saving && "Wait for the save to finish") ||
+                (dirty ? undefined : "No changes to discard")
+              }
               onClick={() => (scope === "project" ? setOverlay("discard") : discard())}
             >
               Discard
             </Button>
-            <Gate allowed={editable} reason={reason}>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={!editable || !dirty}
-                loading={saving}
-                onClick={save}
-              >
-                <Icon icon={SaveIcon} />
-                Save
-              </Button>
-            </Gate>
+            <Button
+              type="button"
+              variant="primary"
+              disabledReason={(!editable && reason) || (dirty ? undefined : "No changes to save")}
+              loading={saving}
+              onClick={save}
+            >
+              <Icon icon={SaveIcon} />
+              Save
+            </Button>
             <RoleOptions
               role={role}
               isCustom={isCustom}
@@ -522,7 +531,8 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
         subjects={isSubOrganization ? SUB_ORG_SUBJECTS : undefined}
         isCustom={isCustom}
         isDefault={
-          org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug
+          !isSubOrganization &&
+          (org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug)
         }
         taken={(roles ?? []).map((item) => item.slug)}
         backHref={backHref}

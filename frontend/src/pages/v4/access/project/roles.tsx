@@ -44,7 +44,7 @@ import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { failed, saved } from "../toast";
-import { Gate, RESTRICTED, usePagedList } from "../ui";
+import { RESTRICTED, usePagedList } from "../ui";
 import { accessLabel } from "./product";
 import { RoleListRoleSheet, type RoleSheetMode } from "./role-list-role-sheet";
 import { useProjectScope } from "./scope";
@@ -219,8 +219,7 @@ export const ProjectRolesTab = () => {
       return (
         <>
           <DropdownMenuItem
-            disabled={!canEdit}
-            description={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : RESTRICTED}
             onSelect={() => openRole(role)}
           >
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
@@ -228,8 +227,9 @@ export const ProjectRolesTab = () => {
           </DropdownMenuItem>
           {supportsDefaultRole && !roleIsDefault && (
             <DropdownMenuItem
-              disabled={!isAdmin}
-              description={isAdmin ? undefined : "Only project admins can change the default role"}
+              disabledReason={
+                isAdmin ? undefined : "Only project admins can change the default role"
+              }
               onSelect={() => setDefault(role)}
             >
               <Icon name="id-card" />
@@ -239,9 +239,8 @@ export const ProjectRolesTab = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={!custom || !canDelete || roleIsDefault}
-            description={
-              (!custom && "Built-in roles cannot be deleted") ||
+            disabledReason={
+              (!custom && "Built-in roles can't be deleted") ||
               (!canDelete && RESTRICTED) ||
               (roleIsDefault ? DEFAULT_REASON : undefined)
             }
@@ -275,16 +274,14 @@ export const ProjectRolesTab = () => {
         }
         actions={
           !isCertManager && (
-            <Gate allowed={canCreate}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canCreate}
-                onClick={() => openSheet({ kind: "create" })}
-              >
-                {`Add ${accessLabel(scope.projectType, "role").toLowerCase()}`}
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={canCreate ? undefined : RESTRICTED}
+              onClick={() => openSheet({ kind: "create" })}
+            >
+              {`Add ${accessLabel(scope.projectType, "role").toLowerCase()}`}
+            </Button>
           )
         }
       />

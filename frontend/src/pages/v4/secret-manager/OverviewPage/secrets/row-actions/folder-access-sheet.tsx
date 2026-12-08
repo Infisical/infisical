@@ -291,16 +291,14 @@ function GrantRow({
   return (
     <div className={styles.actorRow}>
       <ActorIdentity actor={actor} />
-      <Gate reason={block}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button layout="trigger" variant="accent" size="sm" disabled={Boolean(block)}>
-              Grant access
-            </Button>
-          </DropdownMenuTrigger>
-          <TierDropdown footerNote={footerNote} onSelectTier={onSetTier} />
-        </DropdownMenu>
-      </Gate>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button layout="trigger" variant="accent" size="sm" disabledReason={block}>
+            Grant access
+          </Button>
+        </DropdownMenuTrigger>
+        <TierDropdown footerNote={footerNote} onSelectTier={onSetTier} />
+      </DropdownMenu>
     </div>
   );
 }

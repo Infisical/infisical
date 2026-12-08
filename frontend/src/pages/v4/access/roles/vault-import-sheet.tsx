@@ -258,7 +258,16 @@ export const VaultImportSheet = ({
             <Button variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={!hcl.trim() || !mounts} onClick={translate}>
+            <Button
+              variant="primary"
+              disabledReason={
+                (!namespace && "Select a namespace first") ||
+                (!mounts && "Loading Vault mounts") ||
+                (!hcl.trim() && "Enter a policy first") ||
+                undefined
+              }
+              onClick={translate}
+            >
               Translate & apply
             </Button>
           </Inline>

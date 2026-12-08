@@ -2,22 +2,14 @@ import { type MouseEvent, type ReactNode, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
-import { Button } from "@infisical/cipher/ui/button";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
-import {
-  type LinkOptions,
-  useMatches,
-  useNavigate,
-  useParams,
-  useRouterState
-} from "@tanstack/react-router";
+import { type LinkOptions, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessRestricted } from "../access/ui";
@@ -70,7 +62,6 @@ const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) =
     event.shiftKey ||
     event.altKey ||
     anchor.target ||
-    anchor.hasAttribute("data-open-classic") ||
     anchor.origin !== window.location.origin ||
     !/^\/(v4|organizations)\//.test(anchor.pathname)
   ) {
@@ -79,34 +70,6 @@ const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) =
   event.preventDefault();
   go(anchor.pathname + anchor.search + anchor.hash);
 };
-
-const OpenInClassic = ({ href }: { href: string }) => {
-  const navigate = useNavigate();
-  return (
-    <Button variant="link" underline="hover" asChild>
-      <a
-        href={href}
-        data-open-classic
-        onClick={(event) => {
-          keepInClassic(href);
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-          event.preventDefault();
-          navigate({ href });
-        }}
-      >
-        Open in classic
-      </a>
-    </Button>
-  );
-};
-
-const topBarActions = (versionBadge: ReactNode, classicHref?: string) =>
-  (versionBadge || classicHref) && (
-    <>
-      {versionBadge}
-      {classicHref && <OpenInClassic href={classicHref} />}
-    </>
-  );
 
 const bannerContext = ({
   at,
@@ -178,12 +141,6 @@ export const V4Shell = ({
   const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const inbox = useNotificationInbox(orgId);
-  const readiness = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.readiness
-  });
-  const toClassic = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.classicHref
-  });
   const [switchingTo, setSwitchingTo] = useState<string>();
   const switching =
     switchingTo !== undefined &&
@@ -343,10 +300,6 @@ export const V4Shell = ({
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 
-  const classicHref =
-    orgId !== V4_DEMO_ORG_ID && readiness === "partial"
-      ? (toClassic ?? String)(toV3Href(location.href))
-      : undefined;
   let content = children;
   if (switching) content = <Loader size="page" label="Loading organization" />;
   else if (adminOnlyPage && certManagerAdmin.isPending)
@@ -384,7 +337,7 @@ export const V4Shell = ({
               <TopBar
                 breadcrumb={breadcrumb}
                 notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
-                actions={topBarActions(chrome.versionBadge, classicHref)}
+                actions={chrome.versionBadge}
                 search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
                 account={chrome.account}
               />

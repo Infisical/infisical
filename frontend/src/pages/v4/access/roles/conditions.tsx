@@ -11,7 +11,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import picomatch from "picomatch";
 
 import { availableFirst } from "../../components/available-first";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 import {
   actionLabel,
   allowedConditions,
@@ -289,7 +289,7 @@ export const ConditionsFields = ({
   else if (!available.length)
     addReason = allowed.length
       ? "All available conditions have been added"
-      : "No conditions available for the selected group of actions.";
+      : "No conditions available for the selected actions";
 
   return (
     <div className={styles.conditions}>
@@ -302,21 +302,19 @@ export const ConditionsFields = ({
           />
         </span>
         <span className={styles.policyActions}>
-          <Gate allowed={!addReason} reason={addReason}>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              icon="plus"
-              disabled={Boolean(addReason)}
-              onClick={() => {
-                const lhs = available[0]?.value ?? options[0].value;
-                onChange([...conditions, { lhs, operator: defaultOperator(lhs), rhs: "" }]);
-              }}
-            >
-              Add condition
-            </Button>
-          </Gate>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            icon="plus"
+            disabledReason={addReason}
+            onClick={() => {
+              const lhs = available[0]?.value ?? options[0].value;
+              onChange([...conditions, { lhs, operator: defaultOperator(lhs), rhs: "" }]);
+            }}
+          >
+            Add condition
+          </Button>
         </span>
       </div>
       {incompatible.length > 0 && (
