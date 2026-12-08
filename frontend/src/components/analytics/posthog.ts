@@ -79,7 +79,12 @@ const toRoutePattern = (value: unknown) => {
     return undefined;
   }
   if (url.origin !== window.location.origin) return `${url.origin}/`;
-  const routeId = resolveRouteId?.(url.pathname);
+  let routeId: string | undefined;
+  try {
+    routeId = resolveRouteId?.(url.pathname);
+  } catch {
+    routeId = undefined;
+  }
   const campaign = new URLSearchParams(
     [...url.searchParams].filter(([key]) => CAMPAIGN_PARAM.test(key))
   ).toString();
