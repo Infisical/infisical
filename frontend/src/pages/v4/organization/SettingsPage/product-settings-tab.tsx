@@ -114,7 +114,11 @@ const ExportDialog = ({
             </Button>
           ) : (
             <>
-              <Button variant="outline" disabled={pending} onClick={close}>
+              <Button
+                variant="outline"
+                disabledReason={pending ? "Wait for the export to finish" : undefined}
+                onClick={close}
+              >
                 Cancel
               </Button>
               <Button
@@ -226,7 +230,7 @@ const CertManagerInstances = () => {
           rowLabel={(row) => row.name}
           rowActions={{
             menuDisabledReason: (row) => {
-              if (!canManage) return "Access restricted";
+              if (!canManage) return "Your role doesn't allow this";
               return row.isActive ? "This is the active project" : undefined;
             },
             renderMenu: (row) => (
@@ -257,7 +261,11 @@ const CertManagerInstances = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={() => setActivating(undefined)}>
+            <Button
+              variant="outline"
+              disabledReason={pending ? "Wait for the switch to finish" : undefined}
+              onClick={() => setActivating(undefined)}
+            >
               Cancel
             </Button>
             <Button

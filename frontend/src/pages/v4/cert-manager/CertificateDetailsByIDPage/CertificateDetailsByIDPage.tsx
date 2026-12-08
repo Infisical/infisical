@@ -353,54 +353,37 @@ const CertificateActionsMenu = ({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={Boolean(blocks.export)}
-            description={blocks.export}
-            onSelect={() => setExporting(true)}
-          >
+          <DropdownMenuItem disabledReason={blocks.export} onSelect={() => setExporting(true)}>
             <Icon name="copy" />
             Export certificate
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={Boolean(renewReason)}
-            description={renewReason}
-            onSelect={() => setRenewing(true)}
-          >
+          <DropdownMenuItem disabledReason={renewReason} onSelect={() => setRenewing(true)}>
             <Icon name="sync" />
             Renew now
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={Boolean(autoRenewReason)}
-            description={autoRenewReason}
+            disabledReason={autoRenewReason}
             onSelect={() => setManagingRenewal(true)}
           >
             <Icon name="clock" />
             {isAutoRenewalEnabled ? "Manage auto renewal" : "Enable auto renewal"}
           </DropdownMenuItem>
           {isAutoRenewalEnabled && !blocks.autoRenew && (
-            <DropdownMenuItem
-              disabled={Boolean(editReason)}
-              description={editReason}
-              onSelect={disableAutoRenewal}
-            >
+            <DropdownMenuItem disabledReason={editReason} onSelect={disableAutoRenewal}>
               <Icon name="x" />
               Disable auto renewal
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            disabled={Boolean(syncReason)}
-            description={syncReason}
-            onSelect={() => setManagingSyncs(true)}
-          >
+          <DropdownMenuItem disabledReason={syncReason} onSelect={() => setManagingSyncs(true)}>
             <Icon name="link" />
             Manage certificate syncs
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={Boolean(revokeReason)}
-            description={revokeReason ?? revocation.revokeReplacesRequestReason}
+            disabledReason={revokeReason}
+            description={revokeReason ? undefined : revocation.revokeReplacesRequestReason}
             onSelect={() => setRevoking(true)}
           >
             <Icon name="x" />
@@ -408,8 +391,7 @@ const CertificateActionsMenu = ({
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            disabled={Boolean(deleteReason)}
-            description={deleteReason}
+            disabledReason={deleteReason}
             onSelect={() => setDeleting(true)}
           >
             <Icon name="trash" />

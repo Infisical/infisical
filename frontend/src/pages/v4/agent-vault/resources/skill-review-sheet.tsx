@@ -193,7 +193,11 @@ export const SaveSkillVersionSheet = ({
           </Accordion>
         </SheetBody>
         <SheetFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabledReason={pending ? "Wait for the save to finish" : undefined}
+            onClick={() => onOpenChange(false)}
+          >
             Back to editing
           </Button>
           <Button variant="accent" loading={pending} onClick={onSave}>

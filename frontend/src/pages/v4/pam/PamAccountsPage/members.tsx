@@ -12,7 +12,6 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Link, useMatchRoute } from "@tanstack/react-router";
@@ -315,7 +314,7 @@ const AssignAccessDialog = ({
                 </Field>
                 {!editing && (
                   <Field label="Expiry">
-                    <Select
+                    <Combobox
                       label="Expiry"
                       value={expiry}
                       options={EXPIRY_OPTIONS}

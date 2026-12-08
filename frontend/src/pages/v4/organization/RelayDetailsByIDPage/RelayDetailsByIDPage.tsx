@@ -128,7 +128,11 @@ const EditHostDialog = ({
             type="submit"
             form="edit-relay-host"
             loading={updateRelay.isPending}
-            disabled={!trimmed || trimmed === relay.host}
+            disabledReason={
+              (!trimmed && "Enter a host first") ||
+              (trimmed === relay.host && "No changes to save") ||
+              undefined
+            }
           >
             Update
           </Button>
@@ -402,8 +406,7 @@ export const RelayDetailsByIDPage = () => {
               {relay.canRevoke && (
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canRevoke}
-                  description={canRevoke ? undefined : RESTRICTED}
+                  disabledReason={canRevoke ? undefined : RESTRICTED}
                   onSelect={() => setDialog("revoke")}
                 >
                   <Icon icon={BanIcon} />
@@ -412,8 +415,7 @@ export const RelayDetailsByIDPage = () => {
               )}
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete}
-                description={canDelete ? undefined : RESTRICTED}
+                disabledReason={canDelete ? undefined : RESTRICTED}
                 onSelect={() => setDialog("delete")}
               >
                 <Icon name="trash" />

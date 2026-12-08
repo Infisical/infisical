@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetAside,
@@ -161,8 +161,8 @@ export const LaunchSessionSheet = ({
               />
               {hosts.length > 1 && (
                 <Field label="Host">
-                  <Select
-                    aria-label="Host"
+                  <Combobox
+                    label="Host"
                     placeholder="Choose a host"
                     options={hosts.map((value) => ({ value, label: value }))}
                     value={current.host}

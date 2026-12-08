@@ -408,7 +408,7 @@ function SearchFilters({
           variant="ghost"
           size="sm"
           onClick={() => onChange({ ...INITIAL_FILTERS, ...metadataReset })}
-          disabled={!activeCount}
+          disabledReason={activeCount ? undefined : "No filters to reset"}
         >
           Reset
         </Button>

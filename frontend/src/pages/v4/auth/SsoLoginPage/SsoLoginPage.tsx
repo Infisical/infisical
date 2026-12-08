@@ -96,7 +96,13 @@ export const SsoLoginPage = ({ type }: { type: "SAML" | "OIDC" }) => {
               />
             </Field>
           )}
-          <Button type="submit" variant="accent" size="lg" className="w-full" disabled={!canSubmit}>
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            className="w-full"
+            disabledReason={canSubmit ? undefined : "Enter a valid work email first"}
+          >
             <ProviderMark provider={type.toLowerCase()} />
             Continue with {type}
           </Button>

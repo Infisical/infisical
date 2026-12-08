@@ -255,7 +255,11 @@ const AttachProfilesDialog = ({
             </Field>
           </form>
           <DialogFooter>
-            <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the profiles to be attached" : undefined}
+            >
               Cancel
             </Button>
             <Button
@@ -420,8 +424,7 @@ const ProfilesCard = ({
             renderMenu: (profile) => (
               <>
                 <DropdownMenuItem
-                  disabled={!canConfigure}
-                  description={canConfigure ? undefined : RESTRICTED}
+                  disabledReason={canConfigure ? undefined : RESTRICTED}
                   onSelect={() => setConfiguring({ profile })}
                 >
                   <Icon name="settings" />
@@ -430,8 +433,7 @@ const ProfilesCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canAttach}
-                  description={canAttach ? undefined : RESTRICTED}
+                  disabledReason={canAttach ? undefined : RESTRICTED}
                   onSelect={() => setDetaching(profile)}
                 >
                   <Icon name="trash" />
@@ -623,8 +625,7 @@ const PoliciesCard = ({
                   Copy ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => setEditing(policy)}
                 >
                   <Icon name="pencil" />
@@ -633,8 +634,7 @@ const PoliciesCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(policy)}
                 >
                   <Icon name="trash" />
@@ -859,8 +859,7 @@ const AlertsCard = ({
                   Copy ID
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!canEdit}
-                  description={canEdit ? undefined : RESTRICTED}
+                  disabledReason={canEdit ? undefined : RESTRICTED}
                   onSelect={() => openWizard(alert)}
                 >
                   <Icon name="pencil" />
@@ -869,8 +868,7 @@ const AlertsCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(alert)}
                 >
                   <Icon name="trash" />
@@ -1078,8 +1076,7 @@ const LegacyAlertsCard = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
                   onSelect={() => setDeleting(alert)}
                 >
                   <Icon name="trash" />

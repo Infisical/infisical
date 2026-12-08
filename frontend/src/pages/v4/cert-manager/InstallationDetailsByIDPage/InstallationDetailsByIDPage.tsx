@@ -241,8 +241,7 @@ const InstallationDetail = ({
               </DropdownMenuItem>
               {isPasswordSettable && (
                 <DropdownMenuItem
-                  disabled={Boolean(passwordBlocked)}
-                  description={passwordBlocked}
+                  disabledReason={passwordBlocked}
                   onSelect={() => setSettingPassword(true)}
                 >
                   <Icon name="key" />
@@ -252,8 +251,7 @@ const InstallationDetail = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(deleteBlocked)}
-                description={deleteBlocked}
+                disabledReason={deleteBlocked}
                 onSelect={() => setDeleting(true)}
               >
                 <Icon name="trash" />

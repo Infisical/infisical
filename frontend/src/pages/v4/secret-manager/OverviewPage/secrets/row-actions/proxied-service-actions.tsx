@@ -225,7 +225,7 @@ function EditProxiedServiceSheet({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={stepIndex === 0}
+                  disabledReason={stepIndex === 0 ? "Already on the first step" : undefined}
                   onClick={() => setStepIndex(Math.max(0, stepIndex - 1))}
                 >
                   Back
@@ -239,11 +239,9 @@ function EditProxiedServiceSheet({
                     Next
                   </Button>
                 )}
-                <Gate reason={block}>
-                  <Button type="button" disabled={Boolean(block)} onClick={update}>
-                    Update
-                  </Button>
-                </Gate>
+                <Button type="button" disabledReason={block} onClick={update}>
+                  Update
+                </Button>
               </Inline>
             </Inline>
           </SheetFooter>

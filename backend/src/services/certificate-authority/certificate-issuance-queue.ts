@@ -49,6 +49,8 @@ import { TCertificateRequestDALFactory } from "../certificate-request/certificat
 import { TCertificateRequestServiceFactory } from "../certificate-request/certificate-request-service";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
+import { certificateSpanToTtl } from "../certificate-v3/certificate-renewal-fns";
+import { resolveEffectiveTtl } from "../certificate-v3/certificate-v3-fns";
 import { TRenewCertificateDTO } from "../certificate-v3/certificate-v3-types";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
@@ -83,7 +85,7 @@ import { AzureAdCsCertificateAuthorityFns } from "./azure-ad-cs/azure-ad-cs-cert
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { keyAlgorithmToAlgCfg } from "./certificate-authority-fns";
-import { assertCaSupportsCustomExtensions } from "./certificate-authority-maps";
+import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
@@ -149,7 +151,7 @@ export type TIssueCertificateFromProfileJobData = {
   caType?: CaType;
   commonName?: string;
   altNames?: Array<{ type: string; value: string }>;
-  ttl: string;
+  ttl?: string;
   signatureAlgorithm: string;
   keyAlgorithm: string;
   keyUsages?: string[];
@@ -510,6 +512,10 @@ export const certificateIssuanceQueueFactory = ({
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
       }
 
+      const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
+        ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
+        : "";
+
       failureStage = CaOperationFailureStage.Ca;
       await setPending("Starting certificate issuance");
 
@@ -853,7 +859,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,
@@ -1003,7 +1009,7 @@ export const certificateIssuanceQueueFactory = ({
                 .reissueCertificate({
                   ...digicertRequest,
                   orderId: renewalOfOrderId,
-                  ttl,
+                  ttl: requiredTtl,
                   originalCertificateId,
                   onBeforeOrder: validateDomainsBeforeOrder,
                   onBeforeSubmit: async ({ metadata, privateKey }) => {
@@ -1034,7 +1040,7 @@ export const certificateIssuanceQueueFactory = ({
             : await digicertFns
                 .orderCertificate({
                   ...digicertRequest,
-                  ttl,
+                  ttl: requiredTtl,
                   ...(renewalOfOrderId !== undefined && { renewalOfOrderId }),
                   onBeforeOrder: validateDomainsBeforeOrder
                 })
@@ -1164,7 +1170,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: altNames?.map((san) => san.value) || [],
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
-          ttl,
+          ttl: requiredTtl,
           ...(csr && { csr }),
           ...(renewalOfCertificateId && { renewalOfCertificateId })
         });
@@ -1220,7 +1226,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,
@@ -1320,7 +1326,7 @@ export const certificateIssuanceQueueFactory = ({
             if (cert && !cert.renewBeforeDays) {
               const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
                 { apiConfig: effectiveApiConfig },
-                ttl,
+                ttl ?? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)),
                 new Date(cert.notAfter)
               );
               if (finalRenewBeforeDays !== undefined) {

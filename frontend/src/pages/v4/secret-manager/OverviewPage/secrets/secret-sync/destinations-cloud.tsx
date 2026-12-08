@@ -3,7 +3,6 @@ import { Controller, type FieldValues, useWatch } from "react-hook-form";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 
 import {
@@ -16,6 +15,7 @@ import { CloudflarePagesVariableType } from "@app/hooks/api/secretSyncs/types/cl
 import { CloudflareSecretsStoreScope } from "@app/hooks/api/secretSyncs/types/cloudflare-secrets-store-sync";
 import { CloudflareWorkersVariableType } from "@app/hooks/api/secretSyncs/types/cloudflare-workers-sync";
 import { useDebounce } from "@app/hooks/useDebounce";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useV4Adapter } from "../../../../data/adapters";
 import {
@@ -360,9 +360,10 @@ function VariableTypeField({
       name="destinationConfig.variableType"
       render={({ field, fieldState: { error } }) => (
         <SyncField label="Variable type" description={description} error={error?.message}>
-          <Select
+          <OptionSelect
+            label="Variable type"
             value={field.value ?? fallback}
-            onValueChange={(value) => {
+            onChange={(value) => {
               field.onChange(value);
               onSelect?.(value);
             }}

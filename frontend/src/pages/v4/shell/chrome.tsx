@@ -13,6 +13,7 @@ import {
   Info,
   LogOut,
   Mail,
+  MessageSquareText,
   MessagesSquare,
   Users
 } from "lucide-react";
@@ -33,6 +34,7 @@ import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
+import { FeedbackCard, useFeedback } from "./feedback";
 import { ServerAdminsDialog } from "./server-admins";
 import { useSwitchToClassic } from "./switch-to-classic";
 
@@ -146,7 +148,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
       failed("Failed to log out", error);
     }
   };
-  const switchToClassic = () => toClassic(classicHrefOf(router.state.location.href));
+  const switchToClassic = () =>
+    toClassic(classicHrefOf(router.state.location.href), "account-menu");
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",
@@ -179,6 +182,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
   const [serverAdminsOpen, setServerAdminsOpen] = useState(false);
   const version = useVersion();
+  const feedback = useFeedback();
   const announcementList = announcementData?.announcements ?? [];
   const latest = announcementList[0];
   const seenIndex = announcementList.findIndex(
@@ -218,6 +222,9 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
       onSelect: openAnnouncements
     },
     items: [
+      ...(feedback.available
+        ? [{ label: "Send feedback", icon: MessageSquareText, onSelect: feedback.show }]
+        : []),
       {
         label: "Support Forum",
         icon: MessagesSquare,
@@ -301,6 +308,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
           open={serverAdminsOpen}
           onOpenChange={setServerAdminsOpen}
         />
+        <FeedbackCard open={feedback.open} prompted={feedback.prompted} onClose={feedback.close} />
       </>
     )
   };

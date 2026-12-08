@@ -696,8 +696,8 @@ const ExistingOrderKeyFields = ({
           error={errors.hsmKeyId}
           wide
         >
-          <Select
-            aria-label="Key ID"
+          <Combobox
+            label="Key ID"
             placeholder="Select a key"
             invalid={Boolean(errors.hsmKeyId)}
             value={lookup.resolvedKeyId || undefined}

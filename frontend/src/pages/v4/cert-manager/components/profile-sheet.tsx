@@ -89,7 +89,7 @@ const EntryList = <T extends string>({
   typeLabels,
   shortLabels,
   placeholder,
-  canAdd,
+  addReason,
   onAdd,
   onChange
 }: {
@@ -101,14 +101,14 @@ const EntryList = <T extends string>({
   typeLabels: Record<T, string>;
   shortLabels: Record<T, string>;
   placeholder: (type: T) => string;
-  canAdd: boolean;
+  addReason?: string;
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
 }) => (
   <FieldSet
     legend={legend}
     actions={
-      <Button variant="outline" size="sm" icon="plus" disabled={!canAdd} onClick={onAdd}>
+      <Button variant="outline" size="sm" icon="plus" disabledReason={addReason} onClick={onAdd}>
         {addLabel}
       </Button>
     }
@@ -119,10 +119,9 @@ const EntryList = <T extends string>({
         <Inline key={entry.key} gap={8} align="start" wrap={false}>
           <InlineGrow>
             <Inline gap={8} align="center">
-              <Select
-                aria-label={`${legend} type`}
+              <Combobox
+                label={`${legend} type`}
                 width="xs"
-                menuWidth="var(--cipher-size-field-md)"
                 options={[...new Set([entry.type, ...types(entry)])].map((type) =>
                   ruleTypeOption(type, shortLabels, typeLabels)
                 )}
@@ -274,8 +273,8 @@ const ExtensionDefaults = ({
                 <InlineGrow>
                   <Inline gap={12} align="center">
                     {selectable ? (
-                      <Select
-                        aria-label="Extension"
+                      <Combobox
+                        label="Extension"
                         width="md"
                         placeholder="Select an extension"
                         options={selectable
@@ -615,8 +614,8 @@ const AlgorithmDefaults = ({
     <Inline gap={12} align="start">
       {!externalAdcs && (
         <Field label="Signature algorithm">
-          <Select
-            aria-label="Signature algorithm"
+          <Combobox
+            label="Signature algorithm"
             width="md"
             options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
@@ -637,8 +636,8 @@ const AlgorithmDefaults = ({
         </Field>
       )}
       <Field label="Key algorithm">
-        <Select
-          aria-label="Key algorithm"
+        <Combobox
+          label="Key algorithm"
           width="md"
           options={[
             { value: NO_DEFAULT, label: "No default" },
@@ -716,6 +715,18 @@ const DefaultsFields = ({
   const { defaults } = draft;
   const { usedSubjectTypes, availableSubjectTypes, keyUsageOptions, extendedKeyUsageOptions } =
     defaultOptionsOf(constraints, defaults.subjectAttributes);
+  let subjectAddReason: string | undefined;
+  let sanAddReason: string | undefined;
+  if (!constraints) {
+    subjectAddReason = "Wait for the policy to load";
+    sanAddReason = subjectAddReason;
+  } else {
+    if (!availableSubjectTypes.length)
+      subjectAddReason = constraints.subjectTypes.length
+        ? "Every allowed attribute is already added"
+        : "The policy allows no subject attributes";
+    if (!constraints.sanTypes.length) sanAddReason = "The policy allows no SANs";
+  }
   return !draft.policyId ? (
     <EmptyState
       size="sm"
@@ -749,7 +760,7 @@ const DefaultsFields = ({
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
         placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
-        canAdd={availableSubjectTypes.length > 0}
+        addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
             subjectAttributes: [
@@ -769,7 +780,7 @@ const DefaultsFields = ({
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
         placeholder={() => "example.com or *.example.com"}
-        canAdd={(constraints?.sanTypes.length ?? 0) > 0}
+        addReason={sanAddReason}
         onAdd={() =>
           setDefaults({
             sans: [

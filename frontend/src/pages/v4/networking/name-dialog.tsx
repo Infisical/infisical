@@ -104,7 +104,7 @@ export const NameDialog = ({
             type="submit"
             form="networking-name"
             loading={pending}
-            disabled={!name.trim()}
+            disabledReason={name.trim() ? undefined : "Enter a name first"}
           >
             {submitLabel}
           </Button>

@@ -1,7 +1,7 @@
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
-import { Select } from "@infisical/cipher/ui/select";
 
 import { useTimeRemaining } from "@app/hooks/useTimeRemaining";
 
@@ -42,7 +42,8 @@ export const RelaySelect = ({
           : "Auto Select chooses a healthy relay and fails over if needed."
       }
     >
-      <Select
+      <Combobox
+        label="Relay"
         value={value.id}
         disabled={isPending}
         placeholder="Select relay"

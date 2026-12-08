@@ -39,7 +39,6 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -83,6 +82,7 @@ import {
   credentialsPayload,
   storedFormCredentials
 } from "@app/pages/v4/components/app-connection-form";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
 import { errorMessage, failed, saved } from "../access/toast";
@@ -219,7 +219,7 @@ const AppPicker = ({
         title: name,
         description: APP_CONNECTION_DESCRIPTIONS[app],
         category,
-        media: <ProviderIcon icon={image} alt="" size="xl" />,
+        media: <ProviderIcon icon={image} alt="" size="fill" />,
         popular: POPULAR_APP_CONNECTIONS.includes(app),
         keywords: [app, ...(aliases ?? [])]
       };
@@ -228,7 +228,7 @@ const AppPicker = ({
     <>
       <TilePicker
         items={items}
-        mediaSize="lg"
+        mediaStyle="logo"
         onSelect={(app) => {
           if (
             APP_CONNECTION_MAP[app as AppConnection].enterprise &&
@@ -301,7 +301,11 @@ const VerifyConnectionStep = ({
         <Button variant="primary" loading={pending} onClick={verify}>
           {failure ? "Retry verification" : "Verify connection"}
         </Button>
-        <Button variant="outline" onClick={onClose} disabled={pending}>
+        <Button
+          variant="outline"
+          onClick={onClose}
+          disabledReason={pending ? "Wait for the verification to finish" : undefined}
+        >
           Close
         </Button>
       </SheetFooter>
@@ -343,7 +347,7 @@ const ConnectionExtras = ({
       <GitHubAppsField
         {...gitHubApps}
         throughGateway={Boolean(gateway?.value.gatewayId || gateway?.value.gatewayPoolId)}
-        disabled={pending}
+        disabledReason={pending ? "Wait for the connection to save" : undefined}
       />
     )}
     {gateway && (
@@ -653,7 +657,9 @@ export const AddConnectionSheet = ({
                         variant="outline"
                         size="sm"
                         icon="chev-left"
-                        disabled={pending}
+                        disabledReason={
+                          pending ? "Wait for the connection to be created" : undefined
+                        }
                         onClick={() => request(() => pick(undefined))}
                       >
                         Choose another app
@@ -691,7 +697,11 @@ export const AddConnectionSheet = ({
                 <Button variant="primary" type="submit" form={formId} loading={pending}>
                   {submitLabel}
                 </Button>
-                <Button variant="outline" onClick={() => request(close)} disabled={pending}>
+                <Button
+                  variant="outline"
+                  onClick={() => request(close)}
+                  disabledReason={pending ? "Wait for the connection to be created" : undefined}
+                >
                   Cancel
                 </Button>
               </SheetFooter>
@@ -861,11 +871,11 @@ const CredentialField = ({
         );
       else if (spec.kind === "select")
         input = (
-          <Select
+          <OptionSelect
             label={spec.label}
             options={spec.options ?? []}
             value={text}
-            onValueChange={field.onChange}
+            onChange={field.onChange}
             invalid={Boolean(error)}
             disabledReason={
               spec.createOnly ? "Can't be changed after the connection is created." : undefined
@@ -1196,7 +1206,11 @@ const CredentialsForm = ({
             <Button variant="primary" type="submit" form={formId} loading={pending}>
               {submitLabel({ redirect, federated, failed: Boolean(failure) })}
             </Button>
-            <Button variant="outline" onClick={requestDiscard} disabled={pending}>
+            <Button
+              variant="outline"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the credentials to update" : undefined}
+            >
               Cancel
             </Button>
           </SheetFooter>

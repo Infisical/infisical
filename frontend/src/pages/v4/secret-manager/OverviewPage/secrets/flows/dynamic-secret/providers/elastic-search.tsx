@@ -153,7 +153,9 @@ function ElasticSearchFields() {
                       icon="trash"
                       iconOnly
                       aria-label={`Remove role ${index + 1}`}
-                      disabled={roles.length === 1}
+                      disabledReason={
+                        roles.length === 1 ? "At least one role is required" : undefined
+                      }
                       onClick={() =>
                         setValue(
                           "inputs.roles",

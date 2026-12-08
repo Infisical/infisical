@@ -1588,7 +1588,17 @@ export const accessDemo: AccessAdapter = {
   useDeleteIdentitySpiffeAuth: authMethods.Spiffe.remove,
   useIdentityTokenAuthTokens: demoQuery(
     "token-auth-tokens",
-    (state, identityId: string) => state.tokenAuthTokens[identityId] ?? []
+    (
+      state,
+      {
+        identityId,
+        offset = 0,
+        limit = 20
+      }: { identityId: string; offset?: number; limit?: number }
+    ) => {
+      const tokens = state.tokenAuthTokens[identityId] ?? [];
+      return { tokens: tokens.slice(offset, offset + limit), totalCount: tokens.length };
+    }
   ),
   useCreateIdentityTokenAuthToken: demoMutation((dto, state) => {
     const accessToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>

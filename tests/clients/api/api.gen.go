@@ -300,7 +300,9 @@ const (
 	TriggerAdminCronJobParamsJobNameSignerIssuancePolling                         TriggerAdminCronJobParamsJobName = "signer-issuance-polling"
 	TriggerAdminCronJobParamsJobNameSignerPendingRevocationSync                   TriggerAdminCronJobParamsJobName = "signer-pending-revocation-sync"
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
+	TriggerAdminCronJobParamsJobNameTelemetryGatewayOrgUsage                      TriggerAdminCronJobParamsJobName = "telemetry-gateway-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
+	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
 )
 
@@ -112378,6 +112380,9 @@ type GetTokenAuthTokensResponse struct {
 			SubOrganizationId        *openapi_types.UUID `json:"subOrganizationId,omitempty"`
 			UpdatedAt                time.Time           `json:"updatedAt"`
 		} `json:"tokens"`
+
+		// TotalCount The number of tokens the machine identity has, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
