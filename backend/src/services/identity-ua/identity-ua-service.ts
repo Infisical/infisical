@@ -595,6 +595,7 @@ export const identityUaServiceFactory = ({
     }
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? uaIdentityAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? uaIdentityAuth.accessTokenTTL) > (accessTokenMaxTTL ?? uaIdentityAuth.accessTokenMaxTTL)
     ) {

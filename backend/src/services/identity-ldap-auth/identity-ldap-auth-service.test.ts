@@ -120,7 +120,7 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
     eventEmitter: { emit: vi.fn() }
   } as unknown as Parameters<typeof identityLdapAuthServiceFactory>[0]);
 
-  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow };
+  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow, storedAuthRow };
 };
 
 const baseActor = {
@@ -248,5 +248,20 @@ describe("identityLdapAuthServiceFactory access token TTL on update", () => {
       "Access token TTL cannot be greater than max TTL"
     );
     expect(identityLdapAuthDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  it("skips the TTL check when the update sends no TTL values", async () => {
+    const { service, identityLdapAuthDAL, storedAuthRow } = createService({
+      identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH]
+    });
+    identityLdapAuthDAL.findOne.mockResolvedValueOnce({
+      ...storedAuthRow,
+      accessTokenTTL: 86400,
+      accessTokenMaxTTL: 3600
+    });
+
+    await update(service, { accessTokenNumUsesLimit: 5 });
+
+    expect(identityLdapAuthDAL.updateById).toHaveBeenCalled();
   });
 });

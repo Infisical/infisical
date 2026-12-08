@@ -27,7 +27,7 @@ type TtlDurationFieldProps = {
   field: ControllerRenderProps<any, string>;
   error?: string;
   maxLabel: string;
-  zeroHint: string;
+  zeroHint?: string;
 };
 
 const TtlDurationField = ({
@@ -58,7 +58,7 @@ const TtlDurationField = ({
       isError={Boolean(error)}
     />
     <FieldDescription>
-      Max: {maxLabel}. {zeroHint}
+      Max: {maxLabel}.{zeroHint && ` ${zeroHint}`}
     </FieldDescription>
     <FieldError>{error}</FieldError>
   </Field>
@@ -91,7 +91,6 @@ export const AccessTokenTtlFields = ({ control, maxAccessTokenTTL }: Props) => {
         field={ttlField}
         error={ttlState.error?.message}
         maxLabel={maxLabel}
-        zeroHint="0 uses the Max TTL."
       />
       <TtlDurationField
         id="accessTokenMaxTTL"
@@ -100,7 +99,7 @@ export const AccessTokenTtlFields = ({ control, maxAccessTokenTTL }: Props) => {
         field={maxTtlField}
         error={maxTtlState.error?.message}
         maxLabel={maxLabel}
-        zeroHint="0 means no maximum."
+        zeroHint="0 means no maximum: tokens can be renewed indefinitely."
       />
     </>
   );

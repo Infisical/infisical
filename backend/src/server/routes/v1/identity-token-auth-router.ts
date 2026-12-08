@@ -400,7 +400,7 @@ export const registerIdentityTokenAuthRouter = async (server: FastifyZodProvider
       return {
         accessToken,
         tokenType: "Bearer" as const,
-        expiresIn: identityTokenAuth.accessTokenTTL,
+        expiresIn: identityAccessToken.accessTokenTTL,
         accessTokenMaxTTL: identityTokenAuth.accessTokenMaxTTL,
         tokenData: identityAccessToken
       };

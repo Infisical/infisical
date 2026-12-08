@@ -119,7 +119,11 @@ const toSeconds = (amount: string, unit: SecondsDurationUnit) =>
 const secondsLabel = (seconds: number) => describeDurationSeconds(seconds).label;
 const zeroUnitReason = (amount: string) =>
   WHOLE.test(amount) && Number(amount) === 0 ? "The unit has no effect on a value of 0" : undefined;
-const ttlLabel = (seconds: number) => (seconds > 0 ? secondsLabel(seconds) : "Uses max TTL");
+// A TTL of 0 falls back to the max TTL, or to the instance's token age limit when there is no max.
+const ttlLabel = (seconds: number, maxSeconds: number) => {
+  if (seconds > 0) return secondsLabel(seconds);
+  return maxSeconds > 0 ? "Uses max TTL" : "Instance maximum";
+};
 const maxTtlLabel = (seconds: number) => (seconds > 0 ? secondsLabel(seconds) : "No maximum");
 
 const tokenDraft = (config?: TokenConfig): TokenDraft => {
@@ -202,7 +206,7 @@ const TokenFields = <D extends TokenDraft>({
                 label="Access token TTL"
                 type="number"
                 placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}. 0 uses the max TTL.`}
+                description={`Max: ${secondsLabel(maxTtl)}.`}
                 value={draft.accessTokenTTL}
                 onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
               />
@@ -221,7 +225,7 @@ const TokenFields = <D extends TokenDraft>({
                 label="Access token max TTL"
                 type="number"
                 placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum.`}
+                description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum: tokens can be renewed indefinitely.`}
                 value={draft.accessTokenMaxTTL}
                 onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
               />
@@ -522,7 +526,10 @@ export const accessTokenItems = (config: TokenConfig): DataListItem[] => [
   ...(config.accessTokenPeriod
     ? [["Access token period", secondsLabel(config.accessTokenPeriod)] as DataListItem]
     : [
-        ["Access token TTL", ttlLabel(config.accessTokenTTL)] as DataListItem,
+        [
+          "Access token TTL",
+          ttlLabel(config.accessTokenTTL, config.accessTokenMaxTTL)
+        ] as DataListItem,
         ["Access token max TTL", maxTtlLabel(config.accessTokenMaxTTL)] as DataListItem
       ]),
   [

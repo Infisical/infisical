@@ -199,10 +199,11 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
           () => authenticateWithPassport(req, res)
         );
 
-        const { accessToken, identityLdapAuth, identity } = await server.services.identityLdapAuth.login({
-          identityId: authIdentityId,
-          organizationSlug: req.body.organizationSlug
-        });
+        const { accessToken, identityLdapAuth, identityAccessToken, identity } =
+          await server.services.identityLdapAuth.login({
+            identityId: authIdentityId,
+            organizationSlug: req.body.organizationSlug
+          });
 
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
@@ -242,7 +243,7 @@ export const registerIdentityLdapAuthRouter = async (server: FastifyZodProvider)
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityLdapAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityLdapAuth.accessTokenMaxTTL
         };
       } catch (error) {

@@ -637,6 +637,7 @@ export const identityTlsCertAuthServiceFactory = ({
     const identityTlsCertAuth = await identityTlsCertAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityTlsCertAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityTlsCertAuth.accessTokenTTL) >
         (accessTokenMaxTTL ?? identityTlsCertAuth.accessTokenMaxTTL)

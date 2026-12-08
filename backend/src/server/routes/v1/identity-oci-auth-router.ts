@@ -102,7 +102,7 @@ export const registerIdentityOciAuthRouter = async (server: FastifyZodProvider) 
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityOciAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityOciAuth.accessTokenMaxTTL
         };
       } catch (error) {

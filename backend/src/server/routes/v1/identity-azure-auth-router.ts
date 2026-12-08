@@ -85,7 +85,7 @@ export const registerIdentityAzureAuthRouter = async (server: FastifyZodProvider
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityAzureAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityAzureAuth.accessTokenMaxTTL
         };
       } catch (error) {

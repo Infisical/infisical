@@ -1164,6 +1164,7 @@ export const identityKubernetesAuthServiceFactory = ({
     const identityKubernetesAuth = await identityKubernetesAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityKubernetesAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityKubernetesAuth.accessTokenTTL) >
         (accessTokenMaxTTL ?? identityKubernetesAuth.accessTokenMaxTTL)

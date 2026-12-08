@@ -42,11 +42,16 @@ import { SecondsDurationInput } from "./shared/SecondsDurationInput";
 import { TrustedIpsField } from "./shared/TrustedIpsField";
 import { IDENTITY_AUTH_FORM_ID, IdentityFormTab } from "./types";
 
-const buildSchema = (maxAccessTokenTTL: number) =>
-  z
+const buildSchema = (maxAccessTokenTTL: number) => {
+  const ttlFields = [
+    ["accessTokenTTL", accessTokenTtlSchema(maxAccessTokenTTL, "Access Token TTL")],
+    ["accessTokenMaxTTL", accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Max TTL")]
+  ] as const;
+
+  return z
     .object({
-      accessTokenTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token TTL"),
-      accessTokenMaxTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Max TTL"),
+      accessTokenTTL: z.string(),
+      accessTokenMaxTTL: z.string(),
       accessTokenPeriod: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Period", {
         allowEmpty: true
       }).optional(),
@@ -71,7 +76,16 @@ const buildSchema = (maxAccessTokenTTL: number) =>
     })
     .required()
     .superRefine(superRefineLockout)
-    .superRefine(superRefineAccessTokenTtl);
+    .superRefine((data, ctx) => {
+      // TTL and Max TTL are hidden and ignored while a period is set
+      if (Number(data.accessTokenPeriod) > 0) return;
+      ttlFields.forEach(([key, schema]) => {
+        const message = schema.safeParse(data[key]).error?.issues[0].message;
+        if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [key] });
+      });
+      superRefineAccessTokenTtl(data, ctx);
+    });
+};
 
 export type FormData = z.infer<ReturnType<typeof buildSchema>>;
 

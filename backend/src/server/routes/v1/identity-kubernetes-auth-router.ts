@@ -117,7 +117,7 @@ export const registerIdentityKubernetesRouter = async (server: FastifyZodProvide
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityKubernetesAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityKubernetesAuth.accessTokenMaxTTL
         };
       } catch (error) {

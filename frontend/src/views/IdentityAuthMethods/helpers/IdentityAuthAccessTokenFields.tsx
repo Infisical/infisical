@@ -2,6 +2,12 @@ import { describeDurationSeconds } from "@app/helpers/datetime";
 
 import { IdentityAuthFieldDisplay } from "./IdentityAuthFieldDisplay";
 
+// A TTL of 0 falls back to the max TTL, or to the instance's token age limit when there is no max.
+const ttlLabel = (ttl: number, maxTtl: number) => {
+  if (ttl > 0) return describeDurationSeconds(ttl).label;
+  return maxTtl > 0 ? "Uses max TTL" : "Instance maximum";
+};
+
 type Props = {
   accessTokenTTL: number;
   accessTokenMaxTTL: number;
@@ -31,7 +37,7 @@ export const IdentityAuthAccessTokenFields = ({
     ) : (
       <>
         <IdentityAuthFieldDisplay label="Access Token TTL">
-          {accessTokenTTL > 0 ? describeDurationSeconds(accessTokenTTL).label : "Uses max TTL"}
+          {ttlLabel(accessTokenTTL, accessTokenMaxTTL)}
         </IdentityAuthFieldDisplay>
         <IdentityAuthFieldDisplay label="Access Token Max TTL">
           {accessTokenMaxTTL > 0 ? describeDurationSeconds(accessTokenMaxTTL).label : "No maximum"}

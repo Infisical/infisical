@@ -155,7 +155,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityTlsCertAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL
         };
       } catch (error) {

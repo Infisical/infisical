@@ -381,6 +381,7 @@ export const identityAzureAuthServiceFactory = ({
     const identityGcpAuth = await identityAzureAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityGcpAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityGcpAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityGcpAuth.accessTokenMaxTTL)
     ) {

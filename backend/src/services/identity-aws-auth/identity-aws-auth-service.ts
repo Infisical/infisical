@@ -461,6 +461,7 @@ export const identityAwsAuthServiceFactory = ({
     }
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityAwsAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityAwsAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityAwsAuth.accessTokenMaxTTL)
     ) {

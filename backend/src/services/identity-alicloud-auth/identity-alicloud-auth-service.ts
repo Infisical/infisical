@@ -382,6 +382,7 @@ export const identityAliCloudAuthServiceFactory = ({
     const identityAliCloudAuth = await identityAliCloudAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityAliCloudAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityAliCloudAuth.accessTokenTTL) >
         (accessTokenMaxTTL ?? identityAliCloudAuth.accessTokenMaxTTL)

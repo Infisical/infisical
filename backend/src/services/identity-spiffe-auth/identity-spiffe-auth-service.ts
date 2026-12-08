@@ -656,6 +656,7 @@ export const identitySpiffeAuthServiceFactory = ({
     const identitySpiffeAuth = await identitySpiffeAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identitySpiffeAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identitySpiffeAuth.accessTokenTTL) >
         (accessTokenMaxTTL ?? identitySpiffeAuth.accessTokenMaxTTL)

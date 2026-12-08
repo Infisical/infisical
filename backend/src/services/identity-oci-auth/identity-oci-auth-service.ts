@@ -417,6 +417,7 @@ export const identityOciAuthServiceFactory = ({
     const identityOciAuth = await identityOciAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityOciAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityOciAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityOciAuth.accessTokenMaxTTL)
     ) {

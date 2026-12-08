@@ -203,6 +203,7 @@ export const identityTokenAuthServiceFactory = ({
     const identityTokenAuth = await identityTokenAuthDAL.findOne({ identityId });
 
     if (
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
       (accessTokenMaxTTL ?? identityTokenAuth.accessTokenMaxTTL) > 0 &&
       (accessTokenTTL ?? identityTokenAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityTokenAuth.accessTokenMaxTTL)
     ) {
