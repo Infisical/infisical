@@ -94,7 +94,7 @@ export const AccessRestrictedDialog = ({
   // when non-modal, so keyboard focus would be pulled in and could never reach the page chrome
   // again. The grid stacks panel over backdrop so the gate is as tall as the larger of the two.
   return (
-    <div className={cn("grid w-full py-2", className)}>
+    <div className={cn("grid w-full grid-cols-[minmax(0,1fr)] py-2", className)}>
       <div className="col-start-1 row-start-1">
         <RedactedBackdrop />
       </div>

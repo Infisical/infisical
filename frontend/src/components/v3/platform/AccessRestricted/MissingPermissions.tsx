@@ -32,11 +32,9 @@ export const MissingPermissions = ({ missing, className }: Props) => {
         className="grid min-w-0 flex-1 grid-cols-1 gap-x-3 py-0.5 font-mono text-xs leading-relaxed @md/missing:grid-cols-[max-content_minmax(0,1fr)]"
       >
         {labels.map((label) => (
-          <div key={`${label.action}:${label.subject}`} className="contents">
+          <div key={`${label.action}:${label.subject}`} className="contents [&:last-child>dd]:mb-0">
             <dt className="break-words text-muted">{label.action}</dt>
-            <dd className="mb-1.5 break-words text-foreground last:mb-0 @md/missing:mb-0">
-              {label.subject}
-            </dd>
+            <dd className="mb-1.5 break-words text-foreground @md/missing:mb-0">{label.subject}</dd>
           </div>
         ))}
       </dl>
