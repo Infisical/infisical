@@ -64084,14 +64084,27 @@ type CompleteAccountSignupV3JSONBody struct {
 
 // CompleteAccountSignupV3JSONBody0 defines parameters for CompleteAccountSignupV3.
 type CompleteAccountSignupV3JSONBody0 struct {
-	AttributionSource *string                              `json:"attributionSource,omitempty"`
-	Email             string                               `json:"email"`
-	FirstName         string                               `json:"firstName"`
-	HubspotUtk        *string                              `json:"hubspotUtk,omitempty"`
-	LastName          *string                              `json:"lastName,omitempty"`
-	OrganizationName  *string                              `json:"organizationName,omitempty"`
-	Password          string                               `json:"password"`
-	Type              CompleteAccountSignupV3JSONBody0Type `json:"type"`
+	AttributionSource *string `json:"attributionSource,omitempty"`
+	Email             string  `json:"email"`
+	FirstName         string  `json:"firstName"`
+	FirstTouch        *struct {
+		Gclid       *string `json:"gclid,omitempty"`
+		LandingPage *string `json:"landingPage,omitempty"`
+		LiFatId     *string `json:"liFatId,omitempty"`
+		Msclkid     *string `json:"msclkid,omitempty"`
+		Referrer    *string `json:"referrer,omitempty"`
+		UtmCampaign *string `json:"utmCampaign,omitempty"`
+		UtmContent  *string `json:"utmContent,omitempty"`
+		UtmMedium   *string `json:"utmMedium,omitempty"`
+		UtmSource   *string `json:"utmSource,omitempty"`
+		UtmTerm     *string `json:"utmTerm,omitempty"`
+	} `json:"firstTouch,omitempty"`
+	HubspotUtk       *string                              `json:"hubspotUtk,omitempty"`
+	LastName         *string                              `json:"lastName,omitempty"`
+	OrganizationName *string                              `json:"organizationName,omitempty"`
+	Password         string                               `json:"password"`
+	SignupPageUri    *string                              `json:"signupPageUri,omitempty"`
+	Type             CompleteAccountSignupV3JSONBody0Type `json:"type"`
 }
 
 // CompleteAccountSignupV3JSONBody0Type defines parameters for CompleteAccountSignupV3.
@@ -64099,9 +64112,22 @@ type CompleteAccountSignupV3JSONBody0Type string
 
 // CompleteAccountSignupV3JSONBody1 defines parameters for CompleteAccountSignupV3.
 type CompleteAccountSignupV3JSONBody1 struct {
-	Code       string                               `json:"code"`
-	HubspotUtk *string                              `json:"hubspotUtk,omitempty"`
-	Type       CompleteAccountSignupV3JSONBody1Type `json:"type"`
+	Code       string `json:"code"`
+	FirstTouch *struct {
+		Gclid       *string `json:"gclid,omitempty"`
+		LandingPage *string `json:"landingPage,omitempty"`
+		LiFatId     *string `json:"liFatId,omitempty"`
+		Msclkid     *string `json:"msclkid,omitempty"`
+		Referrer    *string `json:"referrer,omitempty"`
+		UtmCampaign *string `json:"utmCampaign,omitempty"`
+		UtmContent  *string `json:"utmContent,omitempty"`
+		UtmMedium   *string `json:"utmMedium,omitempty"`
+		UtmSource   *string `json:"utmSource,omitempty"`
+		UtmTerm     *string `json:"utmTerm,omitempty"`
+	} `json:"firstTouch,omitempty"`
+	HubspotUtk    *string                              `json:"hubspotUtk,omitempty"`
+	SignupPageUri *string                              `json:"signupPageUri,omitempty"`
+	Type          CompleteAccountSignupV3JSONBody1Type `json:"type"`
 }
 
 // CompleteAccountSignupV3JSONBody1Type defines parameters for CompleteAccountSignupV3.
