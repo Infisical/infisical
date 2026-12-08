@@ -12,10 +12,3 @@
   justify-content: space-between;
   gap: var(--cipher-space-8);
 }
-.sent {
-  display: flex;
-  align-items: center;
-  gap: var(--cipher-space-8);
-  margin: 0;
-  color: var(--cipher-color-success);
-}

@@ -6,16 +6,9 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { useAppShell } from "@infisical/cipher/ui/top-bar";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  CircleCheckIcon,
-  FrownIcon,
-  type LucideIcon,
-  MehIcon,
-  SendHorizontalIcon,
-  SmileIcon,
-  XIcon
-} from "lucide-react";
+import { FrownIcon, type LucideIcon, MehIcon, SmileIcon, XIcon } from "lucide-react";
 
 import {
   analytics,
@@ -109,7 +102,12 @@ export function FeedbackCard({
   const [sent, setSent] = useState(false);
   const dismissTimeout = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const setNavigationOpen = useAppShell()?.setNavigationOpen;
+
   useEffect(() => () => clearTimeout(dismissTimeout.current), []);
+  useEffect(() => {
+    if (open) setNavigationOpen?.(false);
+  }, [open, setNavigationOpen]);
 
   if (!open) return null;
 
@@ -144,7 +142,7 @@ export function FeedbackCard({
   };
 
   let title = "Send feedback";
-  if (sent) title = "Feedback sent";
+  if (sent) title = "Thanks for the feedback";
   else if (prompted) title = "How's the new UI working for you?";
 
   return (
@@ -179,20 +177,18 @@ export function FeedbackCard({
                   </Tooltip>
                 ))}
               </ToggleGroup>
-              <Button variant="primary" size="sm" icon={SendHorizontalIcon} onClick={send}>
+              <Button variant="primary" size="sm" onClick={send}>
                 Send
               </Button>
             </div>
           )
         }
       >
-        {sent ? (
-          <p className={styles.sent}>
-            <CircleCheckIcon size={16} />
-            Thanks for the feedback.
-          </p>
-        ) : (
-          <Field description="Goes to the Infisical team. Don't include secrets." error={error}>
+        {!sent && (
+          <Field
+            description="Sent to the Infisical team with your name and email. Don't include secrets."
+            error={error}
+          >
             <Textarea
               aria-label="Feedback"
               placeholder="What's working, what isn't, what's missing?"
