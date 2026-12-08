@@ -144,6 +144,7 @@ import {
 import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
+import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
@@ -385,6 +386,7 @@ export const OverviewPage = () => {
   setEnvironmentOptions(projectEnvironments);
   const planGates = usePlanGateHost(projectId, projectEnvironments.length);
   const activationNudge = useSecretsActivationNudge();
+  const notifyChangeRequest = useChangeRequestToast(orgId, projectId);
   const startRowAction = (next: RowAction) =>
     next.kind === "folder" && next.action === "access"
       ? planGates.guard("folderAccess", () => setRowAction(next))
@@ -726,11 +728,7 @@ export const OverviewPage = () => {
       ({ written, held }) => {
         if (!feedback) return true;
         if (held.length && !written.length) {
-          toast({
-            tone: "neutral",
-            title: "Change request opened",
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          notifyChangeRequest(held, "Change request opened");
           return true;
         }
         const isHeld = (environment: string, secretPath: string) =>
@@ -1025,15 +1023,18 @@ export const OverviewPage = () => {
             changes.some((change) => change.type === "create" && change.next?.kind === "secret")
           )
             activationNudge.checkActivation();
-          toast(
-            response.approval
-              ? {
-                  tone: "neutral",
-                  title: "Change request opened",
-                  description: "An approval policy covers this folder, so changes wait for review."
+          if (response.approval)
+            notifyChangeRequest(
+              [
+                {
+                  environment: target.environment,
+                  path: target.path,
+                  requestId: response.approval.id
                 }
-              : { tone: "ok", title }
-          );
+              ],
+              "Change request opened"
+            );
+          else toast({ tone: "ok", title });
         },
         (error: unknown) => {
           if (wasErrorReported(error)) return;
@@ -1161,11 +1162,23 @@ export const OverviewPage = () => {
           return;
         }
         if (result.value.approval) {
-          toast({
-            tone: "neutral",
-            title: `Change request opened for ${label}`,
-            description: "An approval policy covers this folder, so changes wait for review."
-          });
+          if (group.projectId === projectId)
+            notifyChangeRequest(
+              [
+                {
+                  environment: group.environment,
+                  path: group.secretPath,
+                  requestId: result.value.approval.id
+                }
+              ],
+              `Change request opened for ${label}`
+            );
+          else
+            toast({
+              tone: "neutral",
+              title: `Change request opened for ${label}`,
+              description: "An approval policy covers this folder, so changes wait for review."
+            });
           return;
         }
         toast({ tone: "ok", title: `Saved ${changeCount(inGroup(key).length)} in ${label}` });

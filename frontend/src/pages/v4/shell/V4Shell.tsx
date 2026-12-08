@@ -345,6 +345,7 @@ export const V4Shell = ({
             <NotificationInbox orgId={orgId} inbox={inbox} />
           </Popover>
           <Sidebar
+            className={styles.sidebar}
             label="Main"
             sections={shown.sections}
             scope={

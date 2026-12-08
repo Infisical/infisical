@@ -1,3 +1,5 @@
+import type { FeedbackSurveySentProperties } from "./feedback";
+
 export const AnalyticsEvent = {
   SecretsOverviewViewed: "Secrets Overview Viewed",
   SecretsOverviewLoaded: "Secrets Overview Loaded",
@@ -23,6 +25,7 @@ export const AnalyticsEvent = {
   AgentVaultRedirectClicked: "Agent Vault Redirect Clicked",
   NativeIntegrationCreationBlockedModalViewed: "Native Integration Creation Blocked Modal Viewed",
   SecretApprovalReviewSubmitted: "Secret Approval Review Submitted",
+  FeedbackSurveySent: "survey sent",
   V4SwitchedOn: "V4 Switched On",
   V4SwitchedOff: "V4 Switched Off",
   V4DailySession: "V4 Daily Session"
@@ -280,6 +283,7 @@ export type OrganizationAnalyticsEventMap = {
   [AnalyticsEvent.AgentVaultRedirectClicked]: AgentVaultRedirectClickedProperties;
   [AnalyticsEvent.NativeIntegrationCreationBlockedModalViewed]: NativeIntegrationCreationBlockedModalViewedProperties;
   [AnalyticsEvent.SecretApprovalReviewSubmitted]: SecretApprovalReviewSubmittedProperties;
+  [AnalyticsEvent.FeedbackSurveySent]: FeedbackSurveySentProperties;
   [AnalyticsEvent.V4SwitchedOn]: V4SwitchedProperties;
   [AnalyticsEvent.V4SwitchedOff]: V4SwitchedProperties;
   [AnalyticsEvent.V4DailySession]: Record<string, never>;

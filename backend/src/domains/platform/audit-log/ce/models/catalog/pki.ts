@@ -1116,6 +1116,7 @@ export interface TriggerCertificateRequestValidationEvent {
   type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION;
   metadata: {
     certificateRequestId: string;
+    commonName?: string;
     applicationId?: string | null;
     applicationName?: string | null;
     status: string;

@@ -1242,6 +1242,8 @@ export const registerRoutes = async (
     ? clickhouseAuditLogDALFactory(clickhouse, db, envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME)
     : undefined;
 
+  const certificateDAL = certificateDALFactory(db);
+  const certificateRequestDAL = certificateRequestDALFactory(db);
   const auditLogService = auditLogServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -1256,6 +1258,8 @@ export const registerRoutes = async (
     smtpService,
     userDAL,
     inAppNotificationService,
+    certificateDAL,
+    certificateRequestDAL,
     resolvePamAuditScope: pamAuditLogScopeResolverFactory({
       projectPermissionService,
       projectDAL,
@@ -1396,7 +1400,8 @@ export const registerRoutes = async (
     folderCommitQueueService,
     kmsDataKeyService,
     secretTagDAL,
-    resourceMetadataDAL
+    resourceMetadataDAL,
+    licenseService
   });
 
   const telemetryService = telemetryServiceFactory({
@@ -1894,10 +1899,8 @@ export const registerRoutes = async (
   const acmeChallengeDAL = pkiAcmeChallengeDALFactory(db);
   const certificateCleanupConfigDAL = certificateCleanupConfigDALFactory(db);
   const certificateInventoryViewDAL = certificateInventoryViewDALFactory(db);
-  const certificateDAL = certificateDALFactory(db);
   const certificateBodyDAL = certificateBodyDALFactory(db);
   const certificateSecretDAL = certificateSecretDALFactory(db);
-  const certificateRequestDAL = certificateRequestDALFactory(db);
   const certificateSyncDAL = certificateSyncDALFactory(db);
 
   const pkiAlertDAL = pkiAlertDALFactory(db);
@@ -2408,7 +2411,8 @@ export const registerRoutes = async (
     gatewayV2DAL,
     gatewayPoolService,
     appConnectionDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   const pamSessionEventChunkDAL = pamSessionEventChunkDALFactory(db);
@@ -2434,7 +2438,8 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     identityDAL,
     gatewayV2Service,
-    usageMeteringService
+    usageMeteringService,
+    licenseService
   });
 
   const pamSessionExpirationService = pamSessionExpirationServiceFactory({
@@ -2812,7 +2817,8 @@ export const registerRoutes = async (
     secretV2BridgeService,
     secretValidationRuleService,
     reminderService,
-    keyStore
+    keyStore,
+    licenseService
   });
 
   const secretSharingService = secretSharingServiceFactory({
@@ -3124,8 +3130,10 @@ export const registerRoutes = async (
     secretChangePolicyService,
     projectDAL,
     secretV2BridgeService,
+    secretV2BridgeDAL,
     folderCommitDAL,
-    secretQueueService
+    secretQueueService,
+    licenseService
   });
 
   const identityOidcAuthService = identityOidcAuthServiceFactory({
@@ -4070,6 +4078,7 @@ export const registerRoutes = async (
     userDAL,
     gatewayV2Service,
     kmsDataKeyService,
+    licenseService,
     pamDeviceVerificationDAL
   });
 
@@ -4463,7 +4472,8 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     smtpService,
-    alertService
+    alertService,
+    licenseService
   });
 
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
@@ -4523,6 +4533,8 @@ export const registerRoutes = async (
     pamDiscoveredAccountDAL,
     pamAccountDependencyDAL,
     pamAccountDAL,
+    pamFolderDAL,
+    projectDAL,
     pamAccountService,
     pamAccountRotationService,
     kmsDataKeyService,
@@ -4531,7 +4543,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     queueService,
     cronJob,
-    auditLogService
+    auditLogService,
+    licenseService
   });
 
   const pamAccountHeartbeatService = pamAccountHeartbeatServiceFactory({
@@ -4564,6 +4577,9 @@ export const registerRoutes = async (
     userService,
     orgDAL,
     telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL,
+    keyStore,
     eventBusService
   });
 
@@ -4575,7 +4591,11 @@ export const registerRoutes = async (
     pamSessionEventChunkDAL,
     pamAccountDAL,
     kmsDataKeyService,
-    appConnectionDAL
+    appConnectionDAL,
+    keyStore,
+    gatewayV2Service,
+    auditLogService,
+    eventBusService
   });
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
@@ -4604,6 +4624,9 @@ export const registerRoutes = async (
     orgDAL,
     membershipDAL,
     telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL,
+    keyStore,
     eventBusService
   });
 
@@ -5135,7 +5158,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     folderService,
     folderDAL,
-    projectEnvDAL
+    projectEnvDAL,
+    licenseService
   });
 
   server.addHook("onClose", async () => domains.kmsCoreEe.stop());

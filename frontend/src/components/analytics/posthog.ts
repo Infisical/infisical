@@ -1,29 +1,28 @@
-import type { BeforeSendFn, PostHog } from "posthog-js";
+import type { CaptureResult, PostHog, Properties } from "posthog-js";
 import posthog from "posthog-js";
 
 import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
-
-// v4 events need only their own properties; page URLs can hold OAuth codes or resource names.
-const isPageUrlKey = (key: string) =>
-  key.startsWith("$") && /(url|pathname|referrer|referring_domain)$/.test(key);
-
-const withoutUrls = (properties?: Record<string, unknown>) =>
-  properties &&
-  Object.fromEntries(Object.entries(properties).filter(([key]) => !isPageUrlKey(key)));
-
-const beforeSend: BeforeSendFn = (event) =>
-  event?.event.startsWith("V4 ")
-    ? {
-        ...event,
-        properties: withoutUrls(event.properties) ?? event.properties,
-        $set: withoutUrls(event.$set),
-        $set_once: withoutUrls(event.$set_once)
-      }
-    : event;
-
 let initializationAttempted = false;
+
+const PAGE_URL_PROPERTY = /^\$.*(url|pathname|referrer|referring_domain)$/;
+
+const withoutPageUrls = (properties?: Properties) =>
+  properties &&
+  Object.fromEntries(Object.entries(properties).filter(([key]) => !PAGE_URL_PROPERTY.test(key)));
+
+// Feedback carries its own route-level page, and v4 events need only their own properties, so the
+// concrete URL (OAuth codes, resource names, folder paths) stays out of both.
+const scrubPageUrls = (result: CaptureResult | null) =>
+  result && (result.event === "survey sent" || result.event.startsWith("V4 "))
+    ? {
+        ...result,
+        properties: withoutPageUrls(result.properties) ?? {},
+        $set: withoutPageUrls(result.$set),
+        $set_once: withoutPageUrls(result.$set_once)
+      }
+    : result;
 
 export const isPostHogEnabled = () =>
   typeof window !== "undefined" &&
@@ -59,7 +58,7 @@ export const initPostHog = (): PostHog | undefined => {
       disable_conversations: true,
       disable_web_experiments: true,
       disable_external_dependency_loading: true,
-      before_send: beforeSend
+      before_send: scrubPageUrls
     });
     postHogClient = posthog;
   } catch (error) {
