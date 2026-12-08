@@ -1,8 +1,13 @@
 import { PostHog } from "posthog-node";
 
+import { ProjectType } from "@app/db/schemas";
 import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { TProjectsService } from "@app/domains/platform/projects/ce/module";
+import { TGatewayRootOrgUsage, TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import { TPamAccountDALFactory, TPamRootOrgUsage } from "@app/ee/services/pam-account/pam-account-dal";
+import { PamAccountType } from "@app/ee/services/pam/pam-enums";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
@@ -17,13 +22,99 @@ import { PostHogEventTypes } from "./telemetry-types";
 
 const AGGREGATED_EVENTS_HANDLER_TIMEOUT_MS = 8 * 60 * 1000;
 const PKI_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
+const PAM_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
+const GATEWAY_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
+const ORG_USAGE_BATCH_SIZE = 1000;
+const PAM_MEMBER_COUNT_CONCURRENCY = 5;
+
+type TOrgUsage = { organizationId: string; properties: Record<string, unknown> };
+
+type TPamOrgUsage = Omit<TPamRootOrgUsage, "rootOrgId"> & { memberUsers: number; memberIdentities: number };
+
+const ZERO_PAM_ORG_USAGE: TPamOrgUsage = {
+  accounts: 0,
+  accountsByType: {},
+  rotatingAccounts: 0,
+  accountsWithSessionsLast30Days: 0,
+  usersWithSessionsLast30Days: 0,
+  identitiesWithSessionsLast30Days: 0,
+  memberUsers: 0,
+  memberIdentities: 0
+};
+
+// Every type is written on every run, zero included, so a type an org stops using doesn't keep its last count.
+const buildPamOrgUsageProperties = ({
+  accounts,
+  accountsByType,
+  rotatingAccounts,
+  accountsWithSessionsLast30Days,
+  usersWithSessionsLast30Days,
+  identitiesWithSessionsLast30Days,
+  memberUsers,
+  memberIdentities,
+  countedAt
+}: TPamOrgUsage & { countedAt: string }) => ({
+  pam_accounts: accounts,
+  ...Object.fromEntries(
+    Object.values(PamAccountType).map((type) => [
+      `pam_accounts_${type.replaceAll("-", "_")}`,
+      accountsByType[type] ?? 0
+    ])
+  ),
+  pam_accounts_rotating: rotatingAccounts,
+  pam_accounts_with_sessions_30d: accountsWithSessionsLast30Days,
+  pam_member_users: memberUsers,
+  pam_member_identities: memberIdentities,
+  pam_users_with_sessions_30d: usersWithSessionsLast30Days,
+  pam_identities_with_sessions_30d: identitiesWithSessionsLast30Days,
+  pam_usage_counted_at: countedAt
+});
+
+const ZERO_GATEWAY_ORG_USAGE: Omit<TGatewayRootOrgUsage, "rootOrgId"> = {
+  gateways: 0,
+  reachableGateways: 0,
+  directOnlyGateways: 0,
+  relayOnlyGateways: 0,
+  directAndRelayGateways: 0,
+  gatewaysWithUnreportedCliVersion: 0,
+  gatewaysWithUnknownCliVersion: 0,
+  oldestCliVersion: null,
+  newestCliVersion: null
+};
+
+const buildGatewayOrgUsageProperties = ({
+  gateways,
+  reachableGateways,
+  directOnlyGateways,
+  relayOnlyGateways,
+  directAndRelayGateways,
+  gatewaysWithUnreportedCliVersion,
+  gatewaysWithUnknownCliVersion,
+  oldestCliVersion,
+  newestCliVersion,
+  countedAt
+}: Omit<TGatewayRootOrgUsage, "rootOrgId"> & { countedAt: string }) => ({
+  gateways,
+  gateways_reachable: reachableGateways,
+  gateways_direct_only: directOnlyGateways,
+  gateways_relay_only: relayOnlyGateways,
+  gateways_direct_and_relay: directAndRelayGateways,
+  gateways_cli_version_unreported: gatewaysWithUnreportedCliVersion,
+  gateways_cli_version_unknown: gatewaysWithUnknownCliVersion,
+  gateway_cli_version_oldest: oldestCliVersion,
+  gateway_cli_version_newest: newestCliVersion,
+  gateway_usage_counted_at: countedAt
+});
 
 type TTelemetryQueueServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   cronJob: TCronJobFactory;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "deleteItem">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "getItemPrimary" | "deleteItem" | "setItem">;
   telemetryDAL: TTelemetryDALFactory;
   certManagerService: TCertManagerService;
+  pamAccountDAL: Pick<TPamAccountDALFactory, "getUsageByRootOrg">;
+  gatewayV2DAL: Pick<TGatewayV2DALFactory, "getUsageByRootOrg">;
+  projectsService: Pick<TProjectsService, "countProjectIdentitiesByKind">;
   telemetryService: Pick<TTelemetryServiceFactory, "processAggregatedEvents" | "setOrgGroupProperties">;
 };
 
@@ -35,6 +126,9 @@ export const telemetryQueueServiceFactory = ({
   keyStore,
   telemetryDAL,
   certManagerService,
+  pamAccountDAL,
+  gatewayV2DAL,
+  projectsService,
   telemetryService
 }: TTelemetryQueueServiceFactoryDep) => {
   const appCfg = getConfig();
@@ -123,11 +217,133 @@ export const telemetryQueueServiceFactory = ({
     });
   };
 
+  // The shared telemetry client sends in the background once 20 messages are queued and only logs a batch PostHog
+  // refuses, so each run gets its own client that sends only on flush(), which rejects when a batch is refused.
+  const sendOrgUsage = async (orgs: TOrgUsage[]) => {
+    const client = new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
+      host: appCfg.POSTHOG_HOST,
+      flushAt: ORG_USAGE_BATCH_SIZE + 1,
+      maxQueueSize: ORG_USAGE_BATCH_SIZE + 1,
+      flushInterval: 0
+    });
+
+    for (let i = 0; i < orgs.length; i += ORG_USAGE_BATCH_SIZE) {
+      orgs.slice(i, i + ORG_USAGE_BATCH_SIZE).forEach(({ organizationId, properties }) => {
+        client.groupIdentify({ groupType: "organization", groupKey: organizationId, properties });
+      });
+      // eslint-disable-next-line no-await-in-loop
+      await client.flush();
+    }
+  };
+
+  // PostHog keeps a group's properties until they are overwritten, so an org reported last run that is missing now
+  // gets zeros. Every org about to be sent is stored first, since PostHog can accept one batch and refuse a later
+  // one, and the list drops an org only once a run that sent its zeros succeeds. The list never expires, like the
+  // properties it tracks, and is read from the primary so a lagging replica can't hide an org.
+  const reportOrgUsage = async ({
+    reportedOrgsKey,
+    orgs,
+    zeroProperties
+  }: {
+    reportedOrgsKey: string;
+    orgs: TOrgUsage[];
+    zeroProperties: Record<string, unknown>;
+  }) => {
+    const saveReportedOrgIds = (orgIds: Set<string>) => keyStore.setItem(reportedOrgsKey, JSON.stringify([...orgIds]));
+
+    const reportedOrgIds = new Set(orgs.map(({ organizationId }) => organizationId));
+    const previousOrgIds = JSON.parse((await keyStore.getItemPrimary(reportedOrgsKey)) || "[]") as string[];
+    const droppedOrgIds = previousOrgIds.filter((orgId) => !reportedOrgIds.has(orgId));
+
+    await saveReportedOrgIds(new Set([...previousOrgIds, ...reportedOrgIds]));
+    await sendOrgUsage([
+      ...orgs,
+      ...droppedOrgIds.map((organizationId) => ({ organizationId, properties: zeroProperties }))
+    ]);
+    await saveReportedOrgIds(reportedOrgIds);
+
+    return { orgCount: reportedOrgIds.size, droppedOrgCount: droppedOrgIds.length };
+  };
+
+  // Counted the way PAM bills identities (pam_identities): direct and group members, sub-orgs included.
+  const countPamMembers = async (rootOrgIds: string[]) => {
+    const members = new Map<string, { users: number; identities: number }>();
+    for (let i = 0; i < rootOrgIds.length; i += PAM_MEMBER_COUNT_CONCURRENCY) {
+      const chunk = rootOrgIds.slice(i, i + PAM_MEMBER_COUNT_CONCURRENCY);
+      // eslint-disable-next-line no-await-in-loop
+      const counts = await Promise.all(
+        chunk.map((rootOrgId) => projectsService.countProjectIdentitiesByKind(ProjectType.PAM, rootOrgId))
+      );
+      chunk.forEach((rootOrgId, index) => members.set(rootOrgId, counts[index]));
+    }
+    return members;
+  };
+
+  const startPamOrgUsageJob = () => {
+    if (!appCfg.INFISICAL_CLOUD || !postHog) return;
+
+    cronJob.register({
+      name: CronJobName.TelemetryPamOrgUsage,
+      pattern: "0 3 * * *",
+      runHashTtlS: 3 * 24 * 60 * 60,
+      handlerTimeoutMs: PAM_ORG_USAGE_HANDLER_TIMEOUT_MS,
+      leaseDurationMs: PAM_ORG_USAGE_HANDLER_TIMEOUT_MS,
+      handler: async () => {
+        const usage = await pamAccountDAL.getUsageByRootOrg();
+        const members = await countPamMembers(usage.map(({ rootOrgId }) => rootOrgId));
+        const countedAt = new Date().toISOString();
+
+        const { orgCount, droppedOrgCount } = await reportOrgUsage({
+          reportedOrgsKey: KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs,
+          orgs: usage.map(({ rootOrgId, ...counts }) => ({
+            organizationId: rootOrgId,
+            properties: buildPamOrgUsageProperties({
+              ...counts,
+              memberUsers: members.get(rootOrgId)?.users ?? 0,
+              memberIdentities: members.get(rootOrgId)?.identities ?? 0,
+              countedAt
+            })
+          })),
+          zeroProperties: buildPamOrgUsageProperties({ ...ZERO_PAM_ORG_USAGE, countedAt })
+        });
+        logger.info(`telemetry: updated PAM org usage [orgCount=${orgCount}] [droppedOrgCount=${droppedOrgCount}]`);
+      }
+    });
+  };
+
+  const startGatewayOrgUsageJob = () => {
+    if (!appCfg.INFISICAL_CLOUD || !postHog) return;
+
+    cronJob.register({
+      name: CronJobName.TelemetryGatewayOrgUsage,
+      pattern: "0 4 * * *",
+      runHashTtlS: 3 * 24 * 60 * 60,
+      handlerTimeoutMs: GATEWAY_ORG_USAGE_HANDLER_TIMEOUT_MS,
+      leaseDurationMs: GATEWAY_ORG_USAGE_HANDLER_TIMEOUT_MS,
+      handler: async () => {
+        const usage = await gatewayV2DAL.getUsageByRootOrg();
+        const countedAt = new Date().toISOString();
+
+        const { orgCount, droppedOrgCount } = await reportOrgUsage({
+          reportedOrgsKey: KeyStorePrefixes.TelemetryGatewayOrgUsageReportedOrgs,
+          orgs: usage.map(({ rootOrgId, ...counts }) => ({
+            organizationId: rootOrgId,
+            properties: buildGatewayOrgUsageProperties({ ...counts, countedAt })
+          })),
+          zeroProperties: buildGatewayOrgUsageProperties({ ...ZERO_GATEWAY_ORG_USAGE, countedAt })
+        });
+        logger.info(`telemetry: updated gateway org usage [orgCount=${orgCount}] [droppedOrgCount=${droppedOrgCount}]`);
+      }
+    });
+  };
+
   logger.info("telemetry queue service initialized");
 
   return {
     startTelemetryCheck,
     startAggregatedEventsJob,
-    startPkiOrgUsageJob
+    startPkiOrgUsageJob,
+    startPamOrgUsageJob,
+    startGatewayOrgUsageJob
   };
 };
