@@ -35,9 +35,10 @@ export type TPendingOAuthAuthorization = {
   encryptedCodeVerifier: string;
   environment: string;
   secretPath: string;
-  // the code is only exchanged with the server the user started connecting to
+  // the code is only exchanged with, and the tokens later revoked at, the server the user started connecting to
   tokenUrl: string;
   clientId: string;
+  revocationUrl: string;
 };
 
 export type TUserTokenResult = {

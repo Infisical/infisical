@@ -263,7 +263,8 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       environment,
       secretPath,
       tokenUrl: providerInputs.tokenUrl,
-      clientId: providerInputs.clientId
+      clientId: providerInputs.clientId,
+      revocationUrl: providerInputs.revocationUrl
     };
     await keyStore.setItemWithExpiry(
       KeyStorePrefixes.DynamicSecretOAuthAuthorization(id),
@@ -356,10 +357,15 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     const { encryptor, decryptor } = await $getCipherPair(record.projectId);
     const providerInputs = await $parseUserTokenInputs(dynamicSecret, decryptor);
     // The edit lock only applies once a user is connected, so a first connect could otherwise send its code and the
-    // client secret to a token URL changed while the user was on the consent screen.
-    if (providerInputs.tokenUrl !== record.tokenUrl || providerInputs.clientId !== record.clientId) {
+    // client secret to a token URL changed while the user was on the consent screen, or store tokens that a changed
+    // revocation URL would later receive.
+    if (
+      providerInputs.tokenUrl !== record.tokenUrl ||
+      providerInputs.clientId !== record.clientId ||
+      providerInputs.revocationUrl !== record.revocationUrl
+    ) {
       throw new BadRequestError({
-        message: `The token URL or client ID of dynamic secret '${dynamicSecret.name}' changed while you were signing in. Start connecting again.`
+        message: `The token URL, client ID or revocation URL of dynamic secret '${dynamicSecret.name}' changed while you were signing in. Start connecting again.`
       });
     }
     const codeVerifier = decryptor({ cipherTextBlob: Buffer.from(record.encryptedCodeVerifier, "base64") }).toString();

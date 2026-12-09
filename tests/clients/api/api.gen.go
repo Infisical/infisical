@@ -13632,6 +13632,21 @@ const (
 	CreateDynamicSecretJSONBodyProvider27Inputs0GrantTypeClientCredentials CreateDynamicSecretJSONBodyProvider27Inputs0GrantType = "client-credentials"
 )
 
+// Defines values for CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0Method.
+const (
+	CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0MethodClientSecretBasic CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0Method = "client_secret_basic"
+)
+
+// Defines values for CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1Method.
+const (
+	CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1MethodClientSecretPost CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1Method = "client_secret_post"
+)
+
+// Defines values for CreateDynamicSecretJSONBodyProvider27Inputs1GrantType.
+const (
+	CreateDynamicSecretJSONBodyProvider27Inputs1GrantTypeAuthorizationCode CreateDynamicSecretJSONBodyProvider27Inputs1GrantType = "authorization-code"
+)
+
 // Defines values for CreateDynamicSecretJSONBodyProvider27Type.
 const (
 	CreateDynamicSecretJSONBodyProvider27TypeOauth2 CreateDynamicSecretJSONBodyProvider27Type = "oauth2"
@@ -49467,6 +49482,68 @@ type CreateDynamicSecretJSONBody_Provider_27_Inputs_0_ClientAuth struct {
 
 // CreateDynamicSecretJSONBodyProvider27Inputs0GrantType defines parameters for CreateDynamicSecret.
 type CreateDynamicSecretJSONBodyProvider27Inputs0GrantType string
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1 defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1 struct {
+	// AuthorizationUrl The authorization server's authorization endpoint, where users approve access.
+	AuthorizationUrl string `json:"authorizationUrl"`
+
+	// ClientAuth How Infisical authenticates the client to the token and revocation endpoints.
+	ClientAuth CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth `json:"clientAuth"`
+
+	// ClientId The OAuth 2.0 client ID.
+	ClientId string `json:"clientId"`
+
+	// ExtraParams Additional form parameters sent with each token request, such as audience or resource.
+	ExtraParams *[]struct {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	} `json:"extraParams,omitempty"`
+
+	// GrantType Issue access tokens that act as a user. Each user connects their own account once through the provider's consent screen, and their leases return tokens that act as them. Infisical refreshes the tokens.
+	GrantType CreateDynamicSecretJSONBodyProvider27Inputs1GrantType `json:"grantType"`
+
+	// RevocationUrl The authorization server's RFC 7009 token revocation endpoint.
+	RevocationUrl string `json:"revocationUrl"`
+
+	// Scope Space-separated scopes users approve when they connect. Changing them asks every user to connect again. Leave empty to use the client's default scopes.
+	Scope *string `json:"scope,omitempty"`
+
+	// TokenUrl The authorization server's token endpoint.
+	TokenUrl string `json:"tokenUrl"`
+}
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0 defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0 struct {
+	// ClientSecret The OAuth 2.0 client secret.
+	ClientSecret string `json:"clientSecret"`
+
+	// Method Send the client credentials in an HTTP Basic Authorization header.
+	Method CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0Method `json:"method"`
+}
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0Method defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0Method string
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1 defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1 struct {
+	// ClientSecret The OAuth 2.0 client secret.
+	ClientSecret string `json:"clientSecret"`
+
+	// Method Send the client credentials as client_id and client_secret form parameters.
+	Method CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1Method `json:"method"`
+}
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1Method defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1Method string
+
+// CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth struct {
+	union json.RawMessage
+}
+
+// CreateDynamicSecretJSONBodyProvider27Inputs1GrantType defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider27Inputs1GrantType string
 
 // CreateDynamicSecretJSONBody_Provider_27_Inputs defines parameters for CreateDynamicSecret.
 type CreateDynamicSecretJSONBody_Provider_27_Inputs struct {
@@ -89750,6 +89827,68 @@ func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_0_ClientAuth) UnmarshalJ
 	return err
 }
 
+// AsCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0 returns the union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth as a CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0
+func (t CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) AsCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0() (CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0, error) {
+	var body CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0 overwrites any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth as the provided CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) FromCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0(v CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0 performs a merge with any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth, using the provided CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) MergeCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0(v CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1 returns the union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth as a CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1
+func (t CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) AsCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1() (CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1, error) {
+	var body CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1 overwrites any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth as the provided CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) FromCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1(v CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1 performs a merge with any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth, using the provided CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) MergeCreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1(v CreateDynamicSecretJSONBodyProvider27Inputs1ClientAuth1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs_1_ClientAuth) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsCreateDynamicSecretJSONBodyProvider27Inputs0 returns the union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs as a CreateDynamicSecretJSONBodyProvider27Inputs0
 func (t CreateDynamicSecretJSONBody_Provider_27_Inputs) AsCreateDynamicSecretJSONBodyProvider27Inputs0() (CreateDynamicSecretJSONBodyProvider27Inputs0, error) {
 	var body CreateDynamicSecretJSONBodyProvider27Inputs0
@@ -89766,6 +89905,32 @@ func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs) FromCreateDynamicSecret
 
 // MergeCreateDynamicSecretJSONBodyProvider27Inputs0 performs a merge with any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs, using the provided CreateDynamicSecretJSONBodyProvider27Inputs0
 func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs) MergeCreateDynamicSecretJSONBodyProvider27Inputs0(v CreateDynamicSecretJSONBodyProvider27Inputs0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateDynamicSecretJSONBodyProvider27Inputs1 returns the union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs as a CreateDynamicSecretJSONBodyProvider27Inputs1
+func (t CreateDynamicSecretJSONBody_Provider_27_Inputs) AsCreateDynamicSecretJSONBodyProvider27Inputs1() (CreateDynamicSecretJSONBodyProvider27Inputs1, error) {
+	var body CreateDynamicSecretJSONBodyProvider27Inputs1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateDynamicSecretJSONBodyProvider27Inputs1 overwrites any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs as the provided CreateDynamicSecretJSONBodyProvider27Inputs1
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs) FromCreateDynamicSecretJSONBodyProvider27Inputs1(v CreateDynamicSecretJSONBodyProvider27Inputs1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateDynamicSecretJSONBodyProvider27Inputs1 performs a merge with any union data inside the CreateDynamicSecretJSONBody_Provider_27_Inputs, using the provided CreateDynamicSecretJSONBodyProvider27Inputs1
+func (t *CreateDynamicSecretJSONBody_Provider_27_Inputs) MergeCreateDynamicSecretJSONBodyProvider27Inputs1(v CreateDynamicSecretJSONBodyProvider27Inputs1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

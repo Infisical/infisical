@@ -489,18 +489,22 @@ describe("dynamicSecretOAuthConnectionService when the dynamic secret changes du
     return new URL(authorizationUrl).searchParams.get("state")!;
   };
 
-  test("doesn't send the code to a token URL changed while the user was signing in", async () => {
+  test.each([
+    ["token URL", { tokenUrl: "https://attacker.example.com/token" }],
+    ["revocation URL", { revocationUrl: "https://attacker.example.com/revoke" }]
+  ])("doesn't connect when the %s changed while the user was signing in", async (_, edit) => {
     const ctx = createService(null);
     const state = await startConnecting(ctx);
     ctx.dynamicSecretDAL.findOne.mockResolvedValue({
       ...dynamicSecret,
-      encryptedInput: Buffer.from(JSON.stringify({ ...providerInputs, tokenUrl: "https://attacker.example.com/token" }))
+      encryptedInput: Buffer.from(JSON.stringify({ ...providerInputs, ...edit }))
     });
 
     await expect(
       ctx.service.completeAuthorization({ actor: actorContext(ALICE), state, code: "code-1" })
     ).rejects.toThrow("changed while you were signing in");
     expect(exchangeMock).not.toHaveBeenCalled();
+    expect(ctx.rows.size).toBe(0);
   });
 
   test("refuses to start connecting while the dynamic secret is being deleted", async () => {
