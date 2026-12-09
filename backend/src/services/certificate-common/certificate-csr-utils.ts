@@ -92,7 +92,7 @@ export const isCsrKeyOfCertificate = (csr: x509.Pkcs10CertificateRequest, certif
   }
 };
 
-export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest) => {
+export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateRequest): Promise<boolean> => {
   const csrKeyAlgorithm = resolvePublicKeyAlgorithmName(csr.publicKey);
   assertCompositeAlgorithmAvailable(csrKeyAlgorithm);
   if (isCompositeAlgorithm(csrKeyAlgorithm)) {
@@ -117,16 +117,18 @@ export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateReq
         message: `The certificate signing request's ${csrKeyAlgorithm} signature is invalid, so it can't be shown to come from the private key of its public key. Supply the CSR exactly as it was generated.`
       });
     }
+    return true;
   }
+  return false;
 };
 
 // Renewal resubmits a stored CSR as "reuse the existing key pair", so it must be signed by, and carry
 // the public key of, the certificate it is stored against.
 export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x509.X509Certificate) => {
   const csr = parseCsr(csrPem);
-  await assertCompositeCsrSignature(csr);
+  const isCompositeSignatureVerified = await assertCompositeCsrSignature(csr);
 
-  const isSignatureValid = await csr.verify().catch(() => false);
+  const isSignatureValid = isCompositeSignatureVerified || (await csr.verify().catch(() => false));
   if (!isSignatureValid) {
     throw new BadRequestError({
       message:
@@ -160,7 +162,7 @@ export const assertCsrKeyIssuable = async ({
   keyUsages,
   hideCaName
 }: {
-  caName: string;
+  caName?: string;
   caKeyAlgorithm: string | null | undefined;
   csr: x509.Pkcs10CertificateRequest;
   keyUsages?: string[];

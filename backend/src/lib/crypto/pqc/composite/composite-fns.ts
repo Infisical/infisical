@@ -8,8 +8,13 @@ import { promisify } from "util";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { opensslDerivePublicKey, opensslSign, opensslVerify } from "../pqc-openssl";
-import { encodePkcs8, encodeSpki, extractRawKeyFromSpki } from "../pqc-utils";
-import { COMPOSITE_COMBINATIONS, CompositeClassicalAlgorithm, TCompositeCombination } from "./composite-algorithms";
+import { encodePkcs8, encodeSpki, extractRawKeyFromSpki, pqcOidToName } from "../pqc-utils";
+import {
+  COMPOSITE_COMBINATIONS,
+  CompositeClassicalAlgorithm,
+  isCompositeAlgorithm,
+  TCompositeCombination
+} from "./composite-algorithms";
 
 const MESSAGE_PREFIX = Buffer.from("CompositeAlgorithmSignatures2025", "ascii");
 const EMPTY_CONTEXT_LENGTH = Buffer.from([0]);
@@ -261,8 +266,8 @@ export const splitCompositePublicKeySpki = (combination: TCompositeCombination, 
 };
 
 export const findCompositeCombinationForSpki = (publicKeySpki: Buffer) => {
-  const { algorithm } = AsnConvert.parse(publicKeySpki, SubjectPublicKeyInfo).algorithm;
-  return Object.values(COMPOSITE_COMBINATIONS).find((combination) => combination.oid === algorithm);
+  const algorithmName = pqcOidToName(AsnConvert.parse(publicKeySpki, SubjectPublicKeyInfo).algorithm.algorithm);
+  return isCompositeAlgorithm(algorithmName) ? COMPOSITE_COMBINATIONS[algorithmName] : undefined;
 };
 
 export const importCompositePrivateKey = (combination: TCompositeCombination, privateKeyPkcs8: Buffer) => {

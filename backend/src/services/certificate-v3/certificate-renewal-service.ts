@@ -1832,7 +1832,8 @@ export const certificateRenewalServiceFactory = ({
           caName: ca?.name,
           caKeyAlgorithm: ca?.internalCa?.keyAlgorithm,
           keyAlgorithm: effectiveKeyAlgorithm,
-          keyUsages: certificateRequest.keyUsages
+          keyUsages: certificateRequest.keyUsages,
+          isSelfSigned: issuerType === IssuerType.SELF_SIGNED
         });
         if (issuerType === IssuerType.SELF_SIGNED) {
           assertSelfSignedSignatureMatchesKey(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);

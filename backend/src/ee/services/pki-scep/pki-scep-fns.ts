@@ -173,17 +173,25 @@ type TScepCa = {
   internalCa?: { keyAlgorithm?: string | null; activeCaCertId?: string | null } | null;
 };
 
-export const getScepUnsupportedReason = async (ca: TScepCa, deps: TScepCaChainDeps) => {
+export const inspectScepCa = async (ca: TScepCa, deps: TScepCaChainDeps) => {
   if (isCompositeAlgorithm(ca.internalCa?.keyAlgorithm)) {
-    return `SCEP enrollment can't use composite certificate authority '${ca.name}', because SCEP clients only support RSA and ECDSA. Use a certificate authority with an RSA or ECDSA key, or a different enrollment method.`;
+    return {
+      unsupportedReason: `SCEP enrollment can't use composite certificate authority '${ca.name}', because SCEP clients only support RSA and ECDSA. Give the profile a certificate authority with an RSA or ECDSA key, or use a different enrollment method.`
+    };
   }
-  if (!ca.internalCa?.activeCaCertId) return null;
+  if (!ca.internalCa?.activeCaCertId) return { unsupportedReason: null };
 
-  const { caCert, caCertChain } = await getCaCertChain({ caCertId: ca.internalCa.activeCaCertId, ...deps });
-  return containsCompositeCertificate(caCert, caCertChain)
-    ? `SCEP enrollment can't use certificate authority '${ca.name}', because its certificate chain has a composite certificate and SCEP clients only support RSA and ECDSA. Use a certificate authority whose whole chain is RSA or ECDSA, or a different enrollment method.`
-    : null;
+  const activeCaCertChain = await getCaCertChain({ caCertId: ca.internalCa.activeCaCertId, ...deps });
+  return {
+    unsupportedReason: containsCompositeCertificate(activeCaCertChain.caCert, activeCaCertChain.caCertChain)
+      ? `SCEP enrollment can't use certificate authority '${ca.name}', because its certificate chain has a composite certificate and SCEP clients only support RSA and ECDSA. Give the profile a certificate authority whose whole chain is RSA or ECDSA, or use a different enrollment method.`
+      : null,
+    activeCaCertChain
+  };
 };
+
+export const getScepUnsupportedReason = async (ca: TScepCa, deps: TScepCaChainDeps) =>
+  (await inspectScepCa(ca, deps)).unsupportedReason;
 
 export const assertCaSupportsScep = async (ca: TScepCa, deps: TScepCaChainDeps) => {
   const reason = await getScepUnsupportedReason(ca, deps);

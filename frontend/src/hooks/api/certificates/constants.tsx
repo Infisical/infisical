@@ -269,8 +269,8 @@ export const getSignatureIncompatibilityReason = (
     (certKeyAlgorithmToNameMap as Record<string, string | undefined>)[ownKeyAlgorithm] ??
     ownKeyAlgorithm;
   return isPqcAlgorithm(ownKeyAlgorithm)
-    ? `A ${keyName} key can only sign with ${keyName}.`
-    : `A ${keyName} key can't sign with a post-quantum signature algorithm.`;
+    ? `An ${keyName} key can only sign with ${keyName}.`
+    : `An ${keyName} key can't sign with a post-quantum signature algorithm.`;
 };
 
 export const getCaKeyIncompatibilityReason = (

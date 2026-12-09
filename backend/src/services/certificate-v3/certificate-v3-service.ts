@@ -699,7 +699,8 @@ export const certificateV3ServiceFactory = ({
       caName: profileCa?.name,
       caKeyAlgorithm: profileCa?.internalCa?.keyAlgorithm,
       keyAlgorithm: certificateRequestWithDefaults.keyAlgorithm,
-      keyUsages: certificateRequestWithDefaults.keyUsages
+      keyUsages: certificateRequestWithDefaults.keyUsages,
+      isSelfSigned: !profile.caId
     });
     if (!profile.caId) {
       if (
@@ -2068,7 +2069,8 @@ export const certificateV3ServiceFactory = ({
       caName: preflightCa?.name,
       caKeyAlgorithm: preflightCa?.internalCa?.keyAlgorithm,
       keyAlgorithm: mappedCertificateRequest.keyAlgorithm,
-      keyUsages: mappedCertificateRequest.keyUsages
+      keyUsages: mappedCertificateRequest.keyUsages,
+      isSelfSigned: !profile.caId
     });
 
     const validationResult = await certificatePolicyService.validateCertificateRequest(

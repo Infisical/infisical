@@ -103,13 +103,14 @@ export const assertCaCanIssueKeyAlgorithm = ({
   keyAlgorithm,
   hideCaName
 }: {
-  caName: string;
+  caName?: string;
   caKeyAlgorithm: string | null | undefined;
   keyAlgorithm: string | null | undefined;
   hideCaName?: boolean;
 }) => {
   if (isCompositeAlgorithm(keyAlgorithm) && !isCompositeAlgorithm(caKeyAlgorithm)) {
-    const caLabel = hideCaName ? "this profile's certificate authority" : `certificate authority '${caName}'`;
+    const caLabel =
+      hideCaName || !caName ? "this profile's certificate authority" : `certificate authority '${caName}'`;
     throw new BadRequestError({
       message: `Only a composite certificate authority can issue ${keyAlgorithm} keys, and ${caLabel} ${caKeyAlgorithm ? `uses ${caKeyAlgorithm}` : "is not one"}. Use a composite certificate authority or a different key algorithm.`
     });
@@ -121,19 +122,21 @@ export const assertKeyIssuable = ({
   caKeyAlgorithm,
   keyAlgorithm,
   keyUsages,
-  hideCaName
+  hideCaName,
+  isSelfSigned
 }: {
   caName?: string;
   caKeyAlgorithm?: string | null;
   keyAlgorithm: string | null | undefined;
   keyUsages?: string[];
   hideCaName?: boolean;
+  isSelfSigned?: boolean;
 }) => {
   const effectiveKeyAlgorithm =
     keyAlgorithm || (caKeyAlgorithm && isPqcAlgorithm(caKeyAlgorithm) ? caKeyAlgorithm : undefined);
   assertCompositeAlgorithmAvailable(effectiveKeyAlgorithm);
   assertSignatureOnlyKeyUsages(effectiveKeyAlgorithm, keyUsages);
-  if (caName !== undefined) {
+  if (!isSelfSigned) {
     assertCaCanIssueKeyAlgorithm({ caName, caKeyAlgorithm, keyAlgorithm: effectiveKeyAlgorithm, hideCaName });
   }
 };

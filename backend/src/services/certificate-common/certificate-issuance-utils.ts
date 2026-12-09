@@ -394,7 +394,11 @@ export const generateSelfSignedCertificate = async ({
     policy?.sans
   );
 
-  assertKeyIssuable({ keyAlgorithm: effectiveKeyAlgorithm, keyUsages: certificateRequest.keyUsages });
+  assertKeyIssuable({
+    keyAlgorithm: effectiveKeyAlgorithm,
+    keyUsages: certificateRequest.keyUsages,
+    isSelfSigned: true
+  });
   assertSelfSignedSignatureMatchesKey(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
 
   const keyGenAlg = keyAlgorithmToAlgCfg(effectiveKeyAlgorithm);

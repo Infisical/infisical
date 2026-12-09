@@ -14,11 +14,18 @@ export const getKmipServerAltNameType = (altName: string): "dns" | "ip" | null =
   return null;
 };
 
-export const kmipKeyAlgorithmField = z
-  .nativeEnum(CertKeyAlgorithm)
-  .refine((keyAlgorithm) => !isCompositeAlgorithm(keyAlgorithm), {
-    message: "KMIP certificates can't use composite ML-DSA keys. Choose an RSA, ECDSA or ML-DSA key algorithm."
-  });
+const KMIP_KEY_ALGORITHMS = Object.values(CertKeyAlgorithm).filter(
+  (keyAlgorithm) => !isCompositeAlgorithm(keyAlgorithm)
+) as [CertKeyAlgorithm, ...CertKeyAlgorithm[]];
+
+export const kmipKeyAlgorithmField = z.enum(KMIP_KEY_ALGORITHMS, {
+  errorMap: (issue, ctx) => ({
+    message:
+      issue.code === z.ZodIssueCode.invalid_enum_value && isCompositeAlgorithm(String(issue.received))
+        ? "KMIP certificates can't use composite ML-DSA keys. Choose an RSA, ECDSA or ML-DSA key algorithm."
+        : ctx.defaultError
+  })
+});
 
 // Saving and certificate issue share this rule, so a server Infisical accepts is one it can issue a certificate for.
 export const kmipServerHostnamesOrIpsField = z

@@ -30,10 +30,7 @@ import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/app
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import {
-  assertCaInProfileProject,
-  getCaCertChain
-} from "@app/services/certificate-authority/certificate-authority-fns";
+import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
   assertCaSupportsCustomExtensions,
   caSignsCsrAsSent
@@ -91,7 +88,7 @@ import {
   evaluateScepRenewalAuthorization,
   extractScepChallengePassword,
   getScepCapabilities,
-  getScepUnsupportedReason,
+  inspectScepCa,
   isSignerCertIssuedByCa,
   ScepRenewalDenyReason,
   TScepRenewalAuthResult
@@ -247,7 +244,7 @@ export const pkiScepServiceFactory = ({
       });
     }
 
-    const scepUnsupportedReason = await getScepUnsupportedReason(ca, {
+    const { unsupportedReason: scepUnsupportedReason, activeCaCertChain } = await inspectScepCa(ca, {
       certificateAuthorityDAL,
       certificateAuthorityCertDAL,
       kmsDataKeyService,
@@ -265,7 +262,7 @@ export const pkiScepServiceFactory = ({
     const raCert = new x509.X509Certificate(scepConfig.raCertificate);
     const raCertDer = Buffer.from(raCert.rawData);
 
-    return { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer } as const;
+    return { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer, activeCaCertChain } as const;
   };
 
   const getCaCaps = async ({ profileId, applicationId }: TGetCaCapsDTO): Promise<string> => {
@@ -300,21 +297,15 @@ export const pkiScepServiceFactory = ({
   };
 
   const getCaCert = async ({ profileId, applicationId }: TGetCaCertDTO): Promise<Buffer> => {
-    const { scepConfig, ca, caType } = await loadScepContext(profileId, applicationId);
+    const { scepConfig, caType, activeCaCertChain } = await loadScepContext(profileId, applicationId);
 
     const raCert = new x509.X509Certificate(scepConfig.raCertificate);
     const rawCerts: ArrayBuffer[] = [raCert.rawData];
 
     // For internal CAs, include the CA certificate chain if configured.
     // External CAs don't have a local CA chain, so only the RA cert is returned.
-    if (caType === CaType.INTERNAL && scepConfig.includeCaCertInResponse && ca?.internalCa?.activeCaCertId) {
-      const { caCert, caCertChain } = await getCaCertChain({
-        caCertId: ca.internalCa.activeCaCertId,
-        certificateAuthorityDAL,
-        certificateAuthorityCertDAL,
-        kmsDataKeyService,
-        kmsKeyService
-      });
+    if (caType === CaType.INTERNAL && scepConfig.includeCaCertInResponse && activeCaCertChain) {
+      const { caCert, caCertChain } = activeCaCertChain;
 
       const caCertObj = new x509.X509Certificate(caCert);
       rawCerts.push(caCertObj.rawData);
@@ -394,7 +385,7 @@ export const pkiScepServiceFactory = ({
     clientIp,
     applicationId
   }: THandlePkiOperationDTO): Promise<Buffer> => {
-    const { profile, scepConfig, project, ca, caType, raPrivateKeyDer, raCertDer } = await loadScepContext(
+    const { profile, scepConfig, project, caType, raPrivateKeyDer, raCertDer } = await loadScepContext(
       profileId,
       applicationId
     );
@@ -409,7 +400,6 @@ export const pkiScepServiceFactory = ({
           scepConfig,
           project,
           caType,
-          caName: ca.name,
           raPrivateKeyDer,
           raCertDer,
           parsed,
@@ -424,7 +414,6 @@ export const pkiScepServiceFactory = ({
           scepConfig,
           project,
           caType,
-          caName: ca.name,
           raPrivateKeyDer,
           raCertDer,
           parsed,
@@ -452,7 +441,6 @@ export const pkiScepServiceFactory = ({
     scepConfig,
     project,
     caType,
-    caName,
     raPrivateKeyDer,
     raCertDer,
     parsed,
@@ -463,7 +451,6 @@ export const pkiScepServiceFactory = ({
     scepConfig: TScepContext["scepConfig"];
     project: TScepContext["project"];
     caType: CaType;
-    caName: string;
     raPrivateKeyDer: Buffer;
     raCertDer: Buffer;
     parsed: TParsedScepMessage;
@@ -536,7 +523,6 @@ export const pkiScepServiceFactory = ({
             scepConfig,
             project,
             caType,
-            caName,
             raPrivateKeyDer,
             raCertDer,
             parsed,
@@ -569,7 +555,6 @@ export const pkiScepServiceFactory = ({
         profile,
         project,
         caType,
-        caName,
         parsed,
         csrPem,
         applicationId,
@@ -671,7 +656,6 @@ export const pkiScepServiceFactory = ({
     scepConfig,
     project,
     caType,
-    caName,
     raPrivateKeyDer,
     raCertDer,
     parsed,
@@ -682,7 +666,6 @@ export const pkiScepServiceFactory = ({
     scepConfig: TScepContext["scepConfig"];
     project: TScepContext["project"];
     caType: CaType;
-    caName: string;
     raPrivateKeyDer: Buffer;
     raCertDer: Buffer;
     parsed: TParsedScepMessage;
@@ -850,7 +833,6 @@ export const pkiScepServiceFactory = ({
         profile,
         project,
         caType,
-        caName,
         parsed,
         csrPem,
         applicationId,
@@ -972,7 +954,6 @@ export const pkiScepServiceFactory = ({
     profile,
     project,
     caType,
-    caName,
     parsed,
     csrPem,
     ttl,
@@ -984,7 +965,6 @@ export const pkiScepServiceFactory = ({
     profile: TScepContext["profile"];
     project: TScepContext["project"];
     caType: CaType;
-    caName: string;
     parsed: TParsedScepMessage;
     csrPem: string;
     ttl: string;
@@ -1030,7 +1010,7 @@ export const pkiScepServiceFactory = ({
       throw new BadRequestError({ message: "Certificate policy is required for external CA issuance" });
     }
 
-    await assertCsrKeyIssuable({ caName, caKeyAlgorithm: undefined, csr: parseCsr(csrPem), hideCaName: true });
+    await assertCsrKeyIssuable({ caKeyAlgorithm: undefined, csr: parseCsr(csrPem), hideCaName: true });
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);

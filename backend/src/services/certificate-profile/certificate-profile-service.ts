@@ -174,7 +174,7 @@ const validateDefaultsAgainstCa = async (
 ) => {
   const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
   if (!caId) {
-    assertKeyIssuable({ keyAlgorithm, keyUsages: explicitKeyUsages });
+    assertKeyIssuable({ keyAlgorithm, keyUsages: explicitKeyUsages, isSelfSigned: true });
     assertSelfSignedSignatureMatchesKey(signatureAlgorithm, keyAlgorithm);
     return;
   }

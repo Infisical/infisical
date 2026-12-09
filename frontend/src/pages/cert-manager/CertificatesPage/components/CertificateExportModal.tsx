@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import * as x509 from "@peculiar/x509";
 import { DownloadIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -28,30 +27,11 @@ import {
   SelectValue
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
+import { hasCompositeCertificateInPem } from "@app/helpers/certificatePem";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
-import {
-  compositeAlgorithmOidMap,
-  isCompositeAlgorithm
-} from "@app/hooks/api/certificates/constants";
+import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 import { useGetCertBody } from "@app/hooks/api/certificates/queries";
 import { UsePopUpState } from "@app/hooks/usePopUp";
-
-const hasCompositeCertificateInPem = (...pemTexts: (string | null | undefined)[]) =>
-  pemTexts
-    .flatMap(
-      (pemText) =>
-        pemText?.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []
-    )
-    .some((certificatePem) => {
-      try {
-        return (
-          new x509.X509Certificate(certificatePem).signatureAlgorithm.name in
-          compositeAlgorithmOidMap
-        );
-      } catch {
-        return false;
-      }
-    });
 
 type Props = {
   popUp: UsePopUpState<["certificateExport"]>;

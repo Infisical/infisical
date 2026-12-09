@@ -106,16 +106,19 @@ describe("assertKeyIssuable", () => {
     isFipsModeEnabled.mockRestore();
   });
 
-  test("applies the CA rule only when there is a CA, so a self-signed composite key stays issuable", () => {
+  test("applies the CA rule unless the certificate is self-signed, even when the CA name is not known", () => {
     const compositeKey = CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512;
 
-    expect(() => assertKeyIssuable({ keyAlgorithm: compositeKey })).not.toThrow();
-    expect(() => assertKeyIssuable({ keyAlgorithm: compositeKey, keyUsages: keyEncipherment })).toThrow(
-      BadRequestError
-    );
+    expect(() => assertKeyIssuable({ keyAlgorithm: compositeKey, isSelfSigned: true })).not.toThrow();
+    expect(() =>
+      assertKeyIssuable({ keyAlgorithm: compositeKey, keyUsages: keyEncipherment, isSelfSigned: true })
+    ).toThrow(BadRequestError);
     expect(() =>
       assertKeyIssuable({ caName: "issuing-ca", caKeyAlgorithm: undefined, keyAlgorithm: compositeKey })
     ).toThrow(/Only a composite certificate authority/);
+    expect(() => assertKeyIssuable({ caKeyAlgorithm: undefined, keyAlgorithm: compositeKey })).toThrow(
+      /this profile's certificate authority is not one/
+    );
   });
 });
 

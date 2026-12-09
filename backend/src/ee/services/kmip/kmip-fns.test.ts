@@ -46,4 +46,15 @@ describe("kmipKeyAlgorithmField", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0].message).toMatch(/can't use composite ML-DSA keys/);
   });
+
+  it("keeps zod's message for a value that is not a composite key", () => {
+    const result = kmipKeyAlgorithmField.safeParse("RSA_2047");
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).not.toMatch(/composite/);
+  });
+
+  it("lists no composite key in the schema's allowed values", () => {
+    expect(kmipKeyAlgorithmField.options).not.toContain(CertKeyAlgorithm.MLDSA65_RSA3072_PSS_SHA512);
+    expect(kmipKeyAlgorithmField.options).toContain(CertKeyAlgorithm.ML_DSA_65);
+  });
 });

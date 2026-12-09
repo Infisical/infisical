@@ -12,6 +12,7 @@ import {
 } from "@aws-sdk/client-kms";
 import { AsnConvert } from "@peculiar/asn1-schema";
 import { SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
+import RE2 from "re2";
 
 import { ProjectType } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -61,6 +62,7 @@ import { AWS_KMS_REQUIRED_SIGNATURE_ALGORITHMS } from "./ca-key-source-fns";
 import { TExternalCaKeyInput, TExternalCaKeyProvider } from "./ca-key-source-types";
 
 const AWS_KMS_KEY_DELETION_WINDOW_DAYS = 30;
+const PENDING_DELETION_PATTERN = new RE2("pending deletion", "i");
 const KEY_RELEASE_RETRIES = 2;
 const KEY_RELEASE_RETRY_DELAY_MS = 500;
 
@@ -122,6 +124,13 @@ export const awsKmsCaKeySourceFactory = ({
         new ScheduleKeyDeletionCommand({ KeyId: keyArn, PendingWindowInDays: AWS_KMS_KEY_DELETION_WINDOW_DAYS })
       );
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.name === "KMSInvalidStateException" &&
+        PENDING_DELETION_PATTERN.test(error.message)
+      ) {
+        return;
+      }
       throw toAwsKmsError(error, `schedule the deletion of '${keyArn}'`);
     }
   };

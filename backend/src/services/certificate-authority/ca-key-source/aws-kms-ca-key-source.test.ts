@@ -408,6 +408,32 @@ describe("AWS KMS CA key source", () => {
     expect((command as ScheduleKeyDeletionCommand).input).toEqual({ KeyId: KEY_ARN, PendingWindowInDays: 30 });
   });
 
+  test("releasing a key already pending deletion succeeds", async () => {
+    vi.spyOn(KMSClient.prototype, "send").mockRejectedValue(
+      Object.assign(new Error(`${KEY_ARN} is pending deletion.`), { name: "KMSInvalidStateException" }) as never
+    );
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: { appConnectionId: "conn", externalKeyId: KEY_ARN }
+    });
+
+    await expect(release?.()).resolves.toBeUndefined();
+  });
+
+  test("releasing a disabled key still fails", async () => {
+    vi.spyOn(KMSClient.prototype, "send").mockRejectedValue(
+      Object.assign(new Error(`${KEY_ARN} is disabled.`), { name: "KMSInvalidStateException" }) as never
+    );
+    const provider = awsKmsCaKeySourceFactory(buildDeps());
+
+    const release = await provider.prepareKeyRelease?.({
+      reference: { appConnectionId: "conn", externalKeyId: KEY_ARN }
+    });
+
+    await expect(release?.()).rejects.toThrow(KEY_ARN);
+  });
+
   test("releasing a composite key retries each half and names the half AWS never scheduled for deletion", async () => {
     const throttled = Object.assign(new Error("rate exceeded"), { name: "ThrottlingException" });
     const accessDenied = Object.assign(new Error("denied"), { name: "AccessDeniedException" });
