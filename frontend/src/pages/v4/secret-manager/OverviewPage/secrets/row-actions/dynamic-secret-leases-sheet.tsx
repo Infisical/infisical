@@ -32,11 +32,6 @@ import styles from "./row-actions.module.css";
 
 export type ProvisionOutcome = LeaseResult | { connect: OAuthConnectPrompt };
 
-export type OAuthUserConnections = {
-  connections: ReactNode;
-  onConnect: () => Promise<void>;
-};
-
 const headings: Record<
   "list" | "generate" | "connect" | "credentials",
   { title: string; description?: string }
@@ -60,7 +55,8 @@ export function DynamicSecretLeasesSheet({
   onRenew,
   onRevoke,
   leaseBlock,
-  oauth
+  onConnect,
+  userConnections
 }: {
   entry?: DynamicSecretResource;
   provider: DynamicSecretProviders;
@@ -71,7 +67,9 @@ export function DynamicSecretLeasesSheet({
   onRenew: (leaseId: string, ttl: string) => void;
   onRevoke: (leaseId: string, isForced: boolean) => void;
   leaseBlock?: string;
-  oauth?: OAuthUserConnections;
+  // Separate from the users list: anyone who can lease may need to connect, even without seeing the grant type.
+  onConnect: () => Promise<void>;
+  userConnections?: ReactNode;
 }) {
   const entry = useLastDefined(openEntry);
   const [generating, setGenerating] = useState(false);
@@ -111,13 +109,12 @@ export function DynamicSecretLeasesSheet({
       .finally(() => setPending(false));
   };
   const connect = () => {
-    if (!oauth) return;
     setConnecting(true);
-    oauth.onConnect().catch(() => setConnecting(false));
+    onConnect().catch(() => setConnecting(false));
   };
 
   let footer;
-  if (view === "list" && (oauth || (!loading && leases.length > 0)))
+  if (view === "list" && (userConnections || (!loading && leases.length > 0)))
     footer = (
       <Button disabledReason={leaseBlock} onClick={startGenerating}>
         Generate lease
@@ -137,7 +134,11 @@ export function DynamicSecretLeasesSheet({
   if (view === "connect")
     footer = (
       <>
-        <Button variant="ghost" disabled={connecting} onClick={() => setConnectPrompt(undefined)}>
+        <Button
+          variant="ghost"
+          disabledReason={connecting ? "Opening the provider's sign-in page" : undefined}
+          onClick={() => setConnectPrompt(undefined)}
+        >
           Back
         </Button>
         <Button icon="link" loading={connecting} onClick={connect}>
@@ -148,14 +149,12 @@ export function DynamicSecretLeasesSheet({
   if (view === "credentials") footer = <Button onClick={backToList}>Back to leases</Button>;
 
   const description =
-    view === "list" && oauth
+    view === "list" && userConnections
       ? "Users who connected their account, and their active leases. Deleting a user's tokens revokes them at the provider and ends their leases."
       : headings[view].description;
   let body;
   if (view === "list")
-    body = oauth ? (
-      oauth.connections
-    ) : (
+    body = userConnections ?? (
       <DynamicSecretLeaseList
         entry={entry}
         leases={leases}

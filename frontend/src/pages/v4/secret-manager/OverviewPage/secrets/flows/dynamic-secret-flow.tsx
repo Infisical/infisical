@@ -527,11 +527,15 @@ const FAKE_INPUTS: Partial<Record<DynamicSecretProviders, Record<string, unknown
   }
 };
 
-export const dynamicSecretDefinitionFor = (entry: DynamicSecretResource) =>
-  dynamicSecretFlowProviders.find((item) =>
-    entry.config ? item.provider === entry.config.type : item.label === entry.provider
-  ) ??
-  dynamicSecretFlowProviders.find((item) => item.provider === DynamicSecretProviders.SqlDatabase);
+export const dynamicSecretDefinitionFor = (entry: DynamicSecretResource) => {
+  const type = entry.config?.type ?? entry.providerType;
+  return (
+    dynamicSecretFlowProviders.find((item) =>
+      type ? item.provider === type : item.label === entry.provider
+    ) ??
+    dynamicSecretFlowProviders.find((item) => item.provider === DynamicSecretProviders.SqlDatabase)
+  );
+};
 
 const editContextFor = (
   entry: DynamicSecretResource,

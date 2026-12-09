@@ -549,10 +549,20 @@ export const dynamicSecretServiceFactory = ({
     });
 
     if (!isForced && dynamicSecretCfg.type === DynamicSecretProviders.OAuth2) {
-      await dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret({
-        dynamicSecret: dynamicSecretCfg,
-        projectId
-      });
+      // Marked first: from then on no connect or refresh can store new tokens, so the revoke reads every user's latest
+      await dynamicSecretDAL.updateById(dynamicSecretCfg.id, { status: DynamicSecretStatus.Deleting });
+      try {
+        await dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret({
+          dynamicSecret: dynamicSecretCfg,
+          projectId
+        });
+      } catch (error) {
+        await dynamicSecretDAL.updateById(dynamicSecretCfg.id, {
+          status: dynamicSecretCfg.status,
+          statusDetails: dynamicSecretCfg.statusDetails
+        });
+        throw error;
+      }
     }
 
     const leases = await dynamicSecretLeaseDAL.find({ dynamicSecretId: dynamicSecretCfg.id });

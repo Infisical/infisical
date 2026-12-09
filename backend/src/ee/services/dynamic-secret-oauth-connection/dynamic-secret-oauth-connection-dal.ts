@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TDynamicSecretOauthConnections, TDynamicSecretOauthConnectionsUpdate } from "@app/db/schemas";
+import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -49,6 +50,7 @@ export interface TDynamicSecretOAuthConnectionDALFactory extends TOrmify<TableNa
     filter: { dynamicSecretId: string; connectionId: string },
     tx?: Knex
   ) => Promise<string[]>;
+  isDynamicSecretDeletingForShare: (dynamicSecretId: string, tx: Knex) => Promise<boolean>;
 }
 
 const ownerColumns = (owner: TDynamicSecretOAuthConnectionOwner) =>
@@ -207,11 +209,27 @@ export const dynamicSecretOAuthConnectionDALFactory = (db: TDbClient): TDynamicS
     }
   };
 
+  // The share lock makes a delete that marks the dynamic secret Deleting wait for the caller's transaction, and every
+  // transaction after the mark see it, so the delete's revoke reads each user's latest tokens.
+  const isDynamicSecretDeletingForShare: TDynamicSecretOAuthConnectionDALFactory["isDynamicSecretDeletingForShare"] =
+    async (dynamicSecretId, tx) => {
+      try {
+        const dynamicSecret = await tx(TableName.DynamicSecret)
+          .where({ id: dynamicSecretId })
+          .forShare()
+          .first("status");
+        return !dynamicSecret || dynamicSecret.status === DynamicSecretStatus.Deleting;
+      } catch (error) {
+        throw new DatabaseError({ error, name: "Check whether a dynamic secret is being deleted" });
+      }
+    };
+
   return {
     ...orm,
     findByOwner,
     findAllForDynamicSecret,
     deleteLeasesForConnection,
+    isDynamicSecretDeletingForShare,
     upsertForOwner,
     updateIfVersion,
     listWithOwners

@@ -38,6 +38,11 @@ import { useV4Session } from "../../../../data/session/contract";
 
 const PAGE_SIZES = [10, 20, 50];
 
+const unrevokedTokens = (isRefreshTokenRevoked: boolean, isAccessTokenRevoked: boolean) =>
+  !isRefreshTokenRevoked && !isAccessTokenRevoked
+    ? "the refresh and access tokens, so they may still work until they expire"
+    : `the ${isRefreshTokenRevoked ? "access" : "refresh"} token, so it may still work until it expires`;
+
 const Timestamp = ({
   value,
   fallback,
@@ -185,11 +190,12 @@ export function DynamicSecretOAuthConnections({
         ...location,
         connectionId: connection.id
       });
-      if (result.isRefreshTokenRevoked) saved(`Tokens for ${connection.ownerName} deleted`);
+      if (result.isRefreshTokenRevoked && result.isAccessTokenRevoked)
+        saved(`Tokens for ${connection.ownerName} deleted`);
       else
         warned(
           `Tokens for ${connection.ownerName} deleted from Infisical`,
-          "The provider didn't confirm it revoked them, so they may still work until they expire. Revoke the app's access at the provider to be sure."
+          `The provider didn't confirm it revoked ${unrevokedTokens(result.isRefreshTokenRevoked, result.isAccessTokenRevoked)}. Revoke the app's access at the provider to be sure.`
         );
     } catch (deleteError) {
       failed(`Failed to delete tokens for ${connection.ownerName}`, deleteError);

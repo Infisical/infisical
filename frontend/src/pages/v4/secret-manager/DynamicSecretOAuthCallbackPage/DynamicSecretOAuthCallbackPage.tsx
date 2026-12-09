@@ -4,7 +4,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouteContext, useRouterState, useSearch } from "@tanstack/react-router";
 
 import { errorMessage, saved } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
@@ -24,6 +24,10 @@ const Callback = () => {
   });
   const navigate = useNavigate();
   const go = useGo();
+  // The demo keeps its data set in `scenario`, so the way back must carry it like every demo link does.
+  const scenario = useRouterState({
+    select: (state) => (state.location.search as { scenario?: unknown }).scenario
+  });
   const complete = useV4Adapter("secrets").useCompleteDynamicSecretOAuthCallback();
   const [failure, setFailure] = useState<string>();
   const started = useRef(false);
@@ -50,7 +54,11 @@ const Callback = () => {
         navigate({
           to: OVERVIEW,
           params: { orgId: organizationId, projectId },
-          search: { secretPath, environments: [environment] },
+          search: {
+            secretPath,
+            environments: [environment],
+            ...(typeof scenario === "string" ? { scenario } : {})
+          },
           replace: true
         });
       })

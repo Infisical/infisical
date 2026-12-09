@@ -251,18 +251,14 @@ export function DynamicSecretActions({
             );
         }}
         leaseBlock={leaseBlock}
-        oauth={
-          oauthConnections?.isAuthorizationCode
-            ? {
-                connections: (
-                  <DynamicSecretOAuthConnections
-                    location={oauthConnections.location}
-                    manageBlock={oauthConnections.manageBlock}
-                  />
-                ),
-                onConnect: connectAccount
-              }
-            : undefined
+        onConnect={connectAccount}
+        userConnections={
+          oauthConnections?.isAuthorizationCode ? (
+            <DynamicSecretOAuthConnections
+              location={oauthConnections.location}
+              manageBlock={oauthConnections.manageBlock}
+            />
+          ) : undefined
         }
         onRevoke={(leaseId, isForced) => {
           if (!entry) return;

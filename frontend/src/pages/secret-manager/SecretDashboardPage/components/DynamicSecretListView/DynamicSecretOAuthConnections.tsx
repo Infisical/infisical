@@ -75,6 +75,11 @@ const COLUMN_COUNT = 6;
 
 const formatExact = (date: Date) => format(date, "yyyy-MM-dd, hh:mm aaa");
 
+const unrevokedTokens = (isRefreshTokenRevoked: boolean, isAccessTokenRevoked: boolean) =>
+  !isRefreshTokenRevoked && !isAccessTokenRevoked
+    ? "the refresh and access tokens, so they may still work until they expire"
+    : `the ${isRefreshTokenRevoked ? "access" : "refresh"} token, so it may still work until it expires`;
+
 const Timestamp = ({
   value,
   fallback,
@@ -184,13 +189,13 @@ export const DynamicSecretOAuthConnections = ({
     deleteConnection.mutate(
       { ...location, connectionId: id },
       {
-        onSuccess: ({ isRefreshTokenRevoked }) =>
+        onSuccess: ({ isRefreshTokenRevoked, isAccessTokenRevoked }) =>
           createNotification(
-            isRefreshTokenRevoked
+            isRefreshTokenRevoked && isAccessTokenRevoked
               ? { type: "success", text: `Tokens for ${ownerName} deleted` }
               : {
                   type: "warning",
-                  text: `Tokens for ${ownerName} deleted from Infisical, but the provider didn't confirm it revoked them. They may still work until they expire; revoke the app's access at the provider to be sure.`
+                  text: `Tokens for ${ownerName} deleted from Infisical, but the provider didn't confirm it revoked ${unrevokedTokens(isRefreshTokenRevoked, isAccessTokenRevoked)}. Revoke the app's access at the provider to be sure.`
                 }
           ),
         // The global handler reports a failure, and the usual one, a connection another admin

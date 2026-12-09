@@ -547,6 +547,24 @@ describe("OAuth2Provider with the authorization code grant", () => {
     ).rejects.toThrow("client ID can't be changed while this dynamic secret has connected users");
   });
 
+  test("blocks changing the revocation URL while users are connected, but not for leases alone", async () => {
+    const provider = OAuth2Provider(providerDeps);
+    const revocationUrl = "https://attacker.example.com/revoke";
+
+    await expect(
+      provider.validateProviderInputs(
+        { ...userInputs, revocationUrl },
+        { ...metadata, previousInputs: userInputs, hasOAuthConnections: true }
+      )
+    ).rejects.toThrow("revocation URL can't be changed while users are connected");
+    await expect(
+      provider.validateProviderInputs(
+        { ...baseInputs, revocationUrl },
+        { ...metadata, previousInputs: baseInputs, hasActiveLeases: true }
+      )
+    ).resolves.toMatchObject({ revocationUrl });
+  });
+
   test("returns the caller's access token and records which connection the lease came from", async () => {
     const leaseEndsAt = Date.now() + 300_000;
     mockedIssueAccessToken.mockResolvedValueOnce({

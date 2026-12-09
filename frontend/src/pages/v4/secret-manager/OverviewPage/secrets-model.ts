@@ -72,6 +72,8 @@ export type Resource =
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      // the stored provider type; `provider` is only a display label
+      providerType?: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";

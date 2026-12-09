@@ -359,7 +359,9 @@ export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2P
 
     if (!hasActiveLeases && !hasOAuthConnections) return providerInputs;
 
-    const previous = previousInputs as { tokenUrl?: unknown; clientId?: unknown; grantType?: unknown } | undefined;
+    const previous = previousInputs as
+      | { tokenUrl?: unknown; clientId?: unknown; grantType?: unknown; revocationUrl?: unknown }
+      | undefined;
     const issuedTokensLabel = [hasActiveLeases && "active leases", hasOAuthConnections && "connected users"]
       .filter(Boolean)
       .join(" and ");
@@ -386,6 +388,19 @@ export const OAuth2Provider = ({ dynamicSecretOAuthConnectionService }: TOAuth2P
     if (typeof previous?.clientId === "string" && previous.clientId !== providerInputs.clientId) {
       throw new BadRequestError({
         message: `The client ID can't be changed while this dynamic secret has ${issuedTokensLabel}, because only the client that issued their tokens can revoke or refresh them. ${revokeFirstStep}, then change the client ID.`
+      });
+    }
+
+    // Deleting a connection sends the user's refresh token and the client secret to this URL, so an edit could
+    // redirect them. Client credentials leases are not covered: whoever can edit those can already mint tokens.
+    if (
+      hasOAuthConnections &&
+      typeof previous?.revocationUrl === "string" &&
+      previous.revocationUrl !== providerInputs.revocationUrl
+    ) {
+      throw new BadRequestError({
+        message:
+          "The revocation URL can't be changed while users are connected to this dynamic secret, because their tokens are revoked there when a connection is deleted. Delete the users' connections first, then change the revocation URL."
       });
     }
 

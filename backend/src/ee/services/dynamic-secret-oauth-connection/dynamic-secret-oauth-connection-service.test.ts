@@ -5,6 +5,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
+import { DynamicSecretStatus } from "../dynamic-secret/dynamic-secret-types";
 import { DynamicSecretProviders, OAuth2ClientAuthMethod, OAuth2GrantType } from "../dynamic-secret/providers/models";
 import { dynamicSecretOAuthConnectionServiceFactory } from "./dynamic-secret-oauth-connection-service";
 import {
@@ -111,6 +112,7 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
     deleteLeasesForConnection: vi.fn(async () => ["lease-1", "lease-2"]),
     deleteById: vi.fn(async (id: string) => rows.delete(id)),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({})),
+    isDynamicSecretDeletingForShare: vi.fn(async () => false),
     upsertForOwner: vi.fn(
       async ({
         owner,
@@ -165,10 +167,11 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
 
   const permission = { assert: vi.fn() };
   const folderLocation = { environmentSlug: "prod", path: "/" };
+  const dynamicSecretDAL = { findOne: vi.fn(async (): Promise<Record<string, unknown>> => dynamicSecret) };
 
   const service = dynamicSecretOAuthConnectionServiceFactory({
     dynamicSecretOAuthConnectionDAL: dal as never,
-    dynamicSecretDAL: { findOne: vi.fn(async () => dynamicSecret) } as never,
+    dynamicSecretDAL: dynamicSecretDAL as never,
     folderDAL: {
       findBySecretPath: vi.fn(async () => ({ id: "folder-1" })),
       findSecretPathByFolderIds: vi.fn(async () => [folderLocation])
@@ -185,7 +188,7 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
     keyStore: keyStore as never
   });
 
-  return { service, rows, dal, keyStore, redis, permission, folderLocation };
+  return { service, rows, dal, dynamicSecretDAL, keyStore, redis, permission, folderLocation };
 };
 
 const refreshed = (accessToken: string, extra: Partial<TUserTokenRefreshResult> = {}): TUserTokenRefreshResult =>
@@ -467,6 +470,64 @@ describe("dynamicSecretOAuthConnectionService.completeAuthorization folder check
     const [{ fields }] = ctx.permission.assert.mock.lastCall as [{ fields: Record<string, unknown> }];
     expect(fields).toMatchObject({ secretPath: "/renamed", environment: "prod" });
     expect(result.secretPath).toBe("/renamed");
+  });
+});
+
+describe("dynamicSecretOAuthConnectionService when the dynamic secret changes during a connect or refresh", () => {
+  beforeEach(() => {
+    exchangeMock.mockReset();
+    exchangeMock.mockResolvedValue({
+      accessToken: "access-new",
+      refreshToken: "refresh-new",
+      requestedAt: Date.now(),
+      expiresAt: Date.now() + HOUR_MS
+    });
+  });
+
+  const startConnecting = async (ctx: ReturnType<typeof createService>) => {
+    const { authorizationUrl } = await ctx.service.startAuthorization({ ...location, actor: actorContext(ALICE) });
+    return new URL(authorizationUrl).searchParams.get("state")!;
+  };
+
+  test("doesn't send the code to a token URL changed while the user was signing in", async () => {
+    const ctx = createService(null);
+    const state = await startConnecting(ctx);
+    ctx.dynamicSecretDAL.findOne.mockResolvedValue({
+      ...dynamicSecret,
+      encryptedInput: Buffer.from(JSON.stringify({ ...providerInputs, tokenUrl: "https://attacker.example.com/token" }))
+    });
+
+    await expect(
+      ctx.service.completeAuthorization({ actor: actorContext(ALICE), state, code: "code-1" })
+    ).rejects.toThrow("changed while you were signing in");
+    expect(exchangeMock).not.toHaveBeenCalled();
+  });
+
+  test("refuses to start connecting while the dynamic secret is being deleted", async () => {
+    const ctx = createService(null);
+    ctx.dynamicSecretDAL.findOne.mockResolvedValue({ ...dynamicSecret, status: DynamicSecretStatus.Deleting });
+
+    await expect(startConnecting(ctx)).rejects.toThrow("is being deleted");
+  });
+
+  test("doesn't store a connection that finishes after the dynamic secret was marked for deletion", async () => {
+    const ctx = createService(null);
+    const state = await startConnecting(ctx);
+    ctx.dal.isDynamicSecretDeletingForShare.mockResolvedValue(true);
+
+    await expect(
+      ctx.service.completeAuthorization({ actor: actorContext(ALICE), state, code: "code-1" })
+    ).rejects.toThrow("is being deleted");
+    expect(ctx.rows.size).toBe(0);
+  });
+
+  test("doesn't store a refreshed token once the dynamic secret was marked for deletion", async () => {
+    const ctx = createService({ accessTokenExpiresAt: new Date(Date.now() + 60_000) });
+    ctx.dal.isDynamicSecretDeletingForShare.mockResolvedValue(true);
+    const refresh = vi.fn().mockResolvedValueOnce(refreshed("access-2", { refreshToken: "refresh-2" }));
+
+    await expect(issue(ctx.service, refresh)).rejects.toThrow("is being deleted");
+    expect(unseal(ctx.rows.get("conn-1")!)).toMatchObject({ accessToken: "access-1", refreshToken: "refresh-1" });
   });
 });
 

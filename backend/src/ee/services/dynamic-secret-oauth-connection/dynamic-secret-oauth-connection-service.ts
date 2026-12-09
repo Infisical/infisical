@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { TDynamicSecretOauthConnections, TDynamicSecrets } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -13,6 +15,7 @@ import {
   normalizeProviderText
 } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-token-fns";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
+import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { DynamicSecretProviders, OAuth2GrantType } from "@app/ee/services/dynamic-secret/providers/models";
 import {
   exchangeOAuth2AuthorizationCode,
@@ -104,6 +107,24 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     encryptor: Awaited<ReturnType<typeof $getCipherPair>>["encryptor"],
     secrets: TDynamicSecretOAuthConnectionSecrets
   ) => encryptor({ plainText: Buffer.from(JSON.stringify(secrets)) }).cipherTextBlob;
+
+  const $beingDeleted = (dynamicSecret: Pick<TDynamicSecrets, "name">) =>
+    new BadRequestError({
+      message: `Dynamic secret '${dynamicSecret.name}' is being deleted, so it can't issue tokens anymore.`
+    });
+
+  // Every write of new tokens goes through here, so none can land after the dynamic secret is marked Deleting and
+  // escape the revoke that runs when it is deleted.
+  const $storeUnlessDeleting = <T>(
+    dynamicSecret: Pick<TDynamicSecrets, "id" | "name">,
+    store: (tx: Knex) => Promise<T>
+  ) =>
+    dynamicSecretOAuthConnectionDAL.transaction(async (tx) => {
+      if (await dynamicSecretOAuthConnectionDAL.isDynamicSecretDeletingForShare(dynamicSecret.id, tx)) {
+        throw $beingDeleted(dynamicSecret);
+      }
+      return store(tx);
+    });
 
   // Refresh, reconnect and delete all write a user's tokens, so they take one lock per user and dynamic secret. It
   // is keyed by owner rather than row id because a first connect has no row yet.
@@ -208,6 +229,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     const owner = $assertUser(dto.actor);
     const { dynamicSecret, providerInputs, projectId, encryptor, environment, secretPath } =
       await $resolveDynamicSecret(dto, ProjectPermissionDynamicSecretActions.Lease);
+    if (dynamicSecret.status === DynamicSecretStatus.Deleting) throw $beingDeleted(dynamicSecret);
 
     const plan = await licenseService.getPlan(dto.actor.org.id);
     if (!plan?.has(PlanFeature.DynamicSecret)) {
@@ -239,7 +261,9 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       redirectUri,
       encryptedCodeVerifier: encryptor({ plainText: Buffer.from(codeVerifier) }).cipherTextBlob.toString("base64"),
       environment,
-      secretPath
+      secretPath,
+      tokenUrl: providerInputs.tokenUrl,
+      clientId: providerInputs.clientId
     };
     await keyStore.setItemWithExpiry(
       KeyStorePrefixes.DynamicSecretOAuthAuthorization(id),
@@ -311,6 +335,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
         message: "The dynamic secret this connection was started for no longer exists."
       });
     }
+    if (dynamicSecret.status === DynamicSecretStatus.Deleting) throw $beingDeleted(dynamicSecret);
 
     // The folder may have been renamed or moved since the connection started, so check where the secret is now.
     const [location] = await folderDAL.findSecretPathByFolderIds(record.projectId, [dynamicSecret.folderId]);
@@ -330,6 +355,13 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
     const { encryptor, decryptor } = await $getCipherPair(record.projectId);
     const providerInputs = await $parseUserTokenInputs(dynamicSecret, decryptor);
+    // The edit lock only applies once a user is connected, so a first connect could otherwise send its code and the
+    // client secret to a token URL changed while the user was on the consent screen.
+    if (providerInputs.tokenUrl !== record.tokenUrl || providerInputs.clientId !== record.clientId) {
+      throw new BadRequestError({
+        message: `The token URL or client ID of dynamic secret '${dynamicSecret.name}' changed while you were signing in. Start connecting again.`
+      });
+    }
     const codeVerifier = decryptor({ cipherTextBlob: Buffer.from(record.encryptedCodeVerifier, "base64") }).toString();
 
     const tokens = await exchangeOAuth2AuthorizationCode(providerInputs, {
@@ -341,18 +373,23 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     const lock = await $lockConnection(dynamicSecret.id, owner);
     let connection: TDynamicSecretOauthConnections;
     try {
-      connection = await dynamicSecretOAuthConnectionDAL.upsertForOwner({
-        dynamicSecretId: dynamicSecret.id,
-        owner,
-        grantedScope: record.scope,
-        accessTokenExpiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt),
-        encryptedCredentials: $encryptSecrets(encryptor, {
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          tokenType: tokens.tokenType,
-          scope: tokens.scope
-        })
-      });
+      connection = await $storeUnlessDeleting(dynamicSecret, (tx) =>
+        dynamicSecretOAuthConnectionDAL.upsertForOwner(
+          {
+            dynamicSecretId: dynamicSecret.id,
+            owner,
+            grantedScope: record.scope,
+            accessTokenExpiresAt: tokens.expiresAt === null ? null : new Date(tokens.expiresAt),
+            encryptedCredentials: $encryptSecrets(encryptor, {
+              accessToken: tokens.accessToken,
+              refreshToken: tokens.refreshToken,
+              tokenType: tokens.tokenType,
+              scope: tokens.scope
+            })
+          },
+          tx
+        )
+      );
     } finally {
       await lock.release().catch(() => {});
     }
@@ -484,7 +521,8 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   };
 
   // Revokes every user's tokens at the provider before the dynamic secret is deleted, since the rows then cascade
-  // away and nothing could revoke them later. Network calls only; the caller deletes the rows.
+  // away and nothing could revoke them later. The caller marks the dynamic secret Deleting first, so no connect or
+  // refresh can store newer tokens after this reads them. Network calls only; the caller deletes the rows.
   const revokeConnectionsOfDynamicSecret = async ({
     dynamicSecret,
     projectId
@@ -608,14 +646,23 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
       let updated: TDynamicSecretOauthConnections | undefined;
       try {
-        updated = await dynamicSecretOAuthConnectionDAL.updateIfVersion(current.id, current.version, {
-          encryptedCredentials: $encryptSecrets(encryptor, nextSecrets),
-          accessTokenExpiresAt: result.expiresAt === null ? null : new Date(result.expiresAt),
-          lastRefreshedAt: new Date(),
-          status: DynamicSecretOAuthConnectionStatus.Active,
-          statusDetails: null
-        });
+        const { id, version } = current;
+        updated = await $storeUnlessDeleting(dynamicSecret, (tx) =>
+          dynamicSecretOAuthConnectionDAL.updateIfVersion(
+            id,
+            version,
+            {
+              encryptedCredentials: $encryptSecrets(encryptor, nextSecrets),
+              accessTokenExpiresAt: result.expiresAt === null ? null : new Date(result.expiresAt),
+              lastRefreshedAt: new Date(),
+              status: DynamicSecretOAuthConnectionStatus.Active,
+              statusDetails: null
+            },
+            tx
+          )
+        );
       } catch (error) {
+        if (error instanceof BadRequestError) throw error;
         logger.error(
           error,
           `Failed to store refreshed dynamic secret OAuth tokens; if the server rotated the refresh token, the user has to connect again [connectionId=${current.id}] [dynamicSecretId=${dynamicSecret.id}]`
