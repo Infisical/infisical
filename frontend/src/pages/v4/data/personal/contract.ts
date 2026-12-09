@@ -8,7 +8,8 @@ import type { Organization } from "@app/hooks/api/organization/types";
 import type { ServerStatus } from "@app/hooks/api/serverDetails/types";
 import type {
   AuthMethod,
-  TokenVersion,
+  TListMySessionsDTO,
+  TMySessionsPage,
   TUserDeletionEligibility,
   User
 } from "@app/hooks/api/users/types";
@@ -48,7 +49,7 @@ export type PersonalAdapter = MfaEnrollmentAdapter & {
   useOrganizations: () => Refetchable<Pick<Organization, "id" | "enforceMfa">[]>;
   useTotpConfiguration: () => Refetchable<{ isVerified: boolean }>;
   useWebAuthnCredentials: () => Refetchable<TGetWebAuthnCredentialsResponse>;
-  useSessions: () => Refetchable<TokenVersion[]>;
+  useSessions: (params: TListMySessionsDTO) => Refetchable<TMySessionsPage>;
   getCurrentAuthMethod: () => AuthMethod | undefined;
   useRenameUser: V4Mutation<{ newName: string }>;
   useUpdateAuthMethods: V4Mutation<{ authMethods: AuthMethod[] }, User>;

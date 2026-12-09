@@ -85,3 +85,9 @@ export type TEmailSignupOtpPayload = {
   triesLeft: number;
   expiresAt: number;
 };
+
+export type TListTokenSessionsDTO = {
+  userId: string;
+  offset: number;
+  limit: number;
+};

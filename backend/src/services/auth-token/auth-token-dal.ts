@@ -5,7 +5,7 @@ import { TableName, TAuthTokens, TAuthTokenSessions } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { ormify } from "@app/lib/knex";
 
-import { TDeleteTokenForUserDALDTO } from "./auth-token-types";
+import { TDeleteTokenForUserDALDTO, TListTokenSessionsDTO } from "./auth-token-types";
 
 export type TTokenDALFactory = ReturnType<typeof tokenDALFactory>;
 
@@ -79,13 +79,22 @@ export const tokenDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findTokenSessions = async (filter: Partial<TAuthTokenSessions>, tx?: Knex) => {
+  const findTokenSessionsByUser = async ({ userId, offset, limit }: TListTokenSessionsDTO) => {
     try {
-      const sessions = await (tx || db.replicaNode())(TableName.AuthTokenSession)
-        .where(filter)
-        .orderBy("lastUsed", "desc");
+      const reader = db.replicaNode();
+      const sessions = await reader(TableName.AuthTokenSession)
+        .where({ userId })
+        .orderBy("lastUsed", "desc")
+        // lastUsed is not unique, and without a tiebreaker a session could repeat or go missing between pages.
+        .orderBy("id", "asc")
+        .offset(offset)
+        .limit(limit);
 
-      return sessions;
+      const [{ count }] = await reader(TableName.AuthTokenSession)
+        .where({ userId })
+        .count<{ count: string | number }[]>("id as count");
+
+      return { sessions, totalCount: Number(count) };
     } catch (error) {
       throw new DatabaseError({ name: "Find all token session", error });
     }
@@ -176,7 +185,7 @@ export const tokenDALFactory = (db: TDbClient) => {
 
   return {
     ...authOrm,
-    findTokenSessions,
+    findTokenSessionsByUser,
     updateTokenSessionLastUsed,
     deleteTokenForUser,
     deleteTokensForUsers,
