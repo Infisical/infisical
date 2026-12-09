@@ -213,6 +213,7 @@ describe("DigiCert orderCertificate for a renewal", () => {
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error).not.toBeInstanceOf(CaOrderOutcomeUnknownError);
     expect((error as Error).message).toContain("DigiCert CertCentral (CERT_HAS_EXPIRED)");
+    expect((error as Error).message).not.toContain("App Connection");
   });
 
   test("doesn't retry an order DigiCert refuses for another reason", async () => {

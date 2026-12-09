@@ -53,6 +53,7 @@ import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   caTlsVerificationError,
+  caTlsVerificationErrorCode,
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
@@ -72,6 +73,8 @@ import {
 
 const VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS = 5;
 const VENAFI_TPP_ISSUANCE_WAIT_LIMIT_MS = 4 * 60_000;
+
+const VENAFI_TPP_TLS_HINT = "Check the certificate your Venafi TPP server presents.";
 
 const venafiTppPendingError = (certificateDN: string, error: unknown) => {
   const lastError = (error as Error)?.message || "Unknown error";
@@ -750,10 +753,16 @@ export const VenafiTppCertificateAuthorityFns = ({
     try {
       const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayV2Service).catch(
         (error: unknown) => {
-          const tlsError = caTlsVerificationError("Venafi TPP", error);
+          const tlsCode = caTlsVerificationErrorCode(error);
+          if (tlsCode && resume?.certificateDN) {
+            throw new BadRequestError({
+              message: `Venafi TPP accepted the certificate request (DN: ${resume.certificateDN}), but Infisical couldn't verify its HTTPS certificate (${tlsCode}) to retrieve it. ${VENAFI_TPP_TLS_HINT}`
+            });
+          }
+          const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
           if (tlsError) throw tlsError;
           const status = error instanceof AxiosError ? error.response?.status : undefined;
-          if (!resume?.certificateDN || (status !== undefined && status < 500)) {
+          if (!resume?.certificateDN || (status !== undefined && status < 500 && status !== 429)) {
             if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
               throw new RetryableCaError(`Venafi TPP authentication failed: ${(error as Error).message}`);
             }
@@ -792,7 +801,7 @@ export const VenafiTppCertificateAuthorityFns = ({
               "Venafi TPP refused the certificate request because it received too many requests."
             );
           }
-          const tlsError = caTlsVerificationError("Venafi TPP", error);
+          const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
           if (tlsError) throw tlsError;
           if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {
             throw new CaOrderOutcomeUnknownError(

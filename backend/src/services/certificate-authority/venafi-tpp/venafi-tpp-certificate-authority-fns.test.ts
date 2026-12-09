@@ -1,4 +1,4 @@
-import { AxiosError } from "axios";
+import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError } from "@app/lib/errors";
@@ -85,6 +85,8 @@ describe("Venafi TPP sign-in failures", () => {
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error).not.toBeInstanceOf(RetryableCaError);
     expect((error as Error).message).toContain("Venafi TPP (CERT_HAS_EXPIRED)");
+    expect((error as Error).message).toContain("Check the certificate your Venafi TPP server presents.");
+    expect((error as Error).message).not.toContain("App Connection");
   });
 
   it("doesn't keep waiting on a submitted order when TPP's certificate can't be verified", async () => {
@@ -95,7 +97,27 @@ describe("Venafi TPP sign-in failures", () => {
     );
 
     expect(error).not.toBeInstanceOf(ExternalCaPendingError);
-    expect((error as Error).message).toContain("Venafi TPP (CERT_HAS_EXPIRED)");
+    expect((error as Error).message).toBe(
+      `Venafi TPP accepted the certificate request (DN: ${CERTIFICATE_DN}), but Infisical couldn't verify its HTTPS certificate (CERT_HAS_EXPIRED) to retrieve it. Check the certificate your Venafi TPP server presents.`
+    );
+  });
+
+  it("keeps waiting on a submitted order when TPP rate-limits the sign-in", async () => {
+    vi.mocked(authenticateVenafiTpp).mockRejectedValue(
+      new AxiosError("Too Many Requests", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 429,
+        statusText: "Too Many Requests",
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: ""
+      })
+    );
+
+    const error = await order({ certificateDN: CERTIFICATE_DN, privateKey: "unused" }).catch(
+      (caught: unknown) => caught
+    );
+
+    expect(error).toBeInstanceOf(ExternalCaPendingError);
   });
 
   it("still retries a sign-in that never reached TPP", async () => {

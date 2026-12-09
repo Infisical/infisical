@@ -559,7 +559,11 @@ const submitCertificateRequest = async (
       }
 
       if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
-      const tlsError = caTlsVerificationError("the AD CS Web Enrollment server", error);
+      const tlsError = caTlsVerificationError(
+        "the AD CS Web Enrollment server",
+        error,
+        "Check the server's certificate, and the SSL Certificate on the App Connection's SSL tab if it sets one."
+      );
       if (tlsError) throw tlsError;
       if (isAxiosError(error) && (!error.response || error.response.status >= 500)) {
         throw new CaOrderOutcomeUnknownError(

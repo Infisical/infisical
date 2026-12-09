@@ -121,7 +121,7 @@ describe("Azure AD CS certificate submission", () => {
     const error = await orderCertificate().catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error).not.toBeInstanceOf(CaOrderOutcomeUnknownError);
-    expect((error as Error).message).toContain("trusted CA certificate on the App Connection");
+    expect((error as Error).message).toContain("the SSL Certificate on the App Connection's SSL tab");
   });
 
   it("a refused submission stays a plain error", async () => {

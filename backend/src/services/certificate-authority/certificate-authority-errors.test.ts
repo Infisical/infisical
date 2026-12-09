@@ -41,6 +41,18 @@ describe("caTlsVerificationError", () => {
     expect(caTlsVerificationError("Venafi TPP", error)?.message).toContain("Venafi TPP (CERT_HAS_EXPIRED)");
   });
 
+  test("the message carries only the caller's hint, so a connection without a trust setting isn't told to change one", () => {
+    const error = Object.assign(new Error("expired"), { code: "CERT_HAS_EXPIRED" });
+    expect(caTlsVerificationError("GoDaddy", error)?.message).toBe(
+      "Infisical couldn't verify the HTTPS certificate of GoDaddy (CERT_HAS_EXPIRED), so the certificate request wasn't sent."
+    );
+    expect(
+      caTlsVerificationError("Venafi TPP", error, "Check the certificate your Venafi TPP server presents.")?.message
+    ).toBe(
+      "Infisical couldn't verify the HTTPS certificate of Venafi TPP (CERT_HAS_EXPIRED), so the certificate request wasn't sent. Check the certificate your Venafi TPP server presents."
+    );
+  });
+
   test("a reset connection is not a TLS trust error", () => {
     expect(
       caTlsVerificationError("Venafi TPP", Object.assign(new Error("reset"), { code: "ECONNRESET" }))

@@ -31,7 +31,8 @@ rules:
   (`isCaRequestNeverSent`), refused it (a 429 or throttle), or the resend carries an idempotency token the CA honours.
   When the request may have reached it, throw `CaOrderOutcomeUnknownError`, which fails the request for good with a
   message to check the CA. A TLS verification failure was never sent but won't pass on a retry, so return
-  `caTlsVerificationError` as a plain error.
+  `caTlsVerificationError` as a plain error. Pass a hint only for something the user can fix (the AD CS connection's
+  SSL Certificate, a self-hosted CA server's own certificate) and none for hosted CAs such as DigiCert and GoDaddy.
 - Recheck what a later run depends on (request still pending, original certificate unchanged) right before each
   irreversible call, not only at the start of the run.
 - The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the issuance job

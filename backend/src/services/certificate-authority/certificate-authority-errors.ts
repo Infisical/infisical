@@ -118,12 +118,14 @@ const tlsVerificationErrorCode = (value: unknown) => {
   return typeof code === "string" && TLS_VERIFICATION_ERROR_CODES.includes(code) ? code : undefined;
 };
 
-export const caTlsVerificationError = (service: string, error: unknown) => {
-  const code =
-    tlsVerificationErrorCode(error) ?? tlsVerificationErrorCode((error as { cause?: unknown } | null)?.cause);
+export const caTlsVerificationErrorCode = (error: unknown) =>
+  tlsVerificationErrorCode(error) ?? tlsVerificationErrorCode((error as { cause?: unknown } | null)?.cause);
+
+export const caTlsVerificationError = (service: string, error: unknown, hint?: string) => {
+  const code = caTlsVerificationErrorCode(error);
   if (!code) return undefined;
   return new BadRequestError({
-    message: `Infisical couldn't verify the HTTPS certificate of ${service} (${code}), so the certificate request wasn't sent. Check the server's certificate, and the trusted CA certificate on the App Connection if it sets one.`
+    message: `Infisical couldn't verify the HTTPS certificate of ${service} (${code}), so the certificate request wasn't sent.${hint ? ` ${hint}` : ""}`
   });
 };
 
