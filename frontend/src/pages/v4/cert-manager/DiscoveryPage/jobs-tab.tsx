@@ -226,8 +226,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
           renderMenu: (discovery) => (
             <>
               <DropdownMenuItem
-                disabled={Boolean(can(ProjectPermissionPkiDiscoveryActions.Edit))}
-                description={can(ProjectPermissionPkiDiscoveryActions.Edit)}
+                disabledReason={can(ProjectPermissionPkiDiscoveryActions.Edit)}
                 onSelect={() => setEditing(discovery)}
               >
                 <Icon name="pencil" />
@@ -236,8 +235,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(can(ProjectPermissionPkiDiscoveryActions.Delete))}
-                description={can(ProjectPermissionPkiDiscoveryActions.Delete)}
+                disabledReason={can(ProjectPermissionPkiDiscoveryActions.Delete)}
                 onSelect={() => setDeleting(discovery)}
               >
                 <Icon name="trash" />

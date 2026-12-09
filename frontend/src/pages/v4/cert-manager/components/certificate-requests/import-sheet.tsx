@@ -139,8 +139,8 @@ const ProfileSelect = ({
   onChange: (value: string) => void;
   label?: string;
 }) => (
-  <Select
-    aria-label={label}
+  <Combobox
+    label={label}
     width="md"
     placeholder="No profile"
     options={availableFirst<SelectOption>([

@@ -38,10 +38,7 @@ import {
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import { extractSubjectAltNames } from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
-import {
-  TProfileCustomExtension,
-  TResolvedCustomExtension
-} from "@app/services/certificate-common/certificate-extension-fns";
+import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -877,24 +874,26 @@ export const certificateRenewalServiceFactory = ({
   const $buildValidatedRenewalRequest = ({
     originalCert,
     policy,
+    caType,
     csrRenewalRequest,
+    isStoredCsr,
     issuedFrom,
     attributes,
     keySource,
     originalSignatureAlgorithm,
     originalKeyAlgorithm,
-    profileCustomExtensions,
     maxTtlDays
   }: {
     originalCert: TCertificates;
     policy: Parameters<TCertificatePolicyServiceFactory["validateRequestAgainstPolicy"]>[0];
+    caType?: CaType;
     csrRenewalRequest: TCertificateRequest | null;
+    isStoredCsr: boolean;
     issuedFrom: TOriginatingCertificateRequest;
     attributes?: TRenewCertificateDTO["attributes"];
     keySource: CertificateRenewalKeySource;
     originalSignatureAlgorithm?: CertSignatureAlgorithm;
     originalKeyAlgorithm?: CertKeyAlgorithm;
-    profileCustomExtensions?: TProfileCustomExtension[] | null;
     maxTtlDays?: number;
   }) => {
     const originalTtl = certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
@@ -919,11 +918,22 @@ export const certificateRenewalServiceFactory = ({
       })
     };
 
+    const storedCsrCustomExtensions =
+      caType && caType !== CaType.INTERNAL
+        ? [
+            ...carriedCustomExtensions,
+            ...(csrRenewalRequest?.customExtensions ?? []).filter(
+              (extension) => !carriedCustomExtensions.some((carried) => carried.oid === extension.oid)
+            )
+          ]
+        : carriedCustomExtensions;
+
     const mergedRequest = csrRenewalRequest
       ? {
           ...keepCertificateFactsInCsrRenewal(csrRenewalRequest, originalRequest),
           customExtensions:
-            attributes?.customExtensions ?? csrRenewalRequest.customExtensions ?? carriedCustomExtensions
+            attributes?.customExtensions ??
+            (isStoredCsr ? storedCsrCustomExtensions : (csrRenewalRequest.customExtensions ?? carriedCustomExtensions))
         }
       : buildRenewalCertificateRequest({ original: originalRequest, attributes });
 
@@ -941,9 +951,7 @@ export const certificateRenewalServiceFactory = ({
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
     const certificateRequest = { ...mergedRequest, validity: { ttl } };
 
-    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest, {
-      profileCustomExtensions
-    });
+    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest);
     if (!validationResult.isValid) {
       throw new RenewalBlockedError(describePolicyViolations(validationResult.errors));
     }
@@ -1712,13 +1720,14 @@ export const certificateRenewalServiceFactory = ({
         const { certificateRequest, replayedRequest, ttl, resolvedCustomExtensions } = $buildValidatedRenewalRequest({
           originalCert,
           policy,
+          caType,
           csrRenewalRequest,
+          isStoredCsr,
           issuedFrom: originatingRequest,
           attributes,
           keySource,
           originalSignatureAlgorithm,
           originalKeyAlgorithm,
-          profileCustomExtensions: profile?.defaults?.customExtensions,
           maxTtlDays:
             externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined
         });

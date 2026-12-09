@@ -571,10 +571,10 @@ const GcpZoneFields = ({
 const AcmeFields = ({ draft, errors, projectId, editing, set, patch }: FieldsProps) => (
   <>
     <Field label="DNS provider" wide>
-      <Select
-        aria-label="DNS provider"
+      <Combobox
+        label="DNS provider"
         value={draft.dnsProvider}
-        disabled={editing}
+        disabledReason={editing ? "The DNS provider can't be changed after creation" : undefined}
         options={Object.values(AcmeDnsProvider).map((provider) => ({
           value: provider,
           label: ACME_DNS_PROVIDER_NAME_MAP[provider],
@@ -1026,12 +1026,13 @@ const ProviderPicker = ({
   onPick: (type: ExternalCaType) => void;
 }) => (
   <TilePicker
+    mediaStyle="logo"
     items={PROVIDERS.map((entry) => ({
       value: entry.type,
       title: entry.name,
       description: entry.description,
       ...(entry.image
-        ? { media: <ProviderIcon icon={entry.image} alt="" size="md" /> }
+        ? { media: <ProviderIcon icon={entry.image} alt="" size="fill" /> }
         : { icon: "lock" as const }),
       badge: locked(entry.type) && (
         <Badge size="sm" tone="info">
@@ -1065,7 +1066,11 @@ const ProviderHeading = ({
           {provider?.name}
         </Heading>
       </Inline>
-      <Button variant="link" disabled={pending} onClick={onChange}>
+      <Button
+        variant="link"
+        disabledReason={pending ? "Wait for the save to finish" : undefined}
+        onClick={onChange}
+      >
         Change provider
       </Button>
     </Inline>
@@ -1256,7 +1261,13 @@ const ExternalCaFooterActions = ({
     >
       {editing ? "Update" : "Create"}
     </Button>
-    <Button variant="outline" disabled={pending} onClick={onCancel}>
+    <Button
+      variant="outline"
+      disabledReason={
+        pending ? `Wait for the CA to be ${editing ? "updated" : "created"}` : undefined
+      }
+      onClick={onCancel}
+    >
       Cancel
     </Button>
   </>

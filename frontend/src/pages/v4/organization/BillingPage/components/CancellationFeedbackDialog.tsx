@@ -64,7 +64,7 @@ type Props = {
   reasonLabel: string;
   confirmLabel: string;
   dismissLabel: string;
-  isConfirmDisabled?: boolean;
+  confirmDisabledReason?: string;
   children?: ReactNode;
   // Runs the cancellation; rejects when it fails so the dialog stays open and no reason is recorded.
   onConfirm: () => Promise<unknown>;
@@ -82,7 +82,7 @@ export const CancellationFeedbackDialog = ({
   reasonLabel,
   confirmLabel,
   dismissLabel,
-  isConfirmDisabled,
+  confirmDisabledReason,
   children,
   onConfirm,
   onConfirmed,
@@ -216,13 +216,17 @@ export const CancellationFeedbackDialog = ({
             )}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={onDismiss} disabled={isSubmitting}>
+            <Button
+              variant="outline"
+              onClick={onDismiss}
+              disabledReason={isSubmitting ? "Wait for the cancellation to finish" : undefined}
+            >
               {dismissLabel}
             </Button>
             <Button
               type="submit"
               variant="destructive"
-              disabled={isConfirmDisabled}
+              disabledReason={confirmDisabledReason}
               loading={isSubmitting}
             >
               {confirmLabel}

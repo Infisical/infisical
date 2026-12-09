@@ -115,7 +115,7 @@ export const ReviewPopover = ({
             <Button
               variant="outline"
               loading={running === "reject"}
-              disabled={Boolean(running)}
+              disabledReason={running ? "Wait for your review to submit" : undefined}
               onClick={() => submit(ApprovalStatus.REJECTED)}
             >
               Reject
@@ -123,7 +123,7 @@ export const ReviewPopover = ({
             <Button
               variant={mergesOnApprove ? "outline" : "accent"}
               loading={running === "approve"}
-              disabled={Boolean(running)}
+              disabledReason={running ? "Wait for your review to submit" : undefined}
               onClick={() => submit(ApprovalStatus.APPROVED)}
             >
               Approve
@@ -132,7 +132,7 @@ export const ReviewPopover = ({
               <Button
                 variant="accent"
                 loading={running === "merge"}
-                disabled={Boolean(running)}
+                disabledReason={running ? "Wait for your review to submit" : undefined}
                 onClick={() => submit(ApprovalStatus.APPROVED, true)}
               >
                 Approve and merge

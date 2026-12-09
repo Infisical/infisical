@@ -60,6 +60,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { SecretSync, SecretSyncInitialSyncBehavior } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
 import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
+import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useProjectPermission } from "../../../../access/permissions";
@@ -207,7 +208,9 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
         value: destination,
         title: name,
         eyebrow: category,
-        media: <ProviderLogo image={image} />,
+        ...(image
+          ? { media: <ProviderIcon icon={image} alt="" size="fill" /> }
+          : { icon: "globe" as const }),
         popular: POPULAR_SECRET_SYNCS.includes(destination),
         keywords: [destination, ...(aliases ?? [])]
       };
@@ -216,6 +219,7 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
     <>
       <TilePicker
         items={items}
+        mediaStyle="logo"
         onSelect={(destination) => choose(destination as SecretSync)}
         searchLabel="Search secret sync providers"
         searchPlaceholder="Search providers like AWS, Vercel, GitHub Actions, Vault..."

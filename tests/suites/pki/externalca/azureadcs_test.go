@@ -17,7 +17,12 @@ import (
 // azureADCSProfile is a profile on the CA that requests certificates under template.
 func azureADCSProfile(t *testing.T, tn *harness.Tenant, proj *pki.Project, ca pki.CA, template string) pki.Profile {
 	t.Helper()
-	policy := pki.NewPolicy(t, proj, pki.AllowAll(t))
+	return azureADCSProfileUnder(t, tn, proj, ca, template, pki.AllowAll(t))
+}
+
+func azureADCSProfileUnder(t *testing.T, tn *harness.Tenant, proj *pki.Project, ca pki.CA, template string, policyBody api.CreateCertificatePolicyJSONRequestBody) pki.Profile {
+	t.Helper()
+	policy := pki.NewPolicy(t, proj, policyBody)
 	var external api.CreateCertificateProfileJSONBody_ExternalConfigs
 	require.NoError(t, external.FromCreateCertificateProfileJSONBodyExternalConfigs0(api.CreateCertificateProfileJSONBodyExternalConfigs0{Template: template}))
 	slug := "profile-" + id.Short()
@@ -82,15 +87,18 @@ func TestAzureADCSCA_Issue(t *testing.T) {
 		require.NoError(t, pki.ParseLeaf(t, *got.JSON200.Certificate).CheckSignatureFrom(pki.ParseLeaf(t, adcs.State(t).Root)))
 	})
 
-	t.Run("should issue an order with no TTL once a separate approver approves it", func(t *testing.T) {
+	t.Run("should issue an order with no TTL once a separate approver approves it under a policy capped below a year", func(t *testing.T) {
 		t.Parallel()
+		spec.Why(t, "Approval used to check a no-TTL request against the 1y queue fallback, refusing it under any policy capped below a year.")
 
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		ca, adcs := pki.NewAzureADCSCA(t, proj)
 		adcs.Seed(t, azureadcs.WithTemplates("HarnessWebServer"))
-		profile := azureADCSProfile(t, tn, proj, ca, "HarnessWebServer")
+		policyBody := pki.AllowAll(t)
+		policyBody.Validity.Max = new("90d")
+		profile := azureADCSProfileUnder(t, tn, proj, ca, "HarnessWebServer", policyBody)
 		o := orderIssuerOn(t, proj, profile)
 		approver := pki.NewMember(t, o.App, "approver", "admin")
 		pki.NewApprovalPolicy(t, o.App, profile, pki.UserApprover(approver.ID))

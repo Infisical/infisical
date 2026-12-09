@@ -34,7 +34,7 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -285,8 +285,7 @@ const ProfileDetail = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -398,7 +397,16 @@ const Page = () => {
       subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
     )
   )
-    return <AccessRestricted requirement="Read certificate profiles" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificateProfileActions.Read,
+            ProjectPermissionSub.CertificateProfiles
+          )
+        ]}
+      />
+    );
   return <ProfileDetail orgId={orgId} projectId={projectId} profile={profile} />;
 };
 

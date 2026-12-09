@@ -13,7 +13,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
@@ -84,7 +84,13 @@ const Insights = () => {
   if (isPermissionPending || isSubscriptionPending)
     return <Loader size="page" label="Loading insights" />;
   if (!permission.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights))
-    return <AccessRestricted requirement="read insights" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)
+        ]}
+      />
+    );
 
   const environments = project?.environments ?? [];
   const environmentName = (slug: string) =>

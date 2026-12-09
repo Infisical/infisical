@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -19,7 +20,6 @@ import { Snippet } from "@infisical/cipher/ui/snippet";
 
 import { useV4Adapter } from "../../data/adapters";
 import { failed, saved } from "../toast";
-import { Gate } from "../ui";
 
 import styles from "./tokens-roles.module.css";
 
@@ -181,12 +181,12 @@ export const ServiceTokenCreateSheet = ({
                         label={index === 0 ? "Environment" : undefined}
                         error={environmentError(scope)}
                       >
-                        <Select
+                        <Combobox
                           label="Environment"
                           placeholder="Select environment"
                           value={scope.environment || defaultEnvironment}
                           options={environments}
-                          disabled={project.isPending}
+                          loading={project.isPending}
                           onChange={(environment) => setScope(scope.key, { environment })}
                         />
                       </Field>
@@ -205,20 +205,20 @@ export const ServiceTokenCreateSheet = ({
                         />
                       </Field>
                       <div className={index === 0 ? styles.firstRowAction : styles.rowAction}>
-                        <Gate allowed={!isOnlyScope} reason="At least one scope is required">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            icon="trash"
-                            iconOnly
-                            disabled={isOnlyScope}
-                            onClick={() =>
-                              setScopes((current) => current.filter((s) => s.key !== scope.key))
-                            }
-                          >
-                            Remove scope
-                          </Button>
-                        </Gate>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          icon="trash"
+                          iconOnly
+                          disabledReason={
+                            isOnlyScope ? "At least one scope is required" : undefined
+                          }
+                          onClick={() =>
+                            setScopes((current) => current.filter((s) => s.key !== scope.key))
+                          }
+                        >
+                          Remove scope
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -263,7 +263,11 @@ export const ServiceTokenCreateSheet = ({
               </Button>
             ) : (
               <>
-                <Button variant="outline" disabled={pending} onClick={close}>
+                <Button
+                  variant="outline"
+                  disabledReason={pending ? "Wait for the token to be created" : undefined}
+                  onClick={close}
+                >
                   Cancel
                 </Button>
                 <Button

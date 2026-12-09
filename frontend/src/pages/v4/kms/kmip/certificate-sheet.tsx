@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldDescription, FieldLegend, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -169,7 +170,7 @@ export const KmipCertificateSheet = ({
                 </>
               ) : (
                 <Field label="Key algorithm" description="Signs the client certificate." wide>
-                  <Select
+                  <Combobox
                     label="Key algorithm"
                     value={keyAlgorithm}
                     options={keyAlgorithmOptions}
@@ -182,7 +183,15 @@ export const KmipCertificateSheet = ({
         </SheetBody>
         <SheetFooter>
           <Inline gap={8} justify="end">
-            <Button variant="outline" disabled={pending} onClick={onClose}>
+            <Button
+              variant="outline"
+              disabledReason={
+                pending
+                  ? `Wait for the certificate to be ${isCsr ? "signed" : "generated"}`
+                  : undefined
+              }
+              onClick={onClose}
+            >
               Cancel
             </Button>
             <Button variant="accent" type="submit" form="kmip-client-certificate" loading={pending}>

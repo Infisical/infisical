@@ -32,7 +32,7 @@ import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certifica
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createGoDaddyApiClient } from "./godaddy-api-client";
 import { GoDaddyCertificateStatus, GoDaddyProductType } from "./godaddy-certificate-authority-enums";
@@ -434,7 +434,7 @@ export const GoDaddyCertificateAuthorityFns = ({
       // the CSR. This matches the original order and keeps renewals (which reconstruct the issued
       // cert's www SAN) from sending a CSR GoDaddy didn't get on first issuance.
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
-        name: `CN=${effectiveCommonName}`,
+        name: createDistinguishedName({ commonName: effectiveCommonName }),
         keys: leafKeys,
         signingAlgorithm: alg
       });

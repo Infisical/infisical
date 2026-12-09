@@ -483,8 +483,7 @@ const RequestsCard = ({
             return (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(blocked)}
-                description={blocked}
+                disabledReason={blocked}
                 onSelect={() => setRevoking(request)}
               >
                 <Icon name="x" />
