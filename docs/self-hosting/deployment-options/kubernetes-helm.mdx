@@ -656,11 +656,13 @@ ingress-nginx:
   <Accordion title="Prometheus metrics">
     <Steps>
       <Step>
-        Add these values to the `infisical-secrets` secret to turn on metrics:
+        Add these values to the `infisical-secrets` secret to turn on metrics, and restart the Infisical pods so they read them:
 
         ```bash
-        --from-literal=OTEL_TELEMETRY_COLLECTION_ENABLED="true" \
-        --from-literal=OTEL_EXPORT_TYPE="prometheus"
+        kubectl patch secret infisical-secrets -n infisical --type merge \
+          -p '{"stringData": {"OTEL_TELEMETRY_COLLECTION_ENABLED": "true", "OTEL_EXPORT_TYPE": "prometheus"}}'
+
+        kubectl rollout restart deployment -l component=infisical -n infisical
         ```
       </Step>
       <Step>
