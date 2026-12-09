@@ -17,6 +17,7 @@ import { registerAzureDnsConnectionRouter } from "./azure-dns-connection-router"
 import { registerAzureEntraIdConnectionRouter } from "./azure-entra-id-connection-router";
 import { registerAzureKeyVaultConnectionRouter } from "./azure-key-vault-connection-router";
 import { registerBitbucketConnectionRouter } from "./bitbucket-connection-router";
+import { registerBuildkiteConnectionRouter } from "./buildkite-connection-router";
 import { registerCamundaConnectionRouter } from "./camunda-connection-router";
 import { registerChecklyConnectionRouter } from "./checkly-connection-router";
 import { registerCircleCIConnectionRouter } from "./circleci-connection-router";
@@ -192,6 +193,7 @@ export const APP_CONNECTION_REGISTER_ROUTER_MAP: Record<AppConnection, (server: 
     [AppConnection.Portainer]: registerPortainerConnectionRouter,
     [AppConnection.Jenkins]: registerJenkinsConnectionRouter,
     [AppConnection.Coolify]: registerCoolifyConnectionRouter,
+    [AppConnection.Buildkite]: registerBuildkiteConnectionRouter,
     [AppConnection.HasuraCloud]: registerHasuraCloudConnectionRouter,
     [AppConnection.Qovery]: registerQoveryConnectionRouter,
     [AppConnection.LiteLLM]: registerLiteLLMConnectionRouter,

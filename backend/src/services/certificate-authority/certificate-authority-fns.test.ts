@@ -312,6 +312,14 @@ describe("createDistinguishedName", () => {
     const dn = createDistinguishedName({ commonName: "host" });
     expect(dn).toBe("CN=host");
   });
+
+  it("should keep a value starting with # literal instead of decoding it as DER", () => {
+    const hexDerOfWildcard = "#0c0d2a2e6578616d706c652e636f6d";
+    const dn = createDistinguishedName({ commonName: hexDerOfWildcard, organization: "#Acme" });
+    const encoded = new x509.Name(new x509.Name(dn).toArrayBuffer());
+    expect(encoded.getField("CN")).toEqual([hexDerOfWildcard]);
+    expect(encoded.getField("O")).toEqual(["#Acme"]);
+  });
 });
 
 describe("extractDnParts", () => {

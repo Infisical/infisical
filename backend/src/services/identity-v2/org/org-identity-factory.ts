@@ -1,4 +1,5 @@
 import { AccessScope } from "@app/db/schemas";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
@@ -6,7 +7,6 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { InternalServerError } from "@app/lib/errors";
 import { TMembershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
-import { resolveMembershipRoleSlugs, toBoundsTargets } from "@app/services/membership/membership-fns";
 
 import { TIdentityV2Factory } from "../identity-types";
 
@@ -44,17 +44,17 @@ export const newOrgIdentityFactory = ({
       scopeData: dto.scopeData,
       identityId: dto.selector.identityId
     });
-    const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    const targetRoles = targetMembership ? Membership.boundedSlugsOf(targetMembership.roles) : [];
     const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
       orgId: dto.actor.org.id,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionIdentityActions.Delete,
       subject: OrgPermissionSubjects.Identity,
-      targets: toBoundsTargets(targetPermissions),
+      held: targetPermissions,
       message: "Failed to remove a more privileged identity from the organization"
     });
   };

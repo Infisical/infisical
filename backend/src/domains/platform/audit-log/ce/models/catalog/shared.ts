@@ -170,6 +170,7 @@ export type TAuditLogAppConnection =
   | "linear"
   | "jenkins"
   | "coolify"
+  | "buildkite"
   | "rfc2136";
 
 export type TAuditLogCaCrlRegenerationTrigger =
@@ -325,7 +326,8 @@ export type TAuditLogSecretSync =
   | "daytona"
   | "keeper-password-manager"
   | "jenkins"
-  | "coolify";
+  | "coolify"
+  | "buildkite";
 
 export type TAuditLogSecretSyncImportBehavior = "prioritize-source" | "prioritize-destination";
 

@@ -1,11 +1,11 @@
-import { Meter } from "../models/meter";
+import { Meter, TCountMeterKey } from "../models/meter";
 import { TUsageBreakdown, TUsageCounter } from "../services/dependencies";
 
 // A null org means the whole instance.
-export class FakeUsageCounter implements TUsageCounter {
+export class FakeUsageCounter<K extends TCountMeterKey = TCountMeterKey> implements TUsageCounter<K> {
   values = new Map<string | null, number>();
 
-  constructor(readonly meter: Meter) {}
+  constructor(readonly meter: Meter<K, "count">) {}
 
   set(orgId: string | null, value: number) {
     this.values.set(orgId, value);

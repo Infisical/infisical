@@ -1,6 +1,8 @@
-import { capDurationOptions, parseDurationMs } from "@app/helpers/datetime";
-
-import { describeDurationSeconds } from "./formatDuration";
+import {
+  capDurationOptions,
+  describeDurationSeconds,
+  parseDurationMs
+} from "@app/helpers/datetime";
 
 type TAccessDurationOption = { value: string; label: string };
 

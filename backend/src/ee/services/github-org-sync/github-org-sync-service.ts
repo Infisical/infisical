@@ -19,6 +19,7 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
@@ -401,6 +402,7 @@ type TGithubOrgSyncServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TGithubOrgSyncServiceFactory = ReturnType<typeof githubOrgSyncServiceFactory>;
@@ -426,10 +428,18 @@ export const githubOrgSyncServiceFactory = ({
   pamSessionDAL,
   userDAL,
   gatewayV2Service,
+  eventBusService,
   identityGroupMembershipDAL,
   agentVaultPersonalValueDAL
 }: TGithubOrgSyncServiceFactoryDep) => {
-  const pamSessionDeps = { pamPermissionService, pamAccountDAL, pamSessionDAL, userDAL, gatewayV2Service };
+  const pamSessionDeps = {
+    pamPermissionService,
+    pamAccountDAL,
+    pamSessionDAL,
+    userDAL,
+    gatewayV2Service,
+    eventBusService
+  };
 
   // Run after the users' group rows are deleted in `tx`, so the clear keeps only the values of users who still hold
   // the bundle another way.

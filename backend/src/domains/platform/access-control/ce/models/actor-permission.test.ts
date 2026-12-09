@@ -286,3 +286,37 @@ describe("ActorPermission.assertBounds", () => {
     expect(error.details).toEqual({ missingPermissions: [{ action: "delete", subject: "identity" }] });
   });
 });
+
+describe("ActorPermission.assertOutranks and assertCanGrant", () => {
+  const assignOnMember = { actions: "assign-role" as const, subject: "member" as const, message: "Refused" };
+  const onlyViewers = actorWith(
+    [{ action: "assign-role", subject: "member", conditions: { assignableRole: "viewer" } } as TPermissionRule<TSet>],
+    true
+  );
+
+  test("should still need the change permission when the member holds no role, but check nothing when none is given", () => {
+    // Action
+    const outranksNobody = () => current.nobody.assertOutranks({ ...assignOnMember, held: [] });
+    const grantsNothing = () => current.nobody.assertCanGrant({ ...assignOnMember, roles: [] });
+
+    // Assert
+    expect(outranksNobody).toThrow(PermissionDeniedError);
+    expect(grantsNothing).not.toThrow();
+  });
+
+  test("should match each role's slug against assignableRole, one role at a time", () => {
+    // Setup
+    const viewer = { permission: member, role: { slug: "viewer" } };
+    const editor = { permission: member, role: { slug: "editor" } };
+
+    // Action
+    const grantViewer = () => onlyViewers.assertCanGrant({ ...assignOnMember, roles: [viewer] });
+    const grantBoth = () => onlyViewers.assertCanGrant({ ...assignOnMember, roles: [viewer, editor] });
+    const outrankEditor = () => onlyViewers.assertOutranks({ ...assignOnMember, held: [editor] });
+
+    // Assert
+    expect(grantViewer).not.toThrow();
+    expect(grantBoth).toThrow(PermissionDeniedError);
+    expect(outrankEditor).toThrow(PermissionDeniedError);
+  });
+});

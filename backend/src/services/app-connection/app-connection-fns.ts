@@ -116,6 +116,11 @@ import {
   getBitbucketConnectionListItem,
   validateBitbucketConnectionCredentials
 } from "./bitbucket";
+import {
+  BuildkiteConnectionMethod,
+  getBuildkiteConnectionListItem,
+  validateBuildkiteConnectionCredentials
+} from "./buildkite";
 import { CamundaConnectionMethod } from "./camunda";
 import { getCamundaConnectionListItem, validateCamundaConnectionCredentials } from "./camunda/camunda-connection-fns";
 import { ChecklyConnectionMethod, getChecklyConnectionListItem, validateChecklyConnectionCredentials } from "./checkly";
@@ -581,6 +586,7 @@ export const listAppConnectionOptions = async (
     getPortainerConnectionListItem(),
     getJenkinsConnectionListItem(),
     getCoolifyConnectionListItem(),
+    getBuildkiteConnectionListItem(),
     getQoveryConnectionListItem(),
     getLiteLLMConnectionListItem(),
     getFireworksConnectionListItem(),
@@ -887,6 +893,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Portainer]: validatePortainerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Jenkins]: validateJenkinsConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Coolify]: validateCoolifyConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Buildkite]: validateBuildkiteConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Qovery]: validateQoveryConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.LiteLLM]: validateLiteLLMConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Fireworks]: validateFireworksConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -979,6 +986,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
     case PortainerConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
     case DatadogConnectionMethod.Token:
     case JiraConnectionMethod.ApiToken:
     case SentinelOneConnectionMethod.ApiToken:
@@ -1297,6 +1305,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Portainer]: platformManagedCredentialsNotSupported,
   [AppConnection.Jenkins]: platformManagedCredentialsNotSupported,
   [AppConnection.Coolify]: platformManagedCredentialsNotSupported,
+  [AppConnection.Buildkite]: platformManagedCredentialsNotSupported,
   [AppConnection.Qovery]: platformManagedCredentialsNotSupported,
   [AppConnection.LiteLLM]: platformManagedCredentialsNotSupported,
   [AppConnection.Fireworks]: platformManagedCredentialsNotSupported,

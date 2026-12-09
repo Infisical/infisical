@@ -7,7 +7,6 @@ import { AuthMethod, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { readLimit, smtpRateLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { sanitizedOrganizationSchema } from "@app/services/org/org-schema";
 
 import {
   ensureFactorEnrollmentStepUpMfa,
@@ -403,28 +402,6 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
         otpCode: req.body.otpCode
       });
       return { user };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/me/organizations",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listUserOrganizations",
-      description: "Return organizations that current user is part of",
-      response: {
-        200: z.object({
-          organizations: sanitizedOrganizationSchema.array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
-    handler: async (req) => {
-      const organizations = await server.services.org.findAllOrganizationOfUser(req.actor.id);
-      return { organizations };
     }
   });
 

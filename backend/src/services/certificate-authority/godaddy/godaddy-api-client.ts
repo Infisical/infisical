@@ -39,7 +39,7 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
             `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`
           );
         }
-        throw new BadRequestError({ message });
+        throw new BadRequestError({ message, error: { httpStatus: error.response?.status } });
       }
       throw error;
     });

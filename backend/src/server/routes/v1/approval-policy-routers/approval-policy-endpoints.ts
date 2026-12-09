@@ -1,3 +1,4 @@
+import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -28,6 +29,7 @@ import {
   AutoApprovalSelectedSchema,
   AutoApprovalSiblingsSchema
 } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
 import {
   CreateCertDeletionPolicySchema,
   UpdateCertDeletionPolicySchema
@@ -69,6 +71,116 @@ const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertDeletion,
   ApprovalPolicyType.CertCodeSigning
 ]);
+
+type TAutoApprovalScopeQuery = { scope: ApprovalPolicyScope; scopeId: string };
+type TAutoApprovalOptionsQuery = TAutoApprovalScopeQuery & {
+  connectionId: string;
+  subject: string;
+  constraint: string;
+  search?: string;
+  siblings: Record<string, string[]>;
+  selected: string[];
+};
+
+export type TAutoApprovalEndpointHandlers = {
+  getCatalog: (
+    query: TAutoApprovalScopeQuery,
+    actor: FastifyRequest["actor"]
+  ) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
+  listOptions: (
+    query: TAutoApprovalOptionsQuery,
+    actor: FastifyRequest["actor"]
+  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
+};
+
+const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; id: string }, ctx: z.RefinementCtx) => {
+  if (scope !== ApprovalPolicyScope.Project && !z.string().uuid().safeParse(id).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["id"], message: `Invalid ${scope} ID` });
+  }
+};
+
+// A type whose policies aren't on these endpoints (secret change) passes its own handlers, so its product
+// service keeps deciding who may read the catalog and which checks it offers.
+export const registerAutoApprovalEndpoints = ({
+  server,
+  policyType,
+  scopeSchema = z.nativeEnum(ApprovalPolicyScope),
+  handlers = {
+    getCatalog: ({ scope, scopeId }, actor) =>
+      server.services.approvalPolicy.getAutoApprovalCatalog(policyType, scope, scopeId, actor),
+    listOptions: (query, actor) => server.services.approvalPolicy.listAutoApprovalOptions(policyType, query, actor)
+  }
+}: {
+  server: FastifyZodProvider;
+  policyType: ApprovalPolicyType;
+  scopeSchema?: z.ZodType<ApprovalPolicyScope>;
+  handlers?: TAutoApprovalEndpointHandlers;
+}) => {
+  server.route({
+    method: "GET",
+    url: "/auto-approval/catalog",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "getApprovalPolicyAutoApprovalCatalog",
+      description:
+        "List the App Connections auto-approval rules can use for a policy's scope, with what each one can check",
+      querystring: z
+        .object({
+          scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
+          id: z.string().trim().min(1).max(36).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId)
+        })
+        .superRefine(refineAutoApprovalScopeId),
+      response: {
+        200: AutoApprovalCatalogSchema
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { apps, fieldApps, requesterApps, ai, connections } = await handlers.getCatalog(
+        { scope: req.query.scope, scopeId: req.query.id },
+        req.actor
+      );
+
+      return { apps, fieldApps, requesterApps, ai, connections };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/auto-approval/options",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listApprovalPolicyAutoApprovalOptions",
+      description: "List the values a condition can check, read from the connected service",
+      querystring: z
+        .object({
+          scope: scopeSchema.describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
+          id: z.string().trim().min(1).max(36).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId),
+          connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
+          subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
+          constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
+          search: z.string().trim().max(255).optional().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSearch),
+          siblings: AutoApprovalSiblingsSchema,
+          selected: AutoApprovalSelectedSchema
+        })
+        .superRefine(refineAutoApprovalScopeId),
+      response: {
+        200: z.object({
+          options: z.object({ value: z.string(), label: z.string() }).array()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { scope, id, ...rest } = req.query;
+      return handlers.listOptions({ scope, scopeId: id, ...rest }, req.actor);
+    }
+  });
+};
 
 export const registerApprovalPolicyEndpoints = ({
   server,
@@ -365,73 +477,7 @@ export const registerApprovalPolicyEndpoints = ({
   });
 
   if (allowRequestCreation) {
-    server.route({
-      method: "GET",
-      url: "/auto-approval/catalog",
-      config: {
-        rateLimit: readLimit
-      },
-      schema: {
-        operationId: "getApprovalPolicyAutoApprovalCatalog",
-        description:
-          "List the App Connections auto-approval rules can use for a policy's scope, with what each one can check",
-        querystring: z.object({
-          scope: z.nativeEnum(ApprovalPolicyScope).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
-          id: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId)
-        }),
-        response: {
-          200: AutoApprovalCatalogSchema
-        }
-      },
-      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-      handler: async (req) => {
-        const { apps, fieldApps, requesterApps, ai, connections } =
-          await server.services.approvalPolicy.getAutoApprovalCatalog(
-            policyType,
-            req.query.scope,
-            req.query.id,
-            req.actor
-          );
-
-        return { apps, fieldApps, requesterApps, ai, connections };
-      }
-    });
-
-    server.route({
-      method: "GET",
-      url: "/auto-approval/options",
-      config: {
-        rateLimit: readLimit
-      },
-      schema: {
-        operationId: "listApprovalPolicyAutoApprovalOptions",
-        description: "List the values a condition can check, read from the connected service",
-        querystring: z.object({
-          scope: z.nativeEnum(ApprovalPolicyScope).describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScope),
-          id: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.catalogScopeId),
-          connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
-          subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
-          constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
-          search: z.string().trim().max(255).optional().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSearch),
-          siblings: AutoApprovalSiblingsSchema,
-          selected: AutoApprovalSelectedSchema
-        }),
-        response: {
-          200: z.object({
-            options: z.object({ value: z.string(), label: z.string() }).array()
-          })
-        }
-      },
-      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-      handler: async (req) => {
-        const { scope, id, ...rest } = req.query;
-        return server.services.approvalPolicy.listAutoApprovalOptions(
-          policyType,
-          { scope, scopeId: id, ...rest },
-          req.actor
-        );
-      }
-    });
+    registerAutoApprovalEndpoints({ server, policyType });
   }
 
   // Requests

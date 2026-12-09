@@ -71,9 +71,11 @@ test-suites test-harness:
 # the next starts, so at most one isolated stack exists. No `inf up`: these packages do
 # not use the shared stack, and fakenet is started by the first package that needs it.
 # A layout test in ./harness keeps every isolated package under these two roots.
+ISOLATED_PKGS ?= ./suitesisolated/... ./harnesstest/isolated/...
+
 test-isolated:
 	@trap '$(MAKE) --no-print-directory down' EXIT; \
-	go test -p 1 ./suitesisolated/... ./harnesstest/isolated/... -count=1 $(TEST_FLAGS)
+	go test -p 1 $(ISOLATED_PKGS) -count=1 $(TEST_FLAGS)
 
 # The shared suites and harness tests, then the isolated ones. The isolated run goes
 # ahead when the shared one fails, so one red run does not hide the other.

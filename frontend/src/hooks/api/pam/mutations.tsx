@@ -35,6 +35,7 @@ import {
   TPamAccessResponse,
   TPamAccountCredentials,
   TPamAccountTemplate,
+  TPamAccountTemplateDetail,
   TPamDiscoverySource,
   TPamFolder,
   TPamMember,
@@ -236,7 +237,10 @@ export const useUpdatePamAccountTemplate = ({ skipValidationToast = false } = {}
       }>(`/api/v1/pam/account-templates/${templateId}`, params);
       return { ...data.template, corsProbeUrl: data.corsProbeUrl };
     },
-    onSuccess: () => {
+    onSuccess: ({ corsProbeUrl, ...template }, { templateId }) => {
+      queryClient.setQueryData<TPamAccountTemplateDetail>(pamKeys.getTemplate(templateId), (old) =>
+        old ? { ...old, ...template } : old
+      );
       queryClient.invalidateQueries({ queryKey: pamKeys.template() });
       queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }

@@ -9,6 +9,7 @@ import { scanSecretPolicyViolations } from "../secret-scanning-v2/secret-scannin
 import { pitServiceFactory } from "./pit-service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false, SECRET_SIZE_LIMIT_MODE: "off" }) }));
 vi.mock("../secret-scanning-v2/secret-scanning-v2-fns", () => ({ scanSecretPolicyViolations: vi.fn() }));
 
 const actor = {
@@ -133,7 +134,8 @@ describe("processNewCommitRaw", () => {
       secretV2BridgeService: {
         createManySecret: vi.fn().mockResolvedValue([]),
         updateManySecret: vi.fn().mockResolvedValue([])
-      }
+      },
+      secretV2BridgeDAL: { sumSecretBytesInFolder: vi.fn().mockResolvedValue({ shared: 0, personalByUserId: {} }) }
     };
     const service = pitServiceFactory(deps as unknown as Parameters<typeof pitServiceFactory>[0]);
     const run = (secrets: object) =>

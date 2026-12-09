@@ -138,6 +138,7 @@ const createService = () => {
     pamSessionDAL: { find: vi.fn().mockResolvedValue([]), update: vi.fn() } as never,
     userDAL: {} as never,
     gatewayV2Service: {} as never,
+    eventBusService: {} as never,
     orgDAL: { lockActorsForOrgAccess },
     eventEmitter: { emit }
   });

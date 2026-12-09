@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { PkiAlertsSchema, PkiCollectionsSchema, ProjectKeysSchema, ProjectType } from "@app/db/schemas";
+import { InfisicalProjectTemplate } from "@app/domains/domains";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { InfisicalProjectTemplate } from "@app/ee/services/project-template/project-template-types";
 import { ApiDocsTags, PROJECTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { projectCreationLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -231,12 +231,8 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const project = await server.services.project.getAProject({
-        filter: {
-          slug: req.params.slug,
-          orgId: req.actor.orgId,
-          type: ProjectFilterType.SLUG
-        },
+      const project = await server.services.projectManagement.getProject({
+        filter: { orgId: req.actor.orgId, slug: req.params.slug },
         actor: req.actor
       });
 

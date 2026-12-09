@@ -777,4 +777,12 @@ export const appConnections = [
       "Learn how to connect Coolify to sync secrets from Infisical.",
     category: "Hosting",
   },
+  {
+    name: "Buildkite",
+    slug: "buildkite",
+    path: "/integrations/app-connections/buildkite",
+    description:
+      "Learn how to connect Buildkite to sync secrets from Infisical.",
+    category: "CI/CD",
+  },
 ];

@@ -65,6 +65,15 @@ describe("assertKeySchemaProducesValidNames", () => {
     expect(check("app.{{environment}}_{{secretKey}}", "prod")).not.toThrow();
   });
 
+  it("checks Buildkite key schemas against the environment and Buildkite's reserved prefixes", () => {
+    const check = (keySchema: string, environment: string) => () =>
+      assertKeySchemaProducesValidNames({ destination: SecretSync.Buildkite, keySchema, environment });
+
+    expect(check("{{environment}}_{{secretKey}}", "prod-eu")).toThrow("'prod-eu_A'");
+    expect(check("Bk_{{secretKey}}", "prod")).toThrow(BadRequestError);
+    expect(check("APP_{{environment}}_{{secretKey}}", "prod")).not.toThrow();
+  });
+
   it("skips syncs without a key schema and destinations without a name rule", () => {
     expect(() =>
       assertKeySchemaProducesValidNames({ destination: SecretSync.Convex, environment: "prod-eu" })

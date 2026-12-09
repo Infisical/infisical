@@ -1,0 +1,52 @@
+import { EmailDomain, EmailDomainStatus, TEmailDomainRecord } from "../models/email-domain";
+import { TEmailDomainStore } from "../services/dependencies";
+
+export class InMemoryEmailDomainStore implements TEmailDomainStore {
+  readonly rows = new Map<string, TEmailDomainRecord>();
+
+  readonly authEnforcedOrgs = new Set<string>();
+
+  private all() {
+    return [...this.rows.values()].map((row) => EmailDomain.restore(structuredClone(row)));
+  }
+
+  async listByOrg(orgId: string) {
+    return this.all().filter((domain) => domain.orgId === orgId);
+  }
+
+  async findInOrg({ id, orgId }: { id: string; orgId: string }) {
+    return this.all().find((domain) => domain.id === id && domain.orgId === orgId) ?? null;
+  }
+
+  async findById(id: string) {
+    return this.all().find((domain) => domain.id === id) ?? null;
+  }
+
+  async listByDomain(domain: string) {
+    return this.all().filter((row) => row.domain === domain);
+  }
+
+  async countVerifiedInOrg(orgId: string) {
+    return this.all().filter((domain) => domain.orgId === orgId && domain.status === EmailDomainStatus.Verified).length;
+  }
+
+  async isOrgAuthEnforced(orgId: string) {
+    return this.authEnforcedOrgs.has(orgId);
+  }
+
+  async insert(domain: EmailDomain) {
+    this.rows.set(domain.id, structuredClone(domain.toJSON()));
+    return EmailDomain.restore(structuredClone(domain.toJSON()));
+  }
+
+  async save(domain: EmailDomain) {
+    const { id, status, verifiedAt } = domain.toJSON();
+    const row = this.rows.get(id);
+    if (row) this.rows.set(id, { ...row, status, verifiedAt, updatedAt: new Date() });
+    return EmailDomain.restore(structuredClone(this.rows.get(id) ?? domain.toJSON()));
+  }
+
+  async deleteById(id: string) {
+    this.rows.delete(id);
+  }
+}

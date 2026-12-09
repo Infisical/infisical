@@ -53,6 +53,9 @@ type Cluster struct {
 	// cluster does when the reviewer lacks the system:auth-delegator role.
 	RejectReviewer bool `json:"rejectReviewer"`
 
+	// APIAccess lets the scope's bearer token read the API; unknown tokens get a 401.
+	APIAccess bool `json:"apiAccess"`
+
 	mu     sync.Mutex
 	mux    *http.ServeMux
 	events fakenet.Emitter
@@ -84,12 +87,24 @@ func (c *Cluster) ServeHTTP(w http.ResponseWriter, r *http.Request) { c.mux.Serv
 func (c *Cluster) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /version", c.version)
+	mux.HandleFunc("GET /api", c.apiVersions)
 	mux.HandleFunc("POST /apis/authentication.k8s.io/v1/tokenreviews", c.review)
 	return mux
 }
 
 func (c *Cluster) version(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"major": "1", "minor": "30", "gitVersion": "v1.30.0", "platform": "linux/amd64"})
+}
+
+func (c *Cluster) apiVersions(w http.ResponseWriter, _ *http.Request) {
+	c.mu.Lock()
+	allowed := c.APIAccess
+	c.mu.Unlock()
+	if !allowed {
+		writeStatus(w, http.StatusUnauthorized, "Unauthorized", "Unauthorized")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kind": "APIVersions", "versions": []string{"v1"}})
 }
 
 func (c *Cluster) review(w http.ResponseWriter, r *http.Request) {
@@ -152,6 +167,7 @@ func (c *Cluster) Seed(raw []byte) error {
 	var in struct {
 		Reviews        map[string]Review `json:"reviews"`
 		RejectReviewer *bool             `json:"rejectReviewer"`
+		APIAccess      *bool             `json:"apiAccess"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
@@ -163,6 +179,9 @@ func (c *Cluster) Seed(raw []byte) error {
 	}
 	if in.RejectReviewer != nil {
 		c.RejectReviewer = *in.RejectReviewer
+	}
+	if in.APIAccess != nil {
+		c.APIAccess = *in.APIAccess
 	}
 	return nil
 }

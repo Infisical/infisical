@@ -53,7 +53,8 @@ export enum SecretSync {
   Daytona = "daytona",
   Keeper = "keeper-password-manager",
   Jenkins = "jenkins",
-  Coolify = "coolify"
+  Coolify = "coolify",
+  Buildkite = "buildkite"
 }
 
 export enum SecretSyncInitialSyncBehavior {

@@ -32,8 +32,26 @@ export const projectKeyDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Finds the orgs' projects in the query (pending deletion included): ormify's $in would pass the 65,535 bind limit.
+  const deleteForReceiversInOrgs = async (
+    { receiverIds, orgIds }: { receiverIds: string[]; orgIds: string[] },
+    tx?: Knex
+  ) => {
+    if (!receiverIds.length || !orgIds.length) return;
+    try {
+      const conn = tx || db;
+      await conn(TableName.ProjectKeys)
+        .whereIn("receiverId", receiverIds)
+        .whereIn("projectId", conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id"))
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project keys for receivers in orgs" });
+    }
+  };
+
   return {
     ...projectKeyOrm,
+    deleteForReceiversInOrgs,
     findLatestProjectKey
   };
 };

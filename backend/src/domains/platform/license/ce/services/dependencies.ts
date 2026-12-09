@@ -1,5 +1,5 @@
 import { InstanceEntitlements } from "../models/instance-entitlements";
-import { Meter } from "../models/meter";
+import { Meter, TCountMeterKey } from "../models/meter";
 import { Plan } from "../models/plan";
 import { TEntitlementOrg, TOrgDeletedResult } from "./helpers/license-server-types";
 
@@ -30,13 +30,44 @@ export type TUsageAttribution = { orgId: string; projectId: string | null; count
 // What a count is made of: rows add up to total minus users (users are counted but not attributed).
 export type TUsageBreakdown = { total: number; users: number; rows: TUsageAttribution[] };
 
-export type TUsageCounter = {
-  readonly meter: Meter;
+// A counter's type names its meter, so one handed in under another meter's key does not compile.
+export type TUsageCounter<K extends TCountMeterKey = TCountMeterKey> = {
+  readonly meter: Meter<K, "count">;
   // A null orgId counts the whole instance: a self-hosted license covers every org in the database.
   count(orgId: string | null): Promise<number>;
   // Same scope and the same query rules as count (one shared query, or queries built on the same filter), so the
   // billed figure and its explanation agree. Reads that run apart can differ by a change made between them.
   breakdown(orgId: string | null): Promise<TUsageBreakdown>;
+};
+
+// License counts seats itself from the org directory (SeatUsage), so no domain hands them in.
+type TSeatMeterKey = typeof Meter.Identities.key | typeof Meter.UserIdentities.key;
+
+export type TProductCountMeterKey = Exclude<TCountMeterKey, TSeatMeterKey>;
+
+// Every key is required: a count meter added without a counter does not compile in domains.ts.
+export type TProductUsageCounters = { [K in TProductCountMeterKey]: TUsageCounter<K> };
+
+// Handed in by Organizations through LicenseModule.register, so License depends on no other domain.
+export type TLicenseOrgDirectory = {
+  // Null when the org doesn't exist.
+  findRootOrgId(orgId: string): Promise<string | null>;
+  // Falls back to the org itself when it doesn't exist.
+  resolveRootOrgId(orgId: string): Promise<string>;
+  // Null orgId counts the whole instance.
+  countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
+  // For the identities meter's breakdown. Null orgId covers the instance.
+  getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TUsageAttribution[]>;
+};
+
+export type TLicenseDependents = {
+  orgDirectory: TLicenseOrgDirectory;
+  usageCounters: TProductUsageCounters;
+};
+
+export type TUsageCounterRegistry = {
+  get(meter: Meter): TUsageCounter | undefined;
+  all(): TUsageCounter[];
 };
 
 // All licensing decisions go through EE. No CE fallback on purpose, so the free tier stays EE-licensed.

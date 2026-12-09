@@ -18,7 +18,7 @@ const ApproverSchema = z.object({
 });
 
 const StepSchema = z.object({
-  approvers: z.array(ApproverSchema)
+  approvers: z.array(ApproverSchema).max(100)
 });
 
 const NotificationChannelSchema = z.object({
@@ -62,6 +62,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
     url: "/:folderId/approval-configuration",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "getPamFolderApprovalConfiguration",
       params: z.object({
         folderId: z.string().uuid()
       }),
@@ -102,6 +103,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
     url: "/:folderId/approval-configuration",
     config: { rateLimit: writeLimit },
     schema: {
+      operationId: "updatePamFolderApprovalConfiguration",
       params: z.object({
         folderId: z.string().uuid()
       }),

@@ -1,42 +1,25 @@
 ---
 title: "Deploy Infisical with Docker Compose"
 sidebarTitle: "Docker Compose"
-description: "Deploy Infisical using Docker Compose for development, testing, or small-scale production environments."
+description: "Run Infisical with PostgreSQL and Redis on a single Docker host."
 ---
 
-Learn how to deploy **Infisical** using Docker Compose. This method runs Infisical and its dependencies (PostgreSQL and Redis) as containers on a single Docker host. It's ideal for trying out Infisical, development environments, or small-scale deployments that don't require high availability.
+Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as containers on a single Docker host. It’s ideal for trying out Infisical, development environments, or small-scale deployments that don’t require high availability.
 
-The short video below walks through deploying Infisical with Docker Compose, covering each step from setup to a running instance.
-
-<br />
-
-<div style={{ position: "relative", paddingBottom: "56.25%", height: 0, overflow: "hidden", maxWidth: "100%" }}>
-  <iframe
-    src="https://www.youtube.com/embed/cr-e7Zp9UtE"
-    title="YouTube video player"
-    style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0 }}
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-    allowFullScreen
-  ></iframe>
-</div>
-
-<br />
+<Tip>
+  Visual learner? Watch a [video on deploying Infisical with Docker Compose](https://www.youtube.com/watch?v=cr-e7Zp9UtE).
+</Tip>
 
 ## Prerequisites
 
-- A Linux server (Ubuntu 20.04+ recommended) or macOS/Windows with Docker Desktop
-- [Docker Engine](https://docs.docker.com/engine/install/) (version 20.10+)
-- [Docker Compose](https://docs.docker.com/compose/install/) (version 2.0+ recommended)
-
-<Warning>
-  This Docker Compose configuration isn't designed for high-availability production scenarios. 
-  It includes just the essential components needed to set up an Infisical proof of concept (POC). 
-  To run Infisical in a highly available manner, see the [Kubernetes guide](/self-hosting/deployment-options/kubernetes-helm).
-</Warning>
+- A Linux server (Ubuntu 20.04 or later recommended), or macOS or Windows with Docker Desktop
+- [Docker Engine](https://docs.docker.com/engine/install/) 20.10 or later
+- [Docker Compose](https://docs.docker.com/compose/install/) 2.0 or later
+- [OpenSSL](https://openssl-library.org/source/), to generate the secrets in your `.env` file
 
 ## System requirements
 
-The following are minimum requirements for running Infisical with Docker Compose:
+The host runs the Infisical, PostgreSQL, and Redis containers, so it needs at least the following resources:
 
 | Component | Minimum | Recommended |
 |-----------|---------|-------------|
@@ -44,27 +27,25 @@ The following are minimum requirements for running Infisical with Docker Compose
 | RAM | 4 GB | 8 GB |
 | Disk | 20 GB | 50 GB+ (SSD recommended) |
 
-These requirements include resources for Infisical, PostgreSQL, and Redis containers. For larger deployments with many secrets or users, increase resources accordingly.
+If you have many secrets or users, add more resources. For sizing guidance, see [System requirements](/self-hosting/configuration/requirements).
 
-## Deployment steps
+## Deploy Infisical
 
 <Tabs>
   <Tab title="Docker Compose">
 
 <Steps>
-  <Step title="Verify prerequisites">
-    Confirm that Docker and Docker Compose are installed on your machine:
+  <Step>
+    Check that Docker and Docker Compose are installed. Both commands print a version:
 
     ```bash
     docker --version
     docker compose version
     ```
-
-    You should see version information for both commands. If not, install Docker and Docker Compose following the official documentation.
   </Step>
 
-  <Step title="Download the Docker Compose file">
-    You can obtain the Infisical docker compose file by using a command-line downloader such as `wget` or `curl`. If your system doesn't have either of these, you can use an equivalent command that works with your machine.
+  <Step>
+    Download the Infisical Docker Compose file:
 
     <Tabs>
       <Tab title="curl">
@@ -80,8 +61,8 @@ These requirements include resources for Infisical, PostgreSQL, and Redis contai
     </Tabs>
   </Step>
 
-  <Step title="Configure environment variables">
-    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. The default credentials can be downloaded using one of the commands listed below.
+  <Step>
+    Download the example environment file as `.env`. It holds the credentials Infisical uses to connect to PostgreSQL and Redis, and the other [environment variables](/self-hosting/configuration/envars) Infisical reads:
 
     <Tabs>
       <Tab title="curl">
@@ -96,46 +77,74 @@ These requirements include resources for Infisical, PostgreSQL, and Redis contai
       </Tab>
     </Tabs>
 
-    Once downloaded, the credentials file will be saved to your working directory as `.env` file. View all available configurations [here](/self-hosting/configuration/envars).
+    Once downloaded, the credentials file will be saved to your working directory as `.env` file.
 
     <Warning>
-      The `.env` file contains secrets that control the security of your deployment. Do not commit it to version control, and protect access to it:
+      The `.env` file contains the secrets that protect your deployment. Don't commit it to version control, and restrict access to it:
+
       ```bash
       chmod 600 .env
       ```
     </Warning>
   </Step>
 
-  <Step title="Start Infisical">
-    Start all services in detached mode:
+  <Step>
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
+
+    ```bash
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
+    ```
+
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    Also set `SITE_URL` to the address users open: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
+    </Warning>
+  </Step>
+
+  <Step>
+    Start all services in the background:
 
     ```bash
     docker compose -f docker-compose.prod.yml up -d
     ```
 
-    This command starts three containers:
-    - **backend**: The main Infisical application (exposed on host port 80, internal port 8080)
-    - **db**: PostgreSQL database for storing encrypted secrets
-    - **redis**: Redis for caching and job queues
+    This starts three containers:
+
+    - `backend`: Infisical, on host port 80 (container port 8080)
+    - `db`: PostgreSQL, which stores the encrypted secrets
+    - `redis`: Redis, for caching and job queues
   </Step>
 
-  <Step title="Verify the deployment">
-    Check that all containers are running:
+  <Step>
+    Check that all three services have the status `Up`:
 
     ```bash
     docker compose -f docker-compose.prod.yml ps
     ```
 
-    You should see all three services with a status of `Up`. Next, verify Infisical is responding:
+    Then check that Infisical responds:
 
     ```bash
     curl -s http://localhost:80/api/status | head -c 100
     ```
+  </Step>
 
-    If successful, open your browser and navigate to `http://localhost:80` (or your configured domain) to create your admin account.
+  <Step>
+    Open `http://localhost:80`, or your configured domain, and create your admin account.
+
+    ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
 
     <Tip>
-      The first user to sign up becomes the instance administrator. Make sure to complete this step before exposing Infisical to others.
+      The first user to sign up becomes the instance administrator. Make sure you complete this step before exposing Infisical to others.
     </Tip>
   </Step>
 </Steps>
@@ -144,22 +153,22 @@ These requirements include resources for Infisical, PostgreSQL, and Redis contai
 
   <Tab title="Podman Compose">
 
-Podman Compose is an alternative way to run Infisical using Podman as a replacement for Docker. Podman is backwards compatible with Docker Compose files.
+Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
 <Steps>
-  <Step title="Verify prerequisites">
-    Confirm that Podman and Podman Compose are installed:
+  <Step>
+    Check that Podman and Podman Compose are installed:
 
     ```bash
     podman version
     podman-compose version
     ```
 
-    If not installed, follow the [Podman installation guide](https://podman-desktop.io/docs/installation) and [Podman Compose guide](https://podman-desktop.io/docs/compose).
+    If they aren't, follow the [Podman installation guide](https://podman-desktop.io/docs/installation) and the [Podman Compose guide](https://podman-desktop.io/docs/compose).
   </Step>
 
-  <Step title="Download the Docker Compose file">
-    You can obtain the Infisical docker compose file by using a command-line downloader such as `wget` or `curl`. If your system doesn't have either of these, you can use an equivalent command that works with your machine.
+  <Step>
+    Download the Infisical Docker Compose file:
 
     <Tabs>
       <Tab title="curl">
@@ -175,8 +184,8 @@ Podman Compose is an alternative way to run Infisical using Podman as a replacem
     </Tabs>
   </Step>
 
-  <Step title="Configure environment variables">
-    Infisical requires a set of credentials used for connecting to dependent services such as PostgreSQL, Redis, etc. The default credentials can be downloaded using one of the commands listed below.
+  <Step>
+    Download the example environment file as `.env`. It holds the credentials Infisical uses to connect to PostgreSQL and Redis, and the other [environment variables](/self-hosting/configuration/envars) Infisical reads:
 
     <Tabs>
       <Tab title="curl">
@@ -191,10 +200,40 @@ Podman Compose is an alternative way to run Infisical using Podman as a replacem
       </Tab>
     </Tabs>
 
-    Once downloaded, the credentials file will be saved to your working directory as `.env` file. View all available configurations [here](/self-hosting/configuration/envars).
+    Once downloaded, the credentials file will be saved to your working directory as `.env` file.
+
+    <Warning>
+      The `.env` file contains the secrets that protect your deployment. Don't commit it to version control, and restrict access to it:
+
+      ```bash
+      chmod 600 .env
+      ```
+    </Warning>
   </Step>
 
-  <Step title="Set up Podman">
+  <Step>
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
+
+    ```bash
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
+    ```
+
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    Also set `SITE_URL` to the address users open: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
+    </Warning>
+  </Step>
+
+  <Step>
     Initialize and start the Podman machine:
 
     ```bash
@@ -204,27 +243,29 @@ Podman Compose is an alternative way to run Infisical using Podman as a replacem
     ```
 
     <Note>
-      If using a rootless Podman install, you can skip `podman machine set --rootful`.
+      If you use rootless Podman, skip `podman machine set --rootful`.
     </Note>
   </Step>
 
-  <Step title="Start Infisical">
+  <Step>
+    Start all services in the background:
+
     ```bash
     podman-compose -f docker-compose.prod.yml up -d
     ```
+  </Step>
 
-    Access the UI at `http://localhost:80`.
+  <Step>
+    Open `http://localhost:80` and create your admin account.
   </Step>
 </Steps>
 
   </Tab>
 </Tabs>
 
----
+## Manage your deployment
 
-## Managing your deployment
-
-### Stopping and restarting services
+### Stop and restart services
 
 To stop all Infisical services:
 
@@ -238,7 +279,7 @@ To restart services:
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-To restart a specific service (e.g., after configuration changes):
+To restart a specific service, such as after configuration changes:
 
 ```bash
 docker compose -f docker-compose.prod.yml restart backend
@@ -246,15 +287,15 @@ docker compose -f docker-compose.prod.yml restart backend
 
 ### Data persistence and volumes
 
-The Docker Compose configuration uses named volumes to persist data:
+The Docker Compose file stores data in two named volumes:
 
-| Volume | Purpose | Data Stored |
+| Volume | Service | Data stored |
 |--------|---------|-------------|
-| `pg_data` | PostgreSQL data | All encrypted secrets, users, projects, and configuration |
-| `redis_data` | Redis data | Cache and job queue data (can be regenerated) |
+| `pg_data` | PostgreSQL | All encrypted secrets, users, projects, and configuration |
+| `redis_data` | Redis | Cache and pending background jobs, which are lost if this volume is deleted |
 
 <Warning>
-  **Critical**: The `pg_data` volume contains all your encrypted secrets. Never delete this volume unless you intend to lose all data. Always back up before any maintenance operations.
+  The `pg_data` volume contains all your encrypted secrets. If you delete it, you lose all data. Always [back up](#back-up-the-database) before any maintenance operations.
 </Warning>
 
 To view volumes:
@@ -263,107 +304,80 @@ To view volumes:
 docker volume ls | grep -E "pg_data|redis_data"
 ```
 
-To back up the PostgreSQL volume:
+### View logs
 
-```bash
-docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d_%H%M%S).sql
-```
+To view logs:
 
-### Viewing logs
-
-To view logs from all services:
-
-```bash
+<CodeGroup>
+```bash All services
 docker compose -f docker-compose.prod.yml logs -f
 ```
 
-To view logs from a specific service:
-
-```bash
+```bash Infisical
 docker compose -f docker-compose.prod.yml logs -f backend
+```
+
+```bash PostgreSQL
 docker compose -f docker-compose.prod.yml logs -f db
+```
+
+```bash Redis
 docker compose -f docker-compose.prod.yml logs -f redis
 ```
 
-To view the last 100 lines of logs:
-
-```bash
+```bash Last 100 lines
 docker compose -f docker-compose.prod.yml logs --tail=100 backend
 ```
 
-Logs are also available directly from Docker:
-
-```bash
+```bash Docker
 docker logs <container_name> --since 1h
 ```
-
----
+</CodeGroup>
 
 ## Additional configuration
 
 <AccordionGroup>
-  <Accordion title="Firewall Configuration">
-    Configure your firewall to allow traffic to Infisical while securing other services:
+  <Accordion title="Firewall configuration">
+    Allow traffic to Infisical, and keep PostgreSQL and Redis reachable only inside the Docker network.
 
-    **Required ports:**
     | Port | Service | Access |
     |------|---------|--------|
-    | 80 | HTTP (Infisical) | Public (or internal network) |
-    | 443 | HTTPS (if using TLS) | Public (or internal network) |
+    | 80 | HTTP (Infisical) | Public or internal network |
+    | 443 | HTTPS (if you use TLS) | Public or internal network |
+    | 5432 | PostgreSQL | Containers only, never the public internet |
+    | 6379 | Redis | Containers only, never the public internet |
 
-    **Internal ports (should NOT be exposed publicly):**
-    | Port | Service | Notes |
-    |------|---------|-------|
-    | 5432 | PostgreSQL | Container-to-container only |
-    | 6379 | Redis | Container-to-container only |
-
-    **UFW (Ubuntu/Debian):**
-    ```bash
-    # Allow HTTP/HTTPS
-    sudo ufw allow 80/tcp
-    sudo ufw allow 443/tcp
-
-    # Ensure database ports are not exposed
-    sudo ufw deny 5432/tcp
-    sudo ufw deny 6379/tcp
-
-    sudo ufw enable
-    ```
-
-    **firewalld (RHEL/CentOS):**
-    ```bash
-    sudo firewall-cmd --permanent --add-service=http
-    sudo firewall-cmd --permanent --add-service=https
-    sudo firewall-cmd --reload
-    ```
-
-    <Warning>
-      Never expose PostgreSQL (5432) or Redis (6379) ports to the public internet. These should only be accessible within the Docker network.
-    </Warning>
+    <Tabs>
+      <Tab title="UFW (Ubuntu and Debian)">
+        ```bash
+        sudo ufw allow 80/tcp
+        sudo ufw allow 443/tcp
+        sudo ufw deny 5432/tcp
+        sudo ufw deny 6379/tcp
+        sudo ufw enable
+        ```
+      </Tab>
+      <Tab title="firewalld (RHEL and CentOS)">
+        ```bash
+        sudo firewall-cmd --permanent --add-service=http
+        sudo firewall-cmd --permanent --add-service=https
+        sudo firewall-cmd --reload
+        ```
+      </Tab>
+    </Tabs>
   </Accordion>
 
-  <Accordion title="SMTP/Email Configuration">
-    Infisical uses email for user invitations, password resets, and notifications. Configure SMTP by adding these variables to your `.env` file:
-
-    ```env
-    SMTP_HOST=smtp.example.com
-    SMTP_PORT=587
-    SMTP_USERNAME=your-smtp-username
-    SMTP_PASSWORD=your-smtp-password
-    SMTP_FROM_ADDRESS=infisical@example.com
-    SMTP_FROM_NAME=Infisical
-    ```
-
-    **Common SMTP providers:**
+  <Accordion title="Email (SMTP)">
+    Infisical sends email for user invitations, password resets, and notifications. To configure SMTP, add these variables to your `.env` file, using the values from your email provider:
 
     <Tabs>
       <Tab title="AWS SES">
         ```env
         SMTP_HOST=email-smtp.us-east-1.amazonaws.com
         SMTP_PORT=587
-        SMTP_USERNAME=your-ses-smtp-username
-        SMTP_PASSWORD=your-ses-smtp-password
-        SMTP_FROM_ADDRESS=noreply@yourdomain.com
+        SMTP_USERNAME=<your-ses-smtp-username>
+        SMTP_PASSWORD=<your-ses-smtp-password>
+        SMTP_FROM_ADDRESS=noreply@example.com
         SMTP_FROM_NAME=Infisical
         ```
       </Tab>
@@ -372,8 +386,8 @@ docker logs <container_name> --since 1h
         SMTP_HOST=smtp.sendgrid.net
         SMTP_PORT=587
         SMTP_USERNAME=apikey
-        SMTP_PASSWORD=your-sendgrid-api-key
-        SMTP_FROM_ADDRESS=noreply@yourdomain.com
+        SMTP_PASSWORD=<your-sendgrid-api-key>
+        SMTP_FROM_ADDRESS=noreply@example.com
         SMTP_FROM_NAME=Infisical
         ```
       </Tab>
@@ -381,301 +395,315 @@ docker logs <container_name> --since 1h
         ```env
         SMTP_HOST=smtp.gmail.com
         SMTP_PORT=587
-        SMTP_USERNAME=your-email@gmail.com
-        SMTP_PASSWORD=your-app-password
-        SMTP_FROM_ADDRESS=your-email@gmail.com
+        SMTP_USERNAME=<your-email>@gmail.com
+        SMTP_PASSWORD=<your-app-password>
+        SMTP_FROM_ADDRESS=<your-email>@gmail.com
         SMTP_FROM_NAME=Infisical
         ```
+
         <Note>
-          For Gmail, you must use an [App Password](https://support.google.com/accounts/answer/185833) instead of your regular password.
+          For Gmail, use an [app password](https://support.google.com/accounts/answer/185833), not your regular password.
         </Note>
+      </Tab>
+      <Tab title="Other providers">
+        ```env
+        SMTP_HOST=smtp.example.com
+        SMTP_PORT=587
+        SMTP_USERNAME=<your-smtp-username>
+        SMTP_PASSWORD=<your-smtp-password>
+        SMTP_FROM_ADDRESS=infisical@example.com
+        SMTP_FROM_NAME=Infisical
+        ```
       </Tab>
     </Tabs>
 
-    After updating the `.env` file, restart Infisical:
+    Then restart Infisical:
 
     ```bash
     docker compose -f docker-compose.prod.yml restart backend
     ```
   </Accordion>
 
-  <Accordion title="Enable HTTPS with NGINX">
-    We recommend securing your Infisical deployment with HTTPS using a reverse proxy like NGINX.
+  <Accordion title="HTTPS with NGINX">
+    To serve Infisical over HTTPS, put a reverse proxy such as NGINX in front of it.
 
-    **1. Obtain SSL certificates** (e.g., via Let's Encrypt):
-    ```bash
-    sudo apt install certbot
-    sudo certbot certonly --standalone -d secrets.example.com
-    ```
+    <Steps>
+      <Step>
+        Get a TLS certificate, for example from Let's Encrypt:
 
-    **2. Create NGINX configuration directory:**
-    ```bash
-    mkdir -p ./nginx/certs
-    sudo cp /etc/letsencrypt/live/secrets.example.com/fullchain.pem ./nginx/certs/
-    sudo cp /etc/letsencrypt/live/secrets.example.com/privkey.pem ./nginx/certs/
-    ```
+        ```bash
+        sudo apt install certbot
+        sudo certbot certonly --standalone -d secrets.example.com
+        ```
+      </Step>
+      <Step>
+        Copy the certificate and key into a directory for NGINX:
 
-    **3. Add NGINX service to `docker-compose.prod.yml`:**
-    ```yaml
-    nginx:
-      image: nginx:alpine
-      ports:
-        - "80:80"
-        - "443:443"
-      volumes:
-        - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-        - ./nginx/certs:/etc/nginx/certs:ro
-      depends_on:
-        - backend
-    ```
+        ```bash
+        mkdir -p ./nginx/certs
+        sudo cp /etc/letsencrypt/live/secrets.example.com/fullchain.pem ./nginx/certs/
+        sudo cp /etc/letsencrypt/live/secrets.example.com/privkey.pem ./nginx/certs/
+        ```
+      </Step>
+      <Step>
+        Add an NGINX service to `docker-compose.prod.yml`:
 
-    **4. Create `./nginx/nginx.conf`:**
-    ```nginx
-    events {}
+        ```yaml
+        nginx:
+          image: nginx:alpine
+          ports:
+            - "80:80"
+            - "443:443"
+          volumes:
+            - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+            - ./nginx/certs:/etc/nginx/certs:ro
+          depends_on:
+            - backend
+        ```
+      </Step>
+      <Step>
+        Create `./nginx/nginx.conf`:
 
-    http {
-      server {
-        listen 80;
-        server_name secrets.example.com;
-        return 301 https://$host$request_uri;
-      }
+        ```nginx
+        events {}
 
-      server {
-        listen 443 ssl;
-        server_name secrets.example.com;
+        http {
+          server {
+            listen 80;
+            server_name secrets.example.com;
+            return 301 https://$host$request_uri;
+          }
 
-        ssl_certificate /etc/nginx/certs/fullchain.pem;
-        ssl_certificate_key /etc/nginx/certs/privkey.pem;
+          server {
+            listen 443 ssl;
+            server_name secrets.example.com;
 
-        location / {
-          proxy_pass http://backend:8080;
-          proxy_set_header Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
+            ssl_certificate /etc/nginx/certs/fullchain.pem;
+            ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+            location / {
+              proxy_pass http://backend:8080;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+            }
+          }
         }
-      }
-    }
-    ```
+        ```
+      </Step>
+      <Step>
+        Set `SITE_URL` in `.env` to your HTTPS address:
 
-    **5. Update `.env`:**
-    ```env
-    SITE_URL=https://secrets.example.com
-    ```
+        ```env
+        SITE_URL=https://secrets.example.com
+        ```
+      </Step>
+      <Step>
+        Restart the services:
 
-    **6. Restart services:**
-    ```bash
-    docker compose -f docker-compose.prod.yml down
-    docker compose -f docker-compose.prod.yml up -d
-    ```
+        ```bash
+        docker compose -f docker-compose.prod.yml down
+        docker compose -f docker-compose.prod.yml up -d
+        ```
+      </Step>
+    </Steps>
   </Accordion>
 
-  <Accordion title="Externalize Database and Redis">
-    For higher availability, use external managed services like AWS RDS and ElastiCache.
+  <Accordion title="External database and Redis">
+    For higher availability, use managed services such as Amazon RDS and Amazon ElastiCache.
 
-    Update your `.env`:
-    ```env
-    DB_CONNECTION_URI=postgresql://<user>:<password>@<host>:5432/<dbname>
-    REDIS_URL=redis://:<password>@<host>:6379
-    ```
+    <Steps>
+      <Step>
+        Point Infisical at the external services in `.env`:
 
-    Remove or comment out `db` and `redis` services in `docker-compose.prod.yml`.
-
-    Ensure firewall/VPC access to these services is properly configured.
+        ```env
+        DB_CONNECTION_URI=postgresql://<user>:<password>@<host>:5432/<dbname>
+        REDIS_URL=redis://:<password>@<host>:6379
+        ```
+      </Step>
+      <Step>
+        Remove the `db` and `redis` services from `docker-compose.prod.yml`.
+      </Step>
+      <Step>
+        Allow the Docker host to reach the database on port 5432 and Redis on port 6379 in your firewall or VPC.
+      </Step>
+    </Steps>
   </Accordion>
 
-  <Accordion title="Backup Strategy">
-    Regular backups are critical for protecting your data.
+  <Accordion title="Back up the database">
+    Back up the database:
 
-    **Database backup:**
     ```bash
     docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d).sql
     ```
 
-    **Automated daily backups (cron):**
+    To back up every day at 2:00, add this line to your crontab (`crontab -e`):
+
     ```bash
-    # Add to crontab (crontab -e)
     0 2 * * * cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
     ```
 
-    **Restore from backup:**
+    Restore a backup:
+
     ```bash
     docker compose -f docker-compose.prod.yml exec -T db psql -U infisical infisical < backup.sql
     ```
 
     <Warning>
-      Also back up your `ENCRYPTION_KEY` from the `.env` file. Without this key, you cannot decrypt secrets even if you restore the database.
+      Also back up the `ENCRYPTION_KEY` in your `.env` file. Without it, you can't decrypt secrets, even from a restored database.
     </Warning>
   </Accordion>
 
-  <Accordion title="Enable Prometheus Monitoring">
-    Infisical exposes Prometheus metrics when enabled.
+  <Accordion title="Prometheus metrics">
+    <Steps>
+      <Step>
+        Turn on metrics in `.env`:
 
-    **1. Add to `.env`:**
-    ```env
-    OTEL_TELEMETRY_COLLECTION_ENABLED=true
-    OTEL_EXPORT_TYPE=prometheus
-    ```
+        ```env
+        OTEL_TELEMETRY_COLLECTION_ENABLED=true
+        OTEL_EXPORT_TYPE=prometheus
+        ```
+      </Step>
+      <Step>
+        Expose port `9464` on the `backend` service in `docker-compose.prod.yml`:
 
-    **2. Expose port `9464` in `docker-compose.prod.yml`** by adding to the backend service:
-    ```yaml
-    ports:
-      - "80:8080"
-      - "9464:9464"
-    ```
+        ```yaml
+        ports:
+          - "80:8080"
+          - "9464:9464"
+        ```
+      </Step>
+      <Step>
+        Configure Prometheus to scrape `localhost:9464` or the container's DNS name.
+      </Step>
+    </Steps>
 
-    **3. Configure Prometheus** to scrape `localhost:9464` or the container DNS.
-
-    See the [Monitoring Guide](/self-hosting/guides/monitoring-telemetry) for full setup.
+    To set up dashboards and alerts, follow [Monitoring and telemetry](/self-hosting/guides/monitoring-telemetry).
   </Accordion>
 
-  <Accordion title="Upgrade Instructions">
-    Keeping Infisical up-to-date ensures you receive the latest features and security patches.
+  <Accordion title="Upgrade Infisical">
+    <Steps>
+      <Step>
+        Back up the database:
 
-    **1. Back up your database:**
-    ```bash
-    docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_before_upgrade.sql
-    ```
+        ```bash
+        docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_before_upgrade.sql
+        ```
+      </Step>
+      <Step>
+        Change the image tag in `docker-compose.prod.yml` to the new version.
+      </Step>
+      <Step>
+        Pull the new image and restart:
 
-    **2. Update the image tag** in `docker-compose.prod.yml` to the desired version.
+        ```bash
+        docker compose -f docker-compose.prod.yml pull
+        docker compose -f docker-compose.prod.yml up -d
+        ```
+      </Step>
+      <Step>
+        Watch the logs until the database migrations finish:
 
-    **3. Pull and restart:**
-    ```bash
-    docker compose -f docker-compose.prod.yml pull
-    docker compose -f docker-compose.prod.yml up -d
-    ```
+        ```bash
+        docker compose -f docker-compose.prod.yml logs -f backend
+        ```
+      </Step>
+    </Steps>
 
-    **4. Verify the upgrade:**
-    ```bash
-    docker compose -f docker-compose.prod.yml logs -f backend
-    ```
-
-    Watch for successful database migration messages. See the [Upgrade Guide](/self-hosting/guides/upgrading-infisical) for more details.
+    Before you upgrade, read [Upgrade Infisical](/self-hosting/guides/upgrading-infisical).
   </Accordion>
 </AccordionGroup>
-
----
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="Containers fail to start">
-    **Check container status:**
+    Check the container status and startup logs:
+
     ```bash
     docker compose -f docker-compose.prod.yml ps -a
-    ```
-
-    **View startup logs:**
-    ```bash
     docker compose -f docker-compose.prod.yml logs
     ```
 
-    **Common causes:**
-    - Port 80 already in use: Stop other services or change the port mapping
-    - Insufficient memory: Ensure at least 4GB RAM is available
-    - Invalid `.env` file: Check for syntax errors or missing required variables
+    Common causes:
+
+    - Port 80 is already in use: stop the other service or change the port mapping
+    - Not enough memory: make at least 4 GB of RAM available
+    - Invalid `.env` file: check for syntax errors or missing required variables
   </Accordion>
 
   <Accordion title="Database connection errors">
-    **Check if PostgreSQL is running:**
+    Check that PostgreSQL is running and accepts the credentials:
+
     ```bash
     docker compose -f docker-compose.prod.yml exec db pg_isready
-    ```
-
-    **Verify database credentials:**
-    ```bash
     docker compose -f docker-compose.prod.yml exec db psql -U infisical -c "SELECT 1"
     ```
 
-    **Check Infisical logs for connection errors:**
+    Look for connection errors in the Infisical logs:
+
     ```bash
     docker compose -f docker-compose.prod.yml logs backend | grep -i "database\|postgres\|connection"
     ```
 
-    If the database was corrupted, you may need to restore from backup or recreate the volume:
+    If the database is corrupted, restore it from a backup, or delete the volumes and start again. This deletes all data:
+
     ```bash
-    docker compose -f docker-compose.prod.yml down -v  # WARNING: Deletes all data
+    docker compose -f docker-compose.prod.yml down -v
     docker compose -f docker-compose.prod.yml up -d
     ```
   </Accordion>
 
-  <Accordion title="Cannot access Infisical in browser">
-    **Verify the service is running:**
+  <Accordion title="Can't open Infisical in the browser">
+    Check that Infisical responds, and that port 80 is listening:
+
     ```bash
     curl -v http://localhost:80/api/status
-    ```
-
-    **Check if the port is listening:**
-    ```bash
-    sudo netstat -tlnp | grep :80
-    # or
     sudo ss -tlnp | grep :80
     ```
 
-    **Check firewall rules:**
+    Check your firewall rules:
+
     ```bash
     sudo ufw status
-    # or
     sudo firewall-cmd --list-all
     ```
 
-    **Verify SITE_URL is correct** in your `.env` file and matches how you're accessing Infisical.
+    Check that `SITE_URL` in `.env` matches the URL you open Infisical at.
   </Accordion>
 
-  <Accordion title="Email/SMTP not working">
-    **Test SMTP connectivity:**
+  <Accordion title="Email isn't sent">
+    Check that the container can reach your SMTP server, and look for email errors in the logs:
+
     ```bash
     docker compose -f docker-compose.prod.yml exec backend nc -zv smtp.example.com 587
-    ```
-
-    **Check Infisical logs for email errors:**
-    ```bash
     docker compose -f docker-compose.prod.yml logs backend | grep -i "smtp\|email\|mail"
     ```
 
-    **Common issues:**
+    Common causes:
+
     - Incorrect SMTP credentials
-    - Firewall blocking outbound port 587 or 465
-    - SMTP provider requires specific authentication (e.g., Gmail App Passwords)
+    - A firewall that blocks outbound port 587 or 465
+    - A provider that needs a specific kind of credential, such as a Gmail app password
   </Accordion>
 
   <Accordion title="Performance issues">
-    **Check resource usage:**
+    Check resource usage and the active database queries:
+
     ```bash
     docker stats
-    ```
-
-    **Check for slow database queries:**
-    ```bash
     docker compose -f docker-compose.prod.yml exec db psql -U infisical -c "SELECT * FROM pg_stat_activity WHERE state = 'active'"
     ```
 
-    **Solutions:**
-    - Increase container memory limits in `docker-compose.prod.yml`
-    - Add more CPU cores to the host
-    - Consider migrating to a managed database for better performance
+    To improve performance:
+
+    - Raise the container memory limits in `docker-compose.prod.yml`
+    - Add CPU cores to the host
+    - Move the database to a managed service
   </Accordion>
 
-  <Accordion title="Reset admin password">
-    If you have lost access to your admin account, you can reset it via the database:
-
-    ```bash
-    # Connect to the database
-    docker compose -f docker-compose.prod.yml exec db psql -U infisical
-
-    # Find the user
-    SELECT id, email FROM users WHERE email = 'admin@example.com';
-
-    # The password must be reset through the application password reset flow
-    # or by deleting and recreating the user
-    ```
-
-    For security reasons, passwords are hashed and cannot be directly reset in the database. Use the "Forgot Password" flow if SMTP is configured, or contact Infisical support for assistance.
+  <Accordion title="Reset the admin password">
+    Infisical stores only password hashes, so you can't reset a password in the database. Select **Forgot your password?** on the login page if SMTP is configured, or contact Infisical support.
   </Accordion>
 </AccordionGroup>
-
----
-
-Your Infisical instance should now be running on port `80` (or `443` if using TLS). Visit `http://localhost:80` or `https://<your-domain>` to access your instance.
-
-![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)

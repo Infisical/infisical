@@ -20,6 +20,7 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
+import { CertSubjectAlternativeNameType, formatSANType } from "@app/helpers/certificateConstants";
 import {
   ApprovalRequestStatus,
   CertRequestRequestData,
@@ -37,10 +38,6 @@ import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { useGetCertificateRequest } from "@app/hooks/api/certificates/queries";
 import { CustomExtensionList } from "@app/pages/cert-manager/components/CustomExtensionList";
 import { UtcDateWithLocalTooltip } from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
-import {
-  CertSubjectAlternativeNameType,
-  formatSANType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 type Props = {
   request: TApprovalRequest;

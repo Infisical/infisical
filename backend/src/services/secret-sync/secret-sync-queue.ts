@@ -68,6 +68,7 @@ import {
   TSecretSyncRemoveSecretsDTO,
   TSecretSyncSyncSecretsDTO,
   TSecretSyncWithCredentials,
+  TExtendSyncLockForWait,
   TSendSecretSyncFailedNotificationsJobDTO,
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
@@ -121,6 +122,7 @@ type TSecretSyncQueueFactoryDep = {
     | "find"
     | "insertMany"
     | "upsertSecretReferences"
+    | "sumSecretBytesInFolder"
     | "findBySecretKeys"
     | "bulkUpdate"
     | "deleteMany"
@@ -175,6 +177,7 @@ const JITTER_MS = 10 * 1000;
 const REQUEUE_MS = 30 * 1000;
 const REQUEUE_LIMIT = 120;
 const CONNECTION_CONCURRENCY_LIMIT = 5;
+const SECRET_SYNC_LOCK_DURATION_MS = 5 * 60 * 1000;
 const CONNECTION_CONCURRENCY_TTL_SECONDS = (REQUEUE_MS * REQUEUE_LIMIT) / 1000 / 2;
 
 const getRequeueDelay = (failureCount?: number) => {
@@ -550,26 +553,42 @@ export const secretSyncQueueFactory = ({
       throw error;
     }
 
-    if (secretsToCreate.length) {
-      await $createManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToCreate
-      });
-    }
-
     const isPrioritizeDestination = importBehavior === SecretSyncImportBehavior.PrioritizeDestination;
     const secretsToOverwrite = isPrioritizeDestination ? secretsToUpdate : [];
     const secretsToSkip = isPrioritizeDestination ? [] : secretsToUpdate;
 
-    if (secretsToOverwrite.length) {
-      await $updateManySecretsRawFn({
-        projectId,
-        path: folder.path,
-        environment: environment.slug,
-        secrets: secretsToOverwrite
-      });
+    let hasCreatedSecrets = false;
+    try {
+      if (secretsToCreate.length) {
+        await $createManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToCreate
+        });
+        hasCreatedSecrets = true;
+      }
+
+      if (secretsToOverwrite.length) {
+        await $updateManySecretsRawFn({
+          projectId,
+          path: folder.path,
+          environment: environment.slug,
+          secrets: secretsToOverwrite
+        });
+      }
+    } catch (error) {
+      if (hasCreatedSecrets) await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
+      // The destination holds the same secrets on every attempt, so a size limit refusal would only repeat.
+      if (error instanceof BadRequestError && error.name === "ResourceLimitExceeded") {
+        throw new SecretSyncError({
+          message: hasCreatedSecrets
+            ? `New secrets were imported, but existing ones were not overwritten: ${error.message}`
+            : `Nothing was imported: ${error.message}`,
+          shouldRetry: false
+        });
+      }
+      throw error;
     }
 
     if (secretsToOverwrite.length || secretsToCreate.length)
@@ -582,7 +601,11 @@ export const secretSyncQueueFactory = ({
     };
   };
 
-  const $handleSyncSecretsJob = async (job: TSecretSyncSyncSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleSyncSecretsJob = async (
+    job: TSecretSyncSyncSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: TExtendSyncLockForWait
+  ) => {
     const {
       data: { syncId, auditLogInfo }
     } = job;
@@ -659,7 +682,8 @@ export const secretSyncQueueFactory = ({
         gatewayV2Service,
         gatewayPoolService,
         oidcIssuerService,
-        keyStore
+        keyStore,
+        extendLockForWait
       });
 
       syncResult = result ?? undefined;
@@ -935,7 +959,11 @@ export const secretSyncQueueFactory = ({
     logger.info("SecretSync Import Job with ID %s Completed", job.id);
   };
 
-  const $handleRemoveSecretsJob = async (job: TSecretSyncRemoveSecretsDTO, secretSync: TSecretSyncRaw) => {
+  const $handleRemoveSecretsJob = async (
+    job: TSecretSyncRemoveSecretsDTO,
+    secretSync: TSecretSyncRaw,
+    extendLockForWait: TExtendSyncLockForWait
+  ) => {
     const {
       data: { syncId, auditLogInfo, deleteSyncOnComplete }
     } = job;
@@ -996,7 +1024,8 @@ export const secretSyncQueueFactory = ({
           kmsDataKeyService,
           gatewayV2Service,
           gatewayPoolService,
-          oidcIssuerService
+          oidcIssuerService,
+          extendLockForWait
         }
       );
 
@@ -1444,7 +1473,7 @@ export const secretSyncQueueFactory = ({
         [KeyStorePrefixes.SecretSyncLock(syncId)],
         // scott: not sure on this duration; syncs can take excessive amounts of time so we need to keep it locked,
         // but should always release below...
-        5 * 60 * 1000
+        SECRET_SYNC_LOCK_DURATION_MS
       );
     } catch (e) {
       logger.info(`SecretSync Failed to acquire lock [syncId=${syncId}] [job=${job.name}]`);
@@ -1453,6 +1482,16 @@ export const secretSyncQueueFactory = ({
 
       return;
     }
+
+    // Waiting out a destination's rate limit can outlast the lock, letting another run of this sync write to the
+    // destination at the same time, so a destination extends the lock before each wait. redlock returns a new lock on
+    // extend, which the release below has to use.
+    const extendLockForWait: TExtendSyncLockForWait = async (waitMs) => {
+      if (!lock.extend) return;
+
+      // redlock only takes whole milliseconds
+      lock = await lock.extend(Math.ceil(waitMs + SECRET_SYNC_LOCK_DURATION_MS));
+    };
 
     let admittedConnectionSlot = false;
 
@@ -1490,14 +1529,14 @@ export const secretSyncQueueFactory = ({
 
       switch (job.name) {
         case QueueJobs.SecretSyncSyncSecrets: {
-          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync);
+          await $handleSyncSecretsJob(job as TSecretSyncSyncSecretsDTO, secretSync, extendLockForWait);
           break;
         }
         case QueueJobs.SecretSyncImportSecrets:
           await $handleImportSecretsJob(job as TSecretSyncImportSecretsDTO, secretSync);
           break;
         case QueueJobs.SecretSyncRemoveSecrets:
-          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync);
+          await $handleRemoveSecretsJob(job as TSecretSyncRemoveSecretsDTO, secretSync, extendLockForWait);
           break;
         default:
           // eslint-disable-next-line @typescript-eslint/restrict-template-expressions

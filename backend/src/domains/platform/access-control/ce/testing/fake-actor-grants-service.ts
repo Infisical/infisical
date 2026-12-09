@@ -1,26 +1,27 @@
 import { AccessScope } from "@app/db/schemas";
+import type { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 
 import { TActorGrantsService, TActorGrantsTransaction } from "../services/actor-grants/service";
-import { TGrantActor, TGrantScope, TGrantStore } from "../services/dependencies";
+import { TGrantScope, TGrantStore } from "../services/dependencies";
 
 // For other domains' tests: reads straight from the store, no cache.
 export class FakeActorGrantsService implements TActorGrantsService {
   constructor(private readonly grantStore: TGrantStore) {}
 
-  getActorGrants({ actor, scope }: { actor: TGrantActor; scope: TGrantScope }, options?: TReadOptions) {
+  getActorGrants({ actor, scope }: { actor: TPrincipalActor; scope: TGrantScope }, options?: TReadOptions) {
     return this.grantStore.findActorGrants(actor, scope, options);
   }
 
-  getCachedProjectGrants({ actor, orgId, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getCachedProjectGrants({ actor, orgId, projectId }: { actor: TPrincipalActor; orgId: string; projectId: string }) {
     return this.grantStore.findActorGrants(actor, { scope: AccessScope.Project, orgId, projectId });
   }
 
-  getGrantsFingerprint({ actor, orgId, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getGrantsFingerprint({ actor, orgId, projectId }: { actor: TPrincipalActor; orgId: string; projectId: string }) {
     return this.grantStore.findGrantsFingerprint(actor, { orgId, projectId });
   }
 
-  getCachedGrantsFingerprint(input: { actor: TGrantActor; orgId: string; projectId: string }) {
+  getCachedGrantsFingerprint(input: { actor: TPrincipalActor; orgId: string; projectId: string }) {
     return this.getGrantsFingerprint(input);
   }
 
@@ -28,7 +29,7 @@ export class FakeActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectMemberGrants(scope);
   }
 
-  listFolderGrants(input: { actor: TGrantActor; projectId: string }) {
+  listFolderGrants(input: { actor: TPrincipalActor; projectId: string }) {
     return this.grantStore.findFolderGrants(input);
   }
 
@@ -36,11 +37,11 @@ export class FakeActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectFolderGrants(input);
   }
 
-  listResourceMemberships(input: { actor: TGrantActor; projectId: string; resourceType: string }) {
+  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceType: string }) {
     return this.grantStore.findResourceMembershipsForActor(input);
   }
 
-  listResourceMembershipsForActors(input: { actors: TGrantActor[]; projectId: string; resourceTypes: string[] }) {
+  listResourceMembershipsForActors(input: { actors: TPrincipalActor[]; projectId: string; resourceTypes: string[] }) {
     return this.grantStore.findResourceMembershipsForActors(input);
   }
 

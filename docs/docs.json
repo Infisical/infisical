@@ -147,6 +147,7 @@
                     "pages": [
                       "documentation/platform/secret-validation-rules",
                       "documentation/platform/pr-workflows",
+                      "documentation/platform/secrets-mgmt/auto-approval",
                       "documentation/platform/access-controls/access-requests",
                       "documentation/platform/access-controls/folder-rbac"
                     ]
@@ -298,6 +299,7 @@
                       "integrations/secret-syncs/bitbucket"
                     ]
                   },
+                  "integrations/secret-syncs/buildkite",
                   "integrations/secret-syncs/camunda",
                   "integrations/secret-syncs/checkly",
                   "integrations/secret-syncs/chef",
@@ -1216,6 +1218,7 @@
                   "integrations/app-connections/azure-entra-id",
                   "integrations/app-connections/azure-key-vault",
                   "integrations/app-connections/bitbucket",
+                  "integrations/app-connections/buildkite",
                   "integrations/app-connections/camunda",
                   "integrations/app-connections/checkly",
                   "integrations/app-connections/circleci",
@@ -1345,6 +1348,7 @@
                 "pages": [
                   {
                     "group": "Docker",
+                    "icon": "/images/integrations/logos/docker.png",
                     "pages": [
                       "self-hosting/deployment-options/standalone-infisical",
                       "self-hosting/deployment-options/docker-compose"
@@ -1352,6 +1356,7 @@
                   },
                   {
                     "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
                     "pages": [
                       "self-hosting/deployment-options/kubernetes-helm",
                       {
@@ -1370,6 +1375,7 @@
                   },
                   {
                     "group": "Linux",
+                    "icon": "/images/integrations/logos/linux.svg",
                     "pages": [
                       "self-hosting/deployment-options/native/linux-package/installation",
                       "self-hosting/deployment-options/native/linux-package/commands-configuration",
@@ -1379,6 +1385,7 @@
                   },
                   {
                     "group": "AWS",
+                    "icon": "/images/integrations/logos/aws-mono.png",
                     "pages": [
                       "self-hosting/deployment-options/aws-native",
                       "self-hosting/reference-architectures/aws-ecs"
@@ -1386,6 +1393,7 @@
                   },
                   {
                     "group": "GCP",
+                    "icon": "/images/integrations/logos/google-cloud.svg",
                     "pages": [
                       "self-hosting/deployment-options/gcp-native",
                       "self-hosting/reference-architectures/google-cloud-run"
@@ -1410,13 +1418,28 @@
                   "documentation/platform/admin-panel/server-admin",
                   "self-hosting/guides/upgrading-infisical",
                   "self-hosting/guides/replication",
-                  "self-hosting/guides/production-hardening",
+                  {
+                    "group": "Production hardening",
+                    "root": "self-hosting/guides/production-hardening",
+                    "pages": [
+                      "self-hosting/guides/production-hardening/docker",
+                      "self-hosting/guides/production-hardening/kubernetes",
+                      "self-hosting/guides/production-hardening/linux-package"
+                    ]
+                  },
                   "self-hosting/guides/rotating-the-encryption-key",
-                  "self-hosting/guides/monitoring-telemetry",
-                  "self-hosting/guides/mongo-to-postgres"
+                  "self-hosting/guides/mongo-to-postgres",
+                  {
+                    "group": "Monitoring",
+                    "pages": [
+                      "self-hosting/guides/monitoring-telemetry",
+                      "self-hosting/guides/metric-meters",
+                      "self-hosting/guides/metrics-reference"
+                    ]
+                  },
+                  "self-hosting/faq"
                 ]
-              },
-              "self-hosting/faq"
+              }
             ]
           },
           {
@@ -1429,7 +1452,8 @@
                 "pages": [
                   "internals/architecture/components",
                   "internals/architecture/cloud",
-                  "internals/security"
+                  "internals/security",
+                  "internals/post-quantum"
                 ]
               },
               {
@@ -1996,6 +2020,18 @@
                           "api-reference/endpoints/app-connections/bitbucket/create",
                           "api-reference/endpoints/app-connections/bitbucket/update",
                           "api-reference/endpoints/app-connections/bitbucket/delete"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/buildkite/list",
+                          "api-reference/endpoints/app-connections/buildkite/available",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-id",
+                          "api-reference/endpoints/app-connections/buildkite/get-by-name",
+                          "api-reference/endpoints/app-connections/buildkite/create",
+                          "api-reference/endpoints/app-connections/buildkite/update",
+                          "api-reference/endpoints/app-connections/buildkite/delete"
                         ]
                       },
                       {
@@ -3754,6 +3790,19 @@
                           "api-reference/endpoints/secret-syncs/bitbucket/sync-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/import-secrets",
                           "api-reference/endpoints/secret-syncs/bitbucket/remove-secrets"
+                        ]
+                      },
+                      {
+                        "group": "Buildkite",
+                        "pages": [
+                          "api-reference/endpoints/secret-syncs/buildkite/list",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-id",
+                          "api-reference/endpoints/secret-syncs/buildkite/get-by-name",
+                          "api-reference/endpoints/secret-syncs/buildkite/create",
+                          "api-reference/endpoints/secret-syncs/buildkite/update",
+                          "api-reference/endpoints/secret-syncs/buildkite/delete",
+                          "api-reference/endpoints/secret-syncs/buildkite/sync-secrets",
+                          "api-reference/endpoints/secret-syncs/buildkite/remove-secrets"
                         ]
                       },
                       {
@@ -6349,7 +6398,7 @@
     },
     {
       "source": "/documentation/platform/pam/ai-agents/unattended",
-      "destination": "/documentation/platform/pam/ai-agents/overview#run-an-agent-as-a-machine-identity"
+      "destination": "/documentation/platform/pam/ai-agents/overview"
     },
     {
       "source": "/documentation/platform/pam/ai-agents/review",

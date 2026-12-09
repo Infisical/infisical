@@ -63,6 +63,10 @@ import {
   SanitizedBitbucketConnectionSchema
 } from "@app/services/app-connection/bitbucket";
 import {
+  BuildkiteConnectionListItemSchema,
+  SanitizedBuildkiteConnectionSchema
+} from "@app/services/app-connection/buildkite";
+import {
   CamundaConnectionListItemSchema,
   SanitizedCamundaConnectionSchema
 } from "@app/services/app-connection/camunda";
@@ -415,6 +419,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedPortainerConnectionSchema.options,
   ...SanitizedJenkinsConnectionSchema.options,
   ...SanitizedCoolifyConnectionSchema.options,
+  ...SanitizedBuildkiteConnectionSchema.options,
   ...SanitizedQoveryConnectionSchema.options,
   ...SanitizedLiteLLMConnectionSchema.options,
   ...SanitizedFireworksConnectionSchema.options,
@@ -521,6 +526,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   PortainerConnectionListItemSchema,
   JenkinsConnectionListItemSchema,
   CoolifyConnectionListItemSchema,
+  BuildkiteConnectionListItemSchema,
   QoveryConnectionListItemSchema,
   LiteLLMConnectionListItemSchema,
   FireworksConnectionListItemSchema,

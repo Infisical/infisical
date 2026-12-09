@@ -21,6 +21,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
@@ -120,14 +121,7 @@ type TOidcConfigServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
-    | "createMembership"
-    | "updateMembershipById"
-    | "findMembership"
-    | "findOrgById"
-    | "findOne"
-    | "find"
-    | "updateById"
-    | "lockActorsForOrgAccess"
+    "createMembership" | "findMembership" | "findOrgById" | "findOne" | "find" | "updateById" | "lockActorsForOrgAccess"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
   pamPermissionService: Pick<TPamPermissionService, "within">;
@@ -164,6 +158,7 @@ type TOidcConfigServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
 };
@@ -202,6 +197,7 @@ export const oidcConfigServiceFactory = ({
   pamAccountDAL,
   pamSessionDAL,
   gatewayV2Service,
+  eventBusService,
   identityGroupMembershipDAL,
   agentVaultPersonalValueDAL
 }: TOidcConfigServiceFactoryDep) => {
@@ -560,7 +556,8 @@ export const oidcConfigServiceFactory = ({
           pamPermissionService,
           pamAccountDAL,
           pamSessionDAL,
-          gatewayV2Service
+          gatewayV2Service,
+          eventBusService
         });
         sendPamCancellations();
       }
@@ -992,7 +989,7 @@ export const oidcConfigServiceFactory = ({
           message: "OIDC not configured correctly"
         });
       }
-      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL);
+      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL, resolvedOrgId);
     } else {
       if (
         !oidcCfg.issuer ||

@@ -81,6 +81,7 @@ import {
   overviewResponsePhase,
   useOverviewTelemetry
 } from "../../OverviewTelemetry";
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import {
   notifySecretsCreatedWithoutShare,
   TCreatedSecret,
@@ -166,6 +167,7 @@ const ImportSecretsContent = ({
   onImportSourceChange
 }: ContentProps) => {
   const telemetry = useOverviewTelemetry();
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { permission } = useProjectPermission();
   const {
     config: { maxSecretsPerBatchRequest }
@@ -953,10 +955,10 @@ const ImportSecretsContent = ({
       }
 
       if (approvalEnvs.length) {
-        createNotification({
-          type: "info",
-          text: `Change request submitted for ${approvalEnvs.join(", ")}`
-        });
+        notifyChangeRequestSubmitted(
+          approvalEnvs,
+          `Change request submitted for ${approvalEnvs.join(", ")}`
+        );
       }
 
       if (partialEnvs.length) {

@@ -183,6 +183,7 @@ DNSCache
 Dataplane
 Dataplane V2
 Cloud SQL
+Cloud Load Balancing
 Cloud Run
 Cloud 66
 
@@ -210,6 +211,7 @@ Qovery
 Northflank
 Portainer
 Coolify
+Buildkite
 Fly.io
 DigitalOcean
 Cloudflare
@@ -316,6 +318,7 @@ Sigstore
 Fortanix
 Thales
 Luna
+Luna Cloud HSM
 SunPKCS11
 SEKM
 NGINX

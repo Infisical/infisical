@@ -425,7 +425,7 @@ export const ADCSCertificateAuthorityFns = ({
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
-    validity: { ttl: string };
+    validity: { ttl?: string };
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;

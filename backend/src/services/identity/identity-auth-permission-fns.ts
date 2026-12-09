@@ -1,6 +1,6 @@
 import { AccessScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
@@ -12,7 +12,6 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 const PROJECT_ACTION_BY_ORG_ACTION = {
   [OrgPermissionIdentityActions.EditAuth]: ProjectPermissionIdentityActions.EditAuth,
@@ -53,7 +52,7 @@ export const assertIdentityAuthAccessAllowed = async (
   { identityId, identityName, orgId, projectId, action, baseMessage, actor }: TAssertIdentityAuthAccessAllowedDTO
 ) => {
   const { shouldUseNewPrivilegeSystem } = actor.org;
-  const target = { type: ActorType.IDENTITY, id: identityId } as const;
+  const target = Actor.identity(identityId);
 
   if (projectId) {
     const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });

@@ -56,7 +56,13 @@ func Serve(addr string, srv *fakenet.Server) error {
 			return
 		}
 		for _, e := range d.Search(m.BaseDN, m.Filter) {
-			_ = w.Write(r.NewSearchResponseEntry(e.DN, gldap.WithAttributes(e.Attributes)))
+			_ = w.Write(r.NewSearchResponseEntry(e.DN, gldap.WithAttributes(e.Served())))
+		}
+		// Active Directory clients page their searches; an empty cookie says this is the last page.
+		for _, c := range m.Controls {
+			if _, ok := c.(*gldap.ControlPaging); ok {
+				resp.SetControls(&gldap.ControlPaging{})
+			}
 		}
 		resp.SetResultCode(gldap.ResultSuccess)
 		log.Printf("LDAP   search %s %s", m.BaseDN, m.Filter)

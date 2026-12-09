@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
-import { ActorType } from "@app/lib/auth/actor-types";
+import { Actor } from "@app/domains/lib/actor-context";
 
 import { buildAccessControl } from "./build-access-control";
 import { FakeActorGrantsService } from "./fake-actor-grants-service";
@@ -14,7 +14,7 @@ describe("FakeActorGrantsService.getCachedProjectGrants", () => {
     const orgId = randomUUID();
     const projectId = randomUUID();
     const userId = randomUUID();
-    const actor = { type: ActorType.USER as const, id: userId };
+    const actor = Actor.user(userId);
     const membership = await seed.membership({
       scope: AccessScope.Project,
       orgId,

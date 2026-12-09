@@ -2,10 +2,12 @@ import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
 import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { assertOrgAllowsMcp } from "@app/services/oauth-client/oauth-client-fns";
+import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 import { createMcpToolContext } from "./mcp-tool-fns";
 
@@ -109,6 +111,16 @@ describe("MCP tool refusals", () => {
     expect(result.content[0].text).toBe("Project with ID 'p' not found");
   });
 
+  test("input a service validates itself is reported with the fields it names", async () => {
+    const { error } = z.object({ host: z.string(), port: z.number() }).safeParse({ port: "5432" });
+    const { result } = await callFailingTool(error);
+
+    expect(result).toEqual({
+      content: [{ type: "text", text: "Invalid input: host: Required; port: Expected number, received string" }],
+      isError: true
+    });
+  });
+
   test("a user the org check refuses, such as under newly enforced SSO, never reaches the tool", async () => {
     const run = vi.fn();
     const { result, recordPermissionDenied } = await callTool({
@@ -184,5 +196,24 @@ describe("MCP connection last used", () => {
 
     expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: true }) }] });
     await vi.waitFor(() => expect(logger.error).toHaveBeenCalled());
+  });
+});
+
+describe("MCP analytics", () => {
+  test("every event a tool sends is tagged with the remote MCP channel", async () => {
+    const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
+    const server = { services: { telemetry: { sendPostHogEvents } } };
+    const req = { auditLogInfo: {}, actor: { type: "user", id: "user-id", orgId: "org-id" } };
+    const { sendEvent } = createMcpToolContext(server as never, req as never, {} as never, []);
+    const event: TPostHogEvent = {
+      distinctId: "user-id",
+      organizationId: "org-id",
+      event: PostHogEventTypes.EnvironmentCreated,
+      properties: { projectId: "project-id", environmentName: "Staging", environmentSlug: "staging" }
+    };
+
+    await sendEvent(event);
+
+    expect(sendPostHogEvents).toHaveBeenCalledWith({ ...event, channel: UserAgentType.REMOTE_MCP });
   });
 });

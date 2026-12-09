@@ -44,6 +44,7 @@ import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 import {
   attachIssuedCertificate,
+  recordApprovedRenewalIssued,
   recordCertificateRequestFailure,
   TRecordCertificateRequestFailureDeps
 } from "./certificate-request-fns";
@@ -217,6 +218,7 @@ export const certificateRequestServiceFactory = ({
     tx,
     status,
     internal = false,
+    requestedBy,
     ...requestData
   }: TCreateCertificateRequestDTO & { tx?: Knex }) => {
     if (!internal && actor) {
@@ -256,6 +258,12 @@ export const certificateRequestServiceFactory = ({
         customExtensions: customExtensionsInput?.length ? JSON.stringify(customExtensionsInput) : null,
         domainComponents:
           domainComponentsInput && domainComponentsInput.length > 0 ? domainComponentsInput.join(",") : null,
+        ...(requestedBy && {
+          requestedByActorType: requestedBy.actorType,
+          requestedByActorId: requestedBy.actorId,
+          requestedByActorName: requestedBy.actorName,
+          requestedVia: requestedBy.via
+        }),
         createdAt: new Date()
       } as Parameters<typeof certificateRequestDAL.create>[0] & { createdAt: Date },
       tx
@@ -799,6 +807,25 @@ export const certificateRequestServiceFactory = ({
     };
   };
 
+  const recordApprovedRenewalIssuedForRequest = ({
+    certificateRequest,
+    certificateId
+  }: {
+    certificateRequest: TCertificateRequests;
+    certificateId: string;
+  }) =>
+    recordApprovedRenewalIssued(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL
+      },
+      { certificateRequest, certificateId }
+    );
+
   return {
     createCertificateRequest,
     getCertificateRequest,
@@ -806,6 +833,7 @@ export const certificateRequestServiceFactory = ({
     updateCertificateRequestStatus,
     recordIssuanceFailure,
     attachCertificateToRequest,
+    recordApprovedRenewalIssued: recordApprovedRenewalIssuedForRequest,
     cancelCertificateRequest,
     listCertificateRequests
   };
