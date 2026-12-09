@@ -39,7 +39,7 @@ Infisical reads all of its configuration from environment variables. For a minim
 <ParamField query="MCP_SERVER_URL" type="string" default="SITE_URL followed by /api/mcp" optional>
   The URL that MCP clients use to connect to the [Infisical MCP server](/documentation/platform/mcp-server). Set it if a proxy serves the MCP server at a URL other than your `SITE_URL` followed by `/api/mcp`, such as `https://mcp.example.com/mcp`. The proxy has to forward requests for that URL to `/api/mcp` on Infisical and keep the request's original `Host` header (in nginx, `proxy_set_header Host $host;`).
 
-  MCP clients that connect to your `SITE_URL` followed by `/api/mcp` keep working after you set this variable. If you change this variable from one URL to another, MCP clients connected to the old URL stop working until users add the server again with the new URL.
+  MCP clients that connect to your `SITE_URL` followed by `/api/mcp` keep working after you set this variable. If this URL is on the same host as your `SITE_URL`, those clients can't sign in again later, so users have to add the server again with this URL. If you change this variable from one URL to another, MCP clients connected to the old URL stop working until users add the server again with the new URL.
 </ParamField>
 
 <ParamField query="INSTANCE_SETUP_TOKEN" type="string" optional>

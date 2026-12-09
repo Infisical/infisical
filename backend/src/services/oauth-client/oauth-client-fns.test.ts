@@ -55,6 +55,14 @@ describe("MCP server addresses", () => {
       "https://app.example.com/.well-known/oauth-protected-resource/mcp"
     );
   });
+
+  test("a 401 points to the metadata for MCP_SERVER_URL when it is on SITE_URL's host", () => {
+    config.MCP_SERVER_URL = "https://app.example.com/mcp";
+
+    expect(getMcpResourceMetadataUrl("app.example.com")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource/mcp"
+    );
+  });
 });
 
 describe("parseBasicAuthHeader", () => {

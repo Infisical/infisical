@@ -222,13 +222,19 @@ export const isMcpResource = (resource: string) => {
 
 // The metadata the endpoint's 401 points to. A client refuses metadata naming a host other than the one it connected
 // to, so a request on SITE_URL's host is pointed to the metadata for SITE_URL/api/mcp, and one on any other host to the
-// metadata for MCP_SERVER_URL. The Host header only chooses between two addresses of this one server, so a forged one
-// gains nothing. Both documents stay on SITE_URL, because clients find them through this header.
+// metadata for MCP_SERVER_URL. When MCP_SERVER_URL is on SITE_URL's host too, its proxy already rewrote the path to
+// /api/mcp, so the two addresses look the same here and MCP_SERVER_URL is always chosen. The Host header only chooses
+// between two addresses of this one server, so a forged one gains nothing. Both documents stay on SITE_URL, because
+// clients find them through this header.
 export const getMcpResourceMetadataUrl = (requestHost: string) => {
   const siteUrl = $getSiteUrl();
-  const isServerUrlHost = Boolean(getConfig().MCP_SERVER_URL) && requestHost !== new URL(siteUrl).host;
+  const { MCP_SERVER_URL } = getConfig();
+  const siteHost = new URL(siteUrl).host;
+  const isServerUrlRequest = MCP_SERVER_URL
+    ? requestHost !== siteHost || new URL(MCP_SERVER_URL).host === siteHost
+    : false;
 
-  return `${siteUrl}${MCP_RESOURCE_METADATA_PATH}${isServerUrlHost ? MCP_SERVER_URL_METADATA_PATH : MCP_ENDPOINT_PATH}`;
+  return `${siteUrl}${MCP_RESOURCE_METADATA_PATH}${isServerUrlRequest ? MCP_SERVER_URL_METADATA_PATH : MCP_ENDPOINT_PATH}`;
 };
 
 export const assertOrgAllowsMcp = (
