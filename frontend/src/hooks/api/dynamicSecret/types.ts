@@ -18,6 +18,12 @@ export type TDynamicSecret = {
   tags?: { key: string; value: string }[];
 };
 
+export type TDynamicSecretDetails = TDynamicSecret & {
+  // null for those who can read the dynamic secret but not edit it
+  inputs: unknown;
+  grantType: OAuth2GrantType | null;
+};
+
 export enum DynamicSecretProviders {
   SqlDatabase = "sql-database",
   Cassandra = "cassandra",

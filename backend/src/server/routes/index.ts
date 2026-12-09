@@ -3317,7 +3317,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     userDAL,
     identityDAL,
-    secretValidationRuleService
+    secretValidationRuleService,
+    dynamicSecretOAuthConnectionDAL
   });
 
   const healthAlert = healthAlertServiceFactory({

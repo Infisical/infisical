@@ -149,10 +149,13 @@ export const DynamicSecretOAuthConnections = ({
     secretPath,
     metadata: dynamicSecret.metadata
   });
-  const canManageConnections = permission.can(
-    ProjectPermissionDynamicSecretActions.ManageUserCredentials,
-    permissionSubject
-  );
+  // The API returns every user's connection to those who manage user credentials, and only their
+  // own to anyone else who can lease.
+  const canSeeConnections =
+    permission.can(
+      ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+      permissionSubject
+    ) || permission.can(ProjectPermissionDynamicSecretActions.Lease, permissionSubject);
 
   const { page, setPage, perPage, setPerPage, offset, search, setSearch, debouncedSearch } =
     usePagination("ownerName", { initPerPage: 10 });
@@ -167,7 +170,7 @@ export const DynamicSecretOAuthConnections = ({
   const { data, isPending, isPlaceholderData, isError, refetch } =
     useListDynamicSecretOAuthConnections(
       { ...location, offset, limit: perPage, search: debouncedSearch },
-      { enabled: canManageConnections }
+      { enabled: canSeeConnections }
     );
   const { connections = [], totalCount = 0 } = data ?? {};
   useResetPageHelper({ totalCount, offset, setPage });
@@ -216,14 +219,15 @@ export const DynamicSecretOAuthConnections = ({
   );
 
   const renderConnections = () => {
-    if (!canManageConnections) {
+    if (!canSeeConnections) {
       return (
         <AccessRestrictedNotice
           description={
             <>
               Each user connects their own account and gets leases that act as them.
               <br />
-              Your role doesn&apos;t include permission to view or delete users&apos; connections.
+              Your role doesn&apos;t include permission to lease this dynamic secret or to view
+              users&apos; connections.
             </>
           }
         />
@@ -372,10 +376,12 @@ export const DynamicSecretOAuthConnections = ({
   };
 
   const activeLeaseCount = connectionToDelete?.activeLeaseCount ?? 0;
-  let deleteConsequence = "and deletes their connection";
-  if (activeLeaseCount === 1) deleteConsequence = "and ends their active lease";
+  const isOwnConnection = connectionToDelete?.userId === user.id;
+  const their = isOwnConnection ? "your" : "their";
+  let deleteConsequence = `and deletes ${their} connection`;
+  if (activeLeaseCount === 1) deleteConsequence = `and ends ${their} active lease`;
   else if (activeLeaseCount > 1)
-    deleteConsequence = `and ends their ${activeLeaseCount} active leases`;
+    deleteConsequence = `and ends ${their} ${activeLeaseCount} active leases`;
 
   return (
     <>
@@ -400,10 +406,15 @@ export const DynamicSecretOAuthConnections = ({
             <AlertDialogMedia>
               <Trash2Icon />
             </AlertDialogMedia>
-            <AlertDialogTitle>Delete Tokens for {connectionToDelete?.ownerName}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isOwnConnection
+                ? "Delete Your Tokens?"
+                : `Delete Tokens for ${connectionToDelete?.ownerName}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Infisical revokes their tokens at the provider {deleteConsequence}. They have to
-              connect their account again before they can create new leases. This cannot be undone.
+              {isOwnConnection
+                ? `Infisical revokes your tokens at the provider ${deleteConsequence}. You have to connect your account again before you can create new leases. This cannot be undone.`
+                : `Infisical revokes their tokens at the provider ${deleteConsequence}. They have to connect their account again before they can create new leases. This cannot be undone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

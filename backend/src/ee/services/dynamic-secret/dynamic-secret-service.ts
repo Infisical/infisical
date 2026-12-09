@@ -30,7 +30,7 @@ import { DynamicSecretStatus, TDynamicSecretServiceFactory } from "./dynamic-sec
 import { AzureEntraIDProvider } from "./providers/azure-entra-id";
 import { GcpIamServiceAccountSuffixError } from "./providers/gcp-iam";
 import { IbmApiConnectProvider } from "./providers/ibm-api-connect";
-import { DynamicSecretProviders, SshStoredSchema, TDynamicProviderFns } from "./providers/models";
+import { DynamicSecretProviders, OAuth2GrantType, SshStoredSchema, TDynamicProviderFns } from "./providers/models";
 import { redactStoredInputs, restoreOmittedSecretFields } from "./providers/redact";
 
 type TDynamicSecretServiceFactoryDep = {
@@ -637,7 +637,9 @@ export const dynamicSecretServiceFactory = ({
       }
     });
 
-    permission.assert({
+    // The inputs go only to those who can also edit them. The grant type is not secret, and anyone who can lease needs
+    // it to see whether each user signs in with their own account.
+    const canEditRootCredential = permission.can({
       action: ProjectPermissionDynamicSecretActions.EditRootCredential,
       subject: ProjectPermissionSub.DynamicSecrets,
       fields: {
@@ -655,6 +657,21 @@ export const dynamicSecretServiceFactory = ({
     const decryptedStoredInput = JSON.parse(
       secretManagerDecryptor({ cipherTextBlob: dynamicSecretCfg.encryptedInput }).toString()
     ) as object;
+    const grantType =
+      dynamicSecretCfg.type === DynamicSecretProviders.OAuth2
+        ? ((decryptedStoredInput as { grantType?: OAuth2GrantType }).grantType ?? null)
+        : null;
+    if (!canEditRootCredential) {
+      return {
+        ...dynamicSecretCfg,
+        inputs: null,
+        grantType,
+        projectId: project.id,
+        environment: environmentSlug,
+        secretPath: path
+      };
+    }
+
     const selectedProvider = dynamicSecretProviders[dynamicSecretCfg.type as DynamicSecretProviders];
     let providerInputs: object;
     try {
@@ -672,6 +689,7 @@ export const dynamicSecretServiceFactory = ({
     return {
       ...dynamicSecretCfg,
       inputs: redactStoredInputs(dynamicSecretCfg.type as DynamicSecretProviders, providerInputs),
+      grantType,
       projectId: project.id,
       environment: environmentSlug,
       secretPath: path

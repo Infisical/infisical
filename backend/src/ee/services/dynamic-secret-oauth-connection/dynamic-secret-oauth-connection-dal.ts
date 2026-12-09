@@ -39,7 +39,7 @@ export interface TDynamicSecretOAuthConnectionDALFactory extends TOrmify<TableNa
   ) => Promise<TDynamicSecretOauthConnections | undefined>;
   listWithOwners: (
     dynamicSecretId: string,
-    filter: { search?: string; offset: number; limit: number },
+    filter: { search?: string; offset: number; limit: number; owner?: TDynamicSecretOAuthConnectionOwner },
     tx?: Knex
   ) => Promise<{ connections: TDynamicSecretOAuthConnectionListItem[]; totalCount: number }>;
   findAllForDynamicSecret: (
@@ -114,7 +114,7 @@ export const dynamicSecretOAuthConnectionDALFactory = (db: TDbClient): TDynamicS
 
   const listWithOwners: TDynamicSecretOAuthConnectionDALFactory["listWithOwners"] = async (
     dynamicSecretId,
-    { search, offset, limit },
+    { search, offset, limit, owner },
     tx
   ) => {
     try {
@@ -129,6 +129,11 @@ export const dynamicSecretOAuthConnectionDALFactory = (db: TDbClient): TDynamicS
           `${TableName.Identity}.id`
         )
         .where(`${TableName.DynamicSecretOAuthConnection}.dynamicSecretId`, dynamicSecretId);
+
+      if (owner) {
+        const ownerColumn = owner.type === ActorType.USER ? "userId" : "identityId";
+        void query.where(`${TableName.DynamicSecretOAuthConnection}.${ownerColumn}`, owner.id);
+      }
 
       if (search) {
         const term = `%${sanitizeSqlLikeString(search)}%`;

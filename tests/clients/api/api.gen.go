@@ -13738,6 +13738,12 @@ const (
 	CreateDynamicSecretJSONBodyProvider31TypePlanetscale CreateDynamicSecretJSONBodyProvider31Type = "planetscale"
 )
 
+// Defines values for GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType.
+const (
+	GetDynamicSecret200JSONResponseBodyDynamicSecretGrantTypeAuthorizationCode GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType = "authorization-code"
+	GetDynamicSecret200JSONResponseBodyDynamicSecretGrantTypeClientCredentials GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType = "client-credentials"
+)
+
 // Defines values for ListEmailDomains200JSONResponseBodyEmailDomainsVerificationRecordType.
 const (
 	ListEmailDomains200JSONResponseBodyEmailDomainsVerificationRecordTypeTXT ListEmailDomains200JSONResponseBodyEmailDomainsVerificationRecordType = "TXT"
@@ -49827,6 +49833,9 @@ type GetDynamicSecretParams struct {
 	// EnvironmentSlug The slug of the environment to list folders from.
 	EnvironmentSlug string `form:"environmentSlug" json:"environmentSlug"`
 }
+
+// GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType defines parameters for GetDynamicSecret.
+type GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType string
 
 // UpdateDynamicSecretJSONBody defines parameters for UpdateDynamicSecret.
 type UpdateDynamicSecretJSONBody struct {
@@ -123084,10 +123093,15 @@ type GetDynamicSecretResponse struct {
 			GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
 			GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
 			GatewayV2Id   *openapi_types.UUID `json:"gatewayV2Id,omitempty"`
-			Id            openapi_types.UUID  `json:"id"`
-			Inputs        interface{}         `json:"inputs,omitempty"`
-			MaxTTL        *string             `json:"maxTTL,omitempty"`
-			Metadata      *[]struct {
+
+			// GrantType For an OAuth 2.0 dynamic secret, its grant type. With 'authorization-code', each user connects their own account and leases tokens that act as them.
+			GrantType *GetDynamicSecret200JSONResponseBodyDynamicSecretGrantType `json:"grantType"`
+			Id        openapi_types.UUID                                         `json:"id"`
+
+			// Inputs The dynamic secret's provider inputs, without secret values. Only returned to those who can edit the root credential.
+			Inputs   interface{} `json:"inputs,omitempty"`
+			MaxTTL   *string     `json:"maxTTL,omitempty"`
+			Metadata *[]struct {
 				Key   string  `json:"key"`
 				Value *string `json:"value,omitempty"`
 			} `json:"metadata,omitempty"`

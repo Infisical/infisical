@@ -121,11 +121,16 @@ const columnsFor = (
 
 export function DynamicSecretOAuthConnections({
   location,
-  manageBlock
+  manageBlock,
+  leaseBlock
 }: {
   location: TDynamicSecretOAuthConnectionLocation;
   manageBlock?: string;
+  leaseBlock?: string;
 }) {
+  // The API returns every user's connection to those who manage user credentials, and only their
+  // own to anyone else who can lease.
+  const isRestricted = Boolean(manageBlock && leaseBlock);
   const adapter = useV4Adapter("secrets");
   const { user } = useV4Session();
   const [search, setSearch] = useState("");
@@ -137,7 +142,7 @@ export function DynamicSecretOAuthConnections({
     offset: (page - 1) * perPage,
     limit: perPage,
     search: debounced || undefined,
-    enabled: !manageBlock
+    enabled: !isRestricted
   });
   const deleteConnection = adapter.useDeleteDynamicSecretOAuthConnection();
   const [deleting, setDeleting] = useState<TDynamicSecretOAuthConnectionListItem>();
@@ -149,13 +154,13 @@ export function DynamicSecretOAuthConnections({
   if (page > pageCount && !isPending) setPage(pageCount);
   const searching = Boolean(debounced);
 
-  if (manageBlock)
+  if (isRestricted)
     return (
       <EmptyState
         icon="lock"
         ghost={false}
         title="Access restricted"
-        description="Each user connects their own account and gets leases that act as them. Your role doesn't include permission to view or delete users' connections."
+        description="Each user connects their own account and gets leases that act as them. Your role doesn't include permission to lease this dynamic secret or to view users' connections."
       />
     );
 
@@ -204,6 +209,8 @@ export function DynamicSecretOAuthConnections({
   };
 
   const activeLeases = deleting?.activeLeaseCount ?? 0;
+  const isOwnConnection = deleting?.userId === user.id;
+  const their = isOwnConnection ? "your" : "their";
   return (
     <Stack gap={12}>
       <ListToolbar
@@ -266,13 +273,20 @@ export function DynamicSecretOAuthConnections({
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent tone="danger" pending={deleteConnection.isPending}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete tokens for {deleting?.ownerName}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isOwnConnection
+                ? "Delete your tokens?"
+                : `Delete tokens for ${deleting?.ownerName}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Infisical revokes their tokens at the provider
+              Infisical revokes {their} tokens at the provider
               {activeLeases > 0
-                ? ` and ends their ${activeLeases} active ${activeLeases === 1 ? "lease" : "leases"}`
+                ? ` and ends ${their} ${activeLeases} active ${activeLeases === 1 ? "lease" : "leases"}`
                 : ""}
-              . They can connect their account again the next time they generate a lease.
+              .{" "}
+              {isOwnConnection
+                ? "You can connect your account again the next time you generate a lease."
+                : "They can connect their account again the next time they generate a lease."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

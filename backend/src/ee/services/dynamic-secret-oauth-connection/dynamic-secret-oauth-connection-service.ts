@@ -26,7 +26,7 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -177,7 +177,8 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
 
   const $resolveDynamicSecret = async (
     { projectSlug, environmentSlug, path, name, actor }: TDynamicSecretLocationDTO,
-    action: ProjectPermissionDynamicSecretActions
+    // any one of them is enough; a refusal names the first
+    actions: [ProjectPermissionDynamicSecretActions, ...ProjectPermissionDynamicSecretActions[]]
   ) => {
     const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
     if (!project) throw new NotFoundError({ message: `Project with slug '${projectSlug}' not found` });
@@ -196,11 +197,12 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
         message: `Dynamic secret with name '${name}' in folder with path '${path}' not found`
       });
 
-    permission.assert({
-      action,
-      subject: ProjectPermissionSub.DynamicSecrets,
-      fields: { environment: environmentSlug, secretPath: path, metadata: dynamicSecret.metadata }
-    });
+    const permissionFields = { environment: environmentSlug, secretPath: path, metadata: dynamicSecret.metadata };
+    const can = (action: ProjectPermissionDynamicSecretActions) =>
+      permission.can({ action, subject: ProjectPermissionSub.DynamicSecrets, fields: permissionFields });
+    if (!actions.some(can)) {
+      permission.assert({ action: actions[0], subject: ProjectPermissionSub.DynamicSecrets, fields: permissionFields });
+    }
 
     const cipherPair = await $getCipherPair(project.id);
     const providerInputs = await $parseUserTokenInputs(dynamicSecret, cipherPair.decryptor);
@@ -211,8 +213,27 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
       providerInputs,
       ...cipherPair,
       environment: environmentSlug,
-      secretPath: path
+      secretPath: path,
+      can
     };
+  };
+
+  // Those who manage user credentials act on every user's connection; anyone else who can lease, only on their own.
+  const $resolveConnectionScope = async (location: TDynamicSecretLocationDTO) => {
+    const resolved = await $resolveDynamicSecret(location, [
+      ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+      ProjectPermissionDynamicSecretActions.Lease
+    ]);
+    if (resolved.can(ProjectPermissionDynamicSecretActions.ManageUserCredentials)) {
+      return { ...resolved, onlyOwner: undefined };
+    }
+
+    const { principal } = location.actor;
+    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) {
+      throw new ForbiddenRequestError({ message: "Only users and machine identities can have their own connection." });
+    }
+    const onlyOwner: TDynamicSecretOAuthConnectionOwner = { type: principal.type, id: principal.id };
+    return { ...resolved, onlyOwner };
   };
 
   const $assertUser = (actor: TDynamicSecretLocationDTO["actor"]): TDynamicSecretOAuthConnectionOwner => {
@@ -228,7 +249,7 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   const startAuthorization = async (dto: TStartOAuthAuthorizationDTO) => {
     const owner = $assertUser(dto.actor);
     const { dynamicSecret, providerInputs, projectId, encryptor, environment, secretPath } =
-      await $resolveDynamicSecret(dto, ProjectPermissionDynamicSecretActions.Lease);
+      await $resolveDynamicSecret(dto, [ProjectPermissionDynamicSecretActions.Lease]);
     if (dynamicSecret.status === DynamicSecretStatus.Deleting) throw $beingDeleted(dynamicSecret);
 
     const plan = await licenseService.getPlan(dto.actor.org.id);
@@ -422,15 +443,14 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   };
 
   const listConnections = async ({ search, offset, limit, ...location }: TListDynamicSecretOAuthConnectionsDTO) => {
-    const { dynamicSecret, providerInputs, projectId, environment, secretPath } = await $resolveDynamicSecret(
-      location,
-      ProjectPermissionDynamicSecretActions.ManageUserCredentials
-    );
+    const { dynamicSecret, providerInputs, projectId, environment, secretPath, onlyOwner } =
+      await $resolveConnectionScope(location);
 
     const { connections, totalCount } = await dynamicSecretOAuthConnectionDAL.listWithOwners(dynamicSecret.id, {
       search,
       offset,
-      limit
+      limit,
+      owner: onlyOwner
     });
 
     return {
@@ -443,10 +463,15 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
     };
   };
 
-  const $findConnectionOrThrow = async (dynamicSecret: { id: string; name: string }, connectionId: string) => {
+  const $findConnectionOrThrow = async (
+    dynamicSecret: { id: string; name: string },
+    connectionId: string,
+    onlyOwner?: TDynamicSecretOAuthConnectionOwner
+  ) => {
     const connection = await dynamicSecretOAuthConnectionDAL.findOne({
       id: connectionId,
-      dynamicSecretId: dynamicSecret.id
+      dynamicSecretId: dynamicSecret.id,
+      ...(onlyOwner && (onlyOwner.type === ActorType.USER ? { userId: onlyOwner.id } : { identityId: onlyOwner.id }))
     });
     if (!connection) {
       throw new NotFoundError({
@@ -457,11 +482,9 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   };
 
   const getConnection = async ({ connectionId, ...location }: TGetDynamicSecretOAuthConnectionDTO) => {
-    const { dynamicSecret, providerInputs, projectId, environment, secretPath } = await $resolveDynamicSecret(
-      location,
-      ProjectPermissionDynamicSecretActions.ManageUserCredentials
-    );
-    const connection = await $findConnectionOrThrow(dynamicSecret, connectionId);
+    const { dynamicSecret, providerInputs, projectId, environment, secretPath, onlyOwner } =
+      await $resolveConnectionScope(location);
+    const connection = await $findConnectionOrThrow(dynamicSecret, connectionId, onlyOwner);
     return {
       connection: $withDerivedStatus(connection, providerInputs.scope),
       dynamicSecret,
@@ -472,9 +495,9 @@ export const dynamicSecretOAuthConnectionServiceFactory = ({
   };
 
   const deleteConnection = async ({ connectionId, ...location }: TDeleteDynamicSecretOAuthConnectionDTO) => {
-    const { dynamicSecret, providerInputs, decryptor, projectId, environment, secretPath } =
-      await $resolveDynamicSecret(location, ProjectPermissionDynamicSecretActions.ManageUserCredentials);
-    const found = await $findConnectionOrThrow(dynamicSecret, connectionId);
+    const { dynamicSecret, providerInputs, decryptor, projectId, environment, secretPath, onlyOwner } =
+      await $resolveConnectionScope(location);
+    const found = await $findConnectionOrThrow(dynamicSecret, connectionId, onlyOwner);
     const owner = ownerOf(found);
 
     let lock: Awaited<ReturnType<typeof $lockConnection>>;

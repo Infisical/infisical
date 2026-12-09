@@ -1849,6 +1849,12 @@ export const DYNAMIC_SECRETS = {
     path: "The path to list folders from.",
     name: "The name of the dynamic secret."
   },
+  GET_BY_NAME_RESPONSE: {
+    inputs:
+      "The dynamic secret's provider inputs, without secret values. Only returned to those who can edit the root credential.",
+    grantType:
+      "For an OAuth 2.0 dynamic secret, its grant type. With 'authorization-code', each user connects their own account and leases tokens that act as them."
+  },
   CREATE: {
     projectSlug: "The slug of the project to create dynamic secret in.",
     environmentSlug: "The slug of the environment to create the dynamic secret in.",

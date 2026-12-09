@@ -156,3 +156,59 @@ describe("deleting an OAuth 2.0 dynamic secret", () => {
     expect(dynamicSecretDAL.deleteById).not.toHaveBeenCalled();
   });
 });
+
+describe("getting an OAuth 2.0 dynamic secret's details", () => {
+  const inputs = {
+    grantType: "authorization-code",
+    authorizationUrl: "https://linear.app/oauth/authorize",
+    tokenUrl: "https://api.linear.app/oauth/token",
+    clientId: "client-1",
+    clientAuth: { method: "client_secret_post", clientSecret: "secret-1" }
+  };
+
+  const createDetailsService = (canEdit: boolean) => {
+    const permission = {
+      assert: vi.fn(),
+      can: vi.fn(({ action }: { action: string }) => canEdit || action !== "edit-root-credential")
+    };
+    return dynamicSecretServiceFactory({
+      projectDAL: { findProjectBySlug: vi.fn().mockResolvedValue({ id: "proj-1" }) },
+      secretsPermissionService: { getSecretsPermission: vi.fn().mockResolvedValue({ permission }) },
+      folderDAL: { findBySecretPath: vi.fn().mockResolvedValue({ id: "folder-1" }) },
+      dynamicSecretDAL: {
+        findOne: vi.fn().mockResolvedValue({
+          id: "ds-1",
+          name: "linear",
+          type: DynamicSecretProviders.OAuth2,
+          metadata: [],
+          encryptedInput: Buffer.from(JSON.stringify(inputs))
+        })
+      },
+      kmsDataKeyService: {
+        createCipherPairWithDataKey: vi.fn().mockResolvedValue({
+          decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
+        })
+      },
+      dynamicSecretProviders: {
+        [DynamicSecretProviders.OAuth2]: { validateProviderInputs: vi.fn(async (stored: unknown) => stored) }
+      }
+    } as never);
+  };
+  const get = (service: ReturnType<typeof createDetailsService>) =>
+    service.getDetails({ actor, name: "linear", projectSlug: "project", environmentSlug: "prod", path: "/" });
+
+  test("gives someone who can't edit it the grant type but not the inputs", async () => {
+    const details = await get(createDetailsService(false));
+
+    expect(details.grantType).toBe("authorization-code");
+    expect(details.inputs).toBeNull();
+  });
+
+  test("gives someone who can edit it the inputs without the client secret", async () => {
+    const details = await get(createDetailsService(true));
+
+    expect(details.grantType).toBe("authorization-code");
+    expect(details.inputs).toMatchObject({ clientId: "client-1" });
+    expect(JSON.stringify(details.inputs)).not.toContain("secret-1");
+  });
+});

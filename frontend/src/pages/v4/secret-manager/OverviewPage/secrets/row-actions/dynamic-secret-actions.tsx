@@ -85,34 +85,26 @@ export function DynamicSecretActions({
           verb
         )
       : undefined;
-  // The grant type is only in the inputs, which the details endpoint returns to those who can read
-  // and edit them. Anyone else sees an authorization code secret as a client credentials one.
   const oauthCandidate =
     kind === "leases" && listed && providerOf(listed) === DynamicSecretProviders.OAuth2
       ? listed
       : undefined;
-  const canReadOAuthInputs =
+  const canReadOAuthDetails =
     Boolean(oauthCandidate) &&
     !dynamicBlock(
       oauthCandidate,
       ProjectPermissionDynamicSecretActions.ReadRootCredential,
-      "read its inputs"
-    ) &&
-    !dynamicBlock(
-      oauthCandidate,
-      ProjectPermissionDynamicSecretActions.EditRootCredential,
-      "edit its inputs"
+      "read it"
     );
-  const needsInputs = (kind === "edit" && !listed?.config) || canReadOAuthInputs;
-  const detailsQuery = adapter.useDynamicSecretDetails(target(needsInputs ? listed : undefined));
+  const needsDetails = (kind === "edit" && !listed?.config) || canReadOAuthDetails;
+  const detailsQuery = adapter.useDynamicSecretDetails(target(needsDetails ? listed : undefined));
   const details = detailsQuery.data;
-  const oauthInputs = (oauthCandidate?.config?.inputs ??
-    (canReadOAuthInputs ? details?.inputs : undefined)) as
-    | { grantType?: OAuth2GrantType }
-    | undefined;
-  const isAuthorizationCode = oauthInputs?.grantType === OAuth2GrantType.AuthorizationCode;
+  const grantType =
+    (oauthCandidate?.config?.inputs as { grantType?: OAuth2GrantType } | undefined)?.grantType ??
+    (canReadOAuthDetails ? details?.grantType : undefined);
+  const isAuthorizationCode = grantType === OAuth2GrantType.AuthorizationCode;
   const isResolvingGrantType =
-    canReadOAuthInputs && !oauthCandidate?.config && detailsQuery.isPending;
+    canReadOAuthDetails && !oauthCandidate?.config && detailsQuery.isPending;
   const entry: DynamicSecretResource | undefined =
     listed && kind === "edit" && !listed.config && details
       ? {
@@ -257,6 +249,7 @@ export function DynamicSecretActions({
             <DynamicSecretOAuthConnections
               location={oauthConnections.location}
               manageBlock={oauthConnections.manageBlock}
+              leaseBlock={leaseBlock}
             />
           ) : undefined
         }

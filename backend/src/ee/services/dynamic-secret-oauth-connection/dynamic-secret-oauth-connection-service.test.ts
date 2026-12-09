@@ -105,7 +105,16 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
         return updated;
       }
     ),
-    findOne: vi.fn(async ({ id }: { id: string }) => rows.get(id)),
+    findOne: vi.fn(async ({ id, userId }: { id: string; userId?: string }) => {
+      const row = rows.get(id);
+      return row && (userId === undefined || row.userId === userId) ? row : undefined;
+    }),
+    listWithOwners: vi.fn(async (dynamicSecretId: string, { owner }: { owner?: { id: string } }) => {
+      const connections = [...rows.values()]
+        .filter((r) => r.dynamicSecretId === dynamicSecretId && (!owner || r.userId === owner.id))
+        .map((r) => ({ ...r, ownerName: r.userId ?? "", activeLeaseCount: 0 }));
+      return { connections, totalCount: connections.length };
+    }),
     findAllForDynamicSecret: vi.fn(async (dynamicSecretId: string) =>
       [...rows.values()].filter((r) => r.dynamicSecretId === dynamicSecretId)
     ),
@@ -165,7 +174,7 @@ const createService = (initial: Partial<TDynamicSecretOauthConnections> | null =
     deleteItem: vi.fn(async (key: string) => (redis.delete(key) ? 1 : 0))
   };
 
-  const permission = { assert: vi.fn() };
+  const permission = { assert: vi.fn(), can: vi.fn<(rule: { action: string }) => boolean>(() => true) };
   const folderLocation = { environmentSlug: "prod", path: "/" };
   const dynamicSecretDAL = { findOne: vi.fn(async (): Promise<Record<string, unknown>> => dynamicSecret) };
 
@@ -608,5 +617,67 @@ describe("dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret",
     const ctx = createService(null);
     await ctx.service.revokeConnectionsOfDynamicSecret({ dynamicSecret, projectId: "proj-1" });
     expect(revokeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("dynamicSecretOAuthConnectionService for someone who can't manage user credentials", () => {
+  const withoutManage = (ctx: ReturnType<typeof createService>) =>
+    ctx.permission.can.mockImplementation(({ action }) => action !== "manage-user-credentials");
+  const twoUsers = () => {
+    const ctx = createService();
+    ctx.rows.set("conn-bob", { ...ctx.rows.get("conn-1")!, id: "conn-bob", userId: BOB.id });
+    withoutManage(ctx);
+    return ctx;
+  };
+
+  beforeEach(() => {
+    revokeMock.mockReset();
+    revokeMock.mockResolvedValue(undefined);
+  });
+
+  test("lists only their own connection", async () => {
+    const ctx = twoUsers();
+
+    const { connections, totalCount } = await ctx.service.listConnections({
+      ...location,
+      actor: actorContext(ALICE),
+      offset: 0,
+      limit: 20
+    });
+
+    expect(connections.map(({ id }) => id)).toEqual(["conn-1"]);
+    expect(totalCount).toBe(1);
+  });
+
+  test("can delete their own connection", async () => {
+    const ctx = twoUsers();
+
+    await ctx.service.deleteConnection({ ...location, actor: actorContext(ALICE), connectionId: "conn-1" });
+
+    expect(ctx.rows.has("conn-1")).toBe(false);
+    expect(ctx.rows.has("conn-bob")).toBe(true);
+  });
+
+  test("can't see or delete another user's connection", async () => {
+    const ctx = twoUsers();
+    const request = { ...location, actor: actorContext(ALICE), connectionId: "conn-bob" };
+
+    await expect(ctx.service.getConnection(request)).rejects.toThrow(NotFoundError);
+    await expect(ctx.service.deleteConnection(request)).rejects.toThrow(NotFoundError);
+    expect(revokeMock).not.toHaveBeenCalled();
+    expect(ctx.rows.has("conn-bob")).toBe(true);
+  });
+
+  test("is refused when they can't lease either", async () => {
+    const ctx = createService();
+    ctx.permission.can.mockReturnValue(false);
+    ctx.permission.assert.mockImplementation(() => {
+      throw new Error("forbidden");
+    });
+
+    await expect(
+      ctx.service.listConnections({ ...location, actor: actorContext(ALICE), offset: 0, limit: 20 })
+    ).rejects.toThrow("forbidden");
+    expect(ctx.permission.assert).toHaveBeenCalledWith(expect.objectContaining({ action: "manage-user-credentials" }));
   });
 });

@@ -2,7 +2,7 @@ import type {
   TCreateDynamicSecretDTO,
   TDeleteDynamicSecretDTO,
   TDetailsDynamicSecretDTO,
-  TDynamicSecret,
+  TDynamicSecretDetails,
   TUpdateDynamicSecretDTO
 } from "@app/hooks/api/dynamicSecret/types";
 import type {
@@ -86,7 +86,7 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
   SecretsAccessAdapter & {
     useDynamicSecretDetails: (
       dto: TDetailsDynamicSecretDTO
-    ) => V4QueryResult<TDynamicSecret & { inputs: unknown }>;
+    ) => V4QueryResult<TDynamicSecretDetails>;
     useCreateDynamicSecret: V4Mutation<TCreateDynamicSecretDTO>;
     useUpdateDynamicSecret: V4Mutation<TUpdateDynamicSecretDTO>;
     useDeleteDynamicSecret: V4Mutation<TDeleteDynamicSecretDTO>;

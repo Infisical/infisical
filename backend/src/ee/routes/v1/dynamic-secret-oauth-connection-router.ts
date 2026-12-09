@@ -154,7 +154,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
       operationId: "listDynamicSecretOAuthConnections",
       tags: [ApiDocsTags.DynamicSecrets],
       description:
-        "List the users who connected their account to an OAuth 2.0 dynamic secret, with each connection's status and active lease count. Tokens are never returned.",
+        "List the users who connected their account to an OAuth 2.0 dynamic secret, with each connection's status and active lease count. Without permission to manage user credentials, you see only your own connection. Tokens are never returned.",
       params: z.object({
         name: DynamicSecretNameParamSchema
       }),
@@ -217,7 +217,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
       operationId: "getDynamicSecretOAuthConnection",
       tags: [ApiDocsTags.DynamicSecrets],
       description:
-        "Get one user's connection to an OAuth 2.0 dynamic secret, such as whether they have to connect again. Tokens are never returned.",
+        "Get one user's connection to an OAuth 2.0 dynamic secret, such as whether they have to connect again. Without permission to manage user credentials, you can get only your own. Tokens are never returned.",
       params: z.object({
         name: DynamicSecretNameParamSchema,
         connectionId: z.string().trim().uuid().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.connectionId)
@@ -271,7 +271,7 @@ export const registerDynamicSecretOAuthConnectionRouter = async (server: Fastify
       operationId: "deleteDynamicSecretOAuthConnection",
       tags: [ApiDocsTags.DynamicSecrets],
       description:
-        "Delete a user's connection to an OAuth 2.0 dynamic secret and end their leases. Infisical first asks the authorization server to revoke the user's refresh token; the connection is deleted even if that fails.",
+        "Delete a user's connection to an OAuth 2.0 dynamic secret and end their leases. Without permission to manage user credentials, you can delete only your own. Infisical first asks the authorization server to revoke the user's refresh token; the connection is deleted even if that fails.",
       params: z.object({
         name: DynamicSecretNameParamSchema,
         connectionId: z.string().trim().uuid().describe(DYNAMIC_SECRET_OAUTH_CONNECTIONS.connectionId)

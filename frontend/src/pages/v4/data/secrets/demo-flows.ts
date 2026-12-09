@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import ms from "ms";
 
+import { OAuth2GrantType } from "@app/hooks/api/dynamicSecret/types";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { type SecretVersions, SecretType } from "@app/hooks/api/secrets/types";
 
@@ -195,7 +196,13 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
       .use()
       .dynamicSecrets.find(dynamicAt(projectSlug, environmentSlug, path, name));
     return {
-      data: entry ? { ...entry, inputs: entry.inputs ?? {} } : undefined,
+      data: entry
+        ? {
+            ...entry,
+            inputs: entry.inputs ?? {},
+            grantType: isDemoAuthorizationCode(entry) ? OAuth2GrantType.AuthorizationCode : null
+          }
+        : undefined,
       isPending: !entry,
       error: null
     };
