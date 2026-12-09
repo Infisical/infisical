@@ -2670,6 +2670,8 @@ export const CERTIFICATES = {
     csr: "A PEM-encoded certificate signing request to renew from. Its subject, key and extensions take precedence, so only TTL and basic constraints may be set alongside it.",
     attributes:
       "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied.",
+    customExtensions:
+      "Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).",
     removeRootsFromChain: "Whether to remove the root certificate from the returned certificate chain.",
     externalConfiguration: "Options for certificates issued by an external certificate authority.",
     reissue:

@@ -23,6 +23,7 @@ import {
   buildCustomExtensionsSchema,
   certificateAttributesSchema,
   customExtensionRequestSchema,
+  customExtensionValueSchema,
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
@@ -71,6 +72,12 @@ type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertifica
 // subjectAttributeSchema does against the varchar(255) columns they are persisted in.
 const subjectAttributeField = subjectAttributeSchema;
 
+const describedCustomExtensionItemSchema = customExtensionRequestSchema.extend({
+  oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
+  value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
+  critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
+});
+
 const { shape: attributeShape } = certificateAttributesSchema;
 const describedCertificateAttributesSchema = certificateAttributesSchema.extend({
   commonName: attributeShape.commonName.describe(CERTIFICATES.ATTRIBUTES.commonName),
@@ -101,13 +108,7 @@ const describedCertificateAttributesSchema = certificateAttributesSchema.extend(
     })
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.basicConstraints),
-  customExtensions: buildCustomExtensionsSchema(
-    customExtensionRequestSchema.extend({
-      oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
-      value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
-      critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
-    })
-  )
+  customExtensions: buildCustomExtensionsSchema(describedCustomExtensionItemSchema)
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.customExtensions)
 });
@@ -1428,7 +1429,18 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional()
             .describe(CERTIFICATES.RENEW.renewalKeySource),
           csr: csrSchema.optional().describe(CERTIFICATES.RENEW.csr),
-          attributes: describedCertificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
+          attributes: describedCertificateAttributesSchema
+            .extend({
+              customExtensions: buildCustomExtensionsSchema(
+                describedCustomExtensionItemSchema.extend({
+                  value: customExtensionValueSchema.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue)
+                })
+              )
+                .optional()
+                .describe(CERTIFICATES.RENEW.customExtensions)
+            })
+            .optional()
+            .describe(CERTIFICATES.RENEW.attributes),
           externalConfiguration: z
             .object({
               reissue: booleanSchema.optional().describe(CERTIFICATES.RENEW.reissue)

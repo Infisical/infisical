@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Profile custom extension defaults no longer apply on certificate renewal
+description: Certificate renewals through the v1 and deprecated v3 renewal APIs and automatic renewal no longer apply custom extension defaults or default criticality from the certificate profile, and POST /api/v1/cert-manager/certificates/:id/renew now requires a value for each entry in attributes.customExtensions. Pending renewal approvals captured before upgrading fail snapshot validation if their rebuilt custom extensions differ from the approved snapshot, and automatic renewals missing a policy-required OID fail until manually renewed.
+action: Finish pending renewal approvals before upgrading (or resubmit them afterward), manually renew any auto-renewed certificates missing a policy-required OID with the full attributes.customExtensions list, and pass value and critical explicitly in renewal API calls instead of relying on profile defaults.
