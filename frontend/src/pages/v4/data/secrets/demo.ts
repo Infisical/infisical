@@ -415,19 +415,49 @@ export const secretsDemo: SecretsAdapter = {
         environment,
         {
           status: "loaded" as const,
-          groups: state.imports
-            .filter(isForeignImportAt(projectId, environment, path))
-            .map((entry) => ({
-              importId: entry.id,
-              environment: entry.importEnv.slug,
-              secretPath: entry.importPath,
-              secrets: foreignImportKeys(entry).map((key) => ({
-                id: `${entry.id}:${key}`,
-                key,
-                secretValueHidden: false,
-                version: 1
+          groups: [
+            ...state.imports
+              .filter(isForeignImportAt(projectId, environment, path))
+              .map((entry) => ({
+                importId: entry.id,
+                environment: entry.importEnv.slug,
+                secretPath: entry.importPath,
+                secrets: foreignImportKeys(entry).map((key) => ({
+                  id: `${entry.id}:${key}`,
+                  key,
+                  secretValueHidden: false,
+                  version: 1
+                }))
+              })),
+            // Demo replication is approved on creation, so the source's secrets are already replicated.
+            ...state.imports
+              .filter(
+                (entry) =>
+                  entry.isReplication &&
+                  !entry.isReserved &&
+                  entry.projectId === projectId &&
+                  entry.environment === environment &&
+                  entry.path === path
+              )
+              .map((entry) => ({
+                importId: entry.id,
+                environment: entry.importEnv.slug,
+                secretPath: entry.importPath,
+                secrets: state.secrets
+                  .filter(
+                    (secret) =>
+                      secret.projectId === projectId &&
+                      secret.env === entry.importEnv.slug &&
+                      secret.path === entry.importPath
+                  )
+                  .map((secret) => ({
+                    id: `${entry.id}:${secret.key}`,
+                    key: secret.key,
+                    secretValueHidden: false,
+                    version: secret.version
+                  }))
               }))
-            }))
+          ]
         }
       ])
     );
