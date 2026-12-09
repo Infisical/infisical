@@ -1415,7 +1415,14 @@
                   "self-hosting/guides/replication",
                   "self-hosting/guides/production-hardening",
                   "self-hosting/guides/rotating-the-encryption-key",
-                  "self-hosting/guides/monitoring-telemetry",
+                  {
+                    "group": "Monitoring",
+                    "pages": [
+                      "self-hosting/guides/monitoring-telemetry",
+                      "self-hosting/guides/metric-meters",
+                      "self-hosting/guides/metrics-reference"
+                    ]
+                  },
                   "self-hosting/guides/mongo-to-postgres"
                 ]
               },

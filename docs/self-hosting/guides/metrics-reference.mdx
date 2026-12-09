@@ -1,0 +1,1041 @@
+---
+title: "Metrics reference"
+sidebarTitle: "Metrics reference"
+description: "Every metric a self-hosted Infisical instance exports."
+---
+
+This page lists every metric Infisical exports once you [set up metrics export](/self-hosting/guides/monitoring-telemetry).
+
+<Info>
+  Metrics marked `InfisicalCore` come from the bounded meter, and the rest come from per-actor meters.
+  The two kinds of [meters](/self-hosting/guides/metric-meters) differ in how much detail they
+  give you and how many time series they create as your instance grows.
+</Info>
+
+## Resource attributes (every metric)
+
+Every metric carries these resource attributes, which add no series:
+
+- `service.name`: The fixed identifier of the Infisical backend service
+- `service.version`: The release version or git SHA of the running instance
+- `git.commit.sha`: The commit the build was made from, when available
+- `deployment.environment`: The environment the instance runs in, such as `production`, `staging`, or `development`
+
+## HTTP API
+
+### API requests and errors
+
+These metrics count HTTP API requests and errors, and measure request latency.
+
+<ResponseField name="infisical.http.server.request.count" type="Counter">
+  API requests from users and machine identities, in `{request}`.
+
+  <Expandable title="labels">
+    <ResponseField name="infisical.organization.id" type="string">
+      The organization's ID
+    </ResponseField>
+    <ResponseField name="infisical.organization.name" type="string">
+      The organization's name, such as `Platform Engineering Team`
+    </ResponseField>
+    <ResponseField name="infisical.user.id" type="string">
+      The user's ID, on requests from users
+    </ResponseField>
+    <ResponseField name="infisical.user.email" type="string">
+      The user's email, such as `jane.doe@example.com`, on requests from users
+    </ResponseField>
+    <ResponseField name="infisical.identity.id" type="string">
+      The machine identity's ID, on requests from machine identities
+    </ResponseField>
+    <ResponseField name="infisical.identity.name" type="string">
+      The machine identity's name, such as `prod-k8s-operator`, on requests from machine identities
+    </ResponseField>
+    <ResponseField name="infisical.auth.method" type="string">
+      The auth method used, if known
+    </ResponseField>
+    <ResponseField name="http.request.method" type="string">
+      The HTTP method, such as `GET` or `POST`
+    </ResponseField>
+    <ResponseField name="http.route" type="string">
+      The route template of the endpoint
+    </ResponseField>
+    <ResponseField name="http.response.status_code" type="int">
+      The HTTP status code
+    </ResponseField>
+    <ResponseField name="infisical.project.id" type="string">
+      The project's ID, if the request was for a project
+    </ResponseField>
+    <ResponseField name="infisical.project.name" type="string">
+      The project's name, if the request was for a project
+    </ResponseField>
+    <ResponseField name="user_agent.original" type="string">
+      The client's user agent, if it sent one
+    </ResponseField>
+    <ResponseField name="client.address" type="string">
+      The client's IP address, if known
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.http.server.request.duration" type="Histogram">
+  API request latency, in seconds, with the buckets 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1,
+  2.5, 5, and 10. It has the same labels as `infisical.http.server.request.count`, except
+  `infisical.auth.method`, `user_agent.original`, and `client.address`.
+</ResponseField>
+
+<ResponseField name="infisical.http.server.error.count" type="Counter">
+  API errors by actor, in `{error}`, which you can use to find misconfigured services. It has the
+  same labels as `infisical.http.server.request.count`, except `infisical.auth.method` and
+  `http.response.status_code`, plus the following label.
+
+  <Expandable title="labels">
+    <ResponseField name="error.type" type="string">
+      The category of error, such as `client_error`, `server_error`, `auth_error`, or
+      `rate_limit_error`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.core.http.request.count" type="Counter" post={["InfisicalCore"]}>
+  API requests, in `{request}`, labelled only with the HTTP method, the route template, and the
+  status code. It's the bounded version of `infisical.http.server.request.count`.
+
+  To get the error rate per route, divide the series with an `http.response.status_code` of 400 or
+  higher by the total. Don't divide `infisical.core.http.error.count` by the total, because that
+  metric misses some error responses, such as requests that matched no route.
+
+  <Expandable title="labels">
+    <ResponseField name="http.request.method" type="string">
+      The HTTP method, with any method outside the ten that OpenTelemetry defines reported as
+      `_OTHER` (the per-actor metrics report the method as sent)
+    </ResponseField>
+    <ResponseField name="http.route" type="string">
+      The route template, such as `/api/v1/secrets/:secretName`, or `unknown` for a request that
+      matched no route
+    </ResponseField>
+    <ResponseField name="http.response.status_code" type="int">
+      The HTTP status code
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.core.http.error.count" type="Counter" post={["InfisicalCore"]}>
+  API errors by error type, in `{error}`. It's the bounded version of
+  `infisical.http.server.error.count`, and counts the same errors.
+
+  <Expandable title="labels">
+    <ResponseField name="http.request.method" type="string">
+      The HTTP method, reported the same way as on `infisical.core.http.request.count`
+    </ResponseField>
+    <ResponseField name="http.route" type="string">
+      The template of the route where the error occurred, such as `/api/v1/secrets/:secretName`
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The type of error, from a fixed set
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Rate limits
+
+<ResponseField name="infisical.rate_limit.exceeded.count" type="Counter" post={["InfisicalCore"]}>
+  `429` responses to requests over a rate limit, in `{request}`, with the `http.route` and
+  `http.request.method` labels. The method is reported the same way as on
+  `infisical.core.http.request.count`, so you can divide this metric by that one to get the `429`
+  rate per route and method.
+</ResponseField>
+
+## Authentication and provisioning
+
+### Logins and token renewals
+
+These metrics count logins and token renewals, and measure login latency.
+
+<ResponseField name="infisical.auth.attempt.count" type="Counter">
+  Successful and failed logins, in `{attempt}`.
+
+  <Expandable title="labels">
+    <ResponseField name="infisical.organization.id" type="string">
+      The organization's ID
+    </ResponseField>
+    <ResponseField name="infisical.organization.name" type="string">
+      The organization's name
+    </ResponseField>
+    <ResponseField name="infisical.user.id" type="string">
+      The user's ID, if Infisical can identify the user
+    </ResponseField>
+    <ResponseField name="infisical.user.email" type="string">
+      The user's email, if Infisical can identify the user
+    </ResponseField>
+    <ResponseField name="infisical.identity.id" type="string">
+      The machine identity's ID, if Infisical can identify the identity
+    </ResponseField>
+    <ResponseField name="infisical.identity.name" type="string">
+      The machine identity's name, if Infisical can identify the identity
+    </ResponseField>
+    <ResponseField name="infisical.auth.method" type="string">
+      The auth method used
+    </ResponseField>
+    <ResponseField name="infisical.auth.result" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The reason for a failed login, such as `invalid_credentials`, `expired_token`, or
+      `invalid_token`
+    </ResponseField>
+    <ResponseField name="client.address" type="string">
+      The client's IP address
+    </ResponseField>
+    <ResponseField name="user_agent.original" type="string">
+      The client's user agent, if it sent one
+    </ResponseField>
+    <ResponseField name="infisical.auth.attempt.username" type="string">
+      The username or email the client tried to log in with, if available
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.auth.attempt.duration" type="Histogram" post={["InfisicalCore"]}>
+  Latency of every user and machine identity login, in seconds, by auth method and result. If a
+  method checks the login with an outside provider, such as SAML, OIDC, or Kubernetes Auth, the
+  latency includes the round trip to that provider, so you can see when logins through one provider
+  slow down.
+
+  <Expandable title="labels">
+    <ResponseField name="infisical.auth.method" type="string">
+      One of `email`, `saml`, `oidc`, `google`, `github`, `gitlab`, `ldap`, `universal-auth`,
+      `kubernetes-auth`, `aws-auth`, `gcp-auth`, `azure-auth`, `oci-auth`, `alicloud-auth`,
+      `tls-cert-auth`, `oidc-auth`, `jwt-auth`, `ldap-auth`, or `spiffe-auth`
+    </ResponseField>
+    <ResponseField name="infisical.auth.result" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The type of error, from a fixed set, on failed logins
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.auth.token.renewal.count" type="Counter" post={["InfisicalCore"]}>
+  Machine identity access token renewals by outcome, in `{renewal}`. Logins are counted in
+  `infisical.auth.attempt.*` instead.
+
+  <Expandable title="labels">
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="infisical.auth.method" type="string">
+      The identity's auth method, if known
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The type of error, from a fixed set, on failed renewals
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Tip>
+  Infisical has no metric for active identities. To count the identities that were active over a
+  period, such as a month, count the distinct identities in `infisical.auth.attempt.count` over that
+  period in your metrics backend.
+</Tip>
+
+### SSO configuration
+
+<ResponseField name="infisical.sso.config.change.count" type="Counter" post={["InfisicalCore"]}>
+  Changes to SSO configuration by provider, in `{change}`, so you can spot unexpected changes to
+  identity providers.
+
+  <Expandable title="labels">
+    <ResponseField name="sso.provider" type="string">
+      `saml`, `oidc`, or `ldap`
+    </ResponseField>
+    <ResponseField name="sso.action" type="string">
+      `create` or `update`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### SCIM provisioning
+
+<ResponseField name="infisical.scim.operation.duration" type="Histogram" post={["InfisicalCore"]}>
+  Latency of SCIM provisioning operations on users and groups, in seconds. Use its `_count` series
+  to count operations by type and outcome.
+
+  <Expandable title="labels">
+    <ResponseField name="scim.operation" type="string">
+      One of `create_user`, `update_user`, `replace_user`, `delete_user`, `create_group`,
+      `update_group`, `replace_group`, or `delete_group`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The type of error, from a fixed set, on failed operations
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Secrets
+
+### Secret reads
+
+<ResponseField name="infisical.secret.read.count" type="Counter">
+  Secret reads, in `{operation}`, with who read each secret and from where.
+
+  <Expandable title="labels">
+    <ResponseField name="infisical.organization.id" type="string">
+      The organization's ID
+    </ResponseField>
+    <ResponseField name="infisical.organization.name" type="string">
+      The organization's name
+    </ResponseField>
+    <ResponseField name="infisical.project.id" type="string">
+      The project's ID
+    </ResponseField>
+    <ResponseField name="infisical.project.name" type="string">
+      The project's name, such as `payment-service-secrets`
+    </ResponseField>
+    <ResponseField name="infisical.environment" type="string">
+      The environment, such as `dev`, `staging`, or `prod`
+    </ResponseField>
+    <ResponseField name="infisical.secret.path" type="string">
+      The folder path, such as `/microservice-a/database`
+    </ResponseField>
+    <ResponseField name="infisical.secret.name" type="string">
+      The secret's name, if the read was for a single secret
+    </ResponseField>
+    <ResponseField name="infisical.user.id" type="string">
+      The user's ID, on reads by users
+    </ResponseField>
+    <ResponseField name="infisical.user.email" type="string">
+      The user's email, on reads by users
+    </ResponseField>
+    <ResponseField name="infisical.identity.id" type="string">
+      The machine identity's ID, on reads by machine identities
+    </ResponseField>
+    <ResponseField name="infisical.identity.name" type="string">
+      The machine identity's name, on reads by machine identities
+    </ResponseField>
+    <ResponseField name="user_agent.original" type="string">
+      The client's user agent, such as an SDK, if it sent one
+    </ResponseField>
+    <ResponseField name="client.address" type="string">
+      The client's IP address, if known
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Secret syncs, rotations, and dynamic secrets
+
+These metrics show whether secret syncs, secret rotations, and dynamic secret lease revocations succeed. Their labels only name the destination, rotation type, or provider. To find the specific sync, rotation, or dynamic secret that failed, check its status in Infisical or the [audit logs](/documentation/platform/audit-logs).
+
+Each feature has two kinds of counters:
+
+| Counter | What it records | How to use it |
+| --- | --- | --- |
+| Outcome (`*.outcome.count`) | Every attempt, including attempts that Infisical retries automatically | Alert on failures with `attempts.exhausted="true"`, which means the last attempt failed (`"false"` means Infisical will try again) |
+| Status change (`*.status_change.count`) | A change between working and failing | Count how many syncs, rotations, or dynamic secrets broke (if one stays broken, it records only one `failed` change) |
+
+<ResponseField name="infisical.secret_sync.outcome.count" type="Counter" post={["InfisicalCore"]}>
+  Secret sync attempts by operation and outcome, in `{attempt}`. If a job can't start because
+  another job for the same secret sync is still running, the job records a `failure` with
+  `attempts.exhausted="true"` once Infisical stops waiting for the other job.
+
+  <Expandable title="labels">
+    <ResponseField name="destination" type="string">
+      The sync destination, such as `aws-parameter-store`, `github`, or `azure-key-vault`
+    </ResponseField>
+    <ResponseField name="operation" type="string">
+      `sync`, `import`, or `remove`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="attempts.exhausted" type="string">
+      `"true"` or `"false"`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret_sync.status_change.count" type="Counter" post={["InfisicalCore"]}>
+  Secret syncs whose result changed from succeeded to failed, or from failed back to succeeded, in
+  `{change}`, with the `destination` and `new_status` (`failed` or `healthy`) labels. Only the final
+  result of a sync run counts, so retried attempts, imports, removes, and jobs that couldn't start
+  don't record a change. If a secret sync has never succeeded, its first failure doesn't record a
+  change.
+</ResponseField>
+
+<ResponseField name="infisical.secret_rotation.outcome.count" type="Counter" post={["InfisicalCore"]}>
+  Secret rotation attempts by rotation type and outcome, in `{attempt}`. If a user selects
+  **Rotate Secrets** or calls the rotate secrets endpoint for the rotation type (such as
+  [the one for PostgreSQL credentials](/api-reference/endpoints/secret-rotations/postgres-credentials/rotate-secrets)),
+  the rotation runs once without retries, so its outcome always has `attempts.exhausted="true"`.
+
+  <Expandable title="labels">
+    <ResponseField name="type" type="string">
+      The rotation type, such as `postgres-credentials` or `mysql-credentials`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="attempts.exhausted" type="string">
+      `"true"` or `"false"`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret_rotation.status_change.count" type="Counter" post={["InfisicalCore"]}>
+  Secret rotations whose status changed from successful to failed, or from failed back to
+  successful, in `{change}`, with the `type` and `new_status` (`failed` or `healthy`) labels. A
+  rotation records `failed` only when its last attempt fails. It records `healthy` when a later
+  rotation succeeds, or when a local account rotation reconciles its credentials.
+</ResponseField>
+
+<ResponseField name="infisical.dynamic_secret.revocation.outcome.count" type="Counter" post={["InfisicalCore"]}>
+  Dynamic secret lease revocations by provider, trigger, and outcome, in `{revocation}`. A
+  scheduled revocation records one outcome per lease, from its last attempt. A retry records every
+  attempt, with `attempts.exhausted="true"` on the last one. If a user force-revokes a lease and the
+  provider rejects the revocation, Infisical deletes the lease without recording an outcome.
+
+  <Expandable title="labels">
+    <ResponseField name="provider" type="string">
+      The dynamic secret provider, such as `sql-database`, `aws-iam`, or `redis`
+    </ResponseField>
+    <ResponseField name="trigger" type="string">
+      One of:
+
+      - `scheduled`: The lease expired
+      - `retry`: Infisical retried a revocation after a scheduled or manual revocation failed
+      - `manual`: A user revoked the lease
+      - `pruning`: A user deleted the dynamic secret, and Infisical revoked its remaining leases (one outcome per lease)
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+    <ResponseField name="attempts.exhausted" type="string">
+      `"true"` or `"false"`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.dynamic_secret.status_change.count" type="Counter" post={["InfisicalCore"]}>
+  Dynamic secrets whose lease revocations changed between working and failing, in `{change}`, with
+  the `provider` and `new_status` (`failed` or `healthy`) labels. A dynamic secret records `failed`
+  when a scheduled revocation fails on its last attempt, and `healthy` when any later scheduled,
+  retried, or manual revocation succeeds.
+</ResponseField>
+
+<ResponseField name="infisical.dynamic_secret.orphaned_lease.count" type="Counter" post={["InfisicalCore"]}>
+  Dynamic secret leases that Infisical stopped trying to revoke after every automatic attempt
+  failed, in `{failure}`, with the `provider` label. Infisical records one for each lease whose last
+  retry fails, and one for each lease it can't revoke while deleting a dynamic secret. Each one is a
+  live credential at the provider that you need to revoke manually.
+</ResponseField>
+
+<ResponseField name="infisical.dynamic_secret.unrecorded_credential.count" type="Counter" post={["InfisicalCore"]}>
+  Credentials that a provider created for a new lease, where Infisical failed to save the lease and
+  then failed to revoke the credential, in `{credential}`, with the `provider` label. Each one is a
+  live credential at the provider that nothing will revoke automatically, so find and remove it at
+  the provider.
+</ResponseField>
+
+### Integration and secret sync errors
+
+These metrics count errors in integrations, secret syncs, and certificate syncs with external systems. Each one is a histogram that records `1` per error, so count errors with its `_count` series.
+
+<ResponseField name="integration_secret_sync_errors" type="Histogram">
+  Integration sync errors, with the `version`, `integration`, `integrationId`, `type`, `status`,
+  `name`, and `projectId` labels.
+</ResponseField>
+
+<ResponseField name="secret_sync_sync_secrets_errors" type="Histogram">
+  Errors when syncing secrets to a destination, with the `version`, `destination`, `syncId`,
+  `projectId`, `type`, `status`, and `name` labels.
+</ResponseField>
+
+<ResponseField name="secret_sync_import_secrets_errors" type="Histogram">
+  Errors when importing secrets from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="secret_sync_remove_secrets_errors" type="Histogram">
+  Errors when removing secrets from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_sync_certificates_errors" type="Histogram">
+  Errors when syncing certificates to a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_import_certificates_errors" type="Histogram">
+  Errors when importing certificates from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_remove_certificates_errors" type="Histogram">
+  Errors when removing certificates from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+### Secret cache
+
+Infisical caches encrypted secrets so it doesn't decrypt them again on repeated reads. These metrics show how often reads use the cache, and how often secrets are too large to cache.
+
+<ResponseField name="infisical.secret.cache.access.count" type="Counter" post={["InfisicalCore"]}>
+  Secret cache accesses by result, in `{access}`.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      One of:
+
+      - `not_modified`: The client already had the current secrets, so Infisical returned a `304` response
+      - `hit`: Infisical returned the secrets from the cache
+      - `miss`: The cache was empty or out of date, so Infisical read the secrets in full
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret.cache.entry.bytes" type="Histogram" post={["InfisicalCore"]}>
+  Size of each entry Infisical writes to the secret cache, in bytes.
+</ResponseField>
+
+<ResponseField name="infisical.secret.cache.oversize_skip.count" type="Counter" post={["InfisicalCore"]}>
+  Secret cache writes that Infisical skipped because the entry was over the size limit, in
+  `{skip}`. A high rate means large sets of secrets are never cached, so every read of them is a
+  full read.
+</ResponseField>
+
+### Secret read size
+
+These metrics show how large the responses to requests to list secrets are. Infisical records them for every request to list secrets, whether the cache served the request or not.
+
+If a response is larger than [`SECRET_READ_LARGE_RESPONSE_BYTES`](/self-hosting/configuration/envars#param-secret-read-large-response-bytes), Infisical also logs a warning with the project, environment, secret path, and the user or machine identity that made the request. Use the warning to find the folder that the large response came from.
+
+<ResponseField name="infisical.secret.read.bytes" type="Histogram" post={["InfisicalCore"]}>
+  Size of the secrets that a request to list secrets returned, before compression, in bytes.
+  Infisical records it once per request.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      `hit` or `miss`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret.read.large_response.count" type="Counter" post={["InfisicalCore"]}>
+  Requests to list secrets whose response was larger than `SECRET_READ_LARGE_RESPONSE_BYTES`, in
+  `{request}`. Use this metric to alert when a project starts reading very large folders.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      `hit` or `miss`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Secret list limits
+
+Each instance has a limit on the number of secrets it holds in memory for requests that list secrets. These metrics show how close each instance is to that limit, and how many requests Infisical refuses because of it. Infisical records them if [`SECRET_READ_CONCURRENCY_LIMIT_MODE`](/self-hosting/configuration/envars) is set to:
+
+- `enforce`: Infisical refuses requests over the limit
+- `observe`: Infisical refuses no requests, and the metrics show how many requests `enforce` would refuse
+
+<ResponseField name="infisical.secret.read_budget.capacity" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of secrets that requests to list secrets can hold in memory at the same time on this
+  instance, in `{secret}`. Infisical calculates it at startup from the instance's memory and the
+  `SECRET_READ_*` settings.
+
+  Check it after you change any of these:
+
+  - The Node.js heap limit (`--max-old-space-size`)
+  - The container's memory limit, or the host's memory if the container has no limit
+  - `SECRET_READ_HEAP_BASELINE_BYTES`, `SECRET_READ_HEAP_RESERVE_BYTES`, or `SECRET_READ_PEAK_BYTES_PER_SECRET`
+</ResponseField>
+
+<ResponseField name="infisical.secret.read_budget.used" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of secrets that requests to list secrets on this instance hold in memory right now, in
+  `{secret}`. Divide it by `infisical.secret.read_budget.capacity` to see how full the instance is.
+  The value can go above the capacity if a request returns more secrets than Infisical estimated,
+  or in `observe` mode.
+</ResponseField>
+
+<ResponseField name="infisical.secret.read_budget.peak_used" type="Observable gauge" post={["InfisicalCore"]}>
+  Highest number of secrets that requests to list secrets held in memory on this instance since the
+  previous export, in `{secret}`, including bursts that start and end between two exports. Alert on
+  this metric, not on `infisical.secret.read_budget.used`, when an instance gets close to its
+  capacity.
+</ResponseField>
+
+<ResponseField name="infisical.secret.read.size" type="Histogram" post={["InfisicalCore"]}>
+  Number of secrets a request to list secrets held in memory, including imported secrets, in
+  `{secret}`, recorded once per request. Use the p75 of this metric as the value of
+  `SECRET_READ_DEFAULT_SECRET_WEIGHT`.
+
+  <Expandable title="labels">
+    <ResponseField name="estimate.source" type="string">
+      `last_known` (the instance had handled the same request before) or `default` (the instance
+      used `SECRET_READ_DEFAULT_SECRET_WEIGHT`)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret.read.estimate.error" type="Histogram" post={["InfisicalCore"]}>
+  Number of secrets a request to list secrets held in memory beyond the number Infisical estimated
+  for it, in `{secret}`, with the `estimate.source` label. The value is 0 if the estimate was high
+  enough. If requests with the `default` source often record large values, raise
+  `SECRET_READ_DEFAULT_SECRET_WEIGHT`.
+</ResponseField>
+
+<ResponseField name="infisical.secret.rate_limit.exceeded.count" type="Counter" post={["InfisicalCore"]}>
+  Requests to list secrets that Infisical refused because the instance had no room for them (a
+  `503` response), or would have refused in `enforce` mode, in `{request}`. If the count keeps
+  growing, the instances need more memory, or you need more instances.
+
+  <Expandable title="labels">
+    <ResponseField name="rate_limit.bucket" type="string">
+      `read_budget` on a self-hosted instance
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `refused` (Infisical refused the request) or `would_refuse` (in `observe` mode, the request
+      ran, but `enforce` mode would have refused it)
+    </ResponseField>
+    <ResponseField name="plan.slug" type="string">
+      The slug of the organization's license plan, or `none`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Key management
+
+<ResponseField name="infisical.kmip.operation.count" type="Counter">
+  Key Management Interoperability Protocol (KMIP) operations, such as creating, getting,
+  activating, revoking, and destroying keys, in `{operation}`.
+
+  <Expandable title="labels">
+    <ResponseField name="infisical.kmip.operation.type" type="string">
+      One of `create`, `get`, `get_attributes`, `activate`, `revoke`, `destroy`, `locate`, or
+      `register`
+    </ResponseField>
+    <ResponseField name="infisical.organization.id" type="string">
+      The organization's ID
+    </ResponseField>
+    <ResponseField name="infisical.project.id" type="string">
+      The project's ID
+    </ResponseField>
+    <ResponseField name="infisical.kmip.client.id" type="string">
+      The ID of the KMIP client that performed the operation
+    </ResponseField>
+    <ResponseField name="infisical.kmip.object.id" type="string">
+      The ID of the managed key, if the operation was on one
+    </ResponseField>
+    <ResponseField name="infisical.kmip.object.name" type="string">
+      The name of the managed key, if the operation was on one
+    </ResponseField>
+    <ResponseField name="infisical.identity.id" type="string">
+      The machine identity's ID, if known
+    </ResponseField>
+    <ResponseField name="infisical.identity.name" type="string">
+      The machine identity's name, if known
+    </ResponseField>
+    <ResponseField name="user_agent.original" type="string">
+      The client's user agent, if it sent one
+    </ResponseField>
+    <ResponseField name="client.address" type="string">
+      The client's IP address, if known
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.legacy_root_key.usage" type="Counter" post={["InfisicalCore"]}>
+  Encryption and decryption that use the instance's root encryption key directly, rather than
+  through Infisical's KMS.
+
+  <Expandable title="labels">
+    <ResponseField name="legacy_key.operation" type="string">
+      `encrypt` or `decrypt`
+    </ResponseField>
+    <ResponseField name="legacy_key.surface" type="string">
+      What used the key: `project_bot`, `user_private_key`, `blind_index`, `external_migration`, or
+      `project_ghost_user`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Background jobs
+
+These metrics cover the work Infisical does outside of API requests: queued jobs, timed refreshes of in-memory settings, alert notifications, event delivery, and product analytics batches.
+
+### Job queues
+
+These metrics show how many jobs each job queue processes, how long they take, and how many fail or stall, so you can spot stuck workers, backlogs, and failing queues.
+
+<ResponseField name="infisical.queue.job.count" type="Counter" post={["InfisicalCore"]}>
+  Jobs processed by outcome, in `{job}`.
+
+  <Expandable title="labels">
+    <ResponseField name="queue.name" type="string">
+      The queue, such as `audit-log`, `secret-sync`, or `secret-rotation-v2`
+    </ResponseField>
+    <ResponseField name="job.name" type="string">
+      The job name
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `completed` or `failed`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.queue.job.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time from a worker picking up a job to the job finishing, in seconds. It has the same labels as
+  `infisical.queue.job.count`.
+</ResponseField>
+
+<ResponseField name="infisical.queue.job.wait" type="Histogram" post={["InfisicalCore"]}>
+  Time a job waited for a worker, in seconds, not counting any delay the job was scheduled with.
+  Infisical records it only for completed jobs, with the `queue.name` and `job.name` labels.
+</ResponseField>
+
+<ResponseField name="infisical.queue.job.failure.count" type="Counter" post={["InfisicalCore"]}>
+  Job failures by error type, in `{failure}`. Alert on failures with `attempts.exhausted="true"`,
+  which failed on their last retry.
+
+  <Expandable title="labels">
+    <ResponseField name="queue.name" type="string">
+      The queue
+    </ResponseField>
+    <ResponseField name="job.name" type="string">
+      The job name
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      One of `validation`, `auth`, `permission`, `not_found`, `rate_limit`, `db`, `timeout`,
+      `network`, `client_closed`, `cryptography`, `policy`, `scim`, `oidc`, `internal`, or `unknown`
+    </ResponseField>
+    <ResponseField name="attempts.exhausted" type="string">
+      `"true"` or `"false"`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.queue.stalled.count" type="Counter" post={["InfisicalCore"]}>
+  Jobs that a worker stopped working on without finishing them, in `{job}`, with the `queue.name`
+  label. A rising count usually means a stuck worker, a worker that ran out of memory, or a network
+  problem.
+</ResponseField>
+
+<ResponseField name="infisical.queue.depth" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of jobs in each queue state, in `{job}`, read at each export.
+
+  <Expandable title="labels">
+    <ResponseField name="queue.name" type="string">
+      The queue
+    </ResponseField>
+    <ResponseField name="queue.state" type="string">
+      The queue state, such as `waiting`, `active`, `delayed`, `failed`, or `completed`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Local refresh
+
+Every Infisical instance runs a few background tasks on a timer to refresh settings it keeps in memory, such as the license and SSO configuration. Each instance runs its own copy, so a failing refresh means that instance is serving stale settings while the others may be fine. These metrics are labelled by task, and each instance reports its own values.
+
+<ResponseField name="infisical.local_refresh.run.count" type="Counter" post={["InfisicalCore"]}>
+  Refresh runs by outcome, in `{run}`. A `skipped` run means the previous run was still in progress
+  when the next one was due.
+
+  <Expandable title="labels">
+    <ResponseField name="job.name" type="string">
+      The refresh task, such as `self-hosted-license-sync`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `completed`, `failed`, or `skipped`
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      Only on `failed` runs, with the same values as on `infisical.queue.job.failure.count`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.local_refresh.run.duration" type="Histogram" post={["InfisicalCore"]}>
+  How long each refresh run took, in seconds, with the `job.name` and `outcome` labels. Infisical
+  doesn't record it for skipped runs.
+</ResponseField>
+
+<ResponseField name="infisical.local_refresh.consecutive_failures" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of runs in a row that failed for each refresh task on this instance, in `{run}`, with the
+  `job.name` label. The next successful run resets it to `0`.
+
+  Alert on this gauge, not on the failure count, because a single failure clears itself. If the
+  value stays above `2` or `3`, the task keeps failing and the instance has stopped picking up
+  changes to those settings.
+</ResponseField>
+
+### Alert dispatch
+
+Infisical sends alert notifications, such as credential expiry alerts, in dispatch jobs. A job starts either from a scheduled check for alerts that have come due, or from an event, such as a change to an identity's auth methods. This metric records how each job ended, so you can tell a dropped notification from a job that had nothing to send.
+
+<ResponseField name="infisical.alert.dispatch.outcome.count" type="Counter" post={["InfisicalCore"]}>
+  Alert dispatch jobs by resource type and outcome, in `{job}`.
+
+  Alert on the `delivery_failed` and `delivery_partial` outcomes, which both mean a channel couldn't
+  be reached and a notification was dropped. Leave out `no_recipients`, which means an organization
+  changed its recipients, not that delivery failed.
+
+  <Expandable title="labels">
+    <ResponseField name="type" type="string">
+      The alert's resource type, such as `identity.authentication`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      One of:
+
+      | Outcome | Meaning |
+      | --- | --- |
+      | `delivery_success` | Every channel in the run delivered the notification |
+      | `delivery_partial` | At least one channel failed and dropped the notification (the next run retries only the failed channels) |
+      | `delivery_failed` | No channel delivered the notification |
+      | `alert_not_found` | The alert was deleted after the job was queued |
+      | `alert_disabled` | The alert was disabled after the job was queued |
+      | `no_provider` | No provider is registered for the alert's resource type, which is a misconfiguration |
+      | `no_due_targets` | Nothing to alert on, because nothing matched the alert condition this run or the targets named by the event no longer exist |
+      | `no_channels` | The alert has no enabled channels, so the run is skipped before scanning |
+      | `no_recipients` | Every channel in the run was email with no resolvable recipient, because the recipients left the organization or the recipient group is empty |
+      | `all_deduped` | Targets matched, but all had already been alerted inside the dedup window |
+      | `no_matching_alert` | An event arrived that no alert subscribes to, which is normal |
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Event outbox
+
+Some features, such as alerts, act on events that Infisical records when something changes. Infisical checks for new events every 10 seconds and delivers each one to the features that subscribe to it, called consumers. These metrics cover the delivery of events to consumers, and the [alert dispatch metrics](#alert-dispatch) cover what alerts do with them.
+
+<ResponseField name="infisical.event_outbox.oldest_pending_age" type="Observable gauge" post={["InfisicalCore"]}>
+  Age of the oldest event that hasn't reached its consumer yet, in seconds, updated every 10
+  seconds. If a consumer has no events waiting, Infisical doesn't report this metric for it.
+
+  Alert if it stays well above 10 seconds. If it rises while `infisical.event_outbox.exhausted.count`
+  doesn't, the events are still waiting, and Infisical delivers them once its workers recover.
+
+  <Expandable title="labels">
+    <ResponseField name="event_outbox.consumer" type="string">
+      The consumer the events are waiting for, such as `alert`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.event_outbox.lag" type="Histogram" post={["InfisicalCore"]}>
+  Time from an event happening to Infisical recording the result of delivering it, in seconds.
+  Infisical checks for new events every 10 seconds, so a p99 well above 10 seconds means the delay
+  is in delivery, not in waiting for the next check.
+
+  <Expandable title="labels">
+    <ResponseField name="event_outbox.consumer" type="string">
+      The consumer
+    </ResponseField>
+    <ResponseField name="event_outbox.status" type="string">
+      `delivered`, `retry` (the consumer asked for another attempt), or `failed`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.event_outbox.exhausted.count" type="Counter" post={["InfisicalCore"]}>
+  Events that Infisical stopped trying to deliver, in `{event}`, with the `event_outbox.consumer`
+  label. This happens if the consumer rejected the event, all 8 delivery attempts failed, or a
+  worker picked up the event and never reported back. Each one is a notification that someone set
+  up and didn't receive.
+
+  Alert on a sustained rate, because nothing retries an exhausted event. Infisical keeps each
+  exhausted event for 30 days with its last error, and the backend logs show the delivery failures
+  before it.
+</ResponseField>
+
+### Product analytics batches
+
+If product analytics is on (`TELEMETRY_ENABLED`), Infisical stores frequent events, such as secret pulls and machine identity logins, in a buffer in Redis, and sends them in batches every 10 minutes. If a batch doesn't reach an event in time, Infisical discards the event. These metrics show whether that happens.
+
+<ResponseField name="infisical.product_analytics.published.count" type="Counter" post={["InfisicalCore"]}>
+  Buffered events that Infisical sent, in `{event}`, with the `product_analytics.event_type` label,
+  such as `secrets pulled`. Divide the number of dropped events by this metric to get the drop rate.
+</ResponseField>
+
+<ResponseField name="infisical.product_analytics.dropped.count" type="Counter" post={["InfisicalCore"]}>
+  Buffered events that Infisical discarded before sending them, in `{event}`.
+
+  Alert on a `retention` drop rate that doesn't return to zero, which means the batches can't keep
+  up with new events, and on any `unparseable` drop.
+
+  <Expandable title="labels">
+    <ResponseField name="product_analytics.event_type" type="string">
+      The buffered event
+    </ResponseField>
+    <ResponseField name="product_analytics.drop_reason" type="string">
+      `retention` (the event was in the buffer for more than 30 minutes) or `unparseable` (Infisical
+      couldn't read the event back, which points to a bug)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.product_analytics.shard.backlog" type="Histogram" post={["InfisicalCore"]}>
+  Entries left in a part of the buffer, called a shard, after a batch finished with it, in
+  `{entry}`, with the `product_analytics.event_type` label. The value is zero on a healthy run.
+
+  The backlog rises before drops start, so use it as an early warning. If a shard is near 100,000
+  entries, Infisical is already discarding its oldest events, and
+  `infisical.product_analytics.dropped.count` doesn't count them.
+</ResponseField>
+
+## Audit logs
+
+### Storing audit log events
+
+These metrics show how many audit log events are queued for each event type and actor, how long storing them takes, and how many are dropped.
+
+<ResponseField name="infisical.audit_log.enqueued.count" type="Counter" post={["InfisicalCore"]}>
+  Audit log events queued to be stored, in `{event}`.
+
+  <Expandable title="labels">
+    <ResponseField name="audit_log.event_type" type="string">
+      The event type, such as `LOGIN_USER` or `CREATE_SECRET`
+    </ResponseField>
+    <ResponseField name="audit_log.actor_type" type="string">
+      `user`, `identity`, or `service`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.audit_log.persist.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time from a worker picking up an audit log event to the event being stored, in seconds.
+
+  <Expandable title="labels">
+    <ResponseField name="audit_log.backend" type="string">
+      `postgres` or `clickhouse`
+    </ResponseField>
+    <ResponseField name="audit_log.event_type" type="string">
+      The event type
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.audit_log.dropped.count" type="Counter" post={["InfisicalCore"]}>
+  Audit log events that Infisical failed to store after every retry, in `{event}`, with the
+  `audit_log.event_type` and `audit_log.drop_reason` (`max_retries`) labels. Alert on any value
+  above zero, because each one is an event missing from your audit logs.
+</ResponseField>
+
+### Audit log streams
+
+These metrics cover delivery to each audit log stream provider, such as Datadog, Splunk, Sumo Logic, custom HTTP, Azure, and Cribl.
+
+<ResponseField name="infisical.audit_log_stream.delivery.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time each delivery attempt to an audit log stream provider took, in seconds. Use its `_count`
+  series to count delivery attempts by outcome.
+
+  <Expandable title="labels">
+    <ResponseField name="audit_log_stream.provider" type="string">
+      `datadog`, `splunk`, `sumo-logic`, `custom`, `azure`, or `cribl`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.audit_log_stream.delivery.exhausted.count" type="Counter" post={["InfisicalCore"]}>
+  Audit log events that Infisical dropped after every delivery retry failed, in `{event}`, with the
+  `audit_log_stream.id` and `audit_log_stream.provider` labels. Alert on any value above zero,
+  because each one is an event that never reached the stream.
+</ResponseField>
+
+## Infrastructure
+
+### Database connection pool
+
+Infisical doesn't report query latency, because managed databases already report it per statement, such as in Amazon RDS Performance Insights.
+
+<ResponseField name="infisical.db.pool.connections" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of database connections in each state, in `{connection}`, read at each export, with the
+  `db.pool.state` label (`used`, `free`, or `pending`). If `pending` rises while `used` stays at its
+  maximum, the pool has run out of connections.
+</ResponseField>
+
+### Permission cache
+
+Infisical caches permissions so it doesn't read them from the database on every request. These metrics show how often the cache saves a database read.
+
+<ResponseField name="infisical.permission_cache.lookup.count" type="Counter" post={["InfisicalCore"]}>
+  Permission cache lookups by result, in `{lookup}`.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      One of:
+
+      - `marker_hit`: Infisical used the cached permissions without reading the database
+      - `fingerprint_match`: One database read confirmed that the cached permissions were still current
+      - `full_refetch`: Infisical read the permissions from the database again
+      - `fingerprint_error`: The check for changes failed, so Infisical skipped the cache
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.permission_cache.fingerprint.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time Infisical takes to check whether cached permissions are still current, in seconds, which
+  needs one database read.
+</ResponseField>
+
+### Build info
+
+<ResponseField name="infisical.build.info" type="Observable gauge" post={["InfisicalCore"]}>
+  Always `1`, with the `service.version`, `git.commit.sha`, and `node.version` labels. Use it to
+  filter your dashboards by the deployed version.
+</ResponseField>
+
+## Runtime and system metrics
+
+### Node.js runtime
+
+Infisical records heap usage, garbage collection pauses, event loop lag, and other Node.js runtime metrics automatically. Their names follow the OpenTelemetry runtime conventions, such as `nodejs.eventloop.delay.*` and `v8js.heap.size.*`.
+
+### HTTP
+
+OpenTelemetry records these HTTP metrics automatically, for all HTTP traffic.
+
+<ResponseField name="http.server.request.duration" type="Histogram">
+  Duration of incoming HTTP requests, in seconds, including requests that matched no route. It has
+  no route label, so use `infisical.core.http.request.count` for a breakdown by route.
+
+  <Expandable title="labels">
+    <ResponseField name="http.request.method" type="string">
+      The HTTP method (`_OTHER` for any method outside a fixed set)
+    </ResponseField>
+    <ResponseField name="http.response.status_code" type="int">
+      The HTTP status code
+    </ResponseField>
+    <ResponseField name="error.type" type="string">
+      The type of error, only if the response failed
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="http.client.request.duration" type="Histogram">
+  Duration of outgoing HTTP requests across every destination, in seconds, with the same labels as
+  `http.server.request.duration`. It has no destination label, so for detail per destination, use
+  the secret sync and audit log stream metrics, which have a provider label.
+</ResponseField>
+
+### Renamed HTTP metrics
+
+Infisical follows the stable OpenTelemetry HTTP conventions, which renamed these metrics and their attributes, and changed the unit from milliseconds to seconds:
+
+| Old name | New name |
+| --- | --- |
+| `http.server.duration` (ms) | `http.server.request.duration` (s) |
+| `http.client.duration` (ms) | `http.client.request.duration` (s) |
+| `http.method` | `http.request.method` |
+| `http.status_code` | `http.response.status_code` |
+
+<Warning>
+  If your dashboards or alerts use the old names, they stop returning data when you upgrade. If you
+  move a latency threshold to the new metrics, divide it by 1000.
+</Warning>
+
+To emit both sets of names while you update your dashboards, set `OTEL_SEMCONV_STABILITY_OPT_IN=http/dup`, and unset it when you're done. This roughly doubles the volume of these metrics while it's set. The old metrics keep `http.method` and `http.status_code`, but not `net.host.name`, which created a new time series for every `Host` header a client sent.
