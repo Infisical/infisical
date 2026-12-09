@@ -300,10 +300,14 @@ Signup and account recovery send email to any address a caller enters, without s
 </ResponseField>
 
 <ResponseField name="infisical.email_dispatch.distinct.count" type="Counter" post={["InfisicalCore"]}>
-  New source hosts or target mailboxes, in `{entity}`, with the `email_dispatch.purpose` label and
-  the `email_dispatch.dimension` label (`source` or `mailbox`). Compare it with
-  `infisical.email_dispatch.request.count`: many requests from few sources to few mailboxes is a
-  burst against a few targets, and many of each is a broad campaign.
+  Source hosts and target mailboxes seen for the first time in the current two-hour window, in
+  `{entity}`, with the `email_dispatch.purpose` label and the `email_dispatch.dimension` label
+  (`source` or `mailbox`). Infisical starts a new window every two hours, so a source that keeps
+  sending counts again in each window.
+
+  Compare it with `infisical.email_dispatch.request.count` over the same two hours: many requests
+  from few sources to few mailboxes is a burst against a few targets, and many of each is a broad
+  campaign.
 </ResponseField>
 
 ## Secrets
@@ -359,11 +363,13 @@ Signup and account recovery send email to any address a caller enters, without s
 ### Secret writes and latency
 
 <ResponseField name="infisical.secret.write.count" type="Counter" post={["InfisicalCore"]}>
-  Secret writes, in `{operation}`, with the `operation` label (`create`, `update`, or `delete`).
+  Requests that create, update, or delete secrets, in `{operation}`, with the `operation` label
+  (`create`, `update`, or `delete`). A request that changes several secrets at once counts once.
 </ResponseField>
 
 <ResponseField name="infisical.secret.operation.duration" type="Histogram" post={["InfisicalCore"]}>
-  Latency of secret reads and writes, in milliseconds.
+  Latency of requests that list secrets or create, update, or delete them, in milliseconds.
+  Requests for a single secret aren't included.
 
   <Expandable title="labels">
     <ResponseField name="operation" type="string">
@@ -948,8 +954,8 @@ Some features, such as alerts, act on events that Infisical records when somethi
 </ResponseField>
 
 <ResponseField name="infisical.event_outbox.rejected.count" type="Counter" post={["InfisicalCore"]}>
-  Events that Infisical refused to record because they were malformed, in `{event}`. The change
-  that the event belongs to fails along with it.
+  Events that Infisical refused to record because they were malformed, in `{event}`. If Infisical
+  records the event together with a change, that change fails too.
 
   Alert on any value above zero, because each one is a bug in Infisical. Report it to Infisical
   with the labels and the backend logs from that time.
@@ -1078,14 +1084,14 @@ Infisical doesn't report query latency, because managed databases already report
 
 ### Outbound connections
 
-Infisical keeps a pool of up to 200 connections for requests to external services, such as secret syncs and webhooks, so it can reuse them. If the pool is full, Infisical closes the least recently used connection to open a new one.
+For requests to external services, such as secret syncs and webhooks, Infisical keeps a pool of up to 200 HTTP agents so it can reuse their connections. Each agent holds the connections to one service. If the pool is full, Infisical removes the least recently used agent and closes its idle connections.
 
 <ResponseField name="infisical.safe_request.agent_pool.size" type="Observable gauge" post={["InfisicalCore"]}>
-  Number of connections in the pool, in `{agent}`, with the `pool.max` label.
+  Number of agents in the pool, in `{agent}`, with the `pool.max` label.
 </ResponseField>
 
 <ResponseField name="infisical.safe_request.agent_eviction.count" type="Counter" post={["InfisicalCore"]}>
-  Connections Infisical closed because the pool was full, in `{eviction}`. If evictions continue
+  Agents Infisical removed because the pool was full, in `{eviction}`. If evictions continue
   while the pool size stays at its maximum, Infisical keeps opening new connections to the same
   services, which adds latency to those requests.
 </ResponseField>
