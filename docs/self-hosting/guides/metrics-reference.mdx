@@ -251,7 +251,7 @@ These metrics count logins and token renewals, and measure login latency.
       `saml`, `oidc`, or `ldap`
     </ResponseField>
     <ResponseField name="sso.action" type="string">
-      `create` or `update`
+      `create`, `update`, or `delete`
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -274,6 +274,36 @@ These metrics count logins and token renewals, and measure login latency.
       The type of error, from a fixed set, on failed operations
     </ResponseField>
   </Expandable>
+</ResponseField>
+
+### Signup and account recovery emails
+
+Signup and account recovery send email to any address a caller enters, without signing in. These metrics show whether someone is using those endpoints to send email to addresses they don't own.
+
+<ResponseField name="infisical.email_dispatch.request.count" type="Counter" post={["InfisicalCore"]}>
+  Requests to the signup and account recovery endpoints, in `{request}`.
+
+  <Expandable title="labels">
+    <ResponseField name="email_dispatch.purpose" type="string">
+      `signup` or `account-recovery`
+    </ResponseField>
+    <ResponseField name="email_dispatch.mailbox_provider" type="string">
+      `google` or `other`
+    </ResponseField>
+    <ResponseField name="email_dispatch.address_form" type="string">
+      `aliased` if the address has a `+` tag or, on Gmail, dots in it, and `canonical` otherwise
+    </ResponseField>
+    <ResponseField name="email_dispatch.outcome" type="string">
+      One of `sent`, `existing-account`, `no-recipient`, `mailbox-capped`, or `captcha-rejected`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.email_dispatch.distinct.count" type="Counter" post={["InfisicalCore"]}>
+  New source hosts or target mailboxes, in `{entity}`, with the `email_dispatch.purpose` label and
+  the `email_dispatch.dimension` label (`source` or `mailbox`). Compare it with
+  `infisical.email_dispatch.request.count`: many requests from few sources to few mailboxes is a
+  burst against a few targets, and many of each is a broad campaign.
 </ResponseField>
 
 ## Secrets
@@ -322,6 +352,25 @@ These metrics count logins and token renewals, and measure login latency.
     </ResponseField>
     <ResponseField name="client.address" type="string">
       The client's IP address, if known
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Secret writes and latency
+
+<ResponseField name="infisical.secret.write.count" type="Counter" post={["InfisicalCore"]}>
+  Secret writes, in `{operation}`, with the `operation` label (`create`, `update`, or `delete`).
+</ResponseField>
+
+<ResponseField name="infisical.secret.operation.duration" type="Histogram" post={["InfisicalCore"]}>
+  Latency of secret reads and writes, in milliseconds.
+
+  <Expandable title="labels">
+    <ResponseField name="operation" type="string">
+      `read` or `write`
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `success` or `failure`
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -663,6 +712,38 @@ Each instance has a limit on the number of secrets it holds in memory for reques
   </Expandable>
 </ResponseField>
 
+## Certificates
+
+### OCSP responses
+
+<ResponseField name="infisical.ocsp.response.count" type="Counter" post={["InfisicalCore"]}>
+  OCSP responses, in `{response}`. If `try_later` responses rise, Infisical has reached its limit for
+  signing OCSP responses, and `ocsp.shed_reason` names the limit.
+
+  <Expandable title="labels">
+    <ResponseField name="ocsp.status" type="string">
+      One of `successful`, `malformed_request`, `internal_error`, `try_later`, or `unauthorized`
+    </ResponseField>
+    <ResponseField name="ocsp.cert_status" type="string">
+      `good`, `revoked`, or `unknown` on `successful` responses, and `none` on every other status
+    </ResponseField>
+    <ResponseField name="ocsp.cache" type="string">
+      One of `hit`, `miss`, `skipped`, or `coalesced` (the request shared a response another request
+      was already signing)
+    </ResponseField>
+    <ResponseField name="ocsp.shed_reason" type="string">
+      On `try_later` responses, the limit that refused the request: one of `total_in_flight`,
+      `ca_queue_full`, `ca_wait_timeout`, `global_queue_full`, `global_wait_timeout`, or
+      `rate_limited`. On every other status, `none`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.ocsp.signing.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time Infisical takes to check a certificate's status and sign a new OCSP response, in
+  milliseconds. Responses from the cache aren't included.
+</ResponseField>
+
 ## Background jobs
 
 These metrics cover the work Infisical does outside of API requests: queued jobs, timed refreshes of in-memory settings, alert notifications, event delivery, and product analytics batches.
@@ -772,6 +853,21 @@ Every Infisical instance runs a few background tasks on a timer to refresh setti
   changes to those settings.
 </ResponseField>
 
+### Scheduled checks
+
+<ResponseField name="infisical.pam_credential_rotation.pending" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of PAM accounts overdue for credential rotation, in `{account}`. If it keeps growing,
+  Infisical isn't rotating credentials as fast as they come due.
+</ResponseField>
+
+<ResponseField name="infisical.pam_heartbeat.pending" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of PAM accounts overdue for a credential check, in `{account}`.
+</ResponseField>
+
+<ResponseField name="infisical.pki_sync_health_check.discovered" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of PKI syncs with a health check that Infisical queued in its last daily run, in `{sync}`.
+</ResponseField>
+
 ### Alert dispatch
 
 Infisical sends alert notifications, such as credential expiry alerts, in dispatch jobs. A job starts either from a scheduled check for alerts that have come due, or from an event, such as a change to an identity's auth methods. This metric records how each job ended, so you can tell a dropped notification from a job that had nothing to send.
@@ -849,6 +945,26 @@ Some features, such as alerts, act on events that Infisical records when somethi
   Alert on a sustained rate, because nothing retries an exhausted event. Infisical keeps each
   exhausted event for 30 days with its last error, and the backend logs show the delivery failures
   before it.
+</ResponseField>
+
+<ResponseField name="infisical.event_outbox.rejected.count" type="Counter" post={["InfisicalCore"]}>
+  Events that Infisical refused to record because they were malformed, in `{event}`. The change
+  that the event belongs to fails along with it.
+
+  Alert on any value above zero, because each one is a bug in Infisical. Report it to Infisical
+  with the labels and the backend logs from that time.
+
+  <Expandable title="labels">
+    <ResponseField name="event_outbox.event_type" type="string">
+      The type of event
+    </ResponseField>
+    <ResponseField name="event_outbox.reject_reason" type="string">
+      Why Infisical refused the event
+    </ResponseField>
+    <ResponseField name="event_outbox.consumer" type="string">
+      The consumer the event was for, if known
+    </ResponseField>
+  </Expandable>
 </ResponseField>
 
 ### Product analytics batches
@@ -958,6 +1074,40 @@ Infisical doesn't report query latency, because managed databases already report
   Number of database connections in each state, in `{connection}`, read at each export, with the
   `db.pool.state` label (`used`, `free`, or `pending`). If `pending` rises while `used` stays at its
   maximum, the pool has run out of connections.
+</ResponseField>
+
+### Outbound connections
+
+Infisical keeps a pool of up to 200 connections for requests to external services, such as secret syncs and webhooks, so it can reuse them. If the pool is full, Infisical closes the least recently used connection to open a new one.
+
+<ResponseField name="infisical.safe_request.agent_pool.size" type="Observable gauge" post={["InfisicalCore"]}>
+  Number of connections in the pool, in `{agent}`, with the `pool.max` label.
+</ResponseField>
+
+<ResponseField name="infisical.safe_request.agent_eviction.count" type="Counter" post={["InfisicalCore"]}>
+  Connections Infisical closed because the pool was full, in `{eviction}`. If evictions continue
+  while the pool size stays at its maximum, Infisical keeps opening new connections to the same
+  services, which adds latency to those requests.
+</ResponseField>
+
+### Object storage uploads
+
+<ResponseField name="infisical.object_storage.upload.count" type="Counter" post={["InfisicalCore"]}>
+  Upload links that Infisical created for files it stores in S3, such as Agent Vault session logs, in
+  `{upload}`.
+
+  <Expandable title="labels">
+    <ResponseField name="type" type="string">
+      `default` for the instance's bucket or `external` for a bucket an organization connected
+    </ResponseField>
+    <ResponseField name="outcome" type="string">
+      `admitted`. Self-hosted instances have no daily upload limit, so they never report `capped`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.object_storage.upload.bytes" type="Counter" post={["InfisicalCore"]}>
+  Total size that those upload links allow, in bytes, with the same labels.
 </ResponseField>
 
 ### Permission cache
