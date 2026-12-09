@@ -27,13 +27,15 @@ const createHarness = ({
   canReadMembers = true,
   projectType = ProjectType.SecretManager,
   users = [] as ReturnType<typeof sarah>[],
-  listIdentities = vi.fn(async () => ({ data: [] as { identity: { id: string; name: string } }[] }))
+  listIdentities = vi.fn(async () => ({ data: [] as { identity: { id: string; name: string } }[] })),
+  environments = [{ slug: "prod", name: "Production" }]
 }: {
   answer: Partial<TAuditLogAiFilterAnswer>;
   canReadMembers?: boolean;
   projectType?: ProjectType;
   users?: ReturnType<typeof sarah>[];
   listIdentities?: ReturnType<typeof vi.fn>;
+  environments?: { slug: string; name: string }[];
 }) =>
   auditLogAiFilterServiceFactory({
     aiService: {
@@ -61,7 +63,7 @@ const createHarness = ({
         )
       )
     } as never,
-    projectEnvDAL: { find: vi.fn(async () => [{ slug: "prod", name: "Production" }]) } as never,
+    projectEnvDAL: { find: vi.fn(async () => environments) } as never,
     membershipUserDAL: { findUsers: vi.fn(async () => ({ data: users, totalCount: users.length })) } as never,
     membershipIdentityService: {
       listMemberships: listIdentities,
@@ -119,6 +121,27 @@ describe("auditLogAiFilterService", () => {
     );
 
     expect(result.filter.environment).toBe("prod");
+  });
+
+  test("prefers an exact environment slug, and sets no environment when a display name matches more than one", async () => {
+    const answer = { eventType: [EventType.GET_SECRETS], environment: "prod" };
+    const renamedDev = [
+      { slug: "dev", name: "prod" },
+      { slug: "prod", name: "Production" }
+    ];
+    expect((await ask(createHarness({ answer, environments: renamedDev }), "project-1")).filter.environment).toBe(
+      "prod"
+    );
+
+    const sharedName = [
+      { slug: "eu", name: "Staging" },
+      { slug: "us", name: "Staging" }
+    ];
+    const byName = await ask(
+      createHarness({ answer: { ...answer, environment: "staging" }, environments: sharedName }),
+      "project-1"
+    );
+    expect(byName.filter.environment).toBeNull();
   });
 
   test("keeps a certificate at the organization level, and drops it in a project", async () => {

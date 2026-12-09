@@ -455,6 +455,7 @@ const LogsTable = ({
   const projectId = project?.id ?? value("project")[0] ?? null;
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
+  const hasCertificates = !projectType || projectType === ProjectType.CertificateManager;
   const actorType = value("actor")[0] as ActorType | undefined;
   const pickedActorId = value("actor_id")[0] ?? "";
   const [pickedActorType, pickedActor] = pickedActorId.includes(":")
@@ -534,6 +535,7 @@ const LogsTable = ({
     environment: (hasSecrets && projectId && value("environment")[0]) || undefined,
     secretPath: (hasSecrets && projectId && value("secret_path")[0]) || undefined,
     secretKey: (hasSecrets && projectId && value("secret_key")[0]) || undefined,
+    certificate: (hasCertificates && value("certificate")[0]) || undefined,
     projectId: projectId ?? undefined
   };
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
@@ -636,6 +638,17 @@ const LogsTable = ({
           }
         ]
       : []),
+    ...(hasCertificates
+      ? [
+          {
+            key: "certificate",
+            label: "Certificate",
+            type: "text" as const,
+            verb: "is",
+            placeholder: "api.example.com"
+          }
+        ]
+      : []),
     {
       key: "source",
       label: "Source",
@@ -655,7 +668,7 @@ const LogsTable = ({
   };
   const applyAiAnswer = (answer: TGeneratedAuditLogFilter) => {
     setBeforeAi({ filters, range, custom });
-    // An answer can set a filter this page doesn't offer yet, such as certificate
+    // An answer can set a field the selected project type doesn't offer, such as certificate in a PAM project
     setFilters(
       aiFilters(answer, filters).filter(({ field }) => fields.some(({ key }) => key === field))
     );
@@ -784,7 +797,8 @@ const LogsTable = ({
       search={
         canAskAi ? (
           <AskAiInput
-            projectId={project?.id}
+            projectId={(projectType === ProjectType.SecretManager && projectId) || undefined}
+            searchKey={JSON.stringify([filters, range, custom])}
             refining={Boolean(beforeAi)}
             currentFilters={aiCurrentFilters}
             timezone={utc ? "UTC" : Intl.DateTimeFormat().resolvedOptions().timeZone}

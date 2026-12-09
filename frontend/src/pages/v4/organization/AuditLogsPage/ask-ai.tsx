@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type DateRange } from "react-day-picker";
 import { type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
@@ -57,12 +57,14 @@ export const aiRange = ({
 
 export const AskAiInput = ({
   projectId,
+  searchKey,
   refining,
   currentFilters,
   timezone,
   onAnswer
 }: {
   projectId?: string;
+  searchKey: string;
   refining: boolean;
   currentFilters: { property: string; value: string }[];
   timezone: string;
@@ -76,6 +78,12 @@ export const AskAiInput = ({
   // An answer to a question that was edited or cancelled while it ran is dropped
   const asked = useRef<string | null>(null);
   const off = config === null;
+
+  // A change to the search while the AI answers cancels the question, so its answer can't replace the newer search
+  useEffect(() => {
+    asked.current = null;
+    setPending(false);
+  }, [searchKey]);
 
   const cancel = () => {
     asked.current = null;

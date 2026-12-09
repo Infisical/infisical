@@ -183,13 +183,12 @@ export const auditLogAiFilterServiceFactory = ({
       Boolean(projectId) &&
       (!answer.eventType.length || answer.eventType.some((eventType) => filterableSecretEvents.includes(eventType)));
     const environmentSearch = answer.environment?.toLowerCase();
-    const environment =
-      (secretFiltersApply &&
-        environmentSearch &&
-        environments.find(
-          ({ slug, name }) => slug.toLowerCase() === environmentSearch || name.toLowerCase() === environmentSearch
-        )?.slug) ||
-      null;
+    // A slug is unique in a project and a display name may not be, so a slug wins and a name must match only one
+    const namedEnvironments = environments.filter(({ name }) => name.toLowerCase() === environmentSearch);
+    const matchedEnvironment =
+      environments.find(({ slug }) => slug.toLowerCase() === environmentSearch) ??
+      (namedEnvironments.length === 1 ? namedEnvironments[0] : undefined);
+    const environment = (secretFiltersApply && environmentSearch && matchedEnvironment?.slug) || null;
     const secretPath = secretFiltersApply && answer.secretPath ? canonicalizeSecretPath(answer.secretPath) : null;
     const secretKey = (secretFiltersApply && answer.secretKey) || null;
     // The audit log page offers the certificate filter at the organization level, not in a Secrets Management project
