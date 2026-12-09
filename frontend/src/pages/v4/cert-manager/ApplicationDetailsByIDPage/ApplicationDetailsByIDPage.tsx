@@ -280,9 +280,7 @@ const Page = () => {
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
   if (isPending && !error) return <Loader size="page" label="Loading application" />;
   if (isForbidden(error) || isForbidden(permissions.error))
-    return (
-      <AccessRestricted layout="detail" missing={[labelledPermission("Access", applicationName)]} />
-    );
+    return <AccessRestricted missing={[labelledPermission("Access", applicationName)]} />;
   if (!application)
     return (
       <EmptyState

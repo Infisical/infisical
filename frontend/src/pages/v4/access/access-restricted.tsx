@@ -6,6 +6,7 @@ import {
   EmptyMedia,
   EmptyTitle
 } from "@infisical/cipher/ui/empty";
+import { HalftoneFill } from "@infisical/cipher/ui/halftone";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 
@@ -14,13 +15,7 @@ import { saved } from "./toast";
 
 import styles from "./access-restricted.module.css";
 
-export type AccessRestrictedLayout = "table" | "cards" | "detail";
-
 const NONE: readonly MissingPermission[] = [];
-const ROWS = ["a", "b", "c", "d", "e", "f", "g", "h"];
-const CARDS = ["a", "b", "c", "d", "e", "f"];
-const FACTS = ["a", "b", "c", "d", "e"];
-
 const copyFor = (count: number) => {
   if (!count) return { title: "You don't have access", body: "Ask an admin for access." };
   if (count === 1)
@@ -31,54 +26,22 @@ const copyFor = (count: number) => {
   };
 };
 
-const Backdrop = ({ layout }: { layout: AccessRestrictedLayout }) => (
-  <div className={styles.backdrop} data-layout={layout} aria-hidden="true" inert>
-    {layout === "table" && (
-      <>
-        <div className={styles.toolbar}>
-          <span className={styles.search} />
-          <span className={styles.action} />
-        </div>
-        <div className={styles.table}>
-          {ROWS.map((id) => (
-            <div key={id} className={styles.ghostRow}>
-              <span />
-              <span />
-              <span />
-            </div>
-          ))}
-        </div>
-      </>
-    )}
-    {layout === "cards" && (
-      <div className={styles.cards}>
-        {CARDS.map((id) => (
-          <span key={id} className={styles.ghostCard} />
-        ))}
-      </div>
-    )}
-    {layout === "detail" && (
-      <div className={styles.detail}>
-        <div className={styles.aside}>
-          {FACTS.map((id) => (
-            <span key={id} />
-          ))}
-        </div>
-        <div className={styles.main}>
-          <span className={styles.section} />
-          <span className={styles.section} />
-        </div>
-      </div>
-    )}
+const Halo = () => (
+  <div className={styles.halo} aria-hidden="true">
+    <HalftoneFill
+      d="M50 0 C80 0 100 13 100 30 C100 47 80 60 50 60 C20 60 0 47 0 30 C0 13 20 0 50 0 Z"
+      viewBox="0 0 100 60"
+      fade="down"
+      tone="hue"
+      cell={5}
+    />
   </div>
 );
 
 export const AccessRestricted = ({
-  missing = NONE,
-  layout = "table"
+  missing = NONE
 }: {
   missing?: readonly MissingPermission[];
-  layout?: AccessRestrictedLayout;
 }) => {
   const labels = missing.map(permissionLabel);
   const copy = copyFor(labels.length);
@@ -90,8 +53,8 @@ export const AccessRestricted = ({
   }, []);
   return (
     <div className={styles.page} data-framed={framed || undefined}>
-      <Backdrop layout={layout} />
-      <div className={styles.card}>
+      <Halo />
+      <div className={styles.content}>
         <Empty ref={emptyRef}>
           <EmptyMedia>
             <Icon icon="lock" />

@@ -446,7 +446,6 @@ export const IntegrationDetailsByIDPage = () => {
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations))
     return (
       <AccessRestricted
-        layout="detail"
         missing={[
           projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
         ]}
