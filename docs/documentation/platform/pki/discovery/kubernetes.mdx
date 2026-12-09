@@ -129,6 +129,8 @@ The scan reads the certificate in `tls.crt` and imports it with its chain. If a 
 
 Infisical identifies a cluster by the ID of its `kube-system` namespace, not by the gateway or the connection. If you redeploy the gateway, move the connection to another gateway, or scan the same cluster through a second connection, the cluster keeps the same installations.
 
+If you rebuild a cluster, the new cluster gets a new ID, so its secrets show up as new installations. A scan doesn't remove the old cluster's installations, so delete them from the **Installations** tab on the **Discovery** page.
+
 <Note>
   If you create a cluster by restoring another cluster's etcd snapshot, both clusters have the same ID, and Infisical treats them as one cluster.
 </Note>
@@ -140,7 +142,11 @@ After each scan, the installations match the namespaces the scan listed:
 - If a secret was renewed, its installation shows only the current certificate (the previous certificate stays in your certificate inventory)
 - If a secret was deleted or no longer holds a certificate, its installation is removed
 
-If the scan can't list a namespace, the installations in that namespace stay as they are. If the scan stops early, such as at the limit of 5,000 secrets, it doesn't remove any installations.
+If a scan doesn't check every secret, it keeps the installations of the secrets it didn't check:
+
+- If the scan can't list a namespace, the installations in that namespace stay as they are
+- If the gateway stops listing secrets early, such as at the limit of 5,000 secrets, the scan doesn't remove any installations
+- If the certificate chains in the cluster add up to more than one scan can import, the secrets the scan didn't import keep their installations, but the scan still removes the installations of deleted secrets
 
 Infisical records each removal in the Certificate Manager [audit logs](/documentation/platform/audit-logs) as a deleted installation event that names the discovery job. On the job's page, the **Removed** column in **Scan Runs** shows how many installations each scan removed.
 
@@ -196,7 +202,7 @@ Infisical records each removal in the Certificate Manager [audit logs](/document
 
     - If the service account can't list secrets in a namespace, grant it the [permissions](#service-account-permissions) for that namespace
     - If a certificate couldn't be read, check that the secret's `tls.crt` holds a PEM certificate
-    - If the scan stopped after 5,000 secrets, list namespaces on the job and split them across several jobs
+    - If the scan stopped after 5,000 secrets, or the certificate chains added up to more than one scan can import, list namespaces on the job and split them across several jobs
     - If the listing of a namespace failed partway, scan the job again later (this scan kept the secrets it read and removed no installations)
   </Accordion>
   <Accordion title="Why does the scan fail because the service account can't read the kube-system namespace?">
