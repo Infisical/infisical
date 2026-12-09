@@ -74,7 +74,7 @@ If you bring your own AES key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `C
 | Attribute | Value | Meaning |
 | --- | --- | --- |
 | `CKA_CLASS` | `CKO_SECRET_KEY` | Secret key |
-| `CKA_KEY_TYPE` | `CKO_GENERIC_SECRET` | Generic secret key |
+| `CKA_KEY_TYPE` | `CKK_GENERIC_SECRET` | Generic secret key |
 | `CKA_VALUE_LEN` | `32` | 256-bit key size |
 | `CKA_LABEL` | The value of `HSM_KEY_LABEL` with `_HMAC` added, such as `infisical-key-v1_HMAC` | Label Infisical finds the key by |
 | `CKA_SIGN` | `true` | The key can sign |
@@ -139,7 +139,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Copy the files of your [Luna Cloud HSM client](https://thalesdocs.com/gphsm/luna/7/docs/network/Content/install/client_install/add_dpod.htm) to the folder:
 
         ```bash
-        cp -r /<path-to-where-your-luna-client-is-located> /etc/luna-docker
+        cp -r /<path-to-where-your-luna-client-is-located>/* /etc/luna-docker
         ```
 
         Infisical needs the `Chrystoki.conf` file and the `libs`, `plugins`, and `jsp` folders, but copying the whole client is simplest. A client folder often looks like this:
@@ -262,7 +262,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
     If you deploy Infisical with the [Helm chart](/self-hosting/deployment-options/kubernetes-helm), put the HSM client files in a persistent volume and mount it in the Infisical pods.
 
     <Note>
-      This setup needs version 1.7.1 or later of the Helm chart. See the [Helm chart changelog](https://github.com/Infisical/infisical/blob/main/helm-charts/infisical-standalone-postgres/CHANGELOG.md#141-march-19-2025).
+      This setup needs version 1.7.1 or later of the Helm chart. See the [Helm chart changelog](https://github.com/Infisical/infisical/blob/main/helm-charts/infisical-standalone-postgres/CHANGELOG.md#171-october-10-2025).
     </Note>
 
     <Steps>
@@ -893,7 +893,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
     - An [activated AWS CloudHSM cluster](https://docs.aws.amazon.com/cloudhsm/latest/userguide/activate-cluster.html) with at least one HSM
     - An [HSM user with the `Crypto User` role](https://docs.aws.amazon.com/cloudhsm/latest/userguide/cloudhsm_cli-user-create.html) (this guide uses the username `testUser` and the password `testPassword`)
     - A Kubernetes cluster
-    - Version 1.7.1 or later of the Helm chart (see the [Helm chart changelog](https://github.com/Infisical/infisical/blob/main/helm-charts/infisical-standalone-postgres/CHANGELOG.md#141-march-19-2025))
+    - Version 1.7.1 or later of the Helm chart (see the [Helm chart changelog](https://github.com/Infisical/infisical/blob/main/helm-charts/infisical-standalone-postgres/CHANGELOG.md#171-october-10-2025))
 
     <Steps>
       <Step>

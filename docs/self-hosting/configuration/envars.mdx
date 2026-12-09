@@ -808,15 +808,14 @@ After you set the SMTP variables for your provider, restart Infisical.
     </Steps>
   </Accordion>
   <Accordion title="Gmail">
-    <Warning>
-      Since May 30, 2022, Gmail SMTP credentials only work for Google Workspace and Google Cloud Identity accounts, not personal Gmail accounts. See [Google's notice](https://support.google.com/accounts/answer/6010255?hl=en).
-    </Warning>
+    Gmail doesn't accept your account password over SMTP, so Infisical signs in with an app password.
 
     <Steps>
       <Step>
-        Turn on less secure app access under **Security** in your Gmail account settings, so Infisical can sign in with your username and password.
-
-        ![Gmail secure app access](/images/self-hosting/configuration/email/email-gmail-app-access.png)
+        Turn on [2-Step Verification](https://support.google.com/accounts/answer/185839) for the Google account, which app passwords need.
+      </Step>
+      <Step>
+        [Create an app password](https://support.google.com/mail/answer/185833). If you use Google Workspace and can't create one, ask your administrator to allow app passwords.
       </Step>
       <Step>
         Set the SMTP variables:
@@ -824,7 +823,7 @@ After you set the SMTP variables for your provider, restart Infisical.
         ```bash
         SMTP_HOST=smtp.gmail.com
         SMTP_USERNAME=hey@gmail.com # your email
-        SMTP_PASSWORD=password # your password
+        SMTP_PASSWORD=abcdefghijklmnop # your app password, without spaces
         SMTP_PORT=587
         SMTP_FROM_ADDRESS=hey@gmail.com
         SMTP_FROM_NAME=Infisical
