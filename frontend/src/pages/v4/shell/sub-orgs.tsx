@@ -10,6 +10,7 @@ import { useOrgPermission } from "../access/permissions";
 import { useV4Adapter } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
 import { orgHref } from "../links";
+import { V4_DEMO_ORG_ID } from "../mode";
 import { SubOrgDialog } from "../organization/SettingsPage/sub-org-dialog";
 
 import styles from "./shell.module.css";
@@ -35,6 +36,8 @@ export const useSubOrgSwitcher = ({
     { enabled: entitled }
   );
   const [creating, setCreating] = useState(false);
+  const isDemo = orgId === V4_DEMO_ORG_ID;
+  const rootId = isDemo ? orgId : organization.rootId;
 
   const fetched = entitled ? (data?.organizations ?? []) : [];
   const inside = organization.isSubOrganization && organization.id !== organization.rootId;
@@ -73,8 +76,8 @@ export const useSubOrgSwitcher = ({
             label: "Manage sub-organizations",
             icon: "building" as const,
             onSelect: () => {
-              if (inside) switchTo(organization.rootId);
-              go(orgHref(organization.rootId, "/settings?selectedTab=tab-sub-organizations"));
+              if (inside) switchTo(rootId);
+              go(orgHref(rootId, "/settings?selectedTab=tab-sub-organizations"));
             }
           }
         ]
@@ -85,6 +88,7 @@ export const useSubOrgSwitcher = ({
       editing={{ mode: "create" }}
       onClose={() => setCreating(false)}
       onCreated={(subOrg) => {
+        if (isDemo) return;
         switchTo(subOrg.id);
         go(orgHref(subOrg.id, "/projects"));
       }}

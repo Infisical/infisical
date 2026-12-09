@@ -197,7 +197,7 @@ export const V4Shell = ({
   const subOrgSwitcher = useSubOrgSwitcher({
     orgId,
     go,
-    switchTo: (id) => orgId !== V4_DEMO_ORG_ID && setSwitchingTo(id)
+    switchTo: setSwitchingTo
   });
   const organization =
     (switching &&
