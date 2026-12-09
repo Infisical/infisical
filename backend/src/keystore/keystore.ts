@@ -61,7 +61,9 @@ export const PgSqlLock = {
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
   AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
   // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
-  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`),
+  // Serializes CA deletes in a project, for the same reason: CA alert reaping must see the deletes committed before it.
+  DeleteCertificateAuthority: (projectId: string) => pgAdvisoryLockHashText(`delete-certificate-authority:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.
@@ -199,10 +201,7 @@ export const KeyStorePrefixes = {
   OauthAuthorizationCode: (code: string) => `oauth-authorization-code:${code}` as const,
 
   // Project SSE Connection Rate Limiting
-  ProjectSSEConnectionsSet: (projectId: string) => `project-sse-connections:${projectId}` as const,
-  ProjectSSEConnectionsLockoutKey: (projectId: string) => `project-sse-connections:lockout:${projectId}` as const,
-  ProjectSSEConnection: (projectId: string, connectionId: string) =>
-    `project-sse-conn:${projectId}:${connectionId}` as const,
+  ProjectSSEConnectionSlots: (projectId: string) => `project-sse-connection-slots:${projectId}` as const,
 
   ProjectDeleteLock: (projectId: string) => `project-delete-lock-${projectId}` as const,
   HoneyTokenCreateLock: (orgId: string) => `honey-token-create-lock-${orgId}` as const,
@@ -212,6 +211,8 @@ export const KeyStorePrefixes = {
   TelemetryAuditLogsViewed: (orgId: string, distinctId: string) =>
     `telemetry-audit-logs-viewed:${orgId}:${distinctId}` as const,
   TelemetryIdentify: (distinctId: string) => `telemetry-identify:${distinctId}` as const,
+  TelemetryPamOrgUsageReportedOrgs: "telemetry-pam-org-usage-reported-orgs",
+  TelemetryGatewayOrgUsageReportedOrgs: "telemetry-gateway-org-usage-reported-orgs",
   SecretDalVersion: (projectId: string) =>
     `${SECRET_MANAGER_CACHE_PREFIX}:${projectId}:secrets_v2-dal-version` as const,
   SecretsServiceLayerCache: (arg: {
@@ -228,6 +229,9 @@ export const KeyStorePrefixes = {
 
   PamAwsIamAccessKeyId: (sessionId: string) => `pam-aws-iam-access-key-id:${sessionId}` as const,
   PamDefaultProject: (orgId: string) => `pam-default-project:${orgId}` as const,
+  PamPostgresRecordingBytesByOrg: (rootOrgId: string) => `pam-postgres-recording-bytes-org:${rootOrgId}` as const,
+  PamPostgresRecordingBytesBySession: (sessionId: string) =>
+    `pam-postgres-recording-bytes-session:${sessionId}` as const,
   // The live view's Redis stream for a session: the newest chunk file names, with their bucket and size.
   AgentVaultSessionLogFeed: (sessionId: string) => `agent-vault-session-log-feed:${sessionId}` as const,
   AgentVaultOauthAuthorization: (authorizationId: string) =>
@@ -318,6 +322,8 @@ export const KeyStorePrefixes = {
 };
 
 export const KeyStoreTtls = {
+  PamPostgresRecordingOrgBytesInSeconds: 600,
+  PamPostgresRecordingSessionBytesInSeconds: 172_800,
   SecretImportReplicationRunningInSeconds: 900,
   LdapDirectoryMachinesInSeconds: 60,
   LdapHostLoginInSeconds: 3600,
@@ -448,11 +454,6 @@ export type TKeyStoreFactory = {
   probeDistinctMember: (key: string, member: string, expiryInSeconds: number) => Promise<boolean>;
   incrementSeededWithExpiry: (key: string, seed: number, expiryInSeconds: number) => Promise<number>;
   getKeysByPattern: (pattern: string, limit?: number) => Promise<string[]>;
-  // list operations
-  listPush: (key: string, value: string) => Promise<number>;
-  listRange: (key: string, start: number, stop: number) => Promise<string[]>;
-  listRemove: (key: string, count: number, value: string) => Promise<number>;
-  listLength: (key: string) => Promise<number>;
   // stream operations
   streamAdd: (
     key: string,
@@ -486,6 +487,10 @@ export type TKeyStoreFactory = {
   deleteIndexedItems: (arg: { indexKey: string; members: string[]; itemKeys: string[] }) => Promise<void>;
   sortedSetRangeByScore: (key: string, min: string | number, max: string | number) => Promise<string[]>;
   sortedSetMembersPrimary: (key: string) => Promise<string[]>;
+  // Slots are scored by expiry, so one frees itself once its holder stops claiming it again. Claim prunes expired
+  // slots, then renews the member's slot or adds one while under `limit`, atomically.
+  claimSortedSetSlot: (key: string, member: string, limit: number, expiryInSeconds: number) => Promise<boolean>;
+  releaseSortedSetSlot: (key: string, member: string) => Promise<void>;
   // pg
   pgIncrementBy: (key: string, dto: { incr?: number; expiry?: string; tx?: Knex }) => Promise<number>;
   pgGetIntItem: (key: string, prefix?: string) => Promise<number | undefined>;
@@ -923,15 +928,34 @@ export const keyStoreFactory = (
 
   const sortedSetMembersPrimary = async (key: string) => primaryRedis.zrange(key, 0, -1);
 
-  // List operations
-  const listPush = async (key: string, value: string) => primaryRedis.rpush(key, value);
+  const CLAIM_SORTED_SET_SLOT = `
+    redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
+    if not redis.call("ZSCORE", KEYS[1], ARGV[4]) and redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[2]) then
+      return 0
+    end
+    redis.call("ZADD", KEYS[1], ARGV[3], ARGV[4])
+    redis.call("EXPIRE", KEYS[1], ARGV[5])
+    return 1
+  `;
 
-  const listRange = async (key: string, start: number, stop: number) =>
-    pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).lrange(key, start, stop);
+  const claimSortedSetSlot = async (key: string, member: string, limit: number, expiryInSeconds: number) => {
+    const now = Date.now();
+    const result = await primaryRedis.eval(
+      CLAIM_SORTED_SET_SLOT,
+      1,
+      key,
+      String(now),
+      String(limit),
+      String(now + expiryInSeconds * 1000),
+      member,
+      String(expiryInSeconds)
+    );
+    return Number(result) === 1;
+  };
 
-  const listRemove = async (key: string, count: number, value: string) => primaryRedis.lrem(key, count, value);
-
-  const listLength = async (key: string) => pickPrimaryOrSecondaryRedis(primaryRedis, redisReadReplicas).llen(key);
+  const releaseSortedSetSlot = async (key: string, member: string) => {
+    await primaryRedis.zrem(key, member);
+  };
 
   // Stream operations
   const streamAdd = async (
@@ -1070,10 +1094,8 @@ export const keyStoreFactory = (
     deleteIndexedItems,
     sortedSetRangeByScore,
     sortedSetMembersPrimary,
-    listPush,
-    listRange,
-    listRemove,
-    listLength,
+    claimSortedSetSlot,
+    releaseSortedSetSlot,
     streamAdd,
     streamLength,
     streamRange,

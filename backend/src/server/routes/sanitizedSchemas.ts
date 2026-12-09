@@ -359,7 +359,8 @@ export const SanitizedProjectSchema = ProjectsSchema.pick({
   secretDetectionIgnoreValues: true,
   enforceEncryptedSecretManagerSecretMetadata: true,
   secretBlindIndexEnabled: true,
-  isLegacyAdditionalPrivilegesEnabled: true
+  isLegacyAdditionalPrivilegesEnabled: true,
+  defaultMembershipRole: true
 });
 
 export const SanitizedTagSchema = SecretTagsSchema.pick({

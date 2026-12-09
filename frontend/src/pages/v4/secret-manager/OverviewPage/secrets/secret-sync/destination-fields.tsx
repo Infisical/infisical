@@ -994,7 +994,7 @@ function AwsTagsEditor() {
               icon="trash"
               iconOnly
               aria-label={`Remove tag ${index + 1}`}
-              disabled={tags.fields.length <= 1}
+              disabledReason={tags.fields.length <= 1 ? "Can't remove the last row" : undefined}
               onClick={() => tags.remove(index)}
             />
           </div>

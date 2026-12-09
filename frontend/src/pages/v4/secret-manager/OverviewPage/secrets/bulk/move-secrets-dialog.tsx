@@ -13,7 +13,6 @@ import {
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -24,7 +23,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 
 import type { Resource } from "../../secrets-model";
-import { childPath, Gate } from "../flows/shared";
+import { childPath } from "../flows/shared";
 import type { ApplyFeedback, EnvironmentOption, FlowFeedback } from "../flows/types";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
@@ -603,8 +602,8 @@ function MoveSecretsDialogContent({
             sourcePath={sourcePath}
             destinationEnvironment={
               isSingleEnvMode ? (
-                <Select
-                  aria-label="Destination environment"
+                <Combobox
+                  label="Destination environment"
                   placeholder="Environment..."
                   value={destinationEnv}
                   options={environments}
@@ -707,14 +706,16 @@ function MoveSecretsDialogContent({
               <Button variant="ghost" onClick={close}>
                 Cancel
               </Button>
-              <Gate reason={moveBlock}>
-                <Button
-                  disabled={!destinationSelected || isSelfMove || Boolean(moveBlock)}
-                  onClick={isSingleEnvMode ? submitSingle : submitMulti}
-                >
-                  {title}
-                </Button>
-              </Gate>
+              <Button
+                disabledReason={
+                  moveBlock ??
+                  (destinationSelected ? undefined : "Choose a destination first") ??
+                  (isSelfMove ? SELF_MOVE_REASON : undefined)
+                }
+                onClick={isSingleEnvMode ? submitSingle : submitMulti}
+              >
+                {title}
+              </Button>
             </>
           )}
         </DialogFooter>

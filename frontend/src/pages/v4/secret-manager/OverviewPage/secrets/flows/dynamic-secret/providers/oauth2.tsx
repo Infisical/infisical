@@ -185,7 +185,11 @@ function OAuth2Fields({ mode }: Pick<DynamicSecretRendererProps, "mode">) {
             type="button"
             size="sm"
             icon="plus"
-            disabled={extraParams.fields.length >= OAUTH2_MAX_EXTRA_PARAMS}
+            disabledReason={
+              extraParams.fields.length >= OAUTH2_MAX_EXTRA_PARAMS
+                ? `You can add up to ${OAUTH2_MAX_EXTRA_PARAMS} parameters`
+                : undefined
+            }
             onClick={() => extraParams.append({ key: "", value: "" })}
           >
             Add Parameter

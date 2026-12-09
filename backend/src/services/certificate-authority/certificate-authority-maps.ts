@@ -103,6 +103,21 @@ const CA_ALLOWS_ORDER_WITHOUT_TTL: Record<CaType, boolean> = {
 export const caAllowsOrderWithoutTtl = (caType: CaType | undefined): boolean =>
   Boolean(caType && CA_ALLOWS_ORDER_WITHOUT_TTL[caType]);
 
+const CA_ISSUANCE_REQUIRES_QUEUED_TTL: Record<CaType, boolean> = {
+  [CaType.INTERNAL]: false,
+  [CaType.ACME]: false,
+  [CaType.AZURE_AD_CS]: false,
+  [CaType.ADCS]: false,
+  [CaType.AWS_PCA]: true,
+  [CaType.DIGICERT]: true,
+  [CaType.AWS_ACM_PUBLIC_CA]: false,
+  [CaType.VENAFI_TPP]: true,
+  [CaType.GODADDY]: true
+};
+
+export const caIssuanceRequiresQueuedTtl = (caType: CaType | undefined): boolean =>
+  Boolean(caType && CA_ISSUANCE_REQUIRES_QUEUED_TTL[caType]);
+
 export const caSupportsCapability = (caType: CaType, capability: CaCapability): boolean => {
   const capabilities = CERTIFICATE_AUTHORITIES_CAPABILITIES_MAP[caType] || [];
   return capabilities.includes(capability);

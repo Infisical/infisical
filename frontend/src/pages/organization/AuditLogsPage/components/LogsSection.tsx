@@ -211,6 +211,7 @@ const LogsSectionComponent = ({
               environment: searchDerived.environment || logFilter?.environment?.slug,
               secretPath: searchDerived.secretPath,
               secretKey: searchDerived.secretKey,
+              certificate: searchDerived.certificate,
               startDate: dateRange.startDate,
               endDate: dateRange.endDate,
               limit: 15

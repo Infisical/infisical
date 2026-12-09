@@ -25,7 +25,7 @@ import {
   sortedMethods
 } from "../identity-auth/sheets";
 import { useProjectPermission } from "../permissions";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 import { type AuthIdentity, authMethodName, identitySubject, LockedBadge } from "./identity-common";
 
 const useAuthGates = (projectId: string, identityId?: string): AuthGates => {
@@ -98,11 +98,14 @@ export const ProjectIdentityAuthSection = ({
   const flows = useAuthMethodFlows(projectId, identity);
   const methods = sortedMethods(identity.authMethods);
   const addButton = (
-    <Gate allowed={canEditAuth}>
-      <Button variant="accent" icon="plus" disabled={!canEditAuth} onClick={flows.add}>
-        Add auth method
-      </Button>
-    </Gate>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canEditAuth ? undefined : RESTRICTED}
+      onClick={flows.add}
+    >
+      Add auth method
+    </Button>
   );
   const columns: DataTableColumn<IdentityAuthMethod>[] = [
     {
@@ -137,8 +140,7 @@ export const ProjectIdentityAuthSection = ({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canRevokeAuth}
-          description={canRevokeAuth ? undefined : RESTRICTED}
+          disabledReason={canRevokeAuth ? undefined : RESTRICTED}
           onSelect={() => flows.remove(method)}
         >
           <Icon name="trash" />

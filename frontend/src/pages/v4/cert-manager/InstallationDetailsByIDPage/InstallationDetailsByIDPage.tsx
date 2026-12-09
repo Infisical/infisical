@@ -22,7 +22,10 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { ProjectPermissionPkiCertificateInstallationActions } from "@app/context/ProjectPermissionContext/types";
+import {
+  ProjectPermissionPkiCertificateInstallationActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import {
   PkiCertificateFileFormatLabels,
   PkiInstallationLocationType,
@@ -34,7 +37,7 @@ import {
 import { getCertValidUntilBadgeDetails } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { saved } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo, v4Path } from "../../links";
@@ -231,8 +234,7 @@ const InstallationDetail = ({
               </DropdownMenuItem>
               {isPasswordSettable && (
                 <DropdownMenuItem
-                  disabled={Boolean(passwordBlocked)}
-                  description={passwordBlocked}
+                  disabledReason={passwordBlocked}
                   onSelect={() => setSettingPassword(true)}
                 >
                   <Icon name="key" />
@@ -242,8 +244,7 @@ const InstallationDetail = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
-                disabled={Boolean(deleteBlocked)}
-                description={deleteBlocked}
+                disabledReason={deleteBlocked}
                 onSelect={() => setDeleting(true)}
               >
                 <Icon name="trash" />
@@ -350,7 +351,16 @@ const Page = () => {
   if (isResolving || access.isPending || isPending)
     return <Loader size="page" label="Loading installation" />;
   if (!access.installations(ProjectPermissionPkiCertificateInstallationActions.Read))
-    return <AccessRestricted requirement="Read certificate installations" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionPkiCertificateInstallationActions.Read,
+            ProjectPermissionSub.PkiCertificateInstallations
+          )
+        ]}
+      />
+    );
   if (!installation || !projectId)
     return (
       <EmptyState

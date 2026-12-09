@@ -50,6 +50,7 @@ const project = (
   enforceEncryptedSecretManagerSecretMetadata: false,
   secretBlindIndexEnabled: false,
   isLegacyAdditionalPrivilegesEnabled: false,
+  defaultMembershipRole: "member",
   isMember: membership !== "none",
   isDirectMember: membership === "direct"
 });

@@ -264,8 +264,8 @@ const KeyAlgorithmField = ({ draft, errors, set, plan }: StepProps & { plan?: Ca
   const pqcLocked = !plan?.pkiPqc;
   return (
     <Field label="Key algorithm" error={errors.keyAlgorithm} wide>
-      <Select
-        aria-label="Key algorithm"
+      <Combobox
+        label="Key algorithm"
         value={draft.keyAlgorithm}
         invalid={Boolean(errors.keyAlgorithm)}
         options={certKeyAlgorithms

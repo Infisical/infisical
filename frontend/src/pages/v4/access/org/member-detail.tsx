@@ -68,10 +68,10 @@ import { failed, saved, toast } from "../toast";
 import {
   AccessRestricted,
   EditDetailsButton,
-  Gate,
   ListToolbar,
   usePagedList,
-  RESTRICTED
+  RESTRICTED,
+  orgPermission
 } from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 import { Dash, MetadataBadges, VerifiedMark } from "./detail-parts";
@@ -204,8 +204,7 @@ const UserGroupsSection = ({ username }: { username: string }) => {
     renderMenu: (group) => (
       <DropdownMenuItem
         variant="destructive"
-        disabled={!canEdit}
-        description={canEdit ? undefined : RESTRICTED}
+        disabledReason={canEdit ? undefined : RESTRICTED}
         onSelect={() => setRemoving(group)}
       >
         <Icon name="trash" />
@@ -322,7 +321,11 @@ export const OrgMemberDetail = () => {
   const back = () => go(backHref);
   if (permissionPending || isPending) return <Loader size="page" label="Loading user" />;
   if (!permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member))
-    return <AccessRestricted requirement="read Member" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)]}
+      />
+    );
   if (!membership)
     return (
       <EmptyState
@@ -395,16 +398,14 @@ export const OrgMemberDetail = () => {
                     Copy user ID
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={!canEdit}
-                    description={canEdit ? undefined : RESTRICTED}
+                    disabledReason={canEdit ? undefined : RESTRICTED}
                     onSelect={() => setEditing(true)}
                   >
                     <Icon name="pencil" />
                     Edit user
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={!canEdit}
-                    description={canEdit ? undefined : RESTRICTED}
+                    disabledReason={canEdit ? undefined : RESTRICTED}
                     onSelect={() => (membership.isActive ? setDeactivating(true) : setActive(true))}
                   >
                     <Icon name="user" />
@@ -413,13 +414,7 @@ export const OrgMemberDetail = () => {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={
-                      !permission.can(
-                        OrgPermissionMemberActions.Delete,
-                        OrgPermissionSubjects.Member
-                      )
-                    }
-                    description={
+                    disabledReason={
                       permission.can(
                         OrgPermissionMemberActions.Delete,
                         OrgPermissionSubjects.Member
@@ -501,16 +496,14 @@ export const OrgMemberDetail = () => {
                 {membership.isActive &&
                   !isSubOrg &&
                   (membership.status === "invited" || membership.status === "verified") && (
-                    <Gate allowed={canCreate}>
-                      <Button
-                        variant="primary"
-                        loading={resending}
-                        disabled={!canCreate}
-                        onClick={resend}
-                      >
-                        Resend invite
-                      </Button>
-                    </Gate>
+                    <Button
+                      variant="primary"
+                      loading={resending}
+                      disabledReason={canCreate ? undefined : RESTRICTED}
+                      onClick={resend}
+                    >
+                      Resend invite
+                    </Button>
                   )}
               </Stack>
             </Card>

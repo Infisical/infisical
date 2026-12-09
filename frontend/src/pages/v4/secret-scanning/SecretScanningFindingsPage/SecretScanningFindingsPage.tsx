@@ -13,7 +13,7 @@ import {
 import { SecretScanningFindingStatus } from "@app/hooks/api/secretScanningV2/enums";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useValueSearch } from "../../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -70,7 +70,14 @@ const Findings = ({ projectId }: { projectId: string }) => {
     return (
       <Stack gap={24}>
         {header}
-        <AccessRestricted requirement="Read findings" />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionSecretScanningFindingActions.Read,
+              ProjectPermissionSub.SecretScanningFindings
+            )
+          ]}
+        />
       </Stack>
     );
 

@@ -6,6 +6,7 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { DatabaseError } from "@app/lib/errors";
 import { CERT_MANAGER_RESOURCE_TYPE } from "@app/services/certificate/certificate-alert-events";
 
+import { findAlertIdsTargetingOnlyForUpdate } from "./cert-manager-alert-dal-fns";
 import { scanExpiringCertificates, TExpiringCertificatesScan } from "./cert-manager-expiring-certificates-fns";
 
 export type TCertManagerCertificateAlertDALFactory = ReturnType<typeof certManagerCertificateAlertDALFactory>;
@@ -181,33 +182,18 @@ export const certManagerCertificateAlertDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Certificate Manager alerts narrowed by condition.applicationIds to this application and no other live one. IDs of
-  // applications deleted earlier stay in the list and don't count, so the alert goes with its last application. Stored
-  // IDs are not normalized, so they are compared lowercased. Locks the rows so a concurrent edit commits first and its
-  // condition is what decides.
   const findAlertIdsTargetingOnlyApplicationForUpdate = async (
     { projectId, applicationId }: { projectId: string; applicationId: string },
     tx: Knex
   ): Promise<string[]> => {
     try {
-      return (await tx(TableName.Alert)
-        .where({ resourceType: CERT_MANAGER_RESOURCE_TYPE, projectId })
-        .whereRaw(
-          `CASE WHEN jsonb_typeof("condition"->'applicationIds') = 'array'
-            THEN EXISTS (
-                SELECT 1 FROM jsonb_array_elements_text("condition"->'applicationIds') AS app(id)
-                WHERE lower(app.id) = ?
-              )
-              AND NOT EXISTS (
-                SELECT 1 FROM jsonb_array_elements_text("condition"->'applicationIds') AS app(id)
-                JOIN ${TableName.PkiApplication} AS live ON live."projectId" = ? AND live.id::text = lower(app.id)
-                WHERE lower(app.id) IS DISTINCT FROM ?
-              )
-            ELSE false END`,
-          [applicationId.toLowerCase(), projectId, applicationId.toLowerCase()]
-        )
-        .forUpdate()
-        .pluck("id")) as string[];
+      return await findAlertIdsTargetingOnlyForUpdate(tx, {
+        resourceType: CERT_MANAGER_RESOURCE_TYPE,
+        projectId,
+        field: "applicationIds",
+        liveTable: TableName.PkiApplication,
+        id: applicationId
+      });
     } catch (error) {
       throw new DatabaseError({ error, name: "FindAlertIdsTargetingOnlyApplicationForUpdate" });
     }

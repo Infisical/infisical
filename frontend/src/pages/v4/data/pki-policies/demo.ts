@@ -43,6 +43,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
       keyAlgorithm: ["ECDSA-P256", "ECDSA-P384", "RSA-2048"]
     },
     validity: { max: "397d" },
+    allowWildcardCertificates: true,
     ...stamp(180, 12)
   },
   {
@@ -56,6 +57,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
     extendedKeyUsages: { required: ["client_auth"] },
     algorithms: { signature: ["SHA256-ECDSA"], keyAlgorithm: ["ECDSA-P256"] },
     validity: { max: "30d" },
+    allowWildcardCertificates: false,
     ...stamp(150, 40)
   },
   {
@@ -78,6 +80,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
         allowed: ["CodeSigning"]
       }
     ],
+    allowWildcardCertificates: false,
     ...stamp(120, 120)
   },
   {
@@ -98,12 +101,14 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
       isCA: "required" as NonNullable<TCertificatePolicy["basicConstraints"]>["isCA"],
       maxPathLength: 0
     },
+    allowWildcardCertificates: true,
     ...stamp(90, 30)
   },
   {
     id: "policy-lab",
     projectId,
     name: "lab-unrestricted",
+    allowWildcardCertificates: true,
     ...stamp(14)
   }
 ]);
@@ -213,6 +218,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
   useCreatePolicy: fixtureMutation((dto) => {
     const created = {
       ...dto,
+      allowWildcardCertificates: dto.allowWildcardCertificates ?? true,
       id: crypto.randomUUID(),
       projectId,
       ...stamp(0)

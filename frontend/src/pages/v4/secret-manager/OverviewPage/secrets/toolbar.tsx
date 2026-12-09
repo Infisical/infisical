@@ -94,9 +94,7 @@ export function ResourceFilterMenu({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Tags</DropdownMenuLabel>
         {tags.length === 0 && (
-          <DropdownMenuItem disabled description="No tags in this project">
-            No tags
-          </DropdownMenuItem>
+          <DropdownMenuItem disabledReason="No tags in this project">No tags</DropdownMenuItem>
         )}
         {tags.map((tag) => (
           <DropdownMenuCheckboxItem
@@ -109,8 +107,8 @@ export function ResourceFilterMenu({
         ))}
         {tags.length > 0 && (
           <DropdownMenuItem
-            disabled={!selectedTags.length}
-            description={selectedTags.length ? undefined : "No tag filters set"}
+            disabledReason={selectedTags.length ? undefined : "No tag filters set"}
+
             onSelect={onClearTags}
           >
             <Icon name="x" />
@@ -141,8 +139,8 @@ export function EnvironmentItems({
         return (
           <DropdownMenuItem
             key={environment.value}
-            disabled={Boolean(block)}
-            description={block}
+            disabledReason={block}
+
             onSelect={() => onSelect(environment)}
           >
             {environment.label}
@@ -187,8 +185,8 @@ export function EnvironmentMenuItem({
   if (reason || environments.length === 1)
     return (
       <DropdownMenuItem
-        disabled={Boolean(reason)}
-        description={reason}
+        disabledReason={reason}
+
         onSelect={() => onSelect(environments[0])}
       >
         {icon}
@@ -284,8 +282,7 @@ export function ExportMenu({
               ) : (
                 <DropdownMenuItem
                   key={environment.value}
-                  disabled
-                  description="No secrets in this folder"
+                  disabledReason="No secrets in this folder"
                 >
                   {environment.label}
                 </DropdownMenuItem>
@@ -332,11 +329,7 @@ export function AddNewMenu({
   const item = (kind: ResourceKind, label: string, icon: ReactNode) => {
     const reason = writeBlock ?? accessBlocks[kind];
     return (
-      <DropdownMenuItem
-        disabled={Boolean(reason)}
-        description={reason}
-        onSelect={() => onAdd(kind)}
-      >
+      <DropdownMenuItem disabledReason={reason} onSelect={() => onAdd(kind)}>
         {icon}
         {label}
       </DropdownMenuItem>
@@ -356,8 +349,8 @@ export function AddNewMenu({
         {item("secret", "New secret", <ResourceKindIcon kind="secret" />)}
         {item("folder", "New folder", <ResourceKindIcon kind="folder" />)}
         <DropdownMenuItem
-          disabled={Boolean(writeBlock ?? accessBlocks.upload)}
-          description={writeBlock ?? accessBlocks.upload}
+          disabledReason={writeBlock ?? accessBlocks.upload}
+
           onSelect={onUpload}
         >
           <Icon name="upload" />
@@ -387,16 +380,16 @@ export function AddNewMenu({
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuItem
-              disabled={Boolean(accessBlocks.copy ?? copyBlock)}
-              description={accessBlocks.copy ?? copyBlock}
+              disabledReason={accessBlocks.copy ?? copyBlock}
+
               onSelect={onCopySecrets}
             >
               <Icon icon={ClipboardPasteIcon} />
               Copy secrets
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(writeBlock ?? accessBlocks.sync)}
-              description={writeBlock ?? accessBlocks.sync}
+              disabledReason={writeBlock ?? accessBlocks.sync}
+
               onSelect={onAddSync}
             >
               <Icon name="sync" />
@@ -918,10 +911,20 @@ export function QuickAddRow({
           />
           {dirty && (
             <span className={styles.quickActions}>
-              <Button variant="ghost" size="xs" disabled={committing} onClick={reset}>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabledReason={committing ? "Wait for pending changes to save" : undefined}
+                onClick={reset}
+              >
                 Undo
               </Button>
-              <Button size="xs" loading={saving} disabled={committing} onClick={() => save()}>
+              <Button
+                size="xs"
+                loading={saving}
+                disabledReason={committing ? "Wait for pending changes to save" : undefined}
+                onClick={() => save()}
+              >
                 Save
               </Button>
             </span>

@@ -387,8 +387,7 @@ const CreateSheet = ({
                       return (
                         <DropdownMenuItem
                           variant="destructive"
-                          disabled={isSelf}
-                          description={isSelf ? "You're added as an administrator" : undefined}
+                          disabledReason={isSelf ? "You're added as an administrator" : undefined}
                           onSelect={() =>
                             setMembers((current) =>
                               current.filter(

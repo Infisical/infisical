@@ -922,6 +922,7 @@ export const certificatesDemo: CertificatesAdapter = {
     const sortKey = dto.sortBy === "notBefore" ? "notBefore" : "notAfter";
     const statusSet = new Set<string>(statuses);
     const algorithmSet = new Set<string>(algorithms);
+    const excludedAlgorithmSet = new Set<string>(dto.excludeKeyAlgorithm);
     const sourceSet = new Set<string>(sources);
     const keySizeSet = new Set(dto.keySizes);
     const caIdSet = new Set(dto.caIds);
@@ -942,6 +943,7 @@ export const certificatesDemo: CertificatesAdapter = {
           !statusSet.size || statusSet.has(cert.deletedAt ? CertStatus.DELETED : cert.status)
       )
       .filter((cert) => !algorithmSet.size || algorithmSet.has(cert.keyAlgorithm ?? ""))
+      .filter((cert) => !cert.keyAlgorithm || !excludedAlgorithmSet.has(cert.keyAlgorithm))
       .filter((cert) => !sourceSet.size || sourceSet.has(cert.source ?? CertSource.Issued))
       .filter((cert) => !keySizeSet.size || keySizeSet.has(keySize(cert.keyAlgorithm)))
       .filter((cert) => !caIdSet.size || caIdSet.has(cert.caId))

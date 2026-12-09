@@ -631,7 +631,7 @@ export const resolveCustomExtensions = ({
       }
       if (!resolvedOids.has(rule.oid)) {
         errors.push(
-          `This policy requires custom extension '${rule.oid}' matching one of: ${quotePolicyValues(rule.required)}. Supply it on the request, or set it as a default on the certificate profile.`
+          `This policy requires custom extension '${rule.oid}' matching one of: ${quotePolicyValues(rule.required)}. Supply it on the request.`
         );
       }
     }
