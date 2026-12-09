@@ -897,7 +897,9 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
       find: vi.fn(async (filter: { applicationId?: string; $in?: { id: string[] } }) => {
         if (filter.applicationId) {
           const source = options?.appPkiSyncs ?? pkiSyncs;
-          return source.filter((sync) => sync.applicationId === filter.applicationId);
+          return source.filter(
+            (sync) => sync.applicationId === filter.applicationId && (!filter.$in || filter.$in.id.includes(sync.id))
+          );
         }
         return pkiSyncs;
       })
@@ -995,7 +997,8 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
 
     expect(result.certificateId).toBe("cert-new");
     expect(result.replacedCertificateId).toBe("cert-b");
-    expect(pkiSyncDAL.find).toHaveBeenCalledWith({ applicationId: "app-1" }, PRIMARY_NODE);
+    expect(certificateSyncDAL.findPkiSyncIdsByCertificateId).toHaveBeenCalledWith("cert-b", PRIMARY_NODE);
+    expect(pkiSyncDAL.find).toHaveBeenCalledWith({ applicationId: "app-1", $in: { id: ["sync-1"] } }, PRIMARY_NODE);
     expect(keyStore.acquireLock).toHaveBeenCalledWith(
       [KeyStorePrefixes.PkiSyncFilterLock("sync-1")],
       expect.any(Number),
@@ -1143,6 +1146,42 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
     expect(certificateSyncDAL.addCertificates).not.toHaveBeenCalledWith("sync-empty-filters", expect.anything(), TX);
     expect(certificateSyncDAL.addCertificates).not.toHaveBeenCalledWith("sync-unlocked-new", expect.anything(), TX);
     expect(certificateSyncDAL.addCertificates).not.toHaveBeenCalledWith("sync-other-app", expect.anything(), TX);
+  });
+
+  test("locks only the Application syncs the predecessor is linked to, not every sync in the Application", async () => {
+    const syncFilters = { profileIds: ["profile-1"] };
+    const { fns, keyStore, certificateSyncDAL } = buildAttachFns(
+      {
+        "cert-a": { id: "cert-a", renewedByCertificateId: null, deletedAt: null, applicationId: "app-1" }
+      },
+      {
+        syncIds: ["sync-linked"],
+        appPkiSyncs: [
+          { id: "sync-linked", applicationId: "app-1", filters: syncFilters },
+          { id: "sync-unlinked", applicationId: "app-1", filters: syncFilters }
+        ],
+        pkiSyncs: [{ id: "sync-linked", applicationId: "app-1", filters: syncFilters }]
+      }
+    );
+
+    await fns.fetchAndAttachIssuedCertificate({
+      caId: CA_ID,
+      certificateRequest: { id: "req-1", profileId: "profile-1", commonName: "example.com" },
+      digicertCertificateId: 50002,
+      digicertOrderId: ORDER_ID,
+      isRenewal: true,
+      originalCertificateId: "cert-a",
+      applicationId: "app-1"
+    });
+
+    expect(keyStore.acquireLock.mock.calls.map(([keys]) => keys as string[])).toEqual([
+      [KeyStorePrefixes.PkiSyncFilterLock("sync-linked")]
+    ]);
+    expect(certificateSyncDAL.addCertificates).toHaveBeenCalledWith(
+      "sync-linked",
+      [{ certificateId: "cert-new", externalIdentifier: "ext-1" }],
+      TX
+    );
   });
 
   test("returns null replacedCertificateId and skips sync carryover when the renewal chain loops or predecessor is deleted", async () => {

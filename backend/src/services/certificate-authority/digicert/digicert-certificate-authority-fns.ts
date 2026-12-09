@@ -34,10 +34,11 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertStatus, CrlReason, TAltNameType } from "@app/services/certificate/certificate-types";
 import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
-import { hasAnyPkiSyncFilter } from "@app/services/pki-sync/pki-sync-filter-fns";
 import { withPkiSyncFilterLock } from "@app/services/pki-sync/pki-sync-filter-reconcile-fns";
-import { TPkiSyncFilters } from "@app/services/pki-sync/pki-sync-types";
-import { addRenewedCertificateToSyncs } from "@app/services/pki-sync/pki-sync-utils";
+import {
+  addRenewedCertificateToInheritedSyncs,
+  findApplicationSyncIdsLinkedToCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import {
   copyMetadataFromRequestToCertificate,
@@ -1066,8 +1067,15 @@ export const DigiCertCertificateAuthorityFns = ({
     const authorizedApplicationId = applicationId ?? null;
     let lockedAppSyncIds = new Set<string>();
     if (isRenewal && originalCertificateId && authorizedApplicationId) {
-      const appSyncs = await pkiSyncDAL.find({ applicationId: authorizedApplicationId }, pkiSyncDAL.primaryNode());
-      lockedAppSyncIds = new Set(appSyncs.map((sync) => sync.id));
+      const primary = pkiSyncDAL.primaryNode();
+      const currentCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, { tx: primary });
+      lockedAppSyncIds = new Set(
+        await findApplicationSyncIdsLinkedToCertificate(
+          { certificateId: currentCertificateId, applicationId: authorizedApplicationId },
+          { certificateSyncDAL, pkiSyncDAL },
+          primary
+        )
+      );
     }
 
     let replacedCertificateId: string | null = null;
@@ -1146,44 +1154,17 @@ export const DigiCertCertificateAuthorityFns = ({
                 });
 
                 if (!lockedCandidate.deletedAt) {
-                  const candidateSyncIds = await certificateSyncDAL.findPkiSyncIdsByCertificateId(linkedId, tx);
-                  if (candidateSyncIds.length > 0) {
-                    const candidateSyncs = await pkiSyncDAL.find({ $in: { id: candidateSyncIds } }, tx);
-                    const eligibleSyncIds = new Set<string>();
-                    for (const pkiSync of candidateSyncs) {
-                      if (!pkiSync.applicationId) {
-                        eligibleSyncIds.add(pkiSync.id);
-                      } else if (
-                        pkiSync.applicationId === authorizedApplicationId &&
-                        lockedAppSyncIds.has(pkiSync.id)
-                      ) {
-                        const filters = pkiSync.filters as TPkiSyncFilters | null;
-                        if (hasAnyPkiSyncFilter(filters)) {
-                          const matched = await certificateDAL.findCertificatesMatchingSyncFilters(
-                            filters,
-                            {
-                              projectId: ca.projectId,
-                              applicationId: pkiSync.applicationId,
-                              certificateId: cert.id
-                            },
-                            { tx }
-                          );
-                          if (matched.length > 0) {
-                            eligibleSyncIds.add(pkiSync.id);
-                          }
-                        }
-                      }
-                    }
-                    if (eligibleSyncIds.size > 0) {
-                      await addRenewedCertificateToSyncs(
-                        linkedId,
-                        cert.id,
-                        { certificateSyncDAL },
-                        tx,
-                        eligibleSyncIds
-                      );
-                    }
-                  }
+                  await addRenewedCertificateToInheritedSyncs(
+                    {
+                      replacedCertificateId: linkedId,
+                      renewedCertificateId: cert.id,
+                      projectId: ca.projectId,
+                      applicationId: authorizedApplicationId,
+                      lockedApplicationSyncIds: lockedAppSyncIds
+                    },
+                    { certificateSyncDAL, pkiSyncDAL, certificateDAL },
+                    tx
+                  );
                   replacedCertificateId = linkedId;
                 }
               }

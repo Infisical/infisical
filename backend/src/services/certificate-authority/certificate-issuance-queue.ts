@@ -478,7 +478,7 @@ export const certificateIssuanceQueueFactory = ({
     let certificateExistsAfterThisJob = true;
     let issuedCertificateId: string | undefined;
     let digicertReplacedCertificateId: string | null = null;
-    let hasCarriedOverSyncs = false;
+    let isFinalizedByDigiCert = false;
     // Infisical's own checks run before any CA call, so a failure there mustn't be reported as the CA's.
     let failureStage = CaOperationFailureStage.Infisical;
 
@@ -1130,7 +1130,7 @@ export const certificateIssuanceQueueFactory = ({
             }
             issuedCertificateId = attachedCertificateId;
             digicertReplacedCertificateId = digicertAttach.replacedCertificateId;
-            hasCarriedOverSyncs = true;
+            isFinalizedByDigiCert = true;
 
             logger.info(
               `DigiCert order issued immediately (pre-validated domains), attached certificate [certificateRequestId=${certificateRequestId}] [certificateId=${attachedCertificateId}]`
@@ -1314,11 +1314,11 @@ export const certificateIssuanceQueueFactory = ({
 
       let scopedApplicationId: string | null = data.applicationId ?? null;
       try {
-        if (!scopedApplicationId && isRenewal && originalCertificateId && !hasCarriedOverSyncs) {
+        if (!scopedApplicationId && isRenewal && originalCertificateId && !isFinalizedByDigiCert) {
           const orig = await certificateDAL.findById(originalCertificateId);
           scopedApplicationId = orig?.applicationId ?? null;
         }
-        if (scopedApplicationId && issuedCertificateId && !hasCarriedOverSyncs) {
+        if (scopedApplicationId && issuedCertificateId && !isFinalizedByDigiCert) {
           await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
         }
       } catch (stampErr) {
@@ -1361,13 +1361,13 @@ export const certificateIssuanceQueueFactory = ({
 
       try {
         let replacedCertificateId: string | null = null;
-        if (hasCarriedOverSyncs) {
+        if (isFinalizedByDigiCert) {
           replacedCertificateId = digicertReplacedCertificateId;
         } else if (isRenewal) {
           replacedCertificateId = originalCertificateId ?? null;
         }
 
-        if (!hasCarriedOverSyncs && replacedCertificateId && issuedCertificateId) {
+        if (!isFinalizedByDigiCert && replacedCertificateId && issuedCertificateId) {
           await addRenewedCertificateToSyncs(
             replacedCertificateId,
             issuedCertificateId,

@@ -238,6 +238,79 @@ export const addRenewedCertificateToSyncs = async (
   }
 };
 
+export const findApplicationSyncIdsLinkedToCertificate = async (
+  { certificateId, applicationId }: { certificateId: string; applicationId: string },
+  dependencies: {
+    certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId">;
+    pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  },
+  tx?: Knex
+): Promise<string[]> => {
+  const linkedSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId, tx);
+  if (linkedSyncIds.length === 0) return [];
+  const applicationSyncs = await dependencies.pkiSyncDAL.find({ applicationId, $in: { id: linkedSyncIds } }, tx);
+  return applicationSyncs.map((pkiSync) => pkiSync.id);
+};
+
+export const addRenewedCertificateToInheritedSyncs = async (
+  {
+    replacedCertificateId,
+    renewedCertificateId,
+    projectId,
+    applicationId,
+    lockedApplicationSyncIds
+  }: {
+    replacedCertificateId: string;
+    renewedCertificateId: string;
+    projectId: string;
+    applicationId: string | null;
+    lockedApplicationSyncIds: Set<string>;
+  },
+  dependencies: {
+    certificateSyncDAL: Pick<
+      TCertificateSyncDALFactory,
+      "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+    >;
+    pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+    certificateDAL: Pick<TCertificateDALFactory, "findCertificatesMatchingSyncFilters">;
+  },
+  tx: Knex
+) => {
+  const linkedSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(replacedCertificateId, tx);
+  if (linkedSyncIds.length === 0) return;
+
+  const linkedSyncs = await dependencies.pkiSyncDAL.find({ $in: { id: linkedSyncIds } }, tx);
+  const inheritedSyncIds = new Set<string>();
+  for (const pkiSync of linkedSyncs) {
+    if (!pkiSync.applicationId) {
+      inheritedSyncIds.add(pkiSync.id);
+    } else if (pkiSync.applicationId === applicationId && lockedApplicationSyncIds.has(pkiSync.id)) {
+      const filters = pkiSync.filters as TPkiSyncFilters | null;
+      if (hasAnyPkiSyncFilter(filters)) {
+        // eslint-disable-next-line no-await-in-loop
+        const matched = await dependencies.certificateDAL.findCertificatesMatchingSyncFilters(
+          filters,
+          { projectId, applicationId: pkiSync.applicationId, certificateId: renewedCertificateId },
+          { tx }
+        );
+        if (matched.length > 0) {
+          inheritedSyncIds.add(pkiSync.id);
+        }
+      }
+    }
+  }
+
+  if (inheritedSyncIds.size > 0) {
+    await addRenewedCertificateToSyncs(
+      replacedCertificateId,
+      renewedCertificateId,
+      { certificateSyncDAL: dependencies.certificateSyncDAL },
+      tx,
+      inheritedSyncIds
+    );
+  }
+};
+
 type TLinkRenewedCertificateDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
   certificateSyncDAL: Pick<
