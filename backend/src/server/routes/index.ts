@@ -1328,6 +1328,7 @@ export const registerRoutes = async (
     oauthResourceProviders,
     actorContextService,
     ssoSessionService,
+    blocklistService: domains.blocklist.blocklistService,
     orgPermissionService,
     oauthClientDAL,
     keyStore,

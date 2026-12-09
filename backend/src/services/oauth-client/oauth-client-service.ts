@@ -1,4 +1,5 @@
 import { OrganizationActionScope, OrgMembershipStatus, TOauthClients, TOrganizations } from "@app/db/schemas";
+import { BlockScope, TBlocklistService } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
@@ -82,6 +83,7 @@ type TOauthClientServiceFactoryDep = {
   oauthResourceProviders: TOauthResourceProviderRegistry;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
+  blocklistService: Pick<TBlocklistService, "findBlock">;
   orgPermissionService: TOrgPermissionService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "getItem" | "deleteItem">;
   tokenService: Pick<
@@ -208,6 +210,7 @@ export const oauthClientServiceFactory = ({
   oauthResourceProviders,
   actorContextService,
   ssoSessionService,
+  blocklistService,
   orgPermissionService,
   keyStore,
   tokenService,
@@ -1026,6 +1029,20 @@ export const oauthClientServiceFactory = ({
       throw refuse(
         "This organization requires you to sign in with its SSO. Connect the app again and sign in through your organization's SSO."
       );
+    }
+
+    // For the same reason, the blocklist check in inject-actor-context only ever sees the proxy, so the token's user is
+    // matched here. Refused while the block lasts, not ended, so the app works again once the block is lifted.
+    const block = blocklistService.findBlock({
+      orgIds: [actor.org.id, actor.org.rootOrgId],
+      userId: identity.user.id,
+      email: identity.user.email ?? null
+    });
+    if (block) {
+      throw new ForbiddenRequestError({
+        name: block.scope === BlockScope.User ? "AccountBlocked" : "OrganizationBlocked",
+        message: block.message
+      });
     }
 
     void tokenService.markSessionUsed(identity.tokenVersionId, identity.sessionLastUsed).catch((error) => {

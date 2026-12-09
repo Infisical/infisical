@@ -64,11 +64,11 @@ export const registerAgentVaultMcpOauthRouter = async (server: FastifyZodProvide
       querystring: z.object({
         response_type: z.literal("code"),
         client_id: z.string().max(MAX_OAUTH_CLIENT_ID_LENGTH),
-        redirect_uri: z.string().url(),
-        state: z.string().optional(),
-        code_challenge: z.string().optional(),
+        redirect_uri: z.string().url().max(2048),
+        state: z.string().max(2048).optional(),
+        code_challenge: z.string().max(128).optional(),
         code_challenge_method: z.enum(["S256"]).optional(),
-        scope: z.string().optional(),
+        scope: z.string().max(1024).optional(),
         resource: z.string().max(2048).optional()
       })
     },

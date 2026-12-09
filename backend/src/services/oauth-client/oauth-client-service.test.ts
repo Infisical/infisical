@@ -69,12 +69,16 @@ const createService = ({
   };
 
   const ssoSessionService = { findSsoSessionRefusal: vi.fn().mockResolvedValue(null) };
+  const blocklistService = { findBlock: vi.fn().mockReturnValue(null) };
   const service = oauthClientServiceFactory({
     oauthClientDAL,
     oauthAuthorizationDAL,
     oauthResourceProviders,
-    actorContextService: { forPrincipal: vi.fn().mockResolvedValue({}) },
+    actorContextService: {
+      forPrincipal: vi.fn().mockResolvedValue({ org: { id: org.id, rootOrgId: org.rootOrgId ?? org.id } })
+    },
     ssoSessionService,
+    blocklistService,
     orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue(permission) },
     keyStore,
     tokenService,
@@ -85,7 +89,16 @@ const createService = ({
     auditLogService: { createAuditLog: vi.fn() }
   } as never);
 
-  return { service, keyStore, tokenService, permission, oauthClientDAL, oauthAuthorizationDAL, ssoSessionService };
+  return {
+    service,
+    keyStore,
+    tokenService,
+    permission,
+    oauthClientDAL,
+    oauthAuthorizationDAL,
+    ssoSessionService,
+    blocklistService
+  };
 };
 
 const consent = (resource?: string) => ({
@@ -880,6 +893,23 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
         name: "UnauthorizedError",
         message:
           "This organization requires you to sign in with its SSO. Connect the app again and sign in through your organization's SSO."
+      });
+      expect(setup.tokenService.markSessionUsed).not.toHaveBeenCalled();
+    });
+
+    test("refuses a blocked user's token with the API's AccountBlocked refusal", async () => {
+      const setup = createAvService();
+      withValidSession(setup);
+      setup.blocklistService.findBlock.mockReturnValue({ scope: "user", message: "This account has been blocked." });
+
+      await expect(verify(setup, sign({}))).rejects.toMatchObject({
+        name: "AccountBlocked",
+        message: "This account has been blocked."
+      });
+      expect(setup.blocklistService.findBlock).toHaveBeenCalledWith({
+        orgIds: ["org-id", "org-id"],
+        userId: "user-id",
+        email: null
       });
       expect(setup.tokenService.markSessionUsed).not.toHaveBeenCalled();
     });
