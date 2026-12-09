@@ -8,10 +8,19 @@ Using Go templates, you can format, combine, and create new key-value pairs from
 When a template is set, only the keys defined in `template.data` are included in the output.
 When no template is set, all fetched secrets are included as-is.
 
-Each secret is available in the template context as `.SECRET_KEY`, which is an object with two accessors:
+Each secret is available in the template context as `.SECRET_KEY`, which is an object with three accessors:
 
-- `.Value`: the secret value.
-- `.SecretPath`: the path of the secret in Infisical.
+- `.Value`: the secret value
+- `.SecretPath`: the path of the secret in Infisical
+- `.Tags`: the slugs of the secret's tags, as a list (empty for a secret without tags)
+
+<Note>
+  `.Tags` requires operator v0.11.21 or later.
+</Note>
+
+<Warning>
+  Secrets that come from [secret imports](/documentation/platform/secret-reference#secret-imports) always have an empty `.Tags`, because Infisical doesn't return the tags of imported secrets.
+</Warning>
 
 ### Key/value template map
 
