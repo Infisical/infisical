@@ -1355,6 +1355,7 @@
                   },
                   {
                     "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
                     "pages": [
                       "self-hosting/deployment-options/kubernetes-helm",
                       {

@@ -1,14 +1,13 @@
 ---
 title: "High availability on Kubernetes"
 sidebarTitle: "High availability"
-description: "Reference architecture for self-hosting Infisical on Kubernetes (HA)"
+description: "Plan a highly available Infisical deployment across on-premises Kubernetes clusters."
 ---
-Deploying Infisical on-premise with high availability requires expertise in networking, container orchestration, and database management. 
-This guide serves as a reference architecture and a starting point. Actual deployments may vary depending on your organization's existing infrastructure and capabilities.
 
+This reference architecture runs Infisical with high availability on Kubernetes clusters in two on-premises data centers. Use it as a starting point, and adapt it to your existing infrastructure. Running it takes experience with networking, Kubernetes, and database operations.
 
 ## Architecture overview
-{/* ![On premise architecture](/images/self-hosting/reference-architectures/on-premise-architecture.png) */}
+
 ```mermaid
 flowchart TB
     subgraph GLB["Global LB (HAProxy/NGINX)"]
@@ -88,145 +87,135 @@ flowchart TB
     class store,wal,pgbackup,redisbackup storage
     class GLB,ing1,ing2 lb
 ```
-The architecture above makes use of Kubernetes for orchestrating both stateless and stateful components.
-The architecture spans multiple data centers for increased redundancy, availability and disaster recovery capabilities using an active-passive configuration.
 
-### Stateful vs stateless workloads
-While managing databases within Kubernetes has typically been complex, modern operators like [CloudNativePG](https://cloudnative-pg.io/) simplify this process by handling storage provisioning, persistent volume management, and backup/recovery processes. 
-However, if you lack deep expertise in Kubernetes operators or database management, we recommend a hybrid approach where the database is on a managed service for production deployments.
+Infisical, PostgreSQL, and Redis all run on Kubernetes. One data center is active and serves all traffic, and the other is a passive standby that takes over if the active data center fails.
 
-<Warning>
-    Managing stateful components like databases can be challenging without deep expertise or a dedicated in-house database management team. 
-    To simplify operations and reduce complexity, we recommend offloading databases to managed services from AWS/GCP. 
-    These managed services automatically handle provisioning, scaling, failover, backups and rollbacks.
-</Warning>
+### Where to run PostgreSQL
+
+In this architecture, PostgreSQL runs inside each Kubernetes cluster, where the [CloudNativePG](https://cloudnative-pg.io/) operator provisions its storage, manages its persistent volumes, and runs its backups and restores. However, running PostgreSQL this way still requires experience with database management and Kubernetes operators.
+
+If your team doesn't have that experience, we recommend running PostgreSQL on a managed service such as Amazon RDS or Cloud SQL, which handle failover and backups for you.
 
 ## Core components
+
 ### Kubernetes cluster
-Infisical is deployed on a Kubernetes cluster, which allows for container management, auto-scaling, and self-healing capabilities. 
-A load balancer sits in front of the Kubernetes cluster, directing traffic and making sure there is an even load distribution across the application nodes.
-This is the entry point where all other services will interact with Infisical.
+
+Each data center runs Infisical on a Kubernetes cluster, which allows for container management, auto-scaling, and self-healing capabilities. A load balancer in front of each cluster spreads traffic across the Infisical pods. Every client reaches Infisical through the load balancer.
 
 ### Object storage
-The architecture requires S3-compatible object storage for database backups and cross-datacenter replication. This can be provided by:
-- Existing enterprise object storage solution
-- Dedicated MinIO deployment
-- In-cluster MinIO deployment if neither option above is available
 
-The object storage must be accessible from all Kubernetes clusters and provides:
+The architecture requires S3-compatible object storage for database backups and cross-datacenter replication. This can be provided by:
+
+- An existing enterprise object storage solution
+- A dedicated MinIO deployment
+- An in-cluster MinIO deployment if neither option above is available
+
+The object storage must be accessible from all Kubernetes clusters. It provides:
+
 - Storage for PostgreSQL WAL archiving and backups
 - Storage for Redis backups
 
-### CloudNativePG for high availability PostgreSQL
-The database layer is powered by PostgreSQL, managed by CloudNativePG operator for high availability:
-- **Redundancy:** CloudNativePG manages a primary-replica setup where the primary handles write operations and replicas handle read operations
-- **Failover:** The operator automatically handles failover within a cluster by promoting a replica to primary when needed
-- **Backup and Recovery:** Built-in support for backup to S3-compatible storage with point-in-time recovery capabilities
+### PostgreSQL with CloudNativePG
 
-### Redis high availability
-Redis is deployed using the [Bitnami Helm chart](https://github.com/bitnami/charts/tree/main/bitnami/redis) in a simple primary configuration:
-- Single Redis instance per cluster without streaming replication
-- Regular backups to object storage
-- Restore from backup during failover
+The CloudNativePG operator runs PostgreSQL with high availability:
+
+- **Replicas:** The primary handles writes, and replicas handle reads
+- **Failover:** If the primary fails, the operator promotes a replica to primary
+- **Backups:** The operator backs up to S3-compatible storage, with point-in-time recovery
+
+### Redis
+
+Redis runs from the [Bitnami Helm chart](https://github.com/bitnami/charts/tree/main/bitnami/redis) as one Redis instance per cluster without replication. You back it up to object storage regularly, and restore the latest backup during a failover (see [Redis backup and restore](#redis-backup-and-restore)).
 
 <Note>
-Infisical doesn't support Redis cluster mode, and since this is an active-passive setup, we use a simple Redis deployment with backup/restore for failover.
+  Because this setup is active-passive, a single Redis instance restored from backup is enough for failover, so you don't need Redis Sentinel or Redis Cluster.
 </Note>
 
-#### PostgreSQL backup and restore
-PostgreSQL is the single source of truth for nearly all application data on Infisical.
+## Backup and restore
 
-CloudNativePG provides well defined backup and restore capabilities:
-- **Continuous Backup:** The operator continuously archives WAL files to object storage
-- **Point-in-Time Recovery:** Supports restoring to any point in time using WAL archiving
-- **Regular Testing:** Periodically test backup restoration to exercise the full lifecycle of this process
+### PostgreSQL backup and restore
 
-#### Redis backup and restore
-Each Redis instance is backed up through a Kubernetes CronJob that:
-1. Executes the Redis `SAVE` command
-2. Copies the resulting `dump.rdb` to object storage
-3. Manages backup retention
+PostgreSQL holds nearly all of Infisical's data. CloudNativePG backs it up in two ways:
 
-<Accordion title="Example Redis backup CronJob">
-    ```yaml
-    apiVersion: batch/v1
-    kind: CronJob
-    metadata:
-    name: redis-backup
-    spec:
-    schedule: "0 * * * *"  # Every hour
-    jobTemplate:
-        spec:
-        template:
-            spec:
-            containers:
-            - name: redis-backup
-                image: bitnami/redis
-                command:
-                - /bin/sh
-                - -c
-                - |
-                redis-cli -a $REDIS_PASSWORD save
-                mc cp /data/dump.rdb object-store/redis-backups/
-            volumes:
-            - name: redis-data
-                persistentVolumeClaim:
-                claimName: redis-data
-    ```
-</Accordion>
+- **Continuous backup:** The operator continuously archives WAL files to object storage
+- **Point-in-time recovery:** You can restore the database to any point in time from the WAL archive
 
-During failover, the latest Redis backup is restored from object storage to the passive data center. This process is manual and requires operator intervention.
+<Tip>
+We recommend periodically restoring from a backup to verify the backup and restore process end to end.
+</Tip>
 
-## Multi data center deployment
-Infisical can be deployed across multiple data centers in an active-passive configuration for disaster recovery. In this setup, one data center serves as the active site while others remain as passive standbys.
+### Redis backup and restore
+
+Unlike PostgreSQL, Redis has no built-in backup in this setup, so you set up your own. For example, run a Kubernetes CronJob that takes a snapshot of each Redis instance over the network and uploads it to object storage:
+
+```bash
+redis-cli -h <redis-service> -a "$REDIS_PASSWORD" --rdb /backup/dump.rdb
+```
+
+Then upload `/backup/dump.rdb` with your object storage's CLI, and expire old backups with a lifecycle rule. The job's image needs both `redis-cli` and that CLI.
+
+Redis holds pending background jobs, such as secret rotations, syncs, and webhook deliveries. Jobs queued after the last backup are lost when you restore it, so check those features after a failover.
+
+During a failover, an operator restores the latest Redis backup from object storage to the passive data center by hand.
+
+## Multi-data center deployment
+
+For disaster recovery, Infisical runs in several data centers in an active-passive configuration: one data center is active, and the others are passive standbys.
 
 ### Active data center
+
 The active data center contains:
 - The primary PostgreSQL cluster managed by CloudNativePG handling all write operations
 - The active Redis instance handling all traffic
 - The active Infisical deployment serving all user traffic
 
 ### Passive data centers
-Passive data centers act as disaster recovery sites. Each contains:
-- A replica PostgreSQL cluster that replicates from the active site's primary cluster
-- A standby Redis instance (not receiving traffic)
-- A standby Infisical deployment (not receiving traffic)
 
-### Traffic management and failover
-Traffic routing between data centers requires:
-1. A global load balancer for traffic management. For on-premises deployments, this can be implemented using:
-   - HAProxy or NGINX configured as a global load balancer
-   - Any enterprise network routing solutions you may already have in place
-2. Each data center should have its own ingress or load balancer
+Each passive data center is a disaster recovery site that contains:
 
-The global load balancer should be deployed in a highly available configuration across multiple locations to avoid it becoming a single point of failure.
+- A replica PostgreSQL cluster that replicates from the active data center's primary cluster
+- A standby Redis instance that receives no traffic
+- A standby Infisical deployment that receives no traffic
+
+### Traffic routing
+
+To route traffic between data centers, you need:
+
+- A global load balancer (such as HAProxy or NGINX) or an enterprise routing solution you already run
+- An ingress or load balancer in each data center
+
+Run the global load balancer with high availability across several locations, so it isn't a single point of failure.
 
 During normal operation:
-- The global load balancer routes all traffic to the active data center
-- Replica PostgreSQL clusters continuously replicate from the primary cluster
-- Redis backups are regularly created and stored in object storage
+
+- The global load balancer sends all traffic to the active data center
+- The replica PostgreSQL clusters continuously replicate from the primary cluster
+- Redis backups are created regularly and stored in object storage
+
+### Failover
 
 During failover:
-- A human operator must initiate the failover process
-- The operator promotes a replica PostgreSQL cluster in the target passive data center to become primary using CloudNativePG's promotion process
-- The latest Redis backup is restored from object storage to the passive data center's Redis instance
-- Once database failover is complete, the global load balancer is updated to direct traffic to the new active data center
 
-<Note>
-This is an active-passive setup where failover must be initiated manually by an operator. Automatic failover between data centers isn't recommended as it can lead to split-brain scenarios. The operator should verify the state of both data centers before initiating failover.
-</Note>
+
+<Warning>
+  This is an active-passive setup where failover must be initiated manually by an operator. Automatic failover between data centers isn't recommended as it can lead to split-brain scenarios. The operator should verify the state of both data centers before initiating failover.
+</Warning>
 
 ## Data replication across data centers
 
 ### PostgreSQL replication
-CloudNativePG manages replication across data centers:
-- **Replica Clusters:** Each data center runs a replica cluster that replicates from the primary cluster
-- **WAL Shipping:** Changes are replicated via WAL shipping to object storage
-- **Failover:** The operator can promote a replica cluster to primary during planned switchovers or failures
 
-### Object storage configuration
-If using MinIO for object storage, ensure:
-- High availability deployment if running dedicated MinIO cluster
-- Proper access controls and encryption for data at rest
-- Regular monitoring of storage capacity and performance
-- Backup of object storage data itself if running your own MinIO deployment
+CloudNativePG replicates PostgreSQL across data centers:
+
+- **Replica clusters:** Each passive data center runs a replica cluster that replicates from the primary cluster
+- **WAL shipping:** Changes reach the replica clusters as WAL files through object storage
+- **Promotion:** You can promote a replica cluster to primary for a planned switchover or after a failure
+
+### Object storage
+
+If you run MinIO for object storage:
+
+- Deploy a dedicated MinIO cluster with high availability
+- Restrict access to it and encrypt data at rest
+- Monitor its storage capacity and performance
+- Back up the object storage data itself

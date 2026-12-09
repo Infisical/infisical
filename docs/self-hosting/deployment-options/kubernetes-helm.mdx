@@ -1,57 +1,42 @@
 ---
 title: "Deploy Infisical with Helm"
 sidebarTitle: "Deploy with Helm"
-description: "Learn how to deploy Infisical on Kubernetes using our official Helm chart."
+description: "Deploy Infisical on Kubernetes with the Infisical Helm chart."
 ---
 
-Learn how to deploy **Infisical** on Kubernetes using the official Helm chart. This method is ideal for production environments that require scalability, high availability, and integration with existing Kubernetes infrastructure.
+The Infisical Helm chart deploys Infisical on Kubernetes, which lets you scale it, run it with high availability, and manage it alongside your other Kubernetes workloads.
 
 ## Prerequisites
 
-- A running Kubernetes cluster (version 1.23+)
-- [Helm](https://helm.sh/) package manager (version 3.11.3+)
-- [kubectl](https://kubernetes.io/docs/reference/kubectl/) installed and configured to access your cluster
-- Basic understanding of Kubernetes concepts (pods, services, secrets, ingress)
-
-<Warning>
-  This guide assumes familiarity with Kubernetes. If you're new to Kubernetes, consider starting with the [Docker Compose guide](/self-hosting/deployment-options/docker-compose) for simpler deployments.
-</Warning>
+- A Kubernetes cluster, version 1.23 or later
+- [Helm](https://helm.sh/) 3.11.3 or later
+- [kubectl](https://kubernetes.io/docs/reference/kubectl/), configured to access your cluster
 
 ## System requirements
 
-The following are minimum requirements for running Infisical on Kubernetes:
-
-| Component | Minimum | Recommended (Production) |
-|-----------|---------|--------------------------|
-| Nodes | 1 node | 3+ nodes (for HA) |
+| Component | Minimum | Recommended for production |
+|-----------|---------|----------------------------|
+| Nodes | 1 node | 3+ nodes (for high availability) |
 | CPU per node | 2 cores | 4 cores |
 | RAM per node | 4 GB | 8 GB |
 | Disk per node | 20 GB | 50 GB+ (SSD recommended) |
 
-**Per-pod resource defaults (configurable in values.yaml):**
-
-| Pod | CPU Request | Memory Limit |
-|-----|-------------|--------------|
-| Infisical | 350m | 1000Mi |
-| PostgreSQL | 250m | 512Mi |
-| Redis | 100m | 256Mi |
+By default, the chart requests 350m of CPU for each Infisical pod and limits its memory to 1000Mi. You can change them in `infisical.resources` in `values.yaml`. The bundled PostgreSQL and Redis use the defaults of their Bitnami charts.
 
 For production deployments with many users or secrets, increase these values accordingly.
 
-## Deployment steps
+## Deploy Infisical
 
 <Steps>
-  <Step title="Create a namespace">
-    Create a dedicated namespace for Infisical to isolate resources:
+  <Step>
+    Create a namespace for Infisical:
 
     ```bash
     kubectl create namespace infisical
     ```
-
-    All subsequent commands will use this namespace. You can also add `-n infisical` to each kubectl command if you prefer not to set a default context.
   </Step>
 
-  <Step title="Add the Helm repository">
+  <Step>
     Add the Infisical Helm charts repository and update your local cache:
 
     ```bash
@@ -60,12 +45,12 @@ For production deployments with many users or secrets, increase these values acc
     ```
   </Step>
 
-  <Step title="Create the secrets">
-    Infisical requires a Kubernetes secret named `infisical-secrets` containing essential configuration. Create this secret in the same namespace where you'll deploy the chart.
+  <Step>
+    Create a Kubernetes secret named `infisical-secrets` in the `infisical` namespace. It holds the configuration Infisical needs to start.
 
     <Tabs>
-      <Tab title="Proof of concept">
-        For testing or proof-of-concept deployments, the Helm chart automatically provisions in-cluster PostgreSQL and Redis instances. You only need to provide the core secrets:
+      <Tab title="Testing">
+       For test deployments, the Helm chart automatically provisions in-cluster PostgreSQL and Redis instances. You only need to provide the core secrets:
 
         ```bash
         kubectl create secret generic infisical-secrets \
@@ -76,7 +61,7 @@ For production deployments with many users or secrets, increase these values acc
         ```
 
         <Note>
-          The in-cluster PostgreSQL and Redis are not configured for high availability. Use this only for testing purposes.
+          The in-cluster PostgreSQL and Redis aren't configured for high availability, so use them only for testing.
         </Note>
       </Tab>
       <Tab title="Production">
@@ -87,73 +72,68 @@ For production deployments with many users or secrets, increase these values acc
           --namespace infisical \
           --from-literal=AUTH_SECRET="$(openssl rand -base64 32)" \
           --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-          --from-literal=DB_CONNECTION_URI="postgresql://user:password@your-postgres-host:5432/infisical" \
-          --from-literal=REDIS_URL="redis://:password@your-redis-host:6379" \
+          --from-literal=DB_CONNECTION_URI="postgresql://<user>:<password>@<postgres-host>:5432/infisical" \
+          --from-literal=REDIS_URL="redis://:<password>@<redis-host>:6379" \
           --from-literal=SITE_URL="https://infisical.example.com"
         ```
 
-        <Warning>
-          Store your `ENCRYPTION_KEY` securely outside the cluster. Without this key, you cannot decrypt your secrets even if you restore the database.
-        </Warning>
+        If you use Amazon RDS with SSL, set the [`DB_ROOT_CERT`](/self-hosting/configuration/envars#aws-rds) environment variable as well.
 
-        <Tip>
-          For AWS RDS with SSL, add the `DB_ROOT_CERT` environment variable. See [environment variables documentation](/self-hosting/configuration/envars#aws-rds) for details.
-        </Tip>
+        <Warning>
+          Store your `ENCRYPTION_KEY` somewhere outside the cluster. Without it, you can't decrypt your secrets even if you restore the database.
+        </Warning>
       </Tab>
     </Tabs>
   </Step>
 
-  <Step title="Create values.yaml">
-    Create a `values.yaml` file to configure your deployment. Start with a minimal configuration:
+  <Step>
+    Create a `values.yaml` file with a minimal configuration. The chart's [values.yaml](https://raw.githubusercontent.com/Infisical/infisical/main/helm-charts/infisical-standalone-postgres/values.yaml) lists every option.
 
     ```yaml values.yaml
     infisical:
       image:
         repository: infisical/infisical
-        # Leave tag unset to run the release this chart version was published for.
-        # To pin a version, set it to a tag from https://hub.docker.com/r/infisical/infisical/tags
+        # Pin a tag from https://hub.docker.com/r/infisical/infisical/tags, such as "v0.167.20"
         # tag: "v0.167.20"
         pullPolicy: IfNotPresent
       replicaCount: 2
 
     ingress:
       enabled: true
-      hostName: "infisical.example.com"  # Replace with your domain
+      hostName: "infisical.example.com"
       nginx:
-        enabled: true  # Bundles an ingress-nginx controller with class "infisical-nginx"
+        enabled: true
     ```
 
+    Replace `infisical.example.com` with your domain. If you leave `tag` unset, the chart runs the Infisical release it was published for.
+
     <Warning>
-      Do not use the `latest` tag in production. Always pin to a specific version to avoid unexpected changes during upgrades.
+      Don't use the `latest` tag in production. Instead, pin to a specific version to avoid unexpected changes during upgrades.
     </Warning>
 
     <Note>
-      The chart bundles its own ingress-nginx controller (class `infisical-nginx`) by default. If you already have an ingress controller, set `ingress.nginx.enabled: false` and `ingress.ingressClassName` to your controller's class.
+      By default, the chart deploys its own ingress-nginx controller with the ingress class `infisical-nginx`. If you already have an ingress controller, set `ingress.nginx.enabled` to `false` and set `ingress.ingressClassName` to your controller's class.
     </Note>
-
-    For all available configuration options, see the [full values.yaml reference](https://raw.githubusercontent.com/Infisical/infisical/main/helm-charts/infisical-standalone-postgres/values.yaml).
   </Step>
 
-  <Step title="Install the Helm chart">
-    Deploy Infisical using Helm:
+  <Step>
+    Install the Helm chart:
 
     ```bash
     helm upgrade --install infisical infisical-helm-charts/infisical-standalone \
       --namespace infisical \
       --values values.yaml
     ```
-
-    This command installs Infisical if it doesn't exist, or upgrades it if it does.
   </Step>
 
-  <Step title="Verify the deployment">
+  <Step>
     Check that all pods are running:
 
     ```bash
     kubectl get pods -n infisical
     ```
 
-    You should see output similar to:
+    The output looks similar to this:
 
     ```
     NAME                         READY   STATUS    RESTARTS   AGE
@@ -163,32 +143,36 @@ For production deployments with many users or secrets, increase these values acc
     redis-master-0               1/1     Running   0          2m
     ```
 
-    Verify the ingress is configured:
+    Check that the ingress exists:
 
     ```bash
     kubectl get ingress -n infisical
     ```
 
-    Test the health endpoint (port-forward if ingress isn't ready):
+    Call the health endpoint. If the ingress isn't ready yet, forward a local port to the service first:
 
     ```bash
     kubectl port-forward -n infisical svc/infisical 8080:8080 &
     curl http://localhost:8080/api/status
     ```
+  </Step>
+
+  <Step>
+    Open the ingress hostname you configured, or `http://localhost:8080` through the port forward, and create your admin account.
+
+    ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
 
     <Tip>
-      The first user to sign up becomes the instance administrator. Complete this step before exposing Infisical to others.
+      The first user to sign up becomes the instance administrator. Make sure you complete this step before exposing Infisical to others.
     </Tip>
   </Step>
 </Steps>
 
-Your Infisical instance should now be running on Kubernetes. Access it via the ingress hostname you configured, or use `kubectl port-forward` for local testing.
-
-![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
-
 ## Default Helm values
 
-```yaml
+These are the chart's default values. Override any of them in your `values.yaml`.
+
+```yaml expandable
 # -- Overrides the default release name
 nameOverride: ""
 
@@ -422,34 +406,30 @@ ingress-nginx:
     ingressClass: infisical-nginx
 ```
 
-## Production hardening
+## Production configuration
 
 <Warning>
-  The PostgreSQL PVC contains all your encrypted secrets. Never delete this PVC unless you intend to lose all data. Always back up before any maintenance operations.
+  If you use the in-cluster PostgreSQL, its PersistentVolumeClaim (PVC) contains all your encrypted secrets. If you delete the PVC, you lose all data, so back it up before any maintenance.
 </Warning>
 
-### Additional configuration
-
 <AccordionGroup>
-  <Accordion title="SMTP/Email Configuration">
-    Infisical uses email for user invitations, password resets, and notifications. Add SMTP configuration to your secrets:
+  <Accordion title="Email (SMTP)">
+    Infisical sends email for user invitations, password resets, and notifications. Add your SMTP settings to the `infisical-secrets` secret:
 
     ```bash
     kubectl create secret generic infisical-secrets \
       --namespace infisical \
-      --from-literal=AUTH_SECRET="your-auth-secret" \
-      --from-literal=ENCRYPTION_KEY="your-encryption-key" \
+      --from-literal=AUTH_SECRET="<your-auth-secret>" \
+      --from-literal=ENCRYPTION_KEY="<your-encryption-key>" \
       --from-literal=SITE_URL="https://infisical.example.com" \
       --from-literal=SMTP_HOST="smtp.example.com" \
       --from-literal=SMTP_PORT="587" \
-      --from-literal=SMTP_USERNAME="your-smtp-username" \
-      --from-literal=SMTP_PASSWORD="your-smtp-password" \
+      --from-literal=SMTP_USERNAME="<your-smtp-username>" \
+      --from-literal=SMTP_PASSWORD="<your-smtp-password>" \
       --from-literal=SMTP_FROM_ADDRESS="infisical@example.com" \
       --from-literal=SMTP_FROM_NAME="Infisical" \
       --dry-run=client -o yaml | kubectl apply -f -
     ```
-
-    **Common SMTP providers:**
 
     | Provider | Host | Port |
     |----------|------|------|
@@ -457,99 +437,119 @@ ingress-nginx:
     | SendGrid | smtp.sendgrid.net | 587 |
     | Gmail | smtp.gmail.com | 587 |
 
-    After updating secrets, restart the Infisical pods:
+    Then restart the Infisical pods:
 
     ```bash
     kubectl rollout restart deployment/infisical -n infisical
     ```
   </Accordion>
 
-  <Accordion title="Custom Domain with TLS">
-    To configure a custom domain with HTTPS:
+  <Accordion title="Custom domain with TLS">
+    <Tabs>
+      <Tab title="cert-manager (recommended)">
+        <Steps>
+          <Step>
+            If cert-manager isn't installed in your cluster, install it:
 
-    **1. Using cert-manager (recommended):**
+            ```bash
+            kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.0/cert-manager.yaml
+            ```
+          </Step>
+          <Step>
+            Create a ClusterIssuer for Let's Encrypt:
 
-    First, install cert-manager if not already installed:
+            ```yaml cluster-issuer.yaml
+            apiVersion: cert-manager.io/v1
+            kind: ClusterIssuer
+            metadata:
+              name: letsencrypt-prod
+            spec:
+              acme:
+                server: https://acme-v02.api.letsencrypt.org/directory
+                email: <your-email>@example.com
+                privateKeySecretRef:
+                  name: letsencrypt-prod
+                solvers:
+                  - http01:
+                      ingress:
+                        ingressClassName: infisical-nginx
+            ```
 
-    ```bash
-    kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.0/cert-manager.yaml
-    ```
+            If you use your own ingress controller, set `ingressClassName` to its class.
 
-    Create a ClusterIssuer for Let's Encrypt:
+            ```bash
+            kubectl apply -f cluster-issuer.yaml
+            ```
+          </Step>
+          <Step>
+            Add the issuer and TLS settings to your `values.yaml`:
 
-    ```yaml cluster-issuer.yaml
-    apiVersion: cert-manager.io/v1
-    kind: ClusterIssuer
-    metadata:
-      name: letsencrypt-prod
-    spec:
-      acme:
-        server: https://acme-v02.api.letsencrypt.org/directory
-        email: your-email@example.com
-        privateKeySecretRef:
-          name: letsencrypt-prod
-        solvers:
-          - http01:
-              ingress:
-                class: nginx
-    ```
+            ```yaml values.yaml
+            ingress:
+              enabled: true
+              hostName: "infisical.example.com"
+              annotations:
+                cert-manager.io/cluster-issuer: "letsencrypt-prod"
+              tls:
+                - secretName: infisical-tls
+                  hosts:
+                    - infisical.example.com
+            ```
+          </Step>
+          <Step>
+            Apply the changes:
 
-    ```bash
-    kubectl apply -f cluster-issuer.yaml
-    ```
+            ```bash
+            helm upgrade infisical infisical-helm-charts/infisical-standalone \
+              --namespace infisical \
+              --values values.yaml
+            ```
+          </Step>
+        </Steps>
+      </Tab>
+      <Tab title="Your own certificate">
+        <Steps>
+          <Step>
+            Create a TLS secret from your certificate and key:
 
-    Update your `values.yaml`:
+            ```bash
+            kubectl create secret tls infisical-tls \
+              --namespace infisical \
+              --cert=path/to/tls.crt \
+              --key=path/to/tls.key
+            ```
+          </Step>
+          <Step>
+            Add the TLS settings to your `values.yaml`:
 
-    ```yaml values.yaml
-    ingress:
-      enabled: true
-      hostName: "infisical.example.com"
-      ingressClassName: nginx
-      annotations:
-        cert-manager.io/cluster-issuer: "letsencrypt-prod"
-      tls:
-        - secretName: infisical-tls
-          hosts:
-            - infisical.example.com
-    ```
+            ```yaml values.yaml
+            ingress:
+              enabled: true
+              hostName: "infisical.example.com"
+              tls:
+                - secretName: infisical-tls
+                  hosts:
+                    - infisical.example.com
+            ```
+          </Step>
+          <Step>
+            Apply the changes:
 
-    **2. Using existing TLS certificate:**
-
-    Create a TLS secret with your certificate:
-
-    ```bash
-    kubectl create secret tls infisical-tls \
-      --namespace infisical \
-      --cert=path/to/tls.crt \
-      --key=path/to/tls.key
-    ```
-
-    Update your `values.yaml`:
-
-    ```yaml values.yaml
-    ingress:
-      enabled: true
-      hostName: "infisical.example.com"
-      ingressClassName: nginx
-      tls:
-        - secretName: infisical-tls
-          hosts:
-            - infisical.example.com
-    ```
-
-    Apply the changes:
-
-    ```bash
-    helm upgrade infisical infisical-helm-charts/infisical-standalone \
-      --namespace infisical \
-      --values values.yaml
-    ```
+            ```bash
+            helm upgrade infisical infisical-helm-charts/infisical-standalone \
+              --namespace infisical \
+              --values values.yaml
+            ```
+          </Step>
+        </Steps>
+      </Tab>
+    </Tabs>
   </Accordion>
 
-  <Accordion title="Network Policies">
-    For enhanced security, implement network policies to restrict traffic between pods:
+  <Accordion title="Network policies">
+    To restrict traffic to and from the Infisical pods, apply a network policy:
 
-    ```yaml network-policy.yaml
+    ```yaml network-policy.yaml expandable
     apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:
@@ -564,9 +564,10 @@ ingress-nginx:
         - Egress
       ingress:
         - from:
-            - namespaceSelector:
+            # The bundled ingress-nginx controller, which runs in the release namespace
+            - podSelector:
                 matchLabels:
-                  name: ingress-nginx
+                  app.kubernetes.io/name: ingress-nginx
           ports:
             - protocol: TCP
               port: 8080
@@ -603,42 +604,47 @@ ingress-nginx:
               port: 587
     ```
 
+    If you use your own ingress controller, replace the `podSelector` under `ingress` with a `namespaceSelector` that matches the controller's namespace, such as `kubernetes.io/metadata.name: ingress-nginx`.
+
     ```bash
     kubectl apply -f network-policy.yaml
     ```
 
     <Note>
-      Network policies require a CNI plugin that supports them (e.g., Calico, Cilium, Weave Net). Verify your cluster supports network policies before applying.
+      Network policies only take effect if your cluster's CNI plugin supports them, such as Calico, Cilium, or Weave Net.
     </Note>
   </Accordion>
 
-  <Accordion title="External Database and Redis">
-    For production, use external managed services instead of in-cluster databases.
+  <Accordion title="External database and Redis">
+    In production, use managed services for PostgreSQL and Redis.
 
-    **Disable in-cluster databases in values.yaml:**
+    <Steps>
+      <Step>
+        Turn off the in-cluster PostgreSQL and Redis in `values.yaml`:
 
-    ```yaml values.yaml
-    postgresql:
-      enabled: false
+        ```yaml values.yaml
+        postgresql:
+          enabled: false
 
-    redis:
-      enabled: false
-    ```
+        redis:
+          enabled: false
+        ```
+      </Step>
+      <Step>
+        Add the connection strings to the `infisical-secrets` secret:
 
-    **Add connection strings to your secrets:**
-
-    ```bash
-    kubectl create secret generic infisical-secrets \
-      --namespace infisical \
-      --from-literal=AUTH_SECRET="your-auth-secret" \
-      --from-literal=ENCRYPTION_KEY="your-encryption-key" \
-      --from-literal=DB_CONNECTION_URI="postgresql://user:password@your-rds-endpoint:5432/infisical?sslmode=require" \
-      --from-literal=REDIS_URL="rediss://:password@your-elasticache-endpoint:6379" \
-      --from-literal=SITE_URL="https://infisical.example.com" \
-      --dry-run=client -o yaml | kubectl apply -f -
-    ```
-
-    **Recommended managed services:**
+        ```bash
+        kubectl create secret generic infisical-secrets \
+          --namespace infisical \
+          --from-literal=AUTH_SECRET="<your-auth-secret>" \
+          --from-literal=ENCRYPTION_KEY="<your-encryption-key>" \
+          --from-literal=DB_CONNECTION_URI="postgresql://<user>:<password>@<rds-endpoint>:5432/infisical?sslmode=require" \
+          --from-literal=REDIS_URL="rediss://:<password>@<elasticache-endpoint>:6379" \
+          --from-literal=SITE_URL="https://infisical.example.com" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        ```
+      </Step>
+    </Steps>
 
     | Cloud | PostgreSQL | Redis |
     |-------|------------|-------|
@@ -647,46 +653,76 @@ ingress-nginx:
     | Azure | Azure Database for PostgreSQL | Azure Cache for Redis |
   </Accordion>
 
-  <Accordion title="Prometheus Monitoring">
-    Infisical exposes Prometheus metrics when enabled.
+  <Accordion title="Prometheus metrics">
+    <Steps>
+      <Step>
+        Add these values to the `infisical-secrets` secret to turn on metrics:
 
-    **1. Add telemetry configuration to your secrets:**
+        ```bash
+        --from-literal=OTEL_TELEMETRY_COLLECTION_ENABLED="true" \
+        --from-literal=OTEL_EXPORT_TYPE="prometheus"
+        ```
+      </Step>
+      <Step>
+        The chart's service exposes only port 8080, so create a service for the metrics port, 9464:
 
-    Include these in your `infisical-secrets`:
+        ```yaml metrics-service.yaml
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: infisical-metrics
+          namespace: infisical
+          labels:
+            infisical-metrics: "true"
+        spec:
+          selector:
+            component: infisical
+          ports:
+            - name: metrics
+              port: 9464
+              targetPort: 9464
+        ```
 
-    ```bash
-    --from-literal=OTEL_TELEMETRY_COLLECTION_ENABLED="true" \
-    --from-literal=OTEL_EXPORT_TYPE="prometheus"
-    ```
+        ```bash
+        kubectl apply -f metrics-service.yaml
+        ```
+      </Step>
+      <Step>
+        If you use the Prometheus Operator, create a ServiceMonitor:
 
-    **2. Create a ServiceMonitor (if using Prometheus Operator):**
+        ```yaml servicemonitor.yaml
+        apiVersion: monitoring.coreos.com/v1
+        kind: ServiceMonitor
+        metadata:
+          name: infisical
+          namespace: infisical
+        spec:
+          selector:
+            matchLabels:
+              infisical-metrics: "true"
+          endpoints:
+            - port: metrics
+              interval: 30s
+        ```
 
-    ```yaml servicemonitor.yaml
-    apiVersion: monitoring.coreos.com/v1
-    kind: ServiceMonitor
-    metadata:
-      name: infisical
-      namespace: infisical
-    spec:
-      selector:
-        matchLabels:
-          component: infisical
-      endpoints:
-        - port: metrics
-          interval: 30s
-    ```
+        ```bash
+        kubectl apply -f servicemonitor.yaml
+        ```
+      </Step>
+    </Steps>
 
-    ```bash
-    kubectl apply -f servicemonitor.yaml
-    ```
-
-    See the [Monitoring Guide](/self-hosting/guides/monitoring-telemetry) for full setup instructions.
+    To set up dashboards and alerts, follow [Monitoring and telemetry](/self-hosting/guides/monitoring-telemetry).
   </Accordion>
 
-  <Accordion title="High Availability Configuration">
-    For production high availability:
+  <Accordion title="High availability">
+    To run Infisical with high availability in production:
 
-    **1. Multiple Infisical replicas:**
+    - Run three or more Infisical replicas, spread across zones
+    - Add a PodDisruptionBudget, so node maintenance never removes every replica at once
+    - Use a managed PostgreSQL database with a multi-AZ deployment, such as Amazon RDS Multi-AZ or Cloud SQL with high availability
+    - Use a managed Redis with replication, such as Amazon ElastiCache with cluster mode or GCP Memorystore
+
+    Set the replica count and zone spread in `values.yaml`:
 
     ```yaml values.yaml
     infisical:
@@ -700,7 +736,7 @@ ingress-nginx:
               component: infisical
     ```
 
-    **2. Pod Disruption Budget:**
+    Create the PodDisruptionBudget:
 
     ```yaml pdb.yaml
     apiVersion: policy/v1
@@ -718,13 +754,5 @@ ingress-nginx:
     ```bash
     kubectl apply -f pdb.yaml
     ```
-
-    **3. External HA database:**
-
-    Use managed PostgreSQL with multi-AZ deployment (e.g., AWS RDS Multi-AZ, GCP Cloud SQL HA).
-
-    **4. External HA Redis:**
-
-    Use managed Redis with replication (e.g., AWS ElastiCache with cluster mode, GCP Memorystore).
   </Accordion>
 </AccordionGroup>
