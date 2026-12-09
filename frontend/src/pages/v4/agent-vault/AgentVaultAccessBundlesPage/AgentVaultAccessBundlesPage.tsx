@@ -459,7 +459,13 @@ export const AgentVaultAccessBundlesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
-  if (isPending) return <PageLoader label="Loading access bundles" />;
+  if (isPending)
+    return (
+      <>
+        <PageTitle title="Access Bundles" />
+        <PageLoader label="Loading access bundles" />
+      </>
+    );
   const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
   return (
     <AccessBundles

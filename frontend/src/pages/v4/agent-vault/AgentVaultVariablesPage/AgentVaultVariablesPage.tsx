@@ -630,7 +630,13 @@ export const AgentVaultVariablesPage = () => {
   const { projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
-  if (isPending) return <PageLoader label="Loading variables" />;
+  if (isPending)
+    return (
+      <>
+        <PageTitle title="Variables" />
+        <PageLoader label="Loading variables" />
+      </>
+    );
   const canReadGlobalVariables = permission.can(
     ProjectPermissionAgentVaultVariableActions.Read,
     ProjectPermissionSub.AgentVaultVariables

@@ -317,7 +317,13 @@ export const AgentVaultServicesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
-  if (isPending) return <PageLoader label="Loading services" />;
+  if (isPending)
+    return (
+      <>
+        <PageTitle title="Services" />
+        <PageLoader label="Loading services" />
+      </>
+    );
   const isAll = isAllResourcesView(selectedTab, canManageAgentVaultServices(permission));
   return (
     <Services key={`${projectId}:${isAll}`} orgId={orgId} projectId={projectId} isAll={isAll} />

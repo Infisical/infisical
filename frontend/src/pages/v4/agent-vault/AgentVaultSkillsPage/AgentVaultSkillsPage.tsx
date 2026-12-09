@@ -334,7 +334,13 @@ export const AgentVaultSkillsPage = () => {
   const { projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
-  if (isPending) return <PageLoader label="Loading skills" />;
+  if (isPending)
+    return (
+      <>
+        <PageTitle title="Skills" />
+        <PageLoader label="Loading skills" />
+      </>
+    );
   const isAll = isAllResourcesView(selectedTab, canManageAgentVaultSkills(permission));
   const canRead = permission.can(
     ProjectPermissionAgentVaultSkillActions.Read,
