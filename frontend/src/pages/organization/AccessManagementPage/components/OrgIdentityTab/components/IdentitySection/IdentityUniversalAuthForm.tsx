@@ -11,7 +11,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
   Tabs,
   TabsContent,
   TabsList,
@@ -39,15 +38,23 @@ import { LockoutTab } from "./lockout/LockoutTab";
 import { superRefineLockout } from "./lockout/super-refine";
 import { AccessTokenNumUsesLimitField } from "./shared/AccessTokenNumUsesLimitField";
 import { AccessTokenTtlFields } from "./shared/AccessTokenTtlFields";
+import { SecondsDurationInput } from "./shared/SecondsDurationInput";
 import { TrustedIpsField } from "./shared/TrustedIpsField";
 import { IDENTITY_AUTH_FORM_ID, IdentityFormTab } from "./types";
 
-const buildSchema = (maxAccessTokenTTL: number) =>
-  z
+const buildSchema = (maxAccessTokenTTL: number) => {
+  const ttlFields = [
+    ["accessTokenTTL", accessTokenTtlSchema(maxAccessTokenTTL, "Access Token TTL")],
+    ["accessTokenMaxTTL", accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Max TTL")]
+  ] as const;
+
+  return z
     .object({
-      accessTokenTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token TTL"),
-      accessTokenMaxTTL: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Max TTL"),
-      accessTokenPeriod: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Period").optional(),
+      accessTokenTTL: z.string(),
+      accessTokenMaxTTL: z.string(),
+      accessTokenPeriod: accessTokenTtlSchema(maxAccessTokenTTL, "Access Token Period", {
+        allowEmpty: true
+      }).optional(),
       accessTokenNumUsesLimit: z.string(),
       clientSecretTrustedIps: trustedIpsSchema,
       accessTokenTrustedIps: trustedIpsSchema,
@@ -69,7 +76,16 @@ const buildSchema = (maxAccessTokenTTL: number) =>
     })
     .required()
     .superRefine(superRefineLockout)
-    .superRefine(superRefineAccessTokenTtl);
+    .superRefine((data, ctx) => {
+      // TTL and Max TTL are hidden and ignored while a period is set
+      if (Number(data.accessTokenPeriod) > 0) return;
+      ttlFields.forEach(([key, schema]) => {
+        const message = schema.safeParse(data[key]).error?.issues[0].message;
+        if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [key] });
+      });
+      superRefineAccessTokenTtl(data, ctx);
+    });
+};
 
 export type FormData = z.infer<ReturnType<typeof buildSchema>>;
 
@@ -197,6 +213,11 @@ export const IdentityUniversalAuthForm = ({
     const lockoutDurationSeconds = ms(`${lockoutDurationValue}${lockoutDurationUnit}`) / 1000;
     const lockoutCounterResetSeconds =
       ms(`${lockoutCounterResetValue}${lockoutCounterResetUnit}`) / 1000;
+    // A period hides TTL and Max TTL, so they are left out rather than sent unchecked
+    const ttlFields =
+      Number(accessTokenPeriod) > 0
+        ? {}
+        : { accessTokenTTL: Number(accessTokenTTL), accessTokenMaxTTL: Number(accessTokenMaxTTL) };
 
     if (data) {
       // update universal auth configuration
@@ -204,8 +225,7 @@ export const IdentityUniversalAuthForm = ({
         ...(projectId ? { projectId } : { organizationId: orgId }),
         identityId,
         clientSecretTrustedIps,
-        accessTokenTTL: Number(accessTokenTTL),
-        accessTokenMaxTTL: Number(accessTokenMaxTTL),
+        ...ttlFields,
         accessTokenNumUsesLimit: Number(accessTokenNumUsesLimit || "0"),
         accessTokenTrustedIps,
         accessTokenPeriod: Number(accessTokenPeriod),
@@ -221,8 +241,7 @@ export const IdentityUniversalAuthForm = ({
         ...(projectId ? { projectId } : { organizationId: orgId }),
         identityId,
         clientSecretTrustedIps,
-        accessTokenTTL: Number(accessTokenTTL),
-        accessTokenMaxTTL: Number(accessTokenMaxTTL),
+        ...ttlFields,
         accessTokenNumUsesLimit: Number(accessTokenNumUsesLimit || "0"),
         accessTokenTrustedIps,
         accessTokenPeriod: Number(accessTokenPeriod),
@@ -289,19 +308,18 @@ export const IdentityUniversalAuthForm = ({
               name="accessTokenPeriod"
               render={({ field, fieldState: { error } }) => (
                 <Field>
-                  <FieldLabel htmlFor="accessTokenPeriod">Access Token Period (seconds)</FieldLabel>
-                  <Input
-                    {...field}
+                  <FieldLabel htmlFor="accessTokenPeriod">Access Token Period</FieldLabel>
+                  <SecondsDurationInput
                     id="accessTokenPeriod"
-                    placeholder="0"
-                    type="number"
+                    field={field}
+                    unitAriaLabel="Access Token Period unit"
                     min="0"
-                    step="1"
+                    placeholder="0"
                     isError={Boolean(error)}
                   />
                   <FieldDescription>
-                    For periodic tokens: set a period (in seconds) to allow indefinite renewal. Set
-                    to 0 to disable periodic tokens and use TTL-based expiration.
+                    For periodic tokens: set a period to allow indefinite renewal. Set to 0 to
+                    disable periodic tokens and use TTL-based expiration.
                   </FieldDescription>
                   <FieldError>{error?.message}</FieldError>
                 </Field>
