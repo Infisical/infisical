@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -321,6 +322,7 @@ export const OverviewPage = () => {
   );
   const tags = parseList(search.tags);
   const [query, setQuery] = useState(search.search);
+  const shownQuery = useDeferredValue(query);
   const [debounced, setDebounced] = useState(search.search);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
   const [carriedQuery, setCarriedQuery] = useState<{ path: string; search: string }>();
@@ -950,7 +952,7 @@ export const OverviewPage = () => {
   });
   const matches = [...groups.entries()].filter(
     ([, entries]) =>
-      entries[0].name.toLowerCase().includes(query.trim().toLowerCase()) &&
+      entries[0].name.toLowerCase().includes(shownQuery.trim().toLowerCase()) &&
       (!types.length || types.includes(entries[0].kind)) &&
       (!tags.length ||
         (entries[0].kind === "secret" &&
@@ -987,7 +989,7 @@ export const OverviewPage = () => {
   const pinned =
     page === 1 ? quickAdded.flatMap((key) => sorted.filter(([entry]) => entry === key)) : [];
   const ordered = [...pinned, ...sorted.filter((row) => !pinned.includes(row))];
-  const unmatchedImports = query.trim()
+  const unmatchedImports = shownQuery.trim()
     ? [...groups.values()].filter((entries) => entries[0].kind === "import").length -
       matches.filter(([, entries]) => entries[0].kind === "import").length
     : 0;
