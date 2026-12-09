@@ -107,9 +107,9 @@ With **Max Rows Returned** set, Infisical stops sending rows once a query reache
 
 - **PostgreSQL:** The user gets a notice with the number of rows Infisical held back, and each `FETCH` from a cursor counts as its own query
 - **Snowflake:** Results stop at 10,000 rows even without this policy
-- **MongoDB:** Infisical counts documents per cursor, and closes the cursor once it reaches the limit
+- **MongoDB:** Infisical counts documents per cursor, and returns an error when the client asks for documents past the limit
 
-Infisical also blocks the PostgreSQL and MongoDB output listed under [Output masking](#output-masking), because it can't count those rows. MongoDB change streams aren't limited.
+A MongoDB client that reads all results at once, such as with `toArray()`, gets only that error, so add a limit to the query. Infisical also blocks the PostgreSQL and MongoDB output listed under [Output masking](#output-masking), because it can't count those rows. MongoDB change streams aren't limited.
 
 ## System settings
 
