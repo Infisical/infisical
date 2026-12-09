@@ -11,7 +11,7 @@ This architecture runs Infisical on Amazon Elastic Container Service (ECS) acros
 ## Core components
 
 - **ECS Fargate:** Runs Infisical with the Fargate launch type, with ECS services in several Availability Zones
-- **Amazon RDS for PostgreSQL:** Stores Infisical's data, with a primary instance in one AZ and a read replica in another, so the replica becomes the primary if an AZ fails
+- **Amazon RDS for PostgreSQL:** Stores Infisical's data in a Multi-AZ deployment, with a standby instance in another AZ that RDS fails over to if the primary's AZ fails
 - **Amazon ElastiCache for Redis:** Provides the Redis that Infisical requires, as a replication group with a primary and a standby in two AZs
 - **Amazon SES:** Sends Infisical's email
 

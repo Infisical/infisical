@@ -50,7 +50,7 @@ Infisical Cloud uses CloudFront and Amazon S3, but any CDN and object storage wo
 The Infisical Docker image includes a command that exports the frontend assets. Export them as a tar archive, and extract it:
 
 ```bash
-docker run --rm infisical/infisical npm run --silent assets:export > assets.tar
+docker run --rm infisical/infisical:<version> npm run --silent assets:export > assets.tar
 tar -xf assets.tar
 ```
 
@@ -58,10 +58,20 @@ Or export them to a mounted directory:
 
 ```bash
 docker run --rm -v $(pwd)/cdn-assets:/output \
-  infisical/infisical npm run --silent assets:export /output
+  infisical/infisical:<version> npm run --silent assets:export /output
 ```
 
-The command exports the `/assets` directory, which contains the JavaScript bundles, CSS files, and other static assets, each with a content hash in its name.
+The command exports the `/assets` directory, which contains the JavaScript bundles, CSS files, and other static assets, each with a content hash in its name. Export the assets from the same version you deploy.
+
+## Serve the assets from a separate domain
+
+In the setup on this page, the CDN serves the assets and Infisical from the same domain and routes `/assets/*` to object storage. If you serve the assets from a separate domain instead, set the `CDN_HOST` environment variable to its URL without a trailing slash:
+
+```bash
+CDN_HOST=https://cdn.example.com
+```
+
+Infisical then loads its assets from that domain and adds it to the page's Content Security Policy.
 
 ## Integration with your pipeline
 
@@ -75,7 +85,7 @@ For each new version:
 For example, with Amazon S3:
 
 ```bash
-docker run --rm infisical/infisical:$VERSION npm run --silent assets:export > assets.tar
+docker run --rm infisical/infisical:<version> npm run --silent assets:export > assets.tar
 tar -xf assets.tar
 aws s3 sync assets s3://your-bucket/assets --cache-control "public, max-age=2592000"
 ```

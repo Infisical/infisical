@@ -7,9 +7,8 @@ description: "Configure and manage an Infisical Linux package installation."
 The Infisical Linux package reads all of its configuration, including encryption keys and database connections, from `/etc/infisical/infisical.rb`. The file accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
 
 ```ruby infisical.rb
-# Replace these example keys with your own
-infisical_core['ENCRYPTION_KEY'] = 'UbChdPj0wRvylLT0eGqDdJdyHmT8/CKnaKpKO01p+kY='
-infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
+infisical_core['ENCRYPTION_KEY'] = '<encryption-key>'
+infisical_core['AUTH_SECRET'] = '<auth-secret>'
 
 infisical_core['DB_CONNECTION_URI'] = 'postgres://<username>:<password>@<host>:5432/<database>'
 infisical_core['REDIS_URL'] = 'redis://<host>:6379'

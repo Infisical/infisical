@@ -25,6 +25,9 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
     While the migration script won’t mutate any MongoDB production data, we recommend backing up your production MongoDB instance if possible.
   </Step>
   <Step>
+    If your instance runs a version before v0.43.19, upgrade it to v0.43.19, the last MongoDB version and the first that supports migration mode.
+  </Step>
+  <Step>
     Set `MIGRATION_MODE=true` on your Infisical instance and redeploy it, so no new data is written during the migration. Migration mode blocks every request except `GET` requests, turns off logins, and shows a migration page in the UI.
 
     ![migration mode](/images/self-hosting/guides/mongo-postgres/mongo-migration.png)
@@ -33,11 +36,9 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
     Start local MongoDB and PostgreSQL instances to transform the data in. Create a `docker-compose.yaml` file:
 
     ```yaml docker-compose.yaml
-    version: '3.1'
-
     services:
       mongodb:
-        image: mongo
+        image: mongo:7
         restart: always
         environment:
           MONGO_INITDB_ROOT_USERNAME: root
@@ -48,7 +49,7 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
           - mongodb_data:/data/db
 
       postgres:
-        image: postgres
+        image: postgres:16
         restart: always
         environment:
           POSTGRES_PASSWORD: example
@@ -65,7 +66,7 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
     In the same directory, start both services:
 
     ```bash
-    docker-compose up
+    docker compose up
     ```
   </Step>
 </Steps>
@@ -179,6 +180,6 @@ Deploy Infisical with any of the [deployment options](/self-hosting/overview), w
 
 The tags in Infisical's [Docker Hub repository](https://hub.docker.com/r/infisical/infisical) show which database a version runs on:
 
-- **Before v0.46.11:** Infisical ran on MongoDB
-- **v0.46.11 to v0.147.0:** Infisical runs on PostgreSQL, and tags end in `-postgres`
-- **After v0.147.0:** Tags no longer end in `-postgres`
+- **v0.43.19 and earlier:** Infisical runs on MongoDB
+- **v0.44.0 to v0.146.0:** Infisical runs on PostgreSQL, and tags end in `-postgres`
+- **v0.147.0 and later:** Infisical runs on PostgreSQL, and tags no longer end in `-postgres`

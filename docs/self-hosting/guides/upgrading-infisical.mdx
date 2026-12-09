@@ -3,7 +3,7 @@ title: "Upgrade Infisical instance"
 description: "Upgrade a self-hosted Infisical instance to a newer version."
 ---
 
-Infisical releases updates approximately once a week, with new features, bug fixes, performance improvements, and security patches. If a release requires specific attention, a note will be attached to the corresponding [release](https://github.com/Infisical/infisical/releases) version.
+Infisical [releases new versions](https://github.com/Infisical/infisical/releases) often, with new features, bug fixes, performance improvements, and security patches. The upgrade notes for each release describe the changes and any necessary action.
 
 <Tip>
   To map out your upgrade path and see the notable changes between your current and target versions, use the [Infisical upgrade tool](https://upgrade.infisical.com/).
@@ -18,7 +18,7 @@ Infisical runs its PostgreSQL schema migrations automatically when it starts. In
     Back up your PostgreSQL database, and check that the backup is current and that you can restore it.
   </Step>
   <Step>
-    Review the [releases](https://github.com/Infisical/infisical/releases) between your current version and your target version. Their notes on breaking changes and migrations say whether you need to change anything before you upgrade.
+    Enter your current and target versions in the [Infisical upgrade tool](https://upgrade.infisical.com/), and follow the upgrade notes it lists for the releases in between. If you deploy with Helm, the chart's [changelog](https://github.com/Infisical/infisical/blob/main/helm-charts/infisical-standalone-postgres/CHANGELOG.md) lists the same upgrade notes for each chart version.
   </Step>
   <Step>
     Start the new version of Infisical. It applies any migrations the database needs as it starts.

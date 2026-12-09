@@ -22,21 +22,27 @@ Infisical is available as a single Docker image. The image contains only the app
     ```
   </Step>
   <Step>
+    Generate an encryption key and an auth secret:
+
+    ```bash
+    export ENCRYPTION_KEY=$(openssl rand -base64 32)
+    export AUTH_SECRET=$(openssl rand -base64 32)
+    ```
+
+    Save both values somewhere safe. If you lose the encryption key, you can't decrypt your data.
+  </Step>
+  <Step>
     Start the container with the five [environment variables](/self-hosting/configuration/envars) a minimal installation needs: `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`.
 
     ```bash
     docker run -p 80:8080 \
-      -e ENCRYPTION_KEY="tkMHkU2MNkFmzLVwpM8Odp12I7ZpCSn+TqeEJqEeEJQ=" \
-      -e AUTH_SECRET="q6LRi7c717a3DQ8JUxlWYkZpMhG4+RHLoFUVt3Bvo2U=" \
+      -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+      -e AUTH_SECRET="$AUTH_SECRET" \
       -e DB_CONNECTION_URI="<postgres-connection-uri>" \
       -e REDIS_URL="<redis-url>" \
       -e SITE_URL="<site-url>" \
       infisical/infisical:<version>
     ```
-
-    <Warning>
-      The `ENCRYPTION_KEY` and `AUTH_SECRET` values in this example are only examples. Don't use them in production.
-    </Warning>
   </Step>
   <Step>
     Open `http://localhost:80` in your browser to check the installation.

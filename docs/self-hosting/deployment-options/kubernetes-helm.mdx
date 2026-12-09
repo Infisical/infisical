@@ -21,13 +21,7 @@ The Infisical Helm chart deploys Infisical on Kubernetes, which lets you scale i
 | RAM per node | 4 GB | 8 GB |
 | Disk per node | 20 GB | 50 GB+ (SSD recommended) |
 
-The chart sets the following resources for each pod by default. You can change them in `values.yaml`.
-
-| Pod | CPU request | Memory limit |
-|-----|-------------|--------------|
-| Infisical | 350m | 1000Mi |
-| PostgreSQL | 250m | 512Mi |
-| Redis | 100m | 256Mi |
+By default, the chart requests 350m of CPU for each Infisical pod and limits its memory to 1000Mi. You can change them in `infisical.resources` in `values.yaml`. The bundled PostgreSQL and Redis use the defaults of their Bitnami charts.
 
 For production deployments with many users or secrets, increase these values accordingly.
 
@@ -478,8 +472,10 @@ ingress-nginx:
                 solvers:
                   - http01:
                       ingress:
-                        class: nginx
+                        ingressClassName: infisical-nginx
             ```
+
+            If you use your own ingress controller, set `ingressClassName` to its class.
 
             ```bash
             kubectl apply -f cluster-issuer.yaml
@@ -492,7 +488,6 @@ ingress-nginx:
             ingress:
               enabled: true
               hostName: "infisical.example.com"
-              ingressClassName: nginx
               annotations:
                 cert-manager.io/cluster-issuer: "letsencrypt-prod"
               tls:
@@ -531,7 +526,6 @@ ingress-nginx:
             ingress:
               enabled: true
               hostName: "infisical.example.com"
-              ingressClassName: nginx
               tls:
                 - secretName: infisical-tls
                   hosts:
@@ -570,9 +564,10 @@ ingress-nginx:
         - Egress
       ingress:
         - from:
-            - namespaceSelector:
+            # The bundled ingress-nginx controller, which runs in the release namespace
+            - podSelector:
                 matchLabels:
-                  name: ingress-nginx
+                  app.kubernetes.io/name: ingress-nginx
           ports:
             - protocol: TCP
               port: 8080
@@ -608,6 +603,8 @@ ingress-nginx:
             - protocol: TCP
               port: 587
     ```
+
+    If you use your own ingress controller, replace the `podSelector` under `ingress` with a `namespaceSelector` that matches the controller's namespace, such as `kubernetes.io/metadata.name: ingress-nginx`.
 
     ```bash
     kubectl apply -f network-policy.yaml
@@ -667,6 +664,30 @@ ingress-nginx:
         ```
       </Step>
       <Step>
+        The chart's service exposes only port 8080, so create a service for the metrics port, 9464:
+
+        ```yaml metrics-service.yaml
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: infisical-metrics
+          namespace: infisical
+          labels:
+            infisical-metrics: "true"
+        spec:
+          selector:
+            component: infisical
+          ports:
+            - name: metrics
+              port: 9464
+              targetPort: 9464
+        ```
+
+        ```bash
+        kubectl apply -f metrics-service.yaml
+        ```
+      </Step>
+      <Step>
         If you use the Prometheus Operator, create a ServiceMonitor:
 
         ```yaml servicemonitor.yaml
@@ -678,7 +699,7 @@ ingress-nginx:
         spec:
           selector:
             matchLabels:
-              component: infisical
+              infisical-metrics: "true"
           endpoints:
             - port: metrics
               interval: 30s

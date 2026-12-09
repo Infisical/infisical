@@ -22,12 +22,12 @@ This guide sets up a production-ready Infisical deployment on Google Kubernetes 
 
 | Component | Minimum | Recommended for production |
 |-----------|---------|--------------------------|
-| GKE node machine type | e2-small | n2-standard-2 or larger |
+| GKE node machine type | e2-standard-2 | n2-standard-4 or larger |
 | GKE nodes per zone | 1 | 2 or more |
-| Cloud SQL instance | db-f1-micro | db-n1-standard-2 or larger |
+| Cloud SQL instance | db-custom-2-8192 | db-custom-4-16384 or larger |
 | Memorystore capacity | 1 GB | 2 GB or larger |
-| Infisical pod memory | 512 MB | 1 GB |
-| Infisical pod CPU | 500m | 1000m |
+| Infisical pod memory | 2 GB | 4 GB |
+| Infisical pod CPU | 1000m | 2000m |
 
 For production deployments with many users or secrets, increase these values.
 
@@ -123,15 +123,12 @@ For production deployments with many users or secrets, increase these values.
       --services-secondary-range-name services \
       --enable-private-nodes \
       --master-ipv4-cidr 172.16.0.0/28 \
-      --no-enable-basic-auth \
       --no-issue-client-certificate \
-      --enable-stackdriver-kubernetes \
       --enable-autoscaling \
       --min-nodes 1 \
       --max-nodes 5 \
       --enable-autorepair \
       --enable-autoupgrade \
-      --enable-workload-identity \
       --workload-pool=<YOUR_PROJECT_ID>.svc.id.goog
     ```
   </Step>
@@ -245,9 +242,9 @@ For production deployments with many users or secrets, increase these values.
       --redis-version=redis_7_0
     ```
 
-    <Warning>
-      Memorystore for Redis doesn't support AUTH passwords, so the VPC and firewall rules are its only protection. Make sure only your GKE cluster's pods can reach the Memorystore IP address.
-    </Warning>
+    <Tip>
+      Memorystore for Redis supports AUTH and in-transit encryption. To turn them on, add `--enable-auth` and `--transit-encryption-mode=server-authentication` to the command, and use `rediss://:<auth-string>@<memorystore-ip>:6378` as the Redis URL. Either way, make sure only your GKE cluster's pods can reach the Memorystore IP address.
+    </Tip>
   </Step>
   <Step>
     Check that the instance is ready and get its host IP address:
@@ -303,23 +300,7 @@ For production deployments with many users or secrets, increase these values.
         gcloud secrets list --filter="name:infisical"
         ```
 
-        Then let the Infisical pods read the secrets through Workload Identity. Create a Google Cloud service account, give it access to the secrets, and bind it to the `infisical` Kubernetes service account:
-
-        ```bash
-        gcloud iam service-accounts create infisical-gsa \
-          --display-name="Infisical GKE Service Account"
-
-        for secret in infisical-encryption-key infisical-auth-secret infisical-db-uri infisical-redis-url; do
-          gcloud secrets add-iam-policy-binding $secret \
-            --member="serviceAccount:infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com" \
-            --role="roles/secretmanager.secretAccessor"
-        done
-
-        gcloud iam service-accounts add-iam-policy-binding \
-          infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com \
-          --role roles/iam.workloadIdentityUser \
-          --member "serviceAccount:<YOUR_PROJECT_ID>.svc.id.goog[infisical/infisical]"
-        ```
+        Infisical reads its configuration from environment variables and doesn't read Secret Manager itself. Sync these secrets into a Kubernetes secret named `infisical-secrets` in the `infisical` namespace, with the keys `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`, such as with the [External Secrets Operator](https://external-secrets.io/latest/provider/google-secrets-manager/).
       </Tab>
       <Tab title="Kubernetes secret">
         ```bash
@@ -359,98 +340,52 @@ For production deployments with many users or secrets, increase these values.
     Create an `infisical-values.yaml` file:
 
     ```yaml infisical-values.yaml expandable
-    replicaCount: 2
+    infisical:
+      replicaCount: 2
 
-    image:
-      repository: infisical/infisical
-      tag: "v0.167.20"  # Use a specific version
-      pullPolicy: IfNotPresent
+      image:
+        repository: infisical/infisical
+        tag: "v0.167.20" # Use a specific version
+        pullPolicy: IfNotPresent
 
-    service:
-      type: ClusterIP
-      port: 8080
+      # The secret you created in Step 5
+      kubeSecretRef: infisical-secrets
+
+      resources:
+        requests:
+          cpu: 500m
+        limits:
+          memory: 2Gi
+
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    component: infisical
+                topologyKey: topology.kubernetes.io/zone
 
     ingress:
       enabled: true
-      className: "gce"
+      hostName: infisical.example.com
+      ingressClassName: gce
       annotations:
-        kubernetes.io/ingress.class: "gce"
         kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
         networking.gke.io/managed-certificates: "infisical-cert"
-      hosts:
-        - host: infisical.example.com
-          paths:
-            - path: /
-              pathType: Prefix
+      # Cloud Load Balancing replaces the bundled ingress-nginx controller
+      nginx:
+        enabled: false
 
-    env:
-      - name: SITE_URL
-        value: "https://infisical.example.com"
-      - name: HOST
-        value: "0.0.0.0"
-      - name: PORT
-        value: "8080"
-
-    envFrom:
-      - secretRef:
-          name: infisical-secrets
-
-    resources:
-      requests:
-        memory: "512Mi"
-        cpu: "500m"
-      limits:
-        memory: "1Gi"
-        cpu: "1000m"
-
-    livenessProbe:
-      httpGet:
-        path: /api/status
-        port: 8080
-      initialDelaySeconds: 30
-      periodSeconds: 10
-
-    readinessProbe:
-      httpGet:
-        path: /api/status
-        port: 8080
-      initialDelaySeconds: 10
-      periodSeconds: 5
-
-    podDisruptionBudget:
-      enabled: true
-      minAvailable: 1
-
-    autoscaling:
-      enabled: true
-      minReplicas: 2
-      maxReplicas: 10
-      targetCPUUtilizationPercentage: 70
-
-    serviceAccount:
-      create: true
-      name: infisical
-      annotations:
-        iam.gke.io/gcp-service-account: infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
-
-    podSecurityContext:
-      fsGroup: 1000
-      runAsNonRoot: true
-      runAsUser: 1000
-
-    affinity:
-      podAntiAffinity:
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            podAffinityTerm:
-              labelSelector:
-                matchExpressions:
-                  - key: app.kubernetes.io/name
-                    operator: In
-                    values:
-                      - infisical
-              topologyKey: topology.kubernetes.io/zone
+    # Cloud SQL and Memorystore replace the bundled PostgreSQL and Redis
+    postgresql:
+      enabled: false
+    redis:
+      enabled: false
     ```
+
+    The chart already runs Infisical as a non-root user (UID 1001) with a restricted security context.
   </Step>
   <Step>
     Reserve a static IP address, and note it:
@@ -464,7 +399,7 @@ For production deployments with many users or secrets, increase these values.
     Install the chart:
 
     ```bash
-    helm install infisical infisical-helm-charts/infisical \
+    helm install infisical infisical-helm-charts/infisical-standalone \
       --namespace infisical \
       --create-namespace \
       --values infisical-values.yaml
@@ -477,7 +412,7 @@ For production deployments with many users or secrets, increase these values.
     kubectl get pods -n infisical
     kubectl get svc -n infisical
     kubectl get ingress -n infisical
-    kubectl logs -l app.kubernetes.io/name=infisical -n infisical --tail=50
+    kubectl logs -l component=infisical -n infisical --tail=50
     ```
   </Step>
 </Steps>
@@ -516,11 +451,7 @@ For production deployments with many users or secrets, increase these values.
         ```
       </Tab>
       <Tab title="cert-manager with Let's Encrypt">
-        Install cert-manager:
-
-        ```bash
-        kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.0/cert-manager.yaml
-        ```
+        Install cert-manager by following the [cert-manager installation guide](https://cert-manager.io/docs/installation/).
 
         Create a `ClusterIssuer`, and apply it:
 
@@ -545,12 +476,17 @@ For production deployments with many users or secrets, increase these values.
         kubectl apply -f letsencrypt-prod.yaml
         ```
 
-        Add the cert-manager annotation to your ingress:
+        In your Helm values, replace the `networking.gke.io/managed-certificates` annotation with the cert-manager annotation, and add a TLS section:
 
-        ```yaml
+        ```yaml infisical-values.yaml
         ingress:
           annotations:
+            kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
             cert-manager.io/cluster-issuer: "letsencrypt-prod"
+          tls:
+            - secretName: infisical-tls
+              hosts:
+                - infisical.example.com
         ```
       </Tab>
     </Tabs>
@@ -600,48 +536,39 @@ For production deployments with many users or secrets, increase these values.
 
     <Steps>
       <Step>
-        Create a Kubernetes secret with your SMTP settings, such as for SendGrid:
+        The chart reads Infisical's configuration from one secret, `infisical-secrets`, so add your SMTP settings to it, such as for SendGrid:
 
         ```bash
-        kubectl create secret generic infisical-smtp \
-          --from-literal=SMTP_HOST="smtp.sendgrid.net" \
-          --from-literal=SMTP_PORT="587" \
-          --from-literal=SMTP_USERNAME="apikey" \
-          --from-literal=SMTP_PASSWORD="<your-sendgrid-api-key>" \
-          --from-literal=SMTP_FROM_ADDRESS="noreply@example.com" \
-          --from-literal=SMTP_FROM_NAME="Infisical" \
-          -n infisical
+        kubectl patch secret infisical-secrets -n infisical --type merge -p '{"stringData": {
+          "SMTP_HOST": "smtp.sendgrid.net",
+          "SMTP_PORT": "587",
+          "SMTP_USERNAME": "apikey",
+          "SMTP_PASSWORD": "<your-sendgrid-api-key>",
+          "SMTP_FROM_ADDRESS": "noreply@example.com",
+          "SMTP_FROM_NAME": "Infisical"
+        }}'
         ```
 
         Or for Gmail:
 
         ```bash
-        kubectl create secret generic infisical-smtp \
-          --from-literal=SMTP_HOST="smtp.gmail.com" \
-          --from-literal=SMTP_PORT="587" \
-          --from-literal=SMTP_USERNAME="<your-email>@gmail.com" \
-          --from-literal=SMTP_PASSWORD="<your-app-password>" \
-          --from-literal=SMTP_FROM_ADDRESS="<your-email>@gmail.com" \
-          --from-literal=SMTP_FROM_NAME="Infisical" \
-          -n infisical
+        kubectl patch secret infisical-secrets -n infisical --type merge -p '{"stringData": {
+          "SMTP_HOST": "smtp.gmail.com",
+          "SMTP_PORT": "587",
+          "SMTP_USERNAME": "<your-email>@gmail.com",
+          "SMTP_PASSWORD": "<your-app-password>",
+          "SMTP_FROM_ADDRESS": "<your-email>@gmail.com",
+          "SMTP_FROM_NAME": "Infisical"
+        }}'
         ```
-      </Step>
-      <Step>
-        Add the secret to `envFrom` in your Helm values:
 
-        ```yaml infisical-values.yaml
-        envFrom:
-          - secretRef:
-              name: infisical-secrets
-          - secretRef:
-              name: infisical-smtp
-        ```
+        If you sync `infisical-secrets` from Secret Manager, add the settings there instead.
       </Step>
       <Step>
         Upgrade the deployment:
 
         ```bash
-        helm upgrade infisical infisical-helm-charts/infisical \
+        helm upgrade infisical infisical-helm-charts/infisical-standalone \
           --namespace infisical \
           --values infisical-values.yaml
         ```
@@ -650,7 +577,7 @@ For production deployments with many users or secrets, increase these values.
         Check the logs for the SMTP settings:
 
         ```bash
-        kubectl logs -l app.kubernetes.io/name=infisical -n infisical | grep -i smtp
+        kubectl logs -l component=infisical -n infisical | grep -i smtp
         ```
       </Step>
     </Steps>
@@ -671,10 +598,10 @@ For production deployments with many users or secrets, increase these values.
     kubectl exec -it <pod-name> -n infisical -- env | grep -E "(DB_|REDIS_|SITE_)"
 
     # Test database connectivity
-    kubectl exec -it <pod-name> -n infisical -- nc -zv <cloud-sql-ip> 5432
+    kubectl exec -it <pod-name> -n infisical -- timeout 5 bash -c '</dev/tcp/<cloud-sql-ip>/5432' && echo reachable
 
     # Test Redis connectivity
-    kubectl exec -it <pod-name> -n infisical -- nc -zv <memorystore-ip> 6379
+    kubectl exec -it <pod-name> -n infisical -- timeout 5 bash -c '</dev/tcp/<memorystore-ip>/6379' && echo reachable
 
     # Follow application logs
     kubectl logs <pod-name> -n infisical --tail=100 -f
@@ -691,7 +618,7 @@ For production deployments with many users or secrets, increase these values.
     Infisical runs database migrations when it starts. To check their status:
 
     ```bash
-    kubectl logs -l app.kubernetes.io/name=infisical -n infisical | grep -i migration
+    kubectl logs -l component=infisical -n infisical | grep -i migration
     ```
 
     To run migrations by hand:
@@ -753,11 +680,11 @@ For production deployments with many users or secrets, increase these values.
         ```bash
         helm repo update
 
-        helm upgrade infisical infisical-helm-charts/infisical \
+        helm upgrade infisical infisical-helm-charts/infisical-standalone \
           --namespace infisical \
           --values infisical-values.yaml
 
-        kubectl rollout status deployment/infisical -n infisical
+        kubectl rollout status deployment/infisical-infisical-standalone-infisical -n infisical
         ```
       </Step>
     </Steps>
@@ -772,38 +699,40 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Monitoring and telemetry">
     To view Infisical logs, go to **Logging > Logs Explorer** in the Google Cloud console, and filter on `resource.type="k8s_container" resource.labels.namespace_name="infisical"`.
 
-    To alert on high CPU usage with Cloud Monitoring:
-
-    ```bash
-    gcloud alpha monitoring policies create \
-      --notification-channels=<channel-id> \
-      --display-name="Infisical High CPU" \
-      --condition-display-name="Pod CPU > 80%" \
-      --condition-threshold-value=0.8 \
-      --condition-threshold-duration=300s \
-      --condition-filter='resource.type="k8s_pod" AND resource.labels.namespace_name="infisical"'
-    ```
+    To alert on high CPU usage, go to **Monitoring** > **Alerting** in the Google Cloud console, and create a policy on the `kubernetes.io/container/cpu/limit_utilization` metric, filtered to the `infisical` namespace.
 
     To add an uptime check, go to **Monitoring > Uptime checks** in the Google Cloud console, and create a check for `https://infisical.example.com/api/status` at a frequency such as every minute.
 
-    To send telemetry to an OpenTelemetry collector, add these variables to your Helm values:
+    To send metrics to an OpenTelemetry collector over OTLP/HTTP, add these variables to your Helm values:
 
     ```yaml infisical-values.yaml
-    env:
-      - name: OTEL_TELEMETRY_COLLECTION_ENABLED
-        value: "true"
-      - name: OTEL_EXPORTER_OTLP_ENDPOINT
-        value: "http://otel-collector.monitoring.svc.cluster.local:4317"
+    infisical:
+      extraEnv:
+        - name: OTEL_TELEMETRY_COLLECTION_ENABLED
+          value: "true"
+        - name: OTEL_EXPORT_TYPE
+          value: "otlp"
+        - name: OTEL_EXPORT_OTLP_ENDPOINT
+          value: "http://otel-collector.monitoring.svc.cluster.local:4318/v1/metrics"
     ```
+
+    For the other ways to export metrics, see [Set up metrics export](/self-hosting/guides/monitoring-telemetry).
   </Accordion>
 
   <Accordion title="Autoscaling">
-    The Helm values set up the Horizontal Pod Autoscaler. To check it:
+    The chart doesn't create a Horizontal Pod Autoscaler. To scale the Infisical pods on CPU usage, create one, and check it:
 
     ```bash
+    kubectl autoscale deployment infisical-infisical-standalone-infisical \
+      --namespace infisical \
+      --cpu-percent=70 \
+      --min=2 \
+      --max=10
+
     kubectl get hpa -n infisical
-    kubectl describe hpa infisical -n infisical
     ```
+
+    Each `helm upgrade` sets the replica count back to `infisical.replicaCount`, until the autoscaler adjusts it again.
 
     The cluster autoscaler was turned on when you created the cluster. To check it:
 
@@ -811,17 +740,6 @@ For production deployments with many users or secrets, increase these values.
     gcloud container clusters describe infisical-cluster \
       --region=us-central1 \
       --format="value(autoscaling)"
-    ```
-
-    To change the scaling limits, edit `autoscaling` in your Helm values:
-
-    ```yaml infisical-values.yaml
-    autoscaling:
-      enabled: true
-      minReplicas: 2
-      maxReplicas: 20
-      targetCPUUtilizationPercentage: 70
-      targetMemoryUtilizationPercentage: 80
     ```
   </Accordion>
 
@@ -852,7 +770,6 @@ For production deployments with many users or secrets, increase these values.
     for secret in infisical-encryption-key infisical-auth-secret infisical-db-uri infisical-redis-url; do
       gcloud secrets delete $secret
     done
-    gcloud iam service-accounts delete infisical-gsa@<YOUR_PROJECT_ID>.iam.gserviceaccount.com
 
     gcloud compute networks subnets delete infisical-subnet --region=us-central1
     gcloud compute networks delete infisical-vpc
@@ -1150,7 +1067,6 @@ For production deployments with many users or secrets, increase these values.
 
     - **DNS propagation:** DNS changes can take up to 48 hours to propagate
     - **Domain verification:** Check that the A record is correct
-    - **Rate limits:** Let's Encrypt limits how many certificates it issues
     - **Ingress not ready:** Check that the ingress has an external IP address
   </Accordion>
 

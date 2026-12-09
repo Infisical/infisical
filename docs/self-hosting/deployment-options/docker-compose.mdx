@@ -88,6 +88,17 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   </Step>
 
   <Step>
+    Replace the example keys in `.env` with your own, and set `SITE_URL` to the address users open. Generate each key with:
+
+    ```bash
+    openssl rand -base64 32
+    ```
+
+    - `ENCRYPTION_KEY` and `AUTH_SECRET`: Two different generated keys
+    - `SITE_URL`: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`
+  </Step>
+
+  <Step>
     Start all services in the background:
 
     ```bash
@@ -189,6 +200,17 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
+    Replace the example keys in `.env` with your own, and set `SITE_URL` to the address users open. Generate each key with:
+
+    ```bash
+    openssl rand -base64 32
+    ```
+
+    - `ENCRYPTION_KEY` and `AUTH_SECRET`: Two different generated keys
+    - `SITE_URL`: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`
+  </Step>
+
+  <Step>
     Initialize and start the Podman machine:
 
     ```bash
@@ -247,7 +269,7 @@ The Docker Compose file stores data in two named volumes:
 | Volume | Service | Data stored |
 |--------|---------|-------------|
 | `pg_data` | PostgreSQL | All encrypted secrets, users, projects, and configuration |
-| `redis_data` | Redis | Cache and job queue data (can be regenerated) |
+| `redis_data` | Redis | Cache and pending background jobs, which are lost if this volume is deleted |
 
 <Warning>
   The `pg_data` volume contains all your encrypted secrets. If you delete it, you lose all data. Always [back up](#back-up-the-database) before any maintenance operations.

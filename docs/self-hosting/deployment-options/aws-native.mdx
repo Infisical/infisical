@@ -20,8 +20,8 @@ This guide sets up a production-ready Infisical deployment on Amazon Elastic Con
 
 | Component | Minimum | Recommended for production |
 |-----------|---------|--------------------------|
-| ECS task vCPU | 0.25 vCPU | 1 vCPU |
-| ECS task memory | 512 MB | 2 GB |
+| ECS task vCPU | 1 vCPU | 2 vCPU |
+| ECS task memory | 2 GB | 4 GB |
 | RDS instance | db.t3.micro | db.t3.small or larger |
 | ElastiCache node | cache.t3.micro | cache.t3.small or larger |
 
@@ -118,7 +118,7 @@ For production deployments with many users or secrets, increase these values.
     Note the connection strings:
 
     - **Database:** `postgresql://infisical:<password>@<rds-endpoint>:5432/infisical`
-    - **Redis:** `redis://<elasticache-endpoint>:6379`
+    - **Redis:** `rediss://<elasticache-endpoint>:6379`
   </Step>
 </Steps>
 
@@ -149,7 +149,7 @@ For production deployments with many users or secrets, increase these values.
         aws ssm put-parameter --name "/infisical/ENCRYPTION_KEY" --value "$ENCRYPTION_KEY" --type "SecureString"
         aws ssm put-parameter --name "/infisical/AUTH_SECRET" --value "$AUTH_SECRET" --type "SecureString"
         aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical" --type "SecureString"
-        aws ssm put-parameter --name "/infisical/REDIS_URL" --value "redis://<elasticache-endpoint>:6379" --type "SecureString"
+        aws ssm put-parameter --name "/infisical/REDIS_URL" --value "rediss://<elasticache-endpoint>:6379" --type "SecureString"
         ```
 
         Check that the parameters exist:
@@ -163,7 +163,7 @@ For production deployments with many users or secrets, increase these values.
         aws secretsmanager create-secret --name "infisical/ENCRYPTION_KEY" --secret-string "$ENCRYPTION_KEY"
         aws secretsmanager create-secret --name "infisical/AUTH_SECRET" --secret-string "$AUTH_SECRET"
         aws secretsmanager create-secret --name "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<rds-endpoint>:5432/infisical"
-        aws secretsmanager create-secret --name "infisical/REDIS_URL" --secret-string "redis://<elasticache-endpoint>:6379"
+        aws secretsmanager create-secret --name "infisical/REDIS_URL" --secret-string "rediss://<elasticache-endpoint>:6379"
         ```
 
         Check that the secrets exist:
@@ -210,9 +210,9 @@ For production deployments with many users or secrets, increase these values.
     ```
   </Step>
   <Step>
-    Create the task role, which Infisical uses to reach AWS services. Save this policy as `infisical-task-policy.json`:
+    Give the execution role access to the secrets you stored in Step 3. ECS uses this role to read the task definition's `secrets` and to create the log group when it starts a task. Save this policy as `infisical-secrets-policy.json`:
 
-    ```json infisical-task-policy.json expandable
+    ```json infisical-secrets-policy.json expandable
     {
       "Version": "2012-10-17",
       "Statement": [
@@ -235,12 +235,22 @@ For production deployments with many users or secrets, increase these values.
         {
           "Effect": "Allow",
           "Action": [
+            "logs:CreateLogGroup"
+          ],
+          "Resource": "arn:aws:logs:*:*:log-group:/ecs/infisical*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
             "kms:Decrypt"
           ],
           "Resource": "*",
           "Condition": {
-            "StringEquals": {
-              "kms:ViaService": "ssm.*.amazonaws.com"
+            "StringLike": {
+              "kms:ViaService": [
+                "ssm.*.amazonaws.com",
+                "secretsmanager.*.amazonaws.com"
+              ]
             }
           }
         }
@@ -249,8 +259,38 @@ For production deployments with many users or secrets, increase these values.
     ```
 
     <Note>
-      In production, set the KMS `Resource` to the ARNs of the keys that Parameter Store uses in your account, instead of `"*"`. You can find the key ARNs in the AWS KMS console or by running `aws kms list-keys`.
+      In production, set the KMS `Resource` to the ARNs of the keys that encrypt your parameters or secrets, instead of `"*"`. You can find the key ARNs in the AWS KMS console or by running `aws kms list-keys`.
     </Note>
+
+    Attach the policy to the execution role:
+
+    ```bash
+    aws iam put-role-policy \
+      --role-name InfisicalECSExecutionRole \
+      --policy-name InfisicalSecretsAccess \
+      --policy-document file://infisical-secrets-policy.json
+    ```
+  </Step>
+  <Step>
+    Create the task role, which the Infisical container runs as. It needs these permissions only if you debug containers with `aws ecs execute-command` (ECS Exec). Save this policy as `infisical-task-policy.json`:
+
+    ```json infisical-task-policy.json
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ssmmessages:CreateControlChannel",
+            "ssmmessages:CreateDataChannel",
+            "ssmmessages:OpenControlChannel",
+            "ssmmessages:OpenDataChannel"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+    ```
 
     Create the role and attach the policy:
 
@@ -261,24 +301,8 @@ For production deployments with many users or secrets, increase these values.
 
     aws iam put-role-policy \
       --role-name InfisicalTaskRole \
-      --policy-name InfisicalSecretsAccess \
+      --policy-name InfisicalEcsExec \
       --policy-document file://infisical-task-policy.json
-    ```
-  </Step>
-  <Step>
-    To debug containers with `aws ecs execute-command` (ECS Exec), add this statement to the task role policy:
-
-    ```json
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ssmmessages:CreateControlChannel",
-        "ssmmessages:CreateDataChannel",
-        "ssmmessages:OpenControlChannel",
-        "ssmmessages:OpenDataChannel"
-      ],
-      "Resource": "*"
-    }
     ```
   </Step>
   <Step>
@@ -369,6 +393,8 @@ For production deployments with many users or secrets, increase these values.
       ]
     }
     ```
+
+    If you stored the secrets in Secrets Manager, set each `valueFrom` to the secret's ARN instead, such as `arn:aws:secretsmanager:<region>:<account-id>:secret:infisical/ENCRYPTION_KEY`.
   </Step>
   <Step>
     Register the task definition, and check that it's registered:
@@ -672,13 +698,10 @@ For production deployments with many users or secrets, increase these values.
 
     # Run the pending migrations
     npm run migration:latest
-
-    # Roll back the last migration batch
-    npm run migration:rollback
     ```
 
     <Warning>
-      Take an RDS snapshot before you run migrations yourself, and before every upgrade.
+      Take an RDS snapshot before you run migrations yourself, and before every upgrade. To undo an upgrade, restore the snapshot and deploy the previous version, rather than rolling back migrations against a database the running tasks still use.
     </Warning>
   </Accordion>
 
@@ -717,16 +740,16 @@ For production deployments with many users or secrets, increase these values.
         ```
       </Step>
       <Step>
-        Check the environment, the connections to the database and Redis, and the logs:
+        Check the environment and the connections to the database and Redis:
 
         ```bash
         env | grep -E "DB_|REDIS_|SITE_"
 
-        nc -zv <rds-endpoint> 5432
-        nc -zv <elasticache-endpoint> 6379
-
-        cat /app/logs/*.log
+        timeout 5 bash -c '</dev/tcp/<rds-endpoint>/5432' && echo reachable
+        timeout 5 bash -c '</dev/tcp/<elasticache-endpoint>/6379' && echo reachable
         ```
+
+        The container writes its logs to CloudWatch Logs, in the `/ecs/infisical` log group.
       </Step>
     </Steps>
   </Accordion>
@@ -888,370 +911,6 @@ For production deployments with many users or secrets, increase these values.
   </Accordion>
 </AccordionGroup>
 
-## Infrastructure as code
-
-<AccordionGroup>
-  <Accordion title="Terraform example">
-    This basic Terraform configuration deploys the infrastructure for Infisical on AWS:
-
-    ```hcl main.tf expandable
-    terraform {
-      required_providers {
-        aws = {
-          source  = "hashicorp/aws"
-          version = "~> 5.0"
-        }
-      }
-    }
-
-    provider "aws" {
-      region = var.aws_region
-    }
-
-    # Variables
-    variable "aws_region" {
-      default = "us-east-1"
-    }
-
-    variable "environment" {
-      default = "production"
-    }
-
-    # VPC
-    module "vpc" {
-      source  = "terraform-aws-modules/vpc/aws"
-      version = "~> 5.0"
-
-      name = "infisical-vpc"
-      cidr = "10.0.0.0/16"
-
-      azs             = ["${var.aws_region}a", "${var.aws_region}b"]
-      private_subnets = ["10.0.1.0/24", "10.0.2.0/24"]
-      public_subnets  = ["10.0.101.0/24", "10.0.102.0/24"]
-
-      enable_nat_gateway = true
-      single_nat_gateway = var.environment != "production"
-    }
-
-    # Security Groups
-    resource "aws_security_group" "alb" {
-      name_prefix = "infisical-alb-"
-      vpc_id      = module.vpc.vpc_id
-
-      ingress {
-        from_port   = 80
-        to_port     = 80
-        protocol    = "tcp"
-        cidr_blocks = ["0.0.0.0/0"]
-      }
-
-      ingress {
-        from_port   = 443
-        to_port     = 443
-        protocol    = "tcp"
-        cidr_blocks = ["0.0.0.0/0"]
-      }
-
-      egress {
-        from_port   = 0
-        to_port     = 0
-        protocol    = "-1"
-        cidr_blocks = ["0.0.0.0/0"]
-      }
-    }
-
-    resource "aws_security_group" "ecs_tasks" {
-      name_prefix = "infisical-ecs-"
-      vpc_id      = module.vpc.vpc_id
-
-      ingress {
-        from_port       = 8080
-        to_port         = 8080
-        protocol        = "tcp"
-        security_groups = [aws_security_group.alb.id]
-      }
-
-      egress {
-        from_port   = 0
-        to_port     = 0
-        protocol    = "-1"
-        cidr_blocks = ["0.0.0.0/0"]
-      }
-    }
-
-    # RDS PostgreSQL
-    module "rds" {
-      source  = "terraform-aws-modules/rds/aws"
-      version = "~> 6.0"
-
-      identifier = "infisical-db"
-
-      engine               = "postgres"
-      engine_version       = "14"
-      family               = "postgres14"
-      major_engine_version = "14"
-      instance_class       = "db.t3.small"
-
-      allocated_storage = 20
-      db_name           = "infisical"
-      username          = "infisical"
-      port              = 5432
-
-      multi_az               = var.environment == "production"
-      db_subnet_group_name   = module.vpc.database_subnet_group_name
-      vpc_security_group_ids = [aws_security_group.rds.id]
-
-      backup_retention_period = 7
-      deletion_protection     = var.environment == "production"
-    }
-
-    # ElastiCache Redis
-    resource "aws_elasticache_replication_group" "redis" {
-      replication_group_id = "infisical-redis"
-      description          = "Redis for Infisical"
-
-      node_type            = "cache.t3.small"
-      num_cache_clusters   = var.environment == "production" ? 2 : 1
-      parameter_group_name = "default.redis7"
-      port                 = 6379
-
-      automatic_failover_enabled = var.environment == "production"
-      multi_az_enabled           = var.environment == "production"
-
-      subnet_group_name  = aws_elasticache_subnet_group.redis.name
-      security_group_ids = [aws_security_group.redis.id]
-
-      at_rest_encryption_enabled = true
-      transit_encryption_enabled = true
-    }
-
-    # ECS Cluster
-    resource "aws_ecs_cluster" "infisical" {
-      name = "infisical-cluster"
-
-      setting {
-        name  = "containerInsights"
-        value = "enabled"
-      }
-    }
-
-    # ECS Service (simplified - full implementation requires task definition, ALB, etc.)
-    # Expand this example with ECS task definitions, services, ALB, and target groups
-    ```
-
-    <Note>
-       This is a simplified example to get you started. For a complete deployment, you’ll need to add ECS task definitions, services, ALB configuration, and target groups. Consider using community Terraform modules for ECS or adapting this example to your infrastructure standards.
-    </Note>
-  </Accordion>
-
-  <Accordion title="CloudFormation example">
-    This CloudFormation template deploys Infisical on AWS:
-
-    ```yaml infisical-cloudformation.yaml expandable
-    AWSTemplateFormatVersion: '2010-09-09'
-    Description: 'Infisical on AWS ECS Fargate'
-
-    Parameters:
-      Environment:
-        Type: String
-        Default: production
-        AllowedValues: [development, staging, production]
-      
-      InfisicalVersion:
-        Type: String
-        Default: v0.167.20
-      
-      DomainName:
-        Type: String
-        Description: Domain name for Infisical (e.g., infisical.example.com)
-
-    Conditions:
-      IsProduction: !Equals [!Ref Environment, production]
-
-    Resources:
-      # VPC
-      VPC:
-        Type: AWS::EC2::VPC
-        Properties:
-          CidrBlock: 10.0.0.0/16
-          EnableDnsHostnames: true
-          EnableDnsSupport: true
-          Tags:
-            - Key: Name
-              Value: !Sub infisical-vpc-${Environment}
-
-      # Public Subnets
-      PublicSubnet1:
-        Type: AWS::EC2::Subnet
-        Properties:
-          VpcId: !Ref VPC
-          AvailabilityZone: !Select [0, !GetAZs '']
-          CidrBlock: 10.0.1.0/24
-          MapPublicIpOnLaunch: true
-
-      PublicSubnet2:
-        Type: AWS::EC2::Subnet
-        Properties:
-          VpcId: !Ref VPC
-          AvailabilityZone: !Select [1, !GetAZs '']
-          CidrBlock: 10.0.2.0/24
-          MapPublicIpOnLaunch: true
-
-      # Private Subnets
-      PrivateSubnet1:
-        Type: AWS::EC2::Subnet
-        Properties:
-          VpcId: !Ref VPC
-          AvailabilityZone: !Select [0, !GetAZs '']
-          CidrBlock: 10.0.10.0/24
-
-      PrivateSubnet2:
-        Type: AWS::EC2::Subnet
-        Properties:
-          VpcId: !Ref VPC
-          AvailabilityZone: !Select [1, !GetAZs '']
-          CidrBlock: 10.0.11.0/24
-
-      # Internet Gateway
-      InternetGateway:
-        Type: AWS::EC2::InternetGateway
-
-      AttachGateway:
-        Type: AWS::EC2::VPCGatewayAttachment
-        Properties:
-          VpcId: !Ref VPC
-          InternetGatewayId: !Ref InternetGateway
-
-      # NAT Gateway
-      NATGatewayEIP:
-        Type: AWS::EC2::EIP
-        DependsOn: AttachGateway
-
-      NATGateway:
-        Type: AWS::EC2::NatGateway
-        Properties:
-          AllocationId: !GetAtt NATGatewayEIP.AllocationId
-          SubnetId: !Ref PublicSubnet1
-
-      # ECS Cluster
-      ECSCluster:
-        Type: AWS::ECS::Cluster
-        Properties:
-          ClusterName: !Sub infisical-cluster-${Environment}
-          ClusterSettings:
-            - Name: containerInsights
-              Value: enabled
-
-      # ECS Task Definition
-      TaskDefinition:
-        Type: AWS::ECS::TaskDefinition
-        Properties:
-          Family: infisical
-          NetworkMode: awsvpc
-          RequiresCompatibilities: [FARGATE]
-          Cpu: '1024'
-          Memory: '2048'
-          ExecutionRoleArn: !GetAtt ECSExecutionRole.Arn
-          TaskRoleArn: !GetAtt ECSTaskRole.Arn
-          ContainerDefinitions:
-            - Name: infisical
-              Image: !Sub infisical/infisical:${InfisicalVersion}
-              Essential: true
-              PortMappings:
-                - ContainerPort: 8080
-                  Protocol: tcp
-              Environment:
-                - Name: HOST
-                  Value: '0.0.0.0'
-                - Name: SITE_URL
-                  Value: !Sub https://${DomainName}
-              Secrets:
-                - Name: ENCRYPTION_KEY
-                  ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/infisical/ENCRYPTION_KEY
-                - Name: AUTH_SECRET
-                  ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/infisical/AUTH_SECRET
-                - Name: DB_CONNECTION_URI
-                  ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/infisical/DB_CONNECTION_URI
-                - Name: REDIS_URL
-                  ValueFrom: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/infisical/REDIS_URL
-              LogConfiguration:
-                LogDriver: awslogs
-                Options:
-                  awslogs-group: !Ref LogGroup
-                  awslogs-region: !Ref AWS::Region
-                  awslogs-stream-prefix: infisical
-              HealthCheck:
-                Command: ['CMD-SHELL', 'wget -q --spider http://localhost:8080/api/status || exit 1']
-                Interval: 30
-                Timeout: 5
-                Retries: 3
-                StartPeriod: 60
-
-      # ECS Service
-      ECSService:
-        Type: AWS::ECS::Service
-        DependsOn: ALBListener
-        Properties:
-          ServiceName: infisical-service
-          Cluster: !Ref ECSCluster
-          TaskDefinition: !Ref TaskDefinition
-          DesiredCount: !If [IsProduction, 2, 1]
-          LaunchType: FARGATE
-          EnableExecuteCommand: true
-          NetworkConfiguration:
-            AwsvpcConfiguration:
-              AssignPublicIp: DISABLED
-              Subnets:
-                - !Ref PrivateSubnet1
-                - !Ref PrivateSubnet2
-              SecurityGroups:
-                - !Ref ECSSecurityGroup
-          LoadBalancers:
-            - ContainerName: infisical
-              ContainerPort: 8080
-              TargetGroupArn: !Ref TargetGroup
-
-      # Application Load Balancer
-      ALB:
-        Type: AWS::ElasticLoadBalancingV2::LoadBalancer
-        Properties:
-          Name: !Sub infisical-alb-${Environment}
-          Scheme: internet-facing
-          Type: application
-          Subnets:
-            - !Ref PublicSubnet1
-            - !Ref PublicSubnet2
-          SecurityGroups:
-            - !Ref ALBSecurityGroup
-
-      # CloudWatch Log Group
-      LogGroup:
-        Type: AWS::Logs::LogGroup
-        Properties:
-          LogGroupName: !Sub /ecs/infisical-${Environment}
-          RetentionInDays: 30
-
-    Outputs:
-      ALBDNSName:
-        Description: ALB DNS Name
-        Value: !GetAtt ALB.DNSName
-      
-      ECSClusterName:
-        Description: ECS Cluster Name
-        Value: !Ref ECSCluster
-    ```
-
-    **Deploy the stack:**
-    ```bash
-    aws cloudformation create-stack \
-      --stack-name infisical-stack \
-      --template-body file://infisical-cloudformation.yaml \
-      --parameters ParameterKey=DomainName,ParameterValue=infisical.example.com \
-      --capabilities CAPABILITY_IAM
-    ```
-  </Accordion>
-</AccordionGroup>
-
 ## Troubleshooting
 
 <AccordionGroup>
@@ -1277,7 +936,7 @@ For production deployments with many users or secrets, increase these values.
     ```bash
     aws ecs execute-command --cluster infisical-cluster --task <task-id> --container infisical --interactive --command "/bin/sh"
 
-    nc -zv <rds-endpoint> 5432
+    timeout 5 bash -c '</dev/tcp/<rds-endpoint>/5432' && echo reachable
     ```
 
     Check that the RDS security group allows inbound port 5432 from the ECS tasks security group, and that the ECS tasks security group allows outbound traffic to RDS.
@@ -1330,7 +989,7 @@ For production deployments with many users or secrets, increase these values.
     Test the SMTP connection from inside the container, and search the logs for email errors:
 
     ```bash
-    nc -zv email-smtp.<region>.amazonaws.com 587
+    timeout 5 bash -c '</dev/tcp/email-smtp.<region>.amazonaws.com/587' && echo reachable
 
     aws logs filter-log-events --log-group-name /ecs/infisical --filter-pattern "smtp OR email OR mail"
     ```
@@ -1374,7 +1033,7 @@ For production deployments with many users or secrets, increase these values.
 
     ```bash
     aws ecs describe-services --cluster infisical-cluster --services infisical-service --query 'services[0].enableExecuteCommand'
-    aws iam get-role-policy --role-name InfisicalTaskRole --policy-name InfisicalSecretsAccess
+    aws iam get-role-policy --role-name InfisicalTaskRole --policy-name InfisicalEcsExec
     aws ecs describe-tasks --cluster infisical-cluster --tasks <task-arn> --query 'tasks[0].containers[0].managedAgents'
     ```
 

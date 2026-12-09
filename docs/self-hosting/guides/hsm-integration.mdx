@@ -55,7 +55,7 @@ Infisical needs an AES key and an HMAC key in the HSM. If the HSM has no keys wi
 | Attribute | Value | Meaning |
 | --- | --- | --- |
 | `CKA_CLASS` | `CKO_SECRET_KEY` | Secret key |
-| `CKA_KEY_TYPE` | `CKO_AES` | AES key |
+| `CKA_KEY_TYPE` | `CKK_AES` | AES key |
 | `CKA_VALUE_LEN` | `32` | 256-bit key size |
 | `CKA_LABEL` | The value of `HSM_KEY_LABEL` | Label Infisical finds the key by |
 | `CKA_ENCRYPT` | `true` | The key can encrypt |
@@ -246,8 +246,6 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
           -e HSM_PIN="<your-hsm-device-pin>" \
           -e HSM_SLOT=<hsm-device-slot> \
           -e HSM_KEY_LABEL="<your-key-label>" \
-
-          # The rest are unrelated to HSM setup...
           -e ENCRYPTION_KEY="<>" \
           -e AUTH_SECRET="<>" \
           -e DB_CONNECTION_URI="<>" \
@@ -483,19 +481,20 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```yaml
         # ... The rest of the values.yaml file ...
 
-        image:
-          repository: infisical/infisical
-          tag: "v0.117.1-postgres"
-          pullPolicy: IfNotPresent
+        infisical:
+          image:
+            repository: infisical/infisical
+            tag: "<version>"
+            pullPolicy: IfNotPresent
 
-        extraVolumeMounts:
-          - name: hsm-data
-            mountPath: /usr/safenet/lunaclient # The path we will mount the HSM client files to
+          extraVolumeMounts:
+            - name: hsm-data
+              mountPath: /usr/safenet/lunaclient
 
-        extraVolumes:
-          - name: hsm-data
-            persistentVolumeClaim:
-              claimName: infisical-data-pvc # The PVC we created in the previous step
+          extraVolumes:
+            - name: hsm-data
+              persistentVolumeClaim:
+                claimName: infisical-data-pvc
 
         # ... The rest of the values.yaml file ...
         ```
@@ -511,7 +510,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Restart the deployment, so the changes take effect:
 
         ```bash
-        kubectl rollout restart deployment/infisical-infisical
+        kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
       </Step>
     </Steps>
@@ -569,20 +568,24 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```bash
         docker run -p 80:8080 \
           -v /etc/fortanix-hsm:/etc/fortanix-hsm \
-          -e HSM_LIB_PATH="/etc/fortanix-hsm/fortanix_pkcs11_4.37.2554.so" \  # Path to the PKCS#11 library
-          -e HSM_PIN="MDE3YWUxO..." \  # Your Fortanix app API key used for authentication
-          -e HSM_SLOT=0 \              # Slot value (arbitrary for Fortanix HSM)
-          -e HSM_KEY_LABEL="hsm-key-label" \  # Label to identify the encryption key in the HSM
-          -e FORTANIX_PKCS11_CONFIG_PATH="/etc/fortanix-hsm/pkcs11.conf" \  # Path to Fortanix configuration file
-
-          # The rest are unrelated to HSM setup...
+          -e HSM_LIB_PATH="/etc/fortanix-hsm/fortanix_pkcs11_4.37.2554.so" \
+          -e HSM_PIN="<your-fortanix-app-api-key>" \
+          -e HSM_SLOT=0 \
+          -e HSM_KEY_LABEL="hsm-key-label" \
+          -e FORTANIX_PKCS11_CONFIG_PATH="/etc/fortanix-hsm/pkcs11.conf" \
           -e ENCRYPTION_KEY="<>" \
           -e AUTH_SECRET="<>" \
           -e DB_CONNECTION_URI="<>" \
           -e REDIS_URL="<>" \
           -e SITE_URL="<>" \
-          infisical/infisical:<version> # Replace <version> with the version you want to use
+          infisical/infisical:<version>
         ```
+
+        - `HSM_LIB_PATH`: The path to the Fortanix PKCS#11 library in the container
+        - `HSM_PIN`: The API key of your Fortanix app
+        - `HSM_SLOT`: Any value, because Fortanix HSM ignores it
+        - `HSM_KEY_LABEL`: The label Infisical finds its keys by
+        - `FORTANIX_PKCS11_CONFIG_PATH`: The path to the Fortanix configuration file in the container
       </Step>
     </Steps>
   </Tab>
@@ -714,19 +717,20 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         ```yaml
         # ... The rest of the values.yaml file ...
 
-        image:
-          repository: infisical/infisical
-          tag: "v0.117.1-postgres"
-          pullPolicy: IfNotPresent
+        infisical:
+          image:
+            repository: infisical/infisical
+            tag: "<version>"
+            pullPolicy: IfNotPresent
 
-        extraVolumeMounts:
-          - name: fortanix-data
-            mountPath: /etc/fortanix-hsm  # The path where Fortanix files will be available
+          extraVolumeMounts:
+            - name: fortanix-data
+              mountPath: /etc/fortanix-hsm
 
-        extraVolumes:
-          - name: fortanix-data
-            persistentVolumeClaim:
-              claimName: fortanix-hsm-pvc
+          extraVolumes:
+            - name: fortanix-data
+              persistentVolumeClaim:
+                claimName: fortanix-hsm-pvc
 
         # ... The rest of the values.yaml file ...
         ```
@@ -736,7 +740,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         ```bash
         helm upgrade --install infisical infisical-helm-charts/infisical-standalone --values /path/to/values.yaml
-        kubectl rollout restart deployment/infisical-infisical
+        kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
       </Step>
     </Steps>
@@ -858,25 +862,24 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
 
         ```bash
         docker run -p 80:8080 \
-
-          # Mount the HSM client files to "/opt/cloudhsm"
           -v /etc/cloudhsm:/opt/cloudhsm \
-          # Mount the issuer CA certificate to "/opt/cloudhsm/etc/customerCA.crt"
           -v /aws-files/customerCA.crt:/opt/cloudhsm/etc/customerCA.crt \
-
-          # Set the HSM library path to what's expected within Docker (/opt/cloudhsm/lib/libcloudhsm_pkcs11.so)
           -e HSM_LIB_PATH="/opt/cloudhsm/lib/libcloudhsm_pkcs11.so" \
-          # Set the HSM PIN to the username and password of the HSM user, separated by a colon
           -e HSM_PIN=CryptoUserUsername:CryptoUserPassword \
-          # Set the HSM slot number to the slot number of the HSM device as found in the previous step
           -e HSM_SLOT=<hsm-device-slot> \
-          # Set the HSM key label to a label that will be used to identify the encryption key in the HSM. This key label doesn't need to exist beforehand.
           -e HSM_KEY_LABEL=infisical-crypto-key \
-
-          # The rest of your environment variables ...
-          # -e ...
-          infisical/infisical:<version> # Replace <version> with the version you want to use
+          -e ENCRYPTION_KEY="<>" \
+          -e AUTH_SECRET="<>" \
+          -e DB_CONNECTION_URI="<>" \
+          -e REDIS_URL="<>" \
+          -e SITE_URL="<>" \
+          infisical/infisical:<version>
         ```
+
+        - The first volume mounts the HSM client files at `/opt/cloudhsm`, and the second mounts the issuer CA certificate at `/opt/cloudhsm/etc/customerCA.crt`
+        - `HSM_PIN`: The username and password of the HSM crypto user, separated by a colon
+        - `HSM_SLOT`: The slot number you found in the previous step
+        - `HSM_KEY_LABEL`: The label Infisical finds its keys by, which doesn't need to exist yet
 
         The other variables are the same as in a [standalone Docker deployment](/self-hosting/deployment-options/standalone-infisical).
       </Step>
@@ -1269,10 +1272,6 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         # ... The rest of the values.yaml file ...
         ```
 
-        <Warning>
-          Set `tag` to `v0.151.0-nightly-20251013.1` or later, the first Infisical version that supports AWS CloudHSM.
-        </Warning>
-
         Check that `/opt/cloudhsm/etc/cloudhsm-pkcs11.cfg` points to the issuer CA certificate at `/opt/cloudhsm/etc/customerCA.crt`. It does if you followed these steps.
       </Step>
       <Step>
@@ -1287,7 +1286,7 @@ If you bring your own HMAC key, it needs at least `CKA_CLASS`, `CKA_KEY_TYPE`, `
         Restart the deployment, so the changes take effect:
 
         ```bash
-        kubectl rollout restart deployment/infisical-infisical-standalone-infisical
+        kubectl rollout restart deployment -l component=infisical -n <namespace>
         ```
       </Step>
     </Steps>

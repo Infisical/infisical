@@ -48,12 +48,17 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
   </Step>
 
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb` with your keys and connection strings. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
+    Generate an encryption key and an auth secret, and run the command once for each:
+
+    ```bash
+    openssl rand -base64 32
+    ```
+
+    Create the configuration file `/etc/infisical/infisical.rb` with the two values and your connection strings. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
 
     ```ruby infisical.rb
-    # Replace these example keys with your own
-    infisical_core['ENCRYPTION_KEY'] = 'UbChdPj0wRvylLT0eGqDdJdyHmT8/CKnaKpKO01p+kY='
-    infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
+    infisical_core['ENCRYPTION_KEY'] = '<encryption-key>'
+    infisical_core['AUTH_SECRET'] = '<auth-secret>'
 
     infisical_core['DB_CONNECTION_URI'] = 'postgres://<db-username>:<db-password>@<db-host>:<db-port>/<db-name>'
     infisical_core['REDIS_URL'] = 'redis://<redis-host>:<redis-port>'

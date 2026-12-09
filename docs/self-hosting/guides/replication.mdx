@@ -41,7 +41,8 @@ Each region runs stateless application servers (which hold no persistent data) a
     A secondary region needs these environment variables:
 
     - `INFISICAL_PRIMARY_INSTANCE_URL`: The Infisical API endpoint of the primary region
-    - The connection details of the [PostgreSQL primary database and the read replica](/self-hosting/configuration/envars#postgresql)
+    - `DB_CONNECTION_URI`: The connection string of the PostgreSQL primary database
+    - `DB_READ_REPLICAS`: The connection details of the region's read replica, as a JSON array (see [PostgreSQL](/self-hosting/configuration/envars#postgresql))
     - The connection details of the region's [Redis instance](/self-hosting/configuration/envars#redis)
   </Tab>
 </Tabs>

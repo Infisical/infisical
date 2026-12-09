@@ -21,27 +21,27 @@ This reference architecture runs Infisical with high availability on Linux serve
 
 ### Network architecture
 
-All servers run in the 52.1.0.0/24 private network range with the following IP addresses:
+All servers run in the 10.0.0.0/24 private network range with the following IP addresses:
 
 | Service | IP address |
 |---------|------------|
-| External load balancer | 52.1.0.1 |
-| Internal load balancer | 52.1.0.2 |
-| etcd node 1 | 52.1.0.3 |
-| etcd node 2 | 52.1.0.4 |
-| etcd node 3 | 52.1.0.5 |
-| PostgreSQL node 1 | 52.1.0.6 |
-| PostgreSQL node 2 | 52.1.0.7 |
-| PostgreSQL node 3 | 52.1.0.8 |
-| Redis node 1 | 52.1.0.9 |
-| Redis node 2 | 52.1.0.10 |
-| Redis node 3 | 52.1.0.11 |
-| Sentinel node 1 | 52.1.0.12 |
-| Sentinel node 2 | 52.1.0.13 |
-| Sentinel node 3 | 52.1.0.14 |
-| Infisical node 1 | 52.1.0.15 |
-| Infisical node 2 | 52.1.0.16 |
-| Infisical node 3 | 52.1.0.17 |
+| External load balancer | 10.0.0.1 |
+| Internal load balancer | 10.0.0.2 |
+| etcd node 1 | 10.0.0.3 |
+| etcd node 2 | 10.0.0.4 |
+| etcd node 3 | 10.0.0.5 |
+| PostgreSQL node 1 | 10.0.0.6 |
+| PostgreSQL node 2 | 10.0.0.7 |
+| PostgreSQL node 3 | 10.0.0.8 |
+| Redis node 1 | 10.0.0.9 |
+| Redis node 2 | 10.0.0.10 |
+| Redis node 3 | 10.0.0.11 |
+| Sentinel node 1 | 10.0.0.12 |
+| Sentinel node 2 | 10.0.0.13 |
+| Sentinel node 3 | 10.0.0.14 |
+| Infisical node 1 | 10.0.0.15 |
+| Infisical node 2 | 10.0.0.16 |
+| Infisical node 3 | 10.0.0.17 |
 
 ## Setup
 
@@ -56,7 +56,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
     ```bash
     sudo apt update
-    sudo apt install etcd
+    sudo apt install -y etcd-server etcd-client
     ```
   </Step>
   <Step>
@@ -67,11 +67,11 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     data-dir: /var/lib/etcd
     initial-cluster-state: new
     initial-cluster-token: etcd-cluster-1
-    initial-cluster: etcd1=http://52.1.0.3:2380,etcd2=http://52.1.0.4:2380,etcd3=http://52.1.0.5:2380
-    initial-advertise-peer-urls: http://52.1.0.3:2380
-    listen-peer-urls: http://52.1.0.3:2380
-    listen-client-urls: http://52.1.0.3:2379,http://127.0.0.1:2379
-    advertise-client-urls: http://52.1.0.3:2379
+    initial-cluster: etcd1=http://10.0.0.3:2380,etcd2=http://10.0.0.4:2380,etcd3=http://10.0.0.5:2380
+    initial-advertise-peer-urls: http://10.0.0.3:2380
+    listen-peer-urls: http://10.0.0.3:2380
+    listen-client-urls: http://10.0.0.3:2379,http://127.0.0.1:2379
+    advertise-client-urls: http://10.0.0.3:2379
     ```
   </Step>
 </Steps>
@@ -95,8 +95,13 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
         ```bash
         sudo apt update
-        sudo apt install -y postgresql-14 postgresql-contrib-14 python3-pip
-        pip3 install patroni[etcd] psycopg2-binary
+        sudo apt install -y postgresql patroni
+        ```
+
+        The PostgreSQL package starts its own cluster. Patroni manages PostgreSQL, so stop it:
+
+        ```bash
+        sudo systemctl disable --now postgresql
         ```
       </Step>
       <Step>
@@ -116,11 +121,11 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         name: postgresql1
 
         restapi:
-          listen: 52.1.0.6:8008
-          connect_address: 52.1.0.6:8008
+          listen: 10.0.0.6:8008
+          connect_address: 10.0.0.6:8008
 
-        etcd:
-          hosts: 52.1.0.3:2379,52.1.0.4:2379,52.1.0.5:2379
+        etcd3:
+          hosts: 10.0.0.3:2379,10.0.0.4:2379,10.0.0.5:2379
 
         bootstrap:
           dcs:
@@ -180,10 +185,10 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the primary node (`52.1.0.9`) in `/etc/redis/redis.conf`:
+        Configure the primary node (`10.0.0.9`) in `/etc/redis/redis.conf`:
 
         ```conf
-        bind 52.1.0.9
+        bind 10.0.0.9
         port 6379
         dir /var/lib/redis
         maxmemory 3gb
@@ -193,23 +198,25 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the replica nodes (`52.1.0.10` and `52.1.0.11`), with each node's own address in `bind`:
+        Configure the replica nodes (`10.0.0.10` and `10.0.0.11`), with each node's own address in `bind`:
 
         ```conf
-        bind 52.1.0.10
+        bind 10.0.0.10
         port 6379
         dir /var/lib/redis
-        replicaof 52.1.0.9 6379
+        replicaof 10.0.0.9 6379
+        maxmemory 3gb
+        maxmemory-policy noeviction
         masterauth "your_redis_password"
         requirepass "your_redis_password"
         ```
       </Step>
       <Step>
-        Configure the Sentinel nodes (`52.1.0.12`, `52.1.0.13`, and `52.1.0.14`):
+        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`):
 
         ```conf
         port 26379
-        sentinel monitor mymaster 52.1.0.9 6379 2
+        sentinel monitor mymaster 10.0.0.9 6379 2
         sentinel auth-pass mymaster "your_redis_password"
         sentinel down-after-milliseconds mymaster 5000
         sentinel failover-timeout mymaster 60000
@@ -222,7 +229,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
 ### Step 4: Configure the HAProxy load balancer
 
-Install HAProxy on the internal load balancer and configure it to route traffic to PostgreSQL, Redis, and Infisical:
+Install HAProxy on the internal load balancer and configure it to route traffic to PostgreSQL and Infisical. Infisical finds the Redis primary through Sentinel, so Redis traffic doesn't go through HAProxy:
 
 ```conf haproxy.cfg expandable
 global
@@ -244,13 +251,6 @@ listen stats
     stats enable
     stats uri /
 
-resolvers hostdns
-    nameserver dns 127.0.0.11:53
-    resolve_retries 3
-    timeout resolve 1s
-    timeout retry 1s
-    hold valid 5s
-
 frontend postgres_master
     bind *:5000
     default_backend postgres_master_backend
@@ -263,35 +263,17 @@ backend postgres_master_backend
     option httpchk GET /master
     http-check expect status 200
     default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
-    server postgres-1 52.1.0.6:5432 check port 8008
-    server postgres-2 52.1.0.7:5432 check port 8008
-    server postgres-3 52.1.0.8:5432 check port 8008
+    server postgres-1 10.0.0.6:5432 check port 8008
+    server postgres-2 10.0.0.7:5432 check port 8008
+    server postgres-3 10.0.0.8:5432 check port 8008
 
 backend postgres_replica_backend
     option httpchk GET /replica
     http-check expect status 200
     default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
-    server postgres-1 52.1.0.6:5432 check port 8008
-    server postgres-2 52.1.0.7:5432 check port 8008
-    server postgres-3 52.1.0.8:5432 check port 8008
-
-frontend redis_master_frontend
-    bind *:6379
-    default_backend redis_master_backend
-
-backend redis_master_backend
-    option tcp-check
-    tcp-check send AUTH\ 123456\r\n
-    tcp-check expect string +OK
-    tcp-check send PING\r\n
-    tcp-check expect string +PONG
-    tcp-check send info\ replication\r\n
-    tcp-check expect string role:master
-    tcp-check send QUIT\r\n
-    tcp-check expect string +OK
-    server redis-1 52.1.0.9:6379 check inter 1s
-    server redis-2 52.1.0.10:6379 check inter 1s
-    server redis-3 52.1.0.11:6379 check inter 1s
+    server postgres-1 10.0.0.6:5432 check port 8008
+    server postgres-2 10.0.0.7:5432 check port 8008
+    server postgres-3 10.0.0.8:5432 check port 8008
 
 frontend infisical_frontend
     bind *:80
@@ -300,9 +282,9 @@ frontend infisical_frontend
 backend infisical_backend
     option httpchk GET /api/status
     http-check expect status 200
-    server infisical-1 52.1.0.15:8080 check inter 1s
-    server infisical-2 52.1.0.16:8080 check inter 1s
-    server infisical-3 52.1.0.17:8080 check inter 1s
+    server infisical-1 10.0.0.15:8080 check inter 1s
+    server infisical-2 10.0.0.16:8080 check inter 1s
+    server infisical-3 10.0.0.17:8080 check inter 1s
 ```
 
 ### Step 5: Deploy Infisical
@@ -330,14 +312,16 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set the connection strings to those services.
+    Create the configuration file `/etc/infisical/infisical.rb`. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
 
     ```ruby infisical.rb
     infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
     infisical_core['AUTH_SECRET'] = '<your-auth-secret>'
 
-    infisical_core['DB_CONNECTION_URI'] = 'postgres://<user>:<password>@52.1.0.2:5000/infisical'
-    infisical_core['REDIS_URL'] = 'redis://52.1.0.2:6379'
+    infisical_core['DB_CONNECTION_URI'] = 'postgres://<user>:<password>@10.0.0.2:5000/infisical'
+    infisical_core['REDIS_SENTINEL_HOSTS'] = '10.0.0.12:26379,10.0.0.13:26379,10.0.0.14:26379'
+    infisical_core['REDIS_SENTINEL_MASTER_NAME'] = 'mymaster'
+    infisical_core['REDIS_PASSWORD'] = 'your_redis_password'
 
     infisical_core['PORT'] = 8080
     ```
@@ -356,8 +340,8 @@ On each Infisical node:
 
 | What to check | How |
 |---------------|-----|
-| HAProxy statistics | Open `http://52.1.0.2:7000/haproxy?stats` |
+| HAProxy statistics | Open `http://10.0.0.2:7000/` |
 | Infisical logs | `sudo infisical-ctl tail` |
-| etcd cluster health | `etcdctl cluster-health` |
+| etcd cluster health | `etcdctl endpoint health --cluster` |
 | PostgreSQL cluster health | `patronictl list` |
 | Redis replication | `redis-cli info replication` |

@@ -64,6 +64,48 @@ Infisical reads all of its configuration from environment variables. For a minim
   - An interface IP address, such as `192.168.1.100`
 </ParamField>
 
+<ParamField query="HTTPS_ENABLED" type="bool" default="false" optional>
+  Set to `true` to mark session cookies as secure, so browsers send them only over HTTPS. Set it
+  only when users reach Infisical over HTTPS, or they can't stay logged in.
+</ParamField>
+
+<ParamField query="LICENSE_KEY" type="string" optional>
+  Your Enterprise license key, online or offline. See [Enterprise features](/self-hosting/ee).
+</ParamField>
+
+<ParamField query="CDN_HOST" type="string" optional>
+  The URL of a separate domain that serves Infisical's frontend assets, such as
+  `https://cdn.example.com`. See [CDN caching](/self-hosting/guides/cdn-caching).
+</ParamField>
+
+<ParamField query="INFISICAL_PRIMARY_INSTANCE_URL" type="string" optional>
+  The URL of the primary instance, which makes this instance a secondary one. A secondary instance
+  forwards write requests to the primary. See [Replication](/self-hosting/guides/replication).
+</ParamField>
+
+<ParamField query="INFISICAL_RUN_MODES" type="string" default="api,general-workers,secret-scanning" optional>
+  A comma-separated list of the parts of Infisical this instance runs, so you can scale them
+  separately:
+
+  - `api`: The API and web interface
+  - `general-workers`: The background job workers
+  - `secret-scanning`: The secret scanning workers
+</ParamField>
+
+<ParamField query="JWT_AUTH_LIFETIME" type="string" default="10d" optional>
+  How long a user's access token is valid for, such as `1h` or `10d`.
+</ParamField>
+
+<ParamField query="JWT_REFRESH_LIFETIME" type="string" default="90d" optional>
+  How long a user's refresh token is valid for, which sets how long a user stays logged in without
+  entering their credentials again. An organization's own token expiration setting overrides it.
+</ParamField>
+
+<ParamField query="KMS_ROOT_KEY_RETENTION_DAYS" type="int" default="7" optional>
+  The number of days, from 1 to 90, to keep a root key for after you rotate it. See
+  [Rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+</ParamField>
+
 <ParamField query="TELEMETRY_ENABLED" type="string" default="true" optional>
   Set to `false` to turn off the telemetry Infisical sends to help improve the product.
 </ParamField>
@@ -511,6 +553,26 @@ If you set only some of these variables, such as a bucket without a region, Infi
 
 <ParamField query="OBJECT_STORAGE_S3_SECRET_ACCESS_KEY" type="string" optional>
   The secret access key for `OBJECT_STORAGE_S3_ACCESS_KEY_ID`.
+</ParamField>
+
+### Hardware security module (optional)
+
+Set these to protect Infisical's root key with a hardware security module (HSM). See [HSM integration](/self-hosting/guides/hsm-integration).
+
+<ParamField query="HSM_LIB_PATH" type="string" optional>
+  The path to the HSM's PKCS#11 library.
+</ParamField>
+
+<ParamField query="HSM_PIN" type="string" optional>
+  The PIN that Infisical logs in to the HSM with.
+</ParamField>
+
+<ParamField query="HSM_SLOT" type="int" default="0" optional>
+  The HSM slot that holds the key.
+</ParamField>
+
+<ParamField query="HSM_KEY_LABEL" type="string" optional>
+  The label Infisical finds its HSM keys by.
 </ParamField>
 
 ## Email service

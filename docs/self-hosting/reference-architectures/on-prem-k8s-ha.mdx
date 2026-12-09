@@ -125,10 +125,10 @@ The CloudNativePG operator runs PostgreSQL with high availability:
 
 ### Redis
 
-Redis runs from the [Bitnami Helm chart](https://github.com/bitnami/charts/tree/main/bitnami/redis) as one Redis instance per cluster without replication. It's backed up to object storage regularly, and restored from the latest backup during a failover.
+Redis runs from the [Bitnami Helm chart](https://github.com/bitnami/charts/tree/main/bitnami/redis) as one Redis instance per cluster without replication. You back it up to object storage regularly, and restore the latest backup during a failover (see [Redis backup and restore](#redis-backup-and-restore)).
 
 <Note>
-  Infisical doesn't support Redis cluster mode. Because this setup is active-passive, a single Redis instance restored from backup is enough for failover.
+  Because this setup is active-passive, a single Redis instance restored from backup is enough for failover, so you don't need Redis Sentinel or Redis Cluster.
 </Note>
 
 ## Backup and restore
@@ -146,39 +146,15 @@ We recommend periodically restoring from a backup to verify the backup and resto
 
 ### Redis backup and restore
 
-Each Redis instance is backed up through a Kubernetes CronJob that:
+Unlike PostgreSQL, Redis has no built-in backup in this setup, so you set up your own. For example, run a Kubernetes CronJob that takes a snapshot of each Redis instance over the network and uploads it to object storage:
 
-1. Executes the Redis `SAVE` command
-2. Copies the resulting `dump.rdb` to object storage
-3. Manages backup retention
-
-Here's what the job looks like:
-
-```yaml redis-backup-cronjob.yaml expandable
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-name: redis-backup
-spec:
-schedule: "0 * * * *"  # Every hour
-jobTemplate:
-    spec:
-    template:
-        spec:
-        containers:
-        - name: redis-backup
-            image: bitnami/redis
-            command:
-            - /bin/sh
-            - -c
-            - |
-            redis-cli -a $REDIS_PASSWORD save
-            mc cp /data/dump.rdb object-store/redis-backups/
-        volumes:
-        - name: redis-data
-            persistentVolumeClaim:
-            claimName: redis-data
+```bash
+redis-cli -h <redis-service> -a "$REDIS_PASSWORD" --rdb /backup/dump.rdb
 ```
+
+Then upload `/backup/dump.rdb` with your object storage's CLI, and expire old backups with a lifecycle rule. The job's image needs both `redis-cli` and that CLI.
+
+Redis holds pending background jobs, such as secret rotations, syncs, and webhook deliveries. Jobs queued after the last backup are lost when you restore it, so check those features after a failover.
 
 During a failover, an operator restores the latest Redis backup from object storage to the passive data center by hand.
 

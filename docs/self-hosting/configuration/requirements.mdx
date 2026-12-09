@@ -15,7 +15,7 @@ These are the minimum resources for a self-hosted Infisical instance. Your exact
 
 ### Storage
 
-Infisical stores all persistent data in the database, so it doesn't need file storage. Its logs and metrics are saved to disk, so we recommend provisioning 1-2 GB of storage for each instance.
+Infisical stores all persistent data in the database, so it doesn't need file storage. The Linux package writes its logs to disk, so provision 1-2 GB of storage for each instance that runs it. Containers write their logs to standard output.
 
 ### CPU and memory
 
@@ -59,8 +59,8 @@ Infisical won't start if it can't connect to Redis. If Redis becomes unreachable
 
 Redis requirements:
 
-- Use Redis 6.x or 7.x, at least version 6.2
-- Run Redis Standalone (with or without high availability) or Redis Sentinel (see [Redis configuration](/self-hosting/configuration/envars#redis) for the environment variables each mode needs)
+- Use Redis 6.x, 7.x, or 8.x, at least version 6.2
+- Run Redis Standalone (with or without high availability), Redis Sentinel, or Redis Cluster (see [Redis configuration](/self-hosting/configuration/envars#redis) for the environment variables each mode needs)
 - For small deployments, 2 vCPU, 4 GB RAM, and 30 GB SSD is enough
 - Set the eviction policy to `noeviction`. Because Redis holds queue and coordination state, evicting keys under memory pressure would silently drop work
 - Enable persistence (AOF, or RDB snapshots at minimum) and back up Redis, because pending background jobs such as secret rotations, syncs, and webhook deliveries are lost if Redis restarts empty
