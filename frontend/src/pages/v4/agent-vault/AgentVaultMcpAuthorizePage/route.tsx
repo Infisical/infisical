@@ -7,8 +7,8 @@ import { fetchOrganizations, organizationKeys } from "@app/hooks/api/organizatio
 
 import { AgentVaultMcpAuthorizePage } from "./AgentVaultMcpAuthorizePage";
 
-// The app's OAuth query string, as core's /authorize passed it on, plus the organization picked on this page. Every
-// field is optional so an incomplete link reaches the page and is explained there.
+// The app's OAuth query string, as Agent Vault's /authorize passed it on, plus the organization picked on this page.
+// Every field is optional so an incomplete link reaches the page and is explained there.
 const SearchSchema = z.object({
   response_type: z.string().optional(),
   client_id: z.string().optional(),

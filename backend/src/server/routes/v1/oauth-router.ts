@@ -57,9 +57,7 @@ const resourceSchema = z
   .string()
   .max(2048)
   .optional()
-  .describe(
-    "The server the token is for (RFC 8707): the Infisical MCP server's URL, or an Agent Vault proxy's MCP endpoint URL."
-  );
+  .describe("The server the token is for (RFC 8707). Only the Infisical MCP server's URL is supported.");
 
 const tokenExchangeAudienceSchema = z
   .string()
@@ -348,16 +346,16 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
       })
     },
     handler: async (req, res) => {
-      // Validates client + redirect URI before redirecting to core's consent page (never redirect to an unregistered
-      // URI per RFC 6749 §3.1.2.4). A product resource goes to its own same-origin page, which validates them there.
-      const { requirePkce, path } = await server.services.oauthClient.getAuthorizeRedirect({
+      // Validates client + redirect URI before redirecting (never redirect to an
+      // unregistered URI per RFC 6749 §3.1.2.4)
+      const info = await server.services.oauthClient.getAuthorizeInfo({
         clientId: req.query.client_id,
         redirectUri: req.query.redirect_uri,
         resource: req.query.resource
       });
 
       // Surface the PKCE requirement up front rather than after the user has consented
-      if (requirePkce && !req.query.code_challenge) {
+      if (info.requirePkce && !req.query.code_challenge) {
         throw new BadRequestError({ message: "This OAuth client requires PKCE (code_challenge is missing)" });
       }
 
@@ -368,7 +366,7 @@ export const registerOAuthRouter = async (server: FastifyZodProvider) => {
         .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value as string)}`)
         .join("&");
 
-      void res.redirect(`${path}?${query}`);
+      void res.redirect(`/organization/oauth-consent?${query}`);
     }
   });
 

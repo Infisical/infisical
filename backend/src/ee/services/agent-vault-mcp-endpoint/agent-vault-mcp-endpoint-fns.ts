@@ -8,6 +8,24 @@ export const AGENT_VAULT_MCP_ENDPOINT_PATH = "/mcp";
 
 export const AGENT_VAULT_MCP_PUBLIC_URL_MAX_LENGTH = 2048;
 
+// Agent Vault's own authorization server entry. Only /authorize differs from core's OAuth server, so core's /authorize
+// keeps serving Infisical's MCP server alone; codes and tokens still come from core's token endpoint.
+export const AGENT_VAULT_MCP_OAUTH_PATH = "/api/v1/agent-vault/mcp/oauth";
+
+// The approval page the authorize route sends the browser to.
+export const AGENT_VAULT_MCP_CONSENT_PATH = "/agent-vault/mcp/authorize";
+
+// Throws without SITE_URL, like core's getMcpOauthUrls.
+export const getAgentVaultMcpOauthUrls = () => {
+  const { issuer: coreIssuer } = getMcpOauthUrls();
+  const issuer = `${getConfig().SITE_URL}${AGENT_VAULT_MCP_OAUTH_PATH}`;
+  return {
+    issuer,
+    authorizationEndpoint: `${issuer}/authorize`,
+    tokenEndpoint: `${coreIssuer}/token`
+  };
+};
+
 // The resource (RFC 8707) an app asks for and the token's `aud`: the stored public URL, which is canonical, plus the
 // one path the proxy serves the endpoint on.
 export const toMcpResource = (publicUrl: string) => `${publicUrl}${AGENT_VAULT_MCP_ENDPOINT_PATH}`;
@@ -84,7 +102,7 @@ export const toMcpEndpointConfig = (proxy: { mcpEndpointEnabled?: boolean | null
   return {
     enabled: true,
     publicUrl: proxy.mcpPublicUrl,
-    authorizationServer: getMcpOauthUrls().issuer
+    authorizationServer: getAgentVaultMcpOauthUrls().issuer
   };
 };
 

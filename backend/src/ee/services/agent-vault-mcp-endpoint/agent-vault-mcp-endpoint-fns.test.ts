@@ -78,7 +78,7 @@ describe("MCP public URL", () => {
     expect(toMcpEndpointConfig(on)).toEqual({
       enabled: true,
       publicUrl: "https://mcp.example.com",
-      authorizationServer: "https://app.infisical.com/api/v1/oauth"
+      authorizationServer: "https://app.infisical.com/api/v1/agent-vault/mcp/oauth"
     });
     expect(toMcpEndpointConfig({ ...on, mcpEndpointEnabled: false })).toBeNull();
     expect(toMcpEndpointView(on)).toEqual({ url: "https://mcp.example.com/mcp" });

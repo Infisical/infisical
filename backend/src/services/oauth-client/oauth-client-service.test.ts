@@ -1,7 +1,7 @@
 import { OrgPermissionActions, OrgPermissionSubjects } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 
 import { computePkceChallenge } from "./oauth-client-fns";
 import { oauthClientServiceFactory } from "./oauth-client-service";
@@ -445,7 +445,6 @@ describe("Organization MCP connections", () => {
 });
 
 const AV_RESOURCE = "https://mcp.acme.com/mcp";
-const AV_CONSENT_PATH = "/agent-vault/mcp/authorize";
 
 describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
   beforeAll(async () => {
@@ -458,7 +457,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
   });
 
   const createAvService = (checkRefresh = vi.fn().mockResolvedValue({ refused: false })) => {
-    const provider = { consentPath: AV_CONSENT_PATH, checkRefresh };
+    const provider = { checkRefresh };
     const setup = createService({
       mcpEnabled: false,
       oauthResourceProviders: { [OauthAuthorizationResource.AgentVaultMcp]: provider }
@@ -482,60 +481,20 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
     ...overrides
   });
 
-  test("/authorize sends any resource that isn't the MCP server to the product's page without looking it up", async () => {
+  test("core's /authorize still refuses an Agent Vault proxy URL, which has its own authorize route", async () => {
     const { service } = createAvService();
 
     await expect(
-      service.getAuthorizeRedirect({
-        clientId: registeredClient.clientId,
-        redirectUri: REDIRECT_URI,
-        resource: "https://unknown.example.com/mcp"
-      })
-    ).resolves.toMatchObject({ path: AV_CONSENT_PATH });
-  });
-
-  test.each([
-    ["an unregistered redirect URI", { redirectUri: "https://attacker.example.com/callback" }],
-    ["no PKCE", {}]
-  ])(
-    "/authorize sends a product resource with %s to the product's same-origin page, which explains it",
-    async (_label, overrides) => {
-      const { service, oauthClientDAL } = createAvService();
-
-      await expect(
-        service.getAuthorizeRedirect({
-          clientId: registeredClient.clientId,
-          redirectUri: REDIRECT_URI,
-          resource: AV_RESOURCE,
-          ...overrides
-        })
-      ).resolves.toEqual({ requirePkce: false, path: AV_CONSENT_PATH });
-      expect(oauthClientDAL.findOne).not.toHaveBeenCalled();
-    }
-  );
-
-  test("/authorize keeps another spelling of the Infisical MCP server's URL with core", async () => {
-    const { service } = createAvService();
-
-    await expect(
-      service.getAuthorizeRedirect({
-        clientId: registeredClient.clientId,
-        redirectUri: REDIRECT_URI,
-        resource: "https://APP.example.com/api/mcp/"
-      })
-    ).rejects.toThrow("Unsupported resource 'https://APP.example.com/api/mcp/'");
-  });
-
-  test("without a registered product, an unknown resource is refused as before", async () => {
-    const { service } = createService({ mcpEnabled: true });
-
-    await expect(
-      service.getAuthorizeRedirect({
+      service.getAuthorizeInfo({
         clientId: registeredClient.clientId,
         redirectUri: REDIRECT_URI,
         resource: AV_RESOURCE
       })
-    ).rejects.toThrow(`Unsupported resource '${AV_RESOURCE}'`);
+    ).rejects.toThrow(
+      new BadRequestError({
+        message: `Unsupported resource '${AV_RESOURCE}'. The only resource tokens can be issued for is '${MCP_RESOURCE}'.`
+      })
+    );
   });
 
   test("core's consent page refuses a product resource", async () => {
@@ -653,7 +612,9 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
 
   const mockAvRefreshToken = (
     setup: ReturnType<typeof createAvService>,
-    { oauthResourceKind }: { oauthResourceKind?: string } = { oauthResourceKind: "agent-vault-mcp" }
+    { oauthResourceKind, aud = AV_RESOURCE }: { oauthResourceKind?: string; aud?: string | null } = {
+      oauthResourceKind: "agent-vault-mcp"
+    }
   ) => {
     setup.tokenService.validateRefreshToken.mockResolvedValue({
       decodedToken: {
@@ -662,7 +623,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
         organizationId: "org-id",
         oauthClientId: PUBLIC_CLIENT_ID,
         scopes: [],
-        aud: AV_RESOURCE,
+        aud: aud ?? undefined,
         oauthResourceKind
       },
       tokenVersion: { id: "session-id", accessVersion: 1 },
@@ -713,8 +674,35 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
 
     const tokens = (await refreshAv(setup)) as { access_token: string };
 
+    expect(setup.oauthAuthorizationDAL.findOne).toHaveBeenCalledWith({ sessionId: "session-id" }, "tx");
+    expect(setup.provider.checkRefresh).toHaveBeenCalledTimes(1);
     expect(setup.oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
     expect(crypto.jwt().decode(tokens.access_token)).toMatchObject({ oauthResourceKind: "agent-vault-mcp" });
+  });
+
+  test.each([MCP_RESOURCE, "https://APP.example.com/api/mcp/"])(
+    "refreshing an Infisical MCP token (aud %s) reads no authorization row and never asks the product",
+    async (aud) => {
+      const setup = createAvService();
+      mockAvRefreshToken(setup, { aud });
+
+      const tokens = (await refreshAv(setup)) as { access_token: string };
+
+      expect(setup.oauthAuthorizationDAL.findOne).not.toHaveBeenCalled();
+      expect(setup.provider.checkRefresh).not.toHaveBeenCalled();
+      expect(setup.oauthAuthorizationDAL.insertIfMissing).toHaveBeenCalled();
+      expect(crypto.jwt().decode(tokens.access_token)).not.toHaveProperty("oauthResourceKind");
+    }
+  );
+
+  test("refreshing a REST API token reads no authorization row", async () => {
+    const setup = createAvService();
+    mockAvRefreshToken(setup, { aud: null });
+
+    await refreshAv(setup);
+
+    expect(setup.oauthAuthorizationDAL.findOne).not.toHaveBeenCalled();
+    expect(setup.provider.checkRefresh).not.toHaveBeenCalled();
   });
 
   test("a refresh the product refuses ends the sign-in", async () => {

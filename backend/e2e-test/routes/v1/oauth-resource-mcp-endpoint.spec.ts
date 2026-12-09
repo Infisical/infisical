@@ -77,13 +77,33 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
   test("/authorize refuses a PKCE method other than S256", async () => {
     const res = await testServer.inject({
       method: "GET",
-      url: `/api/v1/oauth/authorize?${authorizeQuery({ code_challenge_method: "plain" })}`
+      url: `/api/v1/agent-vault/mcp/oauth/authorize?${authorizeQuery({ code_challenge_method: "plain" })}`
     });
     expect(res.statusCode).toBe(422);
   });
 
+  test("core's /authorize still refuses a proxy's MCP URL", async () => {
+    const res = await testServer.inject({ method: "GET", url: `/api/v1/oauth/authorize?${authorizeQuery()}` });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain(`Unsupported resource '${RESOURCE}'`);
+  });
+
   test("signs in, resolves, refreshes, and stops working once revoked", async () => {
-    const authorize = await testServer.inject({ method: "GET", url: `/api/v1/oauth/authorize?${authorizeQuery()}` });
+    const metadata = await testServer.inject({
+      method: "GET",
+      url: "/.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth"
+    });
+    expect(metadata.statusCode, metadata.payload).toBe(200);
+    const { authorization_endpoint: authorizationEndpoint, token_endpoint: tokenEndpoint } = metadata.json() as {
+      authorization_endpoint: string;
+      token_endpoint: string;
+    };
+    expect(tokenEndpoint).toBe("http://localhost:8080/api/v1/oauth/token");
+
+    const authorize = await testServer.inject({
+      method: "GET",
+      url: `${new URL(authorizationEndpoint).pathname}?${authorizeQuery()}`
+    });
     expect(authorize.statusCode).toBe(302);
     expect(authorize.headers.location).toMatch(/^\/agent-vault\/mcp\/authorize\?/);
 

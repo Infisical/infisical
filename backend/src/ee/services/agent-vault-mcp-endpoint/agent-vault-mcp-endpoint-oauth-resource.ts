@@ -6,22 +6,19 @@ import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault
 import { isEndedOauthSession } from "../agent-vault-session/agent-vault-session-fns";
 import { fromMcpResource } from "./agent-vault-mcp-endpoint-fns";
 
-export const AGENT_VAULT_MCP_CONSENT_PATH = "/agent-vault/mcp/authorize";
-
 type TAgentVaultMcpEndpointOauthResourceDep = {
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findByOauthTokenSessionId">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByMcpPublicUrlInOrgs">;
   membershipDAL: Pick<TMembershipDALFactory, "transaction" | "isUserProjectMember">;
 };
 
-// Agent Vault's side of a proxy's MCP endpoint in core's OAuth server. Core sends the browser to the consent page and
-// asks checkRefresh before every refresh; a refusal deletes the sign-in, which ends the MCP session through its link.
+// Agent Vault's side of a proxy's MCP endpoint in core's OAuth server. Core asks checkRefresh before every refresh; a
+// refusal deletes the sign-in, which ends the MCP session through its link.
 export const agentVaultMcpEndpointOauthResourceFactory = ({
   agentVaultSessionDAL,
   agentVaultProxyDAL,
   membershipDAL
 }: TAgentVaultMcpEndpointOauthResourceDep): TOauthResourceProvider => ({
-  consentPath: AGENT_VAULT_MCP_CONSENT_PATH,
   // Reads the primary, since a refusal ends the sign-in for good and a replica may trail a change that allows it. A
   // database error throws, which fails only this refresh. The endpoint being off is no reason to refuse: it keeps
   // sessions, and apps resume once it is back on.

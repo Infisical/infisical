@@ -827,17 +827,17 @@ export const oauthClientServiceFactory = ({
     };
   };
 
-  // Infisical's own MCP server and the products' resources share one /authorize. A resource that isn't the MCP server goes
-  // to the product's consent page without being looked up, so this unauthenticated redirect never says which URLs
-  // belong to a customer; the page decides after sign-in, inside the user's own orgs.
-  const $providerFor = (resource: string | undefined) => {
-    if (resource === undefined) return null;
-    const { mcpResource } = getMcpOauthUrls();
-    if (removeTrailingSlash(resource) === mcpResource) return null;
-    // A spelling of the MCP server's URL (another case, a trailing dot) stays with core, which names the right URL.
+  const $isMcpServerResource = (resource: string) => {
+    let mcpResource: string;
+    try {
+      ({ mcpResource } = getMcpOauthUrls());
+    } catch {
+      // Without SITE_URL nothing can be told apart, so the caller treats the token as possibly a product's.
+      return false;
+    }
+    if (removeTrailingSlash(resource) === mcpResource) return true;
     const canonical = canonicalizeOauthResourceUrl(resource);
-    if (canonical && canonical === canonicalizeOauthResourceUrl(mcpResource)) return null;
-    return oauthResourceProviders[OauthAuthorizationResource.AgentVaultMcp] ?? null;
+    return Boolean(canonical) && canonical === canonicalizeOauthResourceUrl(mcpResource);
   };
 
   // The checks that make a redirect safe to send at all: a known client, the code grant, a registered redirect URI.
@@ -849,25 +849,6 @@ export const oauthClientServiceFactory = ({
       throw new BadRequestError({ message: "Redirect URI is not registered for this OAuth client" });
     }
     return client;
-  };
-
-  const getAuthorizeRedirect = async ({
-    clientId,
-    redirectUri,
-    resource
-  }: {
-    clientId: string;
-    redirectUri: string;
-    resource?: string;
-  }) => {
-    // The product's page checks the client, redirect URI and PKCE itself after sign-in and explains a refusal there,
-    // instead of the browser showing a raw error. The redirect is same-origin, so nothing is ever sent to an
-    // unregistered redirect URI (RFC 6749 3.1.2.4).
-    const provider = $providerFor(resource);
-    if (provider) return { requirePkce: false, path: provider.consentPath };
-
-    const info = await getAuthorizeInfo({ clientId, redirectUri, resource });
-    return { requirePkce: info.requirePkce, path: "/organization/oauth-consent" };
   };
 
   // The app a product's consent page names. Validates the client and redirect URI first, so the page only ever redirects
@@ -1440,11 +1421,17 @@ export const oauthClientServiceFactory = ({
 
     // A product's resource is chosen by the session's authorization row, not by the token's claims: a token re-signed by a
     // pod from before the claim existed would otherwise lose it and be recorded below as an Infisical MCP connection.
+    // Only a token that could be a product's is looked up, so core's own tokens refresh with the queries they always had.
     // Read on the primary, since a consent a moment ago may not have reached the replica and a missing row would end
     // the sign-in.
-    const authorization = await oauthAuthorizationDAL.transaction((tx) =>
-      oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
-    );
+    const mayBeProductResource =
+      Boolean(oauthDecodedToken.oauthResourceKind) ||
+      Boolean(oauthDecodedToken.aud && !$isMcpServerResource(oauthDecodedToken.aud));
+    const authorization = mayBeProductResource
+      ? await oauthAuthorizationDAL.transaction((tx) =>
+          oauthAuthorizationDAL.findOne({ sessionId: tokenVersion.id }, tx)
+        )
+      : undefined;
     const resourceKind: TOauthProviderResource | undefined =
       authorization?.resource === OauthAuthorizationResource.AgentVaultMcp
         ? OauthAuthorizationResource.AgentVaultMcp
@@ -1597,7 +1584,6 @@ export const oauthClientServiceFactory = ({
     deleteOauthClient,
     rotateOauthClientSecret,
     getAuthorizeInfo,
-    getAuthorizeRedirect,
     getResourceClient,
     getResourceDenyUrl,
     authorizeConsent,

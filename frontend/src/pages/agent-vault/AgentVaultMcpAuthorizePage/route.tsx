@@ -12,8 +12,8 @@ import { fetchUserProjectPermissions, roleQueryKeys } from "@app/hooks/api/roles
 import { AgentVaultMcpAuthorizePage } from "./AgentVaultMcpAuthorizePage";
 import { toAuthorizationRequestParams } from "./authorizeSearch";
 
-// The app's OAuth query string, as core's /authorize passed it on, plus the organization picked on this page. Every
-// field is optional so an incomplete link reaches the page and is explained there.
+// The app's OAuth query string, as Agent Vault's /authorize passed it on, plus the organization picked on this page.
+// Every field is optional so an incomplete link reaches the page and is explained there.
 const AuthorizeSearchSchema = z.object({
   response_type: z.string().optional(),
   client_id: z.string().optional(),

@@ -481,14 +481,17 @@ product's scopes, so a connection only lists the tools of products it was grante
 
 **Resources products serve.** A product can serve its own OAuth resource (Agent Vault's proxy MCP endpoint) through
 `oauthResourceProviders` (`oauth-resource-provider-types.ts`), filled in by reference in `server/routes/index.ts` after
-the product's services are built. `/authorize` sends any resource that isn't Infisical's MCP server to the provider's
-`consentPath` without looking it up; the product resolves and checks the resource itself, then calls
-`authorizeResourceConsent`, writing its own row in core's transaction (`recordConsent`). Tokens carry the
-`oauthResourceKind` claim and `aud` = the canonical resource URL, and `inject-identity.ts` refuses them everywhere.
-`verifyResourceAccessToken` is the only way to accept one, and it applies the org's sign-in policy to the token's user,
-because the product's request authenticates as something else (a proxy). Refresh asks the provider's `checkRefresh`: a refusal deletes
-the sign-in, a thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP endpoint")
-before touching Agent Vault's side.
+the product's services are built. Core's `/authorize` and consent page serve only Infisical's MCP server and refuse any
+other resource; a product publishes its own authorization server entry (RFC 8414 metadata and its own `/authorize`,
+Agent Vault's at `/api/v1/agent-vault/mcp/oauth`) that names core's token endpoint, so codes and tokens are still
+core's. The product resolves and checks the resource itself, then calls `authorizeResourceConsent`, writing its own row
+in core's transaction (`recordConsent`). Tokens carry the `oauthResourceKind` claim and `aud` = the canonical resource
+URL, and `inject-identity.ts` refuses them everywhere. `verifyResourceAccessToken` is the only way to accept one, and it
+applies the org's sign-in policy to the token's user, because the product's request authenticates as something else (a
+proxy). Refresh reads the authorization row only for a token that carries the claim or whose `aud` isn't Infisical's MCP
+server, so core's own tokens refresh as before, and asks the provider's `checkRefresh`: a refusal deletes the sign-in, a
+thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP endpoint") before touching
+Agent Vault's side.
 
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
 `oauth_authorizations` (`oauth-authorization-dal.ts`), because the session row holds none of them and the
