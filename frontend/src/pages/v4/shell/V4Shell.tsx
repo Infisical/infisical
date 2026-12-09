@@ -4,10 +4,17 @@ import { HuePortal } from "@infisical/cipher/scope";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { PageEndMarks } from "@infisical/cipher/ui/page-end-marks";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
-import { type LinkOptions, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import {
+  type LinkOptions,
+  useMatches,
+  useNavigate,
+  useParams,
+  useRouterState
+} from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -49,6 +56,12 @@ import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 
 import styles from "./shell.module.css";
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    pageEndMarks?: false;
+  }
+}
 
 const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
@@ -138,6 +151,9 @@ export const V4Shell = ({
   const session = useV4Session();
   const { orgId = session.organization.id } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
+  const pageEndMarks = useMatches({
+    select: (matches) => matches.at(-1)?.staticData.pageEndMarks !== false
+  });
   const navigate = useNavigate();
   const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -378,6 +394,7 @@ export const V4Shell = ({
               })}
             />
             <PageGutter className={styles.content}>{content}</PageGutter>
+            {pageEndMarks && <PageEndMarks />}
           </AppInset>
           {chrome.dialog}
           <CommandPalette
