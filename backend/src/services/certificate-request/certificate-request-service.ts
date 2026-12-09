@@ -44,6 +44,7 @@ import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 import {
   attachIssuedCertificate,
+  recordApprovedRenewalIssued,
   recordCertificateRequestFailure,
   TRecordCertificateRequestFailureDeps
 } from "./certificate-request-fns";
@@ -785,6 +786,25 @@ export const certificateRequestServiceFactory = ({
     };
   };
 
+  const recordApprovedRenewalIssuedForRequest = ({
+    certificateRequest,
+    certificateId
+  }: {
+    certificateRequest: TCertificateRequests;
+    certificateId: string;
+  }) =>
+    recordApprovedRenewalIssued(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL
+      },
+      { certificateRequest, certificateId }
+    );
+
   return {
     createCertificateRequest,
     getCertificateRequest,
@@ -792,6 +812,7 @@ export const certificateRequestServiceFactory = ({
     updateCertificateRequestStatus,
     recordIssuanceFailure,
     attachCertificateToRequest,
+    recordApprovedRenewalIssued: recordApprovedRenewalIssuedForRequest,
     cancelCertificateRequest,
     listCertificateRequests
   };

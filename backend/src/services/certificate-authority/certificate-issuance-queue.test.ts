@@ -81,11 +81,27 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
   const certificateRequestDAL = {
     findById: vi.fn().mockResolvedValue({ id: CERTIFICATE_REQUEST_ID, status: CertificateRequestStatus.PENDING }),
     setPendingMessage: vi.fn(),
-    transitionToPendingValidation: vi.fn().mockResolvedValue(true)
+    transitionToPendingValidation: vi.fn().mockResolvedValue(true),
+    attachCertificateIfUnlinked: vi.fn().mockResolvedValue({ id: CERTIFICATE_REQUEST_ID })
   };
   const certificateRequestService = {
     updateCertificateRequestStatus: vi.fn().mockResolvedValue(undefined),
-    attachCertificateToRequest: vi.fn().mockResolvedValue(undefined)
+    attachCertificateToRequest: vi.fn().mockResolvedValue(undefined),
+    recordApprovedRenewalIssued: vi.fn().mockResolvedValue(undefined)
+  };
+  const certificateSyncDAL = {
+    findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]),
+    addCertificates: vi.fn().mockResolvedValue([]),
+    findByPkiSyncAndCertificate: vi.fn().mockResolvedValue(undefined),
+    updateSyncMetadata: vi.fn().mockResolvedValue(undefined),
+    primaryNode: vi.fn().mockReturnValue({ primary: true })
+  };
+  const pkiSyncDAL = {
+    find: vi.fn().mockResolvedValue([])
+  };
+  const pkiSyncQueue = {
+    queuePkiSyncSyncCertificatesById: vi.fn().mockResolvedValue(undefined),
+    queuePkiSyncLinkMatchingCertificates: vi.fn().mockResolvedValue(undefined)
   };
 
   certificateIssuanceQueueFactory({
@@ -95,6 +111,12 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
     certificateDAL,
     certificateRequestDAL,
     certificateRequestService,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    pkiSyncQueue,
+    certificateAlertEventEmitter: { notify: vi.fn() },
+    projectDAL: { findById: vi.fn().mockResolvedValue({ orgId: "org-1" }) },
+    telemetryService: { sendPostHogEvents: vi.fn() },
     ...extraDeps
   } as unknown as Parameters<typeof certificateIssuanceQueueFactory>[0]);
 
@@ -119,7 +141,10 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
     certificateAuthorityDAL,
     certificateDAL,
     certificateRequestDAL,
-    certificateRequestService
+    certificateRequestService,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    pkiSyncQueue
   });
 };
 
@@ -222,6 +247,66 @@ describe("certificate issuance queue, DigiCert renewals", () => {
     await expect(runJob({ externalConfiguration: { reissue: true }, csr: "csr" })).rejects.toThrow(
       "invalid_order_status"
     );
+  });
+
+  test("uses the authorized Application scope on immediate DigiCert attachment for filter reconciliation", async () => {
+    const runJob = buildQueue();
+    digicertFns.orderCertificate.mockResolvedValue({ ...digicertResult, immediateCertificateId: 50099 });
+    digicertFns.fetchAndAttachIssuedCertificate.mockImplementation(
+      async ({ onAttachCertificate }: { onAttachCertificate?: (certId: string, tx: unknown) => Promise<boolean> }) => {
+        if (onAttachCertificate) await onAttachCertificate("issued-digicert", { tx: true });
+        return {
+          certificateId: "issued-digicert",
+          certificatePem: "",
+          replacedCertificateId: "chained-cert"
+        };
+      }
+    );
+
+    await runJob({ applicationId: "app-1" });
+
+    expect(digicertFns.fetchAndAttachIssuedCertificate).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: "app-1" })
+    );
+    expect(runJob.certificateRequestDAL.attachCertificateIfUnlinked).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      "issued-digicert",
+      { tx: true }
+    );
+    expect(runJob.certificateDAL.updateById).not.toHaveBeenCalled();
+    expect(runJob.pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).toHaveBeenCalledWith({
+      certificateId: "issued-digicert",
+      applicationId: "app-1"
+    });
+    expect(runJob.pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).toHaveBeenCalledWith({
+      certificateId: "chained-cert",
+      applicationId: "app-1"
+    });
+  });
+
+  test("does not promote an unscoped immediate DigiCert renewal into a predecessor's reassigned Application", async () => {
+    const runJob = buildQueue();
+    runJob.certificateDAL.findById.mockResolvedValue({
+      id: ORIGINAL_CERTIFICATE_ID,
+      applicationId: "app-reassigned",
+      externalMetadata: { type: CaType.DIGICERT, orderId: ORDER_ID, certificateId: 50001 }
+    });
+    digicertFns.orderCertificate.mockResolvedValue({ ...digicertResult, immediateCertificateId: 50099 });
+    digicertFns.fetchAndAttachIssuedCertificate.mockImplementation(
+      async ({ onAttachCertificate }: { onAttachCertificate?: (certId: string, tx: unknown) => Promise<boolean> }) => {
+        if (onAttachCertificate) await onAttachCertificate("issued-digicert", { tx: true });
+        return {
+          certificateId: "issued-digicert",
+          certificatePem: "",
+          replacedCertificateId: null
+        };
+      }
+    );
+
+    await runJob({});
+
+    expect(runJob.certificateDAL.updateById).not.toHaveBeenCalled();
+    expect(runJob.pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).not.toHaveBeenCalled();
   });
 });
 
