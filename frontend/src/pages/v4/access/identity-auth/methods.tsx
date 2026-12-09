@@ -1,6 +1,4 @@
 import type { ReactNode } from "react";
-import { FieldDescription } from "@infisical/cipher/ui/field";
-import { Stack } from "@infisical/cipher/ui/layout";
 import type { DataListItem } from "@infisical/cipher/ui/list";
 
 import {
@@ -46,6 +44,7 @@ import { useV4Adapter } from "../../data/adapters";
 import type { V4QueryResult } from "../../data/contract";
 import { useOrgPermission } from "../permissions";
 import {
+  DurationField,
   Group,
   ListField,
   type Pair,
@@ -200,44 +199,34 @@ const TokenFields = <D extends TokenDraft>({
       <Group legend="Access tokens">
         {!hideTtl && (
           <>
-            <div className={css.split}>
-              <TextField
-                name="accessTokenTTL"
-                label="Access token TTL"
-                type="number"
-                placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}.`}
-                value={draft.accessTokenTTL}
-                onChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
-              />
-              <SelectField
-                name="accessTokenTTLUnit"
-                label="Access token TTL unit"
-                value={draft.accessTokenTTLUnit}
-                disabledReason={zeroUnitReason(draft.accessTokenTTL)}
-                options={SECONDS_DURATION_UNIT_OPTIONS}
-                onChange={(accessTokenTTLUnit) => set({ accessTokenTTLUnit } as Partial<D>)}
-              />
-            </div>
-            <div className={css.split}>
-              <TextField
-                name="accessTokenMaxTTL"
-                label="Access token max TTL"
-                type="number"
-                placeholder="30"
-                description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum: tokens can be renewed indefinitely.`}
-                value={draft.accessTokenMaxTTL}
-                onChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
-              />
-              <SelectField
-                name="accessTokenMaxTTLUnit"
-                label="Access token max TTL unit"
-                value={draft.accessTokenMaxTTLUnit}
-                disabledReason={zeroUnitReason(draft.accessTokenMaxTTL)}
-                options={SECONDS_DURATION_UNIT_OPTIONS}
-                onChange={(accessTokenMaxTTLUnit) => set({ accessTokenMaxTTLUnit } as Partial<D>)}
-              />
-            </div>
+            <DurationField
+              name="accessTokenTTL"
+              label="Access token TTL"
+              placeholder="30"
+              description={`Max: ${secondsLabel(maxTtl)}.`}
+              amount={draft.accessTokenTTL}
+              unit={draft.accessTokenTTLUnit}
+              options={SECONDS_DURATION_UNIT_OPTIONS}
+              unitDisabledReason={zeroUnitReason(draft.accessTokenTTL)}
+              onAmountChange={(accessTokenTTL) => set({ accessTokenTTL } as Partial<D>)}
+              onUnitChange={(unit) =>
+                set({ accessTokenTTLUnit: unit as SecondsDurationUnit } as Partial<D>)
+              }
+            />
+            <DurationField
+              name="accessTokenMaxTTL"
+              label="Access token max TTL"
+              placeholder="30"
+              description={`Max: ${secondsLabel(maxTtl)}. 0 means no maximum: tokens can be renewed indefinitely.`}
+              amount={draft.accessTokenMaxTTL}
+              unit={draft.accessTokenMaxTTLUnit}
+              options={SECONDS_DURATION_UNIT_OPTIONS}
+              unitDisabledReason={zeroUnitReason(draft.accessTokenMaxTTL)}
+              onAmountChange={(accessTokenMaxTTL) => set({ accessTokenMaxTTL } as Partial<D>)}
+              onUnitChange={(unit) =>
+                set({ accessTokenMaxTTLUnit: unit as SecondsDurationUnit } as Partial<D>)
+              }
+            />
           </>
         )}
         <TextField
@@ -604,32 +593,18 @@ const universal = define<IdentityUniversalAuth, UniversalDraft>({
         maxTtl={ctx.maxTtl}
         hideTtl={periodSeconds(draft) > 0}
         extraTokenFields={
-          <Stack gap={8}>
-            <div className={css.split}>
-              <TextField
-                name="accessTokenPeriod"
-                label="Access token period"
-                type="number"
-                placeholder="0"
-                value={draft.accessTokenPeriod}
-                onChange={(accessTokenPeriod) => set({ accessTokenPeriod })}
-              />
-              <SelectField
-                name="accessTokenPeriodUnit"
-                label="Access token period unit"
-                value={draft.accessTokenPeriodUnit}
-                disabledReason={zeroUnitReason(draft.accessTokenPeriod)}
-                options={SECONDS_DURATION_UNIT_OPTIONS}
-                onChange={(accessTokenPeriodUnit) =>
-                  set({ accessTokenPeriodUnit: accessTokenPeriodUnit as SecondsDurationUnit })
-                }
-              />
-            </div>
-            <FieldDescription>
-              Tokens renew indefinitely each period and ignore the TTL. Set to 0 to use TTL
-              expiration.
-            </FieldDescription>
-          </Stack>
+          <DurationField
+            name="accessTokenPeriod"
+            label="Access token period"
+            placeholder="0"
+            description="Tokens renew indefinitely each period and ignore the TTL. Set to 0 to use TTL expiration."
+            amount={draft.accessTokenPeriod}
+            unit={draft.accessTokenPeriodUnit}
+            options={SECONDS_DURATION_UNIT_OPTIONS}
+            unitDisabledReason={zeroUnitReason(draft.accessTokenPeriod)}
+            onAmountChange={(accessTokenPeriod) => set({ accessTokenPeriod })}
+            onUnitChange={(unit) => set({ accessTokenPeriodUnit: unit as SecondsDurationUnit })}
+          />
         }
         extraIps={
           <TrustedIpsField

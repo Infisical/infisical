@@ -172,6 +172,53 @@ export const SelectField = ({
   </Field>
 );
 
+// One Field for the amount and its unit, so a unit change clears the Field's error too.
+export const DurationField = ({
+  name,
+  label,
+  amount,
+  unit,
+  options,
+  onAmountChange,
+  onUnitChange,
+  placeholder,
+  description,
+  unitDisabledReason
+}: {
+  name: string;
+  label: string;
+  amount: string;
+  unit: string;
+  options: { value: string; label: string }[];
+  onAmountChange: (amount: string) => void;
+  onUnitChange: (unit: string) => void;
+  placeholder?: string;
+  description?: ReactNode;
+  unitDisabledReason?: string;
+}) => (
+  <Field name={name} label={label} description={description}>
+    <div className={css.split}>
+      <Input
+        type="number"
+        autoComplete="off"
+        min={0}
+        step={1}
+        placeholder={placeholder}
+        value={amount}
+        onChange={(event) => onAmountChange(event.target.value)}
+      />
+      <Select
+        id={`${name}-unit`}
+        aria-label={`${label} unit`}
+        value={unit}
+        options={options}
+        disabledReason={unitDisabledReason}
+        onChange={onUnitChange}
+      />
+    </div>
+  </Field>
+);
+
 export type Pair = { key: string; value: string };
 
 export const PairsField = ({
