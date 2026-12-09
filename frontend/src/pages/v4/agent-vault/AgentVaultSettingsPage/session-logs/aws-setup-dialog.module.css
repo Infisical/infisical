@@ -15,8 +15,9 @@
 .fill > [data-slot="stack"] {
   height: 100%;
 }
+/* A CodeBlock renders its header, then the body that holds the code. */
 .fillCode,
-.fillCode > :has(> [data-slot="code-block-content"]) {
+.fillCode > :last-child {
   display: flex;
   flex: 1;
   flex-direction: column;

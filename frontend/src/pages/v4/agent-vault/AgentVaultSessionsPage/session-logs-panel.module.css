@@ -21,7 +21,7 @@
   position: absolute;
   inset: 0;
   background: currentColor;
-  animation: livePing 1.6s var(--cipher-ease-exit) infinite;
+  animation: livePing calc(var(--cipher-duration-slow) * 7) var(--cipher-ease-exit) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
