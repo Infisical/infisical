@@ -67,7 +67,7 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
     scrollMargin: margin,
     getItemKey: useCallback(
       (index: number) => keysRef.current[index] ?? index,
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- sizes are cached by key, so the cache must be re-read when the keys change
+      // Sizes are cached by key, so this must change identity when the keys do.
       [signature]
     ),
     rangeExtractor: useCallback(
