@@ -321,11 +321,12 @@ const (
 
 // Defines values for CreateAlertJSONBodyChannelsChannelType.
 const (
-	CreateAlertJSONBodyChannelsChannelTypeEmail     CreateAlertJSONBodyChannelsChannelType = "email"
-	CreateAlertJSONBodyChannelsChannelTypePagerduty CreateAlertJSONBodyChannelsChannelType = "pagerduty"
-	CreateAlertJSONBodyChannelsChannelTypeSlack     CreateAlertJSONBodyChannelsChannelType = "slack"
-	CreateAlertJSONBodyChannelsChannelTypeSlackApp  CreateAlertJSONBodyChannelsChannelType = "slack-app"
-	CreateAlertJSONBodyChannelsChannelTypeWebhook   CreateAlertJSONBodyChannelsChannelType = "webhook"
+	CreateAlertJSONBodyChannelsChannelTypeEmail          CreateAlertJSONBodyChannelsChannelType = "email"
+	CreateAlertJSONBodyChannelsChannelTypeMicrosoftTeams CreateAlertJSONBodyChannelsChannelType = "microsoft-teams"
+	CreateAlertJSONBodyChannelsChannelTypePagerduty      CreateAlertJSONBodyChannelsChannelType = "pagerduty"
+	CreateAlertJSONBodyChannelsChannelTypeSlack          CreateAlertJSONBodyChannelsChannelType = "slack"
+	CreateAlertJSONBodyChannelsChannelTypeSlackApp       CreateAlertJSONBodyChannelsChannelType = "slack-app"
+	CreateAlertJSONBodyChannelsChannelTypeWebhook        CreateAlertJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for CreateAlertJSONBodyChannelsRecipientsPrincipalType.
@@ -346,11 +347,12 @@ const (
 
 // Defines values for TestAlertChannelJSONBodyChannelType.
 const (
-	TestAlertChannelJSONBodyChannelTypeEmail     TestAlertChannelJSONBodyChannelType = "email"
-	TestAlertChannelJSONBodyChannelTypePagerduty TestAlertChannelJSONBodyChannelType = "pagerduty"
-	TestAlertChannelJSONBodyChannelTypeSlack     TestAlertChannelJSONBodyChannelType = "slack"
-	TestAlertChannelJSONBodyChannelTypeSlackApp  TestAlertChannelJSONBodyChannelType = "slack-app"
-	TestAlertChannelJSONBodyChannelTypeWebhook   TestAlertChannelJSONBodyChannelType = "webhook"
+	TestAlertChannelJSONBodyChannelTypeEmail          TestAlertChannelJSONBodyChannelType = "email"
+	TestAlertChannelJSONBodyChannelTypeMicrosoftTeams TestAlertChannelJSONBodyChannelType = "microsoft-teams"
+	TestAlertChannelJSONBodyChannelTypePagerduty      TestAlertChannelJSONBodyChannelType = "pagerduty"
+	TestAlertChannelJSONBodyChannelTypeSlack          TestAlertChannelJSONBodyChannelType = "slack"
+	TestAlertChannelJSONBodyChannelTypeSlackApp       TestAlertChannelJSONBodyChannelType = "slack-app"
+	TestAlertChannelJSONBodyChannelTypeWebhook        TestAlertChannelJSONBodyChannelType = "webhook"
 )
 
 // Defines values for TestAlertChannelJSONBodyRecipientsPrincipalType.
@@ -371,11 +373,12 @@ const (
 
 // Defines values for UpdateAlertJSONBodyChannelsChannelType.
 const (
-	UpdateAlertJSONBodyChannelsChannelTypeEmail     UpdateAlertJSONBodyChannelsChannelType = "email"
-	UpdateAlertJSONBodyChannelsChannelTypePagerduty UpdateAlertJSONBodyChannelsChannelType = "pagerduty"
-	UpdateAlertJSONBodyChannelsChannelTypeSlack     UpdateAlertJSONBodyChannelsChannelType = "slack"
-	UpdateAlertJSONBodyChannelsChannelTypeSlackApp  UpdateAlertJSONBodyChannelsChannelType = "slack-app"
-	UpdateAlertJSONBodyChannelsChannelTypeWebhook   UpdateAlertJSONBodyChannelsChannelType = "webhook"
+	UpdateAlertJSONBodyChannelsChannelTypeEmail          UpdateAlertJSONBodyChannelsChannelType = "email"
+	UpdateAlertJSONBodyChannelsChannelTypeMicrosoftTeams UpdateAlertJSONBodyChannelsChannelType = "microsoft-teams"
+	UpdateAlertJSONBodyChannelsChannelTypePagerduty      UpdateAlertJSONBodyChannelsChannelType = "pagerduty"
+	UpdateAlertJSONBodyChannelsChannelTypeSlack          UpdateAlertJSONBodyChannelsChannelType = "slack"
+	UpdateAlertJSONBodyChannelsChannelTypeSlackApp       UpdateAlertJSONBodyChannelsChannelType = "slack-app"
+	UpdateAlertJSONBodyChannelsChannelTypeWebhook        UpdateAlertJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for UpdateAlertJSONBodyChannelsRecipientsPrincipalType.
@@ -18187,11 +18190,12 @@ const (
 
 // Defines values for CreateSecretReminderJSONBodyChannelsChannelType.
 const (
-	CreateSecretReminderJSONBodyChannelsChannelTypeEmail     CreateSecretReminderJSONBodyChannelsChannelType = "email"
-	CreateSecretReminderJSONBodyChannelsChannelTypePagerduty CreateSecretReminderJSONBodyChannelsChannelType = "pagerduty"
-	CreateSecretReminderJSONBodyChannelsChannelTypeSlack     CreateSecretReminderJSONBodyChannelsChannelType = "slack"
-	CreateSecretReminderJSONBodyChannelsChannelTypeSlackApp  CreateSecretReminderJSONBodyChannelsChannelType = "slack-app"
-	CreateSecretReminderJSONBodyChannelsChannelTypeWebhook   CreateSecretReminderJSONBodyChannelsChannelType = "webhook"
+	CreateSecretReminderJSONBodyChannelsChannelTypeEmail          CreateSecretReminderJSONBodyChannelsChannelType = "email"
+	CreateSecretReminderJSONBodyChannelsChannelTypeMicrosoftTeams CreateSecretReminderJSONBodyChannelsChannelType = "microsoft-teams"
+	CreateSecretReminderJSONBodyChannelsChannelTypePagerduty      CreateSecretReminderJSONBodyChannelsChannelType = "pagerduty"
+	CreateSecretReminderJSONBodyChannelsChannelTypeSlack          CreateSecretReminderJSONBodyChannelsChannelType = "slack"
+	CreateSecretReminderJSONBodyChannelsChannelTypeSlackApp       CreateSecretReminderJSONBodyChannelsChannelType = "slack-app"
+	CreateSecretReminderJSONBodyChannelsChannelTypeWebhook        CreateSecretReminderJSONBodyChannelsChannelType = "webhook"
 )
 
 // Defines values for CreateSecretReminderJSONBodyChannelsRecipientsPrincipalType.
@@ -21646,7 +21650,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `webhook`, or `pagerduty`.
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`.
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`

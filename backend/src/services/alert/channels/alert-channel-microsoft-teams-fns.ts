@@ -14,10 +14,7 @@ const MAX_ITEMS_DISPLAYED = 2;
 const ADAPTIVE_CARD_MARKDOWN_CHARS = ["\\", "*", "_", "[", "]", "`", "~"] as const;
 
 export const escapeAdaptiveCardText = (value: string): string =>
-  ADAPTIVE_CARD_MARKDOWN_CHARS.reduce(
-    (text, marker) => text.replaceAll(marker, `\\${marker}`),
-    value
-  );
+  ADAPTIVE_CARD_MARKDOWN_CHARS.reduce((text, marker) => text.replaceAll(marker, `\\${marker}`), value);
 
 type TAdaptiveCardFact = { title: string; value: string };
 

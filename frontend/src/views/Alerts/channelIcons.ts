@@ -1,5 +1,5 @@
-import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon } from "lucide-react";
 import { BsMicrosoftTeams } from "react-icons/bs";
+import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon } from "lucide-react";
 
 import { AlertChannelType } from "@app/hooks/api/alerts";
 

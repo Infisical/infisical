@@ -18,10 +18,7 @@ import {
   WebhookChannelConfigSchema
 } from "../alert-channel-types";
 import { sendEmailNotification } from "./alert-channel-email-fns";
-import {
-  buildMicrosoftTeamsPayload,
-  sendMicrosoftTeamsNotification
-} from "./alert-channel-microsoft-teams-fns";
+import { buildMicrosoftTeamsPayload, sendMicrosoftTeamsNotification } from "./alert-channel-microsoft-teams-fns";
 import { buildPagerDutyEvent } from "./alert-channel-pagerduty-fns";
 import { ALERT_CHANNEL_REGISTRY } from "./alert-channel-registry";
 import { buildSlackPayload } from "./alert-channel-slack-fns";
@@ -168,9 +165,7 @@ describe("item links", () => {
 
   test("microsoft teams links an item's name only when the item has a url, and keeps the overview button", () => {
     const card = buildMicrosoftTeamsPayload(payloadWithFirstItemUrl()).attachments[0].content;
-    const names = card.body
-      .filter((block) => block.type === "FactSet")
-      .map((block) => block.facts[0].value);
+    const names = card.body.filter((block) => block.type === "FactSet").map((block) => block.facts[0].value);
     expect(names).toEqual([`[api.prod.example.com](${CERT_A_URL})`, "web.example.com"]);
     expect(card.actions).toEqual([
       { type: "Action.OpenUrl", title: "View in Infisical", url: "https://app.infisical.com/inventory" }
@@ -266,7 +261,7 @@ describe("alert description", () => {
   });
 
   test("microsoft teams shows the description, escaped, right after the summary", () => {
-    const body = buildMicrosoftTeamsPayload(withDescription("*bold* [x]")).attachments[0].content.body;
+    const { body } = buildMicrosoftTeamsPayload(withDescription("*bold* [x]")).attachments[0].content;
     expect(body[1]).toMatchObject({ type: "TextBlock", text: "2 certificates expiring within 30d" });
     expect(body[2]).toEqual({ type: "TextBlock", text: "\\*bold\\* \\[x\\]", wrap: true });
   });
@@ -409,7 +404,7 @@ describe("buildMicrosoftTeamsPayload", () => {
   test("caps displayed items at 2 and adds a +more indicator", () => {
     const payload = samplePayload();
     payload.items.push({ id: "cert-c", title: "extra.example.com" });
-    const body = card(payload).body;
+    const { body } = card(payload);
     expect(body.filter((block) => block.type === "FactSet")).toHaveLength(2);
     expect(body.some((block) => block.type === "TextBlock" && block.text === "+1 more...")).toBe(true);
   });

@@ -512,7 +512,7 @@ export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon>
   [AlertChannelType.Email]: MailIcon,
   [AlertChannelType.SlackApp]: HashIcon,
   [AlertChannelType.Slack]: HashIcon,
-  [AlertChannelType.MicrosoftTeams]: "hash",
+  [AlertChannelType.MicrosoftTeams]: HashIcon,
   [AlertChannelType.Webhook]: "link",
   [AlertChannelType.PagerDuty]: "alert"
 };
