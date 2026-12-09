@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BadRequestError } from "@app/lib/errors";
 import {
   CaOrderOutcomeUnknownError,
+  ExternalCaPendingError,
   RetryableCaError
 } from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
@@ -95,6 +96,24 @@ describe("Azure AD CS certificate submission", () => {
     const error = await orderCertificate("OID resolution error").catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(CaOrderOutcomeUnknownError);
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("a pending response that carries a certificate is polled by request ID, not accepted", async () => {
+    post.mockResolvedValue({
+      data: "Your certificate request was taken under submission. ReqID=42 -----BEGIN CERTIFICATE-----\nTUlJQg==\n-----END CERTIFICATE-----"
+    });
+    const onSubmitted = vi.fn();
+    const error = await buildFns()
+      .orderCertificate({
+        caId: "ca-1",
+        commonName: "app.example.com",
+        validity: { ttl: "30d" },
+        keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+        onSubmitted
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ExternalCaPendingError);
+    expect(onSubmitted).toHaveBeenCalledWith({ requestId: "42" });
   });
 
   it("a server certificate that can't be verified is a TLS trust error, not outcome unknown", async () => {

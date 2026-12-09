@@ -1345,7 +1345,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
       }
 
       certificateChainPem = submissionResponse.certificateChain || "";
-      if (submissionResponse.certificate) {
+      if (submissionResponse.status === "issued" && submissionResponse.certificate) {
         certificatePem = submissionResponse.certificate;
       } else {
         requestId = submissionResponse.certificateId;
