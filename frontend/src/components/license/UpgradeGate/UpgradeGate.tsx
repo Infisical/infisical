@@ -43,12 +43,15 @@ import { fetchOrgSubscription, subscriptionQueryKeys } from "@app/hooks/api/subs
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import { ProductIcon } from "@app/pages/organization/BillingPage/components/shared";
 
+import { isHomelabLicense } from "../product-plan-summary";
 import { getSelfHostedLicenseState, SELF_HOSTED_LICENSE_COPY } from "../self-hosted-license";
 import {
   CapabilityUpgradeAlternative,
   CapabilityUpgradeIntent
 } from "./capability-upgrade-intents";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
+import { getHomelabExclusion } from "./homelab";
+import { HomelabUnavailableDialog } from "./HomelabUnavailableDialog";
 import {
   annualSavingsPercent,
   getEffectiveCadence,
@@ -893,6 +896,21 @@ const ProductUpgradeGate = ({
 };
 
 export const UpgradeGate = ({ intent, ...props }: Props | CapabilityProps) => {
+  const { subscription } = useSubscription();
+  const homelabExclusion = isHomelabLicense(subscription.productPlans)
+    ? getHomelabExclusion(intent, subscription.maxInternalCas)
+    : null;
+  if (homelabExclusion) {
+    if (!props.isOpen) return null;
+    return (
+      <HomelabUnavailableDialog
+        exclusion={homelabExclusion}
+        onOpenChange={props.onOpenChange}
+        onOpenAutoFocus={"onOpenAutoFocus" in props ? props.onOpenAutoFocus : undefined}
+        onCloseAutoFocus={"onCloseAutoFocus" in props ? props.onCloseAutoFocus : undefined}
+      />
+    );
+  }
   if ("scope" in intent) {
     return <CapabilityUpgradeGate {...props} intent={intent} />;
   }

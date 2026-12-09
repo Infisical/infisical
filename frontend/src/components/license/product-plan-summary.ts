@@ -12,11 +12,20 @@ const PLAN_LABELS = new Map([
   ["pro", "Pro"],
   ["advanced", "Advanced"],
   ["enterprise", "Enterprise"],
+  ["homelab", "Homelab"],
   ["legacy_pro_annual", "Pro"],
   ["legacy_team", "Team"],
   ["legacy_team_annual", "Team"],
   ["legacy_enterprise", "Enterprise"]
 ]);
+
+const LIVE_STATUSES = ["active", "trialing", "grace"];
+
+// A homelab license puts every product on the License Server's "homelab" plan.
+export const isHomelabLicense = (plans: SubscriptionPlan["productPlans"]) =>
+  (plans ?? []).some(
+    (plan) => plan.planKey === "homelab" && LIVE_STATUSES.includes(plan.status ?? "")
+  );
 
 export type ProductPlanSummary = {
   productKey: string;
@@ -28,7 +37,7 @@ export type ProductPlanSummary = {
 export const getProductPlanSummaries = (plans: SubscriptionPlan["productPlans"]) => {
   const summaries = new Map<string, ProductPlanSummary>();
   (plans ?? []).forEach((plan) => {
-    if (!["active", "trialing", "grace"].includes(plan.status ?? "")) return;
+    if (!LIVE_STATUSES.includes(plan.status ?? "")) return;
 
     const isTrialing = Boolean(plan.trialPlanKey || plan.status === "trialing");
     const planKey = isTrialing ? (plan.trialPlanKey ?? plan.planKey) : plan.planKey;
