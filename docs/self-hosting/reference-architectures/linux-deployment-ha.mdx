@@ -177,11 +177,18 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
     <Steps>
       <Step>
-        Install Redis on every Redis and Sentinel node:
+        Install Redis on the Redis nodes:
 
         ```bash
         sudo apt update
-        sudo apt install redis-server
+        sudo apt install -y redis-server
+        ```
+
+        Install Sentinel on the Sentinel nodes:
+
+        ```bash
+        sudo apt update
+        sudo apt install -y redis-sentinel
         ```
       </Step>
       <Step>
@@ -212,15 +219,25 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`):
+        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) in `/etc/redis/sentinel.conf`, with each node's own address in `bind`. `requirepass` sets the password Infisical uses to connect to Sentinel:
 
         ```conf
+        bind 10.0.0.12
         port 26379
+        requirepass "your_sentinel_password"
         sentinel monitor mymaster 10.0.0.9 6379 2
         sentinel auth-pass mymaster "your_redis_password"
         sentinel down-after-milliseconds mymaster 5000
         sentinel failover-timeout mymaster 60000
         sentinel parallel-syncs mymaster 1
+        ```
+      </Step>
+      <Step>
+        Restart Redis on the Redis nodes and Sentinel on the Sentinel nodes, so they load the new configuration:
+
+        ```bash
+        sudo systemctl restart redis-server
+        sudo systemctl restart redis-sentinel
         ```
       </Step>
     </Steps>
@@ -322,6 +339,7 @@ On each Infisical node:
     infisical_core['REDIS_SENTINEL_HOSTS'] = '10.0.0.12:26379,10.0.0.13:26379,10.0.0.14:26379'
     infisical_core['REDIS_SENTINEL_MASTER_NAME'] = 'mymaster'
     infisical_core['REDIS_PASSWORD'] = 'your_redis_password'
+    infisical_core['REDIS_SENTINEL_PASSWORD'] = 'your_sentinel_password'
 
     infisical_core['PORT'] = 8080
     ```
