@@ -34,7 +34,12 @@ cat /opt/infisical-core/version-manifest.txt
 
 Look for the `infisical` component, which is the version of Infisical currently installed.
 
-The `<version>` in the commands on this page is the package version. On Debian and Ubuntu, it includes the package revision, such as `0.167.22-1`. On RHEL-based systems, it's the part before the first hyphen: for `0.167.22-1.amazon2023` in the version list, use `0.167.22`. To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
+The `<version>` in the commands on this page is the package version:
+
+- On Debian and Ubuntu, it includes the package revision, such as `0.167.22-1`
+- On RHEL-based systems, it's the part before the first hyphen (for `0.167.22-1.amazon2023` in the version list, use `0.167.22`)
+
+To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
 
 ### Create a database backup
 
@@ -304,13 +309,15 @@ If you need to roll back to a previous version of Infisical:
     ```
   </Step>
   <Step>
-    Restore your PostgreSQL database from the backup you took before the upgrade. Restore it into an empty database, because the upgrade changed the database schema. The database user needs permission to create databases. Check this before you run `dropdb`, which deletes the database. If the following command prints `f`, the user doesn't have it, and a PostgreSQL superuser can grant it with `ALTER ROLE <username> CREATEDB;`.
+    Restore your PostgreSQL database from the backup you took before the upgrade. Restore it into an empty database, because the upgrade changed the database schema.
+
+    The restore needs a database user that can create databases. Check the user before you run `dropdb`, which deletes the database:
 
     ```bash
     psql -U <username> -h <db-host> -d <db-name> -c "SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user;"
     ```
 
-    Then restore the backup:
+    If the command prints `f`, ask a PostgreSQL superuser to run `ALTER ROLE <username> CREATEDB;`. Then restore the backup:
 
     ```bash
     dropdb -U <username> -h <db-host> <db-name>

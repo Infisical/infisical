@@ -83,7 +83,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     ```
   </Step>
   <Step>
-    The etcd service reads its settings from `/etc/default/etcd`, not from `/etc/etcd/etcd.conf`. On each node, point the service at the file and restart etcd:
+    On each node, point the etcd service at the file and restart etcd. The service reads its settings from `/etc/default/etcd`, not from `/etc/etcd/etcd.conf`:
 
     ```bash
     echo 'ETCD_CONFIG_FILE=/etc/etcd/etcd.conf' | sudo tee -a /etc/default/etcd
@@ -135,7 +135,13 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Create the Patroni configuration in `/etc/patroni/config.yml`, and adapt the name and addresses to each node. The `data_dir` and `bin_dir` paths are for PostgreSQL 16, the version Ubuntu 24.04 installs, so change `16` to the version you installed. Use the same passwords on every node. For example, on the first node:
+        Create the Patroni configuration in `/etc/patroni/config.yml`, and adapt it to each node:
+
+        - Set `name` and the addresses to the node's own
+        - Change `16` in `data_dir` and `bin_dir` to the PostgreSQL version you installed (Ubuntu 24.04 installs PostgreSQL 16)
+        - Use the same passwords on every node
+
+        For example, on the first node:
 
         ```yaml config.yml expandable
         scope: infisical-cluster
@@ -292,7 +298,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) by replacing the contents of `/etc/redis/sentinel.conf`, with each node's own address in `bind`. The packaged file already monitors a `mymaster` on `127.0.0.1`, so Sentinel fails to start if you add to the file instead. Sentinel rewrites this file as it runs, so keep the file owned by the `redis` user. `requirepass` sets the password Infisical uses to connect to Sentinel:
+        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) by replacing the contents of `/etc/redis/sentinel.conf`, with each node's own address in `bind`. `requirepass` sets the password Infisical uses to connect to Sentinel:
 
         ```conf
         bind 10.0.0.12
@@ -304,6 +310,9 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         sentinel failover-timeout mymaster 60000
         sentinel parallel-syncs mymaster 1
         ```
+
+        - Replace the file instead of adding to it, because the packaged file already monitors a `mymaster` on `127.0.0.1` and Sentinel doesn't start with two
+        - Keep the file owned by the `redis` user, because Sentinel rewrites the file as it runs
       </Step>
       <Step>
         Restart Redis on each Redis node, so it loads the new configuration:
@@ -411,7 +420,7 @@ On each Infisical node:
 
     ```bash Red Hat/CentOS/Amazon Linux
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
-    sudo yum install infisical-core
+    sudo yum install infisical-core libatomic
     ```
     </CodeGroup>
 
@@ -422,11 +431,11 @@ On each Infisical node:
   <Step>
     Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. In the file:
 
-    - Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node
-    - If you use managed PostgreSQL, set `DB_CONNECTION_URI` to your PostgreSQL service
-    - If you use managed Redis, replace the four `REDIS_` settings with `REDIS_URL` for your Redis service
-    - `HOST` set to `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it
-    - Set `SITE_URL` to the address users open Infisical at: your external load balancer, or `http://10.0.0.2` if you don't have one
+    - `ENCRYPTION_KEY` and `AUTH_SECRET`: generate the [values](/self-hosting/configuration/envars) once, and use the same values on every node
+    - `DB_CONNECTION_URI`: if you use managed PostgreSQL, set it to your PostgreSQL service
+    - `REDIS_` settings: if you use managed Redis, replace all four with `REDIS_URL` for your Redis service
+    - `HOST`: `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it
+    - `SITE_URL`: the address users open Infisical at, which is your external load balancer, or `http://10.0.0.2` if you don't have one
 
     ```ruby infisical.rb
     infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
