@@ -62,9 +62,10 @@ export const KubernetesServiceAccountTokenCredentialsSchema = z.object({
     .string()
     .trim()
     .max(16384)
+    .transform((value) => value || undefined)
     // The CA certificate is returned on reads, so a pasted bundle that also holds a private key must not be stored.
     .refine(
-      (value) => (parsePemCertificateChain(value)?.length ?? 0) > 0,
+      (value) => value === undefined || (parsePemCertificateChain(value)?.length ?? 0) > 0,
       "CA certificate must contain only PEM certificates. Remove the private key or any other block from it."
     )
     .optional()

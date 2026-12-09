@@ -68,6 +68,14 @@ describe("KubernetesServiceAccountTokenCredentialsSchema", () => {
     expect(parseCredentials({ sslCertificate: `${CA_CERTIFICATE}\n${CA_CERTIFICATE}` }).success).toBe(true);
   });
 
+  it("treats an empty CA certificate as none", () => {
+    ["", "  \n "].forEach((sslCertificate) => {
+      const parsed = parseCredentials({ sslCertificate });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.sslCertificate).toBeUndefined();
+    });
+  });
+
   it("requires a token and a CA certificate that parses", () => {
     expect(parseCredentials({ token: "   " }).success).toBe(false);
     expect(parseCredentials({ sslCertificate: CA_CERTIFICATE }).success).toBe(true);
