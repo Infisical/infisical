@@ -213,6 +213,11 @@ export const IdentityUniversalAuthForm = ({
     const lockoutDurationSeconds = ms(`${lockoutDurationValue}${lockoutDurationUnit}`) / 1000;
     const lockoutCounterResetSeconds =
       ms(`${lockoutCounterResetValue}${lockoutCounterResetUnit}`) / 1000;
+    // A period hides TTL and Max TTL, so they are left out rather than sent unchecked
+    const ttlFields =
+      Number(accessTokenPeriod) > 0
+        ? {}
+        : { accessTokenTTL: Number(accessTokenTTL), accessTokenMaxTTL: Number(accessTokenMaxTTL) };
 
     if (data) {
       // update universal auth configuration
@@ -220,8 +225,7 @@ export const IdentityUniversalAuthForm = ({
         ...(projectId ? { projectId } : { organizationId: orgId }),
         identityId,
         clientSecretTrustedIps,
-        accessTokenTTL: Number(accessTokenTTL),
-        accessTokenMaxTTL: Number(accessTokenMaxTTL),
+        ...ttlFields,
         accessTokenNumUsesLimit: Number(accessTokenNumUsesLimit || "0"),
         accessTokenTrustedIps,
         accessTokenPeriod: Number(accessTokenPeriod),
@@ -237,8 +241,7 @@ export const IdentityUniversalAuthForm = ({
         ...(projectId ? { projectId } : { organizationId: orgId }),
         identityId,
         clientSecretTrustedIps,
-        accessTokenTTL: Number(accessTokenTTL),
-        accessTokenMaxTTL: Number(accessTokenMaxTTL),
+        ...ttlFields,
         accessTokenNumUsesLimit: Number(accessTokenNumUsesLimit || "0"),
         accessTokenTrustedIps,
         accessTokenPeriod: Number(accessTokenPeriod),

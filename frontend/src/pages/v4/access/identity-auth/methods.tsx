@@ -579,12 +579,17 @@ const universal = define<IdentityUniversalAuth, UniversalDraft>({
     if (ips) errors.clientSecretTrustedIps = ips;
     return errors;
   },
-  payload: (draft) => ({
-    ...tokenPayload(draft),
-    ...lockoutPayload(draft),
-    accessTokenPeriod: periodSeconds(draft),
-    clientSecretTrustedIps: draft.clientSecretTrustedIps.map((ipAddress) => ({ ipAddress }))
-  }),
+  payload: (draft) => {
+    // A period hides TTL and Max TTL, so they are left out rather than sent unchecked
+    const { accessTokenTTL, accessTokenMaxTTL, ...token } = tokenPayload(draft);
+    return {
+      ...token,
+      ...(periodSeconds(draft) > 0 ? {} : { accessTokenTTL, accessTokenMaxTTL }),
+      ...lockoutPayload(draft),
+      accessTokenPeriod: periodSeconds(draft),
+      clientSecretTrustedIps: draft.clientSecretTrustedIps.map((ipAddress) => ({ ipAddress }))
+    };
+  },
   fields: ({ draft, set, ctx }) => (
     <>
       <TokenFields

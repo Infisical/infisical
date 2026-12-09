@@ -118,16 +118,16 @@ In the following steps, we explore how to create and use identities to access th
     <Warning>Restrict access by configuring the Subject, Audiences, and Claims fields</Warning>
 
     Here's some more guidance on each field:
-    - OIDC Discovery URL: The URL used to retrieve the OpenID Connect configuration from the SPIRE Server. This will be used to fetch the public key needed for verifying the provided JWT-SVID. This should be set to your SPIRE Server's OIDC Discovery endpoint, typically `https://<spire-server-host>:<port>/.well-known/openid_configuration`
-    - Issuer: The unique identifier of the SPIRE Server issuing the JWT-SVID. This value is used to verify the iss (issuer) claim in the JWT-SVID to ensure the token is issued by a trusted SPIRE Server. This should match your SPIRE Server's configured issuer, typically `https://<spire-server-host>:<port>`
-    - CA Certificate: The PEM-encoded CA certificate for establishing secure communication with the SPIRE Server endpoints. This should contain the CA certificate that signed your SPIRE Server's TLS certificate.
-    - Subject: The expected SPIFFE ID that is the subject of the JWT-SVID. The format of the sub field for SPIRE JWT-SVIDs follows the SPIFFE ID format: `spiffe://<trust-domain>/<workload-path>`. For example: `spiffe://example.org/workload/api-server`
-    - Audiences: A list of intended recipients for the JWT-SVID. This value is checked against the aud (audience) claim in the token. When workloads request JWT-SVIDs from SPIRE, they specify an audience (e.g., `infisical` or your service name). Configure this to match what your workloads use.
-    - Claims: Additional information or attributes that should be present in the JWT-SVID for it to be valid. Standard SPIRE JWT-SVID claims include `sub` (SPIFFE ID), `aud` (audience), `exp` (expiration), and `iat` (issued at). You can also configure custom claims if your SPIRE Server includes additional metadata.
-    - Access Token TTL (default is 30 days): The time an access token stays valid after it's issued or renewed.
-    - Access Token Max TTL (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued.
-    - Access Token Max Number of Uses (default is `0`): The maximum number of times that an access token can be used; a value of `0` implies infinite number of uses.
-    - Access Token Trusted IPs: The IPs or CIDR ranges that access tokens can be used from. By default, each token is given the `0.0.0.0/0`, allowing usage from any network address.
+    - **OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration, including the public key that verifies the provided JWT-SVID, from your SPIRE Server's OIDC Discovery endpoint, typically `https://<spire-server-host>:<port>/.well-known/openid_configuration`
+    - **Issuer**: The unique identifier of the SPIRE Server issuing the JWT-SVID, used to verify the iss (issuer) claim so only tokens from a trusted SPIRE Server are accepted (match your SPIRE Server's configured issuer, typically `https://<spire-server-host>:<port>`)
+    - **CA Certificate**: The PEM-encoded CA certificate that signed your SPIRE Server's TLS certificate, for establishing secure communication with the SPIRE Server endpoints
+    - **Subject**: The expected SPIFFE ID that is the subject of the JWT-SVID, in the SPIFFE ID format `spiffe://<trust-domain>/<workload-path>` (for example, `spiffe://example.org/workload/api-server`)
+    - **Audiences**: A list of intended recipients for the JWT-SVID, checked against the aud (audience) claim and set to the audience your workloads request from SPIRE (e.g., `infisical` or your service name)
+    - **Claims**: Additional information or attributes that should be present in the JWT-SVID for it to be valid, such as the standard claims `sub` (SPIFFE ID), `aud` (audience), `exp` (expiration), and `iat` (issued at), or custom claims if your SPIRE Server adds extra metadata
+    - **Access Token TTL** (default is 30 days): The time an access token stays valid after it's issued or renewed
+    - **Access Token Max TTL** (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued
+    - **Access Token Max Number of Uses** (default is `0`): The maximum number of times that an access token can be used; a value of `0` implies infinite number of uses
+    - **Access Token Trusted IPs**: The IPs or CIDR ranges that access tokens can be used from (by default `0.0.0.0/0`, which allows any network address)
     <Tip>SPIRE JWT-SVIDs contain standard claims like `sub` (SPIFFE ID), `aud` (audience), `exp`, and `iat`. The audience is typically specified when requesting the JWT-SVID (e.g., `spire-agent api fetch jwt -audience infisical`).</Tip>
     <Info>The `subject`, `audiences`, and `claims` fields support glob pattern; however, we highly recommend using hardcoded SPIFFE IDs whenever possible for better security. See [General OIDC Auth](/documentation/platform/identities/oidc-auth/general#guide) for glob pattern matching behavior and examples. </Info>
     </Step>

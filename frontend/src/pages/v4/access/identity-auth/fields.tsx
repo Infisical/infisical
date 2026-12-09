@@ -207,9 +207,9 @@ export const DurationField = ({
         value={amount}
         onChange={(event) => onAmountChange(event.target.value)}
       />
-      <Select
+      <OptionSelect
         id={`${name}-unit`}
-        aria-label={`${label} unit`}
+        label={`${label} unit`}
         value={unit}
         options={options}
         disabledReason={unitDisabledReason}

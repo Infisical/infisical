@@ -83,15 +83,15 @@ In the following steps, we explore how to create and use identities to access th
         <Warning>Restrict access by configuring the Subject, Audiences, and Claims fields</Warning>
 
         Here's some more guidance on each field:
-        - OIDC Discovery URL: The URL used to retrieve the OpenID Connect configuration from the identity provider. This will be used to fetch the public key needed for verifying the provided JWT. For GitLab SaaS (GitLab.com), this should be set to `https://gitlab.com`. For self-hosted GitLab instances, use the domain of your GitLab instance.
-        - Issuer: The unique identifier of the identity provider issuing the JWT. This value is used to verify the iss (issuer) claim in the JWT to ensure the token is issued by a trusted provider. This should also be set to the domain of the GitLab instance.
-        - CA Certificate: The PEM-encoded CA cert for establishing secure communication with the Identity Provider endpoints. For GitLab.com, this can be left blank.
-        - Subject: The expected principal that is the subject of the JWT. For GitLab pipelines, this should be set to a string that uniquely identifies the pipeline and its context, in the format `project_path:{group}/{project}:ref_type:{type}:ref:{branch_name}` (e.g., `project_path:example-group/example-project:ref_type:branch:ref:main`).
-        - Claims: Additional information or attributes that should be present in the JWT for it to be valid. You can refer to GitLab's [documentation](https://docs.gitlab.com/ee/ci/secrets/id_token_authentication.html#token-payload) for the list of supported claims.
-        - Access Token TTL (default is 30 days): The time an access token stays valid after it's issued or renewed.
-        - Access Token Max TTL (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued.
-        - Access Token Max Number of Uses (default is `0`): The maximum number of times that an access token can be used; a value of `0` implies infinite number of uses.
-        - Access Token Trusted IPs: The IPs or CIDR ranges that access tokens can be used from. By default, each token is given the `0.0.0.0/0`, allowing usage from any network address.
+        - **OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration, including the public key that verifies the provided JWT, from the identity provider: `https://gitlab.com` for GitLab SaaS (GitLab.com), or your instance's domain for self-hosted GitLab
+        - **Issuer**: The unique identifier of the identity provider issuing the JWT, used to verify the iss (issuer) claim so only tokens from a trusted provider are accepted (also the domain of the GitLab instance)
+        - **CA Certificate**: The PEM-encoded CA cert for establishing secure communication with the Identity Provider endpoints (can be left blank for GitLab.com)
+        - **Subject**: The expected principal that is the subject of the JWT, which for GitLab pipelines uniquely identifies the pipeline and its context in the format `project_path:{group}/{project}:ref_type:{type}:ref:{branch_name}` (e.g., `project_path:example-group/example-project:ref_type:branch:ref:main`)
+        - **Claims**: Additional information or attributes that should be present in the JWT for it to be valid (see GitLab's [documentation](https://docs.gitlab.com/ee/ci/secrets/id_token_authentication.html#token-payload) for the supported claims)
+        - **Access Token TTL** (default is 30 days): The time an access token stays valid after it's issued or renewed
+        - **Access Token Max TTL** (default is 30 days): The total time an access token can be renewed for, counted from when it was first issued
+        - **Access Token Max Number of Uses** (default is `0`): The maximum number of times that an access token can be used; a value of `0` implies infinite number of uses
+        - **Access Token Trusted IPs**: The IPs or CIDR ranges that access tokens can be used from (by default `0.0.0.0/0`, which allows any network address)
         <Tip>For more details on the appropriate values for the OIDC fields, refer to GitLab's [documentation](https://docs.gitlab.com/ee/ci/secrets/id_token_authentication.html#token-payload). </Tip>
         <Info>The `subject`, `audiences`, and `claims` fields support glob pattern matching; however, we highly recommend using hardcoded values whenever possible.</Info>
     </Step>
