@@ -21,6 +21,7 @@ You can upgrade in one of two ways:
 
 - Verify that your PostgreSQL and Redis instances are up and running
 - Back up your PostgreSQL database before proceeding with any upgrade
+- Install the PostgreSQL client tools (`pg_dump`, `psql`, `createdb`, and `dropdb`) at the same major version as your PostgreSQL server, or newer. Your distribution's default client package may be older than your server.
 - Review release notes for the version you're upgrading to
 
 ### Check your current version
@@ -33,7 +34,7 @@ cat /opt/infisical-core/version-manifest.txt
 
 Look for the `infisical` component, which is the version of Infisical currently installed.
 
-The `<version>` in the commands on this page is the package version. On Debian and Ubuntu, it includes the package revision, such as `0.167.22-1`. On RHEL-based systems, it's the version alone, such as `0.167.22`. To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
+The `<version>` in the commands on this page is the package version. On Debian and Ubuntu, it includes the package revision, such as `0.167.22-1`. On RHEL-based systems, it's the part before the first hyphen: for `0.167.22-1.amazon2023` in the version list, use `0.167.22`. To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
 
 ### Create a database backup
 
@@ -41,6 +42,12 @@ We strongly recommend backing up your database before upgrading. Your backup app
 
 ```bash
 pg_dump -U <username> -h <db-host> -d <db-name> > infisical_backup.sql
+```
+
+If `pg_dump` fails, it still leaves an empty `infisical_backup.sql`. Check that the file isn't empty before you continue:
+
+```bash
+ls -lh infisical_backup.sql
 ```
 
 ### Database migrations during upgrade
@@ -144,10 +151,10 @@ Pick one node to upgrade first. This node will run the database migrations.
         ```
       </Tab>
       <Tab title="HAProxy">
-        Put the node in maintenance mode through the HAProxy socket:
+        Put the node in maintenance mode through the HAProxy socket. The socket must allow admin commands, so the `global` section of `haproxy.cfg` needs `stats socket /var/lib/haproxy/stats level admin`.
 
         ```bash
-        echo "disable server infisical_backend/infisical-node1" | socat stdio /var/lib/haproxy/stats
+        echo "disable server infisical_backend/infisical-node1" | sudo socat stdio /var/lib/haproxy/stats
         ```
       </Tab>
       <Tab title="AWS ALB or ELB">
@@ -159,7 +166,11 @@ Pick one node to upgrade first. This node will run the database migrations.
     </Tabs>
   </Step>
   <Step>
-    Check that the node no longer receives new requests.
+    Check that the node no longer receives new requests. With HAProxy, the node's status is `MAINT`:
+
+    ```bash
+    echo "show stat" | sudo socat stdio /var/lib/haproxy/stats | grep infisical-node1
+    ```
   </Step>
   <Step>
     Stop Infisical on the node:
@@ -209,7 +220,11 @@ Pick one node to upgrade first. This node will run the database migrations.
     ```
   </Step>
   <Step>
-    Add the node back to your load balancer, the same way you removed it.
+    Add the node back to your load balancer. With HAProxy:
+
+    ```bash
+    echo "enable server infisical_backend/infisical-node1" | sudo socat stdio /var/lib/haproxy/stats
+    ```
   </Step>
 </Steps>
 
@@ -282,14 +297,14 @@ If you need to roll back to a previous version of Infisical:
 
 <Steps>
   <Step>
-    Stop Infisical:
+    Stop Infisical on every node:
 
     ```bash
     sudo infisical-ctl stop
     ```
   </Step>
   <Step>
-    Restore your PostgreSQL database from the backup you took before the upgrade. Restore it into an empty database, because the upgrade changed the database schema. The database user needs permission to create databases.
+    Restore your PostgreSQL database from the backup you took before the upgrade. Restore it into an empty database, because the upgrade changed the database schema. The database user needs permission to create databases. Check this before you run `dropdb`, which deletes the database. If the user doesn't have it, a PostgreSQL superuser can grant it with `ALTER ROLE <username> CREATEDB;`.
 
     ```bash
     dropdb -U <username> -h <db-host> <db-name>

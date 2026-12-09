@@ -52,7 +52,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
 <Steps>
   <Step>
-    Install etcd on each node:
+    Install etcd on each etcd node:
 
     ```bash
     sudo apt update
@@ -185,7 +185,17 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
           pg_hba:
             - local all all peer
             - host replication replicator 10.0.0.0/24 scram-sha-256
-            - host all all 10.0.0.0/24 scram-sha-256
+            - host all postgres 10.0.0.6/32 scram-sha-256
+            - host all postgres 10.0.0.7/32 scram-sha-256
+            - host all postgres 10.0.0.8/32 scram-sha-256
+            - host infisical infisical 10.0.0.2/32 scram-sha-256
+        ```
+
+        The file holds database passwords, so make it readable only by the `postgres` user:
+
+        ```bash
+        sudo chown postgres:postgres /etc/patroni/config.yml
+        sudo chmod 600 /etc/patroni/config.yml
         ```
       </Step>
       <Step>
@@ -198,7 +208,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         The first node to start initializes the database and becomes the leader. The other nodes copy its data and join as replicas. Check the cluster:
 
         ```bash
-        patronictl -c /etc/patroni/config.yml list
+        sudo patronictl -c /etc/patroni/config.yml list
         ```
       </Step>
       <Step>
@@ -219,6 +229,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     - [Monitoring](https://www.postgresql.org/docs/current/monitoring.html) and alerting
     - Connection pooling
     - Network access controls
+    - Authentication and TLS for etcd and the Patroni REST API, which this example doesn't turn on
   </Tab>
 </Tabs>
 
@@ -233,7 +244,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     - Azure: [Azure Cache for Redis](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/) with zone redundancy
   </Tab>
   <Tab title="Self-managed Redis">
-    A self-managed setup runs a Redis primary with two replicas and three Sentinel nodes that promote a replica if the primary fails. This page shows an outline of the setup. For the full setup, follow the Redis documentation on [Sentinel](https://redis.io/docs/management/sentinel/), [replication](https://redis.io/topics/replication), [security](https://redis.io/topics/security), and [Sentinel clients](https://redis.io/topics/sentinel-clients).
+    A self-managed setup runs a Redis primary with two replicas and three Sentinel nodes that promote a replica if the primary fails. This page shows an outline of the setup. For the full setup, follow the Redis documentation on [Sentinel](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/), [replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/), [security](https://redis.io/docs/latest/operate/oss_and_stack/management/security/), and [Sentinel clients](https://redis.io/docs/latest/develop/reference/sentinel-clients/).
 
     <Steps>
       <Step>
@@ -293,10 +304,15 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Restart Redis on the Redis nodes and Sentinel on the Sentinel nodes, so they load the new configuration:
+        Restart Redis on each Redis node, so it loads the new configuration:
 
         ```bash
         sudo systemctl restart redis-server
+        ```
+
+        Restart Sentinel on each Sentinel node:
+
+        ```bash
         sudo systemctl restart redis-sentinel
         ```
       </Step>
@@ -402,7 +418,7 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the four `REDIS_` settings with `REDIS_URL` for your Redis service. `HOST` makes Infisical listen on the node's network address, so HAProxy can reach it.
+    Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the four `REDIS_` settings with `REDIS_URL` for your Redis service. `HOST` set to `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it. Set `SITE_URL` to the address users open Infisical at, through your external load balancer.
 
     ```ruby infisical.rb
     infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
@@ -416,6 +432,13 @@ On each Infisical node:
 
     infisical_core['HOST'] = '0.0.0.0'
     infisical_core['PORT'] = 8080
+    infisical_core['SITE_URL'] = 'https://<your-domain>'
+    ```
+
+    The file holds secrets, so make it readable only by root:
+
+    ```bash
+    sudo chmod 600 /etc/infisical/infisical.rb
     ```
   </Step>
   <Step>
@@ -434,6 +457,6 @@ On each Infisical node:
 |---------------|-----|
 | HAProxy statistics | Open `http://10.0.0.2:7000/` |
 | Infisical logs | `sudo infisical-ctl tail` |
-| etcd cluster health | `etcdctl endpoint health --cluster` |
-| PostgreSQL cluster health | `patronictl -c /etc/patroni/config.yml list` |
+| etcd cluster health | `etcdctl endpoint health --cluster`, on an etcd node |
+| PostgreSQL cluster health | `sudo patronictl -c /etc/patroni/config.yml list`, on a PostgreSQL node |
 | Redis replication | `redis-cli -h <redis-node-ip> -a <redis-password> info replication` |

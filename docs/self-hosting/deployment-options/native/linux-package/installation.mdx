@@ -38,7 +38,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
       Since October 10, 2025, Infisical publishes new Linux packages only to `artifacts-infisical-core.infisical.com`, not to Cloudsmith.
     </Warning>
 
-    For production use, we recommend pinning a specific [version](https://github.com/Infisical/infisical/releases), from `infisical-core-0.150.0~nightly~20251005` or later.
+    For production use, we recommend pinning a specific version, `0.150.0~nightly~20251005.1` or later. To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
 
     Check that `infisical-ctl` is installed:
 
@@ -71,6 +71,12 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     ```
 
     The base64 `ENCRYPTION_KEY` format in this example requires Infisical v0.167.18 or later.
+
+    The file holds secrets, so make it readable only by root:
+
+    ```bash
+    sudo chmod 600 /etc/infisical/infisical.rb
+    ```
   </Step>
 
   <Step>
@@ -80,7 +86,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     sudo infisical-ctl reconfigure
     ```
 
-    Infisical listens on `localhost:8080` by default, so it accepts connections only from the same server. To accept connections from other machines, set `HOST` in `infisical.rb`, and to change the port, set `PORT`. Then run `sudo infisical-ctl reconfigure` again.
+    Infisical listens on `localhost:8080` by default, so it accepts connections only from the same server. To accept connections from other machines, set `HOST` in `infisical.rb`. To change the port, set `PORT`. Then run `sudo infisical-ctl reconfigure` again.
 
     ```ruby infisical.rb
     infisical_core['HOST'] = '0.0.0.0'
