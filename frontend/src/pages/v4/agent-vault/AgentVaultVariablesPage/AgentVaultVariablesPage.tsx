@@ -65,7 +65,7 @@ import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
 import { OAuthStatusBadge } from "../resources/service-oauth";
-import { DateCell, NameList, ServiceGlyph } from "../resources/shared";
+import { DateCell, NameList, ServiceIcon } from "../resources/shared";
 import { VariableDialog } from "../resources/variable-dialog";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/variables");
@@ -92,7 +92,7 @@ const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
         return {
           id: service.id,
           name: service.name,
-          media: <ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />,
+          media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
           tooltip: bundles.length
             ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
             : "Not in an access bundle yet",

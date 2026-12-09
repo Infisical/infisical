@@ -13,12 +13,11 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
@@ -47,7 +46,7 @@ import {
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AgentVaultDocs, nameList, plural } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
-import { DateCell, ServiceGlyphList } from "../resources/shared";
+import { DateCell, descriptionLine, ServiceGlyphList } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -139,25 +138,19 @@ const AccessBundles = ({
       minWidth: 240,
       text: (bundle) => bundle.name,
       render: (bundle) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <span className={css.linkWrap}>
-            <RowLink
-              link={{
-                to: detailRoute,
-                params: { orgId, projectId, accessBundleId: bundle.id },
-                search: detailSearch
-              }}
-            >
-              {bundle.name}
-            </RowLink>
-          </span>
-          {bundle.description && (
-            <Meta mono={false} title={bundle.description} className={css.description}>
-              {bundle.description}
-            </Meta>
-          )}
-        </Inline>
-      )
+        <span className={css.linkWrap}>
+          <RowLink
+            link={{
+              to: detailRoute,
+              params: { orgId, projectId, accessBundleId: bundle.id },
+              search: detailSearch
+            }}
+          >
+            {bundle.name}
+          </RowLink>
+        </span>
+      ),
+      secondary: (bundle) => descriptionLine(bundle.description)
     },
     {
       id: "serviceCount",

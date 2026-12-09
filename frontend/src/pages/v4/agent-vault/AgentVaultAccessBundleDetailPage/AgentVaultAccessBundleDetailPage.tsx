@@ -65,6 +65,7 @@ import { ManageAccessSheet } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
+import { descriptionLine } from "../resources/shared";
 import { CreateSkillDialog, SkillSheet } from "../resources/skills";
 
 import css from "../resources/resources.module.css";
@@ -147,7 +148,7 @@ const BundleSkills = ({
       id: "name",
       header: "Name",
       primary: true,
-      width: 240,
+      grow: true,
       render: (skill) => (
         <Button
           variant="link"
@@ -157,13 +158,8 @@ const BundleSkills = ({
         >
           {skill.name}
         </Button>
-      )
-    },
-    {
-      id: "description",
-      header: "Description",
-      grow: true,
-      render: (skill) => <span title={skill.description}>{skill.description}</span>
+      ),
+      secondary: (skill) => descriptionLine(skill.description)
     }
   ];
 

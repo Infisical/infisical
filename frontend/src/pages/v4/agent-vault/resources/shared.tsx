@@ -79,32 +79,17 @@ const iconOf = ({
   return { key: "service", label: "Service", icon: "server" };
 };
 
-const Chip = ({ icon }: { icon: TServiceIcon }) => (
-  <span className={css.chip} aria-hidden>
+const Glyph = ({ icon }: { icon: TServiceIcon }) => (
+  <span className={css.glyph} aria-hidden>
     {icon.image ? (
       <ProviderIcon icon={icon.image} alt="" size="sm" />
     ) : (
-      <Icon icon={icon.icon ?? "globe"} size="var(--cipher-size-icon-small)" />
+      <Icon icon={icon.icon ?? "globe"} />
     )}
   </span>
 );
 
 export const ServiceIcon = ({
-  hostPattern,
-  serviceType
-}: {
-  hostPattern?: string | null;
-  serviceType?: AgentVaultServiceType | null;
-}) => <Chip icon={iconOf({ hostPattern, serviceType })} />;
-
-const Glyph = ({ icon }: { icon: TServiceIcon }) =>
-  icon.image ? (
-    <ProviderIcon icon={icon.image} alt="" size="sm" />
-  ) : (
-    <Icon icon={icon.icon ?? "globe"} />
-  );
-
-export const ServiceGlyph = ({
   hostPattern,
   serviceType
 }: {
@@ -227,8 +212,9 @@ const NameLine = ({
   </Inline>
 );
 
-// Without wrap, names that would truncate move into "+N more" instead, keeping at least the first one.
-const useFittingCount = (wrap: boolean, shown: number, items: TNameListItem[]) => {
+// Counts how many items fit whole before a "+N" overflow, keeping at least the first. The measure
+// element holds every item at full width followed by the overflow control, under a fitRow parent.
+export const useFittingCount = (wrap: boolean, shown: number, items: readonly unknown[]) => {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fitting, setFitting] = useState(shown);
@@ -285,7 +271,7 @@ export const NameList = ({
       gap={16}
       align="center"
       wrap={wrap}
-      className={wrap ? undefined : css.nameRow}
+      className={wrap ? undefined : css.fitRow}
     >
       {items.slice(0, count).map((item) =>
         item.tooltip ? (
@@ -323,7 +309,7 @@ export const NameList = ({
         </HoverCard>
       )}
       {!wrap && (
-        <div ref={measureRef} className={css.nameMeasure} aria-hidden inert>
+        <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
           {items.map((item) => (
             <NameLine key={item.id} item={item} truncate={false} />
           ))}
@@ -335,3 +321,11 @@ export const NameList = ({
     </Inline>
   );
 };
+
+// A DataTable secondary line truncates without a hover title, so the span carries the full text.
+export const descriptionLine = (description?: string | null, className?: string) =>
+  description ? (
+    <span title={description} className={className}>
+      {description}
+    </span>
+  ) : undefined;

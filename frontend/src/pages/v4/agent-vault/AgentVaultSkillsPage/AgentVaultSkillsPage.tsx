@@ -40,7 +40,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { DateCell } from "../resources/shared";
+import { DateCell, descriptionLine } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
 
@@ -131,7 +131,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       id: "name",
       header: "Name",
       primary: true,
-      width: 240,
+      grow: true,
+      minWidth: 240,
       text: (skill) => skill.name,
       render: (skill) => (
         <Button
@@ -142,14 +143,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         >
           {skill.name}
         </Button>
-      )
-    },
-    {
-      id: "description",
-      header: "Description",
-      grow: true,
-      minWidth: 240,
-      render: (skill) => <span title={skill.description}>{skill.description}</span>
+      ),
+      secondary: (skill) => descriptionLine(skill.description)
     },
     {
       id: "accessBundles",

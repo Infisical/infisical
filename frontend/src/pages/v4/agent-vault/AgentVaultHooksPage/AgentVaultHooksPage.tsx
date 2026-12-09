@@ -37,6 +37,7 @@ import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { DeleteHookDialog, HookFormSheet, HookUsedBy, HookViewSheet } from "../resources/hooks";
+import { descriptionLine } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/hooks");
 const TABLE = "agentVaultHooksTable";
@@ -90,7 +91,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       grow: true,
       minWidth: 240,
       text: (hook) => hook.name,
-      secondary: (hook) => hook.description,
+      secondary: (hook) => descriptionLine(hook.description),
       render: (hook) => (
         <Button
           variant="link"

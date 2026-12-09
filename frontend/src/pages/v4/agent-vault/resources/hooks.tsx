@@ -47,7 +47,7 @@ import { slugSchema } from "@app/lib/schemas";
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { NameList, ServiceGlyph } from "./shared";
+import { NameList, ServiceIcon } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const nameSchema = slugSchema({ max: 64, field: "Name" });
@@ -65,7 +65,7 @@ export const HookUsedBy = ({ usedBy }: { usedBy: TAgentVaultHook["usedBy"] }) =>
       items={usedBy.map((service) => ({
         id: service.id,
         name: service.name,
-        media: <ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />,
+        media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
         tooltip: service.hostPattern ?? undefined,
         detail: service.hostPattern
       }))}
@@ -295,10 +295,7 @@ export const HookViewSheet = ({
                   <Stack gap={4}>
                     {hook.usedBy.map((service) => (
                       <Inline key={service.id} gap={8} align="center">
-                        <ServiceGlyph
-                          hostPattern={service.hostPattern}
-                          serviceType={service.type}
-                        />
+                        <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />
                         <Link
                           link={{
                             to: servicesRoute,
