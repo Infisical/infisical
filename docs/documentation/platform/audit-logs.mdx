@@ -385,7 +385,7 @@ Actor ID filtering is only supported for actor types that carry an ID: `user`, `
 
 ### Ask AI
 
-Instead of adding filters one by one, you can ask a question in plain English, such as `Who read production secrets in the last 7 days?`. Your organization's AI model turns the question into filters and a date range that you review before applying. Ask AI works in the Infisical UI on organization audit logs and on Secrets Management project audit logs.
+Instead of adding filters one by one, you can ask a question in plain English, such as `Who read production secrets in the last 7 days?`. Your organization's AI model turns the question into filters and a date range. Ask AI works in the Infisical UI on organization audit logs and on Secrets Management project audit logs.
 
 Before you can ask AI, someone with permission to edit organization settings has to [set up your organization's AI model](/documentation/platform/pam/access-requests/auto-approval#set-up-the-ai-model) under **Organization Settings** > **General**.
 
@@ -400,6 +400,8 @@ Before you can ask AI, someone with permission to edit organization settings has
     Review the filters and date range under **Generated query**, then select **Apply Query**.
   </Step>
 </Steps>
+
+If you switched to the New UI in your personal settings, there's no **Generated query** preview: the answer replaces your filters and date range right away. Select **Revert** to restore the search you had before.
 
 To refine the results, ask a follow-up question in the search box, such as `Only from the CLI`. The AI model sees the filters you already applied and can build on them.
 
