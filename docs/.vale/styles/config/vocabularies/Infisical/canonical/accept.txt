@@ -183,6 +183,7 @@ DNSCache
 Dataplane
 Dataplane V2
 Cloud SQL
+Cloud Load Balancing
 Cloud Run
 Cloud 66
 
