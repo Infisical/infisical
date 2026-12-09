@@ -7,7 +7,9 @@ description: "Every metric a self-hosted Infisical instance exports."
 This page lists every metric Infisical exports once you [set up metrics export](/self-hosting/guides/monitoring-telemetry).
 
 <Info>
-  Metrics marked `InfisicalCore` come from the bounded meter, and the rest come from per-actor meters.
+  Metrics marked `InfisicalCore` come from the bounded meter. The metrics under
+  [Runtime and system metrics](#runtime-and-system-metrics) come from separate instrumentation, and
+  Infisical records them even when per-actor meters are off. The rest come from per-actor meters.
   The two kinds of [meters](/self-hosting/guides/metric-meters) differ in how much detail they
   give you and how many time series they create as your instance grows.
 </Info>
