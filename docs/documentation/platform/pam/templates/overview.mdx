@@ -96,9 +96,9 @@ On PostgreSQL and Snowflake, Infisical matches a value by the table column it co
 - A MongoDB field that an aggregation renames, since Infisical matches MongoDB fields by their name in the result
 - A field in a document that `$lookup` or `$unionWith` adds to a MongoDB aggregation, since Infisical matches it against the rules for the collection that the aggregation runs on, not the collection it comes from
 
-To mask those values too, use **Show only listed columns**. That mode has its own limits:
+To mask those values too, use **Show only listed columns**. In that mode:
 
-- Infisical still shows a MongoDB value that an aggregation gives a listed name, such as `ssn` renamed to a listed `name` in a `$project` stage
+- On MongoDB, Infisical masks a field that a query computes or renames, even if the query gives the field a listed name, such as `name: "$ssn"` in a `$project` stage
 - Client tools that compute values to describe a table, such as `psql`'s `\d`, can show `[MASKED]` in their output
 
 ### Row limits

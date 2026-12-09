@@ -48,7 +48,7 @@ export const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape
     placeholder: "crm.customers.address.street",
     wildcardExample: "crm.orders.*",
     maskListedHelp: `Fields an aggregation renames aren't masked. Use Show only listed fields to cover those. ${MONGODB_ARRAY_HELP}`,
-    showOnlyHelp: `Fields an aggregation creates or renames are masked too, unless the new name is on the list. ${MONGODB_ARRAY_HELP}`
+    showOnlyHelp: `Fields a query computes or renames are masked too, even under a listed name. ${MONGODB_ARRAY_HELP}`
   }
 };
 
