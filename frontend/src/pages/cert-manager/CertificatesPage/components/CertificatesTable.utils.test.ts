@@ -6,7 +6,12 @@ import {
 } from "@app/hooks/api/approvalPolicies/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaType } from "@app/hooks/api/ca/enums";
-import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import {
+  CertificateChangeVia,
+  CertificateIssuerKind,
+  CertSource,
+  CertStatus
+} from "@app/hooks/api/certificates/enums";
 import { CertificateDeletionStatus, TCertificate } from "@app/hooks/api/certificates/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -17,7 +22,8 @@ import {
   getApplicationCertificateAccess,
   getCertificateActionApproval,
   getCertificateActionMenuState,
-  getCertificateDeletedBySummary,
+  getCertificateChangeSummary,
+  getRevokedAtNote,
   getCertificateDeletionTitle,
   getCertificateDeletionToast,
   getCertificateDeletionWarning,
@@ -703,30 +709,69 @@ describe("isRemovedFromSyncDestination", () => {
   });
 });
 
-describe("getCertificateDeletedBySummary", () => {
-  it("names the actor that deleted the certificate", () => {
+describe("getCertificateChangeSummary", () => {
+  it("names the user or machine identity, says which it is, and the client it used", () => {
     expect(
-      getCertificateDeletedBySummary({
-        deletedByActorType: ActorType.USER,
-        deletedByActorName: "John Smith"
+      getCertificateChangeSummary({
+        actorType: ActorType.IDENTITY,
+        actorId: "identity-1",
+        actorName: "terraform-ci",
+        via: CertificateChangeVia.Terraform
       })
-    ).toBe("John Smith");
+    ).toEqual({
+      actor: "terraform-ci",
+      actorKind: "machine-identity",
+      actorId: "identity-1",
+      detail: "via Terraform"
+    });
+    expect(
+      getCertificateChangeSummary({
+        actorType: ActorType.USER,
+        actorName: "John Smith",
+        via: CertificateChangeVia.ApprovalRequest
+      })
+    ).toEqual({ actor: "John Smith", actorKind: "user", detail: "via approval request" });
   });
 
-  it("falls back to the actor type when the actor no longer exists", () => {
-    expect(
-      getCertificateDeletedBySummary({
-        deletedByActorType: ActorType.IDENTITY,
-        deletedByActorName: null
-      })
-    ).toBe("A machine identity");
-    expect(getCertificateDeletedBySummary({ deletedByActorType: ActorType.USER })).toBe("A user");
-  });
-
-  it("labels certificates deleted by the cleanup job", () => {
-    expect(getCertificateDeletedBySummary({ deletedByActorType: ActorType.PLATFORM })).toBe(
-      "Certificate cleanup"
+  it("falls back to the actor type when no name was recorded, with no client line when none was", () => {
+    expect(getCertificateChangeSummary({ actorType: ActorType.IDENTITY, actorName: null })).toEqual(
+      {
+        actor: "A machine identity",
+        actorKind: "machine-identity"
+      }
     );
+    expect(getCertificateChangeSummary({ actorType: ActorType.USER })).toEqual({
+      actor: "A user",
+      actorKind: "user"
+    });
+  });
+
+  it("names what Infisical or an enrollment client did on its own", () => {
+    expect(
+      getCertificateChangeSummary({
+        actorType: ActorType.PLATFORM,
+        via: CertificateChangeVia.AutoRenewal
+      })
+    ).toEqual({ actor: "Auto-renewal" });
+    expect(getCertificateChangeSummary({ via: CertificateChangeVia.Est })).toEqual({
+      actor: "EST client"
+    });
+    expect(
+      getCertificateChangeSummary({
+        actorType: ActorType.PLATFORM,
+        via: CertificateChangeVia.CertificateAuthority
+      })
+    ).toEqual({ actor: "Certificate authority", detail: "Revoked outside Infisical" });
+  });
+
+  it("labels certificates the cleanup job deleted before deletions recorded how", () => {
+    expect(getCertificateChangeSummary({ actorType: ActorType.PLATFORM })).toEqual({
+      actor: "Certificate cleanup"
+    });
+  });
+
+  it("returns nothing for a change that wasn't recorded", () => {
+    expect(getCertificateChangeSummary({ actorType: null, actorName: null, via: null })).toBeNull();
   });
 });
 
@@ -742,5 +787,18 @@ describe("canRenewOnExistingKeyPair", () => {
   it("refuses a certificate without its private key that can't renew from a CSR", () => {
     expect(canRenewOnExistingKeyPair({ hasPrivateKey: false, canRenewFromCsr: false })).toBe(false);
     expect(canRenewOnExistingKeyPair({ hasPrivateKey: false })).toBe(false);
+  });
+});
+
+describe("getRevokedAtNote", () => {
+  it("says a revocation the certificate authority made may be dated later than it happened", () => {
+    expect(getRevokedAtNote(CertificateChangeVia.CertificateAuthority)).toBe(
+      "May be later than the actual revocation. This certificate was revoked at the certificate authority, outside Infisical. Unless the certificate authority reported the exact time, this is when Infisical found the revocation."
+    );
+  });
+
+  it("adds nothing for a revocation made through Infisical", () => {
+    expect(getRevokedAtNote(CertificateChangeVia.Ui)).toBeNull();
+    expect(getRevokedAtNote(null)).toBeNull();
   });
 });

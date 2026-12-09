@@ -196,6 +196,7 @@ export const certificateRequestServiceFactory = ({
     tx,
     status,
     internal = false,
+    requestedBy,
     ...requestData
   }: TCreateCertificateRequestDTO & { tx?: Knex }) => {
     if (!internal && actor) {
@@ -235,6 +236,12 @@ export const certificateRequestServiceFactory = ({
         customExtensions: customExtensionsInput?.length ? JSON.stringify(customExtensionsInput) : null,
         domainComponents:
           domainComponentsInput && domainComponentsInput.length > 0 ? domainComponentsInput.join(",") : null,
+        ...(requestedBy && {
+          requestedByActorType: requestedBy.actorType,
+          requestedByActorId: requestedBy.actorId,
+          requestedByActorName: requestedBy.actorName,
+          requestedVia: requestedBy.via
+        }),
         createdAt: new Date()
       } as Parameters<typeof certificateRequestDAL.create>[0] & { createdAt: Date },
       tx

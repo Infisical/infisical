@@ -4,8 +4,9 @@ Read before changing certificate deletion, the expiry cleanup job, renewal, or c
 
 Deleting a certificate goes through `softDeleteCertificates` (`certificate-fns.ts`), which `deleteCert` (the
 delete endpoints), `deleteApprovedCertificate` (an approved deletion request) and the expiry cleanup job
-(`certificate-cleanup-queue.ts`) call: it stamps `deletedAt`,
-`deletedByActorType` and `deletedByActorId` on the row and, in the same transaction, removes its
+(`certificate-cleanup-queue.ts`) call: it stamps `deletedAt`, who deleted it and how (`deletedByActorType`,
+`deletedByActorId`, `deletedByActorName`, `deletedVia`; see "Who changed a certificate's status" in
+`backend/AGENTS.md`) on the row and, in the same transaction, removes its
 `certificate_bodies`, `certificate_secrets` and PKI collection items and clears the private key copy on
 `certificate_requests.encryptedPrivateKey`. The row itself stays, so the inventory, audit trail and renewal
 chain keep pointing at something. No code path hard deletes a certificate, so deleted rows accumulate. Rows

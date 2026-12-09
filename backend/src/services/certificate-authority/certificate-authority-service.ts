@@ -1451,39 +1451,35 @@ export const certificateAuthorityServiceFactory = ({
     caId: string;
     serialNumber: string;
     reason: CrlReason;
-  }) => {
+  }): Promise<{ alreadyRevoked: boolean }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
 
     const caType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
     if (caType === CaType.AWS_PCA) {
-      await awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.DIGICERT) {
-      await digicertFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      const { alreadyRevoked } = await digicertFns.revokeCertificate({ caId, serialNumber, reason });
+      return { alreadyRevoked };
     }
 
     if (caType === CaType.GODADDY) {
-      await godaddyFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return godaddyFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.AWS_ACM_PUBLIC_CA) {
-      await awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.ADCS) {
       await adcsFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return { alreadyRevoked: false };
     }
 
     if (caType === CaType.ACME) {
-      await acmeFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return acmeFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     throw new BadRequestError({

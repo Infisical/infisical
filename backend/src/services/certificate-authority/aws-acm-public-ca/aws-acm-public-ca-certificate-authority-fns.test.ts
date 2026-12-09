@@ -69,7 +69,7 @@ describe("AWS ACM public CA revokeCertificate", () => {
 
     await expect(
       buildFns().revokeCertificate({ caId: CA_ID, serialNumber: SERIAL_NUMBER, reason: CrlReason.KEY_COMPROMISE })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ alreadyRevoked: true });
   });
 
   test("throws the revoke error when the certificate isn't revoked at ACM", async () => {

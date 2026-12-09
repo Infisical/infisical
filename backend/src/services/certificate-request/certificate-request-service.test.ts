@@ -20,6 +20,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CaOperationFailureStage,
   CertificateIssuanceOperation
@@ -192,6 +193,39 @@ describe("CertificateRequestService", () => {
 
       expect(mockProjectPermissionService.getProjectPermission).not.toHaveBeenCalled();
       expect(mockCertificateRequestDAL.create).toHaveBeenCalledTimes(2);
+    });
+
+    it("records who asked for the certificate when the caller says", async () => {
+      (mockCertificateRequestDAL.create as any).mockResolvedValue({ id: "550e8400-e29b-41d4-a716-446655440005" });
+      const { actor: _actor, ...requestData } = mockCreateData;
+
+      await service.createCertificateRequest({
+        ...requestData,
+        internal: true,
+        requestedBy: {
+          actorType: ActorType.USER,
+          actorId: "550e8400-e29b-41d4-a716-446655440001",
+          actorName: "Ada Lovelace",
+          via: CertificateChangeVia.Ui
+        }
+      });
+      await service.createCertificateRequest({ ...requestData, internal: true });
+
+      expect(mockCertificateRequestDAL.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          requestedByActorType: ActorType.USER,
+          requestedByActorId: "550e8400-e29b-41d4-a716-446655440001",
+          requestedByActorName: "Ada Lovelace",
+          requestedVia: CertificateChangeVia.Ui
+        }),
+        undefined
+      );
+      expect(mockCertificateRequestDAL.create).toHaveBeenNthCalledWith(
+        2,
+        expect.not.objectContaining({ requestedVia: expect.anything() as unknown }),
+        undefined
+      );
     });
   });
 
