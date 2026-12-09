@@ -7,9 +7,8 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { SmallText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { addSeconds, formatISO } from "date-fns";
 
-import { SessionStorageKeys } from "@app/const";
+import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import type { TBrandingConfig } from "@app/hooks/api/secretSharing/types";
 
 import { toast } from "../../../access/toast";
@@ -65,7 +64,7 @@ const ValueForm = ({
           size="lg"
           className="w-full"
           loading={setValue.isPending}
-          disabledReason={value ? undefined : "Enter a secret value first"}
+          disabled={!value}
         >
           Share secret
         </Button>
@@ -94,13 +93,7 @@ export const ViewSecretRequestPage = () => {
 
   useEffect(() => {
     if (isUnauthorized) {
-      sessionStorage.setItem(
-        SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-        JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 60)),
-          data: window.location.href
-        })
-      );
+      saveLoginRedirectUrl();
       toast({ tone: "neutral", title: "Sign in to respond to this secret request" });
       navigate({ href: resolveV4Href(v4Path("/login"), "live") });
       return;
