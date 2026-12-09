@@ -1389,6 +1389,7 @@
                   },
                   {
                     "group": "GCP",
+                    "icon": "/images/integrations/logos/google-cloud.svg",
                     "pages": [
                       "self-hosting/deployment-options/gcp-native",
                       "self-hosting/reference-architectures/google-cloud-run"
