@@ -64,6 +64,7 @@ import {
   getAllSecretReferences,
   MAX_SECRET_REFERENCES_PER_VALUE
 } from "../secret-v2-bridge/secret-reference-fns";
+import { startDeferredFolderSizeCheck } from "../secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretV2BridgeServiceFactory } from "../secret-v2-bridge/secret-v2-bridge-service";
 import { TGetSecretKeyEnvironmentsDTO, TGetSecretReferencesTreeDTO } from "../secret-v2-bridge/secret-v2-bridge-types";
@@ -142,7 +143,10 @@ type TSecretServiceFactoryDep = {
   licenseService: TLicenseService;
   reminderService: Pick<TReminderServiceFactory, "createReminder">;
   secretVersionV2DAL: Pick<TSecretVersionV2DALFactory, "findOne">;
-  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId" | "find" | "findOne">;
+  secretV2BridgeDAL: Pick<
+    TSecretV2BridgeDALFactory,
+    "invalidateSecretCacheByProjectId" | "find" | "findOne" | "sumSecretBytesInFolder"
+  >;
   kmsDataKeyService: TKmsDataKeyService;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -3310,10 +3314,17 @@ export const secretServiceFactory = ({
     } as const;
 
     const { createdSecrets, updatedSecrets } = await secretDAL.transaction(async (tx) => {
+      // Creates run before the overwrites that can shrink the folder, so the destination is checked once, by the size
+      // the whole duplicate leaves it at.
+      const finishFolderSizeCheck = await startDeferredFolderSizeCheck(
+        () => secretV2BridgeDAL.sumSecretBytesInFolder(destinationFolder.id, tx),
+        { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path }
+      );
       const created = sourcesToCreate.length
         ? await secretV2BridgeService.createManySecret({
             ...baseManyArgs,
             tx,
+            deferFolderSizeCheck: true,
             skipPostProcessing: true,
             secrets: sourcesToCreate.map((sourceSecret) => {
               const { secretKey, secretValue, ...rest } = buildSecretPayload(sourceSecret);
@@ -3326,12 +3337,14 @@ export const secretServiceFactory = ({
         ? await secretV2BridgeService.updateManySecret({
             ...baseManyArgs,
             tx,
+            deferFolderSizeCheck: true,
             skipPostProcessing: true,
             mode: SecretUpdateMode.FailOnNotFound,
             secrets: sourcesToUpdate.map(buildSecretPayload)
           })
         : ([] as Awaited<ReturnType<typeof secretV2BridgeService.updateManySecret>>);
 
+      await finishFolderSizeCheck();
       return { createdSecrets: created, updatedSecrets: updated };
     });
 

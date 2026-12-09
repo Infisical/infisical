@@ -41,6 +41,7 @@ import {
 } from "@app/context";
 import { isValidEmail } from "@app/helpers/email";
 import { getProjectLabel, hidesProjects } from "@app/helpers/project";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { useScopeVariant } from "@app/hooks";
 import {
   useAddUserToWsNonE2EE,
@@ -150,12 +151,21 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
     handleSubmit,
     reset,
     setValue,
+    getValues,
     watch,
     formState: { isSubmitting, errors }
   } = useForm<TAddMemberForm>({
     resolver: zodResolver(addMemberFormSchema),
     defaultValues: { orgMemberships: [], projectRoleSlugs: [] }
   });
+
+  const defaultRole = findProjectDefaultRole(filteredRoles, currentProject);
+
+  useEffect(() => {
+    if (!popUp.addMember.isOpen || !defaultRole) return;
+    if (getValues("projectRoleSlugs").length) return;
+    setValue("projectRoleSlugs", [{ slug: defaultRole.slug, name: defaultRole.name }]);
+  }, [popUp.addMember.isOpen, defaultRole]);
 
   const { mutateAsync: addUserToProject } = useAddUserToWsNonE2EE();
 

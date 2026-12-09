@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Popover,
   PopoverContent,
@@ -78,9 +79,8 @@ export const SortPopover = ({
                 style={{ display: "flex", alignItems: "center", gap: "var(--cipher-space-6)" }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <Select
-                    aria-label={`Sort ${index + 1} column`}
-                    size="sm"
+                  <Combobox
+                    label={`Sort ${index + 1} column`}
                     value={sort.column}
                     onChange={(column) => update(index, { column })}
                     options={columns

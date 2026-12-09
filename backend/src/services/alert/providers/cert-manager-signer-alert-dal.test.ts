@@ -31,7 +31,7 @@ describe("cert manager signer alert DAL", () => {
     expect(sql).toContain('"pki_signers"."projectId" = ?');
     expect(sql).toContain('"pki_signers"."status" = ?');
     expect(sql).toContain('not "certificates"."status" = ?');
-    expect(sql).toContain('"certificates".id::text not in ((select "deliveredTgt"."targetId"');
+    expect(sql).toContain('"certificates"."id"::text not in ((select "deliveredTgt"."targetId"');
     expect(sql).toContain('having count(distinct "deliveredTgt"."channelId") >= ?');
     expect(sql).toMatch(/order by "certificates"\."notAfter" asc limit \?$/);
     expect(bindings).toEqual(expect.arrayContaining([PROJECT_ID, "active", "alert-1"]));

@@ -18,12 +18,16 @@ import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import FileSaver from "file-saver";
 import { FileSignatureIcon, LockOpenIcon } from "lucide-react";
 
+import {
+  ProjectPermissionCmekActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import { KmsKeyUsage, type TCmek } from "@app/hooks/api/cmeks/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { failed, saved, toast } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -417,7 +421,12 @@ export const OverviewPage = () => {
   if (lastFilledPage !== page) setPage(lastFilledPage);
 
   if (permissions.isPending) return <Loader size="page" label="Loading keys" />;
-  if (!permissions.read) return <AccessRestricted requirement="read KMS keys" />;
+  if (!permissions.read)
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionCmekActions.Read, ProjectPermissionSub.Cmek)]}
+      />
+    );
 
   const changePage = (next: number) => {
     setPage(next);

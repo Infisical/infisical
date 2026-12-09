@@ -25,6 +25,7 @@ import { CertStatus } from "@app/hooks/api/certificates/enums";
 import {
   ApplicationFilterSelect,
   ProfileFilterSelect,
+  CaFilterSelect,
   SignerFilterSelect,
   SourceFilterSelect
 } from "./CertificateFilterSelects";
@@ -34,7 +35,9 @@ import {
   CertificateFilterKind,
   getFilterKinds,
   getNoFiltersDescription,
-  isSignerEventType,
+  ALERT_SUBJECT_DEFINITIONS,
+  CertificateAlertSubject,
+  getAlertSubject,
   TCertificateAlertForm
 } from "./types";
 
@@ -44,7 +47,8 @@ const FILTER_SELECTS = {
   [CertificateFilterKind.Applications]: ApplicationFilterSelect,
   [CertificateFilterKind.Profiles]: ProfileFilterSelect,
   [CertificateFilterKind.Sources]: SourceFilterSelect,
-  [CertificateFilterKind.Signers]: SignerFilterSelect
+  [CertificateFilterKind.Signers]: SignerFilterSelect,
+  [CertificateFilterKind.CertificateAuthorities]: CaFilterSelect
 };
 
 type Props = { form: UseFormReturn<TCertificateAlertForm>; projectId: string };
@@ -181,9 +185,13 @@ export const FiltersStep = ({ form, projectId }: Props) => {
   const profileIds = useWatch({ control: form.control, name: CertificateFilterKind.Profiles });
   const sources = useWatch({ control: form.control, name: CertificateFilterKind.Sources });
   const signerIds = useWatch({ control: form.control, name: CertificateFilterKind.Signers });
+  const caIds = useWatch({
+    control: form.control,
+    name: CertificateFilterKind.CertificateAuthorities
+  });
   const conditionNames = useWatch({ control: form.control, name: "conditionNames" });
-  const filters = { applicationIds, profileIds, sources, signerIds };
-  const isSignerEvent = isSignerEventType(eventType);
+  const filters = { applicationIds, profileIds, sources, signerIds, caIds };
+  const subject = getAlertSubject(eventType);
 
   const setFilter = (kind: CertificateFilterKind, ids: string[] | undefined) =>
     form.setValue(kind, ids as TCertificateAlertForm[typeof kind], {
@@ -201,9 +209,7 @@ export const FiltersStep = ({ form, projectId }: Props) => {
       <div>
         <p className="text-sm font-medium text-foreground">Filters</p>
         <p className="mt-0.5 text-xs text-muted">
-          {isSignerEvent
-            ? "The alert covers only the signers selected below."
-            : "A certificate is covered only when it matches every filter below."}
+          {ALERT_SUBJECT_DEFINITIONS[subject].filtersHint}
         </p>
       </div>
 
@@ -295,7 +301,9 @@ export const FiltersStep = ({ form, projectId }: Props) => {
         </div>
       )}
 
-      {!isSignerEvent && <MatchedCertificatesPreview filters={filters} projectId={projectId} />}
+      {subject === CertificateAlertSubject.Certificates && (
+        <MatchedCertificatesPreview filters={filters} projectId={projectId} />
+      )}
     </div>
   );
 };

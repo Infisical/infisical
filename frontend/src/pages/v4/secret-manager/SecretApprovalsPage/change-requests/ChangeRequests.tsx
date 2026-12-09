@@ -48,11 +48,22 @@ const sortable: Record<string, SecretApprovalRequestOrderBy> = {
 };
 const stamp = (value: string) => format(new Date(value), "M/d/yyyy h:mm aa");
 
+const canAutoApprove = (request: ChangeRequest) =>
+  request.status === "open" && request.canSubmitAutoApproval && !request.autoApprovedAt;
+
 const listStatus = (request: ChangeRequest, userId: string) => {
   if (request.status === "close")
     return request.hasMerged
       ? { label: "Merged", tone: "ok" as const, at: stamp(request.updatedAt) }
       : { label: "Rejected", tone: "bad" as const, at: stamp(request.updatedAt) };
+  if (request.autoApprovedAt) return { label: "Pending merge", tone: "info" as const };
+  if (canAutoApprove(request))
+    return {
+      label: "Can auto-approve",
+      tone: "accent" as const,
+      reason:
+        "You opened this request and it can be approved automatically. Open it to check it against the policy's auto-approval rules."
+    };
   const needsMe =
     request.policy.approvers.some((approver) => approver.userId === userId) &&
     !request.reviewers.some((reviewer) => reviewer.userId === userId);
@@ -73,7 +84,7 @@ export const ChangeRequests = ({
 }: {
   projectId: string;
   environmentName: (slug: string) => string;
-  hrefFor: (id: string) => string;
+  hrefFor: (id: string, focusAutoApproval?: boolean) => string;
   onConfigurePolicies: () => void;
 }) => {
   const secrets = useV4Adapter("secrets");
@@ -229,7 +240,7 @@ export const ChangeRequests = ({
       width: 240,
       text: (row) => row.commits.map((commit) => commit.secretKey).join(", "),
       render: (row) => (
-        <RowLink link={go.link(hrefFor(row.id))}>
+        <RowLink link={go.link(hrefFor(row.id, canAutoApprove(row)))}>
           <ChangeSummary commits={row.commits} isReplicated={row.isReplicated} />
         </RowLink>
       )
@@ -295,7 +306,11 @@ export const ChangeRequests = ({
       width: 184,
       render: (row) => {
         const state = listStatus(row, user.id);
-        const badge = <Badge tone={state.tone}>{state.label}</Badge>;
+        const badge = (
+          <Badge tone={state.tone} reason={state.reason}>
+            {state.label}
+          </Badge>
+        );
         return (
           <Inline gap={8} wrap={false}>
             {state.at ? <Tooltip content={state.at}>{badge}</Tooltip> : badge}

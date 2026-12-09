@@ -24,7 +24,7 @@ import { useV4Adapter } from "../../../../data/adapters";
 import { importName } from "../../secrets-model";
 import { usePlanGates } from "../plan-gates";
 import { useCreateBlock } from "../row-actions/permissions";
-import { environmentLabel, folderExists, Gate } from "./shared";
+import { environmentLabel, folderExists } from "./shared";
 import type { AddFlowProps } from "./types";
 
 import styles from "./flows.module.css";
@@ -335,15 +335,16 @@ export function CreateImportFlow({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Gate reason={createBlock}>
-            <Button
-              type="submit"
-              form="create-import-flow"
-              disabled={Boolean(createBlock) || destinationPolicy.isPending}
-            >
-              Create import
-            </Button>
-          </Gate>
+          <Button
+            type="submit"
+            form="create-import-flow"
+            disabledReason={
+              createBlock ??
+              (destinationPolicy.isPending ? "Checking the folder's approval policy" : undefined)
+            }
+          >
+            Create import
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

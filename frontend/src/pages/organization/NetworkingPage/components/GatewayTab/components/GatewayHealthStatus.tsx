@@ -1,8 +1,15 @@
-import { format } from "date-fns";
 import { CircleCheckIcon, CircleDashedIcon, CircleXIcon } from "lucide-react";
 
-import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
-import { getLastSeenHeartbeat, isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
+import {
+  getGatewayTransportHealth,
+  getLastSeenHeartbeat,
+  isGatewayHealthy
+} from "@app/hooks/api/gateways-v2/utils";
+
+import { HealthHoverCard, heartbeatText } from "../../HealthHoverCard";
+
+const GATEWAY_DOCS =
+  "https://infisical.com/docs/documentation/platform/gateways/gateway-deployment";
 
 export const GatewayHealthStatus = ({
   heartbeat,
@@ -20,33 +27,46 @@ export const GatewayHealthStatus = ({
   const lastSeen = getLastSeenHeartbeat({ heartbeat, directHeartbeat });
   if (!lastSeen && heartbeatTTL === null && !directAddress && !relayId) {
     return (
-      <Badge variant="warning" iconPosition="left">
-        <CircleDashedIcon />
-        Unregistered
-      </Badge>
+      <HealthHoverCard
+        variant="warning"
+        icon={<CircleDashedIcon />}
+        label="Unregistered"
+        meaning="This gateway hasn't connected to Infisical yet. Run its deployment command on the host to register it."
+        docsHref={GATEWAY_DOCS}
+      />
     );
   }
 
-  const heartbeatDate = lastSeen ? new Date(lastSeen) : null;
-  const isHealthy = isGatewayHealthy({
+  const gateway = {
     heartbeat,
     relayId: relayId ?? null,
     directAddress,
     directHeartbeat,
     heartbeatTTL
-  });
+  };
+  const isHealthy = isGatewayHealthy(gateway);
+  const transports = getGatewayTransportHealth(gateway);
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant={isHealthy ? "success" : "danger"} iconPosition="left">
-          {isHealthy ? <CircleCheckIcon /> : <CircleXIcon />}
-          {isHealthy ? "Healthy" : "Unreachable"}
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>
-        {heartbeatDate ? `Last seen ${format(heartbeatDate, "PPp")}` : "No data available"}
-      </TooltipContent>
-    </Tooltip>
+    <HealthHoverCard
+      variant={isHealthy ? "success" : "danger"}
+      icon={isHealthy ? <CircleCheckIcon /> : <CircleXIcon />}
+      label={isHealthy ? "Healthy" : "Unreachable"}
+      meaning={
+        isHealthy
+          ? "Heartbeats are arriving on schedule, so resources can connect through this gateway."
+          : "No heartbeat arrived in time, so resources can't connect through this gateway. Check that it's running and can reach Infisical, then trigger a health check."
+      }
+      heartbeats={
+        transports.length
+          ? transports.map((transport) => ({
+              label: transport.label,
+              value: heartbeatText(transport.probedAt),
+              healthy: transport.isHealthy
+            }))
+          : [{ value: heartbeatText(lastSeen) }]
+      }
+      docsHref={GATEWAY_DOCS}
+    />
   );
 };

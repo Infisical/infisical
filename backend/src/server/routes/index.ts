@@ -257,6 +257,8 @@ import { auditLogStreamAlertDALFactory } from "@app/services/alert/providers/aud
 import { auditLogStreamAlertProviderFactory } from "@app/services/alert/providers/audit-log-stream-alert-provider";
 import { certManagerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-alert-provider";
 import { certManagerApplicationAlertProviderFactory } from "@app/services/alert/providers/cert-manager-application-alert-provider";
+import { certManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
+import { certManagerCaAlertProviderFactory } from "@app/services/alert/providers/cert-manager-ca-alert-provider";
 import { certManagerCertificateAlertDALFactory } from "@app/services/alert/providers/cert-manager-certificate-alert-dal";
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
@@ -1012,6 +1014,7 @@ export const registerRoutes = async (
   const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
   const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
+  const certManagerCaAlertDAL = certManagerCaAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
     projectDAL
@@ -1083,6 +1086,14 @@ export const registerRoutes = async (
     certManagerSignerAlertProviderFactory({
       projectPermissionService,
       certManagerSignerAlertDAL: certManagerSignerAlertDALFactory(db),
+      licenseService,
+      certManagerProjectResolver
+    })
+  );
+  alertProviderRegistry.register(
+    certManagerCaAlertProviderFactory({
+      projectPermissionService,
+      certManagerCaAlertDAL,
       licenseService,
       certManagerProjectResolver
     })
@@ -1242,6 +1253,8 @@ export const registerRoutes = async (
     ? clickhouseAuditLogDALFactory(clickhouse, db, envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME)
     : undefined;
 
+  const certificateDAL = certificateDALFactory(db);
+  const certificateRequestDAL = certificateRequestDALFactory(db);
   const auditLogService = auditLogServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -1256,6 +1269,8 @@ export const registerRoutes = async (
     smtpService,
     userDAL,
     inAppNotificationService,
+    certificateDAL,
+    certificateRequestDAL,
     resolvePamAuditScope: pamAuditLogScopeResolverFactory({
       projectPermissionService,
       projectDAL,
@@ -1288,6 +1303,7 @@ export const registerRoutes = async (
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     orgPermissionService,
     secretsPermissionService,
     orgInviteQuota,
@@ -1396,7 +1412,8 @@ export const registerRoutes = async (
     folderCommitQueueService,
     kmsDataKeyService,
     secretTagDAL,
-    resourceMetadataDAL
+    resourceMetadataDAL,
+    licenseService
   });
 
   const telemetryService = telemetryServiceFactory({
@@ -1406,11 +1423,15 @@ export const registerRoutes = async (
     orgDAL,
     emailDomainDAL
   });
+  const gatewayV2DAL = gatewayV2DalFactory(db);
   const telemetryQueue = telemetryQueueServiceFactory({
     instanceConfigService,
     keyStore,
     telemetryDAL,
     certManagerService,
+    pamAccountDAL,
+    gatewayV2DAL,
+    projectsService,
     cronJob,
     telemetryService
   });
@@ -1894,10 +1915,8 @@ export const registerRoutes = async (
   const acmeChallengeDAL = pkiAcmeChallengeDALFactory(db);
   const certificateCleanupConfigDAL = certificateCleanupConfigDALFactory(db);
   const certificateInventoryViewDAL = certificateInventoryViewDALFactory(db);
-  const certificateDAL = certificateDALFactory(db);
   const certificateBodyDAL = certificateBodyDALFactory(db);
   const certificateSecretDAL = certificateSecretDALFactory(db);
-  const certificateRequestDAL = certificateRequestDALFactory(db);
   const certificateSyncDAL = certificateSyncDALFactory(db);
 
   const pkiAlertDAL = pkiAlertDALFactory(db);
@@ -1922,7 +1941,6 @@ export const registerRoutes = async (
   const instanceRelayConfigDAL = instanceRelayConfigDalFactory(db);
   const orgRelayConfigDAL = orgRelayConfigDalFactory(db);
   const relayDAL = relayDalFactory(db);
-  const gatewayV2DAL = gatewayV2DalFactory(db);
   const kmipServerDAL = kmipServerDALFactory(db);
   const resourceTokenAuthDAL = resourceTokenAuthDALFactory(db);
   const resourceAuthMethodDAL = resourceAuthMethodDALFactory(db);
@@ -2408,7 +2426,8 @@ export const registerRoutes = async (
     gatewayV2DAL,
     gatewayPoolService,
     appConnectionDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   const pamSessionEventChunkDAL = pamSessionEventChunkDALFactory(db);
@@ -2434,7 +2453,8 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     identityDAL,
     gatewayV2Service,
-    usageMeteringService
+    usageMeteringService,
+    licenseService
   });
 
   const pamSessionExpirationService = pamSessionExpirationServiceFactory({
@@ -2594,6 +2614,7 @@ export const registerRoutes = async (
     projectDAL,
     projectsService,
     projectManagementService: domains.projectManagement.projectManagementService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     projectQueue: projectQueueService,
     secretValueTrackingService,
     userDAL,
@@ -2812,7 +2833,8 @@ export const registerRoutes = async (
     secretV2BridgeService,
     secretValidationRuleService,
     reminderService,
-    keyStore
+    keyStore,
+    licenseService
   });
 
   const secretSharingService = secretSharingServiceFactory({
@@ -3124,8 +3146,10 @@ export const registerRoutes = async (
     secretChangePolicyService,
     projectDAL,
     secretV2BridgeService,
+    secretV2BridgeDAL,
     folderCommitDAL,
-    secretQueueService
+    secretQueueService,
+    licenseService
   });
 
   const identityOidcAuthService = identityOidcAuthServiceFactory({
@@ -3992,6 +4016,8 @@ export const registerRoutes = async (
   });
 
   const internalCertificateAuthorityService = internalCertificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -4070,6 +4096,7 @@ export const registerRoutes = async (
     userDAL,
     gatewayV2Service,
     kmsDataKeyService,
+    licenseService,
     pamDeviceVerificationDAL
   });
 
@@ -4126,6 +4153,8 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityService = certificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     oidcIssuerService,
     instanceConfigService,
@@ -4463,7 +4492,8 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     smtpService,
-    alertService
+    alertService,
+    licenseService
   });
 
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
@@ -4523,6 +4553,8 @@ export const registerRoutes = async (
     pamDiscoveredAccountDAL,
     pamAccountDependencyDAL,
     pamAccountDAL,
+    pamFolderDAL,
+    projectDAL,
     pamAccountService,
     pamAccountRotationService,
     kmsDataKeyService,
@@ -4531,7 +4563,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     queueService,
     cronJob,
-    auditLogService
+    auditLogService,
+    licenseService
   });
 
   const pamAccountHeartbeatService = pamAccountHeartbeatServiceFactory({
@@ -4564,6 +4597,9 @@ export const registerRoutes = async (
     userService,
     orgDAL,
     telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL,
+    keyStore,
     eventBusService
   });
 
@@ -4575,7 +4611,11 @@ export const registerRoutes = async (
     pamSessionEventChunkDAL,
     pamAccountDAL,
     kmsDataKeyService,
-    appConnectionDAL
+    appConnectionDAL,
+    keyStore,
+    gatewayV2Service,
+    auditLogService,
+    eventBusService
   });
 
   const pamSessionActivityService = pamSessionActivityServiceFactory({
@@ -4604,6 +4644,9 @@ export const registerRoutes = async (
     orgDAL,
     membershipDAL,
     telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL,
+    keyStore,
     eventBusService
   });
 
@@ -5135,7 +5178,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     folderService,
     folderDAL,
-    projectEnvDAL
+    projectEnvDAL,
+    licenseService
   });
 
   server.addHook("onClose", async () => domains.kmsCoreEe.stop());
@@ -5147,6 +5191,8 @@ export const registerRoutes = async (
   telemetryQueue.startTelemetryCheck();
   telemetryQueue.startAggregatedEventsJob();
   telemetryQueue.startPkiOrgUsageJob();
+  telemetryQueue.startPamOrgUsageJob();
+  telemetryQueue.startGatewayOrgUsageJob();
   updateCheckService.init();
   dailyResourceCleanUp.init();
   projectEnvQueue.init();

@@ -94,6 +94,8 @@ const withProducts = (
         id: `org:${product.id}`,
         label: product.label,
         icon: product.icon,
+        hue: product.hue,
+        iconMotion: "draw",
         badge:
           product.id === "agent-vault"
             ? createElement(PreviewBadge, { collapse: true })
@@ -148,7 +150,7 @@ export const shellTrail = ({
     ...nested
   ];
   if (product && at.projectId)
-    trail.push(shellLevel(linkTo, "product", product.label, productSections(product)));
+    trail.push(shellLevel(linkTo, "product", product.sidebarLabel, productSections(product)));
   if (at.projectId)
     trail.push(
       shellLevel(
@@ -162,7 +164,7 @@ export const shellTrail = ({
     );
   else if (at.level === "pki" || at.level === "scanning" || at.level === "pam")
     trail.push(
-      shellLevel(linkTo, at.level, product?.label ?? at.level, at.sections, productCounts)
+      shellLevel(linkTo, at.level, product?.sidebarLabel ?? at.level, at.sections, productCounts)
     );
   return trail;
 };

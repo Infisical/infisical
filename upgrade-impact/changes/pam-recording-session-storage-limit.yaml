@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: PAM sessions recorded to the database stop at 10 GB
+description: A PAM session whose recording is stored in the Infisical database is terminated once its recording reaches 10 GB. Sessions recording to S3 or Azure Blob Storage are not affected.
+action: If single sessions can record more than 10 GB, configure S3 or Azure Blob Storage for recordings on their account templates before upgrading.

@@ -395,7 +395,11 @@ export const LoginPage = ({ isAdmin }: { isAdmin?: boolean }) => {
               size="lg"
               className="w-full"
               loading={isLoading}
-              disabled={!isValid || (shouldShowCaptcha && captchaToken === "")}
+              disabledReason={
+                (!isValid && "Enter a valid email and password first") ||
+                (shouldShowCaptcha && captchaToken === "" && "Complete the captcha first") ||
+                undefined
+              }
               cornerBadge={
                 lastUsedMethod === LoginMethod.EMAIL ? (
                   <Badge tone="accent" size="sm">

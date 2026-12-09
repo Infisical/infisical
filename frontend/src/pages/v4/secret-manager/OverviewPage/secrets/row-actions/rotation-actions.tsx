@@ -108,11 +108,9 @@ function RotateDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Gate reason={block}>
-            <Button disabled={Boolean(block)} onClick={onRotate}>
-              Rotate secrets
-            </Button>
-          </Gate>
+          <Button disabledReason={block} onClick={onRotate}>
+            Rotate secrets
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -146,11 +144,9 @@ function ReconcileDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Gate reason={block}>
-            <Button disabled={Boolean(block)} onClick={onReconcile}>
-              Reconcile
-            </Button>
-          </Gate>
+          <Button disabledReason={block} onClick={onReconcile}>
+            Reconcile
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

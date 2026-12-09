@@ -280,6 +280,7 @@ export const seedChangeRequests = (): Request[] => [
     policy: staging,
     committer: CHANGE_REQUEST_SELF,
     hours: 10,
+    canSubmitAutoApproval: true,
     environment: "staging",
     changes: [
       {

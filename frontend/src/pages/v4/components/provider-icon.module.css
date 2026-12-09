@@ -17,6 +17,12 @@
 .icon[data-size="xl"] {
   --cipher-provider-icon: var(--cipher-size-icon-xl);
 }
+.icon[data-size="fill"] {
+  --cipher-provider-icon: 100%;
+}
+.icon[data-size="fill"][data-plate] {
+  --cipher-provider-icon: 85%;
+}
 .fallback {
   color: var(--cipher-faint);
 }

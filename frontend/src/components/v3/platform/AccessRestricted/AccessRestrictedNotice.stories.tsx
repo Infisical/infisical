@@ -32,6 +32,32 @@ export const Default: Story = {
   }
 };
 
+export const WithRequirement: Story = {
+  name: "Example: With Requirement",
+  args: {
+    missing: [{ action: "read", subject: "incident-contact", scope: "org" }]
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Pass the missing permissions so the viewer can copy them for whoever edits their role."
+      }
+    }
+  }
+};
+
+export const SeveralMissing: Story = {
+  name: "Example: Several Missing",
+  args: {
+    missing: [
+      { action: "read", subject: "member", scope: "org" },
+      { action: "search-all-secret-values", subject: "secrets-management-insights", scope: "org" },
+      { action: "read", subject: "project-templates", scope: "org" }
+    ]
+  }
+};
+
 export const CustomCopy: Story = {
   name: "Example: Custom Copy",
   args: {

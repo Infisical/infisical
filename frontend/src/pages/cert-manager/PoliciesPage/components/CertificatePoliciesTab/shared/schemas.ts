@@ -99,6 +99,7 @@ export const policySchema = z.object({
     .max(255, "Description must be less than 255 characters")
     .optional(),
   basicConstraints: uiBasicConstraintsSchema.optional(),
+  allowWildcardCertificates: z.boolean(),
   attributes: z.array(uiAttributeSchema).optional(),
   subjectAlternativeNames: z.array(uiSanSchema).optional(),
   keyUsages: uiKeyUsagesSchema.optional(),

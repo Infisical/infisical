@@ -131,7 +131,14 @@ export const TimedAccessPanel = ({
         />
       </Field>
       <div className={styles.inline}>
-        <Button size="xs" variant="outline" disabled={!valid} onClick={() => onApply(draft)}>
+        <Button
+          size="xs"
+          variant="outline"
+          disabledReason={
+            (!valid && (draft ? "Fix the duration first" : "Enter a duration first")) || undefined
+          }
+          onClick={() => onApply(draft)}
+        >
           {applyLabel ?? (grant.isTemporary ? "Restart" : "Configure")}
         </Button>
         {grant.isTemporary && (
