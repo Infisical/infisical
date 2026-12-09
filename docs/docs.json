@@ -5989,6 +5989,222 @@
   },
   "redirects": [
     {
+      "source": "/cli/overviewDry-run",
+      "destination": "/cli/overview"
+    },
+    {
+      "source": "/cli/installation",
+      "destination": "/cli/install"
+    },
+    {
+      "source": "/cli/project-configuration",
+      "destination": "/cli/project-config"
+    },
+    {
+      "source": "/cli/commands",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/cli/commands/overview",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/getting-started/introduction",
+      "destination": "/documentation/getting-started/introduction"
+    },
+    {
+      "source": "/infisical-agent/overview",
+      "destination": "/integrations/platforms/infisical-agent"
+    },
+    {
+      "source": "/agent-vault/overview",
+      "destination": "/documentation/platform/agent-vault/overview"
+    },
+    {
+      "source": "/managing-user-metadata",
+      "destination": "/documentation/platform/access-controls/abac/managing-user-metadata"
+    },
+    {
+      "source": "/documentation/platform/access-controls/attribute-based-access-controls",
+      "destination": "/documentation/platform/access-controls/abac/overview"
+    },
+    {
+      "source": "/documentation/platform/secret-rotation/stripe",
+      "destination": "/documentation/platform/secret-rotation/stripe-api-key"
+    },
+    {
+      "source": "/integrations/app-connections/open-router",
+      "destination": "/integrations/app-connections/openrouter"
+    },
+    {
+      "source": "/documentation/platform/gateways/gateway-security",
+      "destination": "/documentation/platform/gateways/security"
+    },
+    {
+      "source": "/documentation/platform/gateways/relay-deployment",
+      "destination": "/documentation/platform/gateways/relay-deployment/overview"
+    },
+    {
+      "source": "/api-reference/endpoints/identities/create-identity",
+      "destination": "/api-reference/endpoints/identities/create"
+    },
+    {
+      "source": "/api-reference/endpoints/secrets/get",
+      "destination": "/api-reference/endpoints/secrets/read"
+    },
+    {
+      "source": "/api-reference/endpoints/projects/list",
+      "destination": "/api-reference/endpoints/projects/list-projects"
+    },
+    {
+      "source": "/documentation/platform/pki/guides/request-cert-acme",
+      "destination": "/documentation/platform/pki/applications/enrollment-methods/acme"
+    },
+    {
+      "source": "/documentation/platform/pki/guides/request-cert-api",
+      "destination": "/documentation/platform/pki/applications/enrollment-methods/api"
+    },
+    {
+      "source": "/documentation/platform/pki/guides/request-cert-csr",
+      "destination": "/documentation/platform/pki/applications/enrollment-methods/api"
+    },
+    {
+      "source": "/documentation/platform/pki/guides/request-cert-agent",
+      "destination": "/documentation/platform/pki/guides/applications/infisical-agent"
+    },
+    {
+      "source": "/documentation/platform/pki/guides/certificate-approvals",
+      "destination": "/documentation/platform/pki/applications/approvals"
+    },
+    {
+      "source": "/documentation/platform/pki/k8s-cert-manager",
+      "destination": "/documentation/platform/pki/guides/applications/k8s-cert-manager-acme"
+    },
+    {
+      "source": "/documentation/platform/pki/pki-issuer",
+      "destination": "/documentation/platform/pki/guides/applications/k8s-cert-manager-issuer"
+    },
+    {
+      "source": "/documentation/platform/pki/integration-guides/windows-server-acme",
+      "destination": "/documentation/platform/pki/guides/applications/windows-server-acme"
+    },
+    {
+      "source": "/documentation/platform/pki/integration-guides/jamf-pro-scep",
+      "destination": "/documentation/platform/pki/guides/applications/jamf-pro-scep"
+    },
+    {
+      "source": "/documentation/platform/pki/certificates/templates",
+      "destination": "/documentation/platform/pki/settings/policies"
+    },
+    {
+      "source": "/documentation/platform/pki/concepts/pqc-algorithms",
+      "destination": "/documentation/platform/pki/reference/pqc-algorithms"
+    },
+    {
+      "source": "/documentation/platform/pki/concepts/code-signing",
+      "destination": "/documentation/platform/pki/code-signing/overview"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/signing-policies",
+      "destination": "/documentation/platform/pki/code-signing/approvals"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/signing-requests",
+      "destination": "/documentation/platform/pki/code-signing/approvals"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/grants",
+      "destination": "/documentation/platform/pki/code-signing/approvals"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/guides/pkcs11-cosign",
+      "destination": "/documentation/platform/pki/guides/code-signing/cosign"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/guides/pkcs11-jarsigner",
+      "destination": "/documentation/platform/pki/guides/code-signing/jarsigner"
+    },
+    {
+      "source": "/documentation/platform/pki/code-signing/guides/pkcs11-openssl",
+      "destination": "/documentation/platform/pki/guides/code-signing/openssl"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/active-directory",
+      "destination": "/documentation/platform/pam/accounts/windows-ad"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/aws-iam",
+      "destination": "/documentation/platform/pam/accounts/aws-iam"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/kubernetes",
+      "destination": "/documentation/platform/pam/accounts/kubernetes"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/mongodb",
+      "destination": "/documentation/platform/pam/accounts/mongodb"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/mssql",
+      "destination": "/documentation/platform/pam/accounts/mssql"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/mysql",
+      "destination": "/documentation/platform/pam/accounts/mysql"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/oracle",
+      "destination": "/documentation/platform/pam/accounts/oracledb"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/postgresql",
+      "destination": "/documentation/platform/pam/accounts/postgresql"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/redis",
+      "destination": "/documentation/platform/pam/accounts/redis"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/ssh",
+      "destination": "/documentation/platform/pam/accounts/ssh"
+    },
+    {
+      "source": "/documentation/platform/pam/getting-started/resources/windows-server",
+      "destination": "/documentation/platform/pam/accounts/windows"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/access-policies",
+      "destination": "/documentation/platform/pam/access-requests/overview"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/view-credentials",
+      "destination": "/documentation/platform/pam/accounts/view-credentials"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/external-storage",
+      "destination": "/documentation/platform/pam/sessions/external-storage"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/web-access/overview",
+      "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/web-access/postgresql",
+      "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/web-access/redis",
+      "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/web-access/ssh",
+      "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
+      "source": "/documentation/platform/pam/product-reference/web-access/windows-rdp",
+      "destination": "/documentation/platform/pam/accounts/connect"
+    },
+    {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"
     },
