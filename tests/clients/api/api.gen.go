@@ -40647,9 +40647,7 @@ type ListPkiApplicationsParams struct {
 	} `form:"applicationIds,omitempty" json:"applicationIds,omitempty"`
 
 	// IsMember Set to true to only list applications you are a member of, directly or through a group.
-	IsMember *struct {
-		union json.RawMessage
-	} `form:"isMember,omitempty" json:"isMember,omitempty"`
+	IsMember *bool `form:"isMember,omitempty" json:"isMember,omitempty"`
 }
 
 // ListPkiApplicationsParamsOrderBy defines parameters for ListPkiApplications.
@@ -40669,12 +40667,6 @@ type ListPkiApplicationsParamsApplicationIds2 = interface{}
 
 // ListPkiApplicationsParamsApplicationIds3 defines parameters for ListPkiApplications.
 type ListPkiApplicationsParamsApplicationIds3 = []openapi_types.UUID
-
-// ListPkiApplicationsParamsIsMember0 defines parameters for ListPkiApplications.
-type ListPkiApplicationsParamsIsMember0 = bool
-
-// ListPkiApplicationsParamsIsMember1 defines parameters for ListPkiApplications.
-type ListPkiApplicationsParamsIsMember1 = string
 
 // CreatePkiApplicationJSONBody defines parameters for CreatePkiApplication.
 type CreatePkiApplicationJSONBody struct {
