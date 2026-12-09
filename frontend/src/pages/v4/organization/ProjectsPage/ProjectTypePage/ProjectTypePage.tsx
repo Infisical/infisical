@@ -111,7 +111,7 @@ const homeRoute = (type: ProjectType) => {
   if (type === ProjectType.KMS)
     return v4Path("/organizations/$orgId/projects/kms/$projectId/overview");
   if (type === ProjectType.AgentVault)
-    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
+    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId");
   return v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 };
 
