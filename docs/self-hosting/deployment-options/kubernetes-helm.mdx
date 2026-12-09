@@ -23,7 +23,7 @@ The Infisical Helm chart deploys Infisical on Kubernetes, which lets you scale i
 
 By default, the chart requests 350m of CPU for each Infisical pod and limits its memory to 1000Mi. You can change them in `infisical.resources` in `values.yaml`. The bundled PostgreSQL and Redis use the defaults of their Bitnami charts.
 
-For production deployments with many users or secrets, increase these values accordingly.
+For production deployments with many users or secrets, increase these values.
 
 ## Deploy Infisical
 
@@ -78,6 +78,16 @@ For production deployments with many users or secrets, increase these values acc
         ```
 
         If you use Amazon RDS with SSL, set the [`DB_ROOT_CERT`](/self-hosting/configuration/envars#aws-rds) environment variable as well.
+
+        The chart runs its own PostgreSQL and Redis by default, and their connection strings override the ones in the secret. Turn them off in the `values.yaml` you create in the next step:
+
+        ```yaml values.yaml
+        postgresql:
+          enabled: false
+
+        redis:
+          enabled: false
+        ```
 
         <Warning>
           Store your `ENCRYPTION_KEY` somewhere outside the cluster. Without it, you can't decrypt your secrets even if you restore the database.
@@ -136,11 +146,11 @@ For production deployments with many users or secrets, increase these values acc
     The output looks similar to this:
 
     ```
-    NAME                         READY   STATUS    RESTARTS   AGE
-    infisical-5d4f8b7c9-abc12    1/1     Running   0          2m
-    infisical-5d4f8b7c9-def34    1/1     Running   0          2m
-    postgresql-0                 1/1     Running   0          2m
-    redis-master-0               1/1     Running   0          2m
+    NAME                                                        READY   STATUS    RESTARTS   AGE
+    infisical-infisical-standalone-infisical-5d4f8b7c9-abc12    1/1     Running   0          2m
+    infisical-infisical-standalone-infisical-5d4f8b7c9-def34    1/1     Running   0          2m
+    postgresql-0                                                1/1     Running   0          2m
+    redis-master-0                                              1/1     Running   0          2m
     ```
 
     Check that the ingress exists:
@@ -152,7 +162,7 @@ For production deployments with many users or secrets, increase these values acc
     Call the health endpoint. If the ingress isn't ready yet, forward a local port to the service first:
 
     ```bash
-    kubectl port-forward -n infisical svc/infisical 8080:8080 &
+    kubectl port-forward -n infisical svc/infisical-infisical-standalone-infisical 8080:8080 &
     curl http://localhost:8080/api/status
     ```
   </Step>
@@ -417,18 +427,8 @@ ingress-nginx:
     Infisical sends email for user invitations, password resets, and notifications. Add your SMTP settings to the `infisical-secrets` secret:
 
     ```bash
-    kubectl create secret generic infisical-secrets \
-      --namespace infisical \
-      --from-literal=AUTH_SECRET="<your-auth-secret>" \
-      --from-literal=ENCRYPTION_KEY="<your-encryption-key>" \
-      --from-literal=SITE_URL="https://infisical.example.com" \
-      --from-literal=SMTP_HOST="smtp.example.com" \
-      --from-literal=SMTP_PORT="587" \
-      --from-literal=SMTP_USERNAME="<your-smtp-username>" \
-      --from-literal=SMTP_PASSWORD="<your-smtp-password>" \
-      --from-literal=SMTP_FROM_ADDRESS="infisical@example.com" \
-      --from-literal=SMTP_FROM_NAME="Infisical" \
-      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl patch secret infisical-secrets -n infisical --type merge \
+      -p '{"stringData": {"SMTP_HOST": "smtp.example.com", "SMTP_PORT": "587", "SMTP_USERNAME": "<your-smtp-username>", "SMTP_PASSWORD": "<your-smtp-password>", "SMTP_FROM_ADDRESS": "infisical@example.com", "SMTP_FROM_NAME": "Infisical"}}'
     ```
 
     | Provider | Host | Port |
@@ -440,7 +440,7 @@ ingress-nginx:
     Then restart the Infisical pods:
 
     ```bash
-    kubectl rollout restart deployment/infisical -n infisical
+    kubectl rollout restart deployment -l component=infisical -n infisical
     ```
   </Accordion>
 
@@ -591,8 +591,15 @@ ingress-nginx:
               podSelector:
                 matchLabels:
                   k8s-app: kube-dns
+            # NodeLocal DNSCache, which GKE turns on by default
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                  k8s-app: node-local-dns
           ports:
             - protocol: UDP
+              port: 53
+            - protocol: TCP
               port: 53
         - to:
             - ipBlock:
@@ -634,14 +641,8 @@ ingress-nginx:
         Add the connection strings to the `infisical-secrets` secret:
 
         ```bash
-        kubectl create secret generic infisical-secrets \
-          --namespace infisical \
-          --from-literal=AUTH_SECRET="<your-auth-secret>" \
-          --from-literal=ENCRYPTION_KEY="<your-encryption-key>" \
-          --from-literal=DB_CONNECTION_URI="postgresql://<user>:<password>@<rds-endpoint>:5432/infisical?sslmode=require" \
-          --from-literal=REDIS_URL="rediss://:<password>@<elasticache-endpoint>:6379" \
-          --from-literal=SITE_URL="https://infisical.example.com" \
-          --dry-run=client -o yaml | kubectl apply -f -
+        kubectl patch secret infisical-secrets -n infisical --type merge \
+          -p '{"stringData": {"DB_CONNECTION_URI": "postgresql://<user>:<password>@<rds-endpoint>:5432/infisical?sslmode=require", "REDIS_URL": "rediss://:<password>@<elasticache-endpoint>:6379"}}'
         ```
       </Step>
     </Steps>
