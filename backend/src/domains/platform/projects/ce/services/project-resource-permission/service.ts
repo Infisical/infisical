@@ -1,7 +1,7 @@
 import { AbilityTuple } from "@casl/ability";
 
 import { ProjectMembershipRole, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
-import { roleHolderOf, TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorGrants, TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
@@ -47,7 +47,7 @@ export class ProjectResourcePermissionService implements TProjectResourcePermiss
     options?: TReadOptions
   ): Promise<ProjectResourcePermission<TSet>> {
     const { principal } = actor;
-    const holder = roleHolderOf(principal);
+    const holder = Actor.fromPrincipal(principal);
     // No OAuth scope covers resource memberships, so delegated tokens get nothing here.
     if (delegatedOauthScopesOf(principal)) return ProjectResourcePermission.none<TSet>();
 

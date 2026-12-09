@@ -1,5 +1,6 @@
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import {
   Meter,
@@ -28,7 +29,6 @@ import { TIdentityProjectDALFactory } from "@app/services/identity-project/ident
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipIdentityServiceFactory } from "../membership-identity/membership-identity-service";
-import { resolveMembershipRoleSlugs, toBoundsTargets } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { validateIdentityUpdateForSuperAdminPrivileges } from "../super-admin/super-admin-fns";
@@ -214,7 +214,7 @@ export const identityServiceFactory = ({
               "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
           });
       }
-      const targetRoles = resolveMembershipRoleSlugs(
+      const targetRoles = Membership.boundedSlugsOf(
         await membershipRoleDAL.findRolesByMembershipIds([identityOrgMembership.id])
       );
       const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
@@ -223,10 +223,10 @@ export const identityServiceFactory = ({
         ignoreUnresolvedRoles: true
       });
 
-      permission.assertBounds({
+      permission.assertOutranks({
         actions: OrgPermissionIdentityActions.GrantPrivileges,
         subject: OrgPermissionSubjects.Identity,
-        targets: toBoundsTargets(targetPermissions),
+        held: targetPermissions,
         message: "Failed to change the roles of a more privileged identity"
       });
 
@@ -333,17 +333,17 @@ export const identityServiceFactory = ({
 
     permission.assert({ action: OrgPermissionIdentityActions.Delete, subject: OrgPermissionSubjects.Identity });
 
-    const targetRoles = resolveMembershipRoleSlugs(identityOrgMembership.roles);
+    const targetRoles = Membership.boundedSlugsOf(identityOrgMembership.roles);
     const targetPermissions = await orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
       roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
 
-    permission.assertBounds({
+    permission.assertOutranks({
       actions: OrgPermissionIdentityActions.Delete,
       subject: OrgPermissionSubjects.Identity,
-      targets: toBoundsTargets(targetPermissions),
+      held: targetPermissions,
       message: "Failed to remove a more privileged identity from the organization"
     });
 

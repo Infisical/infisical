@@ -547,7 +547,8 @@ describe("updateSession", () => {
     storedMetadata = [] as { key: string; value: string }[],
     isEditable = true,
     rules = [{ action: "manage", subject: "all" }] as { action: string; subject: string; inverted?: boolean }[],
-    inlineRows = [] as Record<string, unknown>[]
+    inlineRows = [] as Record<string, unknown>[],
+    llmRows = [] as Record<string, unknown>[]
   } = {}) => {
     const tx = { marker: "tx" };
     const agentVaultSessionDAL = {
@@ -577,10 +578,47 @@ describe("updateSession", () => {
       },
       agentVaultSessionInlineSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
       agentVaultSessionSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
+      agentVaultLlmUsageDAL: { findBySessionIds: vi.fn().mockResolvedValue({ rows: llmRows, unknownRows: [] }) },
       accessBundlePermissionService: permissionServiceFor({ rules })
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
     return { service, agentVaultSessionDAL, resourceMetadataDAL, tx, findNamesByIds };
   };
+
+  test("a session reads back its LLM usage, and null when it has none", async () => {
+    const usage = {
+      sessionId: SESSION_ID,
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requests: 2,
+      inputTokens: 100,
+      outputTokens: 50,
+      cacheReadInputTokens: 0,
+      cacheWrite5mInputTokens: 0,
+      cacheWrite1hInputTokens: 0,
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0,
+      webSearchRequests: 0,
+      estimatedCostNanoUsd: 1_500_000_000,
+      unpricedRequests: 0,
+      calls: 1,
+      unpricedCalls: 0
+    };
+    const otherSession = { ...usage, sessionId: "session-2", estimatedCostNanoUsd: 9_000_000_000 };
+
+    const { session } = await buildUpdateService({ llmRows: [usage, otherSession] }).service.getSessionById({
+      projectId: PROJECT_ID,
+      ctx,
+      sessionId: SESSION_ID
+    });
+    const { session: empty } = await buildUpdateService().service.getSessionById({
+      projectId: PROJECT_ID,
+      ctx,
+      sessionId: SESSION_ID
+    });
+
+    expect(session.llmUsage).toMatchObject({ estimatedCostUsd: 1.5, requests: 2, inputTokens: 100 });
+    expect(empty.llmUsage).toBeNull();
+  });
 
   test("a session's service names its OAuth variable only to a caller who can read variables", async () => {
     const inlineRows = [

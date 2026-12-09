@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { RESOURCE_SCOPE } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { ActorGrants, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { TSeedRole } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ProjectResourcePermission, TResourceRoles } from "./project-resource-permission";
 
@@ -36,7 +36,7 @@ const resourceGrants = async (seeded: TSeedRole[]): Promise<ActorGrants> => {
   } as const;
   const userId = randomUUID();
   await seed.membership({ ...scope, actor: { userId }, roles: seeded });
-  return grantStore.findActorGrants({ type: ActorType.USER, id: userId }, scope);
+  return grantStore.findActorGrants(Actor.user(userId), scope);
 };
 
 describe("ProjectResourcePermission.fromGrants", () => {

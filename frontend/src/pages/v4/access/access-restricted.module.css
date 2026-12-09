@@ -1,0 +1,182 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: calc(10 * var(--cipher-size-row));
+  flex-direction: column;
+  align-items: center;
+}
+.backdrop {
+  --access-ghost-opacity: 0.75;
+  --access-ghost-blur: 2px;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cipher-space-12);
+  overflow: hidden;
+  opacity: var(--access-ghost-opacity);
+  filter: blur(var(--access-ghost-blur));
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(to bottom, var(--cipher-ink) 35%, transparent 100%);
+}
+/* v4-check-ignore page-css-frame -- drawn only at page level; inside a frame the card is display: contents */
+.card {
+  display: flex;
+  width: min(100%, calc(var(--cipher-size-measure-field) + 2 * var(--cipher-space-32)));
+  margin-top: var(--cipher-space-48);
+  border: var(--cipher-size-control-border) solid var(--cipher-line-soft);
+  background: var(--cipher-surface);
+}
+.page[data-framed] {
+  display: contents;
+}
+.page[data-framed] .backdrop {
+  display: none;
+}
+.page[data-framed] .card {
+  display: contents;
+}
+.toolbar {
+  display: flex;
+  gap: var(--cipher-space-8);
+}
+.search {
+  flex: 1;
+  max-width: 24rem;
+  height: var(--cipher-size-row);
+  background: var(--cipher-line-soft);
+}
+.action {
+  width: 7rem;
+  height: var(--cipher-size-row);
+  margin-left: auto;
+  background: var(--cipher-line-soft);
+}
+.table {
+  display: grid;
+}
+.ghostRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--cipher-space-24);
+  height: var(--cipher-size-row);
+  padding-inline: var(--cipher-space-16);
+  border-bottom: var(--cipher-size-control-border) solid var(--cipher-line);
+}
+.ghostRow:first-child {
+  background: var(--cipher-line-soft);
+}
+.ghostRow span {
+  height: var(--cipher-space-8);
+  background: var(--cipher-line);
+}
+.ghostRow span:first-child {
+  width: 60%;
+}
+.ghostRow:nth-child(even) span:first-child {
+  width: 45%;
+}
+.ghostRow span:not(:first-child) {
+  width: 50%;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cipher-size-card-min)), 1fr));
+  gap: var(--cipher-space-16);
+}
+.ghostCard {
+  height: var(--cipher-size-ghost-card);
+  background: var(--cipher-line-soft);
+}
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: var(--cipher-space-16);
+}
+.aside {
+  display: grid;
+  align-content: start;
+  gap: var(--cipher-space-12);
+  padding: var(--cipher-space-16);
+  background: var(--cipher-line-soft);
+}
+.aside span {
+  height: var(--cipher-space-8);
+  background: var(--cipher-line);
+}
+.aside span:nth-child(odd) {
+  width: 70%;
+}
+.main {
+  display: grid;
+  gap: var(--cipher-space-16);
+}
+.section {
+  height: calc(5 * var(--cipher-size-row));
+  background: var(--cipher-line-soft);
+}
+.block {
+  display: flex;
+  width: 100%;
+  max-width: var(--cipher-size-measure-field);
+  align-items: flex-start;
+  gap: var(--cipher-space-8);
+  padding: var(--cipher-space-8) var(--cipher-space-8) var(--cipher-space-8) var(--cipher-space-12);
+  background: var(--cipher-tint);
+  text-align: start;
+}
+.list {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--cipher-space-4) var(--cipher-space-12);
+  margin: 0;
+  padding-block: var(--cipher-space-3);
+  font-family: var(--cipher-type-mono-sm-font-family);
+  font-size: var(--cipher-type-mono-sm-font-size);
+  line-height: var(--cipher-type-mono-sm-line-height);
+  font-weight: var(--cipher-type-mono-sm-font-weight);
+  letter-spacing: var(--cipher-type-mono-sm-letter-spacing);
+}
+.row {
+  display: contents;
+}
+.row dt,
+.row dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.row dt {
+  color: var(--cipher-muted);
+}
+.row dd {
+  color: var(--cipher-ink);
+}
+@media (max-width: 40rem) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ghostRow span:last-child {
+    display: none;
+  }
+  .ghostRow {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 30rem) {
+  .card {
+    margin-top: var(--cipher-space-24);
+  }
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .row:not(:last-child) dd {
+    margin-bottom: var(--cipher-space-6);
+  }
+}

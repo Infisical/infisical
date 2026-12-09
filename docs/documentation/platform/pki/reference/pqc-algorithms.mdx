@@ -10,6 +10,10 @@ Post-Quantum Cryptography (PQC) refers to cryptographic algorithms designed to b
 
 PQC algorithms are based on different mathematical foundations, such as lattice problems, that are believed to resist both classical and quantum attacks.
 
+<Tip>
+  Certificate Manager is one of several places where Infisical uses post-quantum cryptography. [Post-quantum readiness](/internals/post-quantum) covers Infisical's protection for data at rest and in transit.
+</Tip>
+
 ## Supported PQC algorithms
 
 Infisical supports the following NIST-standardized post-quantum signature algorithms for certificate authorities and certificate issuance:
@@ -21,6 +25,12 @@ ML-DSA (formerly known as CRYSTALS-Dilithium) is a lattice-based digital signatu
 <Note>
 ML-DSA is the recommended PQC algorithm for most use cases due to its efficient key generation, signing, and verification performance.
 </Note>
+
+## SLH-DSA
+
+SLH-DSA (stateless hash-based digital signature algorithm, formerly known as SPHINCS+) is a hash-based digital signature scheme standardized in [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). [Certificate discovery](/documentation/platform/pki/discovery/overview) recognizes SLH-DSA certificates, and the certificate inventory counts them as post-quantum.
+
+SLH-DSA isn't supported for certificate authorities, and the Infisical UI doesn't offer it when you request a certificate. The API accepts an SLH-DSA key algorithm when issuing a certificate from an internal certificate authority.
 
 ## Using PQC algorithms
 

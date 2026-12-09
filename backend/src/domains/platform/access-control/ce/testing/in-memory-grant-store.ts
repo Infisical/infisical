@@ -10,6 +10,7 @@ import {
   TRoles,
   TUserGroupMembership
 } from "@app/db/schemas";
+import type { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
@@ -20,7 +21,7 @@ import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TActorMembership, TGrantActor, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
+import { TActorMembership, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
 
 export type TInMemoryGrantRows = {
   memberships: Map<string, TMemberships>;
@@ -42,7 +43,7 @@ const byId = <T extends { id: string }>(a: T, b: T) => {
 const hasEnded = (row: { isTemporary?: boolean | null; temporaryAccessEndTime?: Date | null }, now: Date) =>
   Boolean(row.isTemporary && row.temporaryAccessEndTime && now >= row.temporaryAccessEndTime);
 
-const ownsPrivilege = (actor: TGrantActor, privilege: TAdditionalPrivileges) =>
+const ownsPrivilege = (actor: TPrincipalActor, privilege: TAdditionalPrivileges) =>
   actor.type === ActorType.USER ? privilege.actorUserId === actor.id : privilege.actorIdentityId === actor.id;
 
 // GrantStore over plain maps. The store is read-only, so tests write through `rows` (see grant-fixture.ts).
@@ -59,7 +60,7 @@ export class InMemoryGrantStore implements TGrantStore {
     identityNames: new Map()
   };
 
-  async findActorGrants(actor: TGrantActor, scope: TGrantScope): Promise<ActorGrants> {
+  async findActorGrants(actor: TPrincipalActor, scope: TGrantScope): Promise<ActorGrants> {
     const memberships = this.joinedMemberships(
       this.actorMemberships(actor).filter((membership) => {
         if (membership.scopeOrgId !== scope.orgId || membership.scope !== scope.scope) return false;
@@ -88,7 +89,7 @@ export class InMemoryGrantStore implements TGrantStore {
     });
   }
 
-  async findGrantsFingerprint(actor: TGrantActor, scope: { orgId: string; projectId: string }): Promise<string> {
+  async findGrantsFingerprint(actor: TPrincipalActor, scope: { orgId: string; projectId: string }): Promise<string> {
     const now = new Date();
     const memberships = this.joinedMemberships(
       this.actorMemberships(actor).filter(
@@ -141,7 +142,7 @@ export class InMemoryGrantStore implements TGrantStore {
     return ProjectMemberGrants.restore({ memberships, privileges, attributes });
   }
 
-  async findFolderGrants({ actor, projectId }: { actor: TGrantActor; projectId: string }): Promise<Privilege[]> {
+  async findFolderGrants({ actor, projectId }: { actor: TPrincipalActor; projectId: string }): Promise<Privilege[]> {
     return [...this.rows.privileges.values()]
       .filter((privilege) => privilege.projectId === projectId && privilege.folderId && ownsPrivilege(actor, privilege))
       .sort(byId)
@@ -160,7 +161,7 @@ export class InMemoryGrantStore implements TGrantStore {
     projectId,
     resourceType
   }: {
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     projectId: string;
     resourceType: string;
   }): Promise<Membership[]> {
@@ -179,7 +180,7 @@ export class InMemoryGrantStore implements TGrantStore {
     projectId,
     resourceTypes
   }: {
-    actors: TGrantActor[];
+    actors: TPrincipalActor[];
     projectId: string;
     resourceTypes: string[];
   }): Promise<TActorMembership[]> {
@@ -219,7 +220,7 @@ export class InMemoryGrantStore implements TGrantStore {
       .map(({ id, orgId, name, slug }) => ({ id, orgId, name, slug }));
   }
 
-  private actorMemberships(actor: TGrantActor): TMemberships[] {
+  private actorMemberships(actor: TPrincipalActor): TMemberships[] {
     const groupIds = new Set(
       actor.type === ActorType.USER
         ? [...this.rows.userGroupMembers.values()].filter((row) => row.userId === actor.id).map((row) => row.groupId)
@@ -237,7 +238,7 @@ export class InMemoryGrantStore implements TGrantStore {
       .sort(byId);
   }
 
-  private assignmentsOf(membershipId: string): TRoleAssignmentRecord[] {
+  assignmentsOf(membershipId: string): TRoleAssignmentRecord[] {
     return [...this.rows.membershipRoles.values()]
       .filter((role) => role.membershipId === membershipId)
       .sort(byId)
@@ -259,18 +260,18 @@ export class InMemoryGrantStore implements TGrantStore {
       .filter((membership) => membership.roles.length > 0);
   }
 
-  private actorPrivileges(actor: TGrantActor): TAdditionalPrivileges[] {
+  private actorPrivileges(actor: TPrincipalActor): TAdditionalPrivileges[] {
     return [...this.rows.privileges.values()]
       .filter((privilege) => !privilege.folderId && ownsPrivilege(actor, privilege))
       .sort(byId);
   }
 
-  private actorName(actor: TGrantActor): string | null {
+  private actorName(actor: TPrincipalActor): string | null {
     return actor.type === ActorType.IDENTITY ? (this.rows.identityNames.get(actor.id) ?? null) : null;
   }
 
   // User attributes are per org. An identity lives in one org, so no org filter needed.
-  private actorAttributes(actor: TGrantActor, orgId: string): TIdentityMetadata[] {
+  private actorAttributes(actor: TPrincipalActor, orgId: string): TIdentityMetadata[] {
     return [...this.rows.attributes.values()]
       .filter((attribute) =>
         actor.type === ActorType.USER

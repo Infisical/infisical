@@ -4,7 +4,9 @@ import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { DatabaseError } from "@app/lib/errors";
+import { CERT_MANAGER_RESOURCE_TYPE } from "@app/services/certificate/certificate-alert-events";
 
+import { findAlertIdsTargetingOnlyForUpdate } from "./cert-manager-alert-dal-fns";
 import { scanExpiringCertificates, TExpiringCertificatesScan } from "./cert-manager-expiring-certificates-fns";
 
 export type TCertManagerCertificateAlertDALFactory = ReturnType<typeof certManagerCertificateAlertDALFactory>;
@@ -180,6 +182,23 @@ export const certManagerCertificateAlertDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findAlertIdsTargetingOnlyApplicationForUpdate = async (
+    { projectId, applicationId }: { projectId: string; applicationId: string },
+    tx: Knex
+  ): Promise<string[]> => {
+    try {
+      return await findAlertIdsTargetingOnlyForUpdate(tx, {
+        resourceType: CERT_MANAGER_RESOURCE_TYPE,
+        projectId,
+        field: "applicationIds",
+        liveTable: TableName.PkiApplication,
+        id: applicationId
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindAlertIdsTargetingOnlyApplicationForUpdate" });
+    }
+  };
+
   return {
     findExpiringCertificates,
     findCertificatesByIds,
@@ -187,6 +206,7 @@ export const certManagerCertificateAlertDALFactory = (db: TDbClient) => {
     findApplicationNamesByIds,
     findProfileNamesByIds,
     findProjectApplicationIds,
-    findProjectProfileIds
+    findProjectProfileIds,
+    findAlertIdsTargetingOnlyApplicationForUpdate
   };
 };

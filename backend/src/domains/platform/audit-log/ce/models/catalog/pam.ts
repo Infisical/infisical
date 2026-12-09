@@ -25,6 +25,8 @@ export interface PamSessionTerminateEvent {
     sessionId: string;
     accountId?: string;
     accountName: string;
+    sessionDescription?: string;
+    reason?: string;
   };
 }
 
@@ -355,6 +357,22 @@ export interface PamAccountSetRotationAccountEvent {
   };
 }
 
+export interface PamDevicePostureCheckEvent {
+  type: EventType.PAM_DEVICE_POSTURE_CHECK;
+  metadata: {
+    accountId: string;
+    accountName: string;
+    folderId?: string | null;
+    folderName?: string | null;
+    accessType: string;
+    status: string;
+    deviceSerialNumber: string;
+    failedChecks: string[];
+    message?: string | null;
+    via: "cli" | "browser";
+  };
+}
+
 export interface PamAccessRequestCreateEvent {
   type: EventType.PAM_ACCESS_REQUEST_CREATE;
   metadata: {
@@ -492,6 +510,7 @@ export type TPamAuditLogEvent =
   | PamAccountRotateCredentialsEvent
   | PamAccountSetRotationAccountEvent
   | PamAccessRequestCreateEvent
+  | PamDevicePostureCheckEvent
   | PamAccessRequestReviewEvent
   | PamAccessGrantRevokeEvent
   | PamApprovalConfigUpdateEvent

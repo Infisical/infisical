@@ -5,12 +5,83 @@ icon: "/images/agent-vault-agents/opencode.svg"
 description: "Launch OpenCode with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials."
 ---
 
-import { AgentVaultQuickstartPicker } from "/snippets/AgentVaultQuickstartConfigurator.jsx";
-import { AgentGuideInit } from "/snippets/agent-vault/AgentGuideInit.jsx";
-import QuickstartBody from "/snippets/agent-vault/QuickstartBody.mdx";
+import QuickstartPrereqs from "/snippets/agent-vault/QuickstartPrereqs.mdx";
+import QuickstartSetup from "/snippets/agent-vault/QuickstartSetup.mdx";
+import QuickstartShellNotes from "/snippets/agent-vault/QuickstartShellNotes.mdx";
+import QuickstartVerify from "/snippets/agent-vault/QuickstartVerify.mdx";
 
-<AgentGuideInit agent="opencode" />
+This guide walks you through using Agent Vault to launch OpenCode so it can call HTTP APIs and MCP servers without having access to their credentials.
 
-<AgentVaultQuickstartPicker />
+## Prerequisites
 
-<QuickstartBody />
+<ul>
+  <QuickstartPrereqs />
+  <li>[OpenCode](https://opencode.ai/docs/), with an API key for a model provider</li>
+</ul>
+
+<QuickstartSetup />
+
+## Step 2: Launch your agent
+
+Start the agent with [`infisical agent-vault run`](/cli/reference#agent-vault-run), which sends the agent's HTTP traffic through the proxy. Calls to services in your access bundle leave the proxy with the real credential attached.
+
+<Tabs>
+  <Tab title="Shell">
+    Set your model provider's key variable to a placeholder, which the proxy replaces with the key from your access bundle. This example uses Anthropic. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`.
+
+    ```bash
+    export ANTHROPIC_API_KEY=agent-vault
+    ```
+
+    Then paste the command you copied in the previous step. Replace `<proxy-host>` with the address of the proxy's host, and `<agent-command>` with `opencode`:
+
+    ```bash
+    infisical agent-vault run --session-token <session-token> --proxy <proxy-host>:17323 -- opencode
+    ```
+
+    <QuickstartShellNotes />
+  </Tab>
+  <Tab title="Docker">
+    Install [Docker](https://docs.docker.com/get-started/get-docker/) on the machine that will run the agent. The image includes the Infisical CLI and OpenCode, so you don't need to install them on that machine.
+    <Steps>
+      <Step>
+        In a new directory, create a `Dockerfile` with the Infisical CLI and OpenCode. Replace `<cli-version>` with the latest version from the [CLI releases](https://github.com/Infisical/cli/releases).
+
+        ```dockerfile Dockerfile
+        FROM node:24-bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+        RUN npm install -g @infisical/cli@<cli-version> opencode-ai
+        USER node
+        WORKDIR /home/node
+        ENTRYPOINT ["infisical", "agent-vault", "run", "--"]
+        CMD ["opencode"]
+        ```
+      </Step>
+      <Step>
+        Build the image:
+
+        ```bash
+        docker build -t agent-vault-agent .
+        ```
+      </Step>
+      <Step>
+        Start OpenCode in a container. Replace `<session-token>` with the session token from the command you copied, and `<proxy-host>` with the address of the proxy's host:
+
+        ```bash
+        docker run -it --rm \
+          -v opencode-home:/home/node \
+          -e INFISICAL_AGENT_VAULT_SESSION_TOKEN=<session-token> \
+          -e INFISICAL_AGENT_VAULT_PROXY_ADDRESS=<proxy-host>:17323 \
+          -e ANTHROPIC_API_KEY=agent-vault \
+          agent-vault-agent
+        ```
+
+        The proxy replaces the `agent-vault` placeholder with the key from your access bundle's Anthropic service. If you use another model provider, set that provider's variable instead, such as `OPENAI_API_KEY`. OpenCode saves its settings in the `opencode-home` volume, so you keep them between runs.
+      </Step>
+    </Steps>
+
+    The [Docker guide](/documentation/platform/agent-vault/guides/docker) starts a new container for each task instead, with no internet access except through the proxy.
+  </Tab>
+</Tabs>
+
+<QuickstartVerify />

@@ -49,6 +49,9 @@ type Tenant struct {
 	// Azure Monitor log stream makes them. The secret itself is not kept.
 	SecretGrants []SecretGrant `json:"secretGrants"`
 
+	// Secrets are registered client secrets by client id; an unregistered client may use any secret.
+	Secrets map[string]string `json:"secrets"`
+
 	mu  sync.Mutex
 	mux *http.ServeMux
 }
@@ -83,6 +86,15 @@ func (t *Tenant) token(w http.ResponseWriter, r *http.Request) {
 	}
 	if secret := r.PostForm.Get("client_secret"); secret != "" {
 		t.mu.Lock()
+		want, registered := t.Secrets[r.PostForm.Get("client_id")]
+		if registered && want != secret {
+			t.mu.Unlock()
+			writeJSON(w, http.StatusUnauthorized, map[string]string{
+				"error":             "invalid_client",
+				"error_description": "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.",
+			})
+			return
+		}
 		t.SecretGrants = append(t.SecretGrants, SecretGrant{ClientID: r.PostForm.Get("client_id"), Scope: r.PostForm.Get("scope")})
 		t.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"token_type": "Bearer", "expires_in": 3599, "access_token": "azure-" + r.PostForm.Get("client_id")})
@@ -129,7 +141,8 @@ func (t *Tenant) Snapshot() ([]byte, error) {
 
 func (t *Tenant) Seed(raw []byte) error {
 	var in struct {
-		Keys []Key `json:"keys"`
+		Keys    []Key             `json:"keys"`
+		Secrets map[string]string `json:"secrets"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
@@ -137,6 +150,12 @@ func (t *Tenant) Seed(raw []byte) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.Keys = append(t.Keys, in.Keys...)
+	if t.Secrets == nil {
+		t.Secrets = map[string]string{}
+	}
+	for id, secret := range in.Secrets {
+		t.Secrets[id] = secret
+	}
 	return nil
 }
 
@@ -149,6 +168,12 @@ type ControlPlane struct {
 func Open(tt *testing.T, adminURL, tenantID string) *ControlPlane {
 	tt.Helper()
 	return &ControlPlane{Scope: fakenet.Open[Tenant](tt, adminURL, Service.Host(), tenantID), TenantID: tenantID}
+}
+
+// RegisterSecret makes the token endpoint refuse any other secret for the client.
+func (cp *ControlPlane) RegisterSecret(tt *testing.T, clientID, secret string) {
+	tt.Helper()
+	cp.Seed(tt, map[string]any{"secrets": map[string]string{clientID: secret}})
 }
 
 // Publish makes a certificate's key trusted for this tenant's tokens.

@@ -6,13 +6,14 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-// Which repositories are scanned is the data source's resources, so a GitHub data source has nothing to configure.
-export const GitHubDataSourceConfigSchema = z.object({});
+// Which repositories are scanned is the data source's resources, so a GitHub data source has only the shared config.
+export const GitHubDataSourceConfigSchema = SecretScanningSharedConfigSchema;
 
 export const GitHubDataSourceSchema = BaseSecretScanningDataSourceSchema({
   type: SecretScanningDataSource.GitHub,
@@ -73,5 +74,11 @@ export const GitHubPullRequestScanMetadataSchema = z.object({
   headSha: z.string(),
   checkRunId: z.number().int().positive(),
   // Every finding in the pull request's commits, including ones another scan saved first; set when the scan completes.
-  findingIds: z.string().uuid().array().optional()
+  findingIds: z.string().uuid().array().optional(),
+  // Set when the scan completes, for a later check deciding whether it can skip the commits this one scanned: a scan
+  // with no digest, or one that stopped at a GitHub API limit, is never built on.
+  scanSettingsDigest: z.string().optional(),
+  isComplete: z.boolean().optional(),
+  // The locations the scan matched, which a later check carries for the commits it skips.
+  fingerprints: z.string().array().optional()
 });

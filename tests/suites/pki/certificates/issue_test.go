@@ -10,6 +10,7 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -95,6 +96,45 @@ func TestCertificate_Issue(t *testing.T) {
 		// Assert
 		require.Equal(t, []string{name}, pki.ParseLeaf(t, got.Certificate).DNSNames)
 		require.Equal(t, 1, pki.Requests(t, g.Project, g.Profile))
+	})
+
+	t.Run("should issue for exactly the requested dates when the request gives notBefore and notAfter and no ttl", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "The profile has no default TTL, so the TTL has to come from the dates.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		notBefore := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+		notAfter := notBefore.Add(30 * 24 * time.Hour)
+
+		// Action
+		got := g.Issue(t, datedRequest(pki.ServerCertificate(id.Short()+".dated.test"), &notBefore, notAfter))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, got.Certificate)
+		require.True(t, notBefore.Equal(leaf.NotBefore), "notBefore: want %s, got %s", notBefore, leaf.NotBefore)
+		require.True(t, notAfter.Equal(leaf.NotAfter), "notAfter: want %s, got %s", notAfter, leaf.NotAfter)
+	})
+
+	t.Run("should issue on the CSR's key until the requested notAfter when a CSR gives only notAfter", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		name := id.Short() + ".dated-csr.test"
+		csr, pub := newCSR(t, name, name)
+		notAfter := time.Now().Add(10 * 24 * time.Hour).UTC().Truncate(time.Second)
+
+		// Action
+		got := g.Issue(t, datedRequest(csrRequest(csr), nil, notAfter))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, got.Certificate)
+		require.True(t, pub.Equal(leaf.PublicKey))
+		require.True(t, notAfter.Equal(leaf.NotAfter), "notAfter: want %s, got %s", notAfter, leaf.NotAfter)
+		require.WithinDuration(t, time.Now(), leaf.NotBefore, 5*time.Minute)
 	})
 
 	t.Run("should refuse an application whose profile has no API enrollment", func(t *testing.T) {

@@ -26,18 +26,18 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import {
-  EXTENDED_KEY_USAGES_OPTIONS,
-  getCaSignatureIncompatibilityReason,
-  KEY_USAGES_OPTIONS
-} from "@app/hooks/api/certificates/constants";
-import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
-import {
   CertExtensionCriticality,
   CertSubjectAlternativeNameType,
   CertSubjectAttributeType,
   formatSANType,
   formatSubjectAttributeType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+} from "@app/helpers/certificateConstants";
+import {
+  EXTENDED_KEY_USAGES_OPTIONS,
+  getCaSignatureIncompatibilityReason,
+  KEY_USAGES_OPTIONS
+} from "@app/hooks/api/certificates/constants";
+import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
 
 import type { FormData } from "../CreateProfileModal";
 import { CustomExtensionDefaults } from "./CustomExtensionDefaults";
@@ -69,6 +69,7 @@ export type PolicyConstraints = {
   }> | null;
   policyAllowsCA: boolean;
   maxPathLength: number | undefined;
+  allowsWildcards: boolean;
 };
 
 const NO_DEFAULT = "__none__";
@@ -411,7 +412,9 @@ export const ProfileDefaultsStep = ({
           items={watchedDefaultSans}
           getSelectableTypes={() => policyConstraints.allowedSanTypes}
           formatType={formatSANType}
-          getPlaceholder={() => "example.com or *.example.com"}
+          getPlaceholder={() =>
+            policyConstraints.allowsWildcards ? "example.com or *.example.com" : "example.com"
+          }
           onItemsChange={(next) => setValue("defaults.subjectAltNames", next)}
           showAddButton
           addButtonLabel="Add SAN"

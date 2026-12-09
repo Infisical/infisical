@@ -182,7 +182,11 @@ export const ApplicationDetailsByIDPage = () => {
     return (
       <>
         <PageTitle title="Application" />
-        <AccessRestrictedDialog description="You don't have access to this application. An administrator can grant it." />
+        <AccessRestrictedDialog
+          missing={[
+            { action: "Access", subject: applicationName ?? "Application", labelled: true }
+          ]}
+        />
       </>
     );
   }
@@ -350,7 +354,7 @@ export const ApplicationDetailsByIDPage = () => {
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
         title={`Delete ${application.name}?`}
-        description="This unattaches all Profiles, app-scoped syncs/alerts, and revokes app-only memberships. Issued certificates remain in Certificate Manager but lose their application tag."
+        description="This unattaches all Profiles, app-scoped syncs/alerts, and revokes app-only memberships. Issued certificates remain in Certificate Manager but lose their application tag. Certificate Manager alerts that target only this application are deleted."
         confirmKey={application.name}
         confirmLabel="Delete Application"
         onConfirm={handleDelete}

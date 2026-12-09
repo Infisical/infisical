@@ -161,6 +161,7 @@ export enum CmekOrderBy {
 }
 
 export enum AsymmetricKeyAlgorithm {
+  RSA_2048 = "RSA_2048",
   RSA_4096 = "RSA_4096",
   ECC_NIST_P256 = "ECC_NIST_P256",
   ED25519 = "ED25519",

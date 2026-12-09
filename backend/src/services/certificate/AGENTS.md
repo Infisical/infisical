@@ -29,7 +29,8 @@ leave only when their CA or project is deleted, through the `ON DELETE CASCADE` 
   because deleting neither revokes it nor requires it to be expired, so excluding it would let an org free
   its cap while the certificate stays trusted. Deleted imported and discovered certificates stop counting.
 - **CRL and OCSP keep deleted certificates.** Deletion is not revocation, so a revoked certificate stays on
-  the CRL after it is deleted, and revoking a deleted certificate is still allowed.
+  the CRL after it is deleted, and revoking a deleted certificate is still allowed, except on an ACME CA:
+  its server identifies the certificate by its body, which deletion removes.
 - **A deleted certificate is never renewed or changed.** `assertCertificateNotDeleted` guards the renewal
   entry points and the first attempt of the issuance job, and EST re-enroll and SCEP renewal refuse a deleted
   client certificate. A renewal the CA already accepted before the delete (an ACM renewal still polling, a

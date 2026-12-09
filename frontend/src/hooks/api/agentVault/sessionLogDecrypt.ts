@@ -99,6 +99,34 @@ const SessionLogRecordsSchema = z.array(
         deliveryId: z.string().optional()
       })
       .optional()
+      .catch(undefined),
+    llm: z
+      .object({
+        provider: z.string(),
+        model: z.string().optional(),
+        streamed: z.boolean(),
+        unknownReason: z.string().optional(),
+        calls: z
+          .array(
+            z.object({
+              model: z.string(),
+              inputTokens: z.number().nonnegative(),
+              outputTokens: z.number().nonnegative(),
+              cacheReadInputTokens: z.number().nonnegative(),
+              cacheWrite5mInputTokens: z.number().nonnegative(),
+              cacheWrite1hInputTokens: z.number().nonnegative(),
+              // Written by CLIs that read OpenAI's cache writes; older ones leave them out.
+              cacheWrite30mInputTokens: z.number().nonnegative().default(0),
+              cacheWrite12hInputTokens: z.number().nonnegative().default(0),
+              webSearchRequests: z.number().nonnegative(),
+              speed: z.string().optional(),
+              serviceTier: z.string().optional(),
+              inferenceGeo: z.string().optional()
+            })
+          )
+          .optional()
+      })
+      .optional()
       .catch(undefined)
   })
 );

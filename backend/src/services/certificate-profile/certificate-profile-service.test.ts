@@ -6,9 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TApplicationPermissionService } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import type { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionCertificateProfileActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -456,6 +461,41 @@ describe("CertificateProfileService", () => {
       });
     });
 
+    it("checks the default SANs against the policy, resolving one that copies the common name", async () => {
+      mockCertificatePolicyService.validateRequestAgainstPolicy.mockReturnValueOnce({
+        isValid: false,
+        errors: ["wildcard refused"],
+        warnings: []
+      });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            ...validProfileData,
+            defaults: {
+              commonName: "api.example.com",
+              subjectAltNames: [
+                { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" },
+                ...commonNameDefaultSans.subjectAltNames
+              ]
+            }
+          }
+        })
+      ).rejects.toThrow("wildcard refused");
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+        samplePolicy,
+        expect.objectContaining({
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" },
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "api.example.com" }
+          ]
+        }),
+        { skipRequired: true }
+      );
+    });
+
     it("refuses a default SAN copying the common name when the policy allows no common name or no SAN of that type", async () => {
       const createUnderPolicy = (policy: object) => {
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, ...policy });
@@ -485,6 +525,22 @@ describe("CertificateProfileService", () => {
           sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*"] }]
         })
       ).resolves.toBeDefined();
+    });
+
+    it("explains a refused 'Same as common name' default SAN before checking the resolved SANs", async () => {
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+        ...samplePolicy,
+        sans: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, allowed: ["*"] }]
+      });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: { ...validProfileData, defaults: { commonName: "api.example.com", ...commonNameDefaultSans } } as never
+        })
+      ).rejects.toThrow("does not allow that SAN type");
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).not.toHaveBeenCalled();
     });
 
     it("should create profile successfully", async () => {
@@ -776,6 +832,25 @@ describe("CertificateProfileService", () => {
       ).rejects.toThrow(NotFoundError);
     });
 
+    it("checks updated default SANs against the policy", async () => {
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
+
+      await service.updateProfile({
+        ...mockActor,
+        profileId: "profile-123",
+        data: {
+          defaults: { subjectAltNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }] }
+        }
+      });
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+        samplePolicy,
+        expect.objectContaining({
+          subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "*.example.com" }]
+        }),
+        { skipRequired: true }
+      );
+    });
+
     it("refuses moving a profile whose default SAN copies the common name to a policy that allows no DNS SANs", async () => {
       (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
         inActorOrg({
@@ -1013,12 +1088,16 @@ describe("CertificateProfileService", () => {
 
       expect(result).toEqual(mockCertificates);
       expect(mockCertificateProfileDAL.findByIdWithOwnerOrgId).toHaveBeenCalledWith("profile-123");
-      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-        offset: 0,
-        limit: 20,
-        status: undefined,
-        search: undefined
-      });
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+        "profile-123",
+        {
+          offset: 0,
+          limit: 20,
+          status: undefined,
+          search: undefined
+        },
+        expect.anything()
+      );
     });
 
     it("should get profile certificates with filters", async () => {
@@ -1031,12 +1110,34 @@ describe("CertificateProfileService", () => {
         search: "example"
       });
 
-      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-        offset: 10,
-        limit: 5,
-        status: CertStatus.ACTIVE,
-        search: "example"
-      });
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+        "profile-123",
+        {
+          offset: 10,
+          limit: 5,
+          status: CertStatus.ACTIVE,
+          search: "example"
+        },
+        expect.anything()
+      );
+    });
+
+    it("should refuse an actor who can read the profile but not the project's certificates", async () => {
+      getProjectPermissionMock.mockResolvedValueOnce(
+        Permission.fromRules({
+          rules: [
+            {
+              action: ProjectPermissionCertificateProfileActions.Read,
+              subject: ProjectPermissionSub.CertificateProfiles
+            }
+          ]
+        })
+      );
+
+      await expect(service.getProfileCertificates({ ...mockActor, profileId: "profile-123" })).rejects.toThrow(
+        PermissionDeniedError
+      );
+      expect(mockCertificateProfileDAL.getCertificatesByProfile).not.toHaveBeenCalled();
     });
 
     it("should throw NotFoundError when profile not found", async () => {
@@ -1235,12 +1336,16 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(activeCerts);
-        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-          offset: 0,
-          limit: 20,
-          status: CertStatus.ACTIVE,
-          search: undefined
-        });
+        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+          "profile-123",
+          {
+            offset: 0,
+            limit: 20,
+            status: CertStatus.ACTIVE,
+            search: undefined
+          },
+          expect.anything()
+        );
       });
 
       it("should search certificates by common name", async () => {
@@ -1267,12 +1372,16 @@ describe("CertificateProfileService", () => {
         });
 
         expect(result).toEqual(searchResults);
-        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith("profile-123", {
-          offset: 0,
-          limit: 20,
-          status: undefined,
-          search: "api.example"
-        });
+        expect(mockCertificateProfileDAL.getCertificatesByProfile).toHaveBeenCalledWith(
+          "profile-123",
+          {
+            offset: 0,
+            limit: 20,
+            status: undefined,
+            search: "api.example"
+          },
+          expect.anything()
+        );
       });
     });
 

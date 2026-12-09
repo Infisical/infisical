@@ -116,6 +116,11 @@ import {
   getBitbucketConnectionListItem,
   validateBitbucketConnectionCredentials
 } from "./bitbucket";
+import {
+  BuildkiteConnectionMethod,
+  getBuildkiteConnectionListItem,
+  validateBuildkiteConnectionCredentials
+} from "./buildkite";
 import { CamundaConnectionMethod } from "./camunda";
 import { getCamundaConnectionListItem, validateCamundaConnectionCredentials } from "./camunda/camunda-connection-fns";
 import { ChecklyConnectionMethod, getChecklyConnectionListItem, validateChecklyConnectionCredentials } from "./checkly";
@@ -322,6 +327,11 @@ import {
   validateSalesforceConnectionCredentials
 } from "./salesforce";
 import {
+  getSentinelOneConnectionListItem,
+  SentinelOneConnectionMethod,
+  validateSentinelOneConnectionCredentials
+} from "./sentinelone";
+import {
   getServiceNowConnectionListItem,
   ServiceNowConnectionMethod,
   validateServiceNowConnectionCredentials
@@ -437,7 +447,12 @@ const DELEGATED_APPROVAL_POLICY_APP_CONNECTION_MAP = Object.fromEntries(
 
 const AGENT_VAULT_APP_CONNECTIONS = [AppConnection.AWS];
 
-const PAM_APP_CONNECTIONS = [AppConnection.Jira, AppConnection.IncidentIo, AppConnection.Linear];
+const PAM_APP_CONNECTIONS = [
+  AppConnection.Jira,
+  AppConnection.IncidentIo,
+  AppConnection.SentinelOne,
+  AppConnection.Linear
+];
 
 export const isAppConnectionAllowedInProject = (app: AppConnection, projectType?: ProjectType) => {
   switch (projectType) {
@@ -571,6 +586,7 @@ export const listAppConnectionOptions = async (
     getPortainerConnectionListItem(),
     getJenkinsConnectionListItem(),
     getCoolifyConnectionListItem(),
+    getBuildkiteConnectionListItem(),
     getQoveryConnectionListItem(),
     getLiteLLMConnectionListItem(),
     getFireworksConnectionListItem(),
@@ -590,6 +606,7 @@ export const listAppConnectionOptions = async (
     getJiraConnectionListItem(),
     getClickHouseConnectionListItem(),
     getIncidentIoConnectionListItem(),
+    getSentinelOneConnectionListItem(),
     getLinearConnectionListItem(),
     getRfc2136ConnectionListItem()
   ]
@@ -876,6 +893,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Portainer]: validatePortainerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Jenkins]: validateJenkinsConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Coolify]: validateCoolifyConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Buildkite]: validateBuildkiteConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Qovery]: validateQoveryConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.LiteLLM]: validateLiteLLMConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Fireworks]: validateFireworksConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -902,6 +920,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Jira]: validateJiraConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.ClickHouse]: validateClickHouseConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.SentinelOne]: validateSentinelOneConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Linear]: validateLinearConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator
   };
@@ -967,8 +986,10 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
     case PortainerConnectionMethod.ApiToken:
     case JenkinsConnectionMethod.ApiToken:
     case CoolifyConnectionMethod.ApiToken:
+    case BuildkiteConnectionMethod.ApiToken:
     case DatadogConnectionMethod.Token:
     case JiraConnectionMethod.ApiToken:
+    case SentinelOneConnectionMethod.ApiToken:
       return "API Token";
     case JiraConnectionMethod.PersonalAccessToken:
       return "Personal Access Token";
@@ -1284,6 +1305,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Portainer]: platformManagedCredentialsNotSupported,
   [AppConnection.Jenkins]: platformManagedCredentialsNotSupported,
   [AppConnection.Coolify]: platformManagedCredentialsNotSupported,
+  [AppConnection.Buildkite]: platformManagedCredentialsNotSupported,
   [AppConnection.Qovery]: platformManagedCredentialsNotSupported,
   [AppConnection.LiteLLM]: platformManagedCredentialsNotSupported,
   [AppConnection.Fireworks]: platformManagedCredentialsNotSupported,
@@ -1300,6 +1322,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Jira]: platformManagedCredentialsNotSupported,
   [AppConnection.ClickHouse]: platformManagedCredentialsNotSupported,
   [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported,
+  [AppConnection.SentinelOne]: platformManagedCredentialsNotSupported,
   [AppConnection.Linear]: platformManagedCredentialsNotSupported,
   [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported
 };

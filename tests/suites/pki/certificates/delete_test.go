@@ -21,7 +21,7 @@ func TestCertificate_Delete(t *testing.T) {
 	t.Run("should remove the certificate from reads and keep its revoked serial on the CRL", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Revoked and deleted by the Product Admin: deleting is not an operator's to do, and
-			an operator is refused revocation today (TestApplicationAccess_KnownIssues).
+			an operator only requests revocation (TestApplicationAccess_Operator).
 			Revoking a second certificate after the delete rebuilds the CRL from what is stored then.`)
 
 		// Setup

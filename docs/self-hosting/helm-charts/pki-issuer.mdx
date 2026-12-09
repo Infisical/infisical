@@ -148,3 +148,7 @@ helm uninstall infisical-pki-issuer --namespace infisical-pki
     </ResponseField>
   </Expandable>
 </ResponseField>
+
+<ResponseField name="imagePullSecrets" type="array" default="[]">
+  [Secrets](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) for pulling the controller image from a private registry, such as `[{name: my-regcred}]`. Create the secrets in the namespace you install the chart into. Requires chart version 1.2.0 or later.
+</ResponseField>

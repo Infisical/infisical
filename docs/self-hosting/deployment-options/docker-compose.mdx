@@ -15,6 +15,7 @@ Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as con
 - A Linux server (Ubuntu 20.04 or later recommended), or macOS or Windows with Docker Desktop
 - [Docker Engine](https://docs.docker.com/engine/install/) 20.10 or later
 - [Docker Compose](https://docs.docker.com/compose/install/) 2.0 or later
+- [OpenSSL](https://openssl-library.org/source/), to generate the secrets in your `.env` file
 
 ## System requirements
 
@@ -88,14 +89,25 @@ If you have many secrets or users, add more resources. For sizing guidance, see 
   </Step>
 
   <Step>
-    Replace the example keys in `.env` with your own, and set `SITE_URL` to the address users open. Generate each key with:
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
 
     ```bash
-    openssl rand -base64 32
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
     ```
 
-    - `ENCRYPTION_KEY` and `AUTH_SECRET`: Two different generated keys
-    - `SITE_URL`: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    Also set `SITE_URL` to the address users open: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
+    </Warning>
   </Step>
 
   <Step>
@@ -200,14 +212,25 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
-    Replace the example keys in `.env` with your own, and set `SITE_URL` to the address users open. Generate each key with:
+    The downloaded `.env` file contains sample values for `ENCRYPTION_KEY`, `AUTH_SECRET`, and `POSTGRES_PASSWORD`. Anyone can read these values in the Infisical repository, so replace them with your own before you start Infisical:
 
     ```bash
-    openssl rand -base64 32
+    sed -i.bak \
+      -e "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
+      -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 32)|" \
+      .env && rm .env.bak
     ```
 
-    - `ENCRYPTION_KEY` and `AUTH_SECRET`: Two different generated keys
-    - `SITE_URL`: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`
+    To edit `.env` by hand instead, generate each value with the `openssl` command shown for it. Use a hex value for `POSTGRES_PASSWORD`, because a `/` in the password breaks `DB_CONNECTION_URI`.
+
+    A base64 `ENCRYPTION_KEY` requires Infisical v0.167.18 or later. If you pin `docker-compose.prod.yml` to an older image, generate the key with `openssl rand -hex 16` instead.
+
+    Also set `SITE_URL` to the address users open: `http://localhost` to try Infisical on this machine, or your domain, such as `https://infisical.example.com`.
+
+    <Warning>
+      Replace `ENCRYPTION_KEY` before you start Infisical for the first time. After the first start, you can only change the key by [rotating it](/self-hosting/guides/rotating-the-encryption-key). If you replace the value any other way, Infisical won't start.
+    </Warning>
   </Step>
 
   <Step>

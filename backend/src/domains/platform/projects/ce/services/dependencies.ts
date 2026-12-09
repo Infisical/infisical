@@ -1,7 +1,8 @@
 import { ProjectType } from "@app/db/schemas";
+import { type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
-import type { ActorGrants, TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import type { ActorGrants } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../models/project";
@@ -13,21 +14,87 @@ export type TProjectAccessListener = (access: { project: Project; grants: ActorG
 // A plain read: names for display, no rules.
 export type TProjectName = { id: string; name: string; orgId: string };
 
+export type TOrgProjectPage = { projects: Project[]; count: number };
+
+export type TProjectSearchSort = "name" | "description" | "createdAt";
+
+export type TProjectSearch = {
+  orgId: string;
+  // Whose isMember/isDirectMember flags to compute (direct or through a group).
+  member: TPrincipalActor;
+  name?: string;
+  type?: ProjectType;
+  projectIds?: string[];
+  sortBy: TProjectSearchSort;
+  sortDir: "asc" | "desc";
+  limit: number;
+  offset: number;
+};
+
+export type TProjectSearchHit = { project: Project; isMember: boolean; isDirectMember: boolean };
+
+export type TDeletedProjectView = {
+  id: string;
+  name: string;
+  type: string;
+  deleteAfter: Date;
+  softDeletedAt: Date;
+  deletedBy:
+    | {
+        type: "user";
+        id: string;
+        email: string | null;
+        username: string | null;
+        firstName: string | null;
+        lastName: string | null;
+      }
+    | { type: "identity"; id: string; name: string }
+    | null;
+};
+
 export type TProjectStore = {
+  // Live projects of the org by name, any type, member or not.
+  listOrgProjects(
+    orgId: string,
+    page: { search?: string; limit?: number; offset?: number },
+    options?: TReadOptions
+  ): Promise<TOrgProjectPage>;
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   // Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]>;
   findById(projectId: string, options?: TReadOptions): Promise<Project | null>;
+  // Skips projects scheduled for deletion.
+  findBySlug(orgId: string, slug: string, options?: TReadOptions): Promise<Project | null>;
+  // Deleted projects too.
+  findIncludingDeleted(projectId: string, options?: TReadOptions): Promise<Project | null>;
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
+  // Includes projects scheduled for deletion.
+  findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
+  // Refuses a slug the org already uses and fields too long for their columns.
+  insert(project: Project): Promise<Project>;
+  // Live only, by name (case-insensitive) then id.
+  listByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
+  // Live projects of the org, member or not.
+  search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
+  // Still in the grace period, soonest to go first.
+  listDeleted(orgId: string, type?: string, options?: TReadOptions): Promise<TDeletedProjectView[]>;
+  // Null when it's no longer live.
+  softDelete(project: Project): Promise<Project | null>;
+  // Deleted projects only: ends the grace period and sets the slug.
+  expire(project: Project): Promise<Project | null>;
+  // Only a deleted project still in its grace period.
+  restore(projectId: string, now: Date): Promise<Project | null>;
+  // Foreign keys cascade the rest. Null when already gone.
+  deleteById(projectId: string): Promise<Project | null>;
 };
 
 export type TProjectCache = {
   // Cached per actor (like the legacy engine did), so an actor's first request always sees current settings.
   getOrLoad(input: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project>;

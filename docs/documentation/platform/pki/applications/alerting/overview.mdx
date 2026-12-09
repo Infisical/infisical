@@ -32,7 +32,7 @@ You can create an organization-wide alert, which covers all of Infisical Certifi
 | Covers | Every certificate in Infisical Certificate Management, or the ones that match its [filters](#filter-an-organization-wide-alert) | Every certificate in the application |
 | Created in | **Certificate Manager** > **Settings** > **Alerts** | The application's **Settings** tab |
 | Who can create it | The Certificate Management **Admin** role | The **Admin** [application role](/documentation/platform/pki/applications/overview#application-roles) |
-| Events | Certificate events, plus [signer certificate expiration](#signer-certificate-expiration) for code signing | Certificate events |
+| Events | Certificate events, plus [signer certificate expiration](#signer-certificate-expiration) for code signing and [CA certificate expiration](#ca-certificate-expiration) | Certificate events |
 
 Use an application alert when one team owns the certificates and wants its own notifications. Use an organization-wide alert to cover several applications at once, or certificates that don't belong to an application, such as imported or discovered certificates.
 
@@ -50,7 +50,7 @@ Without filters, an organization-wide alert covers every certificate in Infisica
 
 For example, a **Source** filter set to **Imported** covers every imported certificate, including ones outside any application or profile. Add an **Applications** filter as well, and the alert covers only the imported certificates in those applications.
 
-If you delete an application or profile that a filter lists, the deleted application or profile stays in the filter and matches no certificates. When you edit the alert, the **Filters** step shows it as **Unknown application** or **Unknown profile**, so you can remove it.
+If you delete the last remaining application in an alert's **Applications** filter, Infisical deletes the alert, even if the filter still lists applications you deleted earlier. If the filter lists another application that still exists, or if you delete a profile that a filter lists, the deleted application or profile stays in the filter and matches no certificates. When you edit the alert, the **Filters** step shows it as **Unknown application** or **Unknown profile**, so you can remove it.
 
 ## How often expiration alerts repeat
 
@@ -73,3 +73,16 @@ Without filters, the alert covers every active signer under **Code Signing** > *
 - When you reissue a signer's certificate, the alert follows the new certificate and stops alerting on the one it replaced
 - If several signers share a certificate, the notification names only the ones the filter selects
 - If you delete a signer that the filter lists, the **Filters** step shows it as **Unknown signer** when you edit the alert, so you can remove it
+
+## CA certificate expiration
+
+A **CA Certificate Expiration** alert, in the **Certificate Authorities** group, warns you before an internal [CA's](/documentation/platform/pki/ca/overview) certificate expires. You can only create it as an organization-wide alert. Otherwise, it works like a certificate expiration alert.
+
+Without filters, the alert covers every internal CA that has a certificate. To cover only some CAs, add a **Certificate Authorities** filter in the **Filters** step and select up to 100 CAs. CA alerts also differ from certificate alerts in these ways:
+
+- The alert doesn't cover external CAs, such as AWS Private CA, Active Directory Certificate Services, or DigiCert, because Infisical doesn't store when their certificates expire
+- A CA with no certificate isn't covered until you install one
+- The alert doesn't cover a CA's [cross-signed certificate](/documentation/platform/pki/ca/cross-signed-certificates#replace-the-cross-signed-certificate-before-it-expires), but the CA's **Cross-Signed Certificate** card shows a warning from 30 days before it expires
+- When you renew a CA, the alert follows its new certificate
+
+If you delete the last remaining CA in an alert's **Certificate Authorities** filter, Infisical deletes the alert, even if the filter still lists CAs you deleted earlier. If the filter lists another CA that still exists, the deleted CA stays in the filter. When you edit the alert, the **Filters** step shows it as **Unknown CA**, so you can remove it.

@@ -98,6 +98,29 @@ func TestCertificateOrder_Create(t *testing.T) {
 		require.Nil(t, got.JSON200.CertificateId)
 		require.Empty(t, up.State(t).Issued)
 	})
+
+	t.Run("should refuse validity dates with a message to pass ttl and create no request or upstream order", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "An external CA sets the validity itself, so accepting the dates would issue a certificate with dates the caller did not ask for.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca, up, _ := pki.NewCloudflareAcmeCA(t, proj)
+		o := newOrderIssuer(t, proj, ca)
+		body := pki.ServerCertificate(id.Short() + ".dated-order.test")
+		body.Attributes.Ttl = nil
+		body.Attributes.NotAfter = new(time.Now().Add(30 * 24 * time.Hour).UTC().Format(time.RFC3339))
+
+		// Action
+		res := pki.Request(t, o.Operator, o.App, o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "This profile's certificate authority sets the validity dates itself, so it doesn't accept notBefore or notAfter. Remove them and pass ttl.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, proj, o.Profile))
+		require.Empty(t, up.State(t).Orders)
+	})
 }
 
 func orderRequestID(t *testing.T, res *api.CreateCertificateResponse) uuid.UUID {

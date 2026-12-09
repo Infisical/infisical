@@ -30,6 +30,35 @@ const buildOfflineAlertDueSql = () => {
   return `(${buildGatewayProbedSql()} AND NOT ${buildGatewayReachableSql()} AND ${buildGatewayLastSeenSql()} < NOW() - make_interval(secs => ${OFFLINE_ALERT_MIN_SILENCE_SECONDS}) AND (${alertedAt} IS NULL OR (${alertedAt} < ${buildGatewayLastSeenSql()} AND ${alertedAt} < NOW() - interval '1 hour')))`;
 };
 
+export type TGatewayRootOrgUsage = {
+  rootOrgId: string;
+  gateways: number;
+  reachableGateways: number;
+  directOnlyGateways: number;
+  relayOnlyGateways: number;
+  directAndRelayGateways: number;
+  // Releases before 0.43.131 identify as the CLI without sending a version.
+  gatewaysWithUnreportedCliVersion: number;
+  gatewaysWithUnknownCliVersion: number;
+  oldestCliVersion: string | null;
+  newestCliVersion: string | null;
+};
+
+// Reads the release number of a reported version ("0.43.131", "0.43.131-devel"); a source build reports "devel".
+const parseReleaseVersion = (version: string) => {
+  const parts = version.split("-")[0].split(".");
+  if (parts.length !== 3) return null;
+  const numbers = parts.map(Number);
+  return numbers.every((n, i) => parts[i] !== "" && Number.isInteger(n)) ? numbers : null;
+};
+
+const compareReleaseVersions = (a: number[], b: number[]) => {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+};
+
 export const gatewayV2DalFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.GatewayV2);
 
@@ -120,5 +149,67 @@ export const gatewayV2DalFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, find, findById, countByOrgId, findOfflineDueForAlert, markOfflineAlerted };
+  // Counts roll up to the root org, so a sub-org's gateways land on its parent. Only root orgs with a gateway are
+  // returned.
+  const getUsageByRootOrg = async (): Promise<TGatewayRootOrgUsage[]> => {
+    const reader = db.replicaNode();
+    const gateway = (column: string) => `"${TableName.GatewayV2}"."${column}"`;
+    const orgColumns = [`${TableName.Organization}.rootOrgId`, `${TableName.Organization}.id`];
+
+    try {
+      const rows = (await reader(TableName.GatewayV2)
+        .join(TableName.Organization, `${TableName.GatewayV2}.orgId`, `${TableName.Organization}.id`)
+        .groupBy(reader.raw(`COALESCE(??, ??)`, orgColumns))
+        .select(reader.raw(`COALESCE(??, ??) as "rootOrgId"`, orgColumns))
+        .select(reader.raw(`count(*)::int as "gateways"`))
+        .select(reader.raw(`(count(*) filter (where ${buildGatewayReachableSql()}))::int as "reachableGateways"`))
+        .select(
+          reader.raw(
+            `(count(*) filter (where ${gateway("directAddress")} is not null and ${gateway("relayId")} is null))::int as "directOnlyGateways"`
+          )
+        )
+        .select(
+          reader.raw(
+            `(count(*) filter (where ${gateway("directAddress")} is null and ${gateway("relayId")} is not null))::int as "relayOnlyGateways"`
+          )
+        )
+        .select(
+          reader.raw(
+            `(count(*) filter (where ${gateway("directAddress")} is not null and ${gateway("relayId")} is not null))::int as "directAndRelayGateways"`
+          )
+        )
+        .select(
+          reader.raw(
+            `(count(*) filter (where ${gateway("cliVersion")} is null and ${gateway("cliVersionReportedAt")} is not null))::int as "gatewaysWithUnreportedCliVersion"`
+          )
+        )
+        .select(
+          reader.raw(
+            `(count(*) filter (where ${gateway("cliVersion")} is null and ${gateway("cliVersionReportedAt")} is null))::int as "gatewaysWithUnknownCliVersion"`
+          )
+        )
+        .select(
+          reader.raw(
+            `coalesce(array_agg(distinct ${gateway("cliVersion")}) filter (where ${gateway("cliVersion")} is not null), '{}') as "cliVersions"`
+          )
+        )) as (Omit<TGatewayRootOrgUsage, "oldestCliVersion" | "newestCliVersion"> & { cliVersions: string[] })[];
+
+      return rows.map(({ cliVersions, ...counts }) => {
+        const releases = cliVersions
+          .map((version) => ({ version, release: parseReleaseVersion(version) }))
+          .filter((entry): entry is { version: string; release: number[] } => entry.release !== null)
+          .sort((a, b) => compareReleaseVersions(a.release, b.release));
+
+        return {
+          ...counts,
+          oldestCliVersion: releases[0]?.version ?? null,
+          newestCliVersion: releases[releases.length - 1]?.version ?? null
+        };
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: `${TableName.GatewayV2}: Get usage by root org` });
+    }
+  };
+
+  return { ...orm, find, findById, countByOrgId, findOfflineDueForAlert, markOfflineAlerted, getUsageByRootOrg };
 };

@@ -505,6 +505,34 @@ Infisical caches encrypted secrets so it doesn't decrypt them again on repeated 
   full read.
 </ResponseField>
 
+### Secret read size
+
+These metrics show how large the responses to requests to list secrets are. Infisical records them for every request to list secrets, whether the cache served the request or not.
+
+If a response is larger than [`SECRET_READ_LARGE_RESPONSE_BYTES`](/self-hosting/configuration/envars#param-secret-read-large-response-bytes), Infisical also logs a warning with the project, environment, secret path, and the user or machine identity that made the request. Use the warning to find the folder that the large response came from.
+
+<ResponseField name="infisical.secret.read.bytes" type="Histogram" post={["InfisicalCore"]}>
+  Size of the secrets that a request to list secrets returned, before compression, in bytes.
+  Infisical records it once per request.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      `hit` or `miss`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.secret.read.large_response.count" type="Counter" post={["InfisicalCore"]}>
+  Requests to list secrets whose response was larger than `SECRET_READ_LARGE_RESPONSE_BYTES`, in
+  `{request}`. Use this metric to alert when a project starts reading very large folders.
+
+  <Expandable title="labels">
+    <ResponseField name="cache.result" type="string">
+      `hit` or `miss`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
 ### Secret list limits
 
 Each instance has a limit on the number of secrets it holds in memory for requests that list secrets. These metrics show how close each instance is to that limit, and how many requests Infisical refuses because of it. Infisical records them if [`SECRET_READ_CONCURRENCY_LIMIT_MODE`](/self-hosting/configuration/envars) is set to:

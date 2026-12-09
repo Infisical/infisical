@@ -309,10 +309,10 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
         async (listener) => {
           try {
             await attachCertificateToListener(elbClient, listener.listenerArn, certificateArn, isDefault, pkiSync.id);
-            return { success: true, listenerArn: listener.listenerArn };
+            return { success: true };
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "Unknown error";
-            return { success: false, listenerArn: listener.listenerArn, error: errorMessage };
+            return { success: false, error: errorMessage };
           }
         },
         { operation: "attach-certificates-to-listeners", syncId: pkiSync.id }
@@ -321,19 +321,35 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
       const successfulAttachments = listenerResults.filter((r) => r.status === "fulfilled" && r.value.success);
       if (successfulAttachments.length > 0) attachedCount += 1;
 
-      listenerResults.forEach((result) => {
+      const failedListeners: Array<{ listenerArn: string; error: string }> = [];
+      listenerResults.forEach((result, index) => {
+        const { listenerArn } = listeners[index];
         if (result.status === "fulfilled" && !result.value.success) {
-          listenerAttachmentErrors.push({
-            name: `${certName} -> ${result.value.listenerArn}`,
-            error: result.value.error || "Unknown error"
-          });
+          const error = result.value.error || "Unknown error";
+          logger.warn(
+            `ELB PKI Sync [${pkiSync.id}]: Failed to attach "${certName}" to listener ${listenerArn}: ${error}`
+          );
+          failedListeners.push({ listenerArn, error });
         } else if (result.status === "rejected") {
-          listenerAttachmentErrors.push({
-            name: certName,
+          failedListeners.push({
+            listenerArn,
             error: result.reason instanceof Error ? result.reason.message : "Unknown error"
           });
         }
       });
+      // Other listeners may already serve the certificate, so the message names the one that needs attention.
+      if (failedListeners.length > 0) {
+        const [first] = failedListeners;
+        const others = failedListeners.length - 1;
+        const othersSuffix =
+          others > 0
+            ? `${first.error.endsWith(".") ? "" : "."} ${others} more listener${others === 1 ? "" : "s"} also refused it.`
+            : "";
+        listenerAttachmentErrors.push({
+          name: certName,
+          error: `Listener '${first.listenerArn}' refused it: ${first.error}${othersSuffix}`
+        });
+      }
     }
 
     let removedCount = 0;

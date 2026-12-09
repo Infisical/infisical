@@ -23,6 +23,8 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
+import { TAlertServiceFactory } from "@app/services/alert/alert-service";
+import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certificate-quota-scope";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -144,6 +146,8 @@ import {
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
+  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   certificateAuthorityDAL: Pick<
@@ -199,7 +203,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "assertCanUse" | "describeKey" | "prepareKeyReleases">;
-  certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
+  certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "find" | "findOne" | "primaryNode">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
@@ -212,6 +216,8 @@ type TCertificateAuthorityServiceFactoryDep = {
 export type TCertificateAuthorityServiceFactory = ReturnType<typeof certificateAuthorityServiceFactory>;
 
 export const certificateAuthorityServiceFactory = ({
+  certManagerCaAlertDAL,
+  alertService,
   certificateAuthorityDAL,
   projectDAL,
   telemetryService,
@@ -770,18 +776,30 @@ export const certificateAuthorityServiceFactory = ({
         permissionFilters
       );
 
+      const caSecrets = cas.length
+        ? await certificateAuthoritySecretDAL.find({ $in: { caId: cas.map((ca) => ca.id) } })
+        : [];
+      const secretByCaId = new Map(caSecrets.map((caSecret) => [caSecret.caId, caSecret]));
+
       return cas
         .filter((ca): ca is typeof ca & { internalCa: NonNullable<typeof ca.internalCa> } => Boolean(ca.internalCa))
-        .map((ca) => ({
-          id: ca.id,
-          type,
-          enableDirectIssuance: ca.enableDirectIssuance,
-          hasDeleteProtection: ca.hasDeleteProtection,
-          name: ca.name,
-          projectId: ca.projectId,
-          configuration: ca.internalCa,
-          status: ca.status
-        })) as TCertificateAuthority[];
+        .map((ca) => {
+          const caSecret = secretByCaId.get(ca.id);
+          return {
+            id: ca.id,
+            type,
+            enableDirectIssuance: ca.enableDirectIssuance,
+            hasDeleteProtection: ca.hasDeleteProtection,
+            name: ca.name,
+            projectId: ca.projectId,
+            configuration: {
+              ...ca.internalCa,
+              keySource: caSecret?.keySource,
+              externalKeyId: caSecret?.externalKeyId ?? undefined
+            },
+            status: ca.status
+          };
+        }) as TCertificateAuthority[];
     }
 
     if (type === CaType.ACME) {
@@ -1028,9 +1046,12 @@ export const certificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
+      projectId: certificateAuthority.projectId,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      certManagerCaAlertDAL,
+      alertService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1268,9 +1289,12 @@ export const certificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
+      projectId: certificateAuthority.projectId,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      certManagerCaAlertDAL,
+      alertService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1457,6 +1481,11 @@ export const certificateAuthorityServiceFactory = ({
       return;
     }
 
+    if (caType === CaType.ACME) {
+      await acmeFns.revokeCertificate({ caId, serialNumber, reason });
+      return;
+    }
+
     throw new BadRequestError({
       message: `Certificate revocation via CA service is not supported for CA type "${caType}"`
     });
@@ -1597,6 +1626,7 @@ export const certificateAuthorityServiceFactory = ({
     return {
       ...result,
       projectId: certificateRequest.projectId,
+      commonName: certificateRequest.commonName ?? null,
       applicationId: certificateRequest.applicationId ?? null,
       applicationName: certificateRequest.applicationId
         ? ((await pkiApplicationDAL.findById(certificateRequest.applicationId))?.name ?? null)

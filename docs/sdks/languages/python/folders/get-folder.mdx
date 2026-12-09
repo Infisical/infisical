@@ -1,0 +1,50 @@
+---
+title: "Get a folder"
+description: "Fetch a folder by its ID with the Python SDK."
+---
+
+`client.folders.get_folder_by_id()` fetches a [folder](/documentation/platform/folder) by its ID.
+
+## Parameters
+
+<ResponseField name="id" type="str" required>
+  The ID of the folder.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="SingleFolderResponseItem">
+  The folder, with its `id`, `name`, `description`, `path`, and `projectId`, and its environment's `envId`, `envName`, and `envSlug` in `environment`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+folder = client.folders.get_folder_by_id(id="<folder-id>")
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "backend",
+  "description": "Secrets for the backend service",
+  "path": "/backend",
+  "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "environment": {
+    "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+    "envName": "Development",
+    "envSlug": "dev"
+  },
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "version": 1,
+  "createdAt": "2026-11-02T09:10:05.220Z",
+  "updatedAt": "2026-11-02T09:10:05.220Z"
+}
+```
+
+</ResponseExample>

@@ -90,6 +90,12 @@ An import file is a JSON array of up to 100 keys, in the same format as an expor
     "privateKey": "<base64-encoded-private-key>"
   },
   {
+    "name": "github-app-key",
+    "keyType": "sign-verify",
+    "algorithm": "RSA_2048",
+    "privateKey": "<base64-encoded-private-key>"
+  },
+  {
     "name": "my-hmac-key",
     "keyType": "generate-verify-mac",
     "algorithm": "HMAC_SHA_256",
@@ -118,7 +124,7 @@ For an Encrypt/Decrypt or Generate/Verify MAC key, the key material, Base64 enco
 </ResponseField>
 
 <ResponseField name="privateKey" type="string">
-For a Sign/Verify key, the private key in PKCS#8 format, Base64 encoded.
+For a Sign/Verify key, the private key in PKCS#8 format (or PKCS#1 for an RSA key), Base64 encoded.
 
 <Note>
 Use PEM encoding for an RSA, ECC, or Ed25519 key, and DER encoding for an ML-DSA key. Infisical derives the public key from the private key, so you don't need to include `publicKey`.

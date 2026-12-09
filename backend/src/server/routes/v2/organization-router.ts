@@ -560,29 +560,4 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       return { organization, accessToken: tokens.accessToken };
     }
   });
-
-  server.route({
-    method: "POST",
-    url: "/privilege-system-upgrade",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "upgradePrivilegeSystem",
-      response: {
-        200: z.object({
-          organization: sanitizedOrganizationSchema
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const organization = await server.services.org.upgradePrivilegeSystem({
-        actor: req.actor,
-        orgId: req.actor.orgId
-      });
-
-      return { organization };
-    }
-  });
 };

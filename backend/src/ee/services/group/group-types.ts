@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
+import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
@@ -22,26 +23,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-dal";
 
-export type TCreateGroupDTO = {
-  name: string;
-  slug?: string;
-  role: string;
-} & TActorInput;
-
-export type TUpdateGroupDTO = {
-  id: string;
-} & Partial<{
-  name: string;
-  slug: string;
-  role: string;
-}> &
-  TActorInput;
-
 export type TDeleteGroupDTO = {
-  id: string;
-} & TActorInput;
-
-export type TGetGroupByIdDTO = {
   id: string;
 } & TActorInput;
 
@@ -173,6 +155,7 @@ export type TRemoveUsersFromGroupByUserIds = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export type TRemoveIdentitiesFromGroup = {
@@ -196,20 +179,7 @@ export type TRemoveIdentitiesFromGroup = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-};
-
-export type TConvertPendingGroupAdditionsToGroupMemberships = {
-  userIds: string[];
-  userDAL: Pick<TUserDALFactory, "findUserEncKeyByUserIdsBatch" | "transaction" | "find" | "findById">;
-  userGroupMembershipDAL: Pick<
-    TUserGroupMembershipDALFactory,
-    "find" | "transaction" | "insertMany" | "deletePendingUserGroupMembershipsByUserIds"
-  >;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany">;
-  projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
-  projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
-  tx?: Knex;
+  eventBusService: Pick<TEventBusService, "publish">;
 };
 
 export enum FilterReturnedUsers {

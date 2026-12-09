@@ -24,6 +24,7 @@ export type TGetAuditLogsFilter = {
   actor?: string; // user ID format
   secretPath?: string;
   secretKey?: string;
+  certificate?: string;
   startDate: Date;
   endDate: Date;
   limit: number;

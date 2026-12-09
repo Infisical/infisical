@@ -318,8 +318,7 @@ func (p scepProfile) enroll(t *testing.T, signer device, commonName, password st
 // reads its outcome, decrypting the issued certificate for the signer.
 //
 // The signature is checked over the signed attributes as sent, the way sscep checks
-// it, rather than over their DER re-encoding: Infisical does not sort them, which
-// TestScepCertRep_KnownIssues pins.
+// it; TestScepCertRep_StrictVerifier checks it over their DER re-encoding.
 func readCertRep(t *testing.T, raw []byte, req request, signer device) enrollment {
 	t.Helper()
 	require.NoError(t, verifyAsSent(raw, req.ra), "the CertRep is not signed by the RA")
@@ -437,8 +436,6 @@ func (p scepProfile) mustChallenge(t *testing.T, as *harness.Principal) string {
 
 // certificates maps the serial of each certificate the profile issued to its ID, as the
 // tenant admin finds them through the profile's certificate requests.
-// ListCertificateProfileCertificates would be the direct read, but it fails
-// (TestCertificateProfile_KnownIssues).
 func (p scepProfile) certificates(t *testing.T) map[string]uuid.UUID {
 	t.Helper()
 	out := map[string]uuid.UUID{}

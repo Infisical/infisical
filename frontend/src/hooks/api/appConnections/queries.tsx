@@ -127,7 +127,7 @@ export const useListAvailableAppConnectionsForApps = (
 
 export const useListAvailableAppConnections = (
   app: AppConnection,
-  projectId: string,
+  projectId: string | undefined,
   options?: Omit<
     UseQueryOptions<
       TAvailableAppConnection[],

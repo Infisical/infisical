@@ -17,6 +17,32 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
+- A PR check skips the commits its previous check listed (`previousScan` on the payload, loaded by
+  `findPreviousPullRequestScan` before the check run is created). On a push that's our check on the pull request's
+  previous head (the webhook's `before`), found through GitHub; on a re-run or Skip, the scan of the check re-run.
+  Don't find it by querying scan `metadata`, which has no index and grows with every check. `completeDiffScan` adds the locations that
+  check matched in them (`covered`, from the `fingerprints` it saved) to what the scan matched, so the check and its
+  `findingIds` still cover the whole pull request. Decide coverage from the previous check's own list
+  (`previousBase...previousHead`), never from what the previous head reaches: a commit that was on the old base joins
+  the pull request when its base changes, unscanned. Carry only the locations the previous check matched, never every
+  location saved at a covered commit, or a value allowlisted since comes back. It builds on a check only if that one
+  scanned every commit it listed (`isComplete`) with the same
+  scanner version, merge commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't list
+  the previous check's commits, it scans the whole pull request. Anything new that changes a scan's result belongs in
+  that digest. A rebase or force push needs no special case: rewritten commits have new SHAs, so they're scanned.
+- Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
+  scanned: scanning new commits may have been off then, or the repository not yet in the data source.
+- Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in
+  `SecretScanningSharedConfigSchema`, which each type's config schema extends, and every key needs a default. Read
+  them only through `getSecretScanningSharedConfig`: rows saved before a key existed don't have it, and the typed
+  `dataSource.config` would claim they do. An update replaces the whole config, so a frontend control that changes
+  one key sends the rest of the config unchanged.
+- `config.isScanMergeCommitsEnabled` off skips commits with more than one parent in every realtime scan. Check parents
+  before fetching a commit's diff (PR scans read them from the compare response; push payloads don't carry them,
+  so GitHub reads the first `getCommit` page and GitLab and Bitbucket look the commit up), since a merge's diff
+  against its first parent is everything the merged branch changed. A PR check reports skipped merges but never
+  goes `neutral` for them, since they are the data source's setting, not an API limit. Full scans already skip
+  merge diffs, because `git log -p` shows none.
 - Fork PRs aren't scanned: they get a `skipped` check under the same name, unless the commit already has one of
   our checks (checks belong to the commit, so it would replace a real result).
 

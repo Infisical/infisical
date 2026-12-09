@@ -213,9 +213,7 @@ const Page = () => {
     (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES));
 
   const isDeleted = Boolean(certificate?.deletedAt);
-  const isRevocableAfterDeletion = certificate
-    ? canRevokeAfterDeletion(certificate, certificate.caType ?? caType)
-    : true;
+  const isRevocableAfterDeletion = certificate ? canRevokeAfterDeletion(certificate, caType) : true;
   const canOfferRevoke =
     supportsRevocation &&
     !isRevoked &&
@@ -379,10 +377,13 @@ const Page = () => {
   } else if (!canReadCertificate) {
     pageBody = (
       <AccessRestrictedDialog
-        requirement={{
-          action: ProjectPermissionCertificateActions.Read,
-          subject: ProjectPermissionSub.Certificates
-        }}
+        missing={[
+          {
+            action: ProjectPermissionCertificateActions.Read,
+            subject: ProjectPermissionSub.Certificates,
+            scope: "project"
+          }
+        ]}
       />
     );
   } else {

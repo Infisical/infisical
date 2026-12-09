@@ -128,10 +128,6 @@ Agents follow the same rule as any other workload: **identities are permission-b
   Running a coding agent on your own computer doesn't consume a machine identity. With the [Local Agent Proxy](/documentation/platform/agent-proxy/local-agent-proxy) there is no machine identity to create: you log in once, the run authenticates as you, and its activity is attributed to your account. Machine identities are for agents that run standalone, outside any one user's session.
 </Note>
 
-<Tip>
-  A scoped machine identity can be narrower than the person operating the agent, which is why PAM recommends [running a sensitive or untrusted agent as its own identity](/documentation/platform/pam/ai-agents/overview#run-an-agent-as-a-machine-identity) even when someone is watching it. That isolation is a deliberate least-privilege choice, and every identity you create for it counts.
-</Tip>
-
 #### Scoping agent identities
 
 For agents that authenticate as themselves, scope identities by purpose and permission set, not by agent instance, run, container, or VM.

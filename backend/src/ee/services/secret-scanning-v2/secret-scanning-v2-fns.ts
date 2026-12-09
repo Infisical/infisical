@@ -42,6 +42,7 @@ import {
   TCloneRepository,
   TFindingLocationRow,
   TGetFindingsPayload,
+  TSecretScanningCoveredCommits,
   TSecretScanningDataSourceListItem,
   TSecretScanningScannedLocation
 } from "./secret-scanning-v2-types";
@@ -328,6 +329,27 @@ export const planCommitBatches = async ({
     }));
 
   return { totalCommits, batches, resumed: resumableIndex >= 0 };
+};
+
+const SCANNER_VERSION_TIMEOUT_MS = 10_000;
+let scannerVersion: string | undefined;
+
+// The scanner's rules come with its version, so a result is only reusable by a scan on the same version. Only a
+// version read successfully is kept, so a failed read is retried on the next call.
+export const getScannerVersion = async () => {
+  if (scannerVersion) return scannerVersion;
+
+  try {
+    const output = await execFileBounded("infisical", ["--version"], {
+      phase: SecretScanningExecPhase.Scan,
+      timeoutMs: SCANNER_VERSION_TIMEOUT_MS
+    });
+    scannerVersion = output.trim() || undefined;
+  } catch (error) {
+    logger.warn(error, "secretScanningV2: could not read the scanner's version");
+  }
+
+  return scannerVersion ?? null;
 };
 
 export async function scanDirectory(
@@ -631,7 +653,7 @@ export const scanSecretPolicyViolations = async (
  * attempt) keeps that outcome: completing it returns null counts and failing it returns false, and neither emits.
  */
 export type TScanOutcomeDeps = {
-  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans" | "findings">;
+  secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans" | "findings" | "locations">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   eventEmitter: TEventEmitter;
 };
@@ -686,12 +708,16 @@ export const completeDiffScan = async (
     resourceId,
     scanId,
     rows,
+    covered,
     getMetadata
   }: {
     dataSource: TScanDataSource;
     resourceId: string;
     scanId: string;
     rows: TFindingLocationRow[];
+    // Commits an earlier scan of the resource already scanned, so this one didn't. The locations that scan matched in them
+    // count as matched by this one; other locations saved there, such as of a value since allowlisted, don't.
+    covered?: TSecretScanningCoveredCommits;
     getMetadata?: (scannedLocations: TSecretScanningScannedLocation[]) => unknown;
   }
 ) => {
@@ -704,6 +730,20 @@ export const completeDiffScan = async (
           tx
         )
       : { scannedLocations: [], reopenedFindings: [] };
+
+    const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
+    const coveredFingerprints = (covered?.fingerprints ?? []).filter(
+      (fingerprint) => !scannedFingerprints.has(fingerprint)
+    );
+
+    if (coveredFingerprints.length) {
+      persisted.scannedLocations.push(
+        ...(await secretScanningV2DAL.locations.findScannedByFingerprints(
+          { resourceId, fingerprints: coveredFingerprints },
+          tx
+        ))
+      );
+    }
 
     const completed = await secretScanningV2DAL.scans.markCompleted(
       { scanId, metadata: getMetadata?.(persisted.scannedLocations) },

@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
@@ -813,6 +818,50 @@ describe("alert service", () => {
     await expect(service.createAlert(validCreate)).rejects.toThrow(
       "An alert for this resource and event already exists"
     );
+  });
+});
+
+describe("an alert another org owns", () => {
+  const otherOrgActor: TActorInput = {
+    actor: actorContext({ principal: userPrincipal({ id: "user-2" }), org: actorOrg({ id: "org-2" }) })
+  };
+  const notFound = "Alert with ID 'alert-1' not found";
+
+  test("answers 404 on get, update and delete, before any permission check", async () => {
+    const { service, permissionCalls, alerts } = buildService();
+    await service.createAlert(validCreate);
+    permissionCalls.length = 0;
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+    await expect(service.updateAlert({ alertId: "alert-1", name: "renamed", ...otherOrgActor })).rejects.toThrow(
+      notFound
+    );
+    await expect(service.deleteAlert({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+
+    expect(permissionCalls).toHaveLength(0);
+    expect(alerts.get("alert-1")?.name).toBe("test-alert");
+  });
+
+  test("is read as usual by its own org", async () => {
+    const { service } = buildService();
+    await service.createAlert(validCreate);
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...actor })).resolves.toMatchObject({ id: "alert-1" });
+  });
+});
+
+describe("deleteAlertsByIds", () => {
+  test("deletes the named alerts with their channels and leaves the rest", async () => {
+    const { service, alerts, memberships, channels } = buildService();
+    ["only", "multi"].forEach((id) => alerts.set(id, { id, resourceType: RESOURCE_TYPE, projectId: "project-1" }));
+    channels.set("ch-only", { id: "ch-only" } as never);
+    memberships.set("only", ["ch-only"]);
+
+    const deleted = await service.deleteAlertsByIds(["only"], {} as never);
+
+    expect(deleted).toBe(1);
+    expect([...alerts.keys()]).toEqual(["multi"]);
+    expect(channels.has("ch-only")).toBe(false);
   });
 });
 

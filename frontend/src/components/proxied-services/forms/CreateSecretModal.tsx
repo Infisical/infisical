@@ -21,7 +21,7 @@ import {
   SecretInput
 } from "@app/components/v3";
 import { useCreateSecretV3 } from "@app/hooks/api";
-import { secretKeys } from "@app/hooks/api/secrets/queries";
+import { invalidateProjectSecrets } from "@app/hooks/api/secrets/queries";
 import { SecretType } from "@app/hooks/api/types";
 
 type Props = {
@@ -82,13 +82,11 @@ export const CreateSecretModal = ({
       type: SecretType.Shared
     });
 
-    await queryClient.invalidateQueries({
-      queryKey: secretKeys.getProjectSecret({
-        projectId,
-        environment,
-        secretPath,
-        viewSecretValue: true
-      })
+    await invalidateProjectSecrets(queryClient, {
+      projectId,
+      environment,
+      secretPath,
+      viewSecretValue: true
     });
 
     // an approval policy on this path turns the create into a change request, so there is nothing

@@ -69,34 +69,47 @@ import { withPermission } from "@app/hoc";
 import { usePopUp, useScopeVariant } from "@app/hooks";
 import { useDeleteRelayById, useGetRelays } from "@app/hooks/api/relays";
 
+import { HealthHoverCard, heartbeatText } from "../HealthHoverCard";
 import { RelayDeployModal } from "./components/RelayDeployModal";
 
-const RelayHealthStatus = ({ heartbeat }: { heartbeat?: string }) => {
-  const heartbeatDate = heartbeat ? new Date(heartbeat) : null;
+const RELAY_DOCS = "https://infisical.com/docs/documentation/platform/gateways/relay-deployment";
 
-  if (!heartbeatDate) {
+const RelayHealthStatus = ({
+  heartbeat,
+  isManaged
+}: {
+  heartbeat?: string;
+  isManaged: boolean;
+}) => {
+  if (!heartbeat) {
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant="warning">Unregistered</Badge>
-        </TooltipTrigger>
-        <TooltipContent>No heartbeat data available</TooltipContent>
-      </Tooltip>
+      <HealthHoverCard
+        variant="warning"
+        label="Unregistered"
+        meaning={
+          isManaged
+            ? "This relay hasn't connected to Infisical yet."
+            : "This relay hasn't connected to Infisical yet. Run its deployment command on the relay host to register it."
+        }
+        docsHref={RELAY_DOCS}
+      />
     );
   }
 
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const isHealthy = heartbeatDate >= oneHourAgo;
+  const isHealthy = new Date(heartbeat).getTime() >= Date.now() - 60 * 60 * 1000;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge variant={isHealthy ? "success" : "danger"}>
-          {isHealthy ? "Healthy" : "Unreachable"}
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>Last heartbeat: {heartbeatDate.toLocaleString()}</TooltipContent>
-    </Tooltip>
+    <HealthHoverCard
+      variant={isHealthy ? "success" : "danger"}
+      label={isHealthy ? "Healthy" : "Unreachable"}
+      meaning={
+        isHealthy
+          ? "The relay sent a heartbeat in the last hour, so gateways can route through it."
+          : "No heartbeat in the last hour, so gateways can't route through this relay. Check that it's running and its host is reachable."
+      }
+      heartbeats={[{ value: heartbeatText(heartbeat), healthy: isHealthy }]}
+      docsHref={RELAY_DOCS}
+    />
   );
 };
 
@@ -259,7 +272,7 @@ export const RelayTab = withPermission(
                     <TableCell>{el.host}</TableCell>
                     <TableCell>{formatRelative(new Date(el.createdAt), new Date())}</TableCell>
                     <TableCell>
-                      <RelayHealthStatus heartbeat={el.heartbeat} />
+                      <RelayHealthStatus heartbeat={el.heartbeat} isManaged={!el.orgId} />
                     </TableCell>
                     <TableCell variant="action">
                       <DropdownMenu>

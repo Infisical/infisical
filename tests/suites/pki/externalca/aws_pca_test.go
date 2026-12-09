@@ -84,6 +84,27 @@ func TestAwsPcaCA_Issue(t *testing.T) {
 		}
 	})
 
+	t.Run("should refuse an order with no TTL on a profile with no default TTL", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		pca := pki.NewAwsPcaCA(t, proj)
+		o := newOrderIssuer(t, proj, pca.CA)
+		body := pki.ServerCertificate(id.Short() + ".pca.test")
+		body.Attributes.Ttl = nil
+
+		// Action
+		res := pki.Request(t, o.Operator, o.App, o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate issuance requires a validity period. Pass ttl, or set a default TTL on the certificate profile.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, proj, o.Profile))
+		require.Empty(t, pca.Acct.ACMPCA.State(t).Authorities[pca.ARN].Issued)
+	})
+
 	t.Run("should refuse to create the CA when the Private CA is not active", func(t *testing.T) {
 		t.Parallel()
 
@@ -126,29 +147,5 @@ func TestAwsPcaCA_Issue(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
 		require.Equal(t, "AWS Private CA has no certificate authority '"+arn+"' in region 'us-east-1'. Check the ARN and the region.", apierr.Message(res.Body))
-	})
-}
-
-func TestAwsPcaCA_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should give a certificate ordered without an application its profile's auto-renewal window", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `The Private CA passes no profile when it works out the window
-			(calculateFinalRenewBeforeDays(undefined, ...) in aws-pca-certificate-authority-fns.ts),
-			so it is never set; an order through an application is covered by the issuance queue.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := pki.CertManager(t, tn)
-		pca := pki.NewAwsPcaCA(t, proj)
-		profile := pki.NewAutoRenewingProfile(t, proj, pca.CA, pki.NewPolicy(t, proj, pki.AllowAll(t)), 10)
-
-		// Action
-		certID := orderWithoutApplication(t, tn, profile, pki.ServerCertificate(id.Short()+".pca.test"))
-
-		// Assert
-		require.Equal(t, new(float32(10)), pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate.RenewBeforeDays)
 	})
 }

@@ -23,9 +23,17 @@ type Props = {
   inputs: TAutoApprovalInputDetails[];
   values: Record<string, string>;
   onChange: (values: Record<string, string>) => void;
+  description?: string | null;
+  isOptional?: boolean;
 };
 
-export const AutoApprovalRequestInputs = ({ inputs, values, onChange }: Props) => (
+export const AutoApprovalRequestInputs = ({
+  inputs,
+  values,
+  onChange,
+  description = "Requests are approved instantly when the linked record passes this folder's auto-approval rules.",
+  isOptional = true
+}: Props) => (
   <>
     {inputs.map((input) => {
       const key = getInputKey(input);
@@ -35,8 +43,8 @@ export const AutoApprovalRequestInputs = ({ inputs, values, onChange }: Props) =
         <Field key={key}>
           <FieldLabel htmlFor={`auto-approval-${key}`}>
             {input.label}
-            {isAmbiguous && ` from ${input.connectionName}`}{" "}
-            <span className="font-normal text-muted">(optional)</span>
+            {isAmbiguous && ` from ${input.connectionName}`}
+            {isOptional && <span className="font-normal text-muted"> (optional)</span>}
           </FieldLabel>
           <FieldContent>
             <Input
@@ -46,10 +54,7 @@ export const AutoApprovalRequestInputs = ({ inputs, values, onChange }: Props) =
               placeholder={input.placeholder}
               maxLength={2048}
             />
-            <FieldDescription>
-              Requests are approved instantly when the linked record passes this folder&apos;s
-              auto-approval rules.
-            </FieldDescription>
+            {description && <FieldDescription>{description}</FieldDescription>}
           </FieldContent>
         </Field>
       );

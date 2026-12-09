@@ -2,15 +2,11 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { PackRule, packRules } from "@casl/ability/extra";
 
 import { ProjectType, ResourceType } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
-import {
-  Membership,
-  TActorGrantsService,
-  TActorMembership,
-  TGrantActor
-} from "@app/domains/platform/access-control/ce/module";
+import { Membership, TActorGrantsService, TActorMembership } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectResourcePermission,
   TProjectResourcePermissionService,
@@ -44,14 +40,11 @@ export type TPamAccountRef = { id: string; folderId?: string | null };
 
 type TPackedPamRules = PackRule<RawRuleOf<MongoAbility<PamResourcePermissionSet>>>[];
 
-// Users and identities are separate id spaces, so the type has to be in the key.
-export const pamActorKey = ({ type, id }: TGrantActor) => `${type}:${id}`;
-
 // Reads on the caller's tx, so a re-check sees membership changes it hasn't committed yet.
 export type TPamPermissionTransaction = {
-  // Keyed by pamActorKey.
+  // Keyed by actor.key.
   getResourceIdsWithActionsForActors(input: {
-    actors: TGrantActor[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<Map<string, { folderIds: Set<string>; accountIds: Set<string> }>>;
@@ -78,13 +71,13 @@ export type TPamPermissionService = {
     actions: TPamActionFilter;
   }): Promise<TPamResourceIds>;
   getResourceIdsWithActionsForActors(input: {
-    actors: TGrantActor[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<Map<string, { folderIds: Set<string>; accountIds: Set<string> }>>;
   // LaunchSessions time left from account or folder roles: null if a granting role is permanent, 0 if none grants it.
   getLaunchAccessRemainingMs(input: {
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     projectId: string;
     account: TPamAccountRef;
   }): Promise<number | null>;
@@ -162,7 +155,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<TPamResourceIds> {
-    const principal = PamPermissionService.grantActorOf(actor);
+    const principal = Actor.fromPrincipal(actor.principal);
     const byActor = PamPermissionService.resourceIdsByActor(
       [principal],
       await this.actorGrantsService.listResourceMembershipsForActors({
@@ -173,7 +166,7 @@ export class PamPermissionService implements TPamPermissionService {
       actions,
       this.folderRoles
     );
-    const resources = byActor.get(pamActorKey(principal))!;
+    const resources = byActor.get(principal.key)!;
     return { folderIds: [...resources.folderIds], accountIds: [...resources.accountIds] };
   }
 
@@ -182,7 +175,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId,
     actions
   }: {
-    actors: TGrantActor[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }) {
@@ -201,7 +194,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId,
     account
   }: {
-    actor: TGrantActor;
+    actor: TPrincipalActor;
     projectId: string;
     account: TPamAccountRef;
   }): Promise<number | null> {
@@ -248,7 +241,7 @@ export class PamPermissionService implements TPamPermissionService {
     const now = new Date();
     const memberships = (
       await this.actorGrantsService.listResourceMembershipsForActors({
-        actors: [PamPermissionService.grantActorOf(actor)],
+        actors: [Actor.fromPrincipal(actor.principal)],
         projectId,
         resourceTypes: PAM_RESOURCE_TYPES
       })
@@ -288,19 +281,14 @@ export class PamPermissionService implements TPamPermissionService {
     };
   }
 
-  // PAM is never reached through assumed privileges, so use the principal directly.
-  private static grantActorOf(actor: TActorContext): TGrantActor {
-    return { type: actor.principal.type, id: actor.principal.id } as TGrantActor;
-  }
-
   private static resourceIdsByActor(
-    actors: TGrantActor[],
+    actors: TPrincipalActor[],
     memberships: TActorMembership[],
     actions: TPamActionFilter,
     roles: PamFolderRoles
   ) {
     const byActor = new Map<string, { folderIds: Set<string>; accountIds: Set<string> }>(
-      actors.map((actor) => [pamActorKey(actor), { folderIds: new Set<string>(), accountIds: new Set<string>() }])
+      actors.map((actor) => [actor.key, { folderIds: new Set<string>(), accountIds: new Set<string>() }])
     );
     const now = new Date();
     const allows = (membership: Membership) =>
@@ -311,7 +299,7 @@ export class PamPermissionService implements TPamPermissionService {
         return true;
       });
     memberships.forEach(({ actor, membership }) => {
-      const resources = byActor.get(pamActorKey(actor));
+      const resources = byActor.get(actor.key);
       if (!resources || !membership.isActive || !membership.resourceId || !allows(membership)) return;
       if (membership.resourceType === ResourceType.PamFolder) resources.folderIds.add(membership.resourceId);
       else resources.accountIds.add(membership.resourceId);

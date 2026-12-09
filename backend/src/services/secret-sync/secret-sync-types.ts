@@ -97,6 +97,12 @@ import {
   TBitbucketSyncWithCredentials
 } from "./bitbucket/bitbucket-sync-types";
 import {
+  TBuildkiteSync,
+  TBuildkiteSyncInput,
+  TBuildkiteSyncListItem,
+  TBuildkiteSyncWithCredentials
+} from "./buildkite/buildkite-sync-types";
+import {
   TChecklySync,
   TChecklySyncInput,
   TChecklySyncListItem,
@@ -326,7 +332,8 @@ export type TSecretSync =
   | TDaytonaSync
   | TKeeperSync
   | TJenkinsSync
-  | TCoolifySync;
+  | TCoolifySync
+  | TBuildkiteSync;
 
 export type TSecretSyncWithCredentials =
   | TAwsParameterStoreSyncWithCredentials
@@ -383,7 +390,8 @@ export type TSecretSyncWithCredentials =
   | TDaytonaSyncWithCredentials
   | TKeeperSyncWithCredentials
   | TJenkinsSyncWithCredentials
-  | TCoolifySyncWithCredentials;
+  | TCoolifySyncWithCredentials
+  | TBuildkiteSyncWithCredentials;
 
 export type TSecretSyncInput =
   | TAwsParameterStoreSyncInput
@@ -440,7 +448,8 @@ export type TSecretSyncInput =
   | TDaytonaSyncInput
   | TKeeperSyncInput
   | TJenkinsSyncInput
-  | TCoolifySyncInput;
+  | TCoolifySyncInput
+  | TBuildkiteSyncInput;
 
 export type TSecretSyncListItem =
   | TAwsParameterStoreSyncListItem
@@ -497,7 +506,8 @@ export type TSecretSyncListItem =
   | TDaytonaSyncListItem
   | TKeeperSyncListItem
   | TJenkinsSyncListItem
-  | TCoolifySyncListItem;
+  | TCoolifySyncListItem
+  | TBuildkiteSyncListItem;
 
 export type TSyncOptionsConfig = {
   canImportSecrets: boolean;
@@ -700,3 +710,6 @@ export type TPreSaveTransformDestinationConfigFn = (
   params: TPreSaveTransformDestinationConfigParams,
   deps: TPreSaveTransformDeps
 ) => Promise<Record<string, unknown> | undefined>;
+
+// Extends the running sync job's lock to cover a wait of this many milliseconds and the work after it
+export type TExtendSyncLockForWait = (waitMs: number) => Promise<void>;

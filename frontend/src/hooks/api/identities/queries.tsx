@@ -1,4 +1,4 @@
-import { useQuery, UseQueryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery, UseQueryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { useOrganization } from "@app/context";
@@ -59,6 +59,11 @@ export const identitiesKeys = {
   getIdentityLdapAuth: (identityId: string) => [{ identityId }, "identity-ldap-auth"] as const,
   getIdentityTokensTokenAuth: (identityId: string) =>
     [{ identityId }, "identity-tokens-token-auth"] as const,
+  // Extends the key above, so invalidating that one refetches every page.
+  getIdentityTokensTokenAuthPage: (
+    identityId: string,
+    pagination: { offset: number; limit: number }
+  ) => [...identitiesKeys.getIdentityTokensTokenAuth(identityId), pagination] as const,
   getIdentityProjectMemberships: (identityId: string) =>
     [{ identityId }, "identity-project-memberships"] as const,
   // The membership list is filtered to the viewing org (Membership.scopeOrgId),
@@ -82,7 +87,10 @@ export const useGetOrgIdentityMembershipById = (identityId: string) => {
   });
 };
 
-export const useSearchOrgIdentityMemberships = (dto: TSearchIdentitiesDTO) => {
+export const useSearchOrgIdentityMemberships = (
+  dto: TSearchIdentitiesDTO,
+  options?: { enabled?: boolean }
+) => {
   const { limit, search, offset, orderBy, orderDirection, scope } = dto;
   return useQuery({
     queryKey: identitiesKeys.searchIdentities(dto),
@@ -100,7 +108,8 @@ export const useSearchOrgIdentityMemberships = (dto: TSearchIdentitiesDTO) => {
       });
       return data;
     },
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   });
 };
 
@@ -119,16 +128,13 @@ export const useCountOrgIdentityMemberships = (dto: TCountIdentitiesDTO) => {
   });
 };
 
-export const useGetIdentityProjectMemberships = (
+export const identityProjectMembershipsQuery = (
+  orgId: string,
   identityId: string,
-  params: TListActorProjectMembershipsParams = {},
-  options: { enabled?: boolean } = {}
-) => {
-  const { currentOrg } = useOrganization();
-  const orgId = currentOrg?.id || "";
-
-  return useQuery({
-    enabled: Boolean(identityId) && (options.enabled ?? true),
+  params: TListActorProjectMembershipsParams = {}
+) =>
+  queryOptions({
+    enabled: Boolean(identityId),
     queryKey: identitiesKeys.getIdentityProjectMembershipsForOrg(orgId, identityId, params),
     queryFn: async () => {
       const { data } = await apiRequest.get<{
@@ -139,6 +145,15 @@ export const useGetIdentityProjectMemberships = (
     },
     placeholderData: (prev) => prev
   });
+
+export const useGetIdentityProjectMemberships = (
+  identityId: string,
+  params: TListActorProjectMembershipsParams = {},
+  options: { enabled?: boolean } = {}
+) => {
+  const { currentOrg } = useOrganization();
+  const query = identityProjectMembershipsQuery(currentOrg?.id || "", identityId, params);
+  return useQuery({ ...query, enabled: query.enabled && (options.enabled ?? true) });
 };
 
 export const useGetIdentityUniversalAuth = (
@@ -368,21 +383,29 @@ export const useGetIdentityLdapAuth = (
 };
 
 export const useGetIdentityTokensTokenAuth = (
-  identityId: string,
+  {
+    identityId,
+    offset = 0,
+    limit = 20
+  }: {
+    identityId: string;
+    offset?: number;
+    limit?: number;
+  },
   options?: TReactQueryOptions["options"]
 ) => {
   return useQuery({
-    queryKey: identitiesKeys.getIdentityTokensTokenAuth(identityId),
+    queryKey: identitiesKeys.getIdentityTokensTokenAuthPage(identityId, { offset, limit }),
     queryFn: async () => {
-      const {
-        data: { tokens }
-      } = await apiRequest.get<{ tokens: IdentityAccessToken[] }>(
-        `/api/v1/auth/token-auth/identities/${identityId}/tokens`
+      const { data } = await apiRequest.get<{ tokens: IdentityAccessToken[]; totalCount: number }>(
+        `/api/v1/auth/token-auth/identities/${identityId}/tokens`,
+        { params: { offset, limit } }
       );
-      return tokens;
+      return data;
     },
     staleTime: 0,
     gcTime: 0,
+    placeholderData: keepPreviousData,
     ...options,
     enabled: Boolean(identityId) && (options?.enabled ?? true)
   });

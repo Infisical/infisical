@@ -1,4 +1,5 @@
 /* eslint-disable class-methods-use-this */
+import { TOrganizationWithSubOrgs } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -51,11 +52,40 @@ export class FakeOrganizationsService implements TOrganizationsService {
   getBillableIdentityOwnershipBreakdown: TOrganizationsService["getBillableIdentityOwnershipBreakdown"] =
     async () => [];
 
+  // What listUserOrganizationsWithSubOrgs returns per user; tests set it.
+  readonly userOrgTrees = new Map<string, TOrganizationWithSubOrgs[]>();
+
+  getOrganization: TOrganizationsService["getOrganization"] = async () => {
+    throw new Error("FakeOrganizationsService.getOrganization not configured");
+  };
+
+  listUserOrganizations: TOrganizationsService["listUserOrganizations"] = async () => [];
+
+  listUserOrganizationsWithSubOrgs: TOrganizationsService["listUserOrganizationsWithSubOrgs"] = async (userId) =>
+    this.userOrgTrees.get(userId) ?? [];
+
+  upgradePrivilegeSystem: TOrganizationsService["upgradePrivilegeSystem"] = async () => {
+    throw new Error("FakeOrganizationsService.upgradePrivilegeSystem not configured");
+  };
+
+  renameSubOrganization: TOrganizationsService["renameSubOrganization"] = async () => {
+    throw new Error("FakeOrganizationsService does not rename sub-organizations");
+  };
+
   within = () => ({
     lockAndCountBillableOrgActors: async (orgId: string | null) => {
       if (orgId === null) return this.countBillableOrgActors(null);
       const rootOrgId = await this.findRootOrgId(orgId);
       return rootOrgId ? this.countBillableOrgActors(rootOrgId) : null;
+    },
+    createOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not create organizations");
+    },
+    createSubOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not create sub-organizations");
+    },
+    deleteOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not delete organizations");
     }
   });
 }

@@ -738,7 +738,7 @@ export const agentVaultMembershipServiceFactory = ({
         await assertWillRetainProjectAdmin({
           scopeProjectId: projectId,
           excludeMembershipIds: membershipIds,
-          productLabel: "This project",
+          refusal: "This project must keep at least one admin",
           tx
         });
       }
@@ -827,7 +827,7 @@ export const agentVaultMembershipServiceFactory = ({
       await assertWillRetainProjectAdmin({
         scopeProjectId: projectId,
         excludeMembershipIds: membershipIds,
-        productLabel: "This project",
+        refusal: "This project must keep at least one admin",
         tx
       });
 

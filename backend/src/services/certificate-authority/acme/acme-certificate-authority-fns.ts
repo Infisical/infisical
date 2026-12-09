@@ -11,15 +11,17 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { AcmeErrorType } from "@app/ee/services/pki-acme/pki-acme-errors";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { followCnameChain } from "@app/lib/dns";
-import { BadRequestError, CryptographyError } from "@app/lib/errors";
+import { isDnsNameInZone, normalizeDnsName } from "@app/lib/dns-update";
+import { BadRequestError, CryptographyError, GatewayTimeoutError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
-import { logger } from "@app/lib/logger";
+import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -34,20 +36,25 @@ import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-
 import { TPowerDnsConnection } from "@app/services/app-connection/powerdns/powerdns-connection-types";
 import { TRfc2136Connection } from "@app/services/app-connection/rfc2136/rfc2136-connection-types";
 import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
+import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
+import { toX509Certificate } from "@app/services/certificate-common/certificate-parse-utils";
 import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
+  assertAcmeCertificateNotDeleted,
   extractExternallyIssuedCertificateFields,
-  linkRenewedCertificate
+  linkRenewedCertificate,
+  revocationReasonToCrlCode
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import {
   CertExtendedKeyUsage,
   CertKeyAlgorithm,
   CertKeyUsage,
-  CertStatus
+  CertStatus,
+  CrlReason
 } from "@app/services/certificate/certificate-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
@@ -64,17 +71,24 @@ import {
   externalCaNotSavedError
 } from "../certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
+import { runWithAcmeCancellation } from "./acme-cancellation";
 import { AcmeDnsProvider } from "./acme-certificate-authority-enums";
-import { throwIfAcmeOrderAborted } from "./acme-certificate-authority-errors";
+import {
+  ACME_ERROR_URN_PREFIX,
+  AcmeProblemError,
+  runWithAcmeOrderTimeout,
+  throwIfAcmeOrderAborted
+} from "./acme-certificate-authority-errors";
 import { AcmeCertificateAuthorityCredentialsSchema } from "./acme-certificate-authority-schemas";
 import {
   TAcmeCertificateAuthority,
   TCreateAcmeCertificateAuthorityDTO,
   TUpdateAcmeCertificateAuthorityDTO
 } from "./acme-certificate-authority-types";
-import { azureDnsDeleteTxtRecord, azureDnsInsertTxtRecord } from "./dns-providers/azure-dns";
+import { azureDnsAppendTxtRecord, azureDnsRemoveTxtRecord } from "./dns-providers/azure-dns";
 import { cloudflareDeleteTxtRecord, cloudflareInsertTxtRecord } from "./dns-providers/cloudflare";
 import { dnsMadeEasyDeleteTxtRecord, dnsMadeEasyInsertTxtRecord } from "./dns-providers/dns-made-easy";
 import {
@@ -164,8 +178,11 @@ type TAcmeCertificateAuthorityFnsDeps = {
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
   >;
   externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update" | "findOne">;
-  certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "transaction" | "updateById">;
-  certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    "create" | "findById" | "findOneLiveFirst" | "transaction" | "updateById"
+  >;
+  certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -299,26 +316,125 @@ export const validateDnsProviderAppConnection = (
   }
 };
 
+const toAcmeChallengeName = (identifierValue: string) =>
+  `_acme-challenge.${normalizeDnsName(identifierValue.startsWith("*.") ? identifierValue.slice(2) : identifierValue)}`;
+
+// delegatedTo is where a CNAME on the challenge name points. A target inside the configured zone is CNAME delegation,
+// so the record is written there. Any other target (a wildcard CNAME to a load balancer, a leftover record) falls back
+// to the challenge name itself, where a TXT record overrides a wildcard.
+export const getZoneRelativeAcmeChallengeName = (identifierValue: string, zone: string, delegatedTo?: string) => {
+  const challengeName = toAcmeChallengeName(identifierValue);
+  const normalizedZone = normalizeDnsName(zone);
+  const isInZone = (name: string) => name !== normalizedZone && isDnsNameInZone(name, normalizedZone);
+  const target = delegatedTo ? normalizeDnsName(delegatedTo) : undefined;
+  const owner = target && isInZone(target) ? target : challengeName;
+  if (!isInZone(owner)) {
+    const identifier = challengeName.slice("_acme-challenge.".length);
+    throw new BadRequestError({
+      message:
+        target && target !== challengeName
+          ? `'${challengeName}' points to '${target}', which is not below zone '${normalizedZone}', so its challenge record can't be created there. Point the CNAME at a name below '${normalizedZone}', or order '${identifierValue}' from a certificate authority whose DNS zone contains '${target}'.`
+          : `'${identifier}' is not inside zone '${normalizedZone}', so its challenge record can't be created there. Order '${identifierValue}' from a certificate authority whose DNS zone contains it.`
+    });
+  }
+  return owner.slice(0, owner.length - normalizedZone.length - 1);
+};
+
+const getDnsMadeEasyZoneName = async (
+  connection: TDNSMadeEasyConnection,
+  hostedZoneId: string,
+  deps: TDnsZoneLookupDeps
+) => {
+  const zone = await DNS_TXT_RECORD_PROVIDERS[AcmeDnsProvider.DNSMadeEasy].getZone(connection, hostedZoneId, deps);
+  if (!zone) {
+    throw new BadRequestError({
+      message: `DNS Made Easy zone with ID '${hostedZoneId}' not found. Check the zone on the certificate authority.`
+    });
+  }
+  return zone.name;
+};
+
 const getAcmeChallengeRecord = async (
-  provider: AcmeDnsProvider,
   identifierValue: string,
-  keyAuthorization: string
+  keyAuthorization: string,
+  zoneName: string | undefined
 ): Promise<{ recordName: string; recordValue: string }> => {
   let recordName: string;
-  if (provider === AcmeDnsProvider.DNSMadeEasy || provider === AcmeDnsProvider.AzureDNS) {
-    // For DNS Made Easy, we don't need to provide the domain name in the record name.
-    recordName = "_acme-challenge";
+  if (zoneName !== undefined) {
+    recordName = getZoneRelativeAcmeChallengeName(
+      identifierValue,
+      zoneName,
+      await resolveAcmeChallengeCname(toAcmeChallengeName(identifierValue))
+    );
   } else {
-    recordName = `_acme-challenge.${identifierValue}`; // e.g., "_acme-challenge.example.com"
-  }
-
-  if (provider !== AcmeDnsProvider.DNSMadeEasy) {
-    recordName = await resolveAcmeChallengeCname(recordName);
+    recordName = await resolveAcmeChallengeCname(`_acme-challenge.${identifierValue}`); // e.g., "_acme-challenge.example.com"
   }
 
   const recordValue = `"${keyAuthorization}"`; // must be double quoted
   return { recordName, recordValue };
 };
+
+const ACME_ALREADY_REVOKED_PROBLEM = `${ACME_ERROR_URN_PREFIX}${AcmeErrorType.AlreadyRevoked}`;
+const ACME_BAD_NONCE_PROBLEM = `${ACME_ERROR_URN_PREFIX}${AcmeErrorType.BadNonce}`;
+const ACME_RATE_LIMITED_PROBLEM = `${ACME_ERROR_URN_PREFIX}${AcmeErrorType.RateLimited}`;
+const MAX_ACME_PROBLEM_TEXT_LENGTH = 500;
+const ACME_REVOCATION_TIMEOUT_MS = 30 * 1000;
+
+const toAcmeProblemText = (value: unknown) =>
+  typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MAX_ACME_PROBLEM_TEXT_LENGTH) : undefined;
+
+// The logger redacts by field name only, and acme-client puts the full directory URL in its error messages, so the
+// error is logged as its name and message with that URL sanitized, never as the raw error and its stack.
+export const toAcmeErrorLogFields = (err: unknown, directoryUrl: string) => {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as { code?: unknown } | null)?.code;
+  return {
+    errorName: err instanceof Error ? err.name : typeof err,
+    errorMessage: message.split(directoryUrl).join(sanitizeUrlForLog(directoryUrl)),
+    directoryUrl: sanitizeUrlForLog(directoryUrl),
+    ...(err instanceof AcmeProblemError ? { status: err.status, problemType: err.type } : {}),
+    ...(typeof code === "string" ? { code } : {})
+  };
+};
+
+const decryptAcmeAccountKey = async (
+  credentials: Buffer,
+  kmsDecryptor: (dto: { cipherTextBlob: Buffer }) => Promise<Buffer>
+) => {
+  const { accountKey } = await AcmeCertificateAuthorityCredentialsSchema.parseAsync(
+    JSON.parse((await kmsDecryptor({ cipherTextBlob: credentials })).toString("utf8"))
+  );
+  return Buffer.from(accountKey, "base64");
+};
+
+const createAcmeClient = (acmeCa: TAcmeCertificateAuthority, accountKey: Buffer) => {
+  const acmeClientOptions: acme.ClientOptions = {
+    directoryUrl: acmeCa.configuration.directoryUrl,
+    accountKey
+  };
+
+  if (acmeCa.configuration.eabKid && acmeCa.configuration.eabHmacKey) {
+    acmeClientOptions.externalAccountBinding = {
+      kid: acmeCa.configuration.eabKid,
+      hmacKey: acmeCa.configuration.eabHmacKey
+    };
+  }
+
+  return new acme.Client(acmeClientOptions);
+};
+
+const registerSsrfSafeAcmeInterceptor = () =>
+  acme.axios.interceptors.request.use(async (config) => {
+    if (!config.url) return config;
+    const agent = await buildSsrfSafeAgent(config.url);
+    return {
+      ...config,
+      httpAgent: agent,
+      httpsAgent: agent,
+      maxRedirects: 0,
+      ...(getConfig().SAFE_REQUEST_FORCE_DIRECT_EGRESS && { proxy: false as const })
+    };
+  });
 
 export const executeAcmeOrder = async (
   {
@@ -409,15 +525,7 @@ export const executeAcmeOrder = async (
 
   let accountKey: Buffer | undefined;
   if (acmeCa.credentials) {
-    const decryptedCredentials = await kmsDecryptor({
-      cipherTextBlob: acmeCa.credentials
-    });
-
-    const parsedCredentials = await AcmeCertificateAuthorityCredentialsSchema.parseAsync(
-      JSON.parse(decryptedCredentials.toString("utf8"))
-    );
-
-    accountKey = Buffer.from(parsedCredentials.accountKey, "base64");
+    accountKey = await decryptAcmeAccountKey(acmeCa.credentials, kmsDecryptor);
   }
   if (!accountKey) {
     accountKey = await acme.crypto.createPrivateRsaKey();
@@ -438,37 +546,27 @@ export const executeAcmeOrder = async (
   }
 
   await blockLocalAndPrivateIpAddresses(acmeCa.configuration.directoryUrl);
-
-  const acmeClientOptions: acme.ClientOptions = {
-    directoryUrl: acmeCa.configuration.directoryUrl,
-    accountKey
-  };
-
-  if (acmeCa.configuration.eabKid && acmeCa.configuration.eabHmacKey) {
-    acmeClientOptions.externalAccountBinding = {
-      kid: acmeCa.configuration.eabKid,
-      hmacKey: acmeCa.configuration.eabHmacKey
-    };
-  }
-
-  const acmeClient = new acme.Client(acmeClientOptions);
+  const acmeClient = createAcmeClient(acmeCa, accountKey);
 
   const appConnection = await appConnectionDAL.findById(acmeCa.configuration.dnsAppConnectionId);
   const connection = await decryptAppConnection(appConnection, kmsDataKeyService);
 
+  // DNS Made Easy and Azure DNS name records relative to their zone, so "_acme-challenge.www.example.com" in zone
+  // "example.com" is written as "_acme-challenge.www". The DNS Made Easy lookup waits for the first challenge, since
+  // acme-client skips the challenge callbacks for authorizations the CA already holds as valid, and is shared after.
+  const { provider: dnsProvider, hostedZoneId } = acmeCa.configuration.dnsProviderConfig;
+  let dnsMadeEasyZoneName: Promise<string> | undefined;
+  const resolveZoneName = async () => {
+    if (dnsProvider === AcmeDnsProvider.AzureDNS) return hostedZoneId.substring(hostedZoneId.lastIndexOf("/") + 1);
+    if (dnsProvider !== AcmeDnsProvider.DNSMadeEasy) return undefined;
+    dnsMadeEasyZoneName ??= getDnsMadeEasyZoneName(connection as TDNSMadeEasyConnection, hostedZoneId, deps);
+    return dnsMadeEasyZoneName;
+  };
+  const challengeRecords = new Map<string, { recordName: string; recordValue: string }>();
+
   await reportProgress("Submitting order to the certificate authority");
 
-  const ssrfInterceptorId = acme.axios.interceptors.request.use(async (config) => {
-    if (!config.url) return config;
-    const agent = await buildSsrfSafeAgent(config.url);
-    return {
-      ...config,
-      httpAgent: agent,
-      httpsAgent: agent,
-      maxRedirects: 0,
-      ...(getConfig().SAFE_REQUEST_FORCE_DIRECT_EGRESS && { proxy: false as const })
-    };
-  });
+  const ssrfInterceptorId = registerSsrfSafeAcmeInterceptor();
 
   const order = acmeClient.auto({
     csr,
@@ -487,10 +585,14 @@ export const executeAcmeOrder = async (
       await reportProgress(`Setting up DNS verification for ${authz.identifier.value}`);
 
       const { recordName, recordValue } = await getAcmeChallengeRecord(
-        acmeCa.configuration.dnsProviderConfig.provider,
         authz.identifier.value,
-        keyAuthorization
+        keyAuthorization,
+        await resolveZoneName()
       );
+      // The zone and CNAME lookups can outlast the order's deadline; don't write a record after it.
+      throwIfAcmeOrderAborted(abortSignal);
+      // Cleanup removes this exact record: resolving the CNAME again could name a different one.
+      challengeRecords.set(keyAuthorization, { recordName, recordValue });
 
       switch (acmeCa.configuration.dnsProviderConfig.provider) {
         case AcmeDnsProvider.Route53: {
@@ -527,12 +629,14 @@ export const executeAcmeOrder = async (
           break;
         }
         case AcmeDnsProvider.AzureDNS: {
-          await azureDnsInsertTxtRecord(
+          await azureDnsAppendTxtRecord(
             connection as TAzureDnsConnection,
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            oidcIssuerService
+            oidcIssuerService,
+            keyStore,
+            abortSignal
           );
           break;
         }
@@ -583,22 +687,19 @@ export const executeAcmeOrder = async (
         }
       }
 
-      const lookupName =
-        acmeCa.configuration.dnsProviderConfig.provider === AcmeDnsProvider.DNSMadeEasy ||
-        acmeCa.configuration.dnsProviderConfig.provider === AcmeDnsProvider.AzureDNS
-          ? recordName
-          : `_acme-challenge.${authz.identifier.value}`;
       await reportProgress(`Waiting for DNS records to propagate for ${authz.identifier.value}`);
-      await waitForDnsPropagation(lookupName, recordValue, acmeCa.configuration.dnsResolver);
+      await waitForDnsPropagation(
+        `_acme-challenge.${authz.identifier.value}`,
+        recordValue,
+        acmeCa.configuration.dnsResolver
+      );
       await reportProgress(`The certificate authority is validating ${authz.identifier.value}`);
     },
     challengeRemoveFn: async (authz, challenge, keyAuthorization) => {
       await reportProgress(`The certificate authority is issuing the certificate for ${authz.identifier.value}`);
-      const { recordName, recordValue } = await getAcmeChallengeRecord(
-        acmeCa.configuration.dnsProviderConfig.provider,
-        authz.identifier.value,
-        keyAuthorization
-      );
+      const challengeRecord = challengeRecords.get(keyAuthorization);
+      if (!challengeRecord) return;
+      const { recordName, recordValue } = challengeRecord;
 
       switch (acmeCa.configuration.dnsProviderConfig.provider) {
         case AcmeDnsProvider.Route53: {
@@ -635,12 +736,13 @@ export const executeAcmeOrder = async (
           break;
         }
         case AcmeDnsProvider.AzureDNS: {
-          await azureDnsDeleteTxtRecord(
+          await azureDnsRemoveTxtRecord(
             connection as TAzureDnsConnection,
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            oidcIssuerService
+            oidcIssuerService,
+            keyStore
           );
           break;
         }
@@ -1163,11 +1265,145 @@ export const AcmeCertificateAuthorityFns = ({
     );
   };
 
+  const revokeCertificate = async ({
+    caId,
+    serialNumber,
+    reason
+  }: {
+    caId: string;
+    serialNumber: string;
+    reason: CrlReason;
+  }) => {
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    if (!ca.externalCa || ca.externalCa.type !== CaType.ACME) {
+      throw new BadRequestError({ message: `CA is not an ACME certificate authority [caId=${caId}]` });
+    }
+    const acmeCa = castDbEntryToAcmeCertificateAuthority(ca);
+
+    const cert = await certificateDAL.findOneLiveFirst({ caId, serialNumber });
+    if (!cert) throw certificateNotFoundError({ serialNumber });
+    assertAcmeCertificateNotDeleted(cert, acmeCa.name);
+    const certBody = await certificateBodyDAL.findOne({ certId: cert.id });
+    if (!certBody) {
+      throw new BadRequestError({
+        message: `Infisical has no stored certificate for serial number '${serialNumber}', so ACME CA '${acmeCa.name}' cannot revoke it. Revoke it directly at the ACME server.`
+      });
+    }
+
+    if (!acmeCa.credentials) {
+      throw new BadRequestError({
+        message: `ACME CA '${acmeCa.name}' has no account at its ACME server, so it cannot revoke certificate with serial number '${serialNumber}'.`
+      });
+    }
+
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({
+      kmsId: await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId)
+    });
+    const accountKey = await decryptAcmeAccountKey(acmeCa.credentials, kmsDecryptor);
+    const certificatePem = toX509Certificate(
+      await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
+    ).toString("pem");
+
+    // The directory address is checked by the SSRF interceptor, inside the deadline and the error mapping below.
+    const acmeClient = createAcmeClient(acmeCa, accountKey);
+    const isRateLimited = (err: unknown) =>
+      err instanceof AcmeProblemError && (err.status === 429 || err.type === ACME_RATE_LIMITED_PROBLEM);
+    const rateLimitedError = () =>
+      new BadRequestError({
+        message: `ACME CA '${acmeCa.name}' is being rate limited by its ACME server, so it hasn't revoked certificate with serial number '${serialNumber}'. Try again later.`
+      });
+
+    try {
+      await runWithAcmeOrderTimeout((signal) => {
+        // acme-client reports an error response only as formatted text, so an error response to one of this
+        // revocation's requests is thrown as a typed error, with its status, on that response's own promise.
+        // acme.axios is shared, so this revocation's requests are told apart by the signal runWithAcmeCancellation
+        // gives them. badNonce is left to acme-client, which retries it.
+        const responseInterceptorId = acme.axios.interceptors.response.use((response) => {
+          const problem = response.data as { type?: unknown; detail?: unknown } | undefined;
+          const problemType = toAcmeProblemText(problem?.type);
+          if (response.status >= 400 && problemType !== ACME_BAD_NONCE_PROBLEM && response.config.signal === signal) {
+            throw new AcmeProblemError(response.status, problemType, toAcmeProblemText(problem?.detail));
+          }
+          return response;
+        });
+        const ssrfInterceptorId = registerSsrfSafeAcmeInterceptor();
+
+        // The deadline aborts only this revocation's requests, so they settle and the interceptors come off.
+        return runWithAcmeCancellation(signal, async () => {
+          try {
+            // Infisical does not store the account URL, which revokeCert signs with, so it is looked up by the
+            // account key.
+            await acmeClient.createAccount({ onlyReturnExisting: true });
+          } catch (err) {
+            logger.warn(
+              toAcmeErrorLogFields(err, acmeCa.configuration.directoryUrl),
+              `ACME account lookup for revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`
+            );
+            // The SSRF interceptor refuses a disallowed directory address with a BadRequestError.
+            if (err instanceof BadRequestError) throw err;
+            if (isRateLimited(err)) throw rateLimitedError();
+            // Only a 4xx says something about the account or directory; an outage or the deadline says nothing.
+            if (err instanceof AcmeProblemError && err.status < 500) {
+              throw new BadRequestError({
+                message: `ACME CA '${acmeCa.name}' could not find its account at its ACME server, so it cannot revoke certificate with serial number '${serialNumber}'. Check the CA's directory URL and that its account still exists.`
+              });
+            }
+            throw new GatewayTimeoutError({
+              message: `ACME CA '${acmeCa.name}' couldn't reach its ACME server to look up its account, so it hasn't revoked certificate with serial number '${serialNumber}'. Try again later.`
+            });
+          }
+          throwIfAcmeOrderAborted(signal);
+          await acmeClient.revokeCertificate(certificatePem, {
+            reason: revocationReasonToCrlCode(reason) as number
+          });
+        }).finally(() => {
+          acme.axios.interceptors.request.eject(ssrfInterceptorId);
+          acme.axios.interceptors.response.eject(responseInterceptorId);
+        });
+      }, ACME_REVOCATION_TIMEOUT_MS);
+    } catch (err) {
+      if (err instanceof BadRequestError || err instanceof GatewayTimeoutError) throw err;
+      if (err instanceof AcmeProblemError && err.type === ACME_ALREADY_REVOKED_PROBLEM) {
+        logger.info(
+          `ACME certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [serialNumber=${serialNumber}]`
+        );
+        return;
+      }
+      // Only an ACME problem's own text reaches the user; acme-client and transport errors can carry the raw upstream
+      // body or internal addresses, so they stay in the log.
+      logger.warn(
+        toAcmeErrorLogFields(err, acmeCa.configuration.directoryUrl),
+        `ACME certificate revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`
+      );
+      if (isRateLimited(err)) throw rateLimitedError();
+      // Only a 4xx is a definite refusal. After a timeout, a lost connection or a 5xx the server may have revoked the
+      // certificate, so this must not be a BadRequestError: approved-revocation settlement reads that as a refusal and
+      // drops its advice to check the CA. A retry is safe either way, since alreadyRevoked counts as success.
+      if (err instanceof AcmeProblemError && err.status < 500) {
+        const failure = `ACME CA '${acmeCa.name}' could not revoke certificate with serial number '${serialNumber}' at its ACME server`;
+        throw new BadRequestError({
+          message: err.type
+            ? `${failure}: ${err.detail || `the server returned problem '${err.type}'`}`
+            : `${failure}. The server refused it without giving a reason.`
+        });
+      }
+      throw new GatewayTimeoutError({
+        message: `ACME CA '${acmeCa.name}' couldn't confirm that its ACME server revoked certificate with serial number '${serialNumber}': the server didn't answer in time or returned a server error. Infisical hasn't marked the certificate as revoked. Try again; if the server did revoke it, the retry records that.`
+      });
+    }
+
+    logger.info(
+      `ACME certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [serialNumber=${serialNumber}] [reason=${reason}]`
+    );
+  };
+
   return {
     createCertificateAuthority,
     updateCertificateAuthority,
     listCertificateAuthorities,
     orderSubscriberCertificate,
-    orderCertificate
+    orderCertificate,
+    revokeCertificate
   };
 };

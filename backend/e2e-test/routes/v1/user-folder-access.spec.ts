@@ -299,7 +299,8 @@ describe("User folder access CRUD", () => {
         pamPermissionService: new FakePamPermissionService(),
         pamAccountDAL: pamAccountDALFactory(testDb),
         pamSessionDAL: pamSessionDALFactory(testDb),
-        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) }
+        gatewayV2Service: { getPAMConnectionDetails: () => Promise.reject(new Error("unexpected gateway call")) },
+        eventBusService: { publish: () => Promise.resolve() }
       };
 
       const username = `folder-reap-${alphaNumericNanoId(8)}@example.com`;
