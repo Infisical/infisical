@@ -465,6 +465,24 @@ describe("a connection that authenticates as its gateway", () => {
     return { ...built, getPlatformConnectionDetailsByGatewayId };
   };
 
+  test("cannot be created without a gateway", async () => {
+    const { service } = buildKubernetesService();
+
+    const result = service.createAppConnection(
+      {
+        name: "prod-cluster",
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.GatewayServiceAccount,
+        credentials: {}
+      } as Parameters<typeof service.createAppConnection>[0],
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connections that use the Gateway Service Account method authenticate as their gateway. Set gatewayId or gatewayPoolId."
+    );
+  });
+
   test("cannot have its gateway removed", async () => {
     const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
 
@@ -560,7 +578,25 @@ describe("a connection whose credentials go to its gateway", () => {
     expect(outcome?.message ?? "").not.toContain("hands its credentials");
   });
 
-  test("refuses to remove the gateway, because the connection reaches its cluster through it", async () => {
+  test("cannot be created without a gateway", async () => {
+    const { service } = buildTokenService();
+
+    const result = service.createAppConnection(
+      {
+        name: "staging-cluster",
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.ServiceAccountToken,
+        credentials: { url: "https://k8s.example.com:6443", token: "service-account-token" }
+      } as Parameters<typeof service.createAppConnection>[0],
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connections need a gateway to reach the service they connect to. Set gatewayId or gatewayPoolId to a gateway that can reach it."
+    );
+  });
+
+  test("refuses to remove the gateway, because the connection reaches the cluster through it", async () => {
     const { service, getPlatformConnectionDetailsByGatewayId } = buildTokenService();
 
     const result = service.updateAppConnection(
@@ -570,7 +606,7 @@ describe("a connection whose credentials go to its gateway", () => {
     );
     await expect(result).rejects.toBeInstanceOf(BadRequestError);
     await expect(result).rejects.toThrow(
-      "Kubernetes Connection 'staging-cluster' reaches its cluster through its gateway. Select another gateway or gateway pool instead of removing it."
+      "Kubernetes Connection 'staging-cluster' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it."
     );
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });

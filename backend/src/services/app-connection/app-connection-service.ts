@@ -165,11 +165,7 @@ import { ValidateKeeperConnectionCredentialsSchema } from "./keeper";
 import { keeperConnectionService } from "./keeper/keeper-connection-service";
 import { ValidateKempLoadMasterConnectionCredentialsSchema } from "./kemp-loadmaster";
 import { kempLoadMasterConnectionService } from "./kemp-loadmaster/kemp-loadmaster-connection-service";
-import {
-  GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
-  SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
-  ValidateKubernetesConnectionCredentialsSchema
-} from "./kubernetes";
+import { ValidateKubernetesConnectionCredentialsSchema } from "./kubernetes";
 import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge";
 import { laravelForgeConnectionService } from "./laravel-forge/laravel-forge-connection-service";
 import { ValidateLdapConnectionCredentialsSchema } from "./ldap";
@@ -587,8 +583,8 @@ export const appConnectionServiceFactory = ({
     if (requiresGateway(app, method) && !gatewayId && !gatewayPoolId) {
       throw new BadRequestError({
         message: isGatewayAuthenticatedConnectionMethod(app, method)
-          ? GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE
-          : SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE
+          ? `${APP_CONNECTION_NAME_MAP[app]} Connections that use the ${getAppConnectionMethodName(method)} method authenticate as their gateway. Set gatewayId or gatewayPoolId.`
+          : `${APP_CONNECTION_NAME_MAP[app]} Connections need a gateway to reach the service they connect to. Set gatewayId or gatewayPoolId to a gateway that can reach it.`
       });
     }
 
@@ -960,7 +956,7 @@ export const appConnectionServiceFactory = ({
       throw new BadRequestError({
         message: isGatewayAuthenticatedConnectionMethod(app, method)
           ? `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
-          : `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' reaches its cluster through its gateway. Select another gateway or gateway pool instead of removing it.`
+          : `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it.`
       });
     }
     if (isGatewayAuthenticatedConnectionMethod(app, method)) {
