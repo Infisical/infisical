@@ -73,6 +73,8 @@ CDN_HOST=https://cdn.example.com
 
 Infisical then loads its assets from that domain and adds it to the page's Content Security Policy.
 
+Browsers load Infisical's JavaScript from the CDN as modules, which they fetch with CORS. Configure the CDN to return an `Access-Control-Allow-Origin` header that allows your Infisical domain, or the page doesn't load.
+
 ## Integration with your pipeline
 
 For each new version:
