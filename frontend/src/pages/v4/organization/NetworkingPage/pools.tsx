@@ -4,7 +4,7 @@ import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Icon } from "@infisical/cipher/ui/icon";
+import { Icon, type IconName } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
@@ -27,6 +27,8 @@ import {
   OrgGatewayPoolPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
+import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type {
   TGatewayPool,
   TGatewayPoolConnectedResources
@@ -42,10 +44,14 @@ import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
+import {
+  ConnectedResourcesPreview,
+  resourcesLabel,
+  Retryable
+} from "../../networking/connected-resources";
 import { CheckingHealth, PoolHealth, useGatewayHealthCheck } from "../../networking/health";
+import { HintCard } from "../../networking/hint-card";
 import { NameDialog } from "../../networking/name-dialog";
-
-const resourcesLabel = (count: number) => `${count} resource${count === 1 ? "" : "s"}`;
 
 const matchesAll = () => true;
 const compare = (a: TGatewayPool, b: TGatewayPool, columnId: string) => {
@@ -71,6 +77,8 @@ type ResourceRow = {
   name: string;
   type: string;
   image?: string;
+  icon: IconName;
+  kind?: "dynamic";
   location: string;
   href?: string;
 };
@@ -82,6 +90,7 @@ const resourceRows = (orgId: string, resources?: TGatewayPoolConnectedResources)
           id: auth.id,
           name: auth.identityName ?? auth.identityId,
           type: "Kubernetes auth",
+          icon: "machine" as const,
           image: providerOf("identity-auth", IdentityAuthMethod.KUBERNETES_AUTH)?.image,
           location: "Machine identity",
           href: orgHref(orgId, `/identities/${auth.identityId}`)
@@ -90,18 +99,23 @@ const resourceRows = (orgId: string, resources?: TGatewayPoolConnectedResources)
           id: config.id,
           name: config.name,
           type: "PKI discovery",
+          icon: "scan-search" as const,
           location: config.projectName ?? "PKI discovery"
         })),
         ...resources.appConnections.map((connection) => ({
           id: connection.id,
           name: connection.name,
           type: "App connection",
+          image: APP_CONNECTION_MAP[connection.app as AppConnection]?.image,
+          icon: "cable" as const,
           location: [connection.app, connection.projectName].filter(Boolean).join(", ")
         })),
         ...resources.dynamicSecrets.map((secret) => ({
           id: secret.id,
           name: secret.name,
           type: "Dynamic secret",
+          icon: "key" as const,
+          kind: "dynamic" as const,
           location: [secret.type, secret.environmentSlug, secret.projectName]
             .filter(Boolean)
             .join(", ")
@@ -157,6 +171,37 @@ const PoolResourcesSheet = ({
         </SheetBody>
       </SheetContent>
     </Sheet>
+  );
+};
+
+const PoolResourcesPreview = ({
+  pool,
+  onViewAll,
+  onRetry
+}: {
+  pool: TGatewayPool;
+  onViewAll: () => void;
+  onRetry: () => void;
+}) => {
+  const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
+  const go = useGo();
+  const { data, isPending, error } = useV4Adapter("networking").usePoolResources(pool.id);
+  return (
+    <ConnectedResourcesPreview
+      count={pool.connectedResourcesCount}
+      rows={resourceRows(orgId, data).map(({ href, ...row }) => ({
+        ...row,
+        link: href ? go.link(href) : undefined
+      }))}
+      loading={isPending && !error}
+      error={error}
+      onRetry={onRetry}
+      more={
+        <Button variant="link" underline="hover" onClick={onViewAll}>
+          View all
+        </Button>
+      }
+    />
   );
 };
 
@@ -405,14 +450,29 @@ export const PoolsTable = ({
       dropFirst: true,
       render: (pool) =>
         pool.connectedResourcesCount > 0 ? (
-          <Button
-            variant="link"
-            underline="hover"
-            data-row-interactive=""
-            onClick={() => setResourcesOf(pool)}
+          <HintCard
+            asChild
+            trigger={
+              <Button
+                variant="link"
+                underline="dotted"
+                data-row-interactive=""
+                onClick={() => setResourcesOf(pool)}
+              >
+                {resourcesLabel(pool.connectedResourcesCount)}
+              </Button>
+            }
           >
-            {resourcesLabel(pool.connectedResourcesCount)}
-          </Button>
+            <Retryable>
+              {(retry) => (
+                <PoolResourcesPreview
+                  pool={pool}
+                  onViewAll={() => setResourcesOf(pool)}
+                  onRetry={retry}
+                />
+              )}
+            </Retryable>
+          </HintCard>
         ) : null
     },
     {

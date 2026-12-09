@@ -36,7 +36,7 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
@@ -280,7 +280,7 @@ const Page = () => {
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
   if (isPending && !error) return <Loader size="page" label="Loading application" />;
   if (isForbidden(error) || isForbidden(permissions.error))
-    return <AccessRestricted requirement={`access to ${applicationName}`} />;
+    return <AccessRestricted missing={[labelledPermission("Access", applicationName)]} />;
   if (!application)
     return (
       <EmptyState

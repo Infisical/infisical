@@ -2,6 +2,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldError, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
@@ -551,8 +552,8 @@ export const RequestCertificateSheet = ({
               .filter(Boolean)
               .join(" ")}
           >
-            <Select
-              aria-label="Certificate profile"
+            <Combobox
+              label="Certificate profile"
               placeholder="Select a certificate profile"
               invalid={Boolean(errors.profileId)}
               options={availableFirst(
@@ -606,6 +607,7 @@ export const RequestCertificateSheet = ({
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
             rows={sanRows}
+            allowsWildcards={policy?.allowWildcardCertificates !== false}
             onChange={(rows) =>
               patch({ subjectAltNames: rows.filter((row) => !row.isFromCommonName) }, [
                 "subjectAltNames"

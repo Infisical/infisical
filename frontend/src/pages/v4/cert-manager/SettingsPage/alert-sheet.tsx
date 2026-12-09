@@ -3,12 +3,12 @@ import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-chan
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -32,6 +32,7 @@ import { ChannelsStep, ChannelTypeLabel } from "./alert-channels";
 import { FiltersStep } from "./alert-filters";
 import {
   ALERT_EVENT_LABELS,
+  ALERT_SUBJECT_DEFINITIONS,
   alertFormSchema,
   CERTIFICATE_MANAGER_SCOPE,
   CertificateAlertScopeKind,
@@ -44,13 +45,13 @@ import {
   getAlertEventDescription,
   getAlertResourceId,
   getAlertResourceType,
+  getAlertSubject,
   getFilterKinds,
   getFilterName,
   getNoFiltersDescription,
   getScopeEventGroups,
   getScopeEventTypes,
   isExpiryEventType,
-  isSignerEventType,
   type TAlertDraft,
   type TAlertForm,
   type TCertificateAlertScope,
@@ -110,6 +111,16 @@ export const FilterValue = ({
         {label}
       </Link>
     );
+  else if (linked && name && kind === CertificateFilterKind.CertificateAuthorities)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/ca/$caId")}
+        params={{ orgId, caId: id }}
+        onClick={stop}
+      >
+        {label}
+      </Link>
+    );
   if (!link) return <Badge tone="soft">{label}</Badge>;
   return (
     <Badge tone="outline" asChild>
@@ -164,7 +175,7 @@ export const AlertReview = ({
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
         <Stack gap={8}>
           <Heading level={4} size="subsection">
-            {isSignerEventType(values.eventType) ? "Signer filters" : "Certificate filters"}
+            {ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersHeading}
           </Heading>
           {hasFilters ? (
             <DataList
@@ -243,10 +254,10 @@ const DetailsStep = ({
   return (
     <Stack gap={16}>
       <Field wide label="Alert type" description={getAlertEventDescription(scope, eventType)}>
-        <Select
+        <Combobox
           label="Alert type"
           value={eventType}
-          disabled={isEditing}
+          disabledReason={isEditing ? "The alert type can't be changed after creation" : undefined}
           options={getScopeEventGroups(scope).flatMap((group) =>
             group.events.map((event) => ({
               value: event,
@@ -355,7 +366,7 @@ export const AlertWizard = ({
     onDiscard: () => onOpenChange(false)
   });
   const { eventType } = draft;
-  const isSignerEvent = isSignerEventType(eventType);
+  const subject = ALERT_SUBJECT_DEFINITIONS[getAlertSubject(eventType)];
   const resource = {
     resourceType: getAlertResourceType(scope, eventType),
     resourceId: getAlertResourceId(scope)
@@ -450,10 +461,8 @@ export const AlertWizard = ({
             ? [
                 {
                   title: "Filters",
-                  heading: isSignerEvent ? "Signer filters" : "Certificate filters",
-                  description: isSignerEvent
-                    ? "Narrow which signers this alert covers, or leave it on every active signer."
-                    : "Narrow which certificates this alert covers, or leave it on every certificate.",
+                  heading: subject.filtersHeading,
+                  description: subject.filtersDescription,
                   validate: () => validateFields(Object.values(CertificateFilterKind)),
                   content: (
                     <FiltersStep

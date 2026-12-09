@@ -50,7 +50,7 @@ import { useOrgPermission, useProjectPermission } from "../permissions";
 import { useProjectPlanGates } from "../plan-gate";
 import { useProjectScope } from "../project/scope";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, RESTRICTED } from "../ui";
+import { AccessRestricted, orgPermission, projectPermission, RESTRICTED } from "../ui";
 import type { PermissionSubject } from "./catalog";
 import {
   orgToApi,
@@ -517,7 +517,12 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
 
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Role);
   if (permissionPending || (canRead && isPending)) return <PageLoader label="Loading role" />;
-  if (!canRead) return <AccessRestricted requirement="read Role" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Role)]}
+      />
+    );
   if (!role) return <NotFound backHref={backHref} />;
 
   const isCustom = isCustomOrgRole(role.slug);
@@ -531,7 +536,8 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
         subjects={isSubOrganization ? SUB_ORG_SUBJECTS : undefined}
         isCustom={isCustom}
         isDefault={
-          org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug
+          !isSubOrganization &&
+          (org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug)
         }
         taken={(roles ?? []).map((item) => item.slug)}
         backHref={backHref}
@@ -619,7 +625,12 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
 
   const canRead = permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Role);
   if (permissionPending || (canRead && isPending)) return <PageLoader label="Loading role" />;
-  if (!canRead) return <AccessRestricted requirement="read Role" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Role)]}
+      />
+    );
   if (!role) return <NotFound backHref={backHref} />;
 
   return (

@@ -43,6 +43,7 @@ import { isCustomOrgRole } from "@app/helpers/roles";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
 
 import { useV4Adapter } from "../../data/adapters";
+import { useV4Session } from "../../data/session/contract";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
@@ -183,8 +184,10 @@ export const OrgRolesTab = () => {
   const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Role);
   const canDelete = permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.Role);
   const canEditSettings = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
+  const isSubOrg = useV4Session().organization.isSubOrganization;
   const isDefault = (role: TOrgRole) =>
-    org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug;
+    !isSubOrg &&
+    (org?.defaultMembershipRole === role.id || org?.defaultMembershipRole === role.slug);
   const list = usePagedList({
     table: "orgRolesTable",
     rows: roles,
@@ -285,7 +288,7 @@ export const OrgRolesTab = () => {
             {custom ? <Icon name="pencil" /> : <Icon name="eye" />}
             {custom ? "Edit role" : "View role"}
           </DropdownMenuItem>
-          {!roleIsDefault && (
+          {!roleIsDefault && !isSubOrg && (
             <DropdownMenuItem
               disabledReason={canEditSettings ? undefined : RESTRICTED}
               onSelect={() => setDefault(role)}

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -29,6 +30,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import { useOrgId } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
@@ -148,10 +150,9 @@ const RuleRow = ({
       <Inline gap={8} align="start" wrap={false}>
         <InlineGrow>
           <Inline gap={8} align="center">
-            <Select
-              aria-label={`${label} type`}
+            <OptionSelect
+              label={`${label} type`}
               width="xs"
-              menuWidth="var(--cipher-size-field-md)"
               options={options}
               value={type}
               onChange={(next) => onChange({ type: next })}
@@ -429,9 +430,10 @@ const STEP_TITLES = [
 
 const restrictionSummary = (
   restrict: PolicyRestrictions,
-  keys: readonly (keyof PolicyRestrictions)[]
+  keys: readonly (keyof PolicyRestrictions)[],
+  otherRestrictions = 0
 ) => {
-  const on = keys.filter((key) => restrict[key]).length;
+  const on = keys.filter((key) => restrict[key]).length + otherRestrictions;
   if (on === 0) return "Optional";
   return on === 1 ? "1 restriction" : `${on} restrictions`;
 };
@@ -487,8 +489,8 @@ const BasicsStep = ({
           description="Fills every step with a recommended baseline that you can refine."
           wide
         >
-          <Select
-            aria-label="Preset"
+          <Combobox
+            label="Preset"
             options={[
               { value: "custom", label: "Custom" },
               ...POLICY_PRESETS.map((preset) => ({
@@ -535,8 +537,11 @@ const SubjectStep = ({
   errors,
   change,
   restrict,
-  setErrors
-}: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors">) => {
+  setErrors,
+  wasAllowingWildcards = false
+}: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors"> & {
+  wasAllowingWildcards?: boolean;
+}) => {
   const clearRule = (key: string) =>
     setErrors((current) => {
       if (!current.rules?.[key]) return current;
@@ -723,6 +728,24 @@ const SubjectStep = ({
           </Stack>
         </Inset>
       </SectionToggle>
+      <Separator />
+      <Stack gap={12}>
+        <Switch
+          layout="row"
+          label="Allow wildcards in the common name and DNS SANs"
+          description="When off, a common name or DNS SAN containing *, such as *.example.com, is refused, even when a rule allows it."
+          checked={draft.allowWildcardCertificates}
+          onCheckedChange={(on) => change({ allowWildcardCertificates: on })}
+        />
+        {wasAllowingWildcards && !draft.allowWildcardCertificates && (
+          <Alert tone="warn">
+            Once saved, this policy refuses requests that rely on a wildcard default common name or
+            DNS SAN, renewals that keep a wildcard name, and wildcard requests still waiting for
+            approval. A wildcard certificate whose renewal is refused stops renewing automatically,
+            even if you turn this back on, until you renew it manually.
+          </Alert>
+        )}
+      </Stack>
     </div>
   );
 };
@@ -1207,9 +1230,13 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[1],
-            summary: restrictionSummary(draft.restrict, ["subject", "sans"]),
+            summary: restrictionSummary(
+              draft.restrict,
+              ["subject", "sans"],
+              draft.allowWildcardCertificates ? 0 : 1
+            ),
             aside: stepAside(
-              "A restriction left off allows any value. Turn one on to set which values are allowed, required or denied.",
+              "The subject and SAN restrictions allow any value while they're off. Turn one on to set which values are allowed, required or denied.",
               "Requests outside the rules are rejected at issuance."
             ),
             validate: () => check(1),
@@ -1220,6 +1247,7 @@ export const CertificatePolicySheet = ({
                 change={change}
                 restrict={restrict}
                 setErrors={setErrors}
+                wasAllowingWildcards={policy?.allowWildcardCertificates}
               />
             )
           },

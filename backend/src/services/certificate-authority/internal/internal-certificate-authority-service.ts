@@ -34,6 +34,8 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { TAlertServiceFactory } from "@app/services/alert/alert-service";
+import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
@@ -140,6 +142,8 @@ import {
 } from "./internal-certificate-authority-types";
 
 type TInternalCertificateAuthorityServiceFactoryDep = {
+  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
@@ -195,6 +199,8 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
 export type TInternalCertificateAuthorityServiceFactory = ReturnType<typeof internalCertificateAuthorityServiceFactory>;
 
 export const internalCertificateAuthorityServiceFactory = ({
+  certManagerCaAlertDAL,
+  alertService,
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateAuthorityCrossSignedCertDAL,
@@ -862,9 +868,12 @@ export const internalCertificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: ca.id,
       caName: ca.name,
+      projectId: ca.projectId,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      certManagerCaAlertDAL,
+      alertService
     });
 
     return { ca: expandInternalCa(ca), keyDetails };

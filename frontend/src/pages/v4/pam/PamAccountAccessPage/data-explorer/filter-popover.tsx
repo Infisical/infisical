@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Input } from "@infisical/cipher/ui/input";
 import {
   Popover,
@@ -8,7 +9,6 @@ import {
   PopoverTitle,
   PopoverTrigger
 } from "@infisical/cipher/ui/popover";
-import { Select } from "@infisical/cipher/ui/select";
 
 import type { ColumnInfo } from "./protocol";
 import { type FilterCondition, type FilterOperator, type SqlDialect, supportsIlike } from "./sql";
@@ -119,18 +119,16 @@ export const FilterPopover = ({
                   style={{ display: "flex", alignItems: "center", gap: "var(--cipher-space-6)" }}
                 >
                   <div style={{ width: 170, flexShrink: 0 }}>
-                    <Select
-                      aria-label="Column"
-                      size="sm"
+                    <Combobox
+                      label="Column"
                       value={filter.column}
                       onChange={(column) => update(index, { column })}
                       options={columns.map(({ name }) => ({ value: name, label: name }))}
                     />
                   </div>
                   <div style={{ width: 150, flexShrink: 0 }}>
-                    <Select
-                      aria-label="Operator"
-                      size="sm"
+                    <Combobox
+                      label="Operator"
                       value={filter.operator}
                       onChange={(operator) =>
                         update(index, { operator: operator as FilterOperator })

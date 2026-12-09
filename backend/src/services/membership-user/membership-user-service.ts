@@ -14,7 +14,11 @@ import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/c
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectMemberKind,
+  TProjectMembershipService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
@@ -89,6 +93,7 @@ type TMembershipUserServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
+  projectRoleService: Pick<TProjectRoleService, "getDefaultRoleSlug">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
@@ -118,6 +123,7 @@ export const membershipUserServiceFactory = ({
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
   projectMembershipService,
+  projectRoleService,
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
@@ -290,7 +296,14 @@ export const membershipUserServiceFactory = ({
     const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
       orgDAL.findById(dto.actor.org.id)
     );
-    await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles: data.roles });
+
+    let { roles } = data;
+    if (roles.length === 0) {
+      const role = await projectRoleService.getDefaultRoleSlug({ actor: dto.actor, projectId });
+      roles = [{ isTemporary: false, role }];
+    }
+
+    await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles });
 
     if (isDisposableEmail(data.usernames)) {
       throw new BadRequestError({ message: "Disposable emails are not allowed" });
@@ -306,14 +319,14 @@ export const membershipUserServiceFactory = ({
       $in: { actorUserId: users.map((el) => el.id) }
     });
     const existingUserIds = new Set(existingMemberships.map((el) => el.actorUserId as string));
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [], roles };
     const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
 
     const addition = await projectMembershipService.authorizeAdd({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.User,
-      roles: data.roles,
+      roles,
       beforeRoleRules: () => $assertUsersInOrg(dto.actor.org.id, newExistingUsers, newUserEmails),
       checkTargets: async () =>
         newExistingUsers.map((user) => ({
@@ -343,7 +356,7 @@ export const membershipUserServiceFactory = ({
     usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
     usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
     await invalidateFolderAccessCache(keyStore, projectId);
-    return { memberships, signUpTokens };
+    return { memberships, signUpTokens, roles };
   };
 
   const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
@@ -503,7 +516,8 @@ export const membershipUserServiceFactory = ({
       withOrgAccess.userIds.forEach((userId) => existingUserIds.add(userId));
     }
 
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id)))
+      return { memberships: [], roles: rolesToUse };
     const isSubOrganization = Boolean(orgDetails.rootOrgId);
 
     const isEmailLoginEnabled = (await instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
@@ -625,7 +639,7 @@ export const membershipUserServiceFactory = ({
 
     const { signUpTokens } = await factory.onCreateMembershipComplete(dto, newMembershipUsers);
 
-    return { memberships: membershipDoc, signUpTokens };
+    return { memberships: membershipDoc, signUpTokens, roles: rolesToUse };
   };
 
   const listMemberships = async (dto: TListMembershipUserDTO) => {

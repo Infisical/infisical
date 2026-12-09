@@ -124,10 +124,9 @@ const EntryList = <T extends string>({
           <Inline key={entry.key} gap={8} align="start" wrap={false}>
             <InlineGrow>
               <Inline gap={8} align="center">
-                <Select
-                  aria-label={`${legend} type`}
+                <Combobox
+                  label={`${legend} type`}
                   width="xs"
-                  menuWidth="var(--cipher-size-field-md)"
                   options={[...new Set([entry.type, ...types(entry)])].map((type) =>
                     ruleTypeOption(type, shortLabels, typeLabels)
                   )}
@@ -282,8 +281,8 @@ const ExtensionDefaults = ({
                 <InlineGrow>
                   <Inline gap={12} align="center">
                     {selectable ? (
-                      <Select
-                        aria-label="Extension"
+                      <Combobox
+                        label="Extension"
                         width="md"
                         placeholder="Select an extension"
                         options={selectable
@@ -623,8 +622,8 @@ const AlgorithmDefaults = ({
     <Inline gap={12} align="start">
       {!externalAdcs && (
         <Field label="Signature algorithm">
-          <Select
-            aria-label="Signature algorithm"
+          <Combobox
+            label="Signature algorithm"
             width="md"
             options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
@@ -645,8 +644,8 @@ const AlgorithmDefaults = ({
         </Field>
       )}
       <Field label="Key algorithm">
-        <Select
-          aria-label="Key algorithm"
+        <Combobox
+          label="Key algorithm"
           width="md"
           options={[
             { value: NO_DEFAULT, label: "No default" },
@@ -768,7 +767,11 @@ const DefaultsFields = ({
         }
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
-        placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
+        placeholder={(type) =>
+          type === "common_name" && constraints?.allowsWildcards === false
+            ? "e.g. example.com"
+            : SUBJECT_PLACEHOLDERS[type]
+        }
         addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
@@ -788,7 +791,9 @@ const DefaultsFields = ({
         types={() => constraints?.sanTypes ?? []}
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
-        placeholder={() => "example.com or *.example.com"}
+        placeholder={() =>
+          constraints?.allowsWildcards === false ? "example.com" : "example.com or *.example.com"
+        }
         addReason={sanAddReason}
         onAdd={() =>
           setDefaults({

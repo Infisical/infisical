@@ -37,28 +37,34 @@ export const Default: Story = {
 export const WithRequirement: Story = {
   name: "Example: With Requirement",
   args: {
-    requirement: {
-      action: "read",
-      subject: "audit-logs"
-    }
+    missing: [{ action: "read", subject: "audit-logs", scope: "org" }]
   },
   parameters: {
     docs: {
       description: {
         story:
-          "Pass the missing CASL action/subject so an operator can hand the exact permission to whoever edits their role. Permission gates derive this via toPermissionRequirement."
+          "Pass the missing CASL actions and subjects; they render with the role editor's labels so the viewer can hand them to whoever edits their role. Permission gates derive them via toPermissionRequirement."
       }
     }
+  }
+};
+
+export const SeveralMissing: Story = {
+  name: "Example: Several Missing",
+  args: {
+    missing: [
+      { action: "read", subject: "member", scope: "org" },
+      { action: "read", subject: "identity", scope: "org" },
+      { action: "search-all-secret-values", subject: "secrets-management-insights", scope: "org" },
+      { action: "read", subject: "project-templates", scope: "org" }
+    ]
   }
 };
 
 export const WithAction: Story = {
   name: "Example: With Action",
   args: {
-    requirement: {
-      action: "read",
-      subject: "project"
-    },
+    missing: [{ action: "read", subject: "settings", scope: "project" }],
     action: <Button variant="project">Request Access</Button>
   },
   parameters: {

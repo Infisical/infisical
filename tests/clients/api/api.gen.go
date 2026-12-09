@@ -300,7 +300,9 @@ const (
 	TriggerAdminCronJobParamsJobNameSignerIssuancePolling                         TriggerAdminCronJobParamsJobName = "signer-issuance-polling"
 	TriggerAdminCronJobParamsJobNameSignerPendingRevocationSync                   TriggerAdminCronJobParamsJobName = "signer-pending-revocation-sync"
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
+	TriggerAdminCronJobParamsJobNameTelemetryGatewayOrgUsage                      TriggerAdminCronJobParamsJobName = "telemetry-gateway-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
+	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
 )
 
@@ -42324,6 +42326,9 @@ type CreateCertificatePolicyJSONBody struct {
 		Signature *[]CreateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
 
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
+
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
 		// IsCA Whether CA certificates are allowed, required or denied. Defaults to denied.
@@ -42703,6 +42708,9 @@ type UpdateCertificatePolicyJSONBody struct {
 		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
 		Signature *[]UpdateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
+
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
 
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
@@ -44081,7 +44089,7 @@ type RenewCertificateJSONBody1 struct {
 		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
 		Country *string `json:"country,omitempty"`
 
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).
 		CustomExtensions *[]struct {
 			// Critical Whether to mark the extension critical.
 			Critical *bool `json:"critical,omitempty"`
@@ -44090,7 +44098,7 @@ type RenewCertificateJSONBody1 struct {
 			Oid string `json:"oid"`
 
 			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Value string `json:"value"`
 		} `json:"customExtensions,omitempty"`
 
 		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
@@ -57791,6 +57799,9 @@ type UpdateProjectJSONBody struct {
 	// AutoCapitalization Disable or enable auto-capitalization for the project.
 	AutoCapitalization *bool `json:"autoCapitalization,omitempty"`
 
+	// DefaultMembershipRoleSlug The slug of the role new users get when they are added to the project without a role. Only Secrets Management projects support this.
+	DefaultMembershipRoleSlug *string `json:"defaultMembershipRoleSlug,omitempty"`
+
 	// Description An optional description label for the project.
 	Description *string `json:"description,omitempty"`
 
@@ -58132,7 +58143,7 @@ type InviteProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to invite to the project.
 	Emails *[]openapi_types.Email `json:"emails,omitempty"`
 
-	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the Member role.
+	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the project's default role, which is Member unless changed.
 	RoleSlugs *[]string `json:"roleSlugs,omitempty"`
 
 	// Usernames A list of usernames to invite to the project.
@@ -112147,6 +112158,9 @@ type GetTokenAuthTokensResponse struct {
 			SubOrganizationId        *openapi_types.UUID `json:"subOrganizationId,omitempty"`
 			UpdatedAt                time.Time           `json:"updatedAt"`
 		} `json:"tokens"`
+
+		// TotalCount The number of tokens the machine identity has, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
@@ -116449,7 +116463,10 @@ type ListCertificatePoliciesResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                               `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116525,7 +116542,10 @@ type CreateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116600,7 +116620,10 @@ type DeleteCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116670,7 +116693,10 @@ type GetCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *GetCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                          `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116743,7 +116769,10 @@ type UpdateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -125857,6 +125886,7 @@ type ListOrganizationProjectsResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133299,6 +133329,7 @@ type ListProjectsResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133372,6 +133403,7 @@ type CreateProjectResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133460,6 +133492,7 @@ type DeleteProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133504,6 +133537,7 @@ type GetProjectByIdResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                                `json:"deleteAfter"`
@@ -133557,6 +133591,7 @@ type UpdateProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133675,6 +133710,7 @@ type UpdateProjectAuditLogsRetentionResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -134984,6 +135020,7 @@ type RestoreProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`

@@ -1,7 +1,7 @@
 import { ForbiddenError } from "@casl/ability";
 import { McpServer, StandardSchemaWithJSON, ToolAnnotations } from "@modelcontextprotocol/server";
 import { FastifyRequest } from "fastify";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
@@ -42,6 +42,13 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
     return `You are not allowed to ${error.denial.action} on ${error.denial.subject}`;
   }
   if (error instanceof ForbiddenError) return `You are not allowed to ${error.action} on ${error.subjectType}`;
+  // Services validate some input themselves, such as a dynamic secret's provider inputs. The REST routes return
+  // these issues as a 422.
+  if (error instanceof ZodError) {
+    return `Invalid input: ${error.issues
+      .map(({ path, message }) => (path.length ? `${path.join(".")}: ${message}` : message))
+      .join("; ")}`;
+  }
   const httpError = error instanceof Error ? toHttpError(error) : error;
   if (
     httpError instanceof BadRequestError ||
