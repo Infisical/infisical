@@ -16,7 +16,7 @@ There are related MCP options:
 Verified on the npm registry as **Official Infisical MCP Server**. Run:
 
 ```bash
-npx -y @infisical/mcp
+npx -y @infisical/mcp@0.1.0
 ```
 
 ### Environment variables
@@ -39,7 +39,7 @@ npx -y @infisical/mcp
   "mcpServers": {
     "infisical": {
       "command": "npx",
-      "args": ["-y", "@infisical/mcp"],
+      "args": ["-y", "@infisical/mcp@0.1.0"],
       "env": {
         "INFISICAL_HOST_URL": "https://app.infisical.com",
         "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID": "<machine-identity-universal-auth-client-id>",
@@ -57,7 +57,7 @@ npx -y @infisical/mcp
   "mcpServers": {
     "infisical": {
       "command": "npx",
-      "args": ["-y", "@infisical/mcp"],
+      "args": ["-y", "@infisical/mcp@0.1.0"],
       "env": {
         "INFISICAL_HOST_URL": "https://app.infisical.com",
         "INFISICAL_AUTH_METHOD": "access-token",
@@ -81,9 +81,9 @@ npx -y @infisical/mcp
 
 Tools include: `create-secret`, `delete-secret`, `update-secret`, `list-secrets`, `get-secret`, `create-project`, `create-environment`, `create-folder`, `list-folders`, `invite-members-to-project`, `list-projects`.
 
-Prefer a narrowly scoped machine identity. Pin a version in production (`@infisical/mcp@<version>`).
+Prefer a narrowly scoped machine identity.
 
-This plugin ships a template at `plugins/infisical/.mcp.json` using env-var placeholders.
+This plugin ships a template at `plugins/infisical/.mcp.json` using env-var placeholders and a pinned package (`@infisical/mcp@0.1.0`). Bump that pin (and the examples above) when you intentionally adopt a newer reviewed release.
 
 Package README: https://github.com/Infisical/infisical-mcp-server
 

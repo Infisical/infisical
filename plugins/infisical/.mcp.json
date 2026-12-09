@@ -2,7 +2,7 @@
   "mcpServers": {
     "infisical": {
       "command": "npx",
-      "args": ["-y", "@infisical/mcp"],
+      "args": ["-y", "@infisical/mcp@0.1.0"],
       "env": {
         "INFISICAL_HOST_URL": "${INFISICAL_HOST_URL}",
         "INFISICAL_AUTH_METHOD": "${INFISICAL_AUTH_METHOD}",
