@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
+import { Badge } from "@infisical/cipher/ui/badge";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
@@ -238,6 +239,11 @@ export const V4Shell = ({
     label: organization.name,
     media: <Icon name="building" {...hueScope(ORG_HUE)} />,
     href: resolve(`${base}/projects`),
+    badges: session.organization.isSubOrganization ? (
+      <Badge tone="soft" size="sm" collapse>
+        Sub
+      </Badge>
+    ) : undefined,
     switcher: {
       label: "Switch organization",
       searchable: true,
