@@ -629,7 +629,11 @@ function KindRowView({
     const rowActions = actions(first);
     return (
       <RowContextMenu {...rowActions}>
-        <TableRow data-recent={ctx.recent.includes(rowKey) || undefined} className={styles.row}>
+        <TableRow
+          data-recent={ctx.recent.includes(rowKey) || undefined}
+          data-row-key={rowKey}
+          className={styles.row}
+        >
           <SelectCell
             kind={kind}
             keys={[selectionKey(first)]}
@@ -656,6 +660,7 @@ function KindRowView({
     <>
       <TableRow
         data-recent={ctx.recent.includes(rowKey) || undefined}
+        data-row-key={rowKey}
         className={styles.row}
         data-expanded={expanded || undefined}
         data-has-selection={
@@ -808,6 +813,7 @@ function FolderRowView({
     <RowContextMenu {...rowActions}>
       <TableRow
         data-recent={ctx.recent.includes(rowKey) || undefined}
+        data-row-key={rowKey}
         data-pending={ctx.pending?.[first.id]}
         className={styles.row}
       >
@@ -1130,6 +1136,7 @@ export function ImportRow({
       <RowContextMenu {...rowActions}>
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
+          data-row-key={rowKey}
           className={styles.row}
           data-expanded={expanded || undefined}
           onClick={() => setExpanded(!expanded)}

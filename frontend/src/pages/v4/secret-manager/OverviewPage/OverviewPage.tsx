@@ -210,6 +210,7 @@ import {
   ResourceCount,
   ResourceFilterMenu
 } from "./secrets/toolbar";
+import { WindowedRows, type WindowedRowsHandle } from "./secrets/windowed-rows";
 
 import styles from "./secrets/overview.module.css";
 
@@ -1000,6 +1001,8 @@ export const OverviewPage = () => {
   const pageCount = Math.max(1, Math.ceil(totalCount / perPage));
   const currentPage = Math.min(page, pageCount);
   const windowRows = ordered;
+  const [virtualRows] = useState(() => localStorage.getItem("overview-virtual-rows") === "on");
+  const rowWindow = useRef<WindowedRowsHandle>(null);
   const hadPending = useRef(false);
   useEffect(() => {
     if (hadPending.current && !pendingHere.length) setQuickAddedState({ scope: "", keys: [] });
@@ -1010,7 +1013,8 @@ export const OverviewPage = () => {
     const signature = recent.join("|");
     if (!signature || !isRecentShown || revealed.current === signature) return;
     revealed.current = signature;
-    root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
+    if (!rowWindow.current?.scrollToKey(recent[0]))
+      root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
   }, [recent, isRecentShown]);
   const isFiltered = Boolean(query.trim() || types.length || tags.length);
   const tagOptions = tagList.map((tag) => tag.slug).sort();
@@ -2556,6 +2560,7 @@ export const OverviewPage = () => {
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
+                        aria-rowcount={virtualRows ? windowRows.length + 1 : undefined}
                       >
                         <colgroup>
                           <col className={styles.colIcon} />
@@ -2700,54 +2705,61 @@ export const OverviewPage = () => {
                               }
                             />
                           )}
-                          {!loading &&
-                            windowRows.map(([key, entries]) => {
-                              const first = entries[0];
-                              if (first.kind === "import")
+                          {!loading && (
+                            <WindowedRows
+                              enabled={virtualRows}
+                              keys={windowRows.map(([key]) => key)}
+                              handle={rowWindow}
+                              renderRow={(index) => {
+                                const [key, entries] = windowRows[index];
+                                const first = entries[0];
+                                if (first.kind === "import")
+                                  return (
+                                    <ImportRow
+                                      key={key}
+                                      rowKey={key}
+                                      entries={entries as Of<"import">[]}
+                                      ctx={ctx}
+                                      source={importSource}
+                                      projectId={project}
+                                      revealAll={single ? revealAll : showValues}
+                                    />
+                                  );
+                                if (first.kind === "folder")
+                                  return (
+                                    <FolderRow
+                                      key={key}
+                                      rowKey={key}
+                                      entries={entries as Of<"folder">[]}
+                                      ctx={ctx}
+                                      secretPath={childPath(path, first.name)}
+                                      onEdit={setEditingFolder}
+                                      onDelete={setDeletingFolder}
+                                    />
+                                  );
+                                if (first.kind === "secret")
+                                  return (
+                                    <SecretRow
+                                      key={key}
+                                      rowKey={key}
+                                      entries={entries as Secret[]}
+                                      ctx={ctx}
+                                      revealAll={single ? revealAll : showValues}
+                                      handlers={handlers}
+                                    />
+                                  );
                                 return (
-                                  <ImportRow
+                                  <KindRow
                                     key={key}
                                     rowKey={key}
-                                    entries={entries as Of<"import">[]}
+                                    kind={first.kind}
+                                    entries={entries}
                                     ctx={ctx}
-                                    source={importSource}
-                                    projectId={project}
-                                    revealAll={single ? revealAll : showValues}
                                   />
                                 );
-                              if (first.kind === "folder")
-                                return (
-                                  <FolderRow
-                                    key={key}
-                                    rowKey={key}
-                                    entries={entries as Of<"folder">[]}
-                                    ctx={ctx}
-                                    secretPath={childPath(path, first.name)}
-                                    onEdit={setEditingFolder}
-                                    onDelete={setDeletingFolder}
-                                  />
-                                );
-                              if (first.kind === "secret")
-                                return (
-                                  <SecretRow
-                                    key={key}
-                                    rowKey={key}
-                                    entries={entries as Secret[]}
-                                    ctx={ctx}
-                                    revealAll={single ? revealAll : showValues}
-                                    handlers={handlers}
-                                  />
-                                );
-                              return (
-                                <KindRow
-                                  key={key}
-                                  rowKey={key}
-                                  kind={first.kind}
-                                  entries={entries}
-                                  ctx={ctx}
-                                />
-                              );
-                            })}
+                              }}
+                            />
+                          )}
                         </TableBody>
                       </Table>
                     )}
