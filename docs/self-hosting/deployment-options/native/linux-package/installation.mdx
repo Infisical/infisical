@@ -25,12 +25,12 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     <CodeGroup>
     ```bash Debian/Ubuntu
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
-    sudo apt-get update && sudo apt-get install -y infisical-core
+    sudo apt-get update && sudo apt-get install -y infisical-core libatomic1
     ```
 
     ```bash Red Hat/CentOS/Amazon Linux
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
-    sudo yum install infisical-core
+    sudo yum install infisical-core libatomic
     ```
     </CodeGroup>
 
@@ -38,7 +38,7 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
       Since October 10, 2025, Infisical publishes new Linux packages only to `artifacts-infisical-core.infisical.com`, not to Cloudsmith.
     </Warning>
 
-    For production use,we recommend pinning a specific [version](https://github.com/Infisical/infisical/releases), from `infisical-core-0.150.0~nightly~20251005` or later.
+    For production use, we recommend pinning a specific [version](https://github.com/Infisical/infisical/releases), from `infisical-core-0.150.0~nightly~20251005` or later.
 
     Check that `infisical-ctl` is installed:
 
@@ -52,6 +52,12 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
 
     ```bash
     openssl rand -base64 32
+    ```
+
+    The package doesn't create the `/etc/infisical` directory, so create it:
+
+    ```bash
+    sudo mkdir -p /etc/infisical
     ```
 
     Create the configuration file `/etc/infisical/infisical.rb` with the two values and your connection strings. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
@@ -71,18 +77,23 @@ The package includes only Infisical. You'll need to set up PostgreSQL and Redis 
     Start Infisical:
 
     ```bash
-    infisical-ctl reconfigure
+    sudo infisical-ctl reconfigure
     ```
 
-    Infisical listens on port `8080` by default. You can change the port in `infisical.rb`.
+    Infisical listens on `localhost:8080` by default, so it accepts connections only from the same server. To accept connections from other machines, set `HOST` in `infisical.rb`, and to change the port, set `PORT`. Then run `sudo infisical-ctl reconfigure` again.
+
+    ```ruby infisical.rb
+    infisical_core['HOST'] = '0.0.0.0'
+    infisical_core['PORT'] = 8080
+    ```
   </Step>
 
   <Step>
     Check the service status, and follow its logs:
 
     ```bash
-    infisical-ctl status
-    infisical-ctl tail
+    sudo infisical-ctl status
+    sudo infisical-ctl tail
     ```
   </Step>
 </Steps>
