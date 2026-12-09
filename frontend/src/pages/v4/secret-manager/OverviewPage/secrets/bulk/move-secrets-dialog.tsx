@@ -13,7 +13,6 @@ import {
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -603,8 +602,8 @@ function MoveSecretsDialogContent({
             sourcePath={sourcePath}
             destinationEnvironment={
               isSingleEnvMode ? (
-                <Select
-                  aria-label="Destination environment"
+                <Combobox
+                  label="Destination environment"
                   placeholder="Environment..."
                   value={destinationEnv}
                   options={environments}

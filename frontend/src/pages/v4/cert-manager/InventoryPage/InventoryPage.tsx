@@ -36,7 +36,7 @@ import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/com
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
@@ -566,7 +566,10 @@ const InventoryGate = ({ orgId }: { orgId: string }) => {
         description={errorMessage(admin.error) ?? "Reload the page to try again."}
       />
     );
-  if (!admin.isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
+  if (!admin.isAdmin)
+    return (
+      <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
+    );
   return <Inventory orgId={orgId} projectId={projectId} />;
 };
 

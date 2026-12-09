@@ -27,6 +27,7 @@ type TProjectProductRules = {
   countsTowardProjectsPerOrgCap?: boolean;
   temporaryAccessNeedsPlan?: boolean;
   hasDeletionGracePeriod?: boolean;
+  hasDefaultMembershipRole?: boolean;
   // Memberships hold one role, admin or member. The subject opens the refusal when the last admin would go.
   adminOrMemberOnly?: { retainRefusalSubject: string };
   listedRoles?: TListedRole[];
@@ -66,7 +67,8 @@ export class ProjectProductPolicy {
       countsTowardPlanLimit: true,
       countsTowardProjectsPerOrgCap: true,
       temporaryAccessNeedsPlan: true,
-      hasDeletionGracePeriod: true
+      hasDeletionGracePeriod: true,
+      hasDefaultMembershipRole: true
     }),
     [ProjectType.CertificateManager]: new ProjectProductPolicy({
       label: "Certificate Manager",
@@ -204,6 +206,12 @@ export class ProjectProductPolicy {
 
   assertCanUpdate(): void {
     if (this.rules.updateRefusal) throw new RuleViolationError({ message: this.rules.updateRefusal });
+  }
+
+  assertHasDefaultMembershipRole(): void {
+    if (!this.rules.hasDefaultMembershipRole) {
+      throw new RuleViolationError({ message: "A default role can only be set on Secrets Management projects." });
+    }
   }
 
   assertUpdatableBy({ isAdmin }: { isAdmin: boolean }): void {

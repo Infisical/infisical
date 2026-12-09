@@ -2,12 +2,15 @@ import { createMongoAbility, subject } from "@casl/ability";
 
 import {
   OrgPermissionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
+  ProjectPermissionDynamicSecretActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
@@ -233,6 +236,39 @@ describe("applyOauthScopeToProjectRules", () => {
     }
   );
 
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "%s lists dynamic secrets without changing them or creating leases",
+    (scope) => {
+      const ability = createMongoAbility(
+        applyOauthScopeToProjectRules([{ action: "manage", subject: "all" }], [scope])
+      );
+
+      expect(
+        ability.can(ProjectPermissionDynamicSecretActions.ReadRootCredential, ProjectPermissionSub.DynamicSecrets)
+      ).toBe(true);
+      [
+        ProjectPermissionDynamicSecretActions.CreateRootCredential,
+        ProjectPermissionDynamicSecretActions.EditRootCredential,
+        ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+        ProjectPermissionDynamicSecretActions.Lease
+      ].forEach((action) => expect(ability.can(action, ProjectPermissionSub.DynamicSecrets)).toBe(false));
+    }
+  );
+
+  test("secrets:write creates, changes and deletes dynamic secrets and manages their leases", () => {
+    const scoped = applyOauthScopeToProjectRules(
+      [{ action: "manage", subject: ProjectPermissionSub.DynamicSecrets }],
+      [OauthScope.SecretsWrite]
+    );
+
+    expect(scoped[0].action).toEqual([
+      ProjectPermissionDynamicSecretActions.CreateRootCredential,
+      ProjectPermissionDynamicSecretActions.EditRootCredential,
+      ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+      ProjectPermissionDynamicSecretActions.Lease
+    ]);
+  });
+
   test("empty scopes deny all (no allow-rules survive)", () => {
     const rules = [{ action: "manage", subject: "all" }];
     const scoped = applyOauthScopeToProjectRules(rules, []);
@@ -247,12 +283,30 @@ describe("applyOauthScopeToOrgRules", () => {
     { action: [OrgPermissionActions.Create], subject: OrgPermissionSubjects.Member }
   ];
 
-  test("secrets:write lets the user create projects and nothing else in the org", () => {
+  test("secrets:write lets the user create projects but not take other org actions, such as inviting members", () => {
     const scoped = applyOauthScopeToOrgRules(orgRules, [OauthScope.SecretsWrite]);
     expect(scoped.map((rule) => rule.subject)).toEqual([
       OrgPermissionSubjects.Workspace,
       OrgPermissionSubjects.Project
     ]);
+  });
+
+  test("secrets:write keeps the user's own gateway attach permissions and nothing else on gateways", () => {
+    const ability = createMongoAbility(
+      applyOauthScopeToOrgRules([{ action: "manage", subject: "all" }], [OauthScope.SecretsWrite])
+    );
+
+    expect(ability.can(OrgPermissionGatewayActions.AttachGateways, OrgPermissionSubjects.Gateway)).toBe(true);
+    expect(ability.can(OrgPermissionGatewayPoolActions.AttachGatewayPools, OrgPermissionSubjects.GatewayPool)).toBe(
+      true
+    );
+    expect(ability.can(OrgPermissionGatewayActions.CreateGateways, OrgPermissionSubjects.Gateway)).toBe(false);
+    expect(
+      createMongoAbility(applyOauthScopeToOrgRules([], [OauthScope.SecretsWrite])).can(
+        OrgPermissionGatewayActions.AttachGateways,
+        OrgPermissionSubjects.Gateway
+      )
+    ).toBe(false);
   });
 
   test("the read scopes grant nothing in the org", () => {

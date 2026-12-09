@@ -756,9 +756,12 @@ const useAddAgentVaultAccessBundleMembers = (projectId: string) => {
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.accessBundles(orgId, projectId)
       });
-      // A grant changes which services the caller reaches and the bundles listed beside each one.
+      // A grant changes which services and skills the caller reaches and the bundles listed beside each one.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(orgId, projectId)
+      });
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.skillLists(orgId, projectId)
       });
     }
   });
@@ -783,9 +786,12 @@ const useRevokeAgentVaultAccessBundleMembers = (projectId: string) => {
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.accessBundles(orgId, projectId)
       });
-      // A grant changes which services the caller reaches and the bundles listed beside each one.
+      // A grant changes which services and skills the caller reaches and the bundles listed beside each one.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(orgId, projectId)
+      });
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.skillLists(orgId, projectId)
       });
     }
   });

@@ -120,7 +120,8 @@ export const PoliciesPage = () => {
   );
   const certificateRequirement = {
     action: ProjectPermissionCertificateActions.Read,
-    subject: ProjectPermissionSub.Certificates
+    subject: ProjectPermissionSub.Certificates,
+    scope: "project" as const
   };
 
   if (!currentProject) {
@@ -149,7 +150,7 @@ export const PoliciesPage = () => {
                 dashboardViewId={searchParams.viewId}
               />
             ) : (
-              <AccessRestrictedDialog requirement={certificateRequirement} />
+              <AccessRestrictedDialog missing={[certificateRequirement]} />
             ))}
           {activeTab === TabSections.CertificateRequests &&
             (canReadCertificates ? (
@@ -157,17 +158,20 @@ export const PoliciesPage = () => {
                 onViewCertificateFromRequest={handleViewCertificateFromRequest}
               />
             ) : (
-              <AccessRestrictedDialog requirement={certificateRequirement} />
+              <AccessRestrictedDialog missing={[certificateRequirement]} />
             ))}
           {activeTab === TabSections.CertificateProfiles &&
             (canReadCertificateProfiles ? (
               <CertificateProfilesTab />
             ) : (
               <AccessRestrictedDialog
-                requirement={{
-                  action: ProjectPermissionCertificateProfileActions.Read,
-                  subject: ProjectPermissionSub.CertificateProfiles
-                }}
+                missing={[
+                  {
+                    action: ProjectPermissionCertificateProfileActions.Read,
+                    subject: ProjectPermissionSub.CertificateProfiles,
+                    scope: "project"
+                  }
+                ]}
               />
             ))}
           {activeTab === TabSections.CertificatePolicies &&
@@ -175,10 +179,13 @@ export const PoliciesPage = () => {
               <CertificatePoliciesTab />
             ) : (
               <AccessRestrictedDialog
-                requirement={{
-                  action: ProjectPermissionCertificatePolicyActions.Read,
-                  subject: ProjectPermissionSub.CertificatePolicies
-                }}
+                missing={[
+                  {
+                    action: ProjectPermissionCertificatePolicyActions.Read,
+                    subject: ProjectPermissionSub.CertificatePolicies,
+                    scope: "project"
+                  }
+                ]}
               />
             ))}
         </div>

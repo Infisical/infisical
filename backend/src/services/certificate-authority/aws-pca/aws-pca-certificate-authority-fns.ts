@@ -1028,7 +1028,9 @@ export const AwsPcaCertificateAuthorityFns = ({
       logger.info(
         `AWS PCA certificate already revoked upstream, treating as success [caId=${caId}] [serialNumber=${serialNumber}]`
       );
+      return { alreadyRevoked: true };
     }
+    return { alreadyRevoked: false };
   };
 
   return {

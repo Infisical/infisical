@@ -4,12 +4,20 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 import {
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
+  ProjectPermissionDynamicSecretActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "./project-permission-set";
 
 const CASL_ALL_SUBJECT = "all";
+
+// Despite its name, this action only lists dynamic secrets and their settings. Their stored inputs also need
+// EditRootCredential, and come back redacted even then.
+const LIST_DYNAMIC_SECRETS_RULE = {
+  subject: ProjectPermissionSub.DynamicSecrets,
+  actions: [ProjectPermissionDynamicSecretActions.ReadRootCredential]
+};
 
 // A delegated OAuth token keeps the user's rules only where a granted scope covers them.
 export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPermissionSub; actions: string[] }[]> = {
@@ -22,7 +30,8 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] },
     // Insights and audit logs show metadata about secrets, never their values.
     { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
-    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] }
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsRead]: [
     {
@@ -36,7 +45,8 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
     { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
     { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] },
-    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] }
+    { subject: ProjectPermissionSub.AuditLogs, actions: [ProjectPermissionAuditLogsActions.Read] },
+    LIST_DYNAMIC_SECRETS_RULE
   ],
   [OauthScope.SecretsWrite]: [
     {
@@ -55,6 +65,17 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     {
       subject: ProjectPermissionSub.Environments,
       actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
+    },
+    // Lease is one action for creating, renewing and revoking leases, and creating one makes a new user at the
+    // provider, so it is a write.
+    {
+      subject: ProjectPermissionSub.DynamicSecrets,
+      actions: [
+        ProjectPermissionDynamicSecretActions.CreateRootCredential,
+        ProjectPermissionDynamicSecretActions.EditRootCredential,
+        ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+        ProjectPermissionDynamicSecretActions.Lease
+      ]
     }
   ]
 };

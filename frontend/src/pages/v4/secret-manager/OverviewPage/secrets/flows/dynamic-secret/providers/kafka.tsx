@@ -9,7 +9,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 
 import {
   getDefaultKafkaAcl,
@@ -31,6 +30,7 @@ import {
   KafkaAclResourceType,
   KafkaSaslMechanism
 } from "@app/hooks/api/dynamicSecret/types";
+import { OptionSelect } from "@app/pages/v4/components/option-select";
 
 import {
   fieldError,
@@ -177,11 +177,12 @@ function KafkaRows<TName extends "inputs.bootstrapServers" | "inputs.acls">({
                   error={fieldError(error)}
                 >
                   {column.options ? (
-                    <Select
+                    <OptionSelect
+                      label={column.label}
                       value={String(field.value)}
                       invalid={Boolean(error)}
                       options={column.options}
-                      onValueChange={(value) => {
+                      onChange={(value) => {
                         if (!value || value === field.value) return;
                         field.onChange(value);
                       }}

@@ -8,7 +8,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { EmptyState } from "@infisical/cipher/ui/empty";
 import { HeaderSearch } from "@infisical/cipher/ui/header-search";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -21,6 +20,14 @@ import { usePageSize } from "../components/use-page-size";
 import { grantLabel, isGrantExpired, type RoleGrant } from "./roles";
 
 import styles from "./access.module.css";
+
+export { AccessRestricted } from "./access-restricted";
+export {
+  labelledPermission,
+  type MissingPermission,
+  orgPermission,
+  projectPermission
+} from "./missing-permission";
 
 export type Sort = { columnId: string; direction: "asc" | "desc" };
 
@@ -61,14 +68,6 @@ export const EditDetailsButton = ({
   >
     Edit
   </Button>
-);
-
-export const AccessRestricted = ({ requirement }: { requirement?: string }) => (
-  <EmptyState
-    icon="lock"
-    title="You're one permission away."
-    description={`Your role doesn't include the permission this page requires. An admin can grant it.${requirement ? ` Missing: ${requirement}.` : ""}`}
-  />
 );
 
 const filterName = ({ label, selected }: { label: string; selected: readonly string[] }) =>

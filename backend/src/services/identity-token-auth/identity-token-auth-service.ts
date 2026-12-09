@@ -203,9 +203,9 @@ export const identityTokenAuthServiceFactory = ({
     const identityTokenAuth = await identityTokenAuthDAL.findOne({ identityId });
 
     if (
-      (accessTokenMaxTTL || identityTokenAuth.accessTokenMaxTTL) > 0 &&
-      (accessTokenTTL || identityTokenAuth.accessTokenMaxTTL) >
-        (accessTokenMaxTTL || identityTokenAuth.accessTokenMaxTTL)
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
+      (accessTokenMaxTTL ?? identityTokenAuth.accessTokenMaxTTL) > 0 &&
+      (accessTokenTTL ?? identityTokenAuth.accessTokenTTL) > (accessTokenMaxTTL ?? identityTokenAuth.accessTokenMaxTTL)
     ) {
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }
@@ -550,15 +550,21 @@ export const identityTokenAuthServiceFactory = ({
 
     await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, identityId, isActorSuperAdmin);
 
-    const tokens = await identityAccessTokenDAL.find(
-      {
-        identityId,
-        authMethod: IdentityAuthMethod.TOKEN_AUTH
-      },
-      { offset, limit, sort: [["updatedAt", "desc"]] }
-    );
+    const tokenFilter = { identityId, authMethod: IdentityAuthMethod.TOKEN_AUTH };
+    const [tokens, [{ count }]] = await Promise.all([
+      identityAccessTokenDAL.find(tokenFilter, {
+        offset,
+        limit,
+        // id breaks ties, so tokens that share an updatedAt cannot repeat or go missing between pages
+        sort: [
+          ["updatedAt", "desc"],
+          ["id", "desc"]
+        ]
+      }),
+      identityAccessTokenDAL.find(tokenFilter, { countDistinct: "id" })
+    ]);
 
-    return { tokens, identityMembershipOrg };
+    return { tokens, totalCount: Number(count), identityMembershipOrg };
   };
 
   const getTokenAuthTokenById = async ({ tokenId, actor }: TGetTokenAuthTokenByIdDTO) => {

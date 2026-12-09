@@ -1,6 +1,7 @@
 package machineidentity_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -80,6 +81,38 @@ func TestTokenAuth_Tokens(t *testing.T) {
 		require.NotContains(t, string(res.Body), deploy.JSON200.AccessToken)
 	})
 
+	t.Run("should return every token exactly once and the total when two pages are read by offset", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		identityID := tokenAuthIdentity(t, tn)
+		names := newTokenAuthTokens(t, tn.Admin.API, identityID, 5)
+		first := listTokenAuthTokens(t, tn.Admin.API, identityID, tokenPage(0, 3))
+
+		// Action
+		second := listTokenAuthTokens(t, tn.Admin.API, identityID, tokenPage(3, 3))
+
+		// Assert
+		require.ElementsMatch(t, names, append(tokenNames(first), tokenNames(second)...))
+		require.EqualValues(t, 5, second.JSON200.TotalCount)
+	})
+
+	t.Run("should return the tokens past the hundredth when the offset is above 100", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		identityID := tokenAuthIdentity(t, tn)
+		newTokenAuthTokens(t, tn.Admin.API, identityID, 103)
+
+		// Action
+		res := listTokenAuthTokens(t, tn.Admin.API, identityID, tokenPage(101, 100))
+
+		// Assert
+		require.Len(t, res.JSON200.Tokens, 2)
+	})
+
 	t.Run("should refuse creating a token without create-token permission", func(t *testing.T) {
 		t.Parallel()
 
@@ -120,6 +153,40 @@ func createTokenAuthToken(t *testing.T, c *api.ClientWithResponses, identityID u
 	res, err := c.CreateTokenAuthTokenWithResponse(t.Context(), identityID.String(), api.CreateTokenAuthTokenJSONRequestBody{Name: &name})
 	require.NoError(t, err)
 	return res
+}
+
+// newTokenAuthTokens creates count named tokens and returns their names.
+func newTokenAuthTokens(t *testing.T, c *api.ClientWithResponses, identityID uuid.UUID, count int) []string {
+	t.Helper()
+	names := make([]string, count)
+	for i := range count {
+		names[i] = fmt.Sprintf("token-%03d", i+1)
+		res := createTokenAuthToken(t, c, identityID, names[i])
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+	}
+	return names
+}
+
+func listTokenAuthTokens(t *testing.T, c *api.ClientWithResponses, identityID uuid.UUID, params *api.GetTokenAuthTokensParams) *api.GetTokenAuthTokensResponse {
+	t.Helper()
+	res, err := c.GetTokenAuthTokensWithResponse(t.Context(), identityID.String(), params)
+	require.NoError(t, err)
+	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+	return res
+}
+
+func tokenPage(offset, limit float32) *api.GetTokenAuthTokensParams {
+	return &api.GetTokenAuthTokensParams{Offset: &offset, Limit: &limit}
+}
+
+func tokenNames(res *api.GetTokenAuthTokensResponse) []string {
+	names := []string{}
+	for _, tok := range res.JSON200.Tokens {
+		if tok.Name != nil {
+			names = append(names, *tok.Name)
+		}
+	}
+	return names
 }
 
 func newTokenAuthToken(t *testing.T, c *api.ClientWithResponses, identityID uuid.UUID) *api.CreateTokenAuthTokenResponse {

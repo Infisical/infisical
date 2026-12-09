@@ -1,6 +1,7 @@
 import acme from "acme-client";
 import { UnrecoverableError } from "bullmq";
 
+import { TCertificateRequests } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -49,6 +50,8 @@ import { TCertificateRequestDALFactory } from "../certificate-request/certificat
 import { TCertificateRequestServiceFactory } from "../certificate-request/certificate-request-service";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
+import { certificateSpanToTtl } from "../certificate-v3/certificate-renewal-fns";
+import { resolveEffectiveTtl } from "../certificate-v3/certificate-v3-fns";
 import { TRenewCertificateDTO } from "../certificate-v3/certificate-v3-types";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
@@ -62,7 +65,7 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
-  triggerAutoSyncForCertificate
+  syncRenewedCertificate
 } from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "../resource-metadata/resource-metadata-fns";
@@ -83,7 +86,7 @@ import { AzureAdCsCertificateAuthorityFns } from "./azure-ad-cs/azure-ad-cs-cert
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { keyAlgorithmToAlgCfg } from "./certificate-authority-fns";
-import { assertCaSupportsCustomExtensions } from "./certificate-authority-maps";
+import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
@@ -149,7 +152,7 @@ export type TIssueCertificateFromProfileJobData = {
   caType?: CaType;
   commonName?: string;
   altNames?: Array<{ type: string; value: string }>;
-  ttl: string;
+  ttl?: string;
   signatureAlgorithm: string;
   keyAlgorithm: string;
   keyUsages?: string[];
@@ -186,7 +189,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   queueService: TQueueServiceFactory;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById" | "updateById">;
-  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -199,11 +202,11 @@ type TCertificateIssuanceQueueFactoryDep = {
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById" | "findByIdWithConfigs">;
   certificateRequestService?: Pick<
     TCertificateRequestServiceFactory,
-    "attachCertificateToRequest" | "updateCertificateRequestStatus"
+    "attachCertificateToRequest" | "updateCertificateRequestStatus" | "recordApprovedRenewalIssued"
   >;
   certificateRequestDAL?: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "setPendingMessage" | "transitionToPendingValidation"
+    "updateById" | "findById" | "setPendingMessage" | "transitionToPendingValidation" | "attachCertificateIfUnlinked"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -324,6 +327,10 @@ export const certificateIssuanceQueueFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    resourceMetadataDAL,
+    keyStore,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -472,6 +479,8 @@ export const certificateIssuanceQueueFactory = ({
     // must not be reported as issued.
     let certificateExistsAfterThisJob = true;
     let issuedCertificateId: string | undefined;
+    let digicertReplacedCertificateId: string | null = null;
+    let isFinalizedByDigiCert = false;
     // Infisical's own checks run before any CA call, so a failure there mustn't be reported as the CA's.
     let failureStage = CaOperationFailureStage.Infisical;
 
@@ -509,6 +518,10 @@ export const certificateIssuanceQueueFactory = ({
       if (customExtensions?.length) {
         assertCaSupportsCustomExtensions((ca.externalCa?.type ?? CaType.INTERNAL) as CaType, customExtensions.length);
       }
+
+      const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
+        ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
+        : "";
 
       failureStage = CaOperationFailureStage.Ca;
       await setPending("Starting certificate issuance");
@@ -853,7 +866,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,
@@ -1003,7 +1016,7 @@ export const certificateIssuanceQueueFactory = ({
                 .reissueCertificate({
                   ...digicertRequest,
                   orderId: renewalOfOrderId,
-                  ttl,
+                  ttl: requiredTtl,
                   originalCertificateId,
                   onBeforeOrder: validateDomainsBeforeOrder,
                   onBeforeSubmit: async ({ metadata, privateKey }) => {
@@ -1034,7 +1047,7 @@ export const certificateIssuanceQueueFactory = ({
             : await digicertFns
                 .orderCertificate({
                   ...digicertRequest,
-                  ttl,
+                  ttl: requiredTtl,
                   ...(renewalOfOrderId !== undefined && { renewalOfOrderId }),
                   onBeforeOrder: validateDomainsBeforeOrder
                 })
@@ -1079,7 +1092,8 @@ export const certificateIssuanceQueueFactory = ({
 
         if (digicertResult.immediateCertificateId) {
           try {
-            const { certificateId: attachedCertificateId } = await digicertFns.fetchAndAttachIssuedCertificate({
+            let attachedRequest: TCertificateRequests | null = null;
+            const digicertAttach = await digicertFns.fetchAndAttachIssuedCertificate({
               caId,
               certificateRequest: {
                 id: certificateRequestId,
@@ -1095,19 +1109,34 @@ export const certificateIssuanceQueueFactory = ({
               digicertOrderId: digicertResult.orderId,
               encryptedPrivateKey,
               isRenewal,
-              originalCertificateId
+              originalCertificateId,
+              applicationId: data.applicationId,
+              onAttachCertificate: async (certId, tx) => {
+                attachedRequest = await certificateRequestDAL.attachCertificateIfUnlinked(
+                  certificateRequestId,
+                  certId,
+                  tx
+                );
+                return Boolean(attachedRequest);
+              }
             });
-            if (certificateRequestService) {
-              await certificateRequestService.attachCertificateToRequest({
-                certificateRequestId,
-                certificateId: attachedCertificateId
-              });
-              issuedCertificateId = attachedCertificateId;
-              await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
-                certificateRequestId,
+            const attachedCertificateId = digicertAttach.certificateId;
+            if (!attachedCertificateId) {
+              certificateExistsAfterThisJob = false;
+              logger.info(
+                `Skipping DigiCert immediate attachment — request is no longer pending validation [certificateRequestId=${certificateRequestId}]`
+              );
+              return;
+            }
+            if (attachedRequest && certificateRequestService) {
+              await certificateRequestService.recordApprovedRenewalIssued({
+                certificateRequest: attachedRequest,
                 certificateId: attachedCertificateId
               });
             }
+            issuedCertificateId = attachedCertificateId;
+            digicertReplacedCertificateId = digicertAttach.replacedCertificateId;
+            isFinalizedByDigiCert = true;
 
             logger.info(
               `DigiCert order issued immediately (pre-validated domains), attached certificate [certificateRequestId=${certificateRequestId}] [certificateId=${attachedCertificateId}]`
@@ -1164,7 +1193,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: altNames?.map((san) => san.value) || [],
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
-          ttl,
+          ttl: requiredTtl,
           ...(csr && { csr }),
           ...(renewalOfCertificateId && { renewalOfCertificateId })
         });
@@ -1220,7 +1249,7 @@ export const certificateIssuanceQueueFactory = ({
           altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
-          validity: { ttl },
+          validity: { ttl: requiredTtl },
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           isRenewal,
@@ -1291,11 +1320,11 @@ export const certificateIssuanceQueueFactory = ({
 
       let scopedApplicationId: string | null = data.applicationId ?? null;
       try {
-        if (!scopedApplicationId && isRenewal && originalCertificateId) {
+        if (!scopedApplicationId && isRenewal && originalCertificateId && !isFinalizedByDigiCert) {
           const orig = await certificateDAL.findById(originalCertificateId);
           scopedApplicationId = orig?.applicationId ?? null;
         }
-        if (scopedApplicationId && issuedCertificateId) {
+        if (scopedApplicationId && issuedCertificateId && !isFinalizedByDigiCert) {
           await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
         }
       } catch (stampErr) {
@@ -1320,7 +1349,7 @@ export const certificateIssuanceQueueFactory = ({
             if (cert && !cert.renewBeforeDays) {
               const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
                 { apiConfig: effectiveApiConfig },
-                ttl,
+                ttl ?? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)),
                 new Date(cert.notAfter)
               );
               if (finalRenewBeforeDays !== undefined) {
@@ -1337,21 +1366,39 @@ export const certificateIssuanceQueueFactory = ({
       }
 
       try {
-        if (isRenewal && originalCertificateId && issuedCertificateId) {
-          await addRenewedCertificateToSyncs(originalCertificateId, issuedCertificateId, { certificateSyncDAL });
-          await triggerAutoSyncForCertificate(issuedCertificateId, {
-            certificateSyncDAL,
-            pkiSyncDAL,
-            pkiSyncQueue
-          });
+        let replacedCertificateId: string | null = null;
+        if (isFinalizedByDigiCert) {
+          replacedCertificateId = digicertReplacedCertificateId;
+        } else if (isRenewal) {
+          replacedCertificateId = originalCertificateId ?? null;
+        }
+
+        if (!isFinalizedByDigiCert && replacedCertificateId && issuedCertificateId) {
+          await addRenewedCertificateToSyncs(
+            replacedCertificateId,
+            issuedCertificateId,
+            { certificateSyncDAL },
+            certificateSyncDAL.primaryNode()
+          );
         }
 
         if (issuedCertificateId && scopedApplicationId) {
           await queueCertificateFilterReconcile(issuedCertificateId, scopedApplicationId, pkiSyncQueue);
+        }
 
-          if (isRenewal && originalCertificateId) {
-            await queueCertificateFilterReconcile(originalCertificateId, scopedApplicationId, pkiSyncQueue);
-          }
+        if (replacedCertificateId && issuedCertificateId) {
+          await syncRenewedCertificate(
+            {
+              renewedCertificateId: issuedCertificateId,
+              replacedCertificateId,
+              applicationId: scopedApplicationId
+            },
+            {
+              certificateSyncDAL,
+              pkiSyncDAL,
+              pkiSyncQueue
+            }
+          );
         }
       } catch (syncErr) {
         logger.warn(

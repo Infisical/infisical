@@ -62,7 +62,17 @@ export const OrgEmailDomainsSection = ({
     }
 
     if (!permission.can(OrgPermissionEmailDomainActions.Read, OrgPermissionSubjects.EmailDomains)) {
-      return <PermissionDeniedBanner />;
+      return (
+        <PermissionDeniedBanner
+          missing={[
+            {
+              action: OrgPermissionEmailDomainActions.Read,
+              subject: OrgPermissionSubjects.EmailDomains,
+              scope: "org"
+            }
+          ]}
+        />
+      );
     }
 
     return <OrgEmailDomainsTable onVerifyDomain={handleVerifyDomain} />;

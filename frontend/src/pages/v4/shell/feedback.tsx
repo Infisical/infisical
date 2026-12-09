@@ -13,8 +13,8 @@ import { FrownIcon, type LucideIcon, MehIcon, SmileIcon, XIcon } from "lucide-re
 import {
   analytics,
   FEEDBACK_MAX_LENGTH,
-  feedbackPage,
-  type FeedbackSentiment
+  type FeedbackSentiment,
+  routePattern
 } from "@app/lib/analytics";
 
 import { useV4Adapter, useV4Mode } from "../data/adapters";
@@ -130,7 +130,7 @@ export function FeedbackCard({
       analytics.captureFeedback(organization.id, {
         feedback,
         sentiment,
-        page: feedbackPage(routeId),
+        page: routePattern(routeId),
         uiVersion: "v4",
         orgName: organization.name,
         orgPlan: subscription?.slug,

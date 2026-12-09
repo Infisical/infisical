@@ -1368,7 +1368,7 @@ export const AcmeCertificateAuthorityFns = ({
         logger.info(
           `ACME certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [serialNumber=${serialNumber}]`
         );
-        return;
+        return { alreadyRevoked: true };
       }
       // Only an ACME problem's own text reaches the user; acme-client and transport errors can carry the raw upstream
       // body or internal addresses, so they stay in the log.
@@ -1396,6 +1396,7 @@ export const AcmeCertificateAuthorityFns = ({
     logger.info(
       `ACME certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [serialNumber=${serialNumber}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   return {

@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { RemoteDesktop, type RemoteDesktopStatus } from "@infisical/cipher/ui/remote-desktop";
-import { Select } from "@infisical/cipher/ui/select";
 import { isAxiosError } from "axios";
 
 import { PamAccountType, type TPamAccount } from "@app/hooks/api/pam";
@@ -182,8 +182,8 @@ export const RemoteDesktopLauncher = ({
         }
       >
         <Field label="Host">
-          <Select
-            aria-label="Host"
+          <Combobox
+            label="Host"
             value={pendingHost}
             onValueChange={setPendingHost}
             options={hosts.map((host) => ({ value: host, label: host }))}

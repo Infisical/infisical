@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { isInfisicalCloud } from "@app/helpers/platform";
+import { useGenerateAuditLogFilter } from "@app/hooks/api/auditLogs/mutations";
 import { useGetAuditLogPostgresStorageStatus } from "@app/hooks/api/auditLogs/queries";
 import {
   useUpdateOrgAuditLogSettings,
@@ -98,5 +99,6 @@ export const auditLogsLive: AuditLogsAdapter = {
   useStreamOptions: () => useGetAuditLogStreamOptions(),
   useCreateStream: useCreateAuditLogStream,
   useUpdateStream: useUpdateAuditLogStream,
-  useDeleteStream: useDeleteAuditLogStream
+  useDeleteStream: useDeleteAuditLogStream,
+  useGenerateFilter: useGenerateAuditLogFilter
 };

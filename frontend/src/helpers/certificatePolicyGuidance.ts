@@ -199,13 +199,33 @@ type CertificatePolicyRules = {
   /** An absent subject/SAN policy means no constraint at all, which is different from an empty one. */
   hasSubjectPolicy: boolean;
   hasSanPolicy: boolean;
+  blocksWildcards: boolean;
 };
 
 const EMPTY_POLICY_RULES: CertificatePolicyRules = {
   subject: {},
   sans: {},
   hasSubjectPolicy: false,
-  hasSanPolicy: false
+  hasSanPolicy: false,
+  blocksWildcards: false
+};
+
+const WILDCARD_BLOCKED_ERROR = "This policy does not allow wildcard names. Enter a specific name.";
+
+const NON_ASCII_BLOCKED_ERROR =
+  "This policy allows ASCII names only. Enter internationalized names in their xn-- form, such as xn--bcher-kva.example.com.";
+
+const NON_PRINTABLE_ASCII_REGEX = /[^\x20-\x7E]/;
+
+const findWildcardError = (
+  rules: CertificatePolicyRules,
+  isWildcardField: boolean,
+  value: string
+) => {
+  if (!rules.blocksWildcards || !isWildcardField) return undefined;
+  if (isWildcardPattern(value)) return WILDCARD_BLOCKED_ERROR;
+  if (NON_PRINTABLE_ASCII_REGEX.test(value.trim())) return NON_ASCII_BLOCKED_ERROR;
+  return undefined;
 };
 
 export const buildPolicyRules = (policy?: TCertificatePolicy | null): CertificatePolicyRules => {
@@ -227,7 +247,8 @@ export const buildPolicyRules = (policy?: TCertificatePolicy | null): Certificat
     subject,
     sans,
     hasSubjectPolicy: Boolean(policy.subject),
-    hasSanPolicy: Boolean(policy.sans)
+    hasSanPolicy: Boolean(policy.sans),
+    blocksWildcards: policy.allowWildcardCertificates === false
   };
 };
 
@@ -826,7 +847,9 @@ export const evaluateSubjectStep = ({
     if (attr.type !== CertSubjectAttributeType.DOMAIN_COMPONENT) {
       return {
         hint: getSubjectAttributeHint(rule),
-        error: validateSubjectAttributeValue(attr.type, attr.value, rule, rules.hasSubjectPolicy),
+        error:
+          validateSubjectAttributeValue(attr.type, attr.value, rule, rules.hasSubjectPolicy) ??
+          findWildcardError(rules, attr.type === CertSubjectAttributeType.COMMON_NAME, attr.value),
         isLocked: Boolean(rule?.required?.length)
       };
     }
@@ -911,7 +934,9 @@ export const evaluateSubjectStep = ({
 
     return {
       hint: getSanHint(rule),
-      error: validateSanValue(san.type, san.value, rule, rules.hasSanPolicy, request),
+      error:
+        validateSanValue(san.type, san.value, rule, rules.hasSanPolicy, request) ??
+        findWildcardError(rules, san.type === CertSubjectAlternativeNameType.DNS_NAME, san.value),
       isLocked: lockedSanRows.has(index)
     };
   });
