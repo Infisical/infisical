@@ -1,28 +1,26 @@
 <Steps>
-  <Step title="Add the Helm repository">
+  <Step>
+    Add the Infisical Helm repository:
+
     ```bash
     helm repo add infisical-helm-charts 'https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/'
     helm repo update
     ```
   </Step>
 
-  <Step title="Install the chart">
-    Install the operator cluster-wide or namespace-scoped.
+  <Step>
+    Install the operator cluster-wide or namespace-scoped. The installation mode decides whether a resource in one namespace can use credentials from another namespace:
 
-    <Accordion title="Choosing cluster-wide or namespace-scoped">
-      The installation mode decides whether a resource in one namespace can use credentials from another namespace:
+    | Mode | Cross-namespace references | Use when |
+    | --- | --- | --- |
+    | Cluster-wide (default) | Allowed (the cluster is the trust boundary) | You trust everyone who can create operator resources, such as a platform team that manages authentication from one namespace |
+    | Namespace-scoped | Blocked (Kubernetes rejects the operator's requests to other namespaces) | Teams share a cluster and each team owns a namespace, so you install one operator per team namespace |
 
-      | Mode | Cross-namespace references | Use when |
-      | --- | --- | --- |
-      | Cluster-wide (default) | Allowed. The cluster is the trust boundary. | You trust everyone who can create operator resources, such as a platform team that manages authentication from one namespace. |
-      | Namespace-scoped | Blocked. Kubernetes rejects the operator's requests to other namespaces. | Teams share a cluster and each team owns a namespace. Install one operator per team namespace. |
-
-      In either mode, you can also turn on [namespace isolation](#namespace-isolation) so that v1beta1 resources can only reference objects in their own namespace.
-    </Accordion>
+    In either mode, you can also turn on [namespace isolation](#namespace-isolation), so that v1beta1 resources can only reference objects in their own namespace.
 
     <Tabs>
       <Tab title="Cluster-wide (default)">
-        The operator will watch and manage CRDs across all namespaces in the cluster. This is the default and quickest way to get started.
+        The operator watches and manages CRDs across all namespaces in the cluster:
 
         ```bash
         helm install --generate-name infisical-helm-charts/secrets-operator
@@ -30,83 +28,83 @@
       </Tab>
 
       <Tab title="Namespace-scoped">
-        Limit the operator's permissions to only specific namespaces instead of cluster-wide access. Useful for multi-tenant clusters or environments requiring strict resource isolation.
-
-        Before you install, check these settings:
+        The operator only gets permissions in the namespaces you list, which suits multi-tenant clusters and environments that need strict resource isolation. Before you install, check these settings:
 
         - Set `scopedRBAC=true` (if you set only `scopedNamespaces`, the operator still gets a ClusterRole and watches every namespace)
         - Set `installCRDs=true` only on the first install (CRDs are cluster-wide resources, so later installs must set `installCRDs=false`)
 
-        **Single namespace:**
-        ```bash
+        To watch a single namespace:
+
+        <CodeGroup>
+        ```bash Helm CLI
         helm install operator-namespaced infisical-helm-charts/secrets-operator \
           --namespace single-namespace \
           --set scopedNamespaces=single-namespace \
           --set scopedRBAC=true
         ```
 
-        <Accordion title="Using values.yaml file">
         ```yaml values.yaml
-          scopedNamespaces: single-namespace
-          scopedRBAC: true
-          installCRDs: true
+        scopedNamespaces: single-namespace
+        scopedRBAC: true
+        installCRDs: true
         ```
-        </Accordion>
+        </CodeGroup>
 
-        **Multiple namespaces (separate operators):**
-        ```bash
+        To watch several namespaces with a separate operator in each:
+
+        <CodeGroup>
+        ```bash Helm CLI
         helm install operator-1 infisical-helm-charts/secrets-operator \
           --namespace ns1 \
           --set scopedNamespaces=ns1 \
           --set scopedRBAC=true \
-          --set installCRDs=true # Only install CRDs once in the cluster (default is true)
+          --set installCRDs=true
 
         helm install operator-namespace2 infisical-helm-charts/secrets-operator \
           --namespace ns2 \
           --set scopedNamespaces=ns2 \
           --set scopedRBAC=true \
-          --set installCRDs=false # Do not install CRDs in subsequent namespace installations
+          --set installCRDs=false
         ```
 
-        <Accordion title="Using values.yaml file">
         ```yaml values-operator1.yaml
-          scopedNamespaces: ns1
-          scopedRBAC: true
-          installCRDs: true
+        scopedNamespaces: ns1
+        scopedRBAC: true
+        installCRDs: true
         ```
 
         ```yaml values-operator2.yaml
-          scopedNamespaces: ns2
-          scopedRBAC: true
-          installCRDs: false
+        scopedNamespaces: ns2
+        scopedRBAC: true
+        installCRDs: false
         ```
-        </Accordion>
+        </CodeGroup>
 
-        **Multiple namespaces (single operator):**
+        To watch several namespaces with a single operator:
 
-        With one operator for several namespaces, a resource in any of those namespaces can reference a service account, `InfisicalAuth`, or secret in the others. Use separate operators if those namespaces belong to different teams, or turn on [namespace isolation](#namespace-isolation).
-
-        ```bash
+        <CodeGroup>
+        ```bash Helm CLI
         helm install operator infisical-helm-charts/secrets-operator \
           --namespace operator-namespace \
           --set "scopedNamespaces={ns1,ns2,ns3}" \
           --set scopedRBAC=true
         ```
 
-        <Accordion title="Using values.yaml file">
         ```yaml values.yaml
-          scopedNamespaces:
-            - ns1
-            - ns2
-            - ns3
-          scopedRBAC: true
+        scopedNamespaces:
+          - ns1
+          - ns2
+          - ns3
+        scopedRBAC: true
         ```
-        </Accordion>
+        </CodeGroup>
+
+        With a single operator, a resource in any of those namespaces can reference a service account, `InfisicalAuth`, or secret in the others. If the namespaces belong to different teams, use separate operators, or turn on [namespace isolation](#namespace-isolation).
       </Tab>
     </Tabs>
   </Step>
 
-  <Step title="Verify the deployment">
+  <Step>
     Check the pods in the namespace you installed the operator into:
 
     ```bash
@@ -114,15 +112,14 @@
     ```
 
     <Note>
-      If you installed cluster-wide without a `--namespace` flag, the operator is deployed into your current namespace (typically `default`), so run `kubectl get pods` without the flag.
+      If you installed cluster-wide without a `--namespace` flag, the operator runs in your current namespace (usually `default`), so run `kubectl get pods` without the flag.
     </Note>
   </Step>
 </Steps>
 
-### Using your own service account
+### Use your own service account
 
-By default a service account is created for the operator based on the release name.
-You can bring your own service account by setting `controllerManager.serviceAccount.create` to `false` and `controllerManager.serviceAccount.name` to the name of your existing service account.
+By default, the chart creates a service account for the operator, named after the release. To use an existing service account instead, set `controllerManager.serviceAccount.create` to `false`, and `controllerManager.serviceAccount.name` to its name:
 
 ```yaml values.yaml
 controllerManager:
@@ -131,34 +128,25 @@ controllerManager:
     name: my-service-account
 ```
 
-<Note>
-  The service account must already exist in the namespace you're installing the operator in.
-</Note>
+The service account must already exist in the namespace you install the operator in. Custom service accounts are supported in chart version `0.10.11` and later.
 
-<Tip>
-  Custom service accounts are supported in chart version `0.10.11` and above.
-</Tip>
+### Sync resources in parallel
 
-### Syncing resources in parallel
-
-By default, the operator syncs one resource at a time.
-To speed up syncing, set `maxConcurrency` at the top level of `values.yaml` to the number of resources the operator should sync at the same time.
+By default, the operator syncs one resource at a time. To sync faster, set `maxConcurrency` at the top level of `values.yaml` to the number of resources to sync at the same time:
 
 ```yaml values.yaml
 maxConcurrency: 5
 ```
 
-The value must be at least `1`, and a higher value sends more requests to Infisical at the same time.
-`maxConcurrency` is supported in chart version `0.11.15` and above.
+The value must be at least `1`, and a higher value sends more requests to Infisical at the same time. `maxConcurrency` is supported in chart version `0.11.15` and later.
 
 <Note>
-  `maxConcurrency` currently only applies to [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) and [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) resources. The operator still syncs every other resource type one at a time.
+  `maxConcurrency` only applies to [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) and [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) resources. The operator still syncs every other resource type one at a time.
 </Note>
 
 ### Namespace isolation
 
-By default, a v1beta1 resource can reference objects in any namespace the operator can access, such as an `InfisicalAuth` or a credentials Secret in another namespace.
-Set `namespaceIsolation` to `true` so that each v1beta1 resource can only reference objects in its own namespace. It works in both cluster-wide and namespace-scoped installs.
+By default, a v1beta1 resource can reference objects in any namespace the operator can access, such as an `InfisicalAuth` or a credentials secret in another namespace. Set `namespaceIsolation` to `true`, so that each v1beta1 resource can only reference objects in its own namespace. It works in both cluster-wide and namespace-scoped installs.
 
 ```yaml values.yaml
 namespaceIsolation: true
@@ -168,15 +156,15 @@ With namespace isolation on, these references must be in the same namespace as t
 
 | Resource | References |
 | --- | --- |
-| [InfisicalAuth](/integrations/platforms/kubernetes/infisical-auth-crd) | Credential Secrets, `kubernetes.serviceAccountRef`, `gcpIdToken.workloadIdentity.serviceAccountRef`, and `infisicalConnectionRef` |
-| [InfisicalConnection](/integrations/platforms/kubernetes/infisical-connection-crd) | The CA certificate Secret in `tls.caCertificate` |
+| [InfisicalAuth](/integrations/platforms/kubernetes/infisical-auth-crd) | Credential secrets, `kubernetes.serviceAccountRef`, `gcpIdToken.workloadIdentity.serviceAccountRef`, and `infisicalConnectionRef` |
+| [InfisicalConnection](/integrations/platforms/kubernetes/infisical-connection-crd) | The CA certificate secret in `tls.caCertificate` |
 | [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) | `infisicalAuthRef` and every entry in `targets` |
 | [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) | `infisicalAuthRef` and every entry in `sources.secrets` |
 
-A reference to another namespace fails validation, and the error shows in the resource's status.
+If a reference points to another namespace, it fails validation, and the error shows in the resource's status. Isolation also has these effects:
 
 - Only resources in the operator's namespace can use the default `InfisicalAuth` and `InfisicalConnection` (the ones named `default`, used when `infisicalAuthRef` or `infisicalConnectionRef` isn't set)
-- An existing `InfisicalAuth` that references another namespace stops working when you turn isolation on, even if it was ready before
+- If an existing `InfisicalAuth` references another namespace, it stops working when you turn isolation on, even if it was ready before
 - v1alpha1 resources (`InfisicalSecret`, `InfisicalPushSecret`, and `InfisicalDynamicSecret`) aren't restricted, so use RBAC to control who can create them
 
-`namespaceIsolation` is supported in chart version `0.11.19` and above.
+`namespaceIsolation` is supported in chart version `0.11.19` and later.
