@@ -561,6 +561,16 @@ export const OverviewPage = () => {
       )
     ]
   });
+  const runningReplications = (overview.data?.imports ?? [])
+    .filter((entry) => entry.isReplicationRunning)
+    .map((entry) => ({ id: entry.id, environment: entry.environment ?? "" }));
+  const runningReplicationsRef = useRef(runningReplications);
+  useEffect(() => {
+    runningReplicationsRef.current
+      .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
+      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+    runningReplicationsRef.current = runningReplications;
+  });
   const resourcesRef = useRef<Resource[]>([]);
   const resources = replaceEqualDeep(
     resourcesRef.current,

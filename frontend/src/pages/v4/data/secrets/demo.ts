@@ -56,6 +56,14 @@ const isForeignImportAt =
     Boolean(entry.importEnv.projectId) &&
     entry.importEnv.projectId !== projectId;
 
+const isReplicationAt =
+  (projectId: string, environment: string, path: string) => (entry: DemoImport) =>
+    entry.projectId === projectId &&
+    entry.environment === environment &&
+    entry.path === path &&
+    !entry.isReserved &&
+    Boolean(entry.isReplication);
+
 const overviewOf = (
   state: SecretsFixtures,
   dto: TGetDashboardProjectSecretsOverviewDTO,
@@ -430,33 +438,24 @@ export const secretsDemo: SecretsAdapter = {
                 }))
               })),
             // Demo replication is approved on creation, so the source's secrets are already replicated.
-            ...state.imports
-              .filter(
-                (entry) =>
-                  entry.isReplication &&
-                  !entry.isReserved &&
-                  entry.projectId === projectId &&
-                  entry.environment === environment &&
-                  entry.path === path
-              )
-              .map((entry) => ({
-                importId: entry.id,
-                environment: entry.importEnv.slug,
-                secretPath: entry.importPath,
-                secrets: state.secrets
-                  .filter(
-                    (secret) =>
-                      secret.projectId === projectId &&
-                      secret.env === entry.importEnv.slug &&
-                      secret.path === entry.importPath
-                  )
-                  .map((secret) => ({
-                    id: `${entry.id}:${secret.key}`,
-                    key: secret.key,
-                    secretValueHidden: false,
-                    version: secret.version
-                  }))
-              }))
+            ...state.imports.filter(isReplicationAt(projectId, environment, path)).map((entry) => ({
+              importId: entry.id,
+              environment: entry.importEnv.slug,
+              secretPath: entry.importPath,
+              secrets: state.secrets
+                .filter(
+                  (secret) =>
+                    secret.projectId === projectId &&
+                    secret.env === entry.importEnv.slug &&
+                    secret.path === entry.importPath
+                )
+                .map((secret) => ({
+                  id: `${entry.id}:${secret.key}`,
+                  key: secret.key,
+                  secretValueHidden: false,
+                  version: secret.version
+                }))
+            }))
           ]
         }
       ])
@@ -475,9 +474,16 @@ export const secretsDemo: SecretsAdapter = {
     const scenario = useScenario();
     const state = useStore().use();
     if (options?.enabled === false) return { data: undefined, isPending: true, error: null };
-    const secret = state.secrets.find(
-      secretAt(dto.projectId, dto.environment, dto.secretPath, dto.secretKey)
-    );
+    const secret =
+      state.secrets.find(secretAt(dto.projectId, dto.environment, dto.secretPath, dto.secretKey)) ??
+      state.imports
+        .filter(isReplicationAt(dto.projectId, dto.environment, dto.secretPath))
+        .map((entry) =>
+          state.secrets.find(
+            secretAt(dto.projectId, entry.importEnv.slug, entry.importPath, dto.secretKey)
+          )
+        )
+        .find(Boolean);
     const imported =
       !secret &&
       state.imports
