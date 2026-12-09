@@ -79,7 +79,7 @@ export const registerAgentVaultMcpOauthRouter = async (server: FastifyZodProvide
         .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value as string)}`)
         .join("&");
 
-      void res.redirect(`${AGENT_VAULT_MCP_CONSENT_PATH}?${query}`);
+      return res.redirect(`${AGENT_VAULT_MCP_CONSENT_PATH}?${query}`);
     }
   });
 };
