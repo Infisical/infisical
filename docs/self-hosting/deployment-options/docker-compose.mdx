@@ -594,9 +594,9 @@ docker logs <container_name> --since 1h
     ```bash
     test -s backup.sql && \
       docker compose -f docker-compose.prod.yml stop backend && \
-      docker compose -f docker-compose.prod.yml exec -T db dropdb -U infisical infisical && \
+      docker compose -f docker-compose.prod.yml exec -T db dropdb --if-exists -U infisical infisical && \
       docker compose -f docker-compose.prod.yml exec -T db createdb -U infisical infisical && \
-      docker compose -f docker-compose.prod.yml exec -T db psql -U infisical -v ON_ERROR_STOP=1 -1 infisical < backup.sql && \
+      docker compose -f docker-compose.prod.yml exec -T db psql -U infisical -v ON_ERROR_STOP=1 -1 -f - infisical < backup.sql && \
       docker compose -f docker-compose.prod.yml start backend
     ```
 
