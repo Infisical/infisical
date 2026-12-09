@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: MCP_SERVER_URL proxies must keep the Host header
+description: If MCP_SERVER_URL is set and its proxy sends your SITE_URL's host as the Host header, MCP clients configured with MCP_SERVER_URL can't sign in, because Infisical now points requests on that host to SITE_URL/api/mcp. nginx sends that host by default when proxy_pass targets SITE_URL.
+action: Make the proxy for MCP_SERVER_URL forward the request's original Host header (in nginx, proxy_set_header Host $host;).

@@ -42,6 +42,7 @@ import {
   hasClientAuthorityChanged,
   hasWithdrawnTokenExchangeTrust,
   isClientMetadataDocumentUrl,
+  isMcpResource,
   isRegisteredRedirectUri,
   OauthClientMetadataDocumentSchema,
   PKCE_CODE_VERIFIER_REGEX
@@ -611,14 +612,14 @@ export const oauthClientServiceFactory = ({
       return undefined;
     }
 
-    const { mcpResource } = getMcpOauthUrls();
-    if (removeTrailingSlash(resource) !== mcpResource) {
+    if (!isMcpResource(resource)) {
       throw new BadRequestError({
-        message: `Unsupported resource '${resource}'. The only resource tokens can be issued for is '${mcpResource}'.`
+        message: `Unsupported resource '${resource}'. Tokens can only be issued for the Infisical MCP server, '${getMcpOauthUrls().mcpResource}'.`
       });
     }
 
-    return mcpResource;
+    // The token is bound to the address the client connected to, since both are accepted.
+    return removeTrailingSlash(resource);
   };
 
   // Rejects any scope we don't recognize (RFC 6749 invalid_scope) rather than silently dropping it and issuing a token
