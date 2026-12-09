@@ -7,7 +7,10 @@ import { useTimedReset } from "@app/hooks";
 import { IconButton } from "../../generic/IconButton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../generic/Tooltip";
 import { cn } from "../../utils";
-import { missingPermissionLabel, type TAccessRestrictedRequirement } from "./missingPermissions";
+import {
+  missingPermissionLabel,
+  type TAccessRestrictedRequirement
+} from "./permissionRequirements";
 
 type Props = {
   missing: readonly TAccessRestrictedRequirement[];

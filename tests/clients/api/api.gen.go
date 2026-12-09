@@ -42326,6 +42326,9 @@ type CreateCertificatePolicyJSONBody struct {
 		Signature *[]CreateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
 
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
+
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
 		// IsCA Whether CA certificates are allowed, required or denied. Defaults to denied.
@@ -42705,6 +42708,9 @@ type UpdateCertificatePolicyJSONBody struct {
 		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
 		Signature *[]UpdateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
+
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
 
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
@@ -44083,7 +44089,7 @@ type RenewCertificateJSONBody1 struct {
 		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
 		Country *string `json:"country,omitempty"`
 
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).
 		CustomExtensions *[]struct {
 			// Critical Whether to mark the extension critical.
 			Critical *bool `json:"critical,omitempty"`
@@ -44092,7 +44098,7 @@ type RenewCertificateJSONBody1 struct {
 			Oid string `json:"oid"`
 
 			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Value string `json:"value"`
 		} `json:"customExtensions,omitempty"`
 
 		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
@@ -116457,7 +116463,10 @@ type ListCertificatePoliciesResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                               `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116533,7 +116542,10 @@ type CreateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116608,7 +116620,10 @@ type DeleteCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116678,7 +116693,10 @@ type GetCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *GetCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                          `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116751,7 +116769,10 @@ type UpdateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
