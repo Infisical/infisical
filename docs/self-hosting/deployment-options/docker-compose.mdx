@@ -166,7 +166,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
     If they aren't, follow the [Podman installation guide](https://podman-desktop.io/docs/installation) and the [Podman Compose guide](https://podman-desktop.io/docs/compose).
 
-    Use Podman Compose 1.2.0 or later. Earlier versions don't expand the `${...}` references in `.env`, so Infisical can't connect to PostgreSQL.
+    Use Podman Compose 1.2.0 or later. Earlier versions don't expand the `${...}` references in `.env`, so Infisical can't connect to PostgreSQL. On Linux, your distribution's package may be older, so install it with `pipx install podman-compose` instead.
   </Step>
 
   <Step>
@@ -236,7 +236,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
-    Initialize and start the Podman machine:
+    On macOS and Windows, initialize and start the Podman machine. On Linux, skip this step.
 
     ```bash
     podman machine init --now
@@ -246,8 +246,6 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
     <Note>
       If you use rootless Podman, skip `podman machine set --rootful`.
-
-      On Linux, skip this step and run `podman-compose` with `sudo`, because rootless Podman can't bind port 80. If Podman can't resolve short image names such as `redis`, add `unqualified-search-registries = ["docker.io"]` to `/etc/containers/registries.conf`.
     </Note>
   </Step>
 
@@ -257,6 +255,14 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
     ```bash
     podman-compose -f docker-compose.prod.yml up -d
     ```
+
+    On Linux, run the command with `sudo` instead, because rootless Podman can't bind port 80. `sudo` doesn't search the directory `pipx` installs to, so pass the full path:
+
+    ```bash
+    sudo $(command -v podman-compose) -f docker-compose.prod.yml up -d
+    ```
+
+    If Podman can't resolve short image names such as `redis`, add `unqualified-search-registries = ["docker.io"]` to `/etc/containers/registries.conf`.
   </Step>
 
   <Step>
@@ -356,6 +362,7 @@ docker logs <container_name> --since 1h
     <Tabs>
       <Tab title="UFW (Ubuntu and Debian)">
         ```bash
+        sudo apt install -y ufw
         sudo ufw allow OpenSSH
         sudo ufw allow 80/tcp
         sudo ufw allow 443/tcp
@@ -436,9 +443,10 @@ docker logs <container_name> --since 1h
 
     <Steps>
       <Step>
-        Get a TLS certificate, for example from Let's Encrypt:
+        Get a TLS certificate, for example from Let's Encrypt. Certbot needs port 80, so stop Infisical first:
 
         ```bash
+        docker compose -f docker-compose.prod.yml down
         sudo apt install certbot
         sudo certbot certonly --standalone -d secrets.example.com
         ```
@@ -453,7 +461,7 @@ docker logs <container_name> --since 1h
         ```
       </Step>
       <Step>
-        Add an NGINX service to `docker-compose.prod.yml`, and remove the `ports` section from the `backend` service so NGINX can use port 80:
+        Add an NGINX service under `services` in `docker-compose.prod.yml`, at the same indent as `backend`. Also remove the `ports` section from the `backend` service so NGINX can use port 80:
 
         ```yaml
         nginx:
@@ -547,7 +555,14 @@ docker logs <container_name> --since 1h
     docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d).sql
     ```
 
-    To back up every day at 2:00, create the `/backups` directory, then add this line to your crontab (`crontab -e`). Replace `/path/to/infisical` with the directory that holds `docker-compose.prod.yml`:
+    To back up every day at 2:00, create a `/backups` directory that your user can write to:
+
+    ```bash
+    sudo mkdir -p /backups
+    sudo chown $USER /backups
+    ```
+
+    Then add this line to your crontab (`crontab -e`). Replace `/path/to/infisical` with the directory that holds `docker-compose.prod.yml`:
 
     ```bash
     0 2 * * * cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
@@ -616,7 +631,7 @@ docker logs <container_name> --since 1h
         ```
       </Step>
       <Step>
-        Watch the logs until the database migrations finish:
+        Watch the logs until they show `Migrations completed successfully` or `No migrations pending`, then press Ctrl+C:
 
         ```bash
         docker compose -f docker-compose.prod.yml logs -f backend
@@ -693,6 +708,8 @@ docker logs <container_name> --since 1h
     docker compose -f docker-compose.prod.yml exec backend curl -sv --max-time 5 telnet://smtp.example.com:587
     docker compose -f docker-compose.prod.yml logs backend | grep -i "smtp\|email\|mail"
     ```
+
+    If `curl` prints a line that starts with `220`, the container can reach the SMTP server.
 
     Common causes:
 
