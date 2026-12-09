@@ -5047,7 +5047,7 @@ const OverviewPageContent = () => {
                               secretPath={secretPath}
                             />
                           )}
-                        <WindowedTableRows>
+                        <WindowedTableRows heldCount={quickAddedSecKeys.length}>
                           {quickAddedSecKeys.map((key) =>
                             renderSecretRow(key, overviewRowKey("quick-added-secret", key))
                           )}

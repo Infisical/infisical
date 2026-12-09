@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 
 // A page of up to this many rows renders every row, so find-in-page reaches all of them. Larger
@@ -34,7 +35,16 @@ const rowKeyOf = (target: EventTarget | null, body: HTMLElement) => {
 // data-row-key (its key in `keys`) and includes the rows after it, up to the next keyed row or
 // spacer. Render `items` in order: a gap is a spacer row with data-spacer, and the gap flagged
 // `anchor` takes `anchorRef`.
-export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string[] }) => {
+export const useRowWindow = ({
+  enabled,
+  keys,
+  heldKeys
+}: {
+  enabled: boolean;
+  keys: string[];
+  /** Rows to keep mounted that the user may never press or focus, such as one opened with an editor already showing. */
+  heldKeys?: string[];
+}) => {
   const [anchor, setAnchor] = useState<HTMLTableRowElement | null>(null);
   const [margin, setMargin] = useState(0);
   const [printing, setPrinting] = useState(false);
@@ -43,6 +53,7 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
   const [touched, setTouched] = useState<string[]>([]);
   const windowed = enabled && !printing;
   const signature = keys.join("\n");
+  const heldSignature = (heldKeys ?? []).join("\n");
   const keysRef = useRef(keys);
   useLayoutEffect(() => {
     keysRef.current = keys;
@@ -53,8 +64,10 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
   );
   const held = useMemo(
     () =>
-      touched.flatMap((key) => indexByKey.get(key) ?? []).sort((first, second) => first - second),
-    [touched, indexByKey]
+      [...touched, ...heldSignature.split("\n")]
+        .flatMap((key) => indexByKey.get(key) ?? [])
+        .sort((first, second) => first - second),
+    [touched, heldSignature, indexByKey]
   );
   const scroller = useMemo(() => scrollParent(anchor), [anchor]);
 
@@ -90,6 +103,7 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
     // An item is its keyed row plus the rows that follow it (an expanded row's nested table).
     let index: number | undefined;
     let size = 0;
+    let rowIndex: string | null = null;
     const flush = () => {
       if (index === undefined) return;
       const known = virtualizer.measurementsCache[index]?.size;
@@ -107,6 +121,10 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
         flush();
         index = indexByKey.get(key);
         size = 0;
+        rowIndex = row.getAttribute("aria-rowindex");
+      } else if (rowIndex && row.getAttribute("aria-rowindex") !== rowIndex) {
+        // The rows after an item's first belong to it, so they share its position.
+        row.setAttribute("aria-rowindex", rowIndex);
       }
       if (index !== undefined) size += row.getBoundingClientRect().height;
     });
@@ -138,7 +156,8 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const before = () => setPrinting(true);
+    // The browser lays the page out for print as soon as this returns.
+    const before = () => flushSync(() => setPrinting(true));
     const after = () => setPrinting(false);
     window.addEventListener("beforeprint", before);
     window.addEventListener("afterprint", after);
