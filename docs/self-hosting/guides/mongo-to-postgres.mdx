@@ -52,7 +52,9 @@ Infisical runs on PostgreSQL, and only the PostgreSQL version receives feature u
         image: postgres:16
         restart: always
         environment:
-          POSTGRES_PASSWORD: example
+          POSTGRES_USER: infisical
+          POSTGRES_PASSWORD: infisical
+          POSTGRES_DB: infisical
         ports:
           - "5432:5432"
         volumes:
@@ -116,7 +118,7 @@ The migration script transforms the MongoDB data into its PostgreSQL equivalent.
     Install the script's dependencies:
 
     ```bash
-    cd pg-migrator
+    cd ../pg-migrator
     npm install
     ```
   </Step>

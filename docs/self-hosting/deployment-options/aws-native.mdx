@@ -624,11 +624,11 @@ For production deployments with many users or secrets, increase these values.
   </Accordion>
 
   <Accordion title="VPC endpoints for air-gapped environments">
-    Without internet access, the tasks pull the container image from Amazon ECR through VPC endpoints.
+    Without internet access, the tasks pull the container image from Amazon ECR and read their secrets from SSM Parameter Store through VPC endpoints.
 
     <Steps>
       <Step>
-        Create the VPC endpoints for ECR, the S3 gateway that serves ECR image layers, and CloudWatch Logs:
+        Create the VPC endpoints for ECR, the S3 gateway that serves ECR image layers, SSM Parameter Store, and CloudWatch Logs:
 
         ```bash expandable
         aws ec2 create-vpc-endpoint \
@@ -650,6 +650,13 @@ For production deployments with many users or secrets, increase these values.
           --service-name com.amazonaws.<region>.s3 \
           --vpc-endpoint-type Gateway \
           --route-table-ids <private-route-table-id>
+
+        aws ec2 create-vpc-endpoint \
+          --vpc-id <vpc-id> \
+          --service-name com.amazonaws.<region>.ssm \
+          --vpc-endpoint-type Interface \
+          --subnet-ids <private-subnet-1> <private-subnet-2> \
+          --security-group-ids <vpc-endpoint-sg>
 
         aws ec2 create-vpc-endpoint \
           --vpc-id <vpc-id> \
@@ -819,14 +826,53 @@ For production deployments with many users or secrets, increase these values.
       </Step>
     </Steps>
 
-    To roll back, update the service to the previous revision:
+    The new version may have changed the database schema, so to roll back, restore the pre-upgrade snapshot before you deploy the previous version. You lose any changes made since the upgrade.
 
-    ```bash
-    aws ecs update-service \
-      --cluster infisical-cluster \
-      --service infisical-service \
-      --task-definition infisical:<previous-revision>
-    ```
+    <Steps>
+      <Step>
+        Stop the tasks, so nothing writes to the database:
+
+        ```bash
+        aws ecs update-service --cluster infisical-cluster --service infisical-service --desired-count 0
+        ```
+      </Step>
+      <Step>
+        Restore the snapshot to a new RDS instance, with the same settings as the original:
+
+        ```bash
+        aws rds restore-db-instance-from-db-snapshot \
+          --db-instance-identifier infisical-db-restored \
+          --db-snapshot-identifier infisical-pre-upgrade-<date> \
+          --db-instance-class db.t3.small \
+          --vpc-security-group-ids <rds-sg-id> \
+          --db-subnet-group-name <db-subnet-group> \
+          --multi-az \
+          --no-publicly-accessible
+
+        aws rds wait db-instance-available --db-instance-identifier infisical-db-restored
+        ```
+      </Step>
+      <Step>
+        Point `DB_CONNECTION_URI` at the new instance's endpoint:
+
+        ```bash
+        aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical" --type "SecureString" --overwrite
+        ```
+      </Step>
+      <Step>
+        Deploy the previous revision and start the tasks again:
+
+        ```bash
+        aws ecs update-service \
+          --cluster infisical-cluster \
+          --service infisical-service \
+          --task-definition infisical:<previous-revision> \
+          --desired-count 2
+        ```
+      </Step>
+    </Steps>
+
+    Once Infisical works on the restored instance, delete the original instance.
   </Accordion>
 
   <Accordion title="Monitoring and alerting">
