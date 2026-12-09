@@ -11,6 +11,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { z } from "zod";
 
+import {
+  clearCreatedOrganizationListCache,
+  prepareCreatedOrganizationMfaHandoff
+} from "@app/helpers/organizationCreation";
 import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   fetchOrganizations,
@@ -42,6 +46,7 @@ const formSchema = z.object({
 
 const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { mutateAsync: createOrg } = useCreateOrg({ invalidate: false });
   const { mutateAsync: selectOrg } = useSelectOrganization({ deferLoginRedirect: true });
   const logout = useLogoutUser();
@@ -59,7 +64,10 @@ const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
     const organization = await createOrg({ name });
     const result = await selectOrg({ organizationId: organization.id });
     if (result.isMfaEnabled) {
-      navigate({ to: v4Path("/login/select-organization"), search: { org_id: organization.id } });
+      navigate({
+        to: v4Path("/login/select-organization"),
+        search: prepareCreatedOrganizationMfaHandoff(queryClient, organization.id, result)
+      });
       return;
     }
     localStorage.setItem("orgData.id", organization.id);
@@ -136,7 +144,7 @@ export const NoOrgPage = () => {
         if (result.isMfaEnabled) {
           navigate({
             to: v4Path("/login/select-organization"),
-            search: { org_id: organization.id }
+            search: prepareCreatedOrganizationMfaHandoff(queryClient, organization.id, result)
           });
           return;
         }
@@ -155,6 +163,7 @@ export const NoOrgPage = () => {
           "Created your organization, but couldn't open it automatically. Redirecting..."
         );
         await queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
+        clearCreatedOrganizationListCache(queryClient);
         navigate({ to: v4Path("/login/select-organization") });
       } finally {
         sessionStorage.removeItem(CREATION_STARTED_KEY);

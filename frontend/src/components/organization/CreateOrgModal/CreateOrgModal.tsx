@@ -1,6 +1,7 @@
 import { FC } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import z from "zod";
 
@@ -17,6 +18,7 @@ import {
   FieldLabel,
   Input
 } from "@app/components/v3";
+import { prepareCreatedOrganizationMfaHandoff } from "@app/helpers/organizationCreation";
 import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { useCreateOrg, useLogoutUser, useSelectOrganization } from "@app/hooks/api";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
@@ -37,6 +39,7 @@ interface CreateOrgModalProps {
 
 export const CreateOrgModal: FC<CreateOrgModalProps> = ({ isOpen, onClose, logoutOnClose }) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const {
     control,
@@ -64,7 +67,10 @@ export const CreateOrgModal: FC<CreateOrgModalProps> = ({ isOpen, onClose, logou
     const result = await selectOrg({ organizationId: organization.id });
     if (logoutOnClose) {
       if (result.isMfaEnabled) {
-        navigate({ to: "/login/select-organization", search: { org_id: organization.id } });
+        navigate({
+          to: "/login/select-organization",
+          search: prepareCreatedOrganizationMfaHandoff(queryClient, organization.id, result)
+        });
         return;
       }
       const continuation = consumeLoginRedirectUrl(organization.id);
