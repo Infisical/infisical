@@ -41,6 +41,8 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { useDebounce, useTimedReset } from "@app/hooks";
 import { AgentVaultMemberType, AgentVaultSessionErrorCode } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -560,6 +562,11 @@ const NeedsSetupNotice = ({
 }) => {
   const { details, detailedNeedsSetup, isDetailsFailed, needsSetup, pickedNeedsSetup } =
     useServicesNeedingSetup(projectId, accessBundle, selectedServices);
+  const { permission } = useProjectPermission(projectId);
+  // An admin can pick services they reach through their role alone, which only the All view lists.
+  const servicesSearch = canManageAgentVaultServices(permission)
+    ? { ...allResourcesSearch, requiresSetup: true }
+    : { requiresSetup: true };
   const shownNeedsSetup = needsSetup.length > 4 ? needsSetup.slice(0, 3) : needsSetup;
   const hiddenNeedsSetupCount = needsSetup.length - shownNeedsSetup.length;
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
@@ -646,7 +653,7 @@ const NeedsSetupNotice = ({
                   <Link
                     to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
                     params={{ orgId, projectId }}
-                    search={{ requiresSetup: true }}
+                    search={servicesSearch}
                   >
                     {`${hiddenNeedsSetupCount} more on the Services page`}
                   </Link>

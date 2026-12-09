@@ -24,6 +24,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { PageLoader } from "../../shell/project-gate";
 import {
   CreateSessionButton,
   CreateSessionSheet
@@ -51,15 +52,21 @@ const FILTER_FIELDS: FilterBarField[] = [
 ];
 const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 
-const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+const Services = ({
+  orgId,
+  projectId,
+  isAll
+}: {
+  orgId: string;
+  projectId: string;
+  isAll: boolean;
+}) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate();
-  const { requiresSetup, selectedTab } = useSearch({ from: route });
-  const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
+  const { requiresSetup } = useSearch({ from: route });
+  const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
-  const isAll = isAllResourcesView(selectedTab, canManageServices);
-  // Setup is about the caller's own personal values, so only their own list filters by it.
-  const onlyRequiringSetup = !isAll && Boolean(requiresSetup);
+  const onlyRequiringSetup = Boolean(requiresSetup);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [sort, setSort] = useState(DEFAULT_SORT);
@@ -111,8 +118,8 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       size="sm"
       media="bare"
       icon="proxy"
-      title="No services yet"
-      description="No access bundle granted to you holds a service yet. Ask an admin to grant you one."
+      title="No services granted to you"
+      description="Ask an admin to grant you an access bundle with the services you need."
     />
   );
   if (canManageServices && !isAll)
@@ -227,7 +234,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           label="Service filters"
           editor="batched"
           searchValue={search}
-          fields={isAll ? undefined : FILTER_FIELDS}
+          fields={FILTER_FIELDS}
           value={onlyRequiringSetup ? [{ field: "setup", values: ["requires-setup"] }] : []}
           onChange={(next) => setRequiringSetup(next.some((filter) => filter.field === "setup"))}
           search={
@@ -251,7 +258,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           fromAllView={isAll}
           services={services}
           canManage={canManageServices}
-          loading={isPending || isPermissionPending}
+          loading={isPending}
           sort={sort}
           onSortChange={(next) => {
             setSort(next.columnId in ORDER_BY ? next : DEFAULT_SORT);
@@ -304,7 +311,15 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   );
 };
 
+// Which view a link opens depends on the caller's permissions, so the page waits for them rather than showing one view
+// and then the other. Each view starts with its own search, sort and page.
 export const AgentVaultServicesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  return <Services key={projectId} orgId={orgId} projectId={projectId} />;
+  const { selectedTab } = useSearch({ from: route });
+  const { permission, isPending } = useProjectPermission(projectId);
+  if (isPending) return <PageLoader label="Loading services" />;
+  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultServices(permission));
+  return (
+    <Services key={`${projectId}:${isAll}`} orgId={orgId} projectId={projectId} isAll={isAll} />
+  );
 };

@@ -57,10 +57,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import {
-  CreateSessionButton,
-  CreateSessionSheet
-} from "../AgentVaultSessionsPage/create-session-sheet";
+import { CreateSessionSheet } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AddBundleServicesDialog, AddBundleSkillsDialog } from "../resources/add-to-bundle-dialogs";
 import { targetOf, AgentVaultDocs } from "../resources/agent-vault-utils";
@@ -86,15 +83,7 @@ const COMPARE: Record<string, (a: TAgentVaultService, b: TAgentVaultService) => 
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
 };
 
-const ReadyAlert = ({
-  orgId,
-  projectId,
-  onCreateSession
-}: {
-  orgId: string;
-  projectId: string;
-  onCreateSession: () => void;
-}) => {
+const ReadyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { data } = useV4Adapter("agentVault").useSessions(
     orgId,
     projectId,
@@ -103,14 +92,7 @@ const ReadyAlert = ({
   );
   if (data?.totalCount !== 0) return null;
   return (
-    <Alert
-      tone="info"
-      actions={
-        <Button variant="outline" size="sm" onClick={onCreateSession}>
-          Create session
-        </Button>
-      }
-    >
+    <Alert tone="info">
       This bundle is ready. Create a session with it to give an agent access.
     </Alert>
   );
@@ -293,7 +275,7 @@ const AccessBundleDetail = ({
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate({ from: route });
-  const { permission } = useProjectPermission(projectId);
+  const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
   const canReadSkills = permission.can(
     ProjectPermissionAgentVaultSkillActions.Read,
     ProjectPermissionSub.AgentVaultSkills
@@ -366,7 +348,8 @@ const AccessBundleDetail = ({
     return sort.direction === "asc" ? ordered : ordered.reverse();
   }, [accessBundle, search, sort]);
 
-  if (isPending)
+  // The breadcrumb names the view, which depends on the caller's permissions.
+  if (isPending || isPermissionPending)
     return (
       <>
         <PageTitle title="Access Bundle" />
@@ -413,12 +396,10 @@ const AccessBundleDetail = ({
             }
             actions={
               <Inline gap={8} wrap={false}>
-                <CreateSessionButton
-                  orgId={orgId}
-                  projectId={projectId}
-                  variant="outline"
-                  onClick={() => setIsStartingSession(true)}
-                />
+                {/* Only a bundle the caller reaches opens here, so they can always start a session from it. */}
+                <Button variant="outline" icon="plus" onClick={() => setIsStartingSession(true)}>
+                  Create session
+                </Button>
                 {(canManageBundleMembers || canEditBundle || canDeleteBundle) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -468,11 +449,7 @@ const AccessBundleDetail = ({
               </Alert>
             )}
             {canReadAnySession && accessBundle.services.length > 0 && (
-              <ReadyAlert
-                orgId={orgId}
-                projectId={projectId}
-                onCreateSession={() => setIsStartingSession(true)}
-              />
+              <ReadyAlert orgId={orgId} projectId={projectId} />
             )}
             <Card
               variant="framed"
@@ -579,11 +556,7 @@ const AccessBundleDetail = ({
         orgId={orgId}
         projectId={projectId}
         open={isStartingSession}
-        accessBundle={{
-          id: accessBundle.id,
-          name: accessBundle.name,
-          servicesRequiringSetup: needsSetup.map(({ id, name }) => ({ id, name }))
-        }}
+        accessBundle={{ id: accessBundle.id, name: accessBundle.name }}
         onOpenChange={setIsStartingSession}
       />
       {editing && (

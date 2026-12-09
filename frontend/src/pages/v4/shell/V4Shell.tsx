@@ -187,6 +187,7 @@ export const V4Shell = ({
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
+    located.level === "agent-vault",
     located.level === "agent-vault" ? loadedProjectId : undefined
   );
   const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
@@ -296,7 +297,17 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
-        ...(at.group ? [{ label: at.group.label, href: resolve(`${base}${at.group.path}`) }] : []),
+        ...(at.group
+          ? [
+              {
+                label: at.group.label,
+                // A group can open a view of its page, such as All resources, that only its search selects.
+                href: resolve(
+                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
+                )
+              }
+            ]
+          : []),
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 

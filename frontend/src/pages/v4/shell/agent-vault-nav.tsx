@@ -30,10 +30,14 @@ const attention = (tone: "warn" | "bad") => (
   </>
 );
 
-export const useAgentVaultNav = (orgId: string, projectId: string | undefined) => {
+export const useAgentVaultNav = (
+  orgId: string,
+  isAgentVault: boolean,
+  projectId: string | undefined
+) => {
   const enabled = Boolean(projectId);
   const id = projectId ?? "";
-  const { permission } = useProjectPermission(id);
+  const { permission, isPending: isPermissionPending } = useProjectPermission(id);
   const canReadSettings =
     enabled && permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
   const settingsAdapter = useV4Adapter("agentVaultSettings");
@@ -72,10 +76,13 @@ export const useAgentVaultNav = (orgId: string, projectId: string | undefined) =
   const canManageSkills = canManageAgentVaultSkills(permission);
   const canManageHooks = canManageAgentVaultHooks(permission);
   const canManageProxies = canManageAgentVaultProxies(permission);
+  // Until the project and its permissions load, every gated row stays hidden, so a member never sees an admin row
+  // and an admin's rows appear once.
+  const isResolved = enabled && !isPermissionPending;
   // Administration rows check a write action, or a member's read access would put them back in the sidebar.
   const hidden = useMemo(
     () =>
-      enabled
+      isAgentVault
         ? (
             [
               ["skills", canReadSkills],
@@ -92,11 +99,12 @@ export const useAgentVaultNav = (orgId: string, projectId: string | undefined) =
               ["settings", canReadSettings]
             ] as const
           )
-            .filter(([, isAllowed]) => !isAllowed)
+            .filter(([, isAllowed]) => !isResolved || !isAllowed)
             .map(([itemId]) => itemId)
         : [],
     [
-      enabled,
+      isAgentVault,
+      isResolved,
       canReadSkills,
       canReadAnySession,
       canManageBundles,

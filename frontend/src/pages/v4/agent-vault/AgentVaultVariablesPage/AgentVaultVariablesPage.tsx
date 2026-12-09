@@ -62,6 +62,7 @@ import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
@@ -623,11 +624,13 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   );
 };
 
-// The sidebar picks the scope: Personal variables under My resources, Global variables under Administration.
+// The sidebar picks the scope: Personal variables under My resources, Global variables under Administration. Which
+// one a link opens depends on the caller's permissions, so the page waits for them.
 export const AgentVaultVariablesPage = () => {
   const { projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
+  if (isPending) return <PageLoader label="Loading variables" />;
   const canReadGlobalVariables = permission.can(
     ProjectPermissionAgentVaultVariableActions.Read,
     ProjectPermissionSub.AgentVaultVariables
@@ -651,9 +654,7 @@ export const AgentVaultVariablesPage = () => {
           }
           badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
         />
-        {!isPending && (
-          <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
-        )}
+        <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
       </Stack>
     </TooltipProvider>
   );

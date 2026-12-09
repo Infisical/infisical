@@ -146,7 +146,14 @@ export const useOpenAgentVaultSetupStep = (
   return (step: AgentVaultSetupStep) => {
     const link = agentVaultSetupStepLink(step, orgId, projectId, progress.newestBundle?.id);
     const opensCreate = doesStepOpenCreate(step, progress);
-    const isHere = Boolean(matchRoute({ to: link.to, params: link.params as never }));
+    // My and All access bundles share a path, so only the search tells them apart.
+    const isHere = Boolean(
+      matchRoute({
+        to: link.to,
+        params: link.params as never,
+        search: ("search" in link ? link.search : undefined) as never
+      })
+    );
     if (isHere && !opensCreate) return;
     navigate({
       to: link.to,

@@ -38,6 +38,7 @@ import { AccessRestricted } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { DateCell } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
@@ -198,15 +199,20 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
     )
   };
 
+  const canManageSkills = canManageAgentVaultSkills(permission);
   let empty = (
     <EmptyState
       size="sm"
       media="bare"
       icon="book"
       title="No skills granted to you"
-      description="Skills in the access bundles granted to you show up here."
+      description={
+        canManageSkills
+          ? "Skills in the access bundles granted to you show up here."
+          : "Ask an admin to grant you an access bundle with the skills you need."
+      }
       actions={
-        canManageAgentVaultSkills(permission) ? (
+        canManageSkills ? (
           <Button variant="outline" onClick={() => navigate({ search: allResourcesSearch })}>
             View all skills
           </Button>
@@ -322,11 +328,13 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
 };
 
 // My skills lists the skills in bundles granted to the caller. All skills is the library, which lists every
-// skill in the project, so it is for whoever can change it.
+// skill in the project, so it is for whoever can change it. Which view a link opens depends on the caller's
+// permissions, so the page waits for them rather than showing one view and then the other.
 export const AgentVaultSkillsPage = () => {
   const { projectId } = useParams({ from: route });
   const { selectedTab } = useSearch({ from: route });
   const { permission, isPending } = useProjectPermission(projectId);
+  if (isPending) return <PageLoader label="Loading skills" />;
   const isAll = isAllResourcesView(selectedTab, canManageAgentVaultSkills(permission));
   const canRead = permission.can(
     ProjectPermissionAgentVaultSkillActions.Read,
@@ -335,7 +343,7 @@ export const AgentVaultSkillsPage = () => {
   return (
     <TooltipProvider>
       <PageTitle title={isAll ? "All Skills" : "Skills"} />
-      {isPending || canRead ? (
+      {canRead ? (
         <Skills key={`${projectId}:${isAll}`} projectId={projectId} isAll={isAll} />
       ) : (
         <AccessRestricted />

@@ -38,6 +38,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { PageLoader } from "../../shell/project-gate";
 import {
   CreateSessionButton,
   CreateSessionSheet,
@@ -64,13 +65,19 @@ const DEFAULT_SORT = {
   direction: "desc" as const
 };
 
-const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+const AccessBundles = ({
+  orgId,
+  projectId,
+  isAll
+}: {
+  orgId: string;
+  projectId: string;
+  isAll: boolean;
+}) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate();
-  const { selectedTab } = useSearch({ from: route });
-  const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
+  const { permission } = useProjectPermission(projectId);
   const canManageBundles = canManageAgentVaultAccessBundles(permission);
-  const isAll = isAllResourcesView(selectedTab, canManageBundles);
   const detailSearch = isAll ? allResourcesSearch : undefined;
   const canBundles = (action: ProjectPermissionAgentVaultAccessBundleActions) =>
     permission.can(action, ProjectPermissionSub.AgentVaultAccessBundles);
@@ -259,7 +266,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
       size="sm"
       media="bare"
       icon="package"
-      title="No access bundles available"
+      title="No access bundles granted to you"
       description="Ask an admin to grant you an access bundle."
     />
   );
@@ -372,7 +379,7 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
           label="Access bundles"
           rows={bundles}
           columns={columns}
-          loading={isPending || isPermissionPending}
+          loading={isPending}
           getRowId={(bundle) => bundle.id}
           rowLabel={(bundle) => bundle.name}
           rowActions={rowActions}
@@ -446,7 +453,20 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
   );
 };
 
+// Which view a link opens depends on the caller's permissions, so the page waits for them rather than showing one view
+// and then the other. Each view starts with its own search, sort and page.
 export const AgentVaultAccessBundlesPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  return <AccessBundles key={projectId} orgId={orgId} projectId={projectId} />;
+  const { selectedTab } = useSearch({ from: route });
+  const { permission, isPending } = useProjectPermission(projectId);
+  if (isPending) return <PageLoader label="Loading access bundles" />;
+  const isAll = isAllResourcesView(selectedTab, canManageAgentVaultAccessBundles(permission));
+  return (
+    <AccessBundles
+      key={`${projectId}:${isAll}`}
+      orgId={orgId}
+      projectId={projectId}
+      isAll={isAll}
+    />
+  );
 };
