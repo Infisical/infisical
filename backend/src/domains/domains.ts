@@ -61,6 +61,7 @@ export type TDomainDeps = {
     | "LICENSE_SERVER_V2_SERVICE_KEY"
     | "LICENSE_SERVER_URL"
     | "INTERNAL_REGION"
+    | "INFISICAL_PLATFORM_VERSION"
     | "isCloud"
     | "SITE_URL"
     | "isProductionMode"
@@ -191,7 +192,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
   });
 
-  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
+  const licenseEe = new LicenseEeModule({
+    envConfig: deps.envConfig,
+    instanceOrgs: OrganizationsModule.instanceOrgReader(deps.db)
+  });
   const license = await LicenseModule.create({
     keyStore: deps.keyStore,
     queueService: deps.queueService,

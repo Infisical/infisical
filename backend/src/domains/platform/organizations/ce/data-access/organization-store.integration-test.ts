@@ -305,3 +305,30 @@ describe("OrganizationsService organization names", () => {
     });
   });
 });
+
+describe("OrganizationStore.findOldestRootOrgId", () => {
+  const h = setupIntegration({ freshDatabase: true });
+
+  const orgCreatedAt = async (createdAt: string, tree: { rootOrgId?: string } = {}) => {
+    const org = await h.factories.organization(
+      tree.rootOrgId ? { rootOrgId: tree.rootOrgId, parentOrgId: tree.rootOrgId } : {}
+    );
+    // createdAt is immutable through the typed builder, so backdate it directly.
+    await h.db.raw(`UPDATE ?? SET "createdAt" = ? WHERE id = ?`, [TableName.Organization, new Date(createdAt), org.id]);
+    return org;
+  };
+
+  test("should find the oldest top-level org, never a sub-org", async () => {
+    // Setup
+    const oldest = await orgCreatedAt("2000-01-02T00:00:00Z");
+    await orgCreatedAt("2000-01-03T00:00:00Z");
+    await orgCreatedAt("2000-01-01T00:00:00Z", { rootOrgId: oldest.id });
+    const store = new OrganizationStore(poolStoreConnection(h.db));
+
+    // Action
+    const found = await store.findOldestRootOrgId({ readFrom: ReadFrom.Primary });
+
+    // Assert
+    expect(found).toBe(oldest.id);
+  });
+});

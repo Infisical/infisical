@@ -56,12 +56,19 @@ import {
 } from "./errors";
 import { createSelfHostedTokenProvider } from "./token-provider";
 
+export type TInstanceOrgReader = { findOldestRootOrgId(): Promise<string | null> };
+
 export type TLicenseServerClientConfig = {
   envConfig: Pick<
     TEnvConfig,
-    "LICENSE_SERVER_V2_SERVICE_KEY" | "LICENSE_SERVER_URL" | "LICENSE_KEY" | "INTERNAL_REGION"
+    | "LICENSE_SERVER_V2_SERVICE_KEY"
+    | "LICENSE_SERVER_URL"
+    | "LICENSE_KEY"
+    | "INTERNAL_REGION"
+    | "INFISICAL_PLATFORM_VERSION"
   >;
   isOffline: boolean;
+  instanceOrgs: TInstanceOrgReader;
 };
 
 // invalidate is set only for a cached token, so a 401 can drop it and retry once with a fresh one.
@@ -145,7 +152,10 @@ const allowsUsageReports = (serverUrl: string): boolean => {
   return false;
 };
 
-const connect = (envConfig: TLicenseServerClientConfig["envConfig"]): TLicenseServerConnection | null => {
+const connect = (
+  envConfig: TLicenseServerClientConfig["envConfig"],
+  instanceOrgs: TInstanceOrgReader
+): TLicenseServerConnection | null => {
   const serverUrl = envConfig.LICENSE_SERVER_URL;
   if (!serverUrl) {
     logger.warn("license-client: LICENSE_SERVER_URL is not set; serving feature fallbacks");
@@ -156,7 +166,13 @@ const connect = (envConfig: TLicenseServerClientConfig["envConfig"]): TLicenseSe
   if (envConfig.LICENSE_KEY) {
     return {
       serverUrl,
-      auth: createSelfHostedTokenProvider(envConfig.LICENSE_KEY, { serverUrl }),
+      auth: createSelfHostedTokenProvider(envConfig.LICENSE_KEY, {
+        serverUrl,
+        getInstanceIdentity: async () => ({
+          orgId: await instanceOrgs.findOldestRootOrgId(),
+          version: envConfig.INFISICAL_PLATFORM_VERSION
+        })
+      }),
       isSelfHosted: true,
       reportsUsage: allowsUsageReports(serverUrl),
       region
@@ -244,9 +260,13 @@ export class LicenseServerClient
 {
   constructor(private readonly connection: TLicenseServerConnection | null) {}
 
-  static fromConfig({ envConfig, isOffline }: TLicenseServerClientConfig): LicenseServerClient {
+  static fromConfig({ isOffline, envConfig, instanceOrgs }: TLicenseServerClientConfig): LicenseServerClient {
     if (isOffline) return new LicenseServerClient(null);
-    return new LicenseServerClient(connect(envConfig));
+    return new LicenseServerClient(connect(envConfig, instanceOrgs));
+  }
+
+  renewInstanceToken(): void {
+    this.connection?.auth.invalidate?.();
   }
 
   // False for unlicensed self-hosted or offline licenses, so callers can skip work that would no-op.
