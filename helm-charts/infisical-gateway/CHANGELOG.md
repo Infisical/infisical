@@ -1,3 +1,7 @@
+## 1.6.2 (Unreleased)
+* Bumped the default CLI image from `0.44.6` to `0.45.18`.
+* The gateway's TLS listener now accepts only TLS 1.3, which Infisical and the CLI already support. Its SSH connection to the relay prefers the hybrid `mlkem768x25519-sha256` key exchange and falls back to classical key exchange with older relays.
+
 ## 1.6.1 (Unreleased)
 * Bumped the default CLI image from `0.43.134` to `0.44.6`.
 
