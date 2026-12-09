@@ -9,7 +9,7 @@ import {
   useState
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import axios from "axios";
 import { addSeconds, format, formatISO } from "date-fns";
 import { ArrowRight, ChevronRight, Search } from "lucide-react";
@@ -41,6 +41,7 @@ import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { getApiErrorMessage } from "@app/helpers/errors";
+import { resolveOrganizationLoginNavigation } from "@app/helpers/sessionStorage";
 import { useToggle } from "@app/hooks";
 import {
   TOrgWithSubOrgs,
@@ -127,7 +128,6 @@ const listHeightClass = "h-[clamp(12rem,calc(100dvh_-_24rem),28rem)]";
 export const SelectOrgPage = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const router = useRouter();
   const search = useSearch({ from: ROUTE_PATHS.Auth.SelectOrgPage.id });
   const { autoSelectErrorMessage } = useRouteContext({ from: ROUTE_PATHS.Auth.SelectOrgPage.id });
 
@@ -140,7 +140,7 @@ export const SelectOrgPage = () => {
   } = search;
 
   const { data: orgs, isPending: orgsLoading } = useGetOrganizationsWithSubOrgs();
-  const selectOrg = useSelectOrganization();
+  const selectOrg = useSelectOrganization({ deferLoginRedirect: true });
   const { data: user, isPending: userLoading } = useGetUser();
   const logout = useLogoutUser();
 
@@ -271,9 +271,15 @@ export const SelectOrgPage = () => {
       return;
     }
 
-    await router.invalidate();
+    const navigation = resolveOrganizationLoginNavigation({
+      organizationId: targetOrgId,
+      isMfaEnabled,
+      callbackPort,
+      needsFactorSetup,
+      redirectTo
+    });
 
-    if (isMfaEnabled) {
+    if (navigation.kind === "mfa") {
       SecurityClient.setMfaToken(token);
       if (mfaMethod) {
         setRequiredMfaMethod(mfaMethod);
@@ -283,7 +289,7 @@ export const SelectOrgPage = () => {
       return;
     }
 
-    if (callbackPort) {
+    if (navigation.kind === "cli") {
       let error: string | null = null;
 
       if (!user?.email) error = "User email not found";
@@ -305,7 +311,7 @@ export const SelectOrgPage = () => {
         JSON.stringify({
           expiry: formatISO(addSeconds(new Date(), 30)),
           data: window.btoa(JSON.stringify(payload)),
-          callbackPort
+          callbackPort: navigation.callbackPort
         })
       );
       setAuthToken(token);
@@ -313,10 +319,13 @@ export const SelectOrgPage = () => {
     } else {
       setAuthToken(token);
       createNotification({ text: "Successfully logged in", type: "success" });
-      if (needsFactorSetup) {
+      if (navigation.kind === "factor-setup") {
         navigate({ to: "/personal-settings", search: { selectedTab: "authentication" } });
-      } else if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
-        navigate({ href: redirectTo });
+      } else if (navigation.kind === "explicit") {
+        navigate({ href: navigation.href });
+      } else if (navigation.kind === "continuation") {
+        localStorage.setItem("orgData.id", targetOrgId);
+        window.location.assign(navigation.href);
       } else {
         navigateUserToOrg({ navigate, organizationId: targetOrgId });
       }

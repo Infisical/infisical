@@ -17,6 +17,7 @@ import {
   FieldLabel,
   Input
 } from "@app/components/v3";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { useCreateOrg, useLogoutUser, useSelectOrganization } from "@app/hooks/api";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
 
@@ -52,13 +53,27 @@ export const CreateOrgModal: FC<CreateOrgModalProps> = ({ isOpen, onClose, logou
   const { mutateAsync: createOrg } = useCreateOrg({
     invalidate: false
   });
-  const { mutateAsync: selectOrg } = useSelectOrganization();
+  const { mutateAsync: selectOrg } = useSelectOrganization({
+    deferLoginRedirect: Boolean(logoutOnClose)
+  });
   const logout = useLogoutUser();
 
   const onFormSubmit = async ({ name }: FormData) => {
     const organization = await createOrg({ name });
 
-    await selectOrg({ organizationId: organization.id });
+    const result = await selectOrg({ organizationId: organization.id });
+    if (logoutOnClose) {
+      if (result.isMfaEnabled) {
+        navigate({ to: "/login/select-organization", search: { org_id: organization.id } });
+        return;
+      }
+      const continuation = consumeLoginRedirectUrl(organization.id);
+      if (continuation) {
+        localStorage.setItem("orgData.id", organization.id);
+        window.location.assign(continuation);
+        return;
+      }
+    }
 
     createNotification({
       text: "Successfully created organization",

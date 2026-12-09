@@ -46,7 +46,7 @@ export const authenticateSession = async ({
 
       // persist current URL in session storage so that we can come back to this after successful login. Long enough
       // to find a password and pass MFA: an app's sign-in link (such as an MCP client's) often lands here signed out.
-      storeLoginRedirectUrl();
+      storeLoginRedirectUrl(location.href);
 
       context.queryClient.removeQueries({
         queryKey: authKeys.getAuthToken
@@ -62,6 +62,7 @@ export const authenticateSession = async ({
     location.pathname !== "/organizations/none" &&
     location.pathname !== "/organizations/onboarding"
   ) {
+    storeLoginRedirectUrl(location.href);
     throw redirect({ to: "/login/select-organization" });
   }
 

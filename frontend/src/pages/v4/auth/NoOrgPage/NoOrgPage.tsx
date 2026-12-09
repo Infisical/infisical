@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   fetchOrganizations,
   organizationKeys,
@@ -42,7 +43,7 @@ const formSchema = z.object({
 const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
   const navigate = useNavigate();
   const { mutateAsync: createOrg } = useCreateOrg({ invalidate: false });
-  const { mutateAsync: selectOrg } = useSelectOrganization();
+  const { mutateAsync: selectOrg } = useSelectOrganization({ deferLoginRedirect: true });
   const logout = useLogoutUser();
   const {
     register,
@@ -56,8 +57,17 @@ const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
   const onSubmit = async ({ name }: z.infer<typeof formSchema>) => {
     if (isPreview) return;
     const organization = await createOrg({ name });
-    await selectOrg({ organizationId: organization.id });
+    const result = await selectOrg({ organizationId: organization.id });
+    if (result.isMfaEnabled) {
+      navigate({ to: v4Path("/login/select-organization"), search: { org_id: organization.id } });
+      return;
+    }
     localStorage.setItem("orgData.id", organization.id);
+    const continuation = consumeLoginRedirectUrl(organization.id);
+    if (continuation) {
+      window.location.assign(continuation);
+      return;
+    }
     toast.success("Successfully created organization");
     navigate({ to: v4Path("/organizations/$orgId/projects"), params: { orgId: organization.id } });
   };
@@ -96,7 +106,7 @@ export const NoOrgPage = () => {
   const queryClient = useQueryClient();
   const { preview } = useSearch({ from: "/v4/organizations/none" });
   const { mutateAsync: createOrg } = useCreateOrg({ invalidate: false });
-  const { mutateAsync: selectOrg } = useSelectOrganization();
+  const { mutateAsync: selectOrg } = useSelectOrganization({ deferLoginRedirect: true });
   const hasRun = useRef(false);
   const [failed, setFailed] = useState(preview === "failed");
 
@@ -122,8 +132,20 @@ export const NoOrgPage = () => {
       }
 
       try {
-        await selectOrg({ organizationId: organization.id });
+        const result = await selectOrg({ organizationId: organization.id });
+        if (result.isMfaEnabled) {
+          navigate({
+            to: v4Path("/login/select-organization"),
+            search: { org_id: organization.id }
+          });
+          return;
+        }
         localStorage.setItem("orgData.id", organization.id);
+        const continuation = consumeLoginRedirectUrl(organization.id);
+        if (continuation) {
+          window.location.assign(continuation);
+          return;
+        }
         navigate({
           to: v4Path("/organizations/$orgId/projects"),
           params: { orgId: organization.id }
