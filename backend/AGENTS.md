@@ -1054,7 +1054,7 @@ The certificate details page shows who revoked, renewed or deleted a certificate
 - A revocation through `$completeRevocation` takes a required `revokedBy`. A path that writes `status: revoked`
   itself (the DigiCert revocation sync) also writes `revokedByActorType` and `revokedVia`.
 - A revocation the CA reports it had already made is the CA's, not the requester's: pass the upstream result through
-  `$revokerAfterCa`. A code signing revocation that waits for DigiCert's approval stores its requester on the signer
+  `$revocationAfterCa`, which credits the CA with reason Unspecified. A code signing revocation that waits for DigiCert's approval stores its requester on the signer
   revocation row (`requestedBy*`) and completes with it.
 - A deletion passes `actorType` and `via` to `softDeleteCertificates`, and the name through `$softDeleteCertificate`.
 - A renewal records the requester on the certificate request that produces the replacement (`requestedBy` on
