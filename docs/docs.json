@@ -1413,7 +1413,15 @@
                   "documentation/platform/admin-panel/server-admin",
                   "self-hosting/guides/upgrading-infisical",
                   "self-hosting/guides/replication",
-                  "self-hosting/guides/production-hardening",
+                  {
+                    "group": "Production hardening",
+                    "root": "self-hosting/guides/production-hardening",
+                    "pages": [
+                      "self-hosting/guides/production-hardening/docker",
+                      "self-hosting/guides/production-hardening/kubernetes",
+                      "self-hosting/guides/production-hardening/linux-package"
+                    ]
+                  },
                   "self-hosting/guides/rotating-the-encryption-key",
                   "self-hosting/guides/monitoring-telemetry",
                   "self-hosting/guides/mongo-to-postgres"
