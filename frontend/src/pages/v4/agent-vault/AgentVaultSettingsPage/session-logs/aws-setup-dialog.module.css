@@ -1,0 +1,28 @@
+/* Both steps share one cell, so the dialog stays put when switching. */
+.panels {
+  display: grid;
+}
+.panels > * {
+  grid-area: 1 / 1;
+}
+.panels > [data-state="inactive"] {
+  visibility: hidden;
+}
+/* The CORS step sets the cell's height. The IAM step adds none, so its longer policy scrolls in what is left. */
+.fill {
+  contain: size;
+}
+.fill > [data-slot="stack"] {
+  height: 100%;
+}
+.fillCode,
+.fillCode > :has(> [data-slot="code-block-content"]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.fillCode [data-slot="code-block-content"] {
+  flex: 1;
+  min-height: 0;
+}
