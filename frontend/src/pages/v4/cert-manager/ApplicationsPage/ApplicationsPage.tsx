@@ -81,6 +81,7 @@ const Page = () => {
     setJoining(application.id);
     try {
       await joinApplication.mutateAsync({ applicationId: application.id });
+      saved(`Joined ${application.name} as admin`);
       await navigate({ to: detailPath, params: { orgId, applicationName: application.name } });
     } catch (joinError) {
       failed("Failed to join application", joinError);

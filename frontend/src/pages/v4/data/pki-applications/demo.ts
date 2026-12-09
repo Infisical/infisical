@@ -399,6 +399,7 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       updatedAt: now()
     };
     demoApplications.update((current) => [...current, created]);
+    addMember(created.id, "user", DEMO_USER_ID, "admin");
     demoProfiles.update((current) => [
       ...current,
       ...profileIds.map((profileId) => ({

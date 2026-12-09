@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Badge,
@@ -156,11 +157,13 @@ export const ApplicationsPage = () => {
     joinApplication.mutate(
       { applicationId: app.id, userIds: [user.id], role: "admin" },
       {
-        onSuccess: () =>
+        onSuccess: () => {
+          createNotification({ type: "success", text: `Joined ${app.name} as Admin` });
           navigate({
             to: "/organizations/$orgId/cert-manager/applications/$applicationName",
             params: { orgId: currentProject.orgId, applicationName: app.name }
-          })
+          });
+        }
       }
     );
   const [configureProfilesApp, setConfigureProfilesApp] = useState<TPkiApplication | null>(null);

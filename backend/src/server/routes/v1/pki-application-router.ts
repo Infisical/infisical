@@ -27,7 +27,7 @@ const ApplicationListItemSchema = PkiApplicationsSchema.extend({
   profileCount: z.number().int().nonnegative(),
   memberCount: z.number().int().nonnegative(),
   certificateCount: z.number().int().nonnegative(),
-  isMember: z.boolean()
+  isMember: z.boolean().describe(PKI_APPLICATIONS.LIST.isMemberField)
 });
 
 export const registerPkiApplicationRouter = async (server: FastifyZodProvider) => {
