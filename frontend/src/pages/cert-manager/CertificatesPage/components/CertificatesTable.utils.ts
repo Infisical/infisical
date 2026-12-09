@@ -446,7 +446,7 @@ export const getProviderReference = (metadata?: TCertificateExternalMetadata | n
         caType: metadata.type,
         provider: "DigiCert CertCentral",
         references: [
-          { label: "Order ID", value: String(metadata.orderId) },
+          { label: "DigiCert Order ID", value: String(metadata.orderId) },
           ...(metadata.certificateId !== undefined
             ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
             : [])
