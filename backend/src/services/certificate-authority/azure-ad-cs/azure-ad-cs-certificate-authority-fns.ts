@@ -953,6 +953,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
       } catch (error) {
         const isOidError =
           error instanceof BadRequestError &&
+          !(error instanceof CaOrderOutcomeUnknownError) &&
           (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"));
 
         if (isOidError && oidRetryCount < maxOidRetries) {
@@ -1326,6 +1327,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
         (error: unknown) => {
           if (
             error instanceof BadRequestError &&
+            !(error instanceof CaOrderOutcomeUnknownError) &&
             (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"))
           ) {
             throw new ExternalCaPendingError({

@@ -45,10 +45,11 @@ const buildFns = () =>
     }
   } as unknown as Parameters<typeof AzureAdCsCertificateAuthorityFns>[0]);
 
-const orderCertificate = () =>
+const orderCertificate = (template?: string) =>
   buildFns().orderCertificate({
     caId: "ca-1",
     commonName: "app.example.com",
+    template,
     validity: { ttl: "30d" },
     keyAlgorithm: CertKeyAlgorithm.ECDSA_P256
   });
@@ -87,6 +88,13 @@ describe("Azure AD CS certificate submission", () => {
   it("a server error on the submission is outcome unknown", async () => {
     post.mockRejectedValue(axiosError("ERR_BAD_RESPONSE", 503));
     await expect(orderCertificate()).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+  });
+
+  it("a lost response stays outcome unknown when the template name looks like an OID error", async () => {
+    post.mockRejectedValue(axiosError("ERR_BAD_RESPONSE", 503));
+    const error = await orderCertificate("OID resolution error").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CaOrderOutcomeUnknownError);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it("a server certificate that can't be verified is a TLS trust error, not outcome unknown", async () => {
