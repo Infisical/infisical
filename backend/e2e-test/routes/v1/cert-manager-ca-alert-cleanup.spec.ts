@@ -2,12 +2,12 @@ import { seedData1 } from "@app/db/seed-data";
 
 import { createAlert, getAlert } from "../../testUtils/alerts";
 import { createActiveCertManagerProject, createInternalRootCa, deleteInternalCa } from "../../testUtils/cert-manager";
+import { createIsolatedOrgAndProject } from "../../testUtils/fixtures";
 import { overrideLicenseFeatures } from "../../testUtils/license";
-import { request } from "../../testUtils/request";
 
-const createCaAlert = (dto: { name: string; caIds: string[] }) =>
+const createCaAlert = (dto: { authToken: string; name: string; caIds: string[] }) =>
   createAlert({
-    authToken: jwtAuthToken,
+    authToken: dto.authToken,
     body: {
       name: dto.name,
       resourceType: "cert-manager.certificate-authority",
@@ -24,35 +24,46 @@ const createCaAlert = (dto: { name: string; caIds: string[] }) =>
     }
   });
 
-const alertStatus = (alertId: string) =>
-  request(
-    { method: "GET", url: `/api/v1/alerts/${alertId}`, headers: { authorization: `Bearer ${jwtAuthToken}` } },
-    (res) => res.statusCode
-  );
-
 describe("CA alert cleanup on CA deletion", async () => {
   let restoreLicense: () => void;
-  beforeAll(() => {
+  let cleanupOrg: () => Promise<void>;
+  let authToken = "";
+  let projectId = "";
+
+  beforeAll(async () => {
     restoreLicense = overrideLicenseFeatures({ maxCas: 100, maxInternalCas: 100 });
+    const isolated = await createIsolatedOrgAndProject("ca-alert-cleanup");
+    authToken = isolated.authToken;
+    cleanupOrg = isolated.cleanup;
+    projectId = await createActiveCertManagerProject(authToken);
   });
-  afterAll(() => restoreLicense());
+
+  afterAll(async () => {
+    restoreLicense?.();
+    await cleanupOrg?.();
+  });
 
   test("deleting a CA deletes only the alerts it was the last remaining CA of", async () => {
-    const projectId = await createActiveCertManagerProject(jwtAuthToken);
-    const caA = await createInternalRootCa({ projectId, authToken: jwtAuthToken });
-    const caB = await createInternalRootCa({ projectId, authToken: jwtAuthToken });
+    const caA = await createInternalRootCa({ projectId, authToken });
+    const caB = await createInternalRootCa({ projectId, authToken });
 
-    const onlyA = await createCaAlert({ name: "ca-cleanup-only-a", caIds: [caA] });
-    const aAndB = await createCaAlert({ name: "ca-cleanup-a-and-b", caIds: [caA, caB] });
+    const onlyA = await createCaAlert({ authToken, name: "ca-cleanup-only-a", caIds: [caA] });
+    const aAndB = await createCaAlert({ authToken, name: "ca-cleanup-a-and-b", caIds: [caA, caB] });
 
-    await deleteInternalCa({ caId: caA, authToken: jwtAuthToken });
+    await deleteInternalCa({ caId: caA, authToken });
 
-    expect(await alertStatus(onlyA.id), "an alert whose only CA was deleted is deleted").toBe(404);
-    const kept = await getAlert({ alertId: aAndB.id, authToken: jwtAuthToken });
+    expect(
+      (await getAlert({ alertId: onlyA.id, authToken }).raw()).statusCode,
+      "an alert whose only CA was deleted is deleted"
+    ).toBe(404);
+    const kept = await getAlert({ alertId: aAndB.id, authToken });
     expect(kept.id, "an alert that still lists a live CA is kept").toBe(aAndB.id);
 
-    await deleteInternalCa({ caId: caB, authToken: jwtAuthToken });
+    await deleteInternalCa({ caId: caB, authToken });
 
-    expect(await alertStatus(aAndB.id), "once its last live CA is deleted, the alert is deleted too").toBe(404);
+    expect(
+      (await getAlert({ alertId: aAndB.id, authToken }).raw()).statusCode,
+      "once its last live CA is deleted, the alert is deleted too"
+    ).toBe(404);
   });
 });
