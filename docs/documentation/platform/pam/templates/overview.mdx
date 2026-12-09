@@ -67,7 +67,7 @@ Output masking is best effort. It hides values from accidental exposure, such as
 
 New SSH and PostgreSQL templates, including the default templates, start with **Output Masking** on and the **Account Credentials** preset selected.
 
-In database query results, Infisical replaces masked text with `[MASKED]`. If a masked value isn't text, such as a number or a date, the user sees `NULL` instead.
+In database query results, Infisical replaces masked text with `[MASKED]`. If a masked value isn't text, such as a number or a date, the user sees `NULL` instead. On PostgreSQL, a notice names the columns that show `NULL` for this reason.
 
 On accounts that use **Output Masking**, Infisical blocks the output it can't reliably mask:
 
