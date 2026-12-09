@@ -619,6 +619,7 @@
                     "pages": [
                       "documentation/platform/pki/applications/alerting/email-alerts",
                       "documentation/platform/pki/applications/alerting/slack-alerts",
+                      "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
