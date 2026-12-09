@@ -383,6 +383,26 @@ Actor ID filtering is only supported for actor types that carry an ID: `user`, `
 `platform`, `scimClient`, and `unknownUser` don't have an ID field and can only be filtered by type.
 </Note>
 
+### Ask AI
+
+Instead of adding filters one by one, you can ask a question in plain English, such as `Who read production secrets in the last 7 days?`. Your organization's AI model turns the question into filters and a date range that you review before applying. Ask AI works in the Infisical UI on organization audit logs and on Secrets Management project audit logs.
+
+Before you can ask AI, someone with permission to edit organization settings has to [set up your organization's AI model](/documentation/platform/pam/access-requests/auto-approval#set-up-the-ai-model) under **Organization Settings** > **General**.
+
+<Steps>
+  <Step>
+    On the audit logs page, type your question in the search box.
+  </Step>
+  <Step>
+    Select **Ask AI**, or press Enter.
+  </Step>
+  <Step>
+    Review the filters and date range under **Generated query**, then select **Apply Query**.
+  </Step>
+</Steps>
+
+To refine the results, ask a follow-up question in the search box, such as `Only from the CLI`. The AI model sees the filters you already applied and can build on them.
+
 ### Filtering by certificate
 
 The `certificate` filter matches every event about a certificate, including its issuance request, approvals, renewals, and revocation. You can enter any of these values:
