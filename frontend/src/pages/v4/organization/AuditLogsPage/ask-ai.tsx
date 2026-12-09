@@ -12,7 +12,9 @@ import { AUDIT_LOG_RANGE_PRESETS } from "./date-range-presets";
 
 export const aiFilters = (
   { filter, refinesCurrentSearch }: TGeneratedAuditLogFilter,
-  current: FilterBarFilter[]
+  current: FilterBarFilter[],
+  // Filters the question was asked in, such as a project, which a new question keeps because its answer depends on them
+  scopeFields: string[] = []
 ): FilterBarFilter[] => {
   const answer: [string, (string | null)[]][] = [
     ["event", filter.eventType],
@@ -25,9 +27,9 @@ export const aiFilters = (
     ["certificate", [filter.certificate]]
   ];
   // A refined search keeps every current filter the AI can't set, such as event class or project
-  const kept = refinesCurrentSearch
-    ? current.filter(({ field }) => !answer.some(([key]) => key === field))
-    : [];
+  const kept = current.filter(({ field }) =>
+    refinesCurrentSearch ? !answer.some(([key]) => key === field) : scopeFields.includes(field)
+  );
   return [
     ...kept,
     ...answer.flatMap(([field, values]) => {

@@ -456,6 +456,8 @@ const LogsTable = ({
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
   const hasCertificates = !projectType || projectType === ProjectType.CertificateManager;
+  // The AI answers inside a project only for Secrets Management, and at the organization level otherwise
+  const aiProjectId = (projectType === ProjectType.SecretManager && projectId) || undefined;
   const actorType = value("actor")[0] as ActorType | undefined;
   const pickedActorId = value("actor_id")[0] ?? "";
   const [pickedActorType, pickedActor] = pickedActorId.includes(":")
@@ -670,7 +672,9 @@ const LogsTable = ({
     setBeforeAi({ filters, range, custom });
     // An answer can set a field the selected project type doesn't offer, such as certificate in a PAM project
     setFilters(
-      aiFilters(answer, filters).filter(({ field }) => fields.some(({ key }) => key === field))
+      aiFilters(answer, filters, aiProjectId ? ["project"] : []).filter(({ field }) =>
+        fields.some(({ key }) => key === field)
+      )
     );
     if (answer.filter.actor && answer.actorName) {
       setAiActor({
@@ -797,7 +801,7 @@ const LogsTable = ({
       search={
         canAskAi ? (
           <AskAiInput
-            projectId={(projectType === ProjectType.SecretManager && projectId) || undefined}
+            projectId={aiProjectId}
             searchKey={JSON.stringify([filters, range, custom])}
             refining={Boolean(beforeAi)}
             currentFilters={aiCurrentFilters}

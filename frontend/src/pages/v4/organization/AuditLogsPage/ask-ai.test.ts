@@ -45,4 +45,12 @@ describe("aiFilters", () => {
       { field: "certificate", values: ["api.example.com"] }
     ]);
   });
+
+  test("a new question keeps the filters it was asked in", () => {
+    expect(aiFilters(answer(false), current, ["project"])).toEqual([
+      { field: "project", values: ["project-1"] },
+      { field: "source", values: [UserAgentType.CLI] },
+      { field: "certificate", values: ["api.example.com"] }
+    ]);
+  });
 });
