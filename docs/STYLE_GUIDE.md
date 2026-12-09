@@ -480,9 +480,9 @@ Never end a chain with "so" and an instruction, as in "A, which B, so do C". Sta
 
 **Write:** The wizard doesn't list `.pem` files by default. Rename `cert.pem` to `root.cer` or set the wizard's file type to **All Files**.
 
-**Instead of:** Every request goes through an Agent Vault proxy, which attaches the real credential for Anthropic, GitHub, Sentry, and Slack, and blocks hosts outside the agent's access bundle.
+**Instead of:** With Infisical PAM, people and AI agents connect through Infisical, which supplies the credential on their behalf, so the credential never reaches them.
 
-**Write:** Every request goes through an Agent Vault proxy. The proxy adds the real credentials for Anthropic, GitHub, Sentry, and Slack. It blocks requests to any host outside the agent's access bundle.
+**Write:** With Infisical PAM, people and AI agents connect through Infisical. Infisical supplies the credential for each connection, so the credential never reaches the person or agent.
 
 **Instead of:** When the health check fails, every certificate in the run is reported as skipped with that same reason, so it is clear nothing reached the host, and files already on the server from an earlier run are left exactly as they are, because the sync never wrote or deleted anything.
 
