@@ -1348,6 +1348,7 @@
                 "pages": [
                   {
                     "group": "Docker",
+                    "icon": "/images/integrations/logos/docker.png",
                     "pages": [
                       "self-hosting/deployment-options/standalone-infisical",
                       "self-hosting/deployment-options/docker-compose"
@@ -1373,6 +1374,7 @@
                   },
                   {
                     "group": "Linux",
+                    "icon": "/images/integrations/logos/linux.svg",
                     "pages": [
                       "self-hosting/deployment-options/native/linux-package/installation",
                       "self-hosting/deployment-options/native/linux-package/commands-configuration",

@@ -1,244 +1,237 @@
 ---
 title: "High availability on Linux"
 sidebarTitle: "High availability"
-description: "Infisical High Availability Deployment architecture for Linux"
+description: "Plan a highly available Infisical deployment on Linux servers without containers."
 ---
 
-This guide describes how to achieve a highly available deployment of Infisical on Linux machines without containerization. The architecture provided serves as a foundation for minimum high availability, which you can scale based on your specific requirements.
+This reference architecture runs Infisical with high availability on Linux servers without containers. The architecture serves as a foundation for minimum high availability, which you can scale based on your requirements.
 
 ## Architecture overview
 
 ![High availability stack](/images/self-hosting/deployment-options/native/ha-stack.png)
 
-The deployment consists of the following key components:
-
-| Service                    | Nodes | Recommended Specs         | GCP Instance    | AWS Instance |
-|---------------------------|-------|---------------------------|-----------------|--------------|
-| External Load Balancer    | 1     | 4 vCPU, 4 GB memory      | n1-highcpu-4   | c5n.xlarge   |
-| Internal Load Balancer    | 1     | 4 vCPU, 4 GB memory      | n1-highcpu-4   | c5n.xlarge   |
-| Etcd Cluster              | 3     | 4 vCPU, 4 GB memory      | n1-highcpu-4   | c5n.xlarge   |
-| PostgreSQL Cluster        | 3     | 2 vCPU, 8 GB memory      | n1-standard-2  | m5.large     |
-| Redis + Sentinel          | 3+3   | 2 vCPU, 8 GB memory      | n1-standard-2  | m5.large     |
-| Infisical Core           | 3     | 2 vCPU, 4 GB memory      |  n1-highcpu-2   | c5.large   |
+| Service | Nodes | Recommended specs | GCP instance | AWS instance |
+|---------|-------|-------------------|--------------|--------------|
+| External load balancer | 1 | 4 vCPU, 4 GB memory | n1-highcpu-4 | c5n.xlarge |
+| Internal load balancer | 1 | 4 vCPU, 4 GB memory | n1-highcpu-4 | c5n.xlarge |
+| etcd cluster | 3 | 4 vCPU, 4 GB memory | n1-highcpu-4 | c5n.xlarge |
+| PostgreSQL cluster | 3 | 2 vCPU, 8 GB memory | n1-standard-2 | m5.large |
+| Redis and Sentinel | 3+3 | 2 vCPU, 8 GB memory | n1-standard-2 | m5.large |
+| Infisical | 3 | 2 vCPU, 4 GB memory | n1-highcpu-2 | c5.large |
 
 ### Network architecture
 
-All servers operate within the 52.1.0.0/24 private network range with the following IP assignments:
+All servers run in the 10.0.0.0/24 private network range with the following IP addresses:
 
-| Service               | IP Address |
-|----------------------|------------|
-| External Load Balancer| 52.1.0.1   |
-| Internal Load Balancer| 52.1.0.2   |
-| Etcd Node 1          | 52.1.0.3   |
-| Etcd Node 2          | 52.1.0.4   |
-| Etcd Node 3          | 52.1.0.5   |
-| PostgreSQL Node 1     | 52.1.0.6   |
-| PostgreSQL Node 2     | 52.1.0.7   |
-| PostgreSQL Node 3     | 52.1.0.8   |
-| Redis Node 1         | 52.1.0.9   |
-| Redis Node 2         | 52.1.0.10  |
-| Redis Node 3         | 52.1.0.11  |
-| Sentinel Node 1      | 52.1.0.12  |
-| Sentinel Node 2      | 52.1.0.13  |
-| Sentinel Node 3      | 52.1.0.14  |
-| Infisical Core 1     | 52.1.0.15  |
-| Infisical Core 2     | 52.1.0.16  |
-| Infisical Core 3     | 52.1.0.17  |
+| Service | IP address |
+|---------|------------|
+| External load balancer | 10.0.0.1 |
+| Internal load balancer | 10.0.0.2 |
+| etcd node 1 | 10.0.0.3 |
+| etcd node 2 | 10.0.0.4 |
+| etcd node 3 | 10.0.0.5 |
+| PostgreSQL node 1 | 10.0.0.6 |
+| PostgreSQL node 2 | 10.0.0.7 |
+| PostgreSQL node 3 | 10.0.0.8 |
+| Redis node 1 | 10.0.0.9 |
+| Redis node 2 | 10.0.0.10 |
+| Redis node 3 | 10.0.0.11 |
+| Sentinel node 1 | 10.0.0.12 |
+| Sentinel node 2 | 10.0.0.13 |
+| Sentinel node 3 | 10.0.0.14 |
+| Infisical node 1 | 10.0.0.15 |
+| Infisical node 2 | 10.0.0.16 |
+| Infisical node 3 | 10.0.0.17 |
 
-## Component setup guide
+## Setup
 
-### 1. Configure Etcd cluster
 
-The Etcd cluster is needed for leader election in the PostgreSQL HA setup. Skip this step if using managed PostgreSQL.
+### Step 1: Configure the etcd cluster
 
-1. Install Etcd on each node:
-```bash
-sudo apt update
-sudo apt install etcd
-```
+Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL, skip to [Step 2](#step-2-configure-postgresql).
 
-2. Configure each node with unique identifiers and cluster membership. Example configuration for Node 1 (`/etc/etcd/etcd.conf`):
-```yaml
-name: etcd1
-data-dir: /var/lib/etcd
-initial-cluster-state: new
-initial-cluster-token: etcd-cluster-1
-initial-cluster: etcd1=http://52.1.0.3:2380,etcd2=http://52.1.0.4:2380,etcd3=http://52.1.0.5:2380
-initial-advertise-peer-urls: http://52.1.0.3:2380
-listen-peer-urls: http://52.1.0.3:2380
-listen-client-urls: http://52.1.0.3:2379,http://127.0.0.1:2379
-advertise-client-urls: http://52.1.0.3:2379
-```
+<Steps>
+  <Step>
+    Install etcd on each node:
 
-### 2. Configure PostgreSQL
+    ```bash
+    sudo apt update
+    sudo apt install -y etcd-server etcd-client
+    ```
+  </Step>
+  <Step>
+    Give each node a unique name and the cluster membership in `/etc/etcd/etcd.conf`. For example, on node 1:
 
-For production deployments, you have two options for highly available PostgreSQL:
+    ```yaml
+    name: etcd1
+    data-dir: /var/lib/etcd
+    initial-cluster-state: new
+    initial-cluster-token: etcd-cluster-1
+    initial-cluster: etcd1=http://10.0.0.3:2380,etcd2=http://10.0.0.4:2380,etcd3=http://10.0.0.5:2380
+    initial-advertise-peer-urls: http://10.0.0.3:2380
+    listen-peer-urls: http://10.0.0.3:2380
+    listen-client-urls: http://10.0.0.3:2379,http://127.0.0.1:2379
+    advertise-client-urls: http://10.0.0.3:2379
+    ```
+  </Step>
+</Steps>
 
-{/* vale Infisical.SentenceCaseHeadings = NO */}
+### Step 2: Configure PostgreSQL
 
-#### Option A: Managed PostgreSQL service (recommended for most users)
+<Tabs>
+  <Tab title="Managed PostgreSQL (recommended)">
+    Use a managed PostgreSQL service, which handles replication, failover, and maintenance for you:
 
-Use cloud provider managed services:
-- AWS: Amazon RDS for PostgreSQL with Multi-AZ
-- GCP: Cloud SQL for PostgreSQL with HA configuration
-- Azure: Azure Database for PostgreSQL with zone redundant HA
+    - AWS: Amazon RDS for PostgreSQL with Multi-AZ
+    - GCP: Cloud SQL for PostgreSQL with high availability
+    - Azure: Azure Database for PostgreSQL with zone-redundant high availability
+  </Tab>
+  <Tab title="Self-managed PostgreSQL">
+    A self-managed cluster runs PostgreSQL 14 or later on each node, with Patroni to manage the cluster and etcd for consensus. This page shows an outline of the setup. For the full setup, follow the [Patroni documentation](https://patroni.readthedocs.io/en/latest/README.html) and the [PostgreSQL high availability documentation](https://www.postgresql.org/docs/current/high-availability.html).
 
-These services handle replication, failover, and maintenance automatically.
+    <Steps>
+      <Step>
+        Install PostgreSQL and Patroni on each PostgreSQL node:
 
-#### Option B: Self-managed PostgreSQL cluster
+        ```bash
+        sudo apt update
+        sudo apt install -y postgresql patroni
+        ```
 
-{/* vale Infisical.SentenceCaseHeadings = YES */}
+        The PostgreSQL package starts its own cluster. Patroni manages PostgreSQL, so stop it:
 
-Full HA installation guide of PostgreSQL is beyond the scope of this document. However, we have provided an overview of resources and code snippets below to guide your deployment.
+        ```bash
+        sudo systemctl disable --now postgresql
+        ```
+      </Step>
+      <Step>
+        Create the Patroni configuration directory:
 
-1. Required Components:
-   - PostgreSQL 14+ on each node
-   - Patroni for cluster management
-   - Etcd for distributed consensus
+        ```bash
+        sudo mkdir /etc/patroni
+        sudo chown postgres:postgres /etc/patroni
+        ```
+      </Step>
+      <Step>
+        Create the Patroni configuration in `/etc/patroni/config.yml`, and adapt it to each node. For example, on the first node:
 
-2. Documentation we recommend you read:
-   - [Complete Patroni Setup Guide](https://patroni.readthedocs.io/en/latest/README.html)
-   - [PostgreSQL Replication Documentation](https://www.postgresql.org/docs/current/high-availability.html)
+        ```yaml config.yml expandable
+        scope: infisical-cluster
+        namespace: /db/
+        name: postgresql1
 
-3. Key Steps Overview:
-```bash
-# 1. Install requirements on each PostgreSQL node
-sudo apt update
-sudo apt install -y postgresql-14 postgresql-contrib-14 python3-pip
-pip3 install patroni[etcd] psycopg2-binary
+        restapi:
+          listen: 10.0.0.6:8008
+          connect_address: 10.0.0.6:8008
 
-# 2. Create Patroni config directory
-sudo mkdir /etc/patroni
-sudo chown postgres:postgres /etc/patroni
+        etcd3:
+          hosts: 10.0.0.3:2379,10.0.0.4:2379,10.0.0.5:2379
 
-# 3. Create Patroni configuration (example for first node)
-# /etc/patroni/config.yml - REQUIRES CAREFUL CUSTOMIZATION
-```
+        bootstrap:
+          dcs:
+            ttl: 30
+            loop_wait: 10
+            retry_timeout: 10
+            maximum_lag_on_failover: 1048576
+            postgresql:
+              use_pg_rewind: true
+              parameters:
+                max_connections: 1000
+                shared_buffers: 2GB
+                work_mem: 8MB
+                max_worker_processes: 8
+                max_parallel_workers_per_gather: 4
+                max_parallel_workers: 8
+                wal_level: replica
+                hot_standby: "on"
+                max_wal_senders: 10
+                max_replication_slots: 10
+                hot_standby_feedback: "on"
+        ```
+      </Step>
+    </Steps>
 
-```yaml
-scope: infisical-cluster
-namespace: /db/
-name: postgresql1
+    Also plan for:
 
-restapi:
-  listen: 52.1.0.6:8008
-  connect_address: 52.1.0.6:8008
+    - Disk layout for the WAL and data directories
+    - Network latency between nodes
+    - [Backups and point-in-time recovery](https://www.postgresql.org/docs/current/backup.html)
+    - [Monitoring](https://www.postgresql.org/docs/current/monitoring.html) and alerting
+    - Connection pooling
+    - Network access controls
+  </Tab>
+</Tabs>
 
-etcd:
-  hosts: 52.1.0.3:2379,52.1.0.4:2379,52.1.0.5:2379
+### Step 3: Configure Redis and Sentinel
 
-bootstrap:
-  dcs:
-    ttl: 30
-    loop_wait: 10
-    retry_timeout: 10
-    maximum_lag_on_failover: 1048576
-    postgresql:
-      use_pg_rewind: true
-      parameters:
-        max_connections: 1000
-        shared_buffers: 2GB
-        work_mem: 8MB
-        max_worker_processes: 8
-        max_parallel_workers_per_gather: 4
-        max_parallel_workers: 8
-        wal_level: replica
-        hot_standby: "on"
-        max_wal_senders: 10
-        max_replication_slots: 10
-        hot_standby_feedback: "on"
-```
+<Tabs>
+  <Tab title="Managed Redis (recommended)">
+    Use a managed Redis service:
 
-4. Important considerations:
-   - Proper disk configuration for WAL and data directories
-   - Network latency between nodes
-   - Backup strategy and point-in-time recovery
-   - Monitoring and alerting setup
-   - Connection pooling configuration
-   - Security and network access controls
+    - AWS: [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/red-ug/WhatIs.html) with Multi-AZ
+    - GCP: [Memorystore for Redis](https://cloud.google.com/memorystore/docs/redis) with high availability
+    - Azure: [Azure Cache for Redis](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/) with zone redundancy
+  </Tab>
+  <Tab title="Self-managed Redis">
+    A self-managed setup runs a Redis primary with two replicas and three Sentinel nodes that promote a replica if the primary fails. This page shows an outline of the setup. For the full setup, follow the Redis documentation on [Sentinel](https://redis.io/docs/management/sentinel/), [replication](https://redis.io/topics/replication), [security](https://redis.io/topics/security), and [Sentinel clients](https://redis.io/topics/sentinel-clients).
 
-5. Recommended readings:
-   - [PostgreSQL Backup and Recovery](https://www.postgresql.org/docs/current/backup.html)
-   - [PostgreSQL Monitoring](https://www.postgresql.org/docs/current/monitoring.html)
+    <Steps>
+      <Step>
+        Install Redis on every Redis and Sentinel node:
 
-### 3. Configure Redis and Sentinel
+        ```bash
+        sudo apt update
+        sudo apt install redis-server
+        ```
+      </Step>
+      <Step>
+        Configure the primary node (`10.0.0.9`) in `/etc/redis/redis.conf`:
 
-Similar to PostgreSQL, a full HA Redis setup guide is beyond the scope of this document. Below are the key resources and considerations for your deployment.
+        ```conf
+        bind 10.0.0.9
+        port 6379
+        dir /var/lib/redis
+        maxmemory 3gb
+        maxmemory-policy noeviction
+        requirepass "your_redis_password"
+        masterauth "your_redis_password"
+        ```
+      </Step>
+      <Step>
+        Configure the replica nodes (`10.0.0.10` and `10.0.0.11`), with each node's own address in `bind`:
 
-{/* vale Infisical.SentenceCaseHeadings = NO */}
+        ```conf
+        bind 10.0.0.10
+        port 6379
+        dir /var/lib/redis
+        replicaof 10.0.0.9 6379
+        maxmemory 3gb
+        maxmemory-policy noeviction
+        masterauth "your_redis_password"
+        requirepass "your_redis_password"
+        ```
+      </Step>
+      <Step>
+        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`):
 
-#### Option A: Managed Redis service (recommended for most users)
+        ```conf
+        port 26379
+        sentinel monitor mymaster 10.0.0.9 6379 2
+        sentinel auth-pass mymaster "your_redis_password"
+        sentinel down-after-milliseconds mymaster 5000
+        sentinel failover-timeout mymaster 60000
+        sentinel parallel-syncs mymaster 1
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
 
-Use cloud provider managed Redis services:
-- AWS: ElastiCache for Redis with Multi-AZ
-- GCP: Memorystore for Redis with HA
-- Azure: Azure Cache for Redis with zone redundancy
+### Step 4: Configure the HAProxy load balancer
 
-Follow your cloud provider's documentation:
-- [AWS ElastiCache Documentation](https://docs.aws.amazon.com/AmazonElastiCache/latest/red-ug/WhatIs.html)
-- [GCP Memorystore Documentation](https://cloud.google.com/memorystore/docs/redis)
-- [Azure Redis Cache Documentation](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/)
+Install HAProxy on the internal load balancer and configure it to route traffic to PostgreSQL and Infisical. Infisical finds the Redis primary through Sentinel, so Redis traffic doesn't go through HAProxy:
 
-#### Option B: Self-managed Redis cluster
-
-{/* vale Infisical.SentenceCaseHeadings = YES */}
-
-Setting up a production Redis HA cluster requires understanding several components. Refer to these linked resources:
-
-1. Required Reading:
-   - [Redis Sentinel Documentation](https://redis.io/docs/management/sentinel/)
-   - [Redis Replication Guide](https://redis.io/topics/replication)
-   - [Redis Security Guide](https://redis.io/topics/security)
-
-2. Key Steps Overview:
-```bash
-# 1. Install Redis on all nodes
-sudo apt update
-sudo apt install redis-server
-
-# 2. Configure master node (52.1.0.9)
-# /etc/redis/redis.conf
-```
-
-```conf
-bind 52.1.0.9
-port 6379
-dir /var/lib/redis
-maxmemory 3gb
-maxmemory-policy noeviction
-requirepass "your_redis_password"
-masterauth "your_redis_password"
-```
-
-3. Configure replica nodes (`52.1.0.10`, `52.1.0.11`):
-```conf
-bind 52.1.0.10  # Change for each replica
-port 6379
-dir /var/lib/redis
-replicaof 52.1.0.9 6379
-masterauth "your_redis_password"
-requirepass "your_redis_password"
-```
-
-4. Configure Sentinel nodes (`52.1.0.12`, `52.1.0.13`, `52.1.0.14`):
-```conf
-port 26379
-sentinel monitor mymaster 52.1.0.9 6379 2
-sentinel auth-pass mymaster "your_redis_password"
-sentinel down-after-milliseconds mymaster 5000
-sentinel failover-timeout mymaster 60000
-sentinel parallel-syncs mymaster 1
-```
-
-5. Recommended Additional Reading:
-   - [Redis High Availability Tools](https://redis.io/topics/high-availability)
-   - [Redis Sentinel Client Implementation](https://redis.io/topics/sentinel-clients)
-
-### 4. Configure HAProxy load balancer
-
-Install and configure HAProxy for internal load balancing:
-
-```conf ha-proxy-config
+```conf haproxy.cfg expandable
 global
     maxconn 10000
     log stdout format raw local0
@@ -258,13 +251,6 @@ listen stats
     stats enable
     stats uri /
 
-resolvers hostdns
-    nameserver dns 127.0.0.11:53
-    resolve_retries 3
-    timeout resolve 1s
-    timeout retry 1s
-    hold valid 5s
-
 frontend postgres_master
     bind *:5000
     default_backend postgres_master_backend
@@ -277,35 +263,17 @@ backend postgres_master_backend
     option httpchk GET /master
     http-check expect status 200
     default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
-    server postgres-1 52.1.0.6:5432 check port 8008
-    server postgres-2 52.1.0.7:5432 check port 8008
-    server postgres-3 52.1.0.8:5432 check port 8008
+    server postgres-1 10.0.0.6:5432 check port 8008
+    server postgres-2 10.0.0.7:5432 check port 8008
+    server postgres-3 10.0.0.8:5432 check port 8008
 
 backend postgres_replica_backend
     option httpchk GET /replica
     http-check expect status 200
     default-server inter 3s fall 3 rise 2 on-marked-down shutdown-sessions
-    server postgres-1 52.1.0.6:5432 check port 8008
-    server postgres-2 52.1.0.7:5432 check port 8008
-    server postgres-3 52.1.0.8:5432 check port 8008
-
-frontend redis_master_frontend
-    bind *:6379
-    default_backend redis_master_backend
-
-backend redis_master_backend
-    option tcp-check
-    tcp-check send AUTH\ 123456\r\n
-    tcp-check expect string +OK
-    tcp-check send PING\r\n
-    tcp-check expect string +PONG
-    tcp-check send info\ replication\r\n
-    tcp-check expect string role:master
-    tcp-check send QUIT\r\n
-    tcp-check expect string +OK
-    server redis-1 52.1.0.9:6379 check inter 1s
-    server redis-2 52.1.0.10:6379 check inter 1s
-    server redis-3 52.1.0.11:6379 check inter 1s
+    server postgres-1 10.0.0.6:5432 check port 8008
+    server postgres-2 10.0.0.7:5432 check port 8008
+    server postgres-3 10.0.0.8:5432 check port 8008
 
 frontend infisical_frontend
     bind *:80
@@ -314,75 +282,66 @@ frontend infisical_frontend
 backend infisical_backend
     option httpchk GET /api/status
     http-check expect status 200
-    server infisical-1 52.1.0.15:8080 check inter 1s
-    server infisical-2 52.1.0.16:8080 check inter 1s
-    server infisical-3 52.1.0.17:8080 check inter 1s
+    server infisical-1 10.0.0.15:8080 check inter 1s
+    server infisical-2 10.0.0.16:8080 check inter 1s
+    server infisical-3 10.0.0.17:8080 check inter 1s
 ```
 
-### 5. Deploy Infisical Core
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-    First, add the Infisical repository:
-    ```bash
-    curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
-    ```
+### Step 5: Deploy Infisical
 
-    Then install Infisical:
-    ```bash
+On each Infisical node:
+
+<Steps>
+  <Step>
+    Add the Infisical repository and install the package:
+
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
     sudo apt-get update && sudo apt-get install -y infisical-core
     ```
 
-    <Info>
-      For production environments, we strongly recommend installing a specific version of the package to maintain consistency across reinstalls. [View available versions](https://github.com/Infisical/infisical/releases).
-    </Info>
-  </Tab>
-
-  <Tab title="RedHat/CentOS/Amazon Linux">
-    First, add the Infisical repository:
-    ```bash
+    ```bash Red Hat/CentOS/Amazon Linux
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
-    ```
-
-    Then install Infisical:
-    ```bash
     sudo yum install infisical-core
     ```
+    </CodeGroup>
 
-    <Info>
-      For production environments, we strongly recommend installing a specific version of the package to maintain consistency across reinstalls. [View available versions](https://github.com/Infisical/infisical/releases).
-    </Info>
+    <Tip>
+    In production, we recommend installing the same specific [version](https://github.com/Infisical/infisical/releases) on every node to maintain consistency across reinstalls.
+    </Tip>
+  </Step>
+  <Step>
+    Create the configuration file `/etc/infisical/infisical.rb`. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
 
-  </Tab>
-</Tabs>
+    ```ruby infisical.rb
+    infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
+    infisical_core['AUTH_SECRET'] = '<your-auth-secret>'
 
-Next, create configuration file `/etc/infisical/infisical.rb` with the following:
+    infisical_core['DB_CONNECTION_URI'] = 'postgres://<user>:<password>@10.0.0.2:5000/infisical'
+    infisical_core['REDIS_SENTINEL_HOSTS'] = '10.0.0.12:26379,10.0.0.13:26379,10.0.0.14:26379'
+    infisical_core['REDIS_SENTINEL_MASTER_NAME'] = 'mymaster'
+    infisical_core['REDIS_PASSWORD'] = 'your_redis_password'
 
-```ruby
-infisical_core['ENCRYPTION_KEY'] = 'your-secure-encryption-key'
-infisical_core['AUTH_SECRET'] = 'your-secure-auth-secret'
+    infisical_core['PORT'] = 8080
+    ```
+  </Step>
+  <Step>
+    Start Infisical, and check its status:
 
-infisical_core['DB_CONNECTION_URI'] = 'postgres://user:pass@52.1.0.2:5000/infisical'
-infisical_core['REDIS_URL'] = 'redis://52.1.0.2:6379'
-
-infisical_core['PORT'] = 8080
-```
-
-To generate `ENCRYPTION_KEY` and `AUTH_SECRET` view the [following configurations documentation here](/self-hosting/configuration/envars).
-
-If you're using managed services for either PostgreSQL or Redis, please replace the values of the secrets accordingly.
-
-
-Lastly, start and verify each node running infisical-core:
-```bash
-sudo infisical-ctl reconfigure
-sudo infisical-ctl status
-```
+    ```bash
+    sudo infisical-ctl reconfigure
+    sudo infisical-ctl status
+    ```
+  </Step>
+</Steps>
 
 ## Monitoring and maintenance
 
-1. Monitor HAProxy stats: `http://52.1.0.2:7000/haproxy?stats`
-2. Monitor Infisical logs: `sudo infisical-ctl tail`
-3. Check cluster health:
-   - Etcd: `etcdctl cluster-health`
-   - PostgreSQL: `patronictl list`
-   - Redis: `redis-cli info replication`
+| What to check | How |
+|---------------|-----|
+| HAProxy statistics | Open `http://10.0.0.2:7000/` |
+| Infisical logs | `sudo infisical-ctl tail` |
+| etcd cluster health | `etcdctl endpoint health --cluster` |
+| PostgreSQL cluster health | `patronictl list` |
+| Redis replication | `redis-cli info replication` |
