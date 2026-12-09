@@ -47,7 +47,7 @@ import {
 import { AccessBundleDialog, DeleteAccessBundleDialog } from "../resources/access-bundle-dialogs";
 import { AgentVaultDocs, nameList, plural } from "../resources/agent-vault-utils";
 import { ManageAccessSheet } from "../resources/manage-access-sheet";
-import { DateCell, ServiceIconStack } from "../resources/shared";
+import { DateCell, ServiceGlyphList } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -164,13 +164,23 @@ const AccessBundles = ({
       header: "Services",
       sortable: true,
       width: 128,
-      render: (bundle) =>
-        bundle.hostPatterns.length || bundle.nativeServices.length ? (
-          <ServiceIconStack
-            hostPatterns={bundle.hostPatterns}
-            nativeServices={bundle.nativeServices}
-          />
-        ) : null
+      render: (bundle) => (
+        <ServiceGlyphList
+          label={`Services in ${bundle.name}`}
+          services={[
+            ...bundle.hostPatterns.map((hostPattern) => ({
+              key: `host:${hostPattern}`,
+              name: hostPattern,
+              hostPattern
+            })),
+            ...bundle.nativeServices.map((service) => ({
+              key: `native:${service.name}`,
+              name: service.name,
+              type: service.type
+            }))
+          ]}
+        />
+      )
     },
     {
       id: "members",

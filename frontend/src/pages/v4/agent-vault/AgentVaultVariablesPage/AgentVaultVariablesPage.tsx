@@ -10,7 +10,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -33,15 +32,14 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { MAX_PERSONAL_VARIABLES, MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
 import { copyToClipboard } from "@app/helpers/clipboard";
 import {
@@ -67,11 +65,10 @@ import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { useOAuthAuthorize } from "../resources/oauth";
 import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
 import { OAuthStatusBadge } from "../resources/service-oauth";
-import { DateCell } from "../resources/shared";
+import { DateCell, NameList, ServiceGlyph } from "../resources/shared";
 import { VariableDialog } from "../resources/variable-dialog";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/variables");
-const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultVariablesTable";
 const MASK = "\u2022".repeat(8);
 const SERVICES_SHOWN = 2;
@@ -82,43 +79,27 @@ const isOAuthVariable = (variable: TAgentVaultVariable) =>
   variable.type === AgentVaultVariableType.OAuth;
 
 const UsedBy = ({ variable }: { variable: TAgentVaultVariable }) => {
-  const isGlobal = variable.scope === AgentVaultVariableScope.Global;
-  const { orgId, projectId } = useParams({ from: route });
   const services = variable.usedByServices;
   if (!services.length) return <Meta>Unused</Meta>;
-  const hidden = services.slice(SERVICES_SHOWN);
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {services.slice(0, SERVICES_SHOWN).map((service) => {
+    <NameList
+      label={`Services that use ${variable.key}`}
+      caption="More services that use this variable."
+      shown={SERVICES_SHOWN}
+      wrap={false}
+      items={services.map((service) => {
         const bundles = service.accessBundles ?? [];
-        return (
-          <Tooltip
-            key={service.id}
-            content={
-              bundles.length
-                ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
-                : "Not in an access bundle yet"
-            }
-          >
-            <Badge tone="outline" asChild>
-              <Link
-                to={servicesRoute}
-                params={{ orgId, projectId }}
-                search={isGlobal ? allResourcesSearch : undefined}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {service.name}
-              </Link>
-            </Badge>
-          </Tooltip>
-        );
+        return {
+          id: service.id,
+          name: service.name,
+          media: <ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />,
+          tooltip: bundles.length
+            ? `In ${bundles.map((bundle) => bundle.name).join(", ")}`
+            : "Not in an access bundle yet",
+          detail: service.hostPattern
+        };
       })}
-      {hidden.length > 0 && (
-        <Tooltip content={hidden.map((service) => service.name).join(", ")}>
-          <Meta tabIndex={0}>+{hidden.length}</Meta>
-        </Tooltip>
-      )}
-    </Inline>
+    />
   );
 };
 
@@ -453,7 +434,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
       id: "serviceCount",
       header: "Used by",
       sortable: true,
-      width: 240,
+      width: 304,
       render: (variable) => <UsedBy variable={variable} />
     },
     {

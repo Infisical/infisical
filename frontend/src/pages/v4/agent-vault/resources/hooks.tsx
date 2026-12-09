@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import {
   AlertDialog,
@@ -41,32 +41,36 @@ import {
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import { isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
 import { slugSchema } from "@app/lib/schemas";
 
 import { errorMessage, failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { ServiceGlyph, ServiceIconStack } from "./shared";
+import { NameList, ServiceGlyph } from "./shared";
 
 const servicesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const nameSchema = slugSchema({ max: 64, field: "Name" });
 
+const USED_BY_SHOWN = 2;
+
 export const HookUsedBy = ({ usedBy }: { usedBy: TAgentVaultHook["usedBy"] }) => {
-  const { hostPatterns, nativeServices } = useMemo(
-    () => ({
-      hostPatterns: usedBy
-        .filter((service) => !isNativeServiceType(service.type))
-        .map((service) => service.hostPattern ?? service.name),
-      nativeServices: usedBy
-        .filter((service) => isNativeServiceType(service.type))
-        .map((service) => ({ name: service.name, type: service.type }))
-    }),
-    [usedBy]
-  );
   if (!usedBy.length) return <Meta>Unused</Meta>;
-  return <ServiceIconStack hostPatterns={hostPatterns} nativeServices={nativeServices} />;
+  return (
+    <NameList
+      label="Services that use this hook"
+      caption="More services that use this hook."
+      shown={USED_BY_SHOWN}
+      wrap={false}
+      items={usedBy.map((service) => ({
+        id: service.id,
+        name: service.name,
+        media: <ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />,
+        tooltip: service.hostPattern ?? undefined,
+        detail: service.hostPattern
+      }))}
+    />
+  );
 };
 
 type THookDraft = { name: string; description: string; url: string; secret: string };
