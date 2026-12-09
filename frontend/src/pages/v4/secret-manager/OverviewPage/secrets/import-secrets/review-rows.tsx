@@ -7,7 +7,11 @@ import styles from "./import-secrets.module.css";
 const WINDOW_THRESHOLD = 100;
 const ESTIMATED_ROW_HEIGHT = 40;
 
-export type ReviewRowProps = { ref?: Ref<HTMLTableRowElement>; "data-index"?: number };
+export type ReviewRowProps = {
+  ref?: Ref<HTMLTableRowElement>;
+  "data-index"?: number;
+  "aria-rowindex"?: number;
+};
 
 // Renders only the rows near the visible part of the review table's scroll area. It owns the
 // scroll subscription, so scrolling re-renders these rows and never the sheet around them. Row
@@ -45,7 +49,12 @@ export function ReviewRows<Row extends { id: string }>({
         <td colSpan={3} height={before} />
       </tr>
       {items.map((item) =>
-        renderRow(rows[item.index], { ref: virtualizer.measureElement, "data-index": item.index })
+        renderRow(rows[item.index], {
+          ref: virtualizer.measureElement,
+          "data-index": item.index,
+          // The header is row 1.
+          "aria-rowindex": item.index + 2
+        })
       )}
       <tr aria-hidden className={styles.rowGap}>
         <td colSpan={3} height={after} />

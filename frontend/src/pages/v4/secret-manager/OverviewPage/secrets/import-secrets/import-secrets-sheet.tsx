@@ -837,7 +837,7 @@ function ImportSecretsContent({
             </Alert>
           )}
           <ScrollArea className={styles.tableFrame}>
-            <Table className={styles.reviewTable}>
+            <Table className={styles.reviewTable} aria-rowcount={reviewRows.length + 1}>
               <TableHeader>
                 <TableRow>
                   <TableHead className={styles.halfColumn}>
