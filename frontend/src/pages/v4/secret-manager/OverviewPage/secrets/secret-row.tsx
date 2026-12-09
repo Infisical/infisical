@@ -1630,6 +1630,7 @@ function SingleSecretRowView({
         setOpen={setOverlay}
         row={{
           "data-recent": ctx.recent.includes(rowKey) || undefined,
+          "data-row-key": rowKey,
           "data-pending": pendingType,
           className: `${styles.row} ${styles.topAligned}`
         }}
@@ -1841,6 +1842,7 @@ function SecretRowView({
       <RowContextMenu {...groupActions}>
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
+          data-row-key={rowKey}
           className={styles.row}
           data-expanded={expanded || undefined}
           data-has-selection={
