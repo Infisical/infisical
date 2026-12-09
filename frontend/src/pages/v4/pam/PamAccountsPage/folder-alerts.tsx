@@ -428,7 +428,7 @@ export const FolderAlerts = ({
       <Card
         variant="framed"
         title="Alerts"
-        hint="Notify email, Slack, webhook or PagerDuty about access requests in this folder."
+        hint="Notify email, Slack, Microsoft Teams, webhook or PagerDuty about access requests in this folder."
         action={
           <Button
             variant="outline"

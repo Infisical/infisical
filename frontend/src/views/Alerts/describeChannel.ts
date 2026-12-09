@@ -45,6 +45,8 @@ export const describeChannel = (channel: TChannelForm) => {
       return describeSlackChannels(channel.slackChannels);
     case AlertChannelType.Slack:
       return "Slack incoming webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams incoming webhook";
     case AlertChannelType.Webhook:
       return channel.url;
     case AlertChannelType.PagerDuty:

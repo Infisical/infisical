@@ -77,6 +77,7 @@ export enum AlertChannelType {
   Email = "email",
   SlackApp = "slack-app",
   Slack = "slack",
+  MicrosoftTeams = "microsoft-teams",
   Webhook = "webhook",
   PagerDuty = "pagerduty"
 }
@@ -238,6 +239,7 @@ export const ALERT_CHANNEL_TYPE_LABELS: Record<AlertChannelType, string> = {
   [AlertChannelType.Email]: "Email",
   [AlertChannelType.SlackApp]: "Slack",
   [AlertChannelType.Slack]: "Slack",
+  [AlertChannelType.MicrosoftTeams]: "Microsoft Teams",
   [AlertChannelType.Webhook]: "Webhook",
   [AlertChannelType.PagerDuty]: "PagerDuty"
 };
@@ -448,6 +450,7 @@ export const channelFormSchema = z
         }
         break;
       case AlertChannelType.Slack:
+      case AlertChannelType.MicrosoftTeams:
         if ((isNew || !channel.hasWebhookUrl) && !channel.webhookUrl) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

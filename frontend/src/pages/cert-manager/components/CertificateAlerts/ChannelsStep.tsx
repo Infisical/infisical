@@ -34,6 +34,7 @@ type TChannelField = FieldArrayWithId<TCertificateAlertForm, "channels">;
 const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.SlackApp,
   AlertChannelType.Slack,
+  AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
   AlertChannelType.PagerDuty
 ];
