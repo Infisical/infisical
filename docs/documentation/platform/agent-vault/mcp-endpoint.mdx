@@ -24,7 +24,7 @@ Before you turn the endpoint on, check these requirements:
 
 ### Changes to the settings
 
-- **Turning the endpoint off:** connected apps stop working until you turn it back on. Members don't have to allow them again.
+- **Turning the endpoint off:** connected apps stop working until you turn it back on, and then work again without members allowing them again
 - **Changing or clearing the public URL:** apps connected through the old URL stop working, and each member has to add the new MCP URL and connect again
 - **Deleting the proxy:** apps connected through it stop working
 
@@ -66,7 +66,7 @@ MCP services that use the older HTTP+SSE transport (**SSE** in the service's **T
 
 ## App sessions
 
-Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app loses access the same way the member's other sessions do (see [Access changes](/documentation/platform/agent-vault/sessions#access-changes)).
+Each time a member allows an app, Infisical creates an [app session](/documentation/platform/agent-vault/sessions#app-sessions) for it, and the app's requests appear in the session's [logs](/documentation/platform/agent-vault/session-logs). If the member loses access to a service or leaves the project, the app [loses access](/documentation/platform/agent-vault/sessions#access-changes) the same way the member's other sessions do.
 
 To disconnect an app, [revoke its session](/documentation/platform/agent-vault/revoke-a-session#app-sessions).
 
@@ -77,7 +77,7 @@ To disconnect an app, [revoke its session](/documentation/platform/agent-vault/r
     Infisical shows the reason in the dialog:
 
     - **"Enter only the https address, with no path, such as https://mcp.example.com.":** remove the path, such as `/mcp`, from **Public URL**
-    - **"Each proxy needs its own MCP public URL.":** another proxy, which the message names, already uses this public URL, so pick a different one
+    - **"Each proxy needs its own MCP public URL.":** a proxy in the project that the message names already uses this public URL, so pick a different one
     - **"The MCP endpoint needs this Infisical instance's public address, which apps sign in at.":** set `SITE_URL` on the Infisical server
     - **"The MCP endpoint needs Infisical to be reachable over HTTPS, since apps sign in there.":** set `SITE_URL` to an `https://` address
     - **"The MCP endpoint is only available on proxies in the parent organization's projects, not in a sub-organization.":** use a proxy in a project of the parent organization

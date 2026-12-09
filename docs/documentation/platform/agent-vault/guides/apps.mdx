@@ -1,6 +1,7 @@
 ---
 title: "Claude, ChatGPT and other apps"
 description: "Use your Agent Vault MCP services from Claude, ChatGPT, VS Code, and Codex without giving the apps their credentials."
+icon: "/images/agent-vault-agents/stack-apps.svg"
 ---
 
 Apps that you don't run yourself, such as Claude, ChatGPT, or VS Code, can't send their traffic through an Agent Vault [proxy](/documentation/platform/agent-vault/proxies). Instead, the proxy can serve an [MCP endpoint](/documentation/platform/agent-vault/mcp-endpoint): one MCP server URL that you add to the app. You sign in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) you have in the project. The proxy attaches each service's credential, so the app never holds it.
@@ -50,7 +51,9 @@ infisical agent-vault proxy \
   --mcp-tls-enabled=false
 ```
 
-If you run the proxy with Docker or Kubernetes, also publish port `8443` from the container, and with Kubernetes, expose it with a Service and your ingress or load balancer. With `--mcp-tls-enabled=false`, the port serves plain HTTP, so [Step 3](#step-3-make-the-public-url-reach-the-proxy) puts TLS in front of it.
+If you run the proxy with Docker or Kubernetes, also publish port `8443` from the container. With Kubernetes, also expose the port with a Service and your ingress or load balancer.
+
+With `--mcp-tls-enabled=false`, the port serves plain HTTP, so [Step 3](#step-3-make-the-public-url-reach-the-proxy) puts TLS in front of it.
 
 ### Step 3: Make the public URL reach the proxy
 
@@ -112,11 +115,25 @@ If you get a `404` with no JSON, the request reached the proxy, but the proxy ha
 
 - A user account that's a member of the Agent Vault project (machine identities can't connect apps)
 - An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers) (admins don't need one)
-- A proxy with the MCP endpoint turned on (see [Set up the MCP endpoint](#set-up-the-mcp-endpoint))
+- A proxy with the [MCP endpoint turned on](#set-up-the-mcp-endpoint)
 
 ### Step 1: Copy the MCP URL
 
-In your Agent Vault project, go to **Services**. In the **Use from Claude, ChatGPT and More** card, select the copy button next to the MCP URL. If several proxies in the project have the MCP endpoint turned on, first pick a proxy in the card, and ask your admin which one to use if you aren't sure. The card also shows the steps for each app, with this URL filled in.
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **Services**.
+  </Step>
+  <Step>
+    In the **Use from Claude, ChatGPT and More** card, pick your app. If the card also shows a proxy picker, pick the proxy your admin set up for apps.
+  </Step>
+  <Step>
+    Select **Copy MCP URL**.
+  </Step>
+</Steps>
+
+<Frame>
+  <img src="/images/platform/agent-vault/mcp-endpoint-services-card.png" alt="The Use from Claude, ChatGPT and More card on the Services page, with Claude and prod-proxy picked and the MCP URL https://mcp.acme.com/mcp" />
+</Frame>
 
 ### Step 2: Add the MCP URL to your app
 
@@ -150,16 +167,16 @@ At the end of each app's steps, the app opens Infisical in your browser, where y
   <Tab title="ChatGPT">
     <Steps>
       <Step>
-        In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **+**, then select **Add custom MCP server**.
+        In ChatGPT, go to [**Plugins**](https://chatgpt.com/plugins), select **Add**, then select **Add custom MCP server**.
       </Step>
       <Step>
         Enter a name, such as `agent-vault`, paste the MCP URL as the **Server URL**, and select **OAuth** as the authentication. Under **Advanced OAuth settings**, keep the **Registration method** ChatGPT picks, **Client Identifier Metadata Document (CIMD)**.
       </Step>
       <Step>
-        Select **I understand and want to continue**, then **Create as a plugin**, and install the plugin.
+        Select **I understand and want to continue**, then **Create as a plugin**.
       </Step>
       <Step>
-        Select **Connect**, sign in to Infisical, and select **Allow ChatGPT**.
+        Select **Continue to** with the plugin's name, such as **Continue to agent-vault**. Sign in to Infisical, and select **Allow ChatGPT**.
       </Step>
     </Steps>
 
@@ -200,6 +217,10 @@ Cursor isn't supported yet, but you can run [Cursor Cloud Agents on Kubernetes](
   </Step>
   <Step>
     Check the **Organization**, **Project**, **MCP URL**, and **Account**, and the list of services the app will be able to use. If a service shows **Connect**, select it to set up your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service.
+
+    <Frame>
+      <img src="/images/platform/agent-vault/mcp-endpoint-approval-page.png" alt="The Infisical page where ChatGPT asks to use Agent Vault services, showing the organization, project, MCP URL, account, three MCP services, and the Deny and Allow ChatGPT buttons" />
+    </Frame>
 
     If Infisical doesn't recognize the app, the page shows the app's host with a **Self-reported** badge instead of the app's icon. Allow the app only if you recognize that host.
   </Step>

@@ -82,9 +82,9 @@ const SETUPS: TSetup[] = [
     label: "ChatGPT",
     add: () => (
       <>
-        Open <Ui>Plugins</Ui>, select +, then <Ui>Add custom MCP server</Ui>. Name it{" "}
+        Open <Ui>Plugins</Ui>, select <Ui>Add</Ui>, then <Ui>Add custom MCP server</Ui>. Name it{" "}
         <Mono>{SERVER_NAME}</Mono>, paste the URL as the Server URL, select OAuth, then{" "}
-        <Ui>Create as a plugin</Ui> and install it.
+        <Ui>Create as a plugin</Ui>.
       </>
     )
   },
