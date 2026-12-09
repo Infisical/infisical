@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
@@ -346,9 +347,8 @@ export const ConnectAppCard = ({
           {endpoints.length > 1 && (
             <>
               <Text muted>through</Text>
-              <Select
-                aria-label="Proxy"
-                size="sm"
+              <Combobox
+                label="Proxy"
                 width="md"
                 options={endpoints.map((endpoint) => ({
                   value: endpoint.id,
