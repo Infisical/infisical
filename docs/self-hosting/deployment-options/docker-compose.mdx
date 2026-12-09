@@ -15,6 +15,7 @@ Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as con
 - A Linux server (Ubuntu 20.04 or later recommended), or macOS or Windows with Docker Desktop
 - [Docker Engine](https://docs.docker.com/engine/install/) 20.10 or later
 - [Docker Compose](https://docs.docker.com/compose/install/) 2.0 or later
+- On Linux, a user that can run `docker` without `sudo` (see Docker's [Linux post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/))
 - [OpenSSL](https://openssl-library.org/source/), to generate the secrets in your `.env` file
 
 ## System requirements
@@ -166,7 +167,12 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
 
     If they aren't, follow the [Podman installation guide](https://podman-desktop.io/docs/installation) and the [Podman Compose guide](https://podman-desktop.io/docs/compose).
 
-    Use Podman Compose 1.2.0 or later. Earlier versions don't expand the `${...}` references in `.env`, so Infisical can't connect to PostgreSQL. On Linux, your distribution's package may be older, so install it with `pipx install podman-compose` instead.
+    Use Podman Compose 1.2.0 or later. Earlier versions don't expand the `${...}` references in `.env`, so Infisical can't connect to PostgreSQL. On Ubuntu and Debian, the packaged version is older, so install Podman Compose with pipx instead:
+
+    ```bash
+    sudo apt install -y pipx
+    pipx install podman-compose
+    ```
   </Step>
 
   <Step>
@@ -256,13 +262,12 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
     podman-compose -f docker-compose.prod.yml up -d
     ```
 
-    On Linux, run the command with `sudo` instead, because rootless Podman can't bind port 80. `sudo` doesn't search the directory `pipx` installs to, so pass the full path:
+    On Ubuntu and Debian, Podman can't pull images by short names such as `redis` until you add Docker Hub as a search registry. Then run Podman Compose with `sudo`, because rootless Podman can't bind port 80. pipx installs Podman Compose to `~/.local/bin`, which `sudo` doesn't search, so pass the full path:
 
     ```bash
-    sudo $(command -v podman-compose) -f docker-compose.prod.yml up -d
+    echo 'unqualified-search-registries = ["docker.io"]' | sudo tee -a /etc/containers/registries.conf
+    sudo ~/.local/bin/podman-compose -f docker-compose.prod.yml up -d
     ```
-
-    If Podman can't resolve short image names such as `redis`, add `unqualified-search-registries = ["docker.io"]` to `/etc/containers/registries.conf`.
   </Step>
 
   <Step>
@@ -545,6 +550,13 @@ docker logs <container_name> --since 1h
       <Step>
         Allow the Docker host to reach the database on port 5432 and Redis on port 6379 in your firewall or VPC.
       </Step>
+      <Step>
+        Recreate the containers, which also removes the old `db` and `redis` containers:
+
+        ```bash
+        docker compose -f docker-compose.prod.yml up -d --remove-orphans
+        ```
+      </Step>
     </Steps>
   </Accordion>
 
@@ -600,6 +612,13 @@ docker logs <container_name> --since 1h
         ports:
           - "80:8080"
           - "9464:9464"
+        ```
+      </Step>
+      <Step>
+        Recreate the container so it reads the new settings:
+
+        ```bash
+        docker compose -f docker-compose.prod.yml up -d
         ```
       </Step>
       <Step>
