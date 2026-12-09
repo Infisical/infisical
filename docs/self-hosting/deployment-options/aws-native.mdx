@@ -624,11 +624,11 @@ For production deployments with many users or secrets, increase these values.
   </Accordion>
 
   <Accordion title="VPC endpoints for air-gapped environments">
-    Without internet access, the tasks pull the container image from Amazon ECR and read their secrets from SSM Parameter Store through VPC endpoints.
+    Without internet access, the tasks pull the container image from Amazon ECR and read their secrets through VPC endpoints.
 
     <Steps>
       <Step>
-        Create the VPC endpoints for ECR, the S3 gateway that serves ECR image layers, SSM Parameter Store, and CloudWatch Logs:
+        Create the VPC endpoints for ECR, the S3 gateway that serves ECR image layers, Parameter Store, and CloudWatch Logs. If you stored the secrets in Secrets Manager, use `com.amazonaws.<region>.secretsmanager` in place of `com.amazonaws.<region>.ssm`.
 
         ```bash expandable
         aws ec2 create-vpc-endpoint \
@@ -853,11 +853,20 @@ For production deployments with many users or secrets, increase these values.
         ```
       </Step>
       <Step>
-        Point `DB_CONNECTION_URI` at the new instance's endpoint:
+        Point `DB_CONNECTION_URI` at the new instance's endpoint, in the service where you stored the secrets:
 
-        ```bash
-        aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical" --type "SecureString" --overwrite
-        ```
+        <Tabs>
+          <Tab title="Parameter Store">
+            ```bash
+            aws ssm put-parameter --name "/infisical/DB_CONNECTION_URI" --value "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical" --type "SecureString" --overwrite
+            ```
+          </Tab>
+          <Tab title="Secrets Manager">
+            ```bash
+            aws secretsmanager put-secret-value --secret-id "infisical/DB_CONNECTION_URI" --secret-string "postgresql://infisical:<password>@<restored-rds-endpoint>:5432/infisical"
+            ```
+          </Tab>
+        </Tabs>
       </Step>
       <Step>
         Deploy the previous revision and start the tasks again:
