@@ -28,7 +28,19 @@ export const AgentVaultHooksPage = () => {
         title="Hooks"
         description="Let a server of yours allow or refuse what a session's agent sends."
       />
-      {canRead ? <HooksCard /> : <AccessRestrictedDialog />}
+      {canRead ? (
+        <HooksCard />
+      ) : (
+        <AccessRestrictedDialog
+          missing={[
+            {
+              action: ProjectPermissionAgentVaultHookActions.Read,
+              subject: ProjectPermissionSub.AgentVaultHooks,
+              scope: "project"
+            }
+          ]}
+        />
+      )}
     </div>
   );
 };

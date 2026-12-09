@@ -28,7 +28,7 @@ import {
   type TPamSessionLog
 } from "@app/hooks/api/pam";
 import { isBrokenChunkMarker } from "@app/hooks/api/pam/session-playback/types";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -357,7 +357,7 @@ export const SessionSheet = ({
       <SheetContent size="xl">
         <SheetAside
           mainLabel={isRdp ? "Recording" : "Logs"}
-          media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+          media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
           title={session?.accountName ?? "Session"}
           description={session?.actorName}
           badges={meta && <Badge tone="outline">{meta.name}</Badge>}

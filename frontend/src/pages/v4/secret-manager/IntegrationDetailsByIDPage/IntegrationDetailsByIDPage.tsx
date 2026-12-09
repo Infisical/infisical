@@ -39,7 +39,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { formatDateTime } from "../../access/roles";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -375,8 +375,8 @@ const IntegrationDetails = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canDelete}
-                  description={canDelete ? undefined : RESTRICTED}
+                  disabledReason={canDelete ? undefined : RESTRICTED}
+
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -444,7 +444,13 @@ export const IntegrationDetailsByIDPage = () => {
   if (permissionPending || (isPending && !error))
     return <Loader size="page" label="Loading integration" />;
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations))
-    return <AccessRestricted requirement="read integrations" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
+        ]}
+      />
+    );
   if (!integration)
     return (
       <EmptyState

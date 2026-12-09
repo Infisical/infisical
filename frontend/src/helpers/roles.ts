@@ -1,3 +1,4 @@
+import { Project, ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, TOrgRole } from "@app/hooks/api/roles/types";
 
 export enum OrgMembershipRole {
@@ -16,6 +17,17 @@ export const findOrgMembershipRole = (roles: TOrgRole[], roleIdOrSlug: string) =
   isCustomOrgRole(roleIdOrSlug)
     ? roles.find((r) => r.id === roleIdOrSlug)
     : roles.find((r) => r.slug === roleIdOrSlug);
+
+export const findProjectDefaultRole = <T extends { id: string; slug: string }>(
+  roles: T[],
+  project?: Pick<Project, "type" | "defaultMembershipRole">
+) => {
+  if (project?.type !== ProjectType.SecretManager) return undefined;
+  const { defaultMembershipRole } = project;
+  return isCustomProjectRole(defaultMembershipRole)
+    ? roles.find((r) => r.id === defaultMembershipRole)
+    : roles.find((r) => r.slug === defaultMembershipRole);
+};
 
 // PAM has no externally visible project, so the generic project role copy ("...over a project") does
 // not apply. These describe the product roles in PAM's own terms.

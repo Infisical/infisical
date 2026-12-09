@@ -94,6 +94,8 @@ const withProducts = (
         id: `org:${product.id}`,
         label: product.label,
         icon: product.icon,
+        hue: product.hue,
+        iconMotion: "draw",
         badge:
           product.id === "agent-vault"
             ? createElement(PreviewBadge, { collapse: true })

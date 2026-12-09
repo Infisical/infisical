@@ -26,7 +26,7 @@ import type {
 
 import { useProjectPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -95,7 +95,17 @@ export const ScanHistoryTab = ({ dataSource }: { dataSource: TSecretScanningData
     if (page > lastPage) setPage(lastPage);
   }, [filtered.length, page, pageSize]);
 
-  if (!canRead) return <AccessRestricted requirement="Read scans" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretScanningDataSourceActions.ReadScans,
+            ProjectPermissionSub.SecretScanningDataSources
+          )
+        ]}
+      />
+    );
 
   const columns: DataTableColumn<TSecretScanningScanWithDetails>[] = [
     {

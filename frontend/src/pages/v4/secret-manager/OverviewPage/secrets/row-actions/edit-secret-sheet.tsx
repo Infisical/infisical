@@ -186,7 +186,7 @@ export function EditSecretSheet({
               <Button
                 type="submit"
                 form="edit-secret-sheet"
-                disabled={!dirty || saving}
+                disabledReason={dirty ? undefined : "No changes to save"}
                 loading={saving || checking}
               >
                 {saveLabel}

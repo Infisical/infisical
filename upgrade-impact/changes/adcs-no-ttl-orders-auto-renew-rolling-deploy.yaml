@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: medium
+title: ADCS certificates issued during the rollout may skip auto-renewal
+description: While pods of the previous version still run, a certificate issued from a Microsoft ADCS or Azure ADCS profile through an Application enrollment with auto-renewal turned on can be issued without a renewal date, so it is not renewed automatically.
+action: After every pod runs the new version, find ADCS and Azure ADCS certificates issued during the rollout from an enrollment with auto-renewal on that have no renewal date, and set their auto-renewal in the certificate's renewal settings or renew them manually before they expire.

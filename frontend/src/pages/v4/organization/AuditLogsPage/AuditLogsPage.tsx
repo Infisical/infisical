@@ -56,7 +56,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
@@ -856,7 +856,13 @@ const OrgAuditLogSettings = () => {
     !permissionPending &&
     !permission.can(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
   )
-    return <AccessRestricted requirement="Read audit logs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
+        ]}
+      />
+    );
   let locked: string | undefined;
   if (!permission.can(OrgPermissionAuditLogsActions.Edit, OrgPermissionSubjects.AuditLogs))
     locked = "You need the Edit permission on Audit Logs to change these settings.";
@@ -892,7 +898,13 @@ const OrgAuditLogs = () => {
     !isPending &&
     !permission.can(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
   )
-    return <AccessRestricted requirement="Read audit logs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
+        ]}
+      />
+    );
   return <AuditLogsTab />;
 };
 

@@ -1,9 +1,11 @@
-import { ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { Badge, Combobox } from "@app/components/v3";
+import { Badge, Combobox, TBadgeProps } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { useDebounce } from "@app/hooks";
 import { MAX_CERTIFICATE_ALERT_FILTER_IDS } from "@app/hooks/api/alerts";
+import { CaStatus, CaType, useListCasByTypeAndProjectId } from "@app/hooks/api/ca";
+import { caStatusToNameMap, getCaStatusBadgeVariant } from "@app/hooks/api/ca/constants";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
 import { CertSource } from "@app/hooks/api/certificates/enums";
 import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
@@ -16,7 +18,7 @@ import {
 
 import { CertificateFilterKind, getFilterName } from "./types";
 
-type TFilterOption = { id: string; name: string; status?: SignerStatus };
+type TFilterOption<TStatus = unknown> = { id: string; name: string; status?: TStatus };
 
 type Props = {
   value: string[];
@@ -24,7 +26,7 @@ type Props = {
   onChange: (selected: TFilterOption[]) => void;
 };
 
-const FilterCombobox = ({
+const FilterCombobox = <TStatus extends string = never>({
   kind,
   value,
   conditionNames,
@@ -33,14 +35,14 @@ const FilterCombobox = ({
   isLoading,
   onSearchChange,
   placeholder,
-  renderOption
+  getStatusBadge
 }: Props & {
   kind: CertificateFilterKind;
-  options: TFilterOption[];
+  options: TFilterOption<TStatus>[];
   isLoading: boolean;
   onSearchChange?: (search: string) => void;
   placeholder: string;
-  renderOption?: (option: TFilterOption) => ReactNode;
+  getStatusBadge?: (status: TStatus) => { variant: TBadgeProps["variant"]; label: string } | null;
 }) => {
   const optionsById = useMemo(
     () => new Map(options.map((option) => [option.id, option])),
@@ -59,7 +61,18 @@ const FilterCombobox = ({
       getOptionValue={(option) => option.id}
       getOptionLabel={(option) => option.name}
       onSearchChange={onSearchChange}
-      renderOption={renderOption}
+      renderOption={
+        getStatusBadge &&
+        (({ name, status }) => {
+          const badge = status && getStatusBadge(status);
+          return (
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate">{name}</span>
+              {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
+            </span>
+          );
+        })
+      }
       isLoading={isLoading}
       placeholder={placeholder}
     />
@@ -136,16 +149,37 @@ export const SignerFilterSelect = (props: Props) => {
       isLoading={isPending}
       onSearchChange={setSearch}
       placeholder="Select signers"
-      renderOption={({ name, status }) => (
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate">{name}</span>
-          {status && status !== SignerStatus.Active && (
-            <Badge variant={getSignerStatusBadgeVariant(status)}>
-              {signerStatusLabels[status] ?? status}
-            </Badge>
-          )}
-        </span>
-      )}
+      getStatusBadge={(status) =>
+        status === SignerStatus.Active
+          ? null
+          : {
+              variant: getSignerStatusBadgeVariant(status),
+              label: signerStatusLabels[status] ?? status
+            }
+      }
+    />
+  );
+};
+
+export const CaFilterSelect = (props: Props) => {
+  const { data, isPending } = useListCasByTypeAndProjectId(CaType.INTERNAL);
+  const options = useMemo(
+    () => (data ?? []).map(({ id, name, status }) => ({ id, name, status })),
+    [data]
+  );
+
+  return (
+    <FilterCombobox
+      {...props}
+      kind={CertificateFilterKind.CertificateAuthorities}
+      options={options}
+      isLoading={isPending}
+      placeholder="Select CAs"
+      getStatusBadge={(status) =>
+        status === CaStatus.ACTIVE
+          ? null
+          : { variant: getCaStatusBadgeVariant(status), label: caStatusToNameMap[status] }
+      }
     />
   );
 };

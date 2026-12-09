@@ -1,4 +1,5 @@
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -53,6 +54,10 @@ export type TProjectRoleService = {
   getRoleBySlug(input: { actor: TActorContext; projectId: string; slug: string }): Promise<TProjectRoleView>;
   // By id alone, across every project in the actor's org.
   getRoleById(input: { actor: TActorContext; roleId: string }): Promise<TProjectRoleView>;
+  // What a project stores as its default role: a built-in role's slug, or a custom role's id. Checks no permission.
+  resolveDefaultRole(input: { projectId: string; slug: string }): Promise<string>;
+  // The role a member added without one gets. Checks no permission; the add itself is authorized by the caller.
+  getDefaultRoleSlug(input: { actor: TActorContext; projectId: string }): Promise<string>;
 };
 
 const customView = (role: Role): TProjectRoleView => {
@@ -103,6 +108,13 @@ export class ProjectRoleService implements TProjectRoleService {
 
   async deleteRole({ actor, projectId, roleId }: { actor: TActorContext; projectId: string; roleId: string }) {
     await this.assertAllowed(actor, projectId, ProjectPermissionActions.Delete);
+    // A default set moments ago may not have reached the replica yet.
+    const project = await this.projectsService.findProject(projectId, { readFrom: ReadFrom.Primary });
+    if (project?.defaultMembershipRole === roleId) {
+      throw new RuleViolationError({
+        message: "This role is the project's default role. Set a different default role before deleting it."
+      });
+    }
     return customView(await this.roleService.deleteRole({ owner: { projectId }, roleId }));
   }
 
@@ -133,6 +145,49 @@ export class ProjectRoleService implements TProjectRoleService {
     if (!project || project.orgId !== actor.org.id) throw notFound;
     await this.assertAllowed(actor, project.id, ProjectPermissionActions.Read);
     return customView(role);
+  }
+
+  async resolveDefaultRole({ projectId, slug }: { projectId: string; slug: string }) {
+    const project = await this.projectsService.findProject(projectId);
+    if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
+    const productPolicy = ProjectProductPolicy.forType(project.type);
+    productPolicy.assertHasDefaultMembershipRole();
+
+    if (!isCustomProjectRole(slug)) {
+      if (!productPolicy.builtInRoles(project.id).some((role) => role.slug === slug)) {
+        throw new RuleViolationError({ message: `Role '${slug}' cannot be set as the project's default role.` });
+      }
+      return slug;
+    }
+
+    const plan = await this.licenseService.getPlan(project.orgId);
+    if (!plan.has(PlanFeature.Rbac)) {
+      throw new RuleViolationError({
+        message:
+          "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default project membership role."
+      });
+    }
+    const role = await this.roleService.findRoleBySlug({ projectId }, slug);
+    if (!role) throw new EntityNotFoundError({ message: `Project role with slug '${slug}' not found` });
+    return role.id;
+  }
+
+  async getDefaultRoleSlug({ actor, projectId }: { actor: TActorContext; projectId: string }) {
+    const project = await this.projectsService.findProject(projectId);
+    if (!project || project.orgId !== actor.org.id) {
+      throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
+    }
+    const { defaultMembershipRole } = project;
+    if (!isCustomProjectRole(defaultMembershipRole)) return defaultMembershipRole;
+
+    const role = await this.roleService.findRoleById({ projectId }, defaultMembershipRole);
+    if (!role) {
+      throw new EntityNotFoundError({
+        message:
+          "The project's default role no longer exists. Set a new default role under Access Control > Roles, or choose a role for the new member."
+      });
+    }
+    return role.slug;
   }
 
   private async builtInRoles(projectId: string): Promise<TProjectRoleView[]> {

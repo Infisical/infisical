@@ -218,7 +218,7 @@ function VersionItem({
                   variant="outline"
                   size="sm"
                   icon="sync"
-                  disabled={retrying}
+                  disabledReason={retrying ? "Wait for the retry to finish" : undefined}
                   onClick={async () => {
                     setRetrying(true);
                     try {

@@ -968,7 +968,15 @@ const PolicyForm = ({
           </SheetBody>
           <SheetFooter>
             <SheetClose asChild>
-              <Button type="button" variant="outline" disabled={isSubmitting}>
+              <Button
+                type="button"
+                variant="outline"
+                disabledReason={
+                  isSubmitting
+                    ? `Wait for the policy to ${isEdit ? "save" : "be added"}`
+                    : undefined
+                }
+              >
                 Cancel
               </Button>
             </SheetClose>

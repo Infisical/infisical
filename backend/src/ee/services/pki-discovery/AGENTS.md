@@ -21,6 +21,11 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or
   pool id. The name is `<hostname>:<path>`, or `<hostIdentifier>:<path>` without a hostname, and never affects
   identity.
+- `parseCertificateDer` names algorithms through `extractCertificateAlgorithms`, the same helper import uses, so
+  discovered certificates carry the `CertKeyAlgorithm` values (`RSA_2048`, `EC_prime256v1`, `ML-DSA-65`) the PQC views
+  and the Algorithm filter match on. Do not reintroduce a discovery-only mapping.
+- A scan that finds an existing `source = discovered` certificate refreshes its key and signature algorithms when they
+  differ; certificates from any other source are never rewritten by discovery.
 - Scans only add or refresh certificate links, never remove them. A certificate that left a file keeps its old
   `lastSeenAt`.
 - Keystore passwords live on the installation (`encryptedCredentials`), never on the job, and are never returned

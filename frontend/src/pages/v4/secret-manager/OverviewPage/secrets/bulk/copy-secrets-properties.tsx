@@ -30,18 +30,18 @@ const properties: {
 export function CopySecretsProperties({
   attributes,
   onChange,
-  isDisabled
+  disabledReason
 }: {
   attributes: CopySecretsAttributes;
   onChange: (attributes: CopySecretsAttributes) => void;
-  isDisabled: boolean;
+  disabledReason?: string;
 }) {
   const includedPropertyCount = Object.values(attributes).filter(Boolean).length;
 
   return (
     <Popover modal>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" disabled={isDisabled}>
+        <Button type="button" variant="outline" disabledReason={disabledReason}>
           <Icon icon={SlidersHorizontalIcon} />
           Properties ({includedPropertyCount}/{properties.length})
         </Button>
@@ -66,7 +66,7 @@ export function CopySecretsProperties({
             label={label}
             description={description}
             checked={attributes[key]}
-            disabled={isDisabled}
+            disabled={Boolean(disabledReason)}
             onCheckedChange={(checked) => onChange({ ...attributes, [key]: checked === true })}
           />
         ))}
