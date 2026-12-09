@@ -318,6 +318,7 @@ Sigstore
 Fortanix
 Thales
 Luna
+Luna Cloud HSM
 SunPKCS11
 SEKM
 NGINX
