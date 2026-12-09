@@ -194,8 +194,11 @@ During normal operation:
 
 ### Failover
 
-During failover:
+To fail over to a passive data center, an operator:
 
+1. Promotes the replica PostgreSQL cluster in that data center to primary, with CloudNativePG's promotion process
+2. Restores the latest Redis backup from object storage to that data center's Redis instance
+3. Updates the global load balancer to send traffic to that data center, once the database failover is complete
 
 <Warning>
   This is an active-passive setup where failover must be initiated manually by an operator. Automatic failover between data centers isn't recommended as it can lead to split-brain scenarios. The operator should verify the state of both data centers before initiating failover.

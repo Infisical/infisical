@@ -924,7 +924,7 @@ For production deployments with many users or secrets, increase these values.
 
     Common causes:
 
-    - **Secrets not found:** Check that the SSM parameters exist and that the task role can read them
+    - **Secrets not found:** Check that the SSM parameters exist and that the execution role (`InfisicalECSExecutionRole`) can read them
     - **Image pull failed:** Check the ECR permissions or the Docker Hub rate limits
     - **Insufficient resources:** Increase the task CPU or memory, or check Fargate capacity
     - **Network issues:** Check that the NAT gateway works and that the security groups allow outbound traffic
