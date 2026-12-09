@@ -13,6 +13,7 @@ import { getEnrollmentTypeName } from "@app/hooks/api/certificates/constants";
 import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import {
   CertificateDeletionStatus,
+  TCertificateExternalMetadata,
   TCertificateSource,
   TDeleteCertResponse
 } from "@app/hooks/api/certificates/types";
@@ -434,4 +435,42 @@ export const getCertValidUntilBadgeDetails = (notAfter: string) => {
   }
 
   return { variant, label };
+};
+
+export const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
+  if (!metadata) return null;
+
+  switch (metadata.type) {
+    case CaType.DIGICERT:
+      return {
+        caType: metadata.type,
+        provider: "DigiCert CertCentral",
+        references: [
+          { label: "Order ID", value: String(metadata.orderId) },
+          ...(metadata.certificateId !== undefined
+            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
+            : [])
+        ]
+      };
+    case CaType.GODADDY:
+      return {
+        caType: metadata.type,
+        provider: "GoDaddy",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.ZEROSSL:
+      return {
+        caType: metadata.type,
+        provider: "ZeroSSL",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.AWS_ACM_PUBLIC_CA:
+      return {
+        caType: metadata.type,
+        provider: "AWS ACM Public CA",
+        references: [{ label: "Certificate ARN", value: metadata.arn }]
+      };
+    default:
+      return null;
+  }
 };

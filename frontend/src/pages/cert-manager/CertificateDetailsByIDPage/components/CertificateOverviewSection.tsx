@@ -18,8 +18,6 @@ import {
   DetailValue
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import { CaType } from "@app/hooks/api/ca/enums";
-import { TCertificateExternalMetadata } from "@app/hooks/api/certificates/types";
 import {
   formatDateUTC,
   UtcDateWithLocalTooltip
@@ -29,6 +27,7 @@ import {
   getCertificateDeletedBySummary,
   getCertificateDisplayStatus,
   getCertSourceLabel,
+  getProviderReference,
   getCertValidUntilBadgeDetails
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
@@ -36,40 +35,6 @@ import { CertificateMetadataSection } from "./CertificateMetadataSection";
 type Props = {
   certificateId: string;
   pendingActionBadges?: ReactNode;
-};
-
-const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
-  if (!metadata) return null;
-
-  switch (metadata.type) {
-    case CaType.DIGICERT:
-      return {
-        provider: "DigiCert CertCentral",
-        references: [
-          { label: "Order ID", value: String(metadata.orderId) },
-          ...(metadata.certificateId !== undefined
-            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
-            : [])
-        ]
-      };
-    case CaType.GODADDY:
-      return {
-        provider: "GoDaddy",
-        references: [{ label: "Certificate ID", value: metadata.certificateId }]
-      };
-    case CaType.ZEROSSL:
-      return {
-        provider: "ZeroSSL",
-        references: [{ label: "Certificate ID", value: metadata.certificateId }]
-      };
-    case CaType.AWS_ACM_PUBLIC_CA:
-      return {
-        provider: "AWS ACM Public CA",
-        references: [{ label: "Certificate ARN", value: metadata.arn }]
-      };
-    default:
-      return null;
-  }
 };
 
 export const CertificateOverviewSection = ({ certificateId, pendingActionBadges }: Props) => {

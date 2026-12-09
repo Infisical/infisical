@@ -139,7 +139,7 @@ const PROVIDERS: {
   }
 ];
 
-const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, AppConnection> = {
+export const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, AppConnection> = {
   [CaType.ADCS]: AppConnection.ADCS,
   [CaType.AZURE_AD_CS]: AppConnection.AzureADCS,
   [CaType.AWS_PCA]: AppConnection.AWS,
