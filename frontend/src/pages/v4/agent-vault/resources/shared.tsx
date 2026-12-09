@@ -229,12 +229,17 @@ export const useFittingCount = (wrap: boolean, shown: number, items: readonly un
       const widths = nodes.map((node) => node.getBoundingClientRect().width);
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const room = row.clientWidth + 0.5;
+      const limit = Math.min(shown, widths.length);
+      const total = widths.reduce((sum, width, index) => sum + (index ? gap : 0) + width, 0);
+      if (limit === widths.length && total <= room) {
+        setFitting(limit);
+        return;
+      }
       let used = 0;
       let count = 0;
-      for (let index = 0; index < Math.min(shown, widths.length); index += 1) {
+      for (let index = 0; index < limit; index += 1) {
         const next = used + (index ? gap : 0) + widths[index];
-        const tail = index + 1 < widths.length ? gap + moreWidth : 0;
-        if (next + tail > room) break;
+        if (next + gap + moreWidth > room) break;
         used = next;
         count = index + 1;
       }
