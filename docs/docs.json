@@ -390,6 +390,7 @@
                           },
                           {
                             "group": "V1",
+                            "tag": "DEPRECATED",
                             "pages": [
                               "integrations/platforms/kubernetes/infisical-secret-crd",
                               "integrations/platforms/kubernetes/infisical-push-secret-crd",

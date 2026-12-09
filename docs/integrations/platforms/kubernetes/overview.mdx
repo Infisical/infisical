@@ -94,8 +94,8 @@ The operator is installed via [Helm](/self-hosting/helm-charts/secrets-operator)
     | CRD | Status | Description |
     | --- | ------ | ----------- |
     | [InfisicalSecret](/integrations/platforms/kubernetes/infisical-secret-crd) | Deprecated | Sync secrets from Infisical to a Kubernetes secret. Use [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) (v1beta1) instead. See [migration guide](#migrating-from-v1alpha1-to-v1beta1). |
-    | [InfisicalPushSecret](/integrations/platforms/kubernetes/infisical-push-secret-crd) | Active | Push secrets from a Kubernetes secret to Infisical. |
-    | [InfisicalDynamicSecret](/integrations/platforms/kubernetes/infisical-dynamic-secret-crd) | Active | Sync dynamic secrets and create leases automatically in Kubernetes. |
+    | [InfisicalPushSecret](/integrations/platforms/kubernetes/infisical-push-secret-crd) | Deprecated | Push secrets from a Kubernetes secret to Infisical. Use [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) (v1beta1) instead. See [migration guide](/integrations/platforms/kubernetes/infisical-static-secret-push-crd#migrating-from-infisicalpushsecret). |
+    | [InfisicalDynamicSecret](/integrations/platforms/kubernetes/infisical-dynamic-secret-crd) | Deprecated | Sync dynamic secrets and create leases automatically in Kubernetes. Use [InfisicalDynamicSecretLease](/integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd) (v1beta1) instead. See [migration guide](/integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd#migrating-from-infisicaldynamicsecret). |
   </Tab>
 </Tabs>
 
