@@ -131,7 +131,7 @@ export const OutputMaskingPolicyEditor = ({
   const nounTitle = shape?.noun === "field" ? "Fields" : "Columns";
 
   return (
-    <FieldSet legend={policy.label} legendVariant="label" description={policy.description}>
+    <FieldSet legend={policy.label} description={policy.description}>
       <Stack gap={16}>
         {shape && (
           <Field
