@@ -172,7 +172,10 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
     ```bash
     sudo apt install -y pipx
     pipx install podman-compose
+    pipx ensurepath
     ```
+
+    `pipx ensurepath` adds `~/.local/bin` to your `PATH`. Open a new terminal so the change takes effect, then run `podman-compose version` to check that it prints 1.2.0 or later.
   </Step>
 
   <Step>
@@ -256,17 +259,24 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
-    Start all services in the background:
+    Start all services in the background.
+
+    On macOS and Windows:
 
     ```bash
     podman-compose -f docker-compose.prod.yml up -d
     ```
 
-    On Ubuntu and Debian, Podman can't pull images by short names such as `redis` until you add Docker Hub as a search registry. Then run Podman Compose with `sudo`, because rootless Podman can't bind port 80. pipx installs Podman Compose to `~/.local/bin`, which `sudo` doesn't search, so pass the full path:
+    On Linux, first set Docker Hub as the registry Podman searches, because Podman can't pull images by short names such as `redis` until you do:
 
     ```bash
-    echo 'unqualified-search-registries = ["docker.io"]' | sudo tee -a /etc/containers/registries.conf
-    sudo ~/.local/bin/podman-compose -f docker-compose.prod.yml up -d
+    echo 'unqualified-search-registries = ["docker.io"]' | sudo tee /etc/containers/registries.conf.d/99-docker-hub.conf
+    ```
+
+    Then run Podman Compose with `sudo`, because rootless Podman can't bind port 80. `sudo` doesn't search your `PATH`, so pass the full path to Podman Compose:
+
+    ```bash
+    sudo "$(command -v podman-compose)" -f docker-compose.prod.yml up -d
     ```
   </Step>
 
@@ -567,28 +577,30 @@ docker logs <container_name> --since 1h
     docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d).sql
     ```
 
-    To back up every day at 2:00, create a `/backups` directory that your user can write to:
+    The backup holds a full copy of your Infisical database, so keep it where only you can read it. To back up every day at 2:00, create a `/backups` directory that only your user can open:
 
     ```bash
-    sudo mkdir -p /backups
-    sudo chown $USER /backups
+    sudo install -d -o $USER -m 700 /backups
     ```
 
-    Then add this line to your crontab (`crontab -e`). Replace `/path/to/infisical` with the directory that holds `docker-compose.prod.yml`:
+    Then add this line to your crontab (`crontab -e`). Replace `/path/to/infisical` with the directory that holds `docker-compose.prod.yml`. `umask 077` makes each backup file readable only by you:
 
     ```bash
-    0 2 * * * cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
+    0 2 * * * umask 077 && cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
     ```
 
-    To restore a backup, stop Infisical, replace the database with an empty one, load the backup, and start Infisical again. Replace `backup.sql` with your backup file:
+    To restore a backup, stop Infisical, replace the database with an empty one, load the backup, and start Infisical again. Replace `backup.sql` with your backup file. The command first checks that the file exists and isn't empty, and stops at the first step that fails:
 
     ```bash
-    docker compose -f docker-compose.prod.yml stop backend
-    docker compose -f docker-compose.prod.yml exec -T db dropdb -U infisical infisical
-    docker compose -f docker-compose.prod.yml exec -T db createdb -U infisical infisical
-    docker compose -f docker-compose.prod.yml exec -T db psql -U infisical infisical < backup.sql
-    docker compose -f docker-compose.prod.yml start backend
+    test -s backup.sql && \
+      docker compose -f docker-compose.prod.yml stop backend && \
+      docker compose -f docker-compose.prod.yml exec -T db dropdb -U infisical infisical && \
+      docker compose -f docker-compose.prod.yml exec -T db createdb -U infisical infisical && \
+      docker compose -f docker-compose.prod.yml exec -T db psql -U infisical -v ON_ERROR_STOP=1 -1 infisical < backup.sql && \
+      docker compose -f docker-compose.prod.yml start backend
     ```
+
+    If the command stops before `start backend`, Infisical stays stopped. Fix the problem and run the command again.
 
     <Warning>
       Also back up the `ENCRYPTION_KEY` in your `.env` file. Without it, you can't decrypt secrets, even from a restored database.
