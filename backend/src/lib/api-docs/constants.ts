@@ -293,9 +293,10 @@ export const UNIVERSAL_AUTH = {
       "A list of IPs or CIDR ranges that the Client Secret can be used from together with the Client ID to get back an access token. You can use 0.0.0.0/0, to allow usage from any network address.",
     accessTokenTrustedIps:
       "A list of IPs or CIDR ranges that access tokens can be used from. You can use 0.0.0.0/0, to allow usage from any network address.",
-    accessTokenTTL: "The lifetime for an access token in seconds. This value will be referenced at renewal time.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
     accessTokenMaxTTL:
-      "The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.",
+      "The maximum lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit:
       "The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses.",
     accessTokenPeriod:
@@ -316,8 +317,10 @@ export const UNIVERSAL_AUTH = {
     identityId: "The ID of the machine identity to update the auth method for.",
     clientSecretTrustedIps: "The new list of IPs or CIDR ranges that the Client Secret can be used from.",
     accessTokenTrustedIps: "The new list of IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenPeriod: "The new period for an access token in seconds.",
     lockoutEnabled: "Whether the lockout feature is enabled.",
@@ -373,8 +376,10 @@ export const LDAP_AUTH = {
     bindDN: "The DN of the user to bind to the LDAP server.",
     bindPass: "The password of the user to bind to the LDAP server.",
     ldapCaCertificate: "The PEM-encoded CA certificate for the LDAP server.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
     lockoutEnabled: "Whether the lockout feature is enabled.",
@@ -392,8 +397,10 @@ export const LDAP_AUTH = {
     bindDN: "The new DN of the user to bind to the LDAP server.",
     bindPass: "The new password of the user to bind to the LDAP server.",
     ldapCaCertificate: "The new PEM-encoded CA certificate for the LDAP server.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
     templateId: "The ID of the identity auth template to update the configuration to.",
@@ -431,16 +438,20 @@ export const ALICLOUD_AUTH = {
   ATTACH: {
     identityId: "The ID of the machine identity to attach the configuration onto.",
     allowedArns: "The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
   UPDATE: {
     identityId: "The ID of the machine identity to update the auth method for.",
     allowedArns: "The comma-separated list of trusted ARNs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -468,8 +479,10 @@ export const TLS_CERT_AUTH = {
       "When false (default), the CA certificate must be the direct issuer of the client's leaf certificate. When true, the CA certificate is treated as a trust anchor and the client-presented chain (leaf plus intermediates) is validated up to it, supporting issuers that rotate beneath a stable root such as SPIRE X.509-SVIDs.",
     bindAccessTokenToCertificate:
       "When true, access tokens issued by this auth method only work on requests that present the same client certificate used to log in.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
@@ -484,8 +497,10 @@ export const TLS_CERT_AUTH = {
       "When false (default), the CA certificate must be the direct issuer of the client's leaf certificate. When true, the CA certificate is treated as a trust anchor and the client-presented chain (leaf plus intermediates) is validated up to it, supporting issuers that rotate beneath a stable root such as SPIRE X.509-SVIDs.",
     bindAccessTokenToCertificate:
       "When true, access tokens issued by this auth method only work on requests that present the same client certificate used to log in. Turning this on revokes the identity's existing TLS Certificate Auth access tokens.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -514,8 +529,10 @@ export const AWS_AUTH = {
       "The comma-separated list of trusted IAM principal ARNs that are allowed to authenticate with Infisical.",
     allowedAccountIds:
       "The comma-separated list of trusted AWS account IDs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     stsEndpoint: "The endpoint URL for the AWS STS API.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
@@ -526,8 +543,10 @@ export const AWS_AUTH = {
       "The new comma-separated list of trusted IAM principal ARNs that are allowed to authenticate with Infisical.",
     allowedAccountIds:
       "The new comma-separated list of trusted AWS account IDs that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     stsEndpoint: "The new endpoint URL for the AWS STS API.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
@@ -552,8 +571,10 @@ export const OCI_AUTH = {
     tenancyOcid: "The OCID of your tenancy.",
     allowedUsernames:
       "The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from."
   },
@@ -562,8 +583,10 @@ export const OCI_AUTH = {
     tenancyOcid: "The OCID of your tenancy.",
     allowedUsernames:
       "The comma-separated list of trusted OCI account usernames that are allowed to authenticate with Infisical.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from."
   },
@@ -587,8 +610,10 @@ export const AZURE_AUTH = {
     allowedServicePrincipalIds:
       "The comma-separated list of Azure AD service principal IDs that are allowed to authenticate with Infisical.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -598,8 +623,10 @@ export const AZURE_AUTH = {
     allowedServicePrincipalIds:
       "The new comma-separated list of Azure AD service principal IDs that are allowed to authenticate with Infisical.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -624,8 +651,10 @@ export const GCP_AUTH = {
     allowedZones:
       "The comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -637,8 +666,10 @@ export const GCP_AUTH = {
     allowedZones:
       "The new comma-separated list of trusted zones that the GCE instances must belong to authenticate with Infisical.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -674,8 +705,10 @@ export const KUBERNETES_AUTH = {
       "The optional audience claim that the service account JWT token must have to authenticate with Infisical.",
     gatewayId: "The ID of the gateway to use when performing kubernetes API requests.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -698,8 +731,10 @@ export const KUBERNETES_AUTH = {
       "The new optional audience claim that the service account JWT token must have to authenticate with Infisical.",
     gatewayId: "The ID of the gateway to use when performing kubernetes API requests.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an acccess token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an acccess token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -719,15 +754,19 @@ export const TOKEN_AUTH = {
   ATTACH: {
     identityId: "The ID of the machine identity to attach the configuration onto.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
     identityId: "The ID of the machine identity to update the auth method for.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -777,8 +816,10 @@ export const OIDC_AUTH = {
     claimMetadataMapping: "The attributes that should be present in the permission metadata from the JWT.",
     boundSubject: "The expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -793,8 +834,10 @@ export const OIDC_AUTH = {
     claimMetadataMapping: "The new attributes that should be present in the permission metadata from the JWT.",
     boundSubject: "The new expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -823,8 +866,10 @@ export const JWT_AUTH = {
     boundClaims: "The attributes that should be present in the JWT for it to be valid.",
     boundSubject: "The expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -840,8 +885,10 @@ export const JWT_AUTH = {
     boundClaims: "The new attributes that should be present in the JWT for it to be valid.",
     boundSubject: "The new expected principal that is the subject of the JWT.",
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {
@@ -875,8 +922,10 @@ export const SPIFFE_AUTH = {
       refreshHintSeconds: "The interval in seconds between bundle refresh attempts. Defaults to 3600."
     },
     accessTokenTrustedIps: "The IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The maximum number of times that an access token can be used."
   },
   UPDATE: {
@@ -892,8 +941,10 @@ export const SPIFFE_AUTH = {
       refreshHintSeconds: "The new interval in seconds between bundle refresh attempts."
     },
     accessTokenTrustedIps: "The new IPs or CIDR ranges that access tokens can be used from.",
-    accessTokenTTL: "The new lifetime for an access token in seconds.",
-    accessTokenMaxTTL: "The new maximum lifetime for an access token in seconds.",
+    accessTokenTTL:
+      "The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.",
+    accessTokenMaxTTL:
+      "The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.",
     accessTokenNumUsesLimit: "The new maximum number of times that an access token can be used."
   },
   RETRIEVE: {

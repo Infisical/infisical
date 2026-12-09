@@ -1164,9 +1164,10 @@ export const identityKubernetesAuthServiceFactory = ({
     const identityKubernetesAuth = await identityKubernetesAuthDAL.findOne({ identityId });
 
     if (
-      (accessTokenMaxTTL || identityKubernetesAuth.accessTokenMaxTTL) > 0 &&
-      (accessTokenTTL || identityKubernetesAuth.accessTokenMaxTTL) >
-        (accessTokenMaxTTL || identityKubernetesAuth.accessTokenMaxTTL)
+      (accessTokenTTL !== undefined || accessTokenMaxTTL !== undefined) &&
+      (accessTokenMaxTTL ?? identityKubernetesAuth.accessTokenMaxTTL) > 0 &&
+      (accessTokenTTL ?? identityKubernetesAuth.accessTokenTTL) >
+        (accessTokenMaxTTL ?? identityKubernetesAuth.accessTokenMaxTTL)
     ) {
       throw new BadRequestError({ message: "Access token TTL cannot be greater than max TTL" });
     }
