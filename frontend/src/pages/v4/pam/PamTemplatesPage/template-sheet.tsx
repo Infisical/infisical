@@ -26,6 +26,7 @@ import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 
 import { cleanOutputMasking, parseOutputMasking } from "@app/helpers/pamColumnMasking";
+import { hasPolicyNumberError } from "@app/helpers/pamPolicies";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -689,7 +690,9 @@ const GeneralTab = ({
   const recordingProblems =
     showGatewaySettings && changed.recording ? recordingErrors(values.recording) : {};
   const hasErrors =
-    Object.keys(requirementProblems).length > 0 || Object.values(recordingProblems).some(Boolean);
+    Object.keys(requirementProblems).length > 0 ||
+    Object.values(recordingProblems).some(Boolean) ||
+    (changed.policies && hasPolicyNumberError(values.policies));
 
   const submit = async () => {
     if (hasErrors) return;

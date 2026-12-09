@@ -27,6 +27,7 @@ import {
   parseOutputMasking,
   type TOutputMasking
 } from "@app/helpers/pamColumnMasking";
+import { policyNumberError } from "@app/helpers/pamPolicies";
 import {
   PamAccountType,
   PamColumnMaskingMode,
@@ -66,7 +67,7 @@ const NumberPolicyEditor = ({
   onChange,
   placeholder
 }: PolicyEditorProps & { placeholder: string }) => (
-  <Field label={policy.label} description={policy.description}>
+  <Field label={policy.label} description={policy.description} error={policyNumberError(value)}>
     <Input
       type="number"
       width="sm"

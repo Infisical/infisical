@@ -34,6 +34,7 @@ import {
 } from "@app/components/v3";
 import { Skeleton } from "@app/components/v3/generic/Skeleton";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
+import { hasPolicyNumberError } from "@app/helpers/pamPolicies";
 import {
   getAzureContainerNameError,
   PAM_RECORDING_BACKEND_CONNECTION_APPS,
@@ -89,7 +90,9 @@ const buildSettingsSchema = (maxPwLength: number) =>
       s3KeyPrefix: z.string().optional(),
       azureContainer: z.string().optional(),
       azureKeyPrefix: z.string().optional(),
-      policies: z.record(z.unknown()),
+      policies: z
+        .record(z.unknown())
+        .refine((policies) => !hasPolicyNumberError(policies), "Use a whole number"),
       settings: z.object({
         sessionLogMaskingPatterns: z.string().optional(),
         sessionLogMaskingBuiltInDetection: z.boolean().optional(),
