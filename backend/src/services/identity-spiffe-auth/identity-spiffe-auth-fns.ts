@@ -1,12 +1,11 @@
-import https from "https";
 import { JSONWebKeySet, JWK } from "jose";
 import picomatch from "picomatch";
 import RE2 from "re2";
 
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { safeRequest } from "@app/lib/validator";
 
 const KID_MISS_REFRESH_COOLDOWN_SECONDS = 30;
 
@@ -37,12 +36,12 @@ const BUNDLE_FETCH_TIMEOUT_MS = 10_000;
 const MAX_BUNDLE_SIZE_BYTES = 1_048_576; // 1 MB
 
 export const fetchRemoteBundleJwks = async (url: string, caCert?: string): Promise<string> => {
-  const response = await request.get<string>(url, {
+  const response = await safeRequest.get<string>(url, {
     responseType: "text",
     timeout: BUNDLE_FETCH_TIMEOUT_MS,
     maxContentLength: MAX_BUNDLE_SIZE_BYTES,
     maxBodyLength: MAX_BUNDLE_SIZE_BYTES,
-    httpsAgent: caCert ? new https.Agent({ ca: caCert, rejectUnauthorized: true }) : undefined
+    ...(caCert ? { ca: caCert, rejectUnauthorized: true } : {})
   });
 
   return response.data;
