@@ -52,6 +52,7 @@ import {
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
+  caTlsVerificationError,
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
@@ -749,6 +750,8 @@ export const VenafiTppCertificateAuthorityFns = ({
     try {
       const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayV2Service).catch(
         (error: unknown) => {
+          const tlsError = caTlsVerificationError("Venafi TPP", error);
+          if (tlsError) throw tlsError;
           const status = error instanceof AxiosError ? error.response?.status : undefined;
           if (!resume?.certificateDN || (status !== undefined && status < 500)) {
             if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
@@ -789,6 +792,8 @@ export const VenafiTppCertificateAuthorityFns = ({
               "Venafi TPP refused the certificate request because it received too many requests."
             );
           }
+          const tlsError = caTlsVerificationError("Venafi TPP", error);
+          if (tlsError) throw tlsError;
           if (error instanceof AxiosError && (!error.response || error.response.status >= 500)) {
             throw new CaOrderOutcomeUnknownError(
               `Venafi TPP didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may exist in Venafi TPP under policy '${venafiCa.configuration.policyDN}': check there before requesting it again.`

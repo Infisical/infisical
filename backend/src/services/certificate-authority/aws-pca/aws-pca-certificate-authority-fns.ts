@@ -6,6 +6,7 @@ import {
   DescribeCertificateAuthorityCommand,
   GetCertificateCommand,
   IssueCertificateCommand,
+  type IssueCertificateCommandInput,
   RequestAlreadyProcessedException,
   RequestInProgressException,
   RevokeCertificateCommand,
@@ -20,6 +21,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
@@ -263,7 +265,7 @@ const createPcaClient = async ({
   return buildPcaClient(decryptedConnection, region, instanceConfigService, maxAttempts);
 };
 
-export const awsPcaIssuancePendingError = (certificateArn: string) =>
+const awsPcaIssuancePendingError = (certificateArn: string) =>
   new ExternalCaPendingError({
     message: `Waiting for AWS Private CA to issue the certificate (ARN: ${certificateArn})`,
     timeoutMessage: `Certificate was not ready within ${AWS_PCA_ISSUANCE_WAIT_LIMIT_MS / 60_000} minutes. The certificate ARN is ${certificateArn}. It may still be processing.`,
@@ -293,6 +295,40 @@ const getIssuedCertificate = async (
   }
 
   throw awsPcaIssuancePendingError(certificateArn);
+};
+
+const AWS_PCA_ISSUE_ATTEMPTS = 3;
+const AWS_PCA_ISSUE_RETRY_DELAY_MS = 1_000;
+
+const issueCertificateInPlace = async ({
+  pcaClient,
+  input,
+  unconfirmedError
+}: {
+  pcaClient: ACMPCAClient;
+  input: IssueCertificateCommandInput;
+  unconfirmedError: (reason: string, error: unknown) => Error;
+}) => {
+  let isEveryAttemptThrottled = true;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      return await pcaClient.send(new IssueCertificateCommand(input));
+    } catch (error) {
+      const isTransient = isAwsTransientError(error);
+      if (!isTransient && isEveryAttemptThrottled) throw error;
+      const { code } = error as { code?: string };
+      const reason = code ?? (error as Error).name;
+      if (!isTransient) throw unconfirmedError(reason, error);
+      isEveryAttemptThrottled = isEveryAttemptThrottled && isAwsThrottlingError(error as Error);
+      if (attempt >= AWS_PCA_ISSUE_ATTEMPTS) {
+        if (isEveryAttemptThrottled) throw awsTransientCaError("AWS Private CA", error as Error);
+        throw unconfirmedError(reason, error);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await delay(AWS_PCA_ISSUE_RETRY_DELAY_MS * attempt);
+    }
+  }
 };
 
 /**
@@ -675,7 +711,7 @@ export const AwsPcaCertificateAuthorityFns = ({
     caId: string;
     profileId?: string;
     // Must be stable across retries so AWS dedupes instead of issuing twice. Expires after 5 min.
-    idempotencyKey?: string;
+    idempotencyKey: string;
     commonName: string;
     altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
     keyUsages?: CertKeyUsage[];
@@ -883,30 +919,27 @@ export const AwsPcaCertificateAuthorityFns = ({
 
       if (skLeaf && !resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
 
-      const issueResult = await pcaClient
-        .send(
-          new IssueCertificateCommand({
-            CertificateAuthorityArn: certificateAuthorityArn,
-            Csr: Buffer.from(csrPem),
-            SigningAlgorithm: awsSigningAlgorithm,
-            TemplateArn: templateArn,
-            ...(idempotencyKey && { IdempotencyToken: buildIdempotencyToken(idempotencyKey) }),
-            ...(Object.keys(apiPassthrough).length > 0 && { ApiPassthrough: apiPassthrough }),
-            Validity: {
-              Type: ValidityPeriodType.DAYS,
-              Value: validityDays
-            }
-          })
-        )
-        .catch((error: unknown) => {
-          if (!isAwsTransientError(error)) throw error;
-          if (isAwsThrottlingError(error as Error)) throw awsTransientCaError("AWS Private CA", error as Error);
+      const issueResult = await issueCertificateInPlace({
+        pcaClient,
+        input: {
+          CertificateAuthorityArn: certificateAuthorityArn,
+          Csr: Buffer.from(csrPem),
+          SigningAlgorithm: awsSigningAlgorithm,
+          TemplateArn: templateArn,
+          IdempotencyToken: buildIdempotencyToken(idempotencyKey),
+          ...(Object.keys(apiPassthrough).length > 0 && { ApiPassthrough: apiPassthrough }),
+          Validity: {
+            Type: ValidityPeriodType.DAYS,
+            Value: validityDays
+          }
+        },
+        unconfirmedError: (reason, error) => {
           logger.warn(error, `AWS Private CA did not confirm IssueCertificate [caId=${caId}]`);
-          const { code } = error as { code?: string };
-          throw new CaOrderOutcomeUnknownError(
-            `AWS Private CA didn't confirm the certificate request (${code ?? (error as Error).name}). ${commonName ? `A certificate for '${commonName}'` : "The certificate"} may have been issued in AWS Private CA: check there before requesting it again.`
+          return new CaOrderOutcomeUnknownError(
+            `AWS Private CA didn't confirm the certificate request (${reason}). ${commonName ? `A certificate for '${commonName}'` : "The certificate"} may have been issued in AWS Private CA: check there before requesting it again.`
           );
-        });
+        }
+      });
 
       if (!issueResult.CertificateArn) {
         throw new BadRequestError({ message: "AWS PCA did not return a certificate ARN" });

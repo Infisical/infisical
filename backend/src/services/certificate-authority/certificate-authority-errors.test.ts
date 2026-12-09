@@ -1,6 +1,6 @@
 import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 
-import { isCaRequestNeverSent } from "./certificate-authority-errors";
+import { caTlsVerificationError, isCaRequestNeverSent } from "./certificate-authority-errors";
 
 describe("isCaRequestNeverSent", () => {
   test("a gateway transport error means the request never left", () => {
@@ -32,5 +32,18 @@ describe("isCaRequestNeverSent", () => {
   test("a plain error does not count", () => {
     expect(isCaRequestNeverSent(new Error("boom"))).toBe(false);
     expect(isCaRequestNeverSent(new BadRequestError({ message: "bad" }))).toBe(false);
+  });
+});
+
+describe("caTlsVerificationError", () => {
+  test("a TLS verification code on the cause is a trust error naming the code", () => {
+    const error = new Error("wrapped", { cause: Object.assign(new Error("expired"), { code: "CERT_HAS_EXPIRED" }) });
+    expect(caTlsVerificationError("Venafi TPP", error)?.message).toContain("Venafi TPP (CERT_HAS_EXPIRED)");
+  });
+
+  test("a reset connection is not a TLS trust error", () => {
+    expect(
+      caTlsVerificationError("Venafi TPP", Object.assign(new Error("reset"), { code: "ECONNRESET" }))
+    ).toBeUndefined();
   });
 });

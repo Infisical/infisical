@@ -24,11 +24,14 @@ rules:
 
 - Never sleep inside the job waiting for a CA. Throw `ExternalCaPendingError`; the job moves itself to delayed and
   resumes, without using up an attempt, until the wait limit counted from `waitStartedAt`.
-- Save the CA's order id through `onSubmitted` right after the submit response, before any other call that can fail,
-  together with the generated key. A later run resumes that order and never submits a second one.
-- Throw `RetryableCaError` only when the CA never received the request (`isCaRequestNeverSent`, a 429). When the
-  request may have reached it, throw `CaOrderOutcomeUnknownError`, which fails the request for good with a message to
-  check the CA, since a retry could place a duplicate order.
+- Save the generated key through `onSubmitted` before the submit, and the CA's order id right after the submit
+  response, before any other call that can fail. A later run resumes that order with the same key and never submits a
+  second one.
+- Throw `RetryableCaError` only when a retry can't place a second order: the CA never received the request
+  (`isCaRequestNeverSent`), refused it (a 429 or throttle), or the resend carries an idempotency token the CA honours.
+  When the request may have reached it, throw `CaOrderOutcomeUnknownError`, which fails the request for good with a
+  message to check the CA. A TLS verification failure was never sent but won't pass on a retry, so return
+  `caTlsVerificationError` as a plain error.
 - Recheck what a later run depends on (request still pending, original certificate unchanged) right before each
   irreversible call, not only at the start of the run.
 - The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the issuance job

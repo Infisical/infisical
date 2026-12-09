@@ -201,6 +201,20 @@ describe("DigiCert orderCertificate for a renewal", () => {
     await expect(order(buildFns(CURRENT_CERTIFICATE_ID))).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
   });
 
+  test("fails with a TLS trust error, not as possibly placed, when DigiCert's certificate can't be verified", async () => {
+    client.placeOrder.mockRejectedValue(
+      Object.assign(new InternalServerError({ message: "DigiCert place order failed (no response)" }), {
+        code: "CERT_HAS_EXPIRED"
+      })
+    );
+
+    const error = await order(buildFns(CURRENT_CERTIFICATE_ID)).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error).not.toBeInstanceOf(CaOrderOutcomeUnknownError);
+    expect((error as Error).message).toContain("DigiCert CertCentral (CERT_HAS_EXPIRED)");
+  });
+
   test("doesn't retry an order DigiCert refuses for another reason", async () => {
     client.placeOrder.mockRejectedValue(new Error("The organization isn't validated. (organization_not_validated)"));
 

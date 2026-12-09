@@ -1666,7 +1666,9 @@ export const certificateIssuanceQueueFactory = ({
             originalCertificateId,
             error,
             failureStage,
-            errorMessage: isAcmeTerminal ? errorMessage : `Certificate issuance failed: ${errorMessage}`
+            errorMessage: isAcmeTerminal
+              ? errorMessage
+              : `Certificate issuance failed: ${error instanceof RetryableCaError ? `${errorMessage.endsWith(".") ? errorMessage : `${errorMessage}.`} Request the certificate again in a few minutes.` : errorMessage}`
           });
           logger.info(`Updated certificate request ${certificateRequestId} status to failed due to issuance error`);
         } catch (statusUpdateError) {

@@ -98,11 +98,38 @@ export const isCaRequestNeverSent = (error: unknown) => {
   );
 };
 
+const TLS_VERIFICATION_ERROR_CODES = [
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "CERT_REVOKED",
+  "CERT_UNTRUSTED",
+  "CERT_REJECTED",
+  "CERT_SIGNATURE_FAILURE",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID"
+];
+
+const tlsVerificationErrorCode = (value: unknown) => {
+  const code = (value as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && TLS_VERIFICATION_ERROR_CODES.includes(code) ? code : undefined;
+};
+
+export const caTlsVerificationError = (service: string, error: unknown) => {
+  const code =
+    tlsVerificationErrorCode(error) ?? tlsVerificationErrorCode((error as { cause?: unknown } | null)?.cause);
+  if (!code) return undefined;
+  return new BadRequestError({
+    message: `Infisical couldn't verify the HTTPS certificate of ${service} (${code}), so the certificate request wasn't sent. Check the server's certificate, and the trusted CA certificate on the App Connection if it sets one.`
+  });
+};
+
 export const awsTransientCaError = (service: string, error: Error) => {
   const { code } = error as { code?: string };
-  return new RetryableCaError(
-    `${service} is temporarily unavailable (${code ?? error.name}). If this request fails, request the certificate again in a few minutes.`
-  );
+  return new RetryableCaError(`${service} is temporarily unavailable (${code ?? error.name}).`);
 };
 
 export const awsTransientError = (service: string, error: Error) => {

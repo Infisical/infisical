@@ -39,6 +39,7 @@ import { ACME_DNS_PROVIDER_APP_CONNECTION_MAP } from "../acme/acme-certificate-a
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
+  caTlsVerificationError,
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
@@ -733,6 +734,8 @@ export const DigiCertCertificateAuthorityFns = ({
       if (error instanceof InternalServerError && (error as InternalServerError & { status?: number }).status === 429) {
         return new RetryableCaError(error.message);
       }
+      const tlsError = caTlsVerificationError("DigiCert CertCentral", error);
+      if (tlsError) return tlsError;
       if (error instanceof InternalServerError) {
         return new CaOrderOutcomeUnknownError(
           `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`

@@ -29,6 +29,7 @@ vi.mock("@aws-sdk/client-acm-pca", async (importOriginal) => {
 vi.mock("@app/lib/crypto/cryptography", async () => ({
   crypto: { isFipsModeEnabled: () => false, nativeCrypto: await import("node:crypto") }
 }));
+vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/app-connection-fns", () => ({
   decryptAppConnection: vi.fn().mockResolvedValue({})
@@ -303,10 +304,57 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
     );
   });
 
-  it("retries when AWS Private CA throttles IssueCertificate, since nothing was issued", async () => {
+  it("retries later when AWS Private CA throttles every IssueCertificate attempt, since nothing was issued", async () => {
     answerAws(inProgress, { issue: () => awsFault("ThrottlingException", 400) });
 
     await expect(order({})).rejects.toBeInstanceOf(RetryableCaError);
+    expect(commandsSent().filter((name) => name === "IssueCertificateCommand")).toHaveLength(3);
+  });
+
+  const issueTokens = () =>
+    send.mock.calls
+      .map(([command]) => command as { constructor: { name: string }; input: { IdempotencyToken?: string } })
+      .filter((command) => command.constructor.name === "IssueCertificateCommand")
+      .map((command) => command.input.IdempotencyToken);
+
+  it("sends IssueCertificate again with the same token after a 500, and carries on with the ARN AWS returns", async () => {
+    const issue = vi
+      .fn<() => Promise<unknown>>()
+      .mockImplementationOnce(() => awsFault("InternalFailure", 500))
+      .mockResolvedValueOnce({ CertificateArn: CERTIFICATE_ARN });
+    answerAws(inProgress, { issue });
+
+    const result = order({});
+
+    await expect(result).rejects.toBeInstanceOf(ExternalCaPendingError);
+    await expect(result).rejects.toThrow(CERTIFICATE_ARN);
+    expect(issueTokens()).toHaveLength(2);
+    expect(new Set(issueTokens()).size).toBe(1);
+  });
+
+  it("stops with outcome unknown when a throttled retry follows a 500", async () => {
+    const issue = vi
+      .fn<() => Promise<unknown>>()
+      .mockImplementationOnce(() => awsFault("ThrottlingException", 400))
+      .mockImplementationOnce(() => awsFault("InternalFailure", 500))
+      .mockImplementationOnce(() => awsFault("ThrottlingException", 400));
+    answerAws(inProgress, { issue });
+
+    await expect(order({})).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+  });
+
+  it("stops with outcome unknown when a later IssueCertificate attempt fails for another reason after a 500", async () => {
+    const issue = vi
+      .fn<() => Promise<unknown>>()
+      .mockImplementationOnce(() => awsFault("InternalFailure", 500))
+      .mockImplementationOnce(() =>
+        Promise.reject(
+          Object.assign(new Error("denied"), { name: "AccessDeniedException", $metadata: { httpStatusCode: 403 } })
+        )
+      );
+    answerAws(inProgress, { issue });
+
+    await expect(order({})).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
   });
 
   it("keeps waiting on the issued ARN when GetCertificate fails on AWS's side", async () => {

@@ -1,7 +1,10 @@
 import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
-import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 
 import { createGoDaddyApiClient } from "./godaddy-api-client";
 import { TCreateCertificateRequest } from "./godaddy-certificate-authority-types";
@@ -49,6 +52,16 @@ describe("GoDaddy API client, certificate order placement", () => {
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error).not.toBeInstanceOf(RetryableCaError);
     expect((error as Error).message).toContain("check the certificate in your GoDaddy account");
+  });
+
+  test("fails with a TLS trust error, not outcome unknown, when GoDaddy's certificate can't be verified", async () => {
+    post.mockRejectedValue(axiosErrorWithCode("CERT_HAS_EXPIRED"));
+
+    const error = await client.createCertificate(ORDER).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error).not.toBeInstanceOf(CaOrderOutcomeUnknownError);
+    expect((error as Error).message).toContain("couldn't verify the HTTPS certificate of GoDaddy (CERT_HAS_EXPIRED)");
   });
 
   test("disables automatic HTTP retries on the order POST", async () => {

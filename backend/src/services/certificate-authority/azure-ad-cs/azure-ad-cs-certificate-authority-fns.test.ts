@@ -89,6 +89,14 @@ describe("Azure AD CS certificate submission", () => {
     await expect(orderCertificate()).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
   });
 
+  it("a server certificate that can't be verified is a TLS trust error, not outcome unknown", async () => {
+    post.mockRejectedValue(axiosError("UNABLE_TO_VERIFY_LEAF_SIGNATURE"));
+    const error = await orderCertificate().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error).not.toBeInstanceOf(CaOrderOutcomeUnknownError);
+    expect((error as Error).message).toContain("trusted CA certificate on the App Connection");
+  });
+
   it("a refused submission stays a plain error", async () => {
     post.mockRejectedValue(axiosError("ERR_BAD_REQUEST", 403));
     const error = await orderCertificate().catch((caught: unknown) => caught);

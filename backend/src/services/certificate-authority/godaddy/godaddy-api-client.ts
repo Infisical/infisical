@@ -8,7 +8,7 @@ import {
   RetryableCaError
 } from "@app/services/certificate-common/certificate-request-errors";
 
-import { isCaRequestNeverSent } from "../certificate-authority-errors";
+import { caTlsVerificationError, isCaRequestNeverSent } from "../certificate-authority-errors";
 import {
   TCertificateBundleResponse,
   TCreateCertificateRequest,
@@ -32,6 +32,8 @@ export const createGoDaddyApiClient = (authHeader: string, baseURL: string) => {
         if (placesOrder && (isCaRequestNeverSent(error) || error.response?.status === 429)) {
           throw new RetryableCaError(message);
         }
+        const tlsError = placesOrder ? caTlsVerificationError("GoDaddy", error) : undefined;
+        if (tlsError) throw tlsError;
         if (placesOrder && (!error.response || error.response.status >= 500)) {
           throw new CaOrderOutcomeUnknownError(
             `${message}. The request may have reached GoDaddy: check the certificate in your GoDaddy account before requesting it again.`

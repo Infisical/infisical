@@ -794,7 +794,8 @@ describe("certificate issuance queue, a temporary CA error", () => {
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
       expect.objectContaining({
         status: CertificateRequestStatus.FAILED,
-        errorMessage: expect.stringContaining("Venafi TPP is unreachable") as string
+        errorMessage:
+          "Certificate issuance failed: Venafi TPP is unreachable. Request the certificate again in a few minutes."
       })
     );
   });

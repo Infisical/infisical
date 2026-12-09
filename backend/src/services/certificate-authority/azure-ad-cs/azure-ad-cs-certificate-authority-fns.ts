@@ -49,6 +49,7 @@ import { triggerAutoSyncForSubscriber } from "@app/services/pki-sync/pki-sync-ut
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
+  caTlsVerificationError,
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
@@ -558,6 +559,8 @@ const submitCertificateRequest = async (
       }
 
       if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
+      const tlsError = caTlsVerificationError("the AD CS Web Enrollment server", error);
+      if (tlsError) throw tlsError;
       if (isAxiosError(error) && (!error.response || error.response.status >= 500)) {
         throw new CaOrderOutcomeUnknownError(
           `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate from template '${certificateRequest.template}' may have been issued: check the CA's issued and pending requests before requesting it again.`
