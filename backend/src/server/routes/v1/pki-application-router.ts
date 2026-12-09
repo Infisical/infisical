@@ -25,7 +25,8 @@ const ApplicationNameSchema = slugSchema({ min: 1, max: 64, field: "Name" });
 const ApplicationListItemSchema = PkiApplicationsSchema.extend({
   profileCount: z.number().int().nonnegative(),
   memberCount: z.number().int().nonnegative(),
-  certificateCount: z.number().int().nonnegative()
+  certificateCount: z.number().int().nonnegative(),
+  isMember: z.boolean()
 });
 
 export const registerPkiApplicationRouter = async (server: FastifyZodProvider) => {
@@ -117,7 +118,12 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
               .filter(Boolean);
             return ids.length > 0 ? ids : undefined;
           })
-          .pipe(z.array(z.string().uuid()).optional())
+          .pipe(z.array(z.string().uuid()).optional()),
+        isMember: z
+          .literal("true")
+          .transform(() => true as const)
+          .optional()
+          .describe(PKI_APPLICATIONS.LIST.isMember)
       }),
       response: {
         200: z.object({
@@ -136,7 +142,8 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
         offset: req.query.offset,
         orderBy: req.query.orderBy,
         orderDirection: req.query.orderDirection,
-        applicationIds: req.query.applicationIds
+        applicationIds: req.query.applicationIds,
+        isMember: req.query.isMember
       });
 
       await server.services.auditLog.createAuditLog({

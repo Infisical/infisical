@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  CheckIcon,
   ChevronDownIcon,
   InfoIcon,
   MoreHorizontalIcon,
@@ -11,6 +13,7 @@ import { twMerge } from "tailwind-merge";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  Badge,
   Button,
   Card,
   CardAction,
@@ -43,11 +46,14 @@ import {
   TableHeader,
   TableRow,
   TableSortDirection,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useProject, useProjectPermission } from "@app/context";
+import { useProject, useProjectPermission, useUser } from "@app/context";
 import { getInstancePinningLink } from "@app/helpers/project";
 import {
   getUserTablePreference,
@@ -58,6 +64,7 @@ import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   PkiApplicationOrderBy,
   TPkiApplication,
+  useAddPkiApplicationUserMembers,
   useListPkiApplications
 } from "@app/hooks/api/pkiApplications";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -71,13 +78,24 @@ import { PkiApplicationModal } from "./components/PkiApplicationModal";
 
 const APPLICATIONS_TABLE = "pkiApplicationsTable";
 
+enum ApplicationListView {
+  MyApplications = "my-applications",
+  AllApplications = "all-applications"
+}
+
 export const ApplicationsPage = () => {
   const { currentProject } = useProject();
+  const { user } = useUser();
+  const initialSearch = useSearch({
+    from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/applications/",
+    select: (params) => params.search
+  });
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(() =>
     getUserTablePreference(APPLICATIONS_TABLE, PreferenceKey.PerPage, 20)
   );
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
+  const [listView, setListView] = useState(ApplicationListView.AllApplications);
   const [debouncedSearch] = useDebounce(search, 300);
   const [orderBy, setOrderBy] = useState(PkiApplicationOrderBy.CreatedAt);
   const [orderDirection, setOrderDirection] = useState(OrderByDirection.DESC);
@@ -87,7 +105,8 @@ export const ApplicationsPage = () => {
     offset,
     search: debouncedSearch || undefined,
     orderBy,
-    orderDirection
+    orderDirection,
+    isMember: listView === ApplicationListView.MyApplications || undefined
   });
   const applications = data?.applications;
   const totalCount = data?.total ?? 0;
@@ -130,6 +149,20 @@ export const ApplicationsPage = () => {
   const { hasProjectRole } = useProjectPermission();
   const canCreateApplication = hasProjectRole("admin");
   const canConfigureProfiles = canCreateApplication;
+  const navigate = useNavigate();
+  const joinApplication = useAddPkiApplicationUserMembers();
+
+  const handleJoinAsAdmin = (app: TPkiApplication) =>
+    joinApplication.mutate(
+      { applicationId: app.id, userIds: [user.id], role: "admin" },
+      {
+        onSuccess: () =>
+          navigate({
+            to: "/organizations/$orgId/cert-manager/applications/$applicationName",
+            params: { orgId: currentProject.orgId, applicationName: app.name }
+          })
+      }
+    );
   const [configureProfilesApp, setConfigureProfilesApp] = useState<TPkiApplication | null>(null);
 
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp(["application"] as const);
@@ -139,17 +172,21 @@ export const ApplicationsPage = () => {
       return <PageLoader />;
     }
     if (!applications || applications.length === 0) {
+      const isMyView = listView === ApplicationListView.MyApplications;
+      let emptyTitle = "No existing applications";
+      let emptyDescription = "Create an application to issue certificates for a workload";
+      if (debouncedSearch) {
+        emptyTitle = "No applications match search";
+        emptyDescription = "Try adjusting your search";
+      } else if (isMyView) {
+        emptyTitle = "You are not a member of any application";
+        emptyDescription = "Join one from All Applications or create a new one";
+      }
       return (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>
-              {debouncedSearch ? "No applications match search" : "No existing applications"}
-            </EmptyTitle>
-            <EmptyDescription>
-              {debouncedSearch
-                ? "Try adjusting your search"
-                : "Create an application to issue certificates for a workload"}
-            </EmptyDescription>
+            <EmptyTitle>{emptyTitle}</EmptyTitle>
+            <EmptyDescription>{emptyDescription}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       );
@@ -171,16 +208,18 @@ export const ApplicationsPage = () => {
               "whitespace-nowrap"
             )}
             {renderSortableHead(PkiApplicationOrderBy.CreatedAt, "Created", "whitespace-nowrap")}
+            {canCreateApplication ? <TableHead className="w-0">Status</TableHead> : null}
             <TableHead className="w-5" />
           </TableRow>
         </TableHeader>
         <TableBody>
           {applications.map((app) => (
-            <TableRow key={app.id} linked>
+            <TableRow key={app.id} linked={app.isMember}>
               <TableCell className="w-full">
                 <div className="flex items-center gap-x-2 font-mono">
                   <ResourceIcon className="size-4 shrink-0 text-project" />
                   <RowLink
+                    disabled={!app.isMember}
                     {...getInstancePinningLink(
                       currentProject.orgId,
                       currentProject,
@@ -207,6 +246,28 @@ export const ApplicationsPage = () => {
               <TableCell className="whitespace-nowrap text-accent">
                 {new Date(app.createdAt).toLocaleDateString()}
               </TableCell>
+              {canCreateApplication ? (
+                <TableCell data-row-interactive className="w-0 text-right whitespace-nowrap">
+                  {app.isMember ? (
+                    <Badge variant="info">
+                      <CheckIcon />
+                      Joined
+                    </Badge>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => handleJoinAsAdmin(app)}
+                      isDisabled={
+                        joinApplication.isPending &&
+                        joinApplication.variables?.applicationId === app.id
+                      }
+                    >
+                      Join as Admin
+                    </Button>
+                  )}
+                </TableCell>
+              ) : null}
               <TableCell>
                 {canConfigureProfiles ? (
                   <DropdownMenu>
@@ -269,21 +330,41 @@ export const ApplicationsPage = () => {
                 ) : null}
               </CardHeader>
               <CardContent>
-                <InputGroup className="mb-4">
-                  <InputGroupAddon>
-                    <SearchIcon />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setPage(1);
-                    }}
-                    placeholder="Search applications..."
-                    aria-label="Search applications"
-                    maxLength={255}
-                  />
-                </InputGroup>
+                <div className="mb-4 flex items-center gap-2">
+                  <InputGroup className="flex-1">
+                    <InputGroupAddon>
+                      <SearchIcon />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search applications..."
+                      aria-label="Search applications"
+                      maxLength={255}
+                    />
+                  </InputGroup>
+                  {canCreateApplication ? (
+                    <Tabs
+                      value={listView}
+                      onValueChange={(value) => {
+                        setListView(value as ApplicationListView);
+                        setPage(1);
+                      }}
+                    >
+                      <TabsList variant="filled" aria-label="Application list views">
+                        <TabsTrigger value={ApplicationListView.MyApplications}>
+                          My Applications
+                        </TabsTrigger>
+                        <TabsTrigger value={ApplicationListView.AllApplications}>
+                          All Applications
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  ) : null}
+                </div>
                 {renderApplications()}
                 {totalCount > 0 ? (
                   <Pagination

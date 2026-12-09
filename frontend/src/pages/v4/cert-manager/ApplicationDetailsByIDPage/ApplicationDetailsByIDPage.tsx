@@ -25,7 +25,13 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useRouterState,
+  useSearch
+} from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -57,30 +63,22 @@ const isForbidden = (error: unknown) => isAxiosError(error) && error.response?.s
 
 const resolveTabs = ({
   requested,
-  isNonMemberAdmin,
   canViewCertificates,
   canViewSyncs
 }: {
   requested?: ApplicationTab;
-  isNonMemberAdmin: boolean;
   canViewCertificates: boolean;
   canViewSyncs: boolean;
 }) => {
-  const defaultTab: ApplicationTab = isNonMemberAdmin ? "members" : "certificates";
-  const tab: ApplicationTab =
-    isNonMemberAdmin && requested !== "members" && requested !== "settings"
-      ? defaultTab
-      : (requested ?? defaultTab);
+  const tab: ApplicationTab = requested ?? "certificates";
   const tabs = [
-    ...(canViewCertificates || isNonMemberAdmin
+    ...(canViewCertificates
       ? [
-          { value: "certificates", label: "Certificate inventory", disabled: isNonMemberAdmin },
-          { value: "requests", label: "Certificate requests", disabled: isNonMemberAdmin }
+          { value: "certificates", label: "Certificate inventory" },
+          { value: "requests", label: "Certificate requests" }
         ]
       : []),
-    ...(canViewSyncs || isNonMemberAdmin
-      ? [{ value: "syncs", label: "Certificate syncs", disabled: isNonMemberAdmin }]
-      : []),
+    ...(canViewSyncs ? [{ value: "syncs", label: "Certificate syncs" }] : []),
     { value: "members", label: "Members" },
     { value: "settings", label: "Settings" }
   ];
@@ -119,7 +117,6 @@ const ApplicationDetail = ({
   );
   const { tab, tabs } = resolveTabs({
     requested: search.selectedTab,
-    isNonMemberAdmin: access.memberships.length === 0,
     canViewCertificates,
     canViewSyncs
   });
@@ -296,6 +293,10 @@ const Page = () => {
     );
   if (permissions.isPending || !permissions.data)
     return <Loader size="page" label="Loading application" />;
+  if (permissions.data.memberships.length === 0)
+    return (
+      <Navigate to={listPath} params={{ orgId }} search={{ search: application.name }} replace />
+    );
   return (
     <ApplicationDetail
       key={application.id}

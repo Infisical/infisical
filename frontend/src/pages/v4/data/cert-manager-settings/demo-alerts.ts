@@ -38,7 +38,8 @@ const application = (id: string, name: string, certificateCount: number) => ({
   updatedAt: "2026-04-02T10:00:00Z",
   profileCount: 2,
   memberCount: 4,
-  certificateCount
+  certificateCount,
+  isMember: true
 });
 
 const applications: TPkiApplicationListItem[] = [

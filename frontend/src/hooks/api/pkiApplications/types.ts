@@ -58,6 +58,7 @@ export type TPkiApplicationListItem = TPkiApplication & {
   profileCount: number;
   memberCount: number;
   certificateCount: number;
+  isMember: boolean;
 };
 
 export type TPkiApplicationProfile = {
@@ -243,6 +244,7 @@ export type TListPkiApplicationsParams = {
   orderBy?: PkiApplicationOrderBy;
   orderDirection?: OrderByDirection;
   applicationIds?: string[];
+  isMember?: true;
 };
 
 export type TListPkiApplicationsResponse = {

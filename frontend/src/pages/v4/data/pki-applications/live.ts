@@ -44,6 +44,7 @@ import {
   useListWorkspaceGroups
 } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { useGetUser } from "@app/hooks/api/users/queries";
 
 import type { MemberCandidate, PkiApplicationsAdapter } from "./contract";
 import { enrollmentLive } from "./live-enrollment";
@@ -52,6 +53,21 @@ const candidates = <T>(
   query: { data?: T[]; isPending: boolean; error: unknown },
   toCandidate: (entry: T) => MemberCandidate
 ) => ({ data: query.data?.map(toCandidate), isPending: query.isPending, error: query.error });
+
+const useJoinApplication = () => {
+  const { data: user } = useGetUser();
+  const addUserMembers = useAddPkiApplicationUserMembers();
+  return {
+    isPending: addUserMembers.isPending,
+    mutateAsync: ({ applicationId }: { applicationId: string }) =>
+      addUserMembers.mutateAsync({
+        applicationId,
+        userIds: user ? [user.id] : [],
+        emails: [],
+        role: "admin"
+      })
+  };
+};
 
 export const pkiApplicationsLive: PkiApplicationsAdapter = {
   ...enrollmentLive,
@@ -141,6 +157,7 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
   useDetachProfile: useDetachPkiApplicationProfile,
   useAddMember: useAddPkiApplicationMember,
   useAddUserMembers: useAddPkiApplicationUserMembers,
+  useJoinApplication,
   useUpdateMemberRole: useUpdatePkiApplicationMemberRole,
   useRemoveMember: useRemovePkiApplicationMember,
   useCancelCertificateRequest,

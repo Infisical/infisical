@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -6,20 +7,21 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, InlineGrow, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
+import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import type { TPkiApplicationListItem } from "@app/hooks/api/pkiApplications/types";
 
 import { formatDate } from "../../access/roles";
-import { saved } from "../../access/toast";
+import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
@@ -32,14 +34,26 @@ import { ApplicationDialog, ConfigureProfilesDialog } from "./application-dialog
 const routeId = v4Path("/organizations/$orgId/cert-manager/applications/");
 const detailPath = v4Path("/organizations/$orgId/cert-manager/applications/$applicationName");
 
+enum ApplicationListView {
+  MyApplications = "my-applications",
+  AllApplications = "all-applications"
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 const Page = () => {
   const { orgId } = useParams({ from: routeId });
+  const initialSearch = useSearch({
+    from: routeId,
+    select: (params) => params.search
+  });
   const navigate = useNavigate();
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
   const access = useV4Adapter("certificates").useProjectPermission({ projectId: projectId ?? "" });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
+  const [listView, setListView] = useState(ApplicationListView.AllApplications);
+  const [joining, setJoining] = useState<string>();
+  const joinApplication = useV4Adapter("pkiApplications").useJoinApplication();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiApplicationsTable", 20);
   const [creating, setCreating] = useState(false);
@@ -47,7 +61,8 @@ const Page = () => {
   const { data, isPending, error } = useV4Adapter("pkiApplications").useApplications({
     search: search.trim() || undefined,
     limit: pageSize,
-    offset: (page - 1) * pageSize
+    offset: (page - 1) * pageSize,
+    isMember: listView === ApplicationListView.MyApplications || undefined
   });
 
   if (isResolving) return <Loader size="page" label="Loading applications" />;
@@ -62,6 +77,18 @@ const Page = () => {
   const total = data?.total ?? 0;
   const searching = Boolean(search.trim());
 
+  const join = async (application: TPkiApplicationListItem) => {
+    setJoining(application.id);
+    try {
+      await joinApplication.mutateAsync({ applicationId: application.id });
+      await navigate({ to: detailPath, params: { orgId, applicationName: application.name } });
+    } catch (joinError) {
+      failed("Failed to join application", joinError);
+    } finally {
+      setJoining(undefined);
+    }
+  };
+
   const columns: DataTableColumn<TPkiApplicationListItem>[] = [
     {
       id: "name",
@@ -71,7 +98,13 @@ const Page = () => {
       text: (application) => application.name,
       secondary: (application) => application.description || undefined,
       render: (application) => (
-        <RowLink link={{ to: detailPath, params: { orgId, applicationName: application.name } }}>
+        <RowLink
+          link={{
+            to: detailPath,
+            params: { orgId, applicationName: application.name }
+          }}
+          disabled={!application.isMember}
+        >
           {application.name}
         </RowLink>
       )
@@ -102,7 +135,35 @@ const Page = () => {
       header: "Created",
       width: 140,
       render: (application) => formatDate(application.createdAt)
-    }
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: "status",
+            header: "Status",
+            width: 160,
+            align: "end",
+            render: (application) =>
+              application.isMember ? (
+                <Badge tone="info" icon="check">
+                  Joined
+                </Badge>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  loading={joining === application.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    join(application);
+                  }}
+                >
+                  Join as admin
+                </Button>
+              )
+          } satisfies DataTableColumn<TPkiApplicationListItem>
+        ]
+      : [])
   ];
 
   let empty = (
@@ -131,6 +192,15 @@ const Page = () => {
       />
     );
   else if (searching) empty = <NoResultsState onClear={() => setSearch("")} />;
+  else if (listView === ApplicationListView.MyApplications)
+    empty = (
+      <EmptyState
+        size="sm"
+        icon="app-window"
+        title="You are not a member of any application"
+        description="Join one from All applications or create a new one."
+      />
+    );
 
   return (
     <TooltipProvider>
@@ -150,17 +220,44 @@ const Page = () => {
             </Button>
           }
         />
-        <Input
-          icon="search"
-          aria-label="Search applications"
-          placeholder="Search applications by name"
-          slashShortcut
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
+        <Inline gap={8} align="center" wrap={false}>
+          <InlineGrow>
+            <Input
+              icon="search"
+              aria-label="Search applications"
+              placeholder="Search applications by name"
+              slashShortcut
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </InlineGrow>
+          {isAdmin && (
+            <InlineItem shrink={false}>
+              <Tabs
+                variant="segmented"
+                label="Application list views"
+                value={listView}
+                onChange={(value) => {
+                  setListView(value as ApplicationListView);
+                  setPage(1);
+                }}
+                tabs={[
+                  {
+                    value: ApplicationListView.MyApplications,
+                    label: "My applications"
+                  },
+                  {
+                    value: ApplicationListView.AllApplications,
+                    label: "All applications"
+                  }
+                ]}
+              />
+            </InlineItem>
+          )}
+        </Inline>
         <DataTable
           label="Applications"
           rows={rows}
