@@ -256,8 +256,9 @@ These metrics count logins and token renewals, and measure login latency.
 
 ### SCIM provisioning
 
-<ResponseField name="infisical.scim.operation.count" type="Counter" post={["InfisicalCore"]}>
-  SCIM provisioning operations on users and groups, by type and outcome, in `{operation}`.
+<ResponseField name="infisical.scim.operation.duration" type="Histogram" post={["InfisicalCore"]}>
+  Latency of SCIM provisioning operations on users and groups, in seconds. Use its `_count` series
+  to count operations by type and outcome.
 
   <Expandable title="labels">
     <ResponseField name="scim.operation" type="string">
@@ -271,11 +272,6 @@ These metrics count logins and token renewals, and measure login latency.
       The type of error, from a fixed set, on failed operations
     </ResponseField>
   </Expandable>
-</ResponseField>
-
-<ResponseField name="infisical.scim.operation.duration" type="Histogram" post={["InfisicalCore"]}>
-  Latency of SCIM provisioning operations, in seconds. It has the same labels as
-  `infisical.scim.operation.count`.
 </ResponseField>
 
 ## Secrets
@@ -444,25 +440,40 @@ Each feature has two kinds of counters:
 
 ### Integration and secret sync errors
 
-These metrics count errors in integrations and secret syncs with external systems.
+These metrics count errors in integrations, secret syncs, and certificate syncs with external systems. Each one is a histogram that records `1` per error, so count errors with its `_count` series.
 
-<ResponseField name="integration_secret_sync_errors" type="Counter">
+<ResponseField name="integration_secret_sync_errors" type="Histogram">
   Integration sync errors, with the `version`, `integration`, `integrationId`, `type`, `status`,
   `name`, and `projectId` labels.
 </ResponseField>
 
-<ResponseField name="secret_sync_sync_secrets_errors" type="Counter">
+<ResponseField name="secret_sync_sync_secrets_errors" type="Histogram">
   Errors when syncing secrets to a destination, with the `version`, `destination`, `syncId`,
   `projectId`, `type`, `status`, and `name` labels.
 </ResponseField>
 
-<ResponseField name="secret_sync_import_secrets_errors" type="Counter">
+<ResponseField name="secret_sync_import_secrets_errors" type="Histogram">
   Errors when importing secrets from a destination, with the same labels as
   `secret_sync_sync_secrets_errors`.
 </ResponseField>
 
-<ResponseField name="secret_sync_remove_secrets_errors" type="Counter">
+<ResponseField name="secret_sync_remove_secrets_errors" type="Histogram">
   Errors when removing secrets from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_sync_certificates_errors" type="Histogram">
+  Errors when syncing certificates to a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_import_certificates_errors" type="Histogram">
+  Errors when importing certificates from a destination, with the same labels as
+  `secret_sync_sync_secrets_errors`.
+</ResponseField>
+
+<ResponseField name="pki_sync_remove_certificates_errors" type="Histogram">
+  Errors when removing certificates from a destination, with the same labels as
   `secret_sync_sync_secrets_errors`.
 </ResponseField>
 
@@ -603,6 +614,21 @@ Each instance has a limit on the number of secrets it holds in memory for reques
     </ResponseField>
     <ResponseField name="client.address" type="string">
       The client's IP address, if known
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="infisical.legacy_root_key.usage" type="Counter" post={["InfisicalCore"]}>
+  Encryption and decryption that use the instance's root encryption key directly, rather than
+  through Infisical's KMS.
+
+  <Expandable title="labels">
+    <ResponseField name="legacy_key.operation" type="string">
+      `encrypt` or `decrypt`
+    </ResponseField>
+    <ResponseField name="legacy_key.surface" type="string">
+      What used the key: `project_bot`, `user_private_key`, `blind_index`, `external_migration`, or
+      `project_ghost_user`
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -870,30 +896,26 @@ These metrics show how many audit log events are queued for each event type and 
 
 ### Audit log streams
 
-These metrics cover delivery to each audit log stream provider, such as Datadog, Splunk, custom HTTP, Azure, and Cribl.
+These metrics cover delivery to each audit log stream provider, such as Datadog, Splunk, Sumo Logic, custom HTTP, Azure, and Cribl.
 
-<ResponseField name="infisical.audit_log_stream.delivery.count" type="Counter" post={["InfisicalCore"]}>
-  Delivery attempts to each audit log stream provider, in `{delivery}`.
+<ResponseField name="infisical.audit_log_stream.delivery.duration" type="Histogram" post={["InfisicalCore"]}>
+  Time each delivery attempt to an audit log stream provider took, in seconds. Use its `_count`
+  series to count delivery attempts by outcome.
 
   <Expandable title="labels">
     <ResponseField name="audit_log_stream.provider" type="string">
-      `datadog`, `splunk`, `custom`, `azure`, or `cribl`
-    </ResponseField>
-    <ResponseField name="audit_log_stream.id" type="string">
-      The stream configuration's ID (on the exhausted-drop counter)
+      `datadog`, `splunk`, `sumo-logic`, `custom`, `azure`, or `cribl`
     </ResponseField>
     <ResponseField name="outcome" type="string">
       `success` or `failure`
     </ResponseField>
-    <ResponseField name="error.type" type="string">
-      The type of error, on failed deliveries
-    </ResponseField>
   </Expandable>
 </ResponseField>
 
-<ResponseField name="infisical.audit_log_stream.delivery.duration" type="Histogram" post={["InfisicalCore"]}>
-  Time each delivery to an audit log stream provider took, in seconds, with the
-  `audit_log_stream.provider`, `outcome`, and `error.type` (on failed deliveries) labels.
+<ResponseField name="infisical.audit_log_stream.delivery.exhausted.count" type="Counter" post={["InfisicalCore"]}>
+  Audit log events that Infisical dropped after every delivery retry failed, in `{event}`, with the
+  `audit_log_stream.id` and `audit_log_stream.provider` labels. Alert on any value above zero,
+  because each one is an event that never reached the stream.
 </ResponseField>
 
 ## Infrastructure

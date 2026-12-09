@@ -29,18 +29,21 @@ Keep token lifetimes short, so a leaked token stops working sooner. Adjust them 
 ```bash
 JWT_AUTH_LIFETIME=15m        # Authentication tokens
 JWT_REFRESH_LIFETIME=24h     # Refresh tokens
-JWT_SERVICE_LIFETIME=1h      # Service tokens
 ```
 
 ### Network security
 
 #### TLS configuration
 
-Use HTTPS and encrypted database connections:
+Serve Infisical over HTTPS and set `HTTPS_ENABLED` so browsers send the session cookies only over HTTPS. Don't set it if users reach Infisical over plain HTTP, because they can't stay logged in.
 
 ```bash
 HTTPS_ENABLED=true
+```
 
+Encrypt the connection to the database:
+
+```bash
 DB_CONNECTION_URI="postgresql://user:pass@host:5432/db?sslmode=require"
 
 # Base64-encoded CA certificate of the database
@@ -69,7 +72,7 @@ Use authentication and TLS for Redis:
 REDIS_URL="rediss://user:password@redis:6380"
 
 # Redis Sentinel for high availability
-REDIS_SENTINEL_HOSTS="192.168.65.254:26379,192.168.65.254:26380"
+REDIS_SENTINEL_HOSTS="<sentinel-1-host>:26379,<sentinel-2-host>:26379"
 REDIS_SENTINEL_MASTER_NAME="mymaster"
 REDIS_SENTINEL_ENABLE_TLS=true
 REDIS_SENTINEL_USERNAME="sentinel_user"
@@ -81,7 +84,7 @@ REDIS_SENTINEL_PASSWORD="sentinel_password"
 Limit CORS to your own domains, and keep Infisical from connecting to internal and private IP addresses, such as metadata endpoints, internal APIs, and databases:
 
 ```bash
-CORS_ALLOWED_ORIGINS=["https://your-app.example.com"]
+CORS_ALLOWED_ORIGINS='["https://your-app.example.com"]'
 ALLOW_INTERNAL_IP_CONNECTIONS=false
 ```
 
@@ -146,7 +149,7 @@ The super admin signup page then asks for the token. Share the token with the pe
 
 On a self-hosted instance, self-service signups turn off once the first super admin account is created, with no configuration. To add users, invite them to your organization.
 
-If you run a trusted internal instance and want open signups, go to **Admin Console** > **Authentication** and set **Allow user signups** to **Anyone**. You can turn signups off again there at any time.
+If you run a trusted internal instance and want open signups, go to **Server Console** > **General**, and under **Allow User Signups**, set **Signup mode** to **Anyone**. You can turn signups off again there at any time.
 
 <Warning>
   If signups are open on a publicly reachable instance, anyone can create an account without an
@@ -158,9 +161,9 @@ If you run a trusted internal instance and want open signups, go to **Admin Cons
 
 <Note>
   This default only applies to new installations. An instance set up before the upgrade that
-  introduced it keeps its **Allow user signups** setting, which was open by default. Check it in
-  **Admin Console** > **Authentication**, and set **Allow user signups** to **Disabled** to close
-  signups.
+  introduced it keeps its signup setting, which was open by default. To close signups, go to
+  **Server Console** > **General**, and under **Allow User Signups**, set **Signup mode** to
+  **Disabled**.
 </Note>
 
 #### SMTP security
@@ -211,7 +214,7 @@ pg_dump $DB_CONNECTION_URI | gpg --cipher-algo AES256 --compress-algo 1 --symmet
 When a user leaves, remove their access right away:
 
 1. Remove the user from the organization
-2. Revoke their active service tokens
+2. Revoke the machine identity credentials they could access, such as client secrets and access tokens
 3. Remove them from your external identity providers
 4. Review the audit logs for their activity
 5. Rotate any shared secrets they could access
@@ -246,10 +249,10 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
     docker run infisical/infisical:v0.167.20
     ```
 
-    Set memory and CPU limits, so one container can't exhaust the host:
+    Set memory and CPU limits, so one container can't exhaust the host. Size them from the [hardware requirements](/self-hosting/configuration/requirements#cpu-and-memory):
 
     ```bash
-    docker run --memory=1g --cpus=0.5 infisical/infisical:latest
+    docker run --memory=4g --cpus=2 infisical/infisical:latest
     ```
 
     Add a health check, in your Dockerfile or `docker-compose.yml`:
@@ -259,7 +262,7 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
       CMD curl -f http://localhost:8080/api/status || exit 1
     ```
 
-    Configure the host firewall. Docker manages its own iptables rules, so check them too:
+    Configure the host firewall:
 
     ```bash
     sudo ufw default deny incoming
@@ -271,9 +274,14 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
     sudo ufw allow 443/tcp
 
     sudo ufw --force enable
-
-    sudo iptables -L DOCKER
     ```
+
+    <Warning>
+      Docker adds its own iptables rules for published ports ahead of ufw's, so ufw doesn't block
+      them. Publish only the ports you need, bind ports that only local services use to
+      `127.0.0.1` (for example, `-p 127.0.0.1:5432:5432`), and add restrictions for published ports
+      to the `DOCKER-USER` chain.
+    </Warning>
 
     Watch [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) for new releases, and update your image tags regularly.
   </Tab>
@@ -291,7 +299,7 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
         pod-security.kubernetes.io/warn: restricted
     ```
 
-    Set a security context and resource limits on the deployment:
+    Set a security context and resource limits on the deployment. A read-only root filesystem needs a writable `/tmp`, which Infisical uses for secret scanning, signing, and SSH certificates:
 
     ```yaml expandable
     apiVersion: apps/v1
@@ -313,9 +321,14 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
                 allowPrivilegeEscalation: false
                 runAsNonRoot: true
                 runAsUser: 1001
+                seccompProfile:
+                  type: RuntimeDefault
                 capabilities:
                   drop:
                     - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
               resources:
                 limits:
                   memory: 1000Mi
@@ -323,9 +336,14 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
                 requests:
                   cpu: 350m
                   memory: 512Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}
     ```
 
-    Restrict pod traffic with a network policy:
+    If you deploy with the [Helm chart](/self-hosting/deployment-options/kubernetes-helm), it already sets this security context, except for the read-only root filesystem. To turn that on, set `readOnlyRootFilesystem: true` in `infisical.containerSecurityContext` and mount the `emptyDir` at `/tmp` with `infisical.extraVolumes` and `infisical.extraVolumeMounts`.
+
+    Restrict pod traffic with a network policy. Replace the labels with the ones on your ingress controller's namespace and your PostgreSQL and Redis pods, and add egress rules for the other services Infisical connects to, such as SMTP and the destinations of your integrations:
 
     ```yaml expandable
     apiVersion: networking.k8s.io/v1
@@ -344,11 +362,22 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
         - from:
             - namespaceSelector:
                 matchLabels:
-                  name: ingress-system
+                  kubernetes.io/metadata.name: ingress-nginx
           ports:
             - protocol: TCP
               port: 8080
       egress:
+        # DNS
+        - to:
+            - namespaceSelector: {}
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
         - to:
             - podSelector:
                 matchLabels:
@@ -596,10 +625,6 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
 
     # Only if Infisical terminates TLS
     sudo ufw allow 443/tcp
-
-    # Only if PostgreSQL and Redis run on this host
-    sudo ufw allow from 127.0.0.1 to any port 5432
-    sudo ufw allow from 127.0.0.1 to any port 6379
 
     sudo ufw --force enable
     ```
