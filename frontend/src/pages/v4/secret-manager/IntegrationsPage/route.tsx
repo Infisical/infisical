@@ -16,6 +16,8 @@ export const Route = createFileRoute(
   validateSearch: zodValidator(
     z.object({
       selectedTab: z.string().optional(),
+      proto: z.enum(["a", "b", "c", "d"]).optional(),
+      protoState: z.enum(["empty", "optimal", "stressed"]).optional(),
       addConnectionApp: z.nativeEnum(AppConnection).optional(),
       addSync: z.string().optional(),
       connectionId: z.string().optional(),

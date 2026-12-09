@@ -14,6 +14,14 @@ import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AppConnectionsTab } from "./app-connections";
+import {
+  ConnectYourApp,
+  DeliveryMethods,
+  InfrastructureTiles,
+  InUseFirst,
+  RunYourApp
+} from "./delivery/directions";
+import { PROTO } from "./delivery/fixtures";
 import { DocsIntegrationsTab } from "./docs-integrations";
 import { NativeIntegrationsTab } from "./native-integrations";
 import { NATIVE_INTEGRATIONS_TAB, SECRET_SYNCS_TAB } from "./native-model";
@@ -27,7 +35,7 @@ const APP_CONNECTIONS_TAB = "app-connections";
 
 export const IntegrationsPage = () => {
   const { orgId, projectId } = useProjectScope();
-  const { selectedTab } = useSearch({ from: route });
+  const { selectedTab, proto, protoState } = useSearch({ from: route });
   const navigate = useNavigate();
   const { data: project } = useV4Adapter("projectSettings").useProject(projectId);
   const native = useV4Adapter("projectIntegrations").useNativeIntegrations(projectId);
@@ -38,7 +46,7 @@ export const IntegrationsPage = () => {
     navigate({
       to: path,
       params: { orgId, projectId },
-      search: { selectedTab: tab },
+      search: { selectedTab: tab, proto, protoState },
       replace
     });
 
@@ -64,8 +72,25 @@ export const IntegrationsPage = () => {
   const tabs = [
     { value: APP_CONNECTIONS_TAB, label: "App connections" },
     { value: SECRET_SYNCS_TAB, label: "Secret syncs" },
-    { value: "framework-integrations", label: "Framework integrations" },
-    { value: "infrastructure-integrations", label: "Infrastructure integrations" },
+    ...(proto === "a"
+      ? [
+          { value: "framework-integrations", label: "Run your app" },
+          { value: "infrastructure-integrations", label: "Infrastructure" }
+        ]
+      : []),
+    ...(proto === "b" || proto === "c"
+      ? [{ value: "framework-integrations", label: "Delivery methods" }]
+      : []),
+    ...(proto === "d" ? [{ value: "framework-integrations", label: "Connect your app" }] : []),
+    ...(proto
+      ? []
+      : [
+          { value: "framework-integrations", label: "Framework integrations" },
+          {
+            value: "infrastructure-integrations",
+            label: "Infrastructure integrations"
+          }
+        ]),
     ...(showNative
       ? [
           {
@@ -84,6 +109,12 @@ export const IntegrationsPage = () => {
         ]
       : [])
   ];
+  const accessHref = `/v4/organizations/${orgId}/projects/secret-management/${projectId}/access-management`;
+  const direction = {
+    project: PROTO[protoState ?? "optimal"],
+    accessHref,
+    onCreateIdentity: () => window.location.assign(accessHref)
+  };
   const activeTab = tabs.some((tab) => tab.value === selectedTab)
     ? selectedTab
     : APP_CONNECTIONS_TAB;
@@ -94,9 +125,16 @@ export const IntegrationsPage = () => {
         <PageHeader
           title="Integrations"
           badges={
-            activeTab === SECRET_SYNCS_TAB ? (
+            (activeTab === SECRET_SYNCS_TAB && (
               <DocumentationLink href={SYNC_DOCS} subject="secret syncs" />
-            ) : undefined
+            )) ||
+            (proto === "a" && activeTab === "framework-integrations" && (
+              <DocumentationLink
+                href="https://infisical.com/docs/cli/reference#secrets-manager-run"
+                subject="running your app with the CLI"
+              />
+            )) ||
+            undefined
           }
           tabs={
             <Tabs
@@ -117,9 +155,22 @@ export const IntegrationsPage = () => {
         {activeTab === APP_CONNECTIONS_TAB && (
           <AppConnectionsTab orgId={orgId} projectId={projectId} />
         )}
-        {activeTab === "framework-integrations" && <DocsIntegrationsTab kind="frameworks" />}
-        {activeTab === "infrastructure-integrations" && (
+        {!proto && activeTab === "framework-integrations" && (
+          <DocsIntegrationsTab kind="frameworks" />
+        )}
+        {!proto && activeTab === "infrastructure-integrations" && (
           <DocsIntegrationsTab kind="infrastructure" />
+        )}
+        {proto === "a" && activeTab === "framework-integrations" && <RunYourApp {...direction} />}
+        {proto === "a" && activeTab === "infrastructure-integrations" && (
+          <InfrastructureTiles {...direction} />
+        )}
+        {proto === "b" && activeTab === "framework-integrations" && (
+          <DeliveryMethods {...direction} />
+        )}
+        {proto === "c" && activeTab === "framework-integrations" && <InUseFirst {...direction} />}
+        {proto === "d" && activeTab === "framework-integrations" && (
+          <ConnectYourApp {...direction} />
         )}
         {activeTab === SECRET_SYNCS_TAB && (
           <SecretSyncsTab
