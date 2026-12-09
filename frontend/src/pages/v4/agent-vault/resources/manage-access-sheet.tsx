@@ -65,12 +65,14 @@ const MemberCell = ({ member }: { member: TActor }) => (
     <Stack gap={0} align="start" style={{ minWidth: 0 }}>
       <span title={memberDisplayName(member)}>{memberDisplayName(member)}</span>
       <Meta mono={false}>{memberSubtitle(member)}</Meta>
-      {member.type === AgentVaultMemberType.User && member.isOrgMembershipPending && (
-        <PendingInvitationBadge />
-      )}
     </Stack>
   </Inline>
 );
+
+const pendingInvitation = (member: TActor) =>
+  member.type === AgentVaultMemberType.User && member.isOrgMembershipPending ? (
+    <PendingInvitationBadge />
+  ) : null;
 
 const ManageAccessContent = ({
   projectId,
@@ -164,7 +166,8 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />
+      render: (member) => <MemberCell member={member} />,
+      badges: pendingInvitation
     },
     {
       id: "granted",
@@ -180,14 +183,14 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />
+      render: (member) => <MemberCell member={member} />,
+      badges: pendingInvitation
     },
     {
       id: "grant",
       header: "Grant access",
       hideHeader: true,
       align: "end",
-      width: 128,
       render: (member) => (
         <Button
           variant="outline"
@@ -246,6 +249,7 @@ const ManageAccessContent = ({
             />
             <Select
               label="Member type"
+              width="sm"
               value={type}
               options={[
                 { value: ALL, label: "All types" },
