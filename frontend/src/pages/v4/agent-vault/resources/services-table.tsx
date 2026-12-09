@@ -28,6 +28,7 @@ import {
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
@@ -156,7 +157,8 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp
+  onSetUp,
+  fromAllView = false
 }: {
   orgId: string;
   projectId: string;
@@ -170,6 +172,7 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -240,6 +243,7 @@ export const ServicesTable = ({
                       <Link
                         to={detailRoute}
                         params={{ orgId, projectId, accessBundleId: bundle.id }}
+                        search={fromAllView ? allResourcesSearch : undefined}
                         onClick={(event) => event.stopPropagation()}
                       >
                         {bundle.name}

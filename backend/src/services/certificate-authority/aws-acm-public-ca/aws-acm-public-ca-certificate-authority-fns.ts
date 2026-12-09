@@ -864,7 +864,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       logger.info(
         `Skipping AWS ACM revoke for superseded certificate — ARN now points at renewed cert [certificateId=${cert.id}] [renewedByCertificateId=${cert.renewedByCertificateId}]`
       );
-      return;
+      return { alreadyRevoked: false };
     }
 
     const parsedMetadata = ExternalMetadataSchema.safeParse(cert.externalMetadata);
@@ -909,12 +909,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         logger.info(
           `AWS ACM certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [certificateArn=${certificateArn}]`
         );
-        return;
+        return { alreadyRevoked: true };
       }
       throw new BadRequestError({
         message: `Failed to revoke certificate via AWS Certificate Manager: ${error instanceof Error ? error.message : "Unknown error"}`
       });
     }
+    return { alreadyRevoked: false };
   };
 
   return {

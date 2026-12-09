@@ -54,6 +54,7 @@ import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { useBlockedProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
+import { useSubOrgSwitcher } from "./sub-orgs";
 
 import styles from "./shell.module.css";
 
@@ -167,9 +168,6 @@ export const V4Shell = ({
     switchingTo !== undefined &&
     switchingTo !== session.organization.id &&
     location.pathname.includes(`/organizations/${switchingTo}/`);
-  const organization =
-    (switching && session.organizations.find((entry) => entry.id === switchingTo)) ||
-    session.organization;
   const base = orgHref(orgId);
   const { selectedTab } = location.search as { selectedTab?: string };
   const resolved: ShellLocation = nav
@@ -208,6 +206,7 @@ export const V4Shell = ({
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
+    located.level === "agent-vault",
     located.level === "agent-vault" ? loadedProjectId : undefined
   );
   const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
@@ -215,6 +214,17 @@ export const V4Shell = ({
     located
   );
   const go = (href: string) => navigate({ href: resolve(href) });
+  const subOrgSwitcher = useSubOrgSwitcher({
+    orgId,
+    go,
+    switchTo: setSwitchingTo
+  });
+  const organization =
+    (switching &&
+      [...session.organizations, ...subOrgSwitcher.subOrgs].find(
+        (entry) => entry.id === switchingTo
+      )) ||
+    session.organization;
   const product = at.product ? productOf(at.product) : undefined;
   const hue = hueOf(product);
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
@@ -253,12 +263,15 @@ export const V4Shell = ({
       searchable: true,
       placeholder: "Search organizations",
       maxHeight: 400,
-      options: session.organizations.map((entry) => ({
-        value: entry.id,
-        label: entry.name,
-        group: entry.group,
-        media: entry.group === "Sub-organizations" ? undefined : <Icon name="building" />
-      })),
+      options: session.organizations.flatMap((entry) => [
+        {
+          value: entry.id,
+          label: entry.name,
+          group: entry.group,
+          media: <Icon name="building" />
+        },
+        ...(entry.group === "Current organization" ? subOrgSwitcher.options : [])
+      ]),
       value: organization.id,
       onChange: (id: string) => {
         if (id === orgId || orgId === V4_DEMO_ORG_ID) return;
@@ -266,6 +279,7 @@ export const V4Shell = ({
         go(orgHref(id, "/projects"));
       },
       actions: [
+        ...subOrgSwitcher.actions,
         {
           label: "Organization settings",
           icon: "settings",
@@ -317,7 +331,17 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
-        ...(at.group ? [{ label: at.group.label, href: resolve(`${base}${at.group.path}`) }] : []),
+        ...(at.group
+          ? [
+              {
+                label: at.group.label,
+                // A group can open a view of its page, such as All resources, that only its search selects.
+                href: resolve(
+                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
+                )
+              }
+            ]
+          : []),
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 
@@ -412,6 +436,7 @@ export const V4Shell = ({
         </HuePortal>
       </AppShell>
       <PageFrame scope={banners} />
+      {subOrgSwitcher.dialog}
     </div>
   );
 };

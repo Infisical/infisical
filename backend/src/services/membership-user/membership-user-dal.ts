@@ -10,6 +10,7 @@ import {
   TableName
 } from "@app/db/schemas";
 import { BadRequestError, DatabaseError } from "@app/lib/errors";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { buildKnexFilterForSearchResource } from "@app/lib/search-resource/db";
 import { TSearchResourceOperator } from "@app/lib/search-resource/search";
@@ -23,6 +24,8 @@ type TFindUserArg = {
     limit: number;
     offset: number;
     userId?: string;
+    // Matches a part of the user's name, username or email
+    search: string;
     username: Omit<TSearchResourceOperator, "number">;
     role: Omit<TSearchResourceOperator, "number">;
   }>;
@@ -176,6 +179,13 @@ export const membershipUserDALFactory = (db: TDbClient) => {
 
       if (filter.limit) void paginatedUsers.limit(filter.limit);
       if (filter.offset) void paginatedUsers.offset(filter.offset);
+      if (filter.userId) void paginatedUsers.where(`${TableName.Users}.id`, filter.userId);
+      if (filter.search) {
+        void paginatedUsers.whereRaw(
+          `CONCAT_WS(' ', "${TableName.Users}"."firstName", "${TableName.Users}"."lastName", "${TableName.Users}"."username", "${TableName.Users}"."email") ilike ?`,
+          [`%${sanitizeSqlLikeString(filter.search)}%`]
+        );
+      }
 
       if (filter.username || filter.role) {
         buildKnexFilterForSearchResource(

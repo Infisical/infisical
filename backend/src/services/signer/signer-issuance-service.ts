@@ -19,6 +19,11 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import {
+  attributeChangeToPlatform,
+  CertificateChangeVia,
+  TCertificateChangeAttribution
+} from "../certificate-common/certificate-change-attribution";
 import { isCsrKeyOfCertificate } from "../certificate-common/certificate-csr-utils";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -571,11 +576,12 @@ export const signerIssuanceServiceFactory = ({
   const revokeAtCa = async (
     certificate: Pick<TCertificates, "id" | "caId" | "serialNumber">,
     revocationReason: CrlReason,
-    orgId: string
+    orgId: string,
+    revokedBy: TCertificateChangeAttribution
   ): Promise<{ caRequestId?: number; crlWarning?: string }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificate.caId as string);
     if (ca?.externalCa?.type === CaType.DIGICERT) {
-      const caRequestId = await digicertFns.revokeCertificate({
+      const { requestId: caRequestId, alreadyRevoked } = await digicertFns.revokeCertificate({
         caId: ca.id,
         serialNumber: certificate.serialNumber,
         reason: revocationReason,
@@ -585,14 +591,17 @@ export const signerIssuanceServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason,
-        orgId
+        orgId,
+        // Revoked in CertCentral before this request, so the revocation isn't the requester's.
+        revokedBy: alreadyRevoked ? attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority) : revokedBy
       });
       return {};
     }
     const { crlWarning } = await certificateService.revokeOwnedCertificate({
       certificateId: certificate.id,
       revocationReason,
-      orgId
+      orgId,
+      revokedBy
     });
     return { crlWarning };
   };
@@ -605,7 +614,12 @@ export const signerIssuanceServiceFactory = ({
     if (!cert || cert.status === CertStatus.REVOKED) return null;
     try {
       const project = await projectDAL.findOne({ id: cert.projectId });
-      const { caRequestId } = await revokeAtCa(cert, CrlReason.CESSATION_OF_OPERATION, project.orgId);
+      const { caRequestId } = await revokeAtCa(
+        cert,
+        CrlReason.CESSATION_OF_OPERATION,
+        project.orgId,
+        attributeChangeToPlatform(CertificateChangeVia.CodeSigningCleanup)
+      );
       return caRequestId ? { caRequestId, leftover: $pendingRevocationLeftover(caRequestId, cert.serialNumber) } : null;
     } catch (err) {
       const recheckedCert = await certificateDAL.findById(certificateId);
@@ -654,7 +668,8 @@ export const signerIssuanceServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId,
         revocationReason: CrlReason.CESSATION_OF_OPERATION,
-        orgId: project.orgId
+        orgId: project.orgId,
+        revokedBy: attributeChangeToPlatform(CertificateChangeVia.CodeSigningCleanup)
       });
       return null;
     }

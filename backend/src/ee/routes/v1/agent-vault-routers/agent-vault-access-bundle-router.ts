@@ -194,6 +194,7 @@ export const registerAgentVaultAccessBundleRouter = async (server: FastifyZodPro
       response: {
         200: z.object({
           accessBundle: AccessBundleSchema.extend({
+            projectId: z.string().uuid().describe(AGENT_VAULT.ACCESS_BUNDLE.projectId),
             services: agentVaultServiceResponseSchema(
               {
                 // Python SDK v1.4.0 and older require it on every service. Keep until 2027-01-04.

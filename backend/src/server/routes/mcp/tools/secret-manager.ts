@@ -7,12 +7,7 @@ import {
   TDynamicSecrets,
   TSecretApprovalRequests
 } from "@app/db/schemas";
-import {
-  EventType,
-  filterableSecretEvents,
-  SecretApprovalEvent,
-  UserAgentType
-} from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, filterableSecretEvents, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
 import { DynamicSecretLeaseStatus } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
 import { DynamicSecretUsernameTemplateSchema } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { DynamicSecretStatus, TUpdateDynamicSecretDTO } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
@@ -268,7 +263,7 @@ export const registerSecretManagerTools = ({
     }
   };
 
-  // The product analytics event the tool's REST route sends, with MCP as the channel.
+  // The product analytics event the tool's REST route sends.
   const $sendSecretsEvent = (
     event: TSecretModifiedEvent["event"],
     { projectId, environmentSlug, secretPath }: z.output<typeof SecretLocationSchema>,
@@ -283,7 +278,6 @@ export const registerSecretManagerTools = ({
         projectId,
         environment: environmentSlug,
         secretPath,
-        channel: UserAgentType.REMOTE_MCP,
         ...auditLogInfo,
         actorType: req.actor.type
       }

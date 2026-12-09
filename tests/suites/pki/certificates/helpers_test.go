@@ -1,11 +1,13 @@
 package certificates_test
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"net/http"
 	"testing"
 	"time"
 
@@ -15,6 +17,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+// withUserAgent sends one request as another client would, in place of the harness's User-Agent.
+func withUserAgent(userAgent string) api.RequestEditorFn {
+	return func(_ context.Context, req *http.Request) error {
+		req.Header.Set("User-Agent", userAgent)
+		return nil
+	}
+}
+
+// includeDeleted reads a deleted certificate. The generated parameter is a union the client
+// cannot build, so the query is set on the request.
+func includeDeleted(_ context.Context, req *http.Request) error {
+	q := req.URL.Query()
+	q.Set("includeDeleted", "true")
+	req.URL.RawQuery = q.Encode()
+	return nil
+}
 
 func verifyChain(t *testing.T, leaf *x509.Certificate, chain string) {
 	t.Helper()

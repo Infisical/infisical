@@ -440,7 +440,7 @@ describe("DigiCert revokeCertificate", () => {
         serialNumber: "0a1b",
         reason: CrlReason.SUPERSEDED
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ alreadyRevoked: false });
     expect(client.revokeCertificate).toHaveBeenCalledWith(CURRENT_CERTIFICATE_ID, expect.any(String), {
       skipApproval: false
     });
@@ -454,10 +454,22 @@ describe("DigiCert revokeCertificate", () => {
         reason: CrlReason.SUPERSEDED,
         allowPendingApproval: true
       })
-    ).resolves.toBe(9001);
+    ).resolves.toEqual({ requestId: 9001, alreadyRevoked: false });
     expect(client.revokeCertificate).toHaveBeenCalledWith(CURRENT_CERTIFICATE_ID, expect.any(String), {
       skipApproval: true
     });
+  });
+
+  it("reports a certificate DigiCert had already revoked, so the revocation isn't credited to the requester", async () => {
+    client.revokeCertificate.mockRejectedValue(new Error("DigiCert API error: already_revoked"));
+
+    await expect(
+      buildFns(CURRENT_CERTIFICATE_ID).revokeCertificate({
+        caId: CA_ID,
+        serialNumber: "0a1b",
+        reason: CrlReason.SUPERSEDED
+      })
+    ).resolves.toEqual({ alreadyRevoked: true });
   });
 });
 
