@@ -1,22 +1,19 @@
 ---
 title: "Self-hosting FAQ"
 sidebarTitle: "FAQ"
-description: "Frequently Asked Questions about self-hosting Infisical."
+description: "Find answers to common questions about self-hosting Infisical."
 ---
 
-Frequently asked questions about self-hosted instance of Infisical can be found on this page. 
-If you can't find the answer you're looking for, please create an issue on our [GitHub repository](https://github.com/Infisical/infisical) or join the [community forum](https://community.infisical.com) for additional support.
+If your question isn't answered here, open an issue in the [Infisical GitHub repository](https://github.com/Infisical/infisical) or ask in the [community forum](https://community.infisical.com).
 
-<Accordion title="When I refresh any page, it logs me out" defaultOpen="true">
-This issue is typically seen when you haven't set up SSL for your self-hosted instance of Infisical. When SSL isn't enabled, you can't receive secure cookies, preventing the session data to not be saved.
+<AccordionGroup>
+  <Accordion title="When I refresh any page, it logs me out" defaultOpen="true">
+    This usually happens if `HTTPS_ENABLED` is `true` while users reach Infisical over plain HTTP. With that setting, Infisical marks its session cookies as [secure](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies), and browsers don't keep secure cookies they receive over HTTP, so your session isn't saved.
 
-To fix this, we highly recommend that you set up SSL for your instance. 
-However, in the event you choose to use Infisical without SSL, you can do so by setting the `HTTPS_ENABLED` environment variable to `"false"` for the backend application.
+    To fix this, serve Infisical over HTTPS. To use Infisical without HTTPS, remove `HTTPS_ENABLED` or set it to `false`, which is the default.
+  </Accordion>
 
-[Learn more about secure cookies](https://really-simple-ssl.com/definition/what-are-secure-cookies/)
-</Accordion>
-
-<Accordion title="How can I upgrade my Infisical instance to Postgres version?">
-  Follow the step by step guide [here](/self-hosting/guides/mongo-to-postgres) to learn how.
-</Accordion>
-
+  <Accordion title="How do I move my Infisical instance from MongoDB to PostgreSQL?">
+    Follow the [MongoDB to PostgreSQL migration guide](/self-hosting/guides/mongo-to-postgres).
+  </Accordion>
+</AccordionGroup>

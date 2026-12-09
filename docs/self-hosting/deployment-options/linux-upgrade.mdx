@@ -1,35 +1,21 @@
 ---
 title: "Upgrade a Linux package installation"
 sidebarTitle: "Upgrading"
-description: "How to upgrade Infisical deployment using linux package"
+description: "Upgrade an Infisical Linux package installation to a newer version."
 ---
 
+This page covers upgrading the Infisical service installed with the Linux package. Upgrades for PostgreSQL and Redis aren’t covered in this guide since they depend on your specific database deployment method.
+
 <Tip>
-  Planning an upgrade? Use the [Infisical Upgrade Tool](https://upgrade.infisical.com/) to map out your upgrade path and review notable changes between your current and target versions.
+  To see the notable changes between your current and target versions, use the [Infisical upgrade tool](https://upgrade.infisical.com/).
 </Tip>
 
-This guide explains how to upgrade Infisical Linux package installations to newer versions. 
-The Infisical Linux package includes only the Infisical service component itself, as PostgreSQL and Redis databases are managed separately. 
-Upgrades for PostgreSQL and Redis aren't covered in this guide as they depend on your specific database deployment method.
+You can upgrade in one of two ways:
 
-## Upgrade options
-
-There are two primary methods to upgrade Infisical:
-
-1. **Standard Upgrade (with brief downtime)**: The simplest approach that briefly takes Infisical offline during the upgrade.
-2. **Minimal-Downtime Upgrade**: For multi-node deployments where high availability is required.
+- [Standard upgrade](#standard-upgrade): stop Infisical, upgrade it, and start it again, with a brief downtime
+- [Minimal-downtime upgrade](#minimal-downtime-upgrade): upgrade the nodes of a multi-node deployment one at a time
 
 ## Before you begin
-
-### Checking your current version
-
-Before upgrading, note your current Infisical version:
-
-```bash
-cat /opt/infisical-core/version-manifest.txt
-```
-
-Look for `infisical` component. This will be the version of Infisical currently installed.
 
 ### Prerequisites
 
@@ -37,359 +23,310 @@ Look for `infisical` component. This will be the version of Infisical currently 
 - Back up your PostgreSQL database before proceeding with any upgrade
 - Review release notes for the version you're upgrading to
 
-### Creating a database backup
+### Check your current version
 
-We strongly recommend backing up your database before upgrading. 
-Your backup approach may look different depending on how you configured PostgreSQL and whether it's self-managed or using a managed service. 
-Here is a sample of how you would perform a manual backup:
+Before upgrading, note your current Infisical version:
 
 ```bash
-# Example PostgreSQL backup command (adjust parameters as needed)
+cat /opt/infisical-core/version-manifest.txt
+```
+
+Look for the `infisical` component, which is the version of Infisical currently installed.
+
+### Create a database backup
+
+We strongly recommend backing up your database before upgrading. Your backup approach may look different depending on how you configured PostgreSQL and whether it's self-managed or using a managed service. Here's an example of a manual backup:
+
+```bash
 pg_dump -U <username> -h <db-host> -d <db-name> > infisical_backup.sql
 ```
 
 ### Database migrations during upgrade
 
-By default, Infisical runs database migrations automatically on startup.  
+By default, Infisical runs database migrations automatically on startup:
 
 - It uses database locks to ensure only one instance runs migrations at a time
-- Other instances will wait for the lock to be released before continuing startup
+- Other instances wait for the lock to be released before they continue starting up
 - This prevents race conditions and database conflicts
 
-## Standard upgrade (with downtime)
+## Standard upgrade
 
-This method is suitable for single-node deployments or situations where a brief downtime is acceptable.
+Use this method for a single node, or if a brief downtime is acceptable.
 
 <Steps>
-  <Step title="Stop the Infisical service">
-   ```bash
-   infisical-ctl stop
-   ```
+  <Step>
+    Stop Infisical:
+
+    ```bash
+    infisical-ctl stop
+    ```
   </Step>
-  <Step title="Upgrade the Infisical package">
-To upgrade to the latest version:
+  <Step>
+    To upgrade to the latest version:
 
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get update && sudo apt-get install -y infisical-core
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum update infisical-core
-   ```
-  </Tab>
-</Tabs>
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get update && sudo apt-get install -y infisical-core
+    ```
 
-To upgrade to a specific version:
-   
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get install -y infisical-core=<version>
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum install infisical-core-<version>
-   ```
-  </Tab>
-</Tabs>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum update infisical-core
+    ```
+    </CodeGroup>
 
+    To upgrade to a specific version:
+
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get install -y infisical-core=<version>
+    ```
+
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum install infisical-core-<version>
+    ```
+    </CodeGroup>
   </Step>
-  <Step title="Apply configuration changes">
-   ```bash
-   infisical-ctl reconfigure
-   ```
+  <Step>
+    Apply the configuration:
+
+    ```bash
+    infisical-ctl reconfigure
+    ```
   </Step>
+  <Step>
+    Start Infisical:
 
-  <Step title="Start Infisical">
-   ```bash
-   infisical-ctl start
-   ```
+    ```bash
+    infisical-ctl start
+    ```
   </Step>
+  <Step>
+    Check the service status, and look for errors in the logs:
 
-  <Step title="Verify the upgrade">
-   ```bash
-   infisical-ctl status
-   ```
-
-   Check the logs for any issues:
-   ```bash
-   infisical-ctl tail
-   ```
+    ```bash
+    infisical-ctl status
+    infisical-ctl tail
+    ```
   </Step>
 </Steps>
 
 ## Minimal-downtime upgrade
 
-For multi-node setups where you need to maintain availability during upgrades, follow this procedure. This approach requires at least two Infisical nodes behind a load balancer.
+This method keeps Infisical available during the upgrade. It needs at least two Infisical nodes behind a load balancer that health checks the `/api/status` endpoint. You upgrade one node at a time, and drain each node before you upgrade it.
 
 ### Understanding traffic draining
 
-"Draining" a server means gracefully removing it from the pool of active servers without disrupting existing connections. When you drain a server:
+“Draining” a server means gracefully removing it from the pool of active servers without disrupting existing connections. When you drain a server:
 
-1. The load balancer stops sending new requests to the server
-2. Existing connections are allowed to complete naturally
-3. Once all connections finish, the server can be safely taken offline for maintenance
+- The load balancer stops sending new requests to the server
+- Existing connections are allowed to complete naturally
+- Once all connections finish, the server can be safely taken offline for maintenance
 
-This approach ensures users/machines do not experience sudden connection errors during the upgrade process.
+This approach ensures users and machines don't experience sudden connection errors during the upgrade.
 
-### Preparing for the upgrade
+### Step 1: Upgrade the first node
 
-1. **Designate a deploy node**: Choose any single node that will run migrations. This node will be upgraded first.
-
-2. **Configure your load balancer**: Ensure your load balancer can perform health checks against Infisical's `api/status` endpoint.
-
-### Upgrade process
-
-#### On the deploy node:
+Pick one node to upgrade first. This node will run the database migrations.
 
 <Steps>
-<Step title="Drain traffic from the node">
-   
-Drain the traffic on this node gracefully. You can do this in a number of ways depending on the load balancer you have configured. 
-Approaches for some common load balancers are provided below:
+  <Step>
+    Drain the node in your load balancer:
 
-<Tabs>
-   <Tab title="NGINX">
-      If using NGINX as a load balancer, you can remove the server from the upstream pool temporarily:
-      ```bash
-      # Edit your NGINX configuration to comment out or remove the server
-      sudo nano /path/to/your/nginx-config.conf
-      
-      # Reload NGINX to apply changes
-      sudo nginx -s reload
-      ```
-   </Tab>
-   <Tab title="HAProxy">
-      If using HAProxy, you can put the server in maintenance mode:
-      ```bash
-      # Using the HAProxy socket command
-      echo "disable server infisical_backend/infisical-node1" | socat stdio /var/lib/haproxy/stats
-      ```
-   </Tab>
-   <Tab title="AWS ALB/ELB">
-      Deregister the instance from the load balancer using the AWS console or CLI
-   </Tab>
-   <Tab title="Other load balancers">
-      Follow your load balancer's documentation for instructions on draining procedure
-   </Tab>
-</Tabs>
-</Step>
+    <Tabs>
+      <Tab title="NGINX">
+        Remove the node from the upstream pool in your NGINX configuration, then reload NGINX:
 
-<Step title="Verify no new traffic is arriving">
-Verify no new traffic is arriving before proceeding with the upgrade.
-</Step>
+        ```bash
+        sudo nano /path/to/your/nginx-config.conf
+        sudo nginx -s reload
+        ```
+      </Tab>
+      <Tab title="HAProxy">
+        Put the node in maintenance mode through the HAProxy socket:
 
-<Step title="Stop Infisical on this node">
-```bash
-infisical-ctl stop
-```
-</Step>
+        ```bash
+        echo "disable server infisical_backend/infisical-node1" | socat stdio /var/lib/haproxy/stats
+        ```
+      </Tab>
+      <Tab title="AWS ALB or ELB">
+        Deregister the instance from the load balancer in the AWS console or with the AWS CLI.
+      </Tab>
+      <Tab title="Other load balancers">
+        Follow your load balancer's documentation to drain the node.
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step>
+    Check that the node no longer receives new requests.
+  </Step>
+  <Step>
+    Stop Infisical on the node:
 
-<Step title="Upgrade the Infisical package">
-   
-To upgrade to the latest version:
+    ```bash
+    infisical-ctl stop
+    ```
+  </Step>
+  <Step>
+    To upgrade to the latest version:
 
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get update && sudo apt-get install -y infisical-core
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum update infisical-core
-   ```
-  </Tab>
-</Tabs>
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get update && sudo apt-get install -y infisical-core
+    ```
 
-To upgrade to a specific version:
-   
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get install -y infisical-core=<version>
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum install infisical-core-<version>
-   ```
-  </Tab>
-</Tabs>
-</Step>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum update infisical-core
+    ```
+    </CodeGroup>
 
-<Step title="Apply configuration and start the service">
-```bash
-infisical-ctl reconfigure
-```
-</Step>
+    To upgrade to a specific version:
 
-<Step title="Verify the upgrade and migration success">
-```bash
-infisical-ctl tail
-```
-Look for successful migration messages in the logs.
-</Step>
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get install -y infisical-core=<version>
+    ```
 
-<Step title="Return this node to load balancer pool">
-Re-enable the server in your load balancer using the same method you used to remove it.
-</Step>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum install infisical-core-<version>
+    ```
+    </CodeGroup>
+  </Step>
+  <Step>
+    Apply the configuration and start Infisical:
+
+    ```bash
+    infisical-ctl reconfigure
+    ```
+  </Step>
+  <Step>
+    Follow the logs until the database migrations finish:
+
+    ```bash
+    infisical-ctl tail
+    ```
+  </Step>
+  <Step>
+    Add the node back to your load balancer, the same way you removed it.
+  </Step>
 </Steps>
 
-#### On all remaining nodes (one at a time):
+### Step 2: Upgrade the remaining nodes
+
+Repeat these steps on each remaining node, one node at a time:
 
 <Steps>
-<Step title="Drain traffic from the node">
-Follow the same draining procedure as described for the deploy node:
-   
-- Remove the server from your load balancer's active pool
-- Wait for existing connections to complete
-- Verify the node is no longer receiving traffic
-</Step>
+  <Step>
+    Drain the node in your load balancer, the same way as the first node, and wait for its existing requests to finish.
+  </Step>
+  <Step>
+    Stop Infisical on the node:
 
-<Step title="Stop Infisical on this node">
-```bash
-infisical-ctl stop
-```
-</Step>
+    ```bash
+    infisical-ctl stop
+    ```
+  </Step>
+  <Step>
+    To upgrade to the latest version:
 
-<Step title="Upgrade the Infisical package">
-To upgrade to the latest version:
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get update && sudo apt-get install -y infisical-core
+    ```
 
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get update && sudo apt-get install -y infisical-core
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum update infisical-core
-   ```
-  </Tab>
-</Tabs>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum update infisical-core
+    ```
+    </CodeGroup>
 
-To upgrade to a specific version:
-   
-<Tabs>
-  <Tab title="Debian/Ubuntu">
-   ```bash
-   sudo apt-get install -y infisical-core=<version>
-   ```
-  </Tab>
-  <Tab title="RHEL/CentOS/Amazon Linux">
-   ```bash
-   sudo yum install infisical-core-<version>
-   ```
-  </Tab>
-</Tabs>
-</Step>
+    To upgrade to a specific version:
 
-<Step title="Apply configuration and start the service">
-```bash
-infisical-ctl reconfigure
-```
-</Step>
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get install -y infisical-core=<version>
+    ```
 
-<Step title="Verify the upgrade success">
-```bash
-infisical-ctl status
-infisical-ctl tail
-```
-</Step>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum install infisical-core-<version>
+    ```
+    </CodeGroup>
+  </Step>
+  <Step>
+    Apply the configuration and start Infisical:
 
-<Step title="Wait for service to be fully operational">
-- Check logs to ensure the service has started successfully
-- Verify it can connect to the database and Redis
-</Step>
+    ```bash
+    infisical-ctl reconfigure
+    ```
+  </Step>
+  <Step>
+    Check the service status, and check in the logs that Infisical started and connected to the database and Redis:
 
-<Step title="Return the node to service">
-Re-enable the server in your load balancer using the same method you used to remove it.
-</Step>
-
-<Step title="Verify traffic is flowing correctly">
-Check logs and monitoring to ensure traffic is flowing correctly.
-</Step>
-
-<Step title="Repeat for each remaining node">
-Repeat steps 1-7 for each remaining node, one at a time.
-</Step>
-
-<Step title="Verify application functionality">
-After all nodes are upgraded, verify that the application is functioning correctly:
-- Test core functionality
-- Check logs for any errors
-</Step>
+    ```bash
+    infisical-ctl status
+    infisical-ctl tail
+    ```
+  </Step>
+  <Step>
+    Add the node back to your load balancer, and check your logs and monitoring to confirm that it receives traffic.
+  </Step>
 </Steps>
+
+After you upgrade every node, test the features your team relies on, and check the logs for errors.
 
 ## Rolling back
 
-If you need to roll back to a previous version of Infisical, follow steps below.
+If you need to roll back to a previous version of Infisical:
 
 <Steps>
-<Step title="Stop the Infisical service">
-```bash
-infisical-ctl stop
-```
-</Step>
+  <Step>
+    Stop Infisical:
 
-<Step title="Install the previous version">
-For Debian/Ubuntu:
-```bash
-sudo apt-get install -y infisical-core=<previous-version>
-```
+    ```bash
+    infisical-ctl stop
+    ```
+  </Step>
+  <Step>
+    Install the previous version:
 
-For RHEL/CentOS/Amazon Linux:
-```bash
-sudo yum downgrade infisical-core-<previous-version>
-```
-</Step>
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    sudo apt-get install -y infisical-core=<previous-version>
+    ```
 
-<Step title="Restore your database from backup">
-Restore your PostgreSQL/Redis database from backup.
-</Step>
+    ```bash Red Hat/CentOS/Amazon Linux
+    sudo yum downgrade infisical-core-<previous-version>
+    ```
+    </CodeGroup>
+  </Step>
+  <Step>
+    Restore your PostgreSQL and Redis data from the backup.
+  </Step>
+  <Step>
+    Start Infisical:
 
-<Step title="Start the service">
-```bash
-infisical-ctl reconfigure
-```
-</Step>
+    ```bash
+    infisical-ctl reconfigure
+    ```
+  </Step>
+  <Step>
+    Check the service status:
 
-<Step title="Verify the rollback">
-```bash
-infisical-ctl status
-```
-</Step>
+    ```bash
+    infisical-ctl status
+    ```
+  </Step>
 </Steps>
 
 ## Troubleshooting
 
 <AccordionGroup>
-<Accordion title="Migration Issues">
-If you encounter database migration issues:
+  <Accordion title="Database migrations fail">
+    - Check the logs with `infisical-ctl tail`
+    - Check that the database user can create and modify tables
+    - If the migrations keep failing, restore the backup you took before the upgrade
+  </Accordion>
 
-1. Check the logs:
-   ```bash
-   infisical-ctl tail
-   ```
-
-2. Ensure the database user has sufficient privileges to create/modify tables.
-
-3. If migrations fail repeatedly, consider restoring from the backup you took prior to upgrading. 
-
-</Accordion>
-
-<Accordion title="Service Won't Start After Upgrade">
-1. Check for configuration errors:
-   ```bash
-   infisical-ctl tail
-   infisical-ctl status
-   ```
-
-2. Verify all required environment variables are set in your `/etc/infisical/infisical.rb` file.
-</Accordion>
+  <Accordion title="Infisical doesn't start after the upgrade">
+    - Check the status and logs with `infisical-ctl status` and `infisical-ctl tail`
+    - Check that `/etc/infisical/infisical.rb` sets every required environment variable
+  </Accordion>
 </AccordionGroup>

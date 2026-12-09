@@ -1,22 +1,18 @@
 ---
-title: "Environment variables (self-hosted)"
-sidebarTitle: "Environment variables"
-description: "Read how to configure environment variables for self-hosted Infisical."
+title: "Environment variables"
+description: "Configure a self-hosted Infisical instance with environment variables."
 ---
 
-Infisical accepts all configuration via environment variables. For a minimal self-hosted instance, at least `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, and `REDIS_URL` must be defined.
-However, you can configure additional settings to activate more features as needed.
+Infisical reads all of its configuration from environment variables. For a minimal self-hosted instance, `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, and `REDIS_URL` must be defined. You can configure additional settings to activate more features as needed.
 
 ## General platform
-
-Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
   For a new deployment, generate a random 256-bit key with
   `openssl rand -base64 32`. This format requires Infisical v0.167.18 or later.
 
   Existing deployments keep their current key. To change it, follow
-  [Rotating the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+  [Rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
   Replacing the value any other way stops Infisical from starting.
 
   <Warning>
@@ -25,8 +21,7 @@ Used to configure platform-specific security and operational settings.
 </ParamField>
 
 <ParamField query="AUTH_SECRET" type="string" default="none" required>
-  Must be a random 32-byte base64 string. Can be generated with `openssl rand
-  -base64 32`.
+  A random 32-byte base64 string, which you can generate with `openssl rand -base64 32`.
 </ParamField>
 
 <ParamField query="COOKIE_SECRET_SIGN_KEY" type="string" default="generated per instance">
@@ -38,8 +33,7 @@ Used to configure platform-specific security and operational settings.
 </ParamField>
 
 <ParamField query="SITE_URL" type="string" default="none" required>
-  Must be an absolute URL including the protocol (e.g.
-  https://app.infisical.com).
+  The absolute URL of the instance, including the protocol, such as `https://app.infisical.com`.
 </ParamField>
 
 <ParamField query="MCP_SERVER_URL" type="string" default="SITE_URL followed by /api/mcp" optional>
@@ -59,61 +53,86 @@ Used to configure platform-specific security and operational settings.
 </ParamField>
 
 <ParamField query="PORT" type="int" default="8080" optional>
-  Specifies the internal port on which the application listens.
+  The internal port the application listens on.
 </ParamField>
 
 <ParamField query="HOST" type="string" default="localhost" optional>
-  Specifies the network interface Infisical will bind to when accepting incoming connections.
+  The network interface Infisical binds to for incoming connections. The default, `localhost`, only accepts connections from the same machine.
 
-By default, Infisical binds to `localhost`, which restricts access to connections from the same machine.
+  - `localhost`: The default, same as `127.0.0.1`
+  - `0.0.0.0`: All interfaces, so the instance is reachable from other machines
+  - An interface IP address, such as `192.168.1.100`
+</ParamField>
 
-To make the application accessible externally (e.g., for self-hosted deployments), set this to `0.0.0.0`, which tells the server to listen on all network interfaces.
+<ParamField query="HTTPS_ENABLED" type="bool" default="false" optional>
+  Set to `true` to mark session cookies as secure, so browsers send them only over HTTPS. Set it
+  only when users reach Infisical over HTTPS, or they can't stay logged in.
+</ParamField>
 
-Example values:
+<ParamField query="LICENSE_KEY" type="string" optional>
+  Your Enterprise license key, online or offline. See [Enterprise features](/self-hosting/ee).
+</ParamField>
 
-- `localhost` (default, same as `127.0.0.1`)
-- `0.0.0.0` (all interfaces, accessible externally)
-- `192.168.1.100` (specific interface IP)
+<ParamField query="CDN_HOST" type="string" optional>
+  The URL of a separate domain that serves Infisical's frontend assets, such as
+  `https://cdn.example.com`. See [CDN caching](/self-hosting/guides/cdn-caching).
+</ParamField>
 
+<ParamField query="INFISICAL_PRIMARY_INSTANCE_URL" type="string" optional>
+  The URL of the primary instance, which makes this instance a secondary one. A secondary instance
+  forwards write requests to the primary. See [Replication](/self-hosting/guides/replication).
+</ParamField>
+
+<ParamField query="INFISICAL_RUN_MODES" type="string" default="api,general-workers,secret-scanning" optional>
+  A comma-separated list of the parts of Infisical this instance runs, so you can scale them
+  separately:
+
+  - `api`: The API and web interface
+  - `general-workers`: The background job workers
+  - `secret-scanning`: The secret scanning workers
+</ParamField>
+
+<ParamField query="JWT_AUTH_LIFETIME" type="string" default="10d" optional>
+  How long a user's access token is valid for, such as `1h` or `10d`.
+</ParamField>
+
+<ParamField query="JWT_REFRESH_LIFETIME" type="string" default="90d" optional>
+  How long a user's refresh token is valid for, which sets how long a user stays logged in without
+  entering their credentials again. An organization's own token expiration setting overrides it.
+</ParamField>
+
+<ParamField query="KMS_ROOT_KEY_RETENTION_DAYS" type="int" default="7" optional>
+  The number of days, from 1 to 90, to keep a root key for after you rotate it. See
+  [Rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
 </ParamField>
 
 <ParamField query="TELEMETRY_ENABLED" type="string" default="true" optional>
-  Telemetry helps us improve Infisical, but if you want to disable it, you may set
-  this to `false`.
+  Set to `false` to turn off the telemetry Infisical sends to help improve the product.
 </ParamField>
 
 <ParamField query="DISABLE_UPDATE_CHECK" type="bool" default="false" optional>
-  Self-hosted instances check GitHub for the latest Infisical release once a week
-  (and once at startup) and show a subtle indicator in the UI when a newer version
-  is available. Set this to `true` to disable the check; no request is made to
-  GitHub when disabled.
-
-  Air-gapped deployments should set this to `true` to suppress the outbound
-  request entirely. Instances configured with an offline license disable the
-  check automatically.
+  Self-hosted instances check GitHub for the latest Infisical release at startup and once a week,
+  and show an indicator in the UI when a newer version is available. Set this to `true` to turn off
+  the check, so the instance sends no request to GitHub. Turn it off for air-gapped deployments.
+  Instances with an offline license turn off the check automatically.
 </ParamField>
 
 <ParamField query="BREACHED_PASSWORD_CHECK_ENABLED" type="bool" optional>
-  When a user signs up, changes their password, resets a forgotten password, or
-  adds a password to an account that doesn't have one, Infisical can check the new
-  password against [a public list of passwords exposed in data breaches](https://haveibeenpwned.com/Passwords)
-  and reject the password if it's on the list. The check also covers the first
-  admin account when you create it in the Infisical web interface.
+  Checks new passwords against [a public list of passwords exposed in data breaches](https://haveibeenpwned.com/Passwords),
+  and rejects a password on the list. The check runs when a user signs up, changes their password,
+  resets a forgotten password, or adds a password to an account that doesn't have one, and when you
+  create the first admin account in the Infisical web interface.
 
   If you self-host Infisical, the check is off by default. On Infisical Cloud and
   dedicated instances, it's on by default. Set this to `true` or `false` to
   override the default.
 
-  For the check to work, Infisical needs outbound HTTPS access on port 443 to
-  `api.pwnedpasswords.com`:
+  The check needs outbound HTTPS access on port 443 to `api.pwnedpasswords.com`:
 
-  - Allow the hostname in your firewall. The service runs behind Cloudflare, so its IP addresses change
-  - If your instance reaches the internet through a proxy, set `HTTPS_PROXY`. Infisical doesn't use `HTTP_PROXY` for this check
-  - Infisical doesn't need inbound access or an API key
-
-  Infisical sends only the first five characters of the password's SHA-1 hash, so
-  the password never leaves your instance. If Infisical can't reach
-  `api.pwnedpasswords.com` within three seconds, it accepts the password.
+  - Allow the hostname in your firewall, because the service runs behind Cloudflare and its IP addresses change
+  - If your instance reaches the internet through a proxy, set `HTTPS_PROXY` (Infisical doesn't use `HTTP_PROXY` for this check)
+  - Infisical sends only the first five characters of the password's SHA-1 hash, so the password never leaves your instance
+  - If Infisical can't reach `api.pwnedpasswords.com` within three seconds, it accepts the password
 </ParamField>
 
 <ParamField
@@ -122,23 +141,23 @@ Example values:
   default="false"
   optional
 >
-  Global escape hatch that permits App Connections, Dynamic Secrets, and PKI
-  Certificate Discovery jobs to connect to internal/private IP addresses on the
-  **direct egress** path.
+  Lets App Connections, Dynamic Secrets, and PKI Certificate Discovery jobs connect directly to
+  internal and private IP addresses, without a Gateway.
 
-  For reaching private resources, prefer the [Gateway](/documentation/platform/gateways/overview),
-  which tunnels traffic through an agent inside your network and doesn't require
-  opening any internal IP range on the Infisical instance. Use this flag (or the
-  more targeted `DYNAMIC_SECRET_ALLOW_INTERNAL_IP` / `AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP` /
-  `S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP` / `ALERT_WEBHOOK_ALLOW_INTERNAL_IP` flags) only for the features that egress directly,
-  without a Gateway.
+  To reach private resources, use the [Gateway](/documentation/platform/gateways/overview) when you can.
+  It tunnels traffic through an agent inside your network, so the instance doesn't need access to any
+  internal IP range. Use this variable only for features that connect directly. To allow one feature
+  only, use its own variable:
+
+  - `DYNAMIC_SECRET_ALLOW_INTERNAL_IP`
+  - `AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP`
+  - `S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP`
+  - `ALERT_WEBHOOK_ALLOW_INTERNAL_IP`
 
   <Warning>
-    Relaxes the SSRF protection. In addition to allowing private IPs, enabling
-    this also disables DNS-rebinding pin protection for the affected direct-egress
-    path (validation and connection may resolve to different IPs). Only enable it
-    if you trust the users who can configure these integrations, and scope it as
-    narrowly as possible using the per-feature flags.
+    This relaxes the SSRF protection: it allows private IP addresses and turns off DNS rebinding
+    protection for direct connections. Turn it on only if you trust the users who can configure
+    these integrations.
   </Warning>
 </ParamField>
 
@@ -148,14 +167,12 @@ Example values:
   default="false"
   optional
 >
-  Narrower, per-feature variant of `ALLOW_INTERNAL_IP_CONNECTIONS` that permits
-  only Dynamic Secrets to connect to internal/private IP addresses. Prefer this
-  over the global flag when only Dynamic Secrets need internal access.
+  Lets only Dynamic Secrets connect to internal and private IP addresses. Use it in place of
+  `ALLOW_INTERNAL_IP_CONNECTIONS` when only Dynamic Secrets need internal access.
 
   <Warning>
-    Relaxes the SSRF protection for the Dynamic Secrets path, including disabling
-    DNS-rebinding pin protection for that path. Prefer the [Gateway](/documentation/platform/gateways/overview)
-    for private resources.
+    This relaxes the SSRF protection for Dynamic Secrets and turns off their DNS rebinding
+    protection. To reach private resources, use the [Gateway](/documentation/platform/gateways/overview) when you can.
   </Warning>
 </ParamField>
 
@@ -170,7 +187,7 @@ Example values:
 </ParamField>
 
 <ParamField query="ALERT_WEBHOOK_ALLOW_INTERNAL_IP" type="bool" default="false" optional>
-  Determines whether [webhook alert channels](/documentation/platform/pki/applications/alerting/webhook-alerts) are permitted to connect with internal/private IP addresses, such as a proxy on the same host.
+  Lets [webhook alert channels](/documentation/platform/pki/applications/alerting/webhook-alerts) connect to internal and private IP addresses, such as a proxy on the same host.
 
   <Warning>
     Relaxes the SSRF protection for webhook alert channels and turns off their DNS-rebinding pin protection. Only enable it if you trust the users who can configure alerts.
@@ -183,21 +200,13 @@ Example values:
   default="false"
   optional
 >
-  Forces outbound requests made through Infisical's SSRF-safe HTTP client (App
-  Connections, Webhooks, Audit Log Streams, and similar direct-egress features)
-  to bypass any ambient forward proxy (sets axios `proxy: false`). This guarantees
-  the request connects to the exact IP that passed SSRF validation, closing a gap
-  where an `HTTP_PROXY` / `HTTPS_PROXY` would re-resolve the target and defeat the
-  IP pin.
+  Makes App Connections, webhooks, audit log streams, and other features that connect directly to
+  outside services ignore `HTTP_PROXY` and `HTTPS_PROXY`. The request then goes to the exact IP
+  address that passed SSRF validation, which a proxy can't guarantee, because it resolves the
+  target itself.
 
-  Defaults to `false` so an operator-configured forward proxy keeps working.
-
-  <Note>
-    Enable this only if your instance **doesn't** rely on an outbound
-    `HTTP_PROXY` / `HTTPS_PROXY` for egress. When a proxy is in use, the IP pin
-    can't extend past the proxy (the proxy resolves the target itself), so
-    leaving this off is the correct choice for proxied deployments.
-  </Note>
+  Turn it on only if your instance doesn't send its outbound traffic through a proxy. If it does,
+  leave it off, so the proxy keeps working.
 </ParamField>
 
 <ParamField
@@ -206,29 +215,23 @@ Example values:
   default="false"
   optional
 >
-  Determines whether your Infisical instance can automatically read the service
-  account token of the pod it's running on. Used for features such as the IRSA
-  auth method.
+  Lets your Infisical instance read the service account token of the pod it runs in. Features
+  such as the IRSA auth method use it.
 </ParamField>
 
 <ParamField query="TRUSTED_PROXY_CIDRS" type="string" optional>
-  Comma-separated list of trusted reverse-proxy CIDRs or named ranges whose forwarded-IP headers (e.g. `X-Forwarded-For`) Infisical will honor.
+  Comma-separated list of the reverse proxies whose forwarded IP headers, such as `X-Forwarded-For`, Infisical trusts. Each entry is an IPv4 or IPv6 CIDR, or one of the named ranges `loopback`, `linklocal`, and `uniquelocal`:
 
-  Accepted values are IPv4/IPv6 CIDR notation or the named aliases `loopback`, `linklocal`, and `uniquelocal`.
-
-  ```
+  ```bash
   TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
   ```
 
-  When set, only requests arriving from a socket address within this list will have their forwarded-IP headers respected. Requests from any other source fall back to using the raw socket IP. This prevents IP allowlist bypass via spoofed proxy headers.
-
-  When unset, Infisical trusts all forwarded-IP headers (legacy behavior, preserved for backwards compatibility with existing self-hosted deployments).
+  When set, Infisical uses the forwarded IP headers only on requests from an address in the list, and uses the socket IP address for every other request. This stops clients from getting around IP allowlists with spoofed headers. When unset, Infisical trusts the forwarded IP headers on every request, as earlier versions did.
 
   <Warning>
-    If your deployment sits behind a reverse proxy (e.g. NGINX, AWS ALB, Cloudflare), you should set this to the CIDR range of your proxy to prevent clients from spoofing their source IP. Leaving this unset is only safe when Infisical isn't reachable directly from the internet.
+    If your deployment runs behind a reverse proxy, such as NGINX, AWS ALB, or Cloudflare, set this to the CIDR range of the proxy, so clients can't spoof their source IP address. Leave it unset only if Infisical isn't reachable directly from the internet.
   </Warning>
 </ParamField>
-
 
 <ParamField query="MAX_SECRETS_PER_BATCH_REQUEST" type="int" optional>
   Maximum number of secrets in one batch create or batch update request. Infisical rejects a batch create or update that includes more secrets than this. Split the secrets into multiple requests. When unset, batch creates and updates have no limit. Batch deletes aren't limited.
@@ -236,39 +239,25 @@ Example values:
 
 ## CORS
 
-Cross-Origin Resource Sharing (CORS) is a security feature that allows web applications running on one domain to access resources from another domain.
-The following environment variables can be used to configure the Infisical REST API to allow or restrict access to resources from different origins.
+These variables control which other origins can call the Infisical REST API from a browser, with Cross-Origin Resource Sharing (CORS).
 
 <ParamField query="CORS_ALLOWED_ORIGINS" type="string" optional>
-
-Specify a list of origins that are allowed to access the Infisical API.
-
-An example value would be `CORS_ALLOWED_ORIGINS=["https://example.com"]`.
-
-Defaults to the same value as your `SITE_URL` environment variable.
-
+  The origins allowed to call the Infisical API, such as `CORS_ALLOWED_ORIGINS=["https://example.com"]`. Defaults to your `SITE_URL`.
 </ParamField>
 
 <ParamField query="CORS_ALLOWED_HEADERS" type="string" optional>
-
-Specify a list of request headers that are allowed in CORS requests to the Infisical API.
-
-An example value would be `CORS_ALLOWED_HEADERS=["Authorization","Content-Type"]`.
-
-Defaults to reflecting the headers specified in the request's `Access-Control-Request-Headers` header.
-
+  The request headers allowed in CORS requests to the Infisical API, such as `CORS_ALLOWED_HEADERS=["Authorization","Content-Type"]`. Defaults to the headers in the request's `Access-Control-Request-Headers` header.
 </ParamField>
 
 ## Data layer
 
-The platform uses PostgreSQL to persist all of its data and Redis for caching and background tasks.
+Infisical stores all of its data in PostgreSQL, and uses Redis for caching and background tasks.
 
 ### PostgreSQL
 
 <Info>
-  Please note that the database user you create must be granted all privileges
-  on the Infisical database. This includes the ability to create new schemas,
-  create, update, delete, modify tables and indexes, etc.
+  The database user needs all privileges on the Infisical database, including creating schemas and
+  creating, changing, and deleting tables and indexes.
 </Info>
 
 <ParamField query="DB_CONNECTION_URI" type="string" default="" required>
@@ -276,22 +265,15 @@ The platform uses PostgreSQL to persist all of its data and Redis for caching an
 </ParamField>
 
 <ParamField query="DB_ROOT_CERT" type="string" default="" optional>
-  Configure the SSL certificate for securing a PostgreSQL connection by first encoding it in base64.
-  Use the following command to encode your certificate: `echo "<certificate>" | base64`
+  The base64-encoded CA certificate for an SSL connection to PostgreSQL. To encode the certificate, run `echo "<certificate>" | base64`.
 
-  Many cloud providers provide a CA certificate for their data regions that you can use to secure your connection with SSL.
+  Many cloud providers publish CA certificates for their regions that you can use.
 
   <AccordionGroup>
     <Accordion title="AWS RDS">
-      If you're hosting your database on AWS RDS, you can use their publicly available CA certificate as the database root certificate.
+      If you host the database on Amazon RDS, use the CA certificate for your region from the [Amazon RDS documentation](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html). For example, for a cluster in `us-east-1` (US East, N. Virginia), use `https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem`.
 
-      You can find all the available CA certificates for AWS RDS on the official [AWS RDS documentation](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
-
-      As an example, if your RDS cluster is hosted in `us-east-1` _(US East, N. Virginia)_, you can use the following root certificate: https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem.
-
-      All the available CA certificates can be found in the AWS RDS documentation linked above.
-
-      Remember to base64 encode the certificate before setting it as the `DB_ROOT_CERT` environment variable. `cat /path/to/certificate.pem | base64`.
+      Base64-encode the certificate with `cat /path/to/certificate.pem | base64`, and set it as `DB_ROOT_CERT`:
 
       ```bash
       DB_ROOT_CERT=LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1 # .... (base64-encoded certificate)
@@ -302,33 +284,31 @@ The platform uses PostgreSQL to persist all of its data and Redis for caching an
 </ParamField>
 
 <ParamField query="DB_READ_REPLICAS" type="string" default="" optional>
-  PostgreSQL database read replica connection strings. It accepts a JSON string.
-```
-DB_READ_REPLICAS=[{"DB_CONNECTION_URI":""}]
-```
+  The connection strings of PostgreSQL read replicas, as a JSON string:
+
+  ```bash
+  DB_READ_REPLICAS=[{"DB_CONNECTION_URI":""}]
+  ```
+
   <Expandable title="Format">
-	  <ParamField query="DB_CONNECTION_URI" type="string" default="" required>
-	    PostgreSQL read replica connection string.
+    <ParamField query="DB_CONNECTION_URI" type="string" default="" required>
+      PostgreSQL read replica connection string.
     </ParamField>
     <ParamField query="DB_ROOT_CERT" type="string" default="" optional>
-      Configure the SSL certificate for securing a PostgreSQL replica connection by first encoding it in base64.
-	    Use the following command to encode your certificate: `echo "<certificate>" | base64`
-
-      If not provided it will use master SSL certificate.
+      The base64-encoded CA certificate for an SSL connection to the replica. To encode the certificate, run `echo "<certificate>" | base64`. If you leave it out, the replica uses the certificate of the primary database.
     </ParamField>
-
   </Expandable>
 </ParamField>
 
 #### Connection pool sizing (optional)
 
-Each Infisical instance keeps its own pool of PostgreSQL connections. The defaults suit a small deployment and
-most self-hosters never need to change them, but they become relevant once you run many instances: pools are
-**per instance**, so the total number of connections your database sees grows with your instance count.
+Each Infisical instance keeps its own pool of PostgreSQL connections. The defaults suit a small deployment. If you
+run many instances, check the total, because the number of connections your database sees grows with the number
+of instances.
 
 Work out your total like this:
 
-```
+```text
 per instance = DB_POOL_MAX
              + (DB_REPLICA_POOL_MAX x number of read replicas)
              + AUDIT_LOGS_DB_POOL_MAX   (only if AUDIT_LOGS_DB_CONNECTION_URI is set)
@@ -336,31 +316,28 @@ per instance = DB_POOL_MAX
 total        = per instance x number of instances
 ```
 
-Then compare that total against your database's `max_connections` (`SHOW max_connections;`). Two things are
-easy to miss:
+Then compare the total with your database's `max_connections` (`SHOW max_connections;`):
 
-- **Rolling deploys briefly double the total.** Old and new instances both hold pools while the rollout
-  completes, so size against roughly twice your steady-state number.
-- **Autoscaling sets the ceiling, not your current instance count.** If you autoscale, do the math with the
-  maximum replica count, not today's.
+- Rolling deploys briefly double the total, because old and new instances both hold pools until the rollout
+  completes, so size for about twice your usual number
+- If you autoscale, use the maximum replica count in the calculation, not today's instance count
 
-Aim to keep the peak comfortably under `max_connections`, leaving headroom for migrations, admin tools, and
-your own `psql` sessions. If you're close to the limit, **lower `DB_POOL_MAX`** rather than raising
-`max_connections`: each PostgreSQL connection costs memory on the server, and a large number of mostly-idle
-connections wastes it. If instead you see queries queueing while your database is idle, the pool is too small
-and raising it is the right move.
+Keep the peak well under `max_connections`, so migrations, admin tools, and your own `psql` sessions can still
+connect. If you're close to the limit, lower `DB_POOL_MAX` rather than raising `max_connections`, because each
+PostgreSQL connection uses memory on the server, even when idle. If queries queue while your database is idle,
+the pool is too small, so raise it.
 
 <Tip>
-  Prefer scaling reads with `DB_READ_REPLICAS` over enlarging the primary pool. A connection pooler such as
-  PgBouncer or RDS Proxy is only worth the extra hop and failure domain once instance count alone pushes you
-  near `max_connections`, and note that a pooler in transaction mode **doesn't** reclaim connections held
-  open inside a transaction.
+  To scale reads, add `DB_READ_REPLICAS` rather than enlarging the primary pool. A connection pooler such as
+  PgBouncer or RDS Proxy adds a hop and a point of failure, so use one only once your instance count alone takes
+  you near `max_connections`. A pooler in transaction mode doesn't reclaim connections held open inside a
+  transaction.
 </Tip>
 
 <ParamField query="DB_POOL_MIN" type="int" default="0" optional>
   Minimum connections kept open in the primary database pool. `0` lets idle connections close, which is
-  usually what you want. Raise it only to avoid connection-setup latency on bursty traffic, and be aware that
-  a non-zero value holds connections open on the server even while the instance is idle.
+  usually what you want. Raise it only to avoid connection setup latency on bursty traffic, because a
+  value above `0` holds connections open on the server even while the instance is idle.
 </ParamField>
 
 <ParamField query="DB_POOL_MAX" type="int" default="10" optional>
@@ -369,13 +346,13 @@ and raising it is the right move.
 </ParamField>
 
 <ParamField query="DB_REPLICA_POOL_MIN" type="int" default="0" optional>
-  Minimum connections kept open per read replica pool. Applies to each replica in `DB_READ_REPLICAS`
-  individually.
+  Minimum connections kept open in each read replica pool. Applies to each replica in `DB_READ_REPLICAS`
+  separately.
 </ParamField>
 
 <ParamField query="DB_REPLICA_POOL_MAX" type="int" default="10" optional>
-  Maximum connections **per read replica**. With three replicas and the default of `10`, each instance can
-  open up to 30 replica connections in addition to its primary pool.
+  Maximum connections for each read replica. With three replicas and the default of `10`, each instance can
+  open up to 30 replica connections, in addition to its primary pool.
 </ParamField>
 
 ### Audit log PostgreSQL (optional)
@@ -400,14 +377,14 @@ and raising it is the right move.
 
 ### ClickHouse (optional)
 
-ClickHouse can be used as an alternative audit log storage backend for high-volume deployments. See the [ClickHouse Setup Guide](/documentation/platform/audit-logs-clickhouse-setup) for more details.
+For high-volume deployments, you can store audit logs in ClickHouse. See [ClickHouse setup](/documentation/platform/audit-logs-clickhouse-setup).
 
 <ParamField query="CLICKHOUSE_URL" type="string" optional>
-  ClickHouse connection URL. Example: `http://user:password@host:8123/database`
+  ClickHouse connection URL, such as `http://user:password@host:8123/database`.
 </ParamField>
 
 <ParamField query="CLICKHOUSE_AUDIT_LOG_ENABLED" type="string" default="true">
-  Enable inserting audit logs into ClickHouse. Defaults to `true` when `CLICKHOUSE_URL` is set.
+  Writes audit logs to ClickHouse. Defaults to `true` when `CLICKHOUSE_URL` is set.
 </ParamField>
 
 <ParamField query="CLICKHOUSE_AUDIT_LOG_TABLE_NAME" type="string" default="audit_logs">
@@ -415,31 +392,29 @@ ClickHouse can be used as an alternative audit log storage backend for high-volu
 </ParamField>
 
 <ParamField query="CLICKHOUSE_AUDIT_LOG_ENGINE" type="string" default="ReplacingMergeTree">
-  ClickHouse engine for the audit logs table, used during table creation. Example: `ReplacingMergeTree` or `SharedReplacingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')`.
+  ClickHouse engine Infisical creates the audit log table with, such as `ReplacingMergeTree` or `SharedReplacingMergeTree('/clickhouse/tables/{uuid}/{shard}', '{replica}')`.
 </ParamField>
 
 <ParamField query="CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS" type="string" optional>
-  ClickHouse insert settings as a JSON string. Applied when inserting audit logs.
-
-  Default: `{"async_insert":1,"wait_for_async_insert":0,"date_time_input_format":"best_effort"}`
+  ClickHouse insert settings for audit logs, as a JSON string. Defaults to `{"async_insert":1,"wait_for_async_insert":0,"date_time_input_format":"best_effort"}`.
 </ParamField>
 
 ### Audit log behavior
 
 <ParamField query="DISABLE_POSTGRES_AUDIT_LOG_STORAGE" type="string" default="false">
-  Disable storing audit logs in PostgreSQL. When set to `true`, audit logs aren't written to PostgreSQL but are still sent to ClickHouse (if configured) and any configured [audit log streams](/documentation/platform/audit-log-streams/audit-log-streams).
+  Set to `true` to stop storing audit logs in PostgreSQL. Infisical still sends them to ClickHouse, if configured, and to any [audit log streams](/documentation/platform/audit-log-streams/audit-log-streams).
 </ParamField>
 
 <ParamField query="AUDIT_LOG_STREAMS_ENABLED" type="string" default="true">
-  Enable sending audit logs to external [audit log streams](/documentation/platform/audit-log-streams/audit-log-streams). When set to `false`, no events are sent to configured stream destinations, but PostgreSQL and ClickHouse storage are unaffected.
+  Set to `false` to stop sending audit logs to [audit log streams](/documentation/platform/audit-log-streams/audit-log-streams). PostgreSQL and ClickHouse storage don't change.
 </ParamField>
 
 <ParamField query="DISABLE_AUDIT_LOG_GENERATION" type="string" default="false">
-  Disable audit log generation entirely. When set to `true`, no audit log events are produced, so neither PostgreSQL, ClickHouse, nor audit log streams will receive events.
+  Set to `true` to stop producing audit logs, so PostgreSQL, ClickHouse, and audit log streams receive no events.
 </ParamField>
 
 <ParamField query="AUDIT_LOG_STREAM_ALLOW_INTERNAL_IP" type="bool" default="false" optional>
-  Determines whether Audit Log Streams are permitted to connect with internal/private IP addresses.
+  Lets audit log streams connect to internal and private IP addresses.
 
   <Warning>
     Relaxes the SSRF protection. Only enable it if you trust the users who can configure streams.
@@ -447,7 +422,7 @@ ClickHouse can be used as an alternative audit log storage backend for high-volu
 </ParamField>
 
 <ParamField query="S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP" type="bool" default="false" optional>
-  Determines whether S3-Compatible Storage connections can reach an [allowed storage hostname](/documentation/platform/admin-panel/server-admin#allowed-storage-hostnames) that resolves to an internal/private IP address, such as a MinIO server on your network.
+  Lets S3-compatible storage connections reach an [allowed storage hostname](/documentation/platform/admin-panel/server-admin#allowed-storage-hostnames) that resolves to an internal or private IP address, such as a MinIO server on your network.
 
   <Warning>
     Relaxes the SSRF protection for these connections and turns off their DNS-rebinding pin protection. Only enable it if you trust the users who can configure app connections.
@@ -456,111 +431,103 @@ ClickHouse can be used as an alternative audit log storage backend for high-volu
 
 ### Redis
 
-Redis is used for caching and background tasks. You can use either a standalone Redis instance, Redis Sentinel, or Redis Cluster setup.
-
-Redis is required: the instance won't start unless one of `REDIS_URL`, `REDIS_SENTINEL_HOSTS`, or
-`REDIS_CLUSTER_HOSTS` is set.
+Infisical uses Redis for caching and background tasks, as a standalone instance, with Redis Sentinel, or as a Redis Cluster. The instance doesn't start unless one of `REDIS_URL`, `REDIS_SENTINEL_HOSTS`, or `REDIS_CLUSTER_HOSTS` is set.
 
 <Info>
-An **active-passive** setup is recommended for Redis. Infisical hasn't been tested with an **active-active** Redis setup, which may result in undocumented behavior.
+  Use an active-passive Redis setup. Infisical hasn't been tested with an active-active setup, which may behave unpredictably.
 </Info>
 
 <Tabs>
-  <Tab title="Redis Standalone">
+  <Tab title="Standalone">
     <ParamField query="REDIS_URL" type="string" default="none" required>
-      Redis connection string. For SSL/TLS connections, use the `rediss://` protocol (note the double 's').
-      
-      Examples:
+      Redis connection string. For SSL/TLS connections, use the `rediss://` protocol, with two `s` characters:
+
       - Without SSL: `redis://localhost:6379`
       - With SSL: `rediss://localhost:6379`
       - With authentication: `redis://:password@localhost:6379`
       - With SSL and authentication: `rediss://:password@localhost:6379`
     </ParamField>
   </Tab>
-  <Tab title="Redis Sentinel">
+  <Tab title="Sentinel">
     <ParamField
       query="REDIS_SENTINEL_HOSTS"
       type="string"
       default="none"
       required
     >
-      Comma-separated list of Sentinel host:port pairs. ```
-      192.168.65.254:26379,192.168.65.254:26380 ```
+      Comma-separated list of Sentinel `host:port` pairs, such as `192.168.65.254:26379,192.168.65.254:26380`.
     </ParamField>
     <ParamField
       query="REDIS_SENTINEL_MASTER_NAME"
       type="string"
       default="mymaster"
     >
-      The name of the Redis master set monitored by Sentinel
+      The name of the Redis master set that Sentinel monitors.
     </ParamField>
     <ParamField query="REDIS_SENTINEL_ENABLE_TLS" type="bool" default="false">
-      Whether to use TLS/SSL for Redis Sentinel connection
+      Connects to Redis Sentinel over TLS.
     </ParamField>
     <ParamField query="REDIS_SENTINEL_USERNAME" type="string" default="none">
-      Authentication username for Redis Sentinel
+      Username for Redis Sentinel.
     </ParamField>
     <ParamField query="REDIS_SENTINEL_PASSWORD" type="string" default="none">
-      Authentication password for Redis Sentinel
+      Password for Redis Sentinel.
     </ParamField>
     <ParamField query="REDIS_USERNAME" type="string" default="none">
-      Authentication username for Redis Node
+      Username for the Redis nodes.
     </ParamField>
     <ParamField query="REDIS_PASSWORD" type="string" default="none">
-      Authentication password for Redis Node
+      Password for the Redis nodes.
     </ParamField>
   </Tab>
-  <Tab title="Redis Cluster">
+  <Tab title="Cluster">
     <ParamField
       query="REDIS_CLUSTER_HOSTS"
       type="string"
       default="none"
       required
     >
-      Comma-separated list of Redis Cluster host:port pairs. ```
-      192.168.65.254:26379,192.168.65.254:26380 ```
+      Comma-separated list of Redis Cluster `host:port` pairs, such as `192.168.65.254:26379,192.168.65.254:26380`.
     </ParamField>
     <ParamField query="REDIS_CLUSTER_ENABLE_TLS" type="boolean" default="false">
-      Enable Redis TLS encryption on connection.
+      Connects to the Redis Cluster over TLS.
     </ParamField>
     <ParamField query="REDIS_CLUSTER_AWS_ELASTICACHE_DNS_LOOKUP_MODE" type="boolean" default="false">
-      Enable this if you're using in-transit encryption for an AWS ElastiCache cluster. For more information, refer to the [ioredis documentation](https://github.com/redis/ioredis?tab=readme-ov-file#special-note-aws-elasticache-clusters-with-tls).
+      Turn on if you use in-transit encryption for an Amazon ElastiCache cluster. See the [ioredis documentation](https://github.com/redis/ioredis?tab=readme-ov-file#special-note-aws-elasticache-clusters-with-tls).
     </ParamField>
     <ParamField query="REDIS_USERNAME" type="string" default="none">
-      Authentication username for Redis Node
+      Username for the Redis nodes.
     </ParamField>
     <ParamField query="REDIS_PASSWORD" type="string" default="none">
-      Authentication password for Redis Node
+      Password for the Redis nodes.
     </ParamField>
   </Tab>
-  <Tab title="Redis Read Replica">
+  <Tab title="Read replicas">
     <ParamField
       query="REDIS_READ_REPLICAS"
       type="string"
       default="none"
       optional
     >
-      Comma-separated list of Redis read replicas host:port pairs. ```
-      192.168.65.254:26379,192.168.65.254:26380 ```
+      Comma-separated list of Redis read replica `host:port` pairs, such as `192.168.65.254:26379,192.168.65.254:26380`.
     </ParamField>
 
-    Parameters such as username, password, TLS, and Redis type are inherited from the primary instance.
-
+    Replicas use the same username, password, TLS setting, and Redis type as the primary instance.
   </Tab>
 </Tabs>
 
 ### Redis with SSL/TLS
 
-To connect to Redis with SSL/TLS, use the `rediss://` protocol (note the double 's') in your connection string.
+To connect to Redis with SSL/TLS, use the `rediss://` protocol, with two `s` characters, in your connection string.
 
-If your Redis server uses a certificate signed by a private CA or a self-signed certificate, set the `NODE_EXTRA_CA_CERTS` environment variable to the path of your CA certificate file:
+If your Redis server uses a self-signed certificate or one from a private CA, set `NODE_EXTRA_CA_CERTS` to the path of your CA certificate file:
 
 ```bash
 REDIS_URL=rediss://your-redis-host:6379
 NODE_EXTRA_CA_CERTS=/path/to/ca.crt
 ```
 
-For Redis Sentinel or Cluster mode, use the `REDIS_SENTINEL_ENABLE_TLS` or `REDIS_CLUSTER_ENABLE_TLS` environment variables respectively.
+For Redis Sentinel, set `REDIS_SENTINEL_ENABLE_TLS`, and for Redis Cluster, set `REDIS_CLUSTER_ENABLE_TLS`.
 
 ### Object storage (optional)
 
@@ -588,53 +555,69 @@ If you set only some of these variables, such as a bucket without a region, Infi
   The secret access key for `OBJECT_STORAGE_S3_ACCESS_KEY_ID`.
 </ParamField>
 
+### Hardware security module (optional)
+
+Set these to protect Infisical's root key with a hardware security module (HSM). See [HSM integration](/self-hosting/guides/hsm-integration).
+
+<ParamField query="HSM_LIB_PATH" type="string" optional>
+  The path to the HSM's PKCS#11 library.
+</ParamField>
+
+<ParamField query="HSM_PIN" type="string" optional>
+  The PIN that Infisical logs in to the HSM with.
+</ParamField>
+
+<ParamField query="HSM_SLOT" type="int" default="0" optional>
+  The HSM slot that holds the key.
+</ParamField>
+
+<ParamField query="HSM_KEY_LABEL" type="string" optional>
+  The label Infisical finds its HSM keys by.
+</ParamField>
+
 ## Email service
 
-Without email configuration, Infisical's core functions like sign-up/login and secret operations work, but this disables multi-factor authentication, email invites for projects, alerts for suspicious logins, and all other email-dependent features.
+Without email configuration,  Infisical’s core features like sign-up, login, and secret operations still work. However, many email-dependent features don't, such as multi-factor authentication, email invites for projects, and alerts for suspicious logins.
 
-<Accordion title="Generic Configuration">
 <ParamField query="SMTP_HOST" type="string" default="none" optional>
-  Hostname to connect to for establishing SMTP connections
+  Hostname of the SMTP server.
 </ParamField>
 
 <ParamField query="SMTP_PORT" type="string" default="587" optional>
-  Port to connect to for establishing SMTP connections
+  Port of the SMTP server.
 </ParamField>
 
 <ParamField query="SMTP_USERNAME" type="string" default="none" optional>
-  Credential to connect to host (e.g. you@example.com)
+  Username for the SMTP server, such as `you@example.com`.
 </ParamField>
 
 <ParamField query="SMTP_PASSWORD" type="string" default="none" optional>
-  Credential to connect to host
+  Password for the SMTP server.
 </ParamField>
 
 <ParamField query="SMTP_FROM_ADDRESS" type="string" default="none" optional>
-  Email address to be used for sending emails
+  Email address that Infisical sends email from.
 </ParamField>
 
 <ParamField query="SMTP_FROM_NAME" type="string" default="none" optional>
-  Name label to be used in From field (e.g. Team)
+  Name shown in the **From** field, such as `Team`.
 </ParamField>
 
 <ParamField query="SMTP_HELO_HOST" type="string" default="none" optional>
-  Hostname that Infisical announces in the SMTP `EHLO`/`HELO` greeting. When
-  unset, the underlying mailer falls back to the operating system hostname.
-  Inside containers (e.g. Cloud Run, Kubernetes) the OS hostname is typically a
-  random container ID, which can be rejected by SMTP relays that validate the
-  sender hostname (such as Gmail SMTP relay with sender-hostname checks). Set
-  this to a valid FQDN that the relay accepts.
+  Hostname that Infisical announces in the SMTP `EHLO` or `HELO` greeting. When unset, Infisical
+  uses the operating system hostname. In containers, such as on Cloud Run or Kubernetes, that's
+  usually a random container ID, which SMTP relays that check the sender hostname can reject, such
+  as Gmail's SMTP relay. Set this to a valid FQDN that the relay accepts.
 </ParamField>
 
 <ParamField query="SMTP_IGNORE_TLS" type="bool" default="false" optional>
-  If this is `true` and `SMTP_PORT` isn't 465 then TLS isn't used even if the
-  server supports STARTTLS extension.
+  If `true` and `SMTP_PORT` isn't 465, Infisical doesn't use TLS, even if the server supports
+  STARTTLS.
 </ParamField>
 
 <ParamField query="SMTP_REQUIRE_TLS" type="bool" default="true" optional>
-  If this is `true` and `SMTP_PORT` isn't 465 then Infisical tries to use
-  STARTTLS even if the server doesn't advertise support for it. If the
-  connection can't be encrypted, then the message isn't sent.
+  If `true` and `SMTP_PORT` isn't 465, Infisical uses STARTTLS even if the server doesn't advertise
+  support for it. If the connection can't be encrypted, Infisical doesn't send the message.
 </ParamField>
 
 <ParamField
@@ -643,22 +626,16 @@ Without email configuration, Infisical's core functions like sign-up/login and s
   default="true"
   optional
 >
-  If this is `true`, Infisical will validate the server's SSL/TLS certificate
-  and reject the connection if the certificate is invalid or not trusted. If set
-  to `false`, the client will accept the server's certificate regardless of its
-  validity, which can be useful in development or testing environments but is
-  not recommended for production use.
+  If `true`, Infisical validates the server's SSL/TLS certificate and rejects the connection if the
+  certificate is invalid or untrusted. If `false`, Infisical accepts any certificate, which can help
+  in development or testing, but don't use it in production.
 </ParamField>
 
 <ParamField query="SMTP_CUSTOM_CA_CERT" type="string" default="none" optional>
-    If your SMTP server uses a certificate signed by a custom Certificate Authority, you should set this variable so that Infisical can trust the custom CA.
+  The base64-encoded PEM certificate of a custom certificate authority, if your SMTP server's
+  certificate is signed by one. To encode the certificate, run `echo "<certificate>" | base64`.
 
-    This variable **must be a base64-encoded PEM certificate**. Use the following command to encode your certificate: `echo "<certificate>" | base64`
-
-    Infisical strongly recommends using the following variables alongside this one for maximum security:
-    - `SMTP_REQUIRE_TLS=true`
-    - `SMTP_TLS_REJECT_UNAUTHORIZED=true`
-
+  For the most security, also set `SMTP_REQUIRE_TLS=true` and `SMTP_TLS_REJECT_UNAUTHORIZED=true`.
 </ParamField>
 
 <ParamField query="SMTP_OAUTH_TOKEN_URL" type="string" default="none" optional>
@@ -682,604 +659,503 @@ Without email configuration, Infisical's core functions like sign-up/login and s
 
   If your identity provider issues a new refresh token together with an access token, Infisical encrypts the new refresh token, stores it in the database, and uses it from then on, including after a restart. To make Infisical use a different refresh token, set this variable to the new value.
 </ParamField>
-</Accordion>
 
-<Accordion title="Twilio SendGrid">
+### Email providers
 
-1. Create an account and configure [SendGrid](https://sendgrid.com) to send emails.
-2. Create a SendGrid API Key under Settings > [API Keys](https://app.sendgrid.com/settings/api_keys)
-3. Set a name for your API Key, we recommend using "Infisical," and select the "Restricted Key" option. You'll need to enable the "Mail Send" permission as shown below:
+After you set the SMTP variables for your provider, restart Infisical.
 
-![creating sendgrid api key](../../images/self-hosting/configuration/email/email-sendgrid-create-key.png)
+<AccordionGroup>
+  <Accordion title="Twilio SendGrid">
+    <Steps>
+      <Step>
+        Create an account and configure [SendGrid](https://sendgrid.com) to send email.
+      </Step>
+      <Step>
+        Go to **Settings** > [**API Keys**](https://app.sendgrid.com/settings/api_keys) and create an API key. Name it, such as `Infisical`, select **Restricted Access**, and turn on the **Mail Send** permission.
 
-![setting sendgrid api key restriction](../../images/self-hosting/configuration/email/email-sendgrid-restrictions.png)
+        ![creating sendgrid api key](/images/self-hosting/configuration/email/email-sendgrid-create-key.png)
 
-4. With the API Key, you can now set your SMTP environment variables:
+        ![setting sendgrid api key restriction](/images/self-hosting/configuration/email/email-sendgrid-restrictions.png)
+      </Step>
+      <Step>
+        Set the SMTP variables, with the API key as the password:
 
-```
-SMTP_HOST=smtp.sendgrid.net
-SMTP_USERNAME=apikey
-SMTP_PASSWORD=SG.rqFsfjxYPiqE1lqZTgD_lz7x8IVLx # your SendGrid API Key from step above
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-SMTP_FROM_NAME=Infisical
-```
+        ```bash
+        SMTP_HOST=smtp.sendgrid.net
+        SMTP_USERNAME=apikey
+        SMTP_PASSWORD=SG.rqFsfjxYPiqE1lqZTgD_lz7x8IVLx # your SendGrid API key
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Mailgun">
+    <Steps>
+      <Step>
+        Create an account and configure [Mailgun](https://www.mailgun.com) to send email.
+      </Step>
+      <Step>
+        Go to **Sending** > **Overview** > **SMTP** and copy your SMTP credentials.
 
-  <Info>
-    Remember that you'll need to restart Infisical for this to work properly.
-  </Info>
-</Accordion>
+        ![obtain Mailhog credentials](/images/self-hosting/configuration/email/email-mailhog-credentials.png)
+      </Step>
+      <Step>
+        Set the SMTP variables:
 
-<Accordion title="Mailgun">
-  1. Create an account and configure [Mailgun](https://www.mailgun.com) to send emails.
-  2. Obtain your Mailgun credentials in Sending > Overview > SMTP
+        ```bash
+        SMTP_HOST=smtp.mailgun.org # from the credentials page
+        SMTP_USERNAME=postmaster@example.mailgun.org # from the credentials page
+        SMTP_PASSWORD=password # from the credentials page
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Amazon SES">
+    <Steps>
+      <Step>
+        Create a verified identity for the address you send email from.
 
-![obtain Mailhog credentials](../../images/self-hosting/configuration/email/email-mailhog-credentials.png)
+        ![Create SES identity](/images/self-hosting/configuration/email/ses-create-identity.png)
 
-3. With your Mailgun credentials, you can now set up your SMTP environment variables:
+        If Amazon SES is in sandbox mode, you can only send email to verified identities.
+      </Step>
+      <Step>
+        Go to **SMTP settings** > **Create SMTP credentials** to create an IAM user for SMTP authentication and get its SMTP credentials.
 
-```
-SMTP_HOST=smtp.mailgun.org # obtained from credentials page
-SMTP_USERNAME=postmaster@example.mailgun.org # obtained from credentials page
-SMTP_PASSWORD=password # obtained from credentials page
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-SMTP_FROM_NAME=Infisical
-```
+        ![opening AWS SES console](/images/self-hosting/configuration/email/email-aws-ses-console.png)
 
-</Accordion>
+        ![creating AWS IAM SES user](/images/self-hosting/configuration/email/email-aws-ses-user.png)
+      </Step>
+      <Step>
+        Set the SMTP variables:
 
-<Accordion title="AWS SES">
-  <Steps>
-    <Step title="Create a verified identity">
-      This will be used to verify the email you're sending from.
-      ![Create SES identity](../../images/self-hosting/configuration/email/ses-create-identity.png)
-      <Info>
-        If AWS SES is in sandbox mode, you'll only be able to send emails to verified identities.
-      </Info>
-    </Step>
-    <Step title="Create an account and configure AWS SES">
-      Create an IAM user for SMTP authentication and obtain SMTP credentials in SMTP settings > Create SMTP credentials
+        ```bash
+        SMTP_HOST=email-smtp.ap-northeast-1.amazonaws.com # the SMTP endpoint from SMTP settings
+        SMTP_USERNAME=xxx # your SMTP username
+        SMTP_PASSWORD=xxx # your SMTP password
+        SMTP_PORT=465
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="SocketLabs">
+    <Steps>
+      <Step>
+        Create an account and configure [SocketLabs](https://www.socketlabs.com/) to send email.
+      </Step>
+      <Step>
+        From the dashboard, go to **SMTP Credentials** > **SMTP & APIs** > **SMTP Credentials** and copy your SMTP credentials.
 
-      ![opening AWS SES console](../../images/self-hosting/configuration/email/email-aws-ses-console.png)
+        ![opening SocketLabs dashboard](/images/self-hosting/configuration/email/email-socketlabs-dashboard.png)
 
-      ![creating AWS IAM SES user](../../images/self-hosting/configuration/email/email-aws-ses-user.png)
-    </Step>
-    <Step title="Set up your SMTP environment variables">
-      With your AWS SES SMTP credentials, you can now set up your SMTP environment variables for your Infisical instance.
+        ![obtaining SocketLabs credentials](/images/self-hosting/configuration/email/email-socketlabs-credentials.png)
+      </Step>
+      <Step>
+        Set the SMTP variables. `SMTP_FROM_ADDRESS` has to be an address on a domain authenticated under **Configuration** > **Domain Management** in SocketLabs. In sandbox mode, you can use an address such as `team@sandbox.socketlabs.dev`.
 
-      ```
-      SMTP_HOST=email-smtp.ap-northeast-1.amazonaws.com # SMTP endpoint obtained from SMTP settings
-      SMTP_USERNAME=xxx # your SMTP username
-      SMTP_PASSWORD=xxx # your SMTP password
-      SMTP_PORT=465
-      SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-      SMTP_FROM_NAME=Infisical
-      ```
-    </Step>
+        ```bash
+        SMTP_HOST=smtp.socketlabs.com
+        SMTP_USERNAME=username # from your credentials
+        SMTP_PASSWORD=password # from your credentials
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
 
-  </Steps>
+        ![SocketLabs domain management](/images/self-hosting/configuration/email/email-socketlabs-domains.png)
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Resend">
+    <Steps>
+      <Step>
+        Create an account on [Resend](https://resend.com).
+      </Step>
+      <Step>
+        Add a [domain](https://resend.com/domains).
 
-  <Info>
-    Remember that you will need to restart Infisical for this to work properly.
-  </Info>
-</Accordion>
+        ![adding resend domain](/images/self-hosting/configuration/email/email-resend-create-domain.png)
+      </Step>
+      <Step>
+        Create an [API key](https://resend.com/api-keys).
 
-<Accordion title="SocketLabs">
-  1. Create an account and configure [SocketLabs](https://www.socketlabs.com/) to send emails.
-  2. From the dashboard, navigate to SMTP Credentials > SMTP & APIs > SMTP Credentials to obtain your SocketLabs SMTP credentials.
+        ![creating resend api key](/images/self-hosting/configuration/email/email-resend-create-key.png)
+      </Step>
+      <Step>
+        Go to the [SMTP page](https://resend.com/settings/smtp) and copy the values.
 
-![opening SocketLabs dashboard](../../images/self-hosting/configuration/email/email-socketlabs-dashboard.png)
+        ![go to resend smtp settings](/images/self-hosting/configuration/email/email-resend-smtp-settings.png)
+      </Step>
+      <Step>
+        Set the SMTP variables, with the API key as the password:
 
-![obtaining SocketLabs credentials](../../images/self-hosting/configuration/email/email-socketlabs-credentials.png)
+        ```bash
+        SMTP_HOST=smtp.resend.com
+        SMTP_USERNAME=resend
+        SMTP_PASSWORD=YOUR_API_KEY
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Gmail">
+    Gmail doesn't accept your account password over SMTP, so Infisical signs in with an app password.
 
-3. With your SocketLabs SMTP credentials, you can now set up your SMTP environment variables:
+    <Steps>
+      <Step>
+        Turn on [2-Step Verification](https://support.google.com/accounts/answer/185839) for the Google account, which app passwords need.
+      </Step>
+      <Step>
+        [Create an app password](https://support.google.com/mail/answer/185833). If you use Google Workspace and can't create one, ask your administrator to allow app passwords.
+      </Step>
+      <Step>
+        Set the SMTP variables:
 
-```
-SMTP_HOST=smtp.socketlabs.com
-SMTP_USERNAME=username # obtained from your credentials
-SMTP_PASSWORD=password # obtained from your credentials
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-SMTP_FROM_NAME=Infisical
-```
+        ```bash
+        SMTP_HOST=smtp.gmail.com
+        SMTP_USERNAME=hey@gmail.com # your email
+        SMTP_PASSWORD=abcdefghijklmnop # your app password, without spaces
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@gmail.com
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="Office 365">
+    Microsoft is retiring password (Basic) authentication for SMTP in Exchange Online, so use OAuth for new setups.
 
-{" "}
+    <Tabs>
+      <Tab title="OAuth">
+        <Steps>
+          <Step>
+            In the [Microsoft Entra admin center](https://entra.microsoft.com), register an application and create a client secret for it.
+          </Step>
+          <Step>
+            In the application's **API permissions**, select **Add a permission** > **APIs my organization uses** > **Office 365 Exchange Online** > **Application permissions**, add `SMTP.SendAsApp`, and grant admin consent.
+          </Step>
+          <Step>
+            In Exchange Online PowerShell, register the application's service principal and give it access to the mailbox that sends email. For `-ObjectId`, use the object ID from **Enterprise applications**, not the one from **App registrations**. For `-User`, use the identity that `Get-ServicePrincipal` shows for the service principal.
 
-<Note>
-  The `SMTP_FROM_ADDRESS` environment variable should be an email for an
-  authenticated domain under Configuration > Domain Management in SocketLabs.
-  For example, if you're using SocketLabs in sandbox mode, then you may use an
-  email like `team@sandbox.socketlabs.dev`.
-</Note>
+            ```powershell
+            New-ServicePrincipal -AppId <application-id> -ObjectId <enterprise-application-object-id>
+            Add-MailboxPermission -Identity "<mailbox-address>" -User <service-principal-identity> -AccessRights FullAccess
+            ```
 
-![SocketLabs domain management](../../images/self-hosting/configuration/email/email-socketlabs-domains.png)
+            Microsoft's guide to [authenticating SMTP connections with OAuth](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth#use-client-credentials-grant-flow-to-authenticate-smtp-imap-and-pop-connections) has the full procedure.
+          </Step>
+          <Step>
+            Set the SMTP variables:
 
-  <Info>
-    Remember that you will need to restart Infisical for this to work properly.
-  </Info>
-</Accordion>
+            ```bash
+            SMTP_HOST=smtp.office365.com
+            SMTP_PORT=587
+            SMTP_USERNAME=<mailbox-address>
+            SMTP_FROM_ADDRESS=<mailbox-address>
+            SMTP_FROM_NAME=Infisical
+            SMTP_OAUTH_TOKEN_URL=https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token
+            SMTP_OAUTH_CLIENT_ID=<application-id>
+            SMTP_OAUTH_CLIENT_SECRET=<client-secret>
+            SMTP_OAUTH_SCOPE=https://outlook.office365.com/.default
+            ```
+          </Step>
+        </Steps>
 
-<Accordion title="Resend">
-  1. Create an account on [Resend](https://resend.com).
-  2. Add a [Domain](https://resend.com/domains).
+        <Note>
+          If sign-in fails with `535 5.7.3 Authentication unsuccessful`, check that [SMTP AUTH is enabled](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) for the mailbox.
+        </Note>
+      </Tab>
+      <Tab title="Password">
+        Set the SMTP variables with your login credentials:
 
-![adding resend domain](../../images/self-hosting/configuration/email/email-resend-create-domain.png)
+        ```bash
+        SMTP_HOST=smtp.office365.com
+        SMTP_USERNAME=username@yourdomain.com # your username
+        SMTP_PASSWORD=password # your password
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=username@yourdomain.com
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Tab>
+    </Tabs>
+  </Accordion>
+  <Accordion title="Zoho Mail">
+    <Steps>
+      <Step>
+        Create an account and configure [Zoho Mail](https://www.zoho.com/mail/) to send email.
+      </Step>
+      <Step>
+        Set the SMTP variables. `SMTP_FROM_ADDRESS` can be a personal Zoho address, such as `you@zohomail.com`, or an address on your own domain, such as `you@yourdomain.com`, once you've configured and verified the domain in Zoho Mail.
 
-3. Create an [API Key](https://resend.com/api-keys).
+        ```bash
+        SMTP_HOST=smtp.zoho.com
+        SMTP_USERNAME=username # your email
+        SMTP_PASSWORD=password # your password
+        SMTP_PORT=587
+        SMTP_FROM_ADDRESS=hey@example.com # your Zoho address or an address on a domain linked to Zoho Mail
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+  <Accordion title="SMTP2GO">
+    <Steps>
+      <Step>
+        Create an account and configure [SMTP2GO](https://www.smtp2go.com/) to send email.
+      </Step>
+      <Step>
+        Turn on SMTP authentication.
+      </Step>
+      <Step>
+        Set the SMTP variables. For `SMTP_PORT`, use `2525`, `80`, `25`, `8025`, or `587`, which also support TLS, or `465`, `8465`, or `443` for SSL.
 
-![creating resend api key](../../images/self-hosting/configuration/email/email-resend-create-key.png)
-
-4. Go to the [SMTP page](https://resend.com/settings/smtp) and copy the values.
-
-![go to resend smtp settings](../../images/self-hosting/configuration/email/email-resend-smtp-settings.png)
-
-5. With the API Key, you can now set your SMTP environment variables:
-
-```
-SMTP_HOST=smtp.resend.com
-SMTP_USERNAME=resend
-SMTP_PASSWORD=YOUR_API_KEY
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-SMTP_FROM_NAME=Infisical
-```
-
-    <Info>
-      Remember that you will need to restart Infisical for this to work properly.
-    </Info>
-
-</Accordion>
-
-<Accordion title="Gmail">
-  Create an account and enable "less secure app access" in Gmail Account Settings > Security. This will allow
-  applications like Infisical to authenticate with Gmail via your username and password.
-
-![Gmail secure app access](../../images/self-hosting/configuration/email/email-gmail-app-access.png)
-
-With your Gmail username and password, you can set your SMTP environment variables:
-
-```
-SMTP_HOST=smtp.gmail.com
-SMTP_USERNAME=hey@gmail.com # your email
-SMTP_PASSWORD=password # your password
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@gmail.com
-SMTP_FROM_NAME=Infisical
-```
-
-  <Warning>
-    As per the [notice](https://support.google.com/accounts/answer/6010255?hl=en) by Google, you should note that using Gmail credentials for SMTP configuration
-    will only work for Google Workspace or Google Cloud Identity customers as of May 30, 2022.
-
-Put differently, the SMTP configuration is only possible with business (not personal) Gmail credentials.
-
-  </Warning>
-</Accordion>
-
-<Accordion title="Office365">
-  Microsoft is retiring password (Basic) authentication for SMTP in Exchange Online, so use OAuth for new setups.
-
-  <Tabs>
-    <Tab title="OAuth">
-      <Steps>
-        <Step>
-          In the [Microsoft Entra admin center](https://entra.microsoft.com), register an application and create a client secret for it.
-        </Step>
-        <Step>
-          In the application's **API permissions**, select **Add a permission** > **APIs my organization uses** > **Office 365 Exchange Online** > **Application permissions**, add `SMTP.SendAsApp`, and grant admin consent.
-        </Step>
-        <Step>
-          In Exchange Online PowerShell, register the application's service principal and give it access to the mailbox that sends email. For `-ObjectId`, use the object ID from **Enterprise applications**, not the one from **App registrations**. For `-User`, use the identity that `Get-ServicePrincipal` shows for the service principal.
-
-          ```powershell
-          New-ServicePrincipal -AppId <application-id> -ObjectId <enterprise-application-object-id>
-          Add-MailboxPermission -Identity "<mailbox-address>" -User <service-principal-identity> -AccessRights FullAccess
-          ```
-
-          For the full procedure, see Microsoft's guide to [authenticating SMTP connections with OAuth](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth#use-client-credentials-grant-flow-to-authenticate-smtp-imap-and-pop-connections).
-        </Step>
-        <Step>
-          Set your SMTP environment variables, then restart Infisical.
-
-          ```
-          SMTP_HOST=smtp.office365.com
-          SMTP_PORT=587
-          SMTP_USERNAME=<mailbox-address>
-          SMTP_FROM_ADDRESS=<mailbox-address>
-          SMTP_FROM_NAME=Infisical
-          SMTP_OAUTH_TOKEN_URL=https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token
-          SMTP_OAUTH_CLIENT_ID=<application-id>
-          SMTP_OAUTH_CLIENT_SECRET=<client-secret>
-          SMTP_OAUTH_SCOPE=https://outlook.office365.com/.default
-          ```
-        </Step>
-      </Steps>
-
-      <Note>
-        If sign-in fails with `535 5.7.3 Authentication unsuccessful`, check that [SMTP AUTH is enabled](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) for the mailbox.
-      </Note>
-    </Tab>
-    <Tab title="Password">
-      With your login credentials, set your SMTP environment variables:
-
-      ```
-      SMTP_HOST=smtp.office365.com
-      SMTP_USERNAME=username@yourdomain.com # your username
-      SMTP_PASSWORD=password # your password
-      SMTP_PORT=587
-      SMTP_FROM_ADDRESS=username@yourdomain.com
-      SMTP_FROM_NAME=Infisical
-      ```
-    </Tab>
-  </Tabs>
-
-</Accordion>
-
-<Accordion title="Zoho Mail">
-  1. Create an account and configure [Zoho Mail](https://www.zoho.com/mail/) to send emails.
-
-2. With your email credentials, you can now set up your SMTP environment variables:
-
-```
-SMTP_HOST=smtp.zoho.com
-SMTP_USERNAME=username # your email
-SMTP_PASSWORD=password # your password
-SMTP_PORT=587
-SMTP_FROM_ADDRESS=hey@example.com # your personal Zoho email or domain-based email linked to Zoho Mail
-SMTP_FROM_NAME=Infisical
-```
-
-{" "}
-
-<Note>
-  You can use either your personal Zoho email address like `you@zohomail.com` or
-  a domain-based email address like `you@yourdomain.com`. If using a
-  domain-based email address, then please make sure that you've configured and
-  verified it with Zoho Mail.
-</Note>
-
-  <Info>
-    Remember that you'll need to restart Infisical for this to work properly.
-  </Info>
-</Accordion>
-
-<Accordion title="SMTP2Go">
-1. Create an account and configure [SMTP2Go](https://www.smtp2go.com/) to send emails.
-2. Turn on SMTP authentication
-```
-SMTP_HOST=mail.smtp2go.com
-SMTP_PORT=You can use one of the following ports: 2525, 80, 25, 8025, or 587
-SMTP_USERNAME=username #Your SMTP2GO account's SMTP username
-SMTP_PASSWORD=password #Your SMTP2GO account's SMTP password
-SMTP_FROM_ADDRESS=hey@example.com # your email address being used to send out emails
-SMTP_FROM_NAME=Infisical
-```
-{" "}
-
-<Note>
-Optional (for TLS/SSL):
-
-TLS: Available on the same ports (2525, 80, 25, 8025, or 587)
-SSL: Available on ports 465, 8465, and 443
-
-</Note>
-</Accordion>
+        ```bash
+        SMTP_HOST=mail.smtp2go.com
+        SMTP_PORT=587
+        SMTP_USERNAME=username # your SMTP2GO account's SMTP username
+        SMTP_PASSWORD=password # your SMTP2GO account's SMTP password
+        SMTP_FROM_ADDRESS=hey@example.com # the address Infisical sends email from
+        SMTP_FROM_NAME=Infisical
+        ```
+      </Step>
+    </Steps>
+  </Accordion>
+</AccordionGroup>
 
 ## Authentication
 
-By default, users can only log in via the email/password-based login method.
-To log in to Infisical with OAuth providers such as Google, configure the associated variables.
+By default, users sign in with an email and password. To let them sign in with an OAuth provider, such as Google, set the provider's variables.
 
 <ParamField query="DEFAULT_SAML_ORG_SLUG" type="string">
-
-When set, all visits to the Infisical login page will automatically redirect users of your Infisical instance to the SAML identity provider associated with the specified organization slug.
-
+  When set, the Infisical login page redirects every user to the SAML identity provider of the organization with this slug.
 </ParamField>
 
-<Accordion title="Google">
-  Follow the detailed guide to configure [Google SSO](/documentation/platform/sso/google).
+<AccordionGroup>
+  <Accordion title="Google">
+    Set up [Google SSO](/documentation/platform/sso/google) with these variables.
 
-  <ParamField query="CLIENT_ID_GOOGLE_LOGIN" type="string" default="none" optional>
-  OAuth2 client ID for Google login
-  </ParamField>
-  <ParamField query="CLIENT_SECRET_GOOGLE_LOGIN" type="string" default="none" optional>
-    OAuth2 client secret for Google login
-  </ParamField>
-</Accordion>
+    <ParamField query="CLIENT_ID_GOOGLE_LOGIN" type="string" default="none" optional>
+      OAuth2 client ID for Google login.
+    </ParamField>
+    <ParamField query="CLIENT_SECRET_GOOGLE_LOGIN" type="string" default="none" optional>
+      OAuth2 client secret for Google login.
+    </ParamField>
+  </Accordion>
+  <Accordion title="GitHub">
+    Set up [GitHub SSO](/documentation/platform/sso/github) with these variables.
 
-<Accordion title="GitHub">
-  Follow the detailed guide to configure [GitHub SSO](/documentation/platform/sso/github).
+    <ParamField query="CLIENT_ID_GITHUB_LOGIN" type="string" default="none" optional>
+      OAuth2 client ID for GitHub login.
+    </ParamField>
+    <ParamField query="CLIENT_SECRET_GITHUB_LOGIN" type="string" default="none" optional>
+      OAuth2 client secret for GitHub login.
+    </ParamField>
+  </Accordion>
+  <Accordion title="GitLab">
+    Set up [GitLab SSO](/documentation/platform/sso/gitlab) with these variables.
 
-  <ParamField query="CLIENT_ID_GITHUB_LOGIN" type="string" default="none" optional>
-    OAuth2 client ID for GitHub login
-  </ParamField>
-  <ParamField query="CLIENT_SECRET_GITHUB_LOGIN" type="string" default="none" optional>
-    OAuth2 client secret for GitHub login
-  </ParamField>
-</Accordion>
+    <ParamField query="CLIENT_ID_GITLAB_LOGIN" type="string" default="none" optional>
+      OAuth2 client ID for GitLab login.
+    </ParamField>
+    <ParamField query="CLIENT_SECRET_GITLAB_LOGIN" type="string" default="none" optional>
+      OAuth2 client secret for GitLab login.
+    </ParamField>
+    <ParamField query="URL_GITLAB_LOGIN" type="string" default="https://gitlab.com" optional>
+      URL of the self-hosted GitLab instance where you registered the OAuth application.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
 
-<Accordion title="GitLab">
-  Follow the detailed guide to configure [GitLab SSO](/documentation/platform/sso/gitlab).
-
-  <ParamField query="CLIENT_ID_GITLAB_LOGIN" type="string" default="none" optional>
-    OAuth2 client ID for GitLab login
-  </ParamField>
-  <ParamField query="CLIENT_SECRET_GITLAB_LOGIN" type="string" default="none" optional>
-    OAuth2 client secret for GitLab login
-  </ParamField>
-  <ParamField query="URL_GITLAB_LOGIN" type="string" default="https://gitlab.com" optional>
-    URL of your self-hosted instance of GitLab where the OAuth application is registered
-  </ParamField>
-</Accordion>
-
-<Accordion title="Okta SAML">
-  Requires enterprise license. Please contact sales@infisical.com to get more
-  information.
-</Accordion>
-
-<Accordion title="Azure SAML">
-  Requires enterprise license. Please contact sales@infisical.com to get more
-  information.
-</Accordion>
-
-<Accordion title="JumpCloud SAML">
-  Requires enterprise license. Please contact sales@infisical.com to get more
-  information.
-</Accordion>
+Okta SAML, Azure SAML, and JumpCloud SAML need an Enterprise license. Contact sales@infisical.com for one.
 
 ## App connections
 
-You can configure third-party app connections for re-use across Infisical Projects.
+These variables set up shared credentials for app connections that every project on the instance can use.
 
-<Accordion title="AWS Assume Role Connection">
+<AccordionGroup>
+  <Accordion title="AWS assume role connection">
     <ParamField query="INF_APP_CONNECTION_AWS_ACCESS_KEY_ID" type="string" default="none" optional>
-        The AWS IAM User access key ID for assuming roles
+      Access key ID of the IAM user that assumes roles.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_AWS_SECRET_ACCESS_KEY" type="string" default="none" optional>
-        The AWS IAM User secret key for assuming roles
+      Secret access key of the IAM user that assumes roles.
     </ParamField>
-
-</Accordion>
-
-<Accordion title="GitHub App Connection">
+  </Accordion>
+  <Accordion title="GitHub App connection">
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_ID" type="string" default="none" optional>
-        The ID of the GitHub App
+      ID of the GitHub App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_SLUG" type="string" default="none" optional>
-        The slug of the GitHub App
+      Slug of the GitHub App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID" type="string" default="none" optional>
-        The client ID for the GitHub App
+      Client ID of the GitHub App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET" type="string" default="none" optional>
-        The client secret for the GitHub App
+      Client secret of the GitHub App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY" type="string" default="none" optional>
-        The private key for the GitHub App
+      Private key of the GitHub App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_APP_HOST" type="string" default="github.com" optional>
-        The hostname of the GitHub instance where the shared GitHub App is registered. Only required when the shared GitHub App is registered on a GitHub Enterprise Server (GHES) instance rather than github.com (e.g. `github.mycompany.com`). Defaults to `github.com` when not set.
+      Hostname of the GitHub instance where the shared GitHub App is registered. Set it only if the app is registered on a GitHub Enterprise Server instance, such as `github.mycompany.com`.
     </ParamField>
-
-</Accordion>
-
-<Accordion title="GitHub Radar App Connection">
+  </Accordion>
+  <Accordion title="GitHub Radar App connection">
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_ID" type="string" default="none" optional>
-        The ID of the GitHub Radar App
+      ID of the GitHub Radar App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG" type="string" default="none" optional>
-        The slug of the GitHub Radar App
+      Slug of the GitHub Radar App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_ID" type="string" default="none" optional>
-        The client ID for the GitHub Radar App
+      Client ID of the GitHub Radar App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_CLIENT_SECRET" type="string" default="none" optional>
-        The client secret for the GitHub Radar App
+      Client secret of the GitHub Radar App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY" type="string" default="none" optional>
-        The private key for the GitHub Radar App
+      Private key of the GitHub Radar App.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_RADAR_APP_WEBHOOK_SECRET" type="string" default="none" optional>
-        The webhook secret configured for payload verification in the GitHub Radar App
+      Webhook secret that the GitHub Radar App uses to verify payloads.
     </ParamField>
-
-</Accordion>
-
-<Accordion title="GitHub OAuth Connection">
+  </Accordion>
+  <Accordion title="GitHub OAuth connection">
     <ParamField query="INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID" type="string" default="none" optional>
-        The OAuth2 client ID for GitHub OAuth Connection
+      OAuth2 client ID for the GitHub OAuth connection.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_SECRET" type="string" default="none" optional>
-        The OAuth2 client secret for GitHub OAuth Connection
+      OAuth2 client secret for the GitHub OAuth connection.
     </ParamField>
-
-</Accordion>
-
-<Accordion title="GitLab OAuth Connection">
+  </Accordion>
+  <Accordion title="GitLab OAuth connection">
     <ParamField query="INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID" type="string" default="none" optional>
-        The Application ID of your GitLab OAuth application.
+      Application ID of your GitLab OAuth application.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET" type="string" default="none" optional>
-        The Secret of your GitLab OAuth application.
+      Secret of your GitLab OAuth application.
     </ParamField>
-
-</Accordion>
-
-<Accordion title="Heroku OAuth Connection">
+  </Accordion>
+  <Accordion title="Heroku OAuth connection">
     <ParamField query="INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_ID" type="string" default="none" optional>
-        The Application ID of your Heroku OAuth application.
+      Application ID of your Heroku OAuth application.
     </ParamField>
-
     <ParamField query="INF_APP_CONNECTION_HEROKU_OAUTH_CLIENT_SECRET" type="string" default="none" optional>
-        The Secret of your Heroku OAuth application.
+      Secret of your Heroku OAuth application.
     </ParamField>
-</Accordion>
+  </Accordion>
+</AccordionGroup>
 
 ## Secret scanning
 
-<Accordion title="GitHub">
-  <ParamField query="SECRET_SCANNING_GIT_APP_ID" type="string" default="none" optional>
-    The App ID of your GitHub App.
-  </ParamField>
+<AccordionGroup>
+  <Accordion title="GitHub">
+    <ParamField query="SECRET_SCANNING_GIT_APP_ID" type="string" default="none" optional>
+      App ID of your GitHub App.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_GIT_APP_SLUG" type="string" default="none" optional>
+      Slug of your GitHub App.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_PRIVATE_KEY" type="string" default="none" optional>
+      Private key of your GitHub App.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_WEBHOOK_SECRET" type="string" default="none" optional>
+      Webhook secret of your GitHub App.
+    </ParamField>
+  </Accordion>
+  <Accordion title="Scan limits">
+    These limits bound the resources one scan can use. The defaults only stop outliers, such as a
+    repository large enough to exhaust a worker.
 
-{" "}
+    <Note>
+      The limits apply to existing instances from the release that adds them. A repository larger
+      than `SECRET_SCANNING_MAX_REPO_SIZE_MB` that scanned before the upgrade is now rejected, before
+      cloning if the provider reports its size, or after cloning once its size on disk is measured.
+      The scanner also runs under a memory limit. If you scan repositories larger than the defaults,
+      raise both values, or set them to `0` to remove the limits.
+    </Note>
 
-<ParamField
-  query="SECRET_SCANNING_GIT_APP_SLUG"
-  type="string"
-  default="none"
-  optional
->
-  The slug of your GitHub App.
-</ParamField>
-
-{" "}
-
-<ParamField
-  query="SECRET_SCANNING_PRIVATE_KEY"
-  type="string"
-  default="none"
-  optional
->
-  A private key for your GitHub App.
-</ParamField>
-
-  <ParamField query="SECRET_SCANNING_WEBHOOK_SECRET" type="string" default="none" optional>
-    The webhook secret of your GitHub App.
-  </ParamField>
-</Accordion>
-
-<Accordion title="Scan limits">
-  These bound the resources a single scan can consume. The defaults only trip on outliers, such as
-  a repository large enough to exhaust a worker, so most deployments never need to change them.
-
-<Note>
-  The limits apply from the release that introduces them, on existing instances too. A repository
-  above `SECRET_SCANNING_MAX_REPO_SIZE_MB` that scanned before the upgrade is now rejected: before
-  cloning when the provider reports a size, otherwise once the clone is measured on disk. The
-  scanner also runs under a memory ceiling it previously didn't have. If you scan repositories
-  larger than the defaults, raise both values or set them to `0` for the previous unbounded
-  behaviour.
-</Note>
-
-{" "}
-
-<ParamField query="SECRET_SCANNING_SCAN_TIMEOUT" type="string" default="10m" optional>
-  How long a single scan may run before it's cancelled and the scan is marked
-  failed. Takes a duration string such as `90s`, `10m`, or `2h`. Defaults to
-  `10m`.
-</ParamField>
-
-{" "}
-
-<ParamField query="SECRET_SCANNING_CLONE_TIMEOUT" type="string" default="10m" optional>
-  How long cloning a repository may take before it's cancelled and the scan is
-  marked failed. Takes a duration string such as `90s`, `10m`, or `2h`. Defaults
-  to `10m`.
-</ParamField>
-
-{" "}
-
-<ParamField
-  query="SECRET_SCANNING_MEMORY_LIMIT_MB"
-  type="number"
-  default="2048"
-  optional
->
-  Soft memory ceiling for the scanner process, in MB. It collects garbage more
-  aggressively as it approaches this limit rather than growing. Defaults to
-  `2048` (2 GB). Set to `0` to disable.
-</ParamField>
-
-{" "}
-
-<ParamField
-  query="SECRET_SCANNING_CPU_THREADS"
-  type="number"
-  default="1"
-  optional
->
-  Maximum CPU threads a scan may use, applied to both the scanner process and
-  the repository clone. Scans share the instance with the API, so raising this
-  makes scans faster at the cost of API responsiveness during a scan. Defaults
-  to `1`. Set to `0` to remove the cap.
-</ParamField>
-
-{" "}
-
-<ParamField
-  query="SECRET_SCANNING_MAX_REPO_SIZE_MB"
-  type="number"
-  default="5120"
-  optional
->
-  Repositories larger than this many MB are rejected instead of scanned.
-  Defaults to `5120` (5 GB). Set to `0` to disable.
-</ParamField>
-
-</Accordion>
+    <ParamField query="SECRET_SCANNING_SCAN_TIMEOUT" type="string" default="10m" optional>
+      How long a scan can run before Infisical cancels it and marks it failed, as a duration such
+      as `90s`, `10m`, or `2h`.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_CLONE_TIMEOUT" type="string" default="10m" optional>
+      How long cloning a repository can take before Infisical cancels the scan and marks it failed,
+      as a duration such as `90s`, `10m`, or `2h`.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_MEMORY_LIMIT_MB" type="number" default="2048" optional>
+      Soft memory limit for the scanner process, in MB. Near the limit, the scanner collects garbage
+      more often rather than growing. Set to `0` to turn off the limit.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_CPU_THREADS" type="number" default="1" optional>
+      Maximum CPU threads a scan can use, for both the scanner and the repository clone. Scans share
+      the instance with the API, so a higher value makes scans faster but the API slower while a scan
+      runs. Set to `0` to remove the limit.
+    </ParamField>
+    <ParamField query="SECRET_SCANNING_MAX_REPO_SIZE_MB" type="number" default="5120" optional>
+      Size in MB above which Infisical rejects a repository instead of scanning it. Set to `0` to
+      turn off the limit.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
 
 ## Observability
 
-You can configure Infisical to collect and expose telemetry data for analytics and monitoring.
+These variables make Infisical collect telemetry and expose it for monitoring. See [Monitoring and telemetry](/self-hosting/guides/monitoring-telemetry).
 
 <ParamField
   query="OTEL_TELEMETRY_COLLECTION_ENABLED"
   type="string"
   default="false"
 >
-  Whether to collect and expose telemetry data.
+  Set to `true` to collect and expose telemetry.
 </ParamField>
 
 <ParamField query="OTEL_EXPORT_TYPE" type="enum" optional>
-  Supported types are `prometheus` and `otlp`.
+  How Infisical exports telemetry:
 
-If the export type is set to `prometheus`, metric data will be exposed on port 9464 at the `/metrics` path.
-
-If the export type is set to `otlp`, you'll have to configure a value for `OTEL_EXPORT_OTLP_ENDPOINT`.
-
+  - `prometheus`: Exposes metrics on port 9464 at the `/metrics` path
+  - `otlp`: Sends metrics to `OTEL_EXPORT_OTLP_ENDPOINT`
 </ParamField>
 
 <ParamField query="OTEL_EXPORT_OTLP_ENDPOINT" type="string">
-  Where telemetry data is pushed for collection. This is only
-  applicable when `OTEL_EXPORT_TYPE` is set to `otlp`.
+  The endpoint Infisical sends telemetry to. Applies only when `OTEL_EXPORT_TYPE` is `otlp`.
 </ParamField>
 
 <ParamField query="OTEL_COLLECTOR_BASIC_AUTH_USERNAME" type="string">
-  The username for authenticating with the telemetry collector.
+  Username for the telemetry collector.
 </ParamField>
+
 <ParamField query="OTEL_COLLECTOR_BASIC_AUTH_PASSWORD" type="string">
-  The password for authenticating with the telemetry collector.
+  Password for the telemetry collector.
 </ParamField>
 
 <ParamField query="OTEL_DROP_HIGH_CARDINALITY_METERS" type="string" default="false" optional>
-  When set to `true`, Infisical stops recording the high-cardinality, per-actor `Infisical`, `API`, `SecretSyncs`, `PkiSyncs`, and `Integrations` meters. Nothing is measured, exported, or held in memory for them. Only bounded-cardinality `InfisicalCore` metrics are emitted. Recommended when those meters are enabled with `OTEL_EXPORT_TYPE=prometheus` and label combinations turn over often (many secret paths, source IPs, or clients), because memory then grows with uptime until the process restarts. See [Monitoring & Telemetry](/self-hosting/guides/monitoring-telemetry#available-metrics) for details.
+  Set to `true` to stop recording the high-cardinality, per-actor `Infisical`, `API`, `SecretSyncs`, `PkiSyncs`, and `Integrations` meters, so Infisical only emits the bounded `InfisicalCore` metrics.
+
+  Set it if you export those meters with `OTEL_EXPORT_TYPE=prometheus` and their label combinations change often, such as with many secret paths, source IP addresses, or clients. Memory then grows with uptime until the process restarts. See [Turn off per-actor meters](/self-hosting/guides/metric-meters#turn-off-per-actor-meters).
 </ParamField>
 
 <ParamField query="OTEL_SEMCONV_STABILITY_OPT_IN" type="string" default="http" optional>
   Which OpenTelemetry semantic conventions the HTTP metrics follow. Leave it unset and Infisical applies `http`, the stable conventions, and logs that it did so at startup.
 
-  Set it to `http/dup` to emit the old metric names alongside the stable ones while you move dashboards across. Both name sets are exported for as long as it's set, so the volume of those metrics roughly doubles. See [Monitoring & Telemetry](/self-hosting/guides/monitoring-telemetry#system-metrics) for the old and new names.
+  Set it to `http/dup` to emit the old metric names alongside the stable ones while you move dashboards across. Both name sets are exported for as long as it's set, so the volume of those metrics roughly doubles. The [renamed HTTP metrics](/self-hosting/guides/metrics-reference#renamed-http-metrics) list the old and new names.
 
   Tokens for other namespaces, such as `database`, are left alone.
 </ParamField>
 
 <ParamField query="SECRET_READ_LARGE_RESPONSE_BYTES" type="int" default="33554432" optional>
-  The response size, in bytes, above which Infisical logs a request to list secrets and counts it in the [`infisical.secret.read.large_response.count`](/self-hosting/guides/monitoring-telemetry#secret-read-size-metrics-infisicalcore) metric. Infisical still returns the response.
+  The response size, in bytes, above which Infisical logs a request to list secrets and counts it in the [`infisical.secret.read.large_response.count`](/self-hosting/guides/metrics-reference#secret-read-size) metric. Infisical still returns the response.
 </ParamField>
 
 ## Identity auth method
@@ -1297,14 +1173,15 @@ If the export type is set to `otlp`, you'll have to configure a value for `OTEL_
   query="IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY"
   type="string"
 >
-  The header that carries the client certificate's intermediate certificates, if
-  your proxy forwards them in a separate header in [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)
-  format. Set it when client certificates are issued by an intermediate CA and your proxy sends the
-  leaf and its intermediates in separate headers; otherwise the certificate chain can't be validated.
+  The header that carries the client certificate's intermediate certificates, if your proxy
+  forwards them in a separate header in [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440) format.
+  Set it if an intermediate CA issues your client certificates and your proxy sends the leaf
+  certificate and its intermediates in separate headers. Otherwise, Infisical can't validate the
+  certificate chain.
 </ParamField>
 
 ## Environment variable overrides
 
 If you can't reach the environment variables of your deployment directly, override them from **Environment Variables** in the [Server Console](/documentation/platform/admin-panel/server-admin). A saved value takes up to a minute to reach every container.
 
-![Environment Variables Overrides Page](../../images/self-hosting/configuration/overrides/page.png)
+![Environment Variables Overrides Page](/images/self-hosting/configuration/overrides/page.png)
