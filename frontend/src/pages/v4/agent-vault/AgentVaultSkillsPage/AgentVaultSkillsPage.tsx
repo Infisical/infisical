@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
@@ -253,17 +254,23 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
             ) : undefined
           }
         />
-        <Input
-          icon="search"
-          aria-label="Search skills"
-          placeholder="Search skills..."
-          slashShortcut
-          maxLength={255}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+        <FilterBar
+          label="Skill filters"
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search skills"
+              placeholder="Search skills..."
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          }
         />
         <DataTable
           label="Skills"

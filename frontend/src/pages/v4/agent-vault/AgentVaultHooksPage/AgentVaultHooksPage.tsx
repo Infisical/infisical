@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -205,17 +206,23 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             ) : undefined
           }
         />
-        <Input
-          icon="search"
-          aria-label="Search hooks"
-          placeholder="Search hooks..."
-          slashShortcut
-          maxLength={255}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+        <FilterBar
+          label="Hook filters"
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search hooks"
+              placeholder="Search hooks..."
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          }
         />
         <DataTable
           label="Hooks"

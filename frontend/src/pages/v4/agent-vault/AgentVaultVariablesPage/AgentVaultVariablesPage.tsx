@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import {
   AlertDialog,
@@ -236,6 +236,19 @@ const DeleteVariableDialog = ({
     </AlertDialog>
   );
 };
+
+const VariablesHeader = ({ isPersonal, actions }: { isPersonal: boolean; actions?: ReactNode }) => (
+  <PageHeader
+    title={isPersonal ? "Personal variables" : "Global variables"}
+    description={
+      isPersonal
+        ? "Keep a value once and reuse it in your personal values for any service."
+        : "Store a value once for the whole project and use it in any service as {{KEY}}."
+    }
+    badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
+    actions={actions}
+  />
+);
 
 const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultVariableScope }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -478,8 +491,45 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
         }
       : undefined;
 
+  const createAction =
+    canCreate &&
+    (isPersonal ? (
+      <Button
+        variant="accent"
+        icon="plus"
+        disabledReason={isAtLimit ? limitReason : undefined}
+        onClick={openCreate}
+      >
+        Add personal variable
+      </Button>
+    ) : (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="accent"
+            icon="plus"
+            layout="trigger"
+            disabledReason={isAtLimit ? limitReason : undefined}
+          >
+            Add global variable
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={openCreate}>
+            <Icon name="braces" />
+            Text variable
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setOAuthSheet({})}>
+            <Icon name="key" />
+            OAuth variable
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ));
+
   return (
     <Stack gap={24}>
+      <VariablesHeader isPersonal={isPersonal} actions={createAction} />
       <FilterBar
         label={isPersonal ? "Personal variable filters" : "Global variable filters"}
         searchValue={search}
@@ -496,42 +546,6 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
               setPage(1);
             }}
           />
-        }
-        actions={
-          canCreate &&
-          (isPersonal ? (
-            <Button
-              variant="accent"
-              icon="plus"
-              disabledReason={isAtLimit ? limitReason : undefined}
-              onClick={openCreate}
-            >
-              Add personal variable
-            </Button>
-          ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="accent"
-                  icon="plus"
-                  layout="trigger"
-                  disabledReason={isAtLimit ? limitReason : undefined}
-                >
-                  Add global variable
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={openCreate}>
-                  <Icon name="braces" />
-                  Text variable
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setOAuthSheet({})}>
-                  <Icon name="key" />
-                  OAuth variable
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ))
         }
       />
       <DataTable
@@ -636,18 +650,7 @@ export const AgentVaultVariablesPage = () => {
   return (
     <TooltipProvider>
       <PageTitle title={isPersonal ? "Personal Variables" : "Global Variables"} />
-      <Stack gap={24}>
-        <PageHeader
-          title={isPersonal ? "Personal variables" : "Global variables"}
-          description={
-            isPersonal
-              ? "Keep a value once and reuse it in your personal values for any service."
-              : "Store a value once for the whole project and use it in any service as {{KEY}}."
-          }
-          badges={<DocumentationLink href={AgentVaultDocs.variables} subject="variables" />}
-        />
-        <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
-      </Stack>
+      <Variables key={`${projectId}:${scope}`} projectId={projectId} scope={scope} />
     </TooltipProvider>
   );
 };

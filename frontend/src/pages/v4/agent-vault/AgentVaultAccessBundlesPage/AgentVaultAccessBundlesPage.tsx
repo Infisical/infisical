@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -366,17 +367,23 @@ const AccessBundles = ({
             } Sessions can't reach those services until you set them up.`}
           </Alert>
         )}
-        <Input
-          icon="search"
-          aria-label="Search access bundles"
-          placeholder="Search access bundles..."
-          slashShortcut
-          maxLength={255}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+        <FilterBar
+          label="Access bundle filters"
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search access bundles"
+              placeholder="Search access bundles..."
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          }
         />
         <DataTable
           label="Access bundles"
