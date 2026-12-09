@@ -85,6 +85,23 @@ export const cleanOutputMasking = (next: TOutputMasking): TOutputMasking | null 
   return columns ? next : rest;
 };
 
+// The modes read the list in opposite ways, so leaving a mode starts a new list. This says what switching to
+// nextMode, or turning column masking off when it's null, would clear, or returns null when nothing would be lost.
+export const columnModeSwitchWarning = (
+  shape: TColumnRuleShape,
+  columns: TColumnMasking | undefined,
+  nextMode: PamColumnMaskingMode | null
+) => {
+  const count = columns?.rules.length ?? 0;
+  if (!columns || !count || columns.mode === nextMode) return null;
+  const nouns = `${shape.noun}s`;
+  const listed = `the ${count} ${count === 1 ? shape.noun : nouns} you listed`;
+  if (!nextMode) return `Turning ${shape.noun} masking off clears ${listed}.`;
+  return nextMode === PamColumnMaskingMode.ShowOnlyListed
+    ? `Show only listed ${nouns} shows the ${nouns} you list and masks the rest, so switching clears ${listed} to mask.`
+    : `Mask listed ${nouns} masks the ${nouns} you list, so switching clears ${listed} to show.`;
+};
+
 export const columnRuleError = (
   shape: TColumnRuleShape,
   rule: string,

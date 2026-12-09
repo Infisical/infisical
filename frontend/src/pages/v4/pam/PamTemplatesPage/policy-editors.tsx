@@ -1,5 +1,15 @@
 import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from "@infisical/cipher/ui/alert-dialog";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -12,6 +22,7 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import {
   cleanOutputMasking,
   COLUMN_RULE_SHAPES,
+  columnModeSwitchWarning,
   columnRuleError,
   parseOutputMasking,
   type TOutputMasking
@@ -126,7 +137,22 @@ export const OutputMaskingPolicyEditor = ({
   const { presets, patterns, columns } = parseOutputMasking(value);
   const shape = COLUMN_RULE_SHAPES[accountType];
   const [ruleError, setRuleError] = useState<string | undefined>();
+  const [modeSwitch, setModeSwitch] = useState<{ mode: string; warning: string } | null>(null);
+  const [isModeSwitchOpen, setIsModeSwitchOpen] = useState(false);
   const update = (next: TOutputMasking) => onChange(cleanOutputMasking(next));
+  const toColumnMode = (mode: string) =>
+    mode === COLUMNS_OFF ? null : (mode as PamColumnMaskingMode);
+  const applyMode = (mode: string) => {
+    const columnMode = toColumnMode(mode);
+    setRuleError(undefined);
+    update({
+      presets,
+      patterns,
+      columns: columnMode
+        ? { mode: columnMode, rules: columns?.mode === columnMode ? columns.rules : [] }
+        : undefined
+    });
+  };
   const nounPlural = shape?.noun === "field" ? "fields" : "columns";
   const nounTitle = shape?.noun === "field" ? "Fields" : "Columns";
 
@@ -156,19 +182,13 @@ export const OutputMaskingPolicyEditor = ({
                 ]}
                 value={columns?.mode ?? COLUMNS_OFF}
                 onChange={(mode: string) => {
-                  setRuleError(undefined);
-                  update({
-                    presets,
-                    patterns,
-                    columns:
-                      mode === COLUMNS_OFF
-                        ? undefined
-                        : {
-                            mode: mode as PamColumnMaskingMode,
-                            // The modes read the list in opposite ways, so switching starts a new list.
-                            rules: columns?.mode === mode ? columns.rules : []
-                          }
-                  });
+                  const warning = columnModeSwitchWarning(shape, columns, toColumnMode(mode));
+                  if (!warning) {
+                    applyMode(mode);
+                    return;
+                  }
+                  setModeSwitch({ mode, warning });
+                  setIsModeSwitchOpen(true);
                 }}
               />
               {columns && (
@@ -222,6 +242,23 @@ export const OutputMaskingPolicyEditor = ({
             onChange={(event) => update({ presets, columns, patterns: event.target.value })}
           />
         </Field>
+        <AlertDialog open={isModeSwitchOpen} onOpenChange={setIsModeSwitchOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Clear Listed {nounTitle}?</AlertDialogTitle>
+              <AlertDialogDescription>{modeSwitch?.warning}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => modeSwitch && applyMode(modeSwitch.mode)}
+              >
+                {modeSwitch?.mode === COLUMNS_OFF ? "Turn Off" : "Switch Mode"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <Alert tone="warn" title="Output masking is best effort">
           Masking hides values from accidental exposure, such as an AI agent reading{" "}
           {shape ? "query results" : "command output"}. A user who wants to see them can get around

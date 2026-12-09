@@ -3,6 +3,14 @@ import { useState } from "react";
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertTitle,
   Combobox,
   Field,
@@ -22,6 +30,7 @@ import {
 import {
   cleanOutputMasking,
   COLUMN_RULE_SHAPES,
+  columnModeSwitchWarning,
   columnRuleError,
   parseOutputMasking,
   TOutputMasking
@@ -69,8 +78,23 @@ export const OutputMaskingPolicyEditor = ({
   const { presets, patterns, columns } = parseOutputMasking(value);
   const shape = COLUMN_RULE_SHAPES[accountType];
   const [ruleValidationError, setRuleValidationError] = useState<string | null>(null);
+  const [modeSwitch, setModeSwitch] = useState<{ mode: string; warning: string } | null>(null);
+  const [isModeSwitchOpen, setIsModeSwitchOpen] = useState(false);
 
   const update = (next: TOutputMasking) => onChange(cleanOutputMasking(next));
+  const toColumnMode = (mode: string) =>
+    mode === COLUMNS_OFF ? null : (mode as PamColumnMaskingMode);
+  const applyMode = (mode: string) => {
+    const columnMode = toColumnMode(mode);
+    setRuleValidationError(null);
+    update({
+      presets,
+      patterns,
+      columns: columnMode
+        ? { mode: columnMode, rules: columns?.mode === columnMode ? columns.rules : [] }
+        : undefined
+    });
+  };
 
   const nounPlural = shape?.noun === "field" ? "fields" : "columns";
   const nounTitle = shape?.noun === "field" ? "Fields" : "Columns";
@@ -87,19 +111,13 @@ export const OutputMaskingPolicyEditor = ({
           <Select
             value={columns?.mode ?? COLUMNS_OFF}
             onValueChange={(mode) => {
-              setRuleValidationError(null);
-              update({
-                presets,
-                patterns,
-                columns:
-                  mode === COLUMNS_OFF
-                    ? undefined
-                    : {
-                        mode: mode as PamColumnMaskingMode,
-                        // The modes read the list in opposite ways, so switching starts a new list.
-                        rules: columns?.mode === mode ? columns.rules : []
-                      }
-              });
+              const warning = columnModeSwitchWarning(shape, columns, toColumnMode(mode));
+              if (!warning) {
+                applyMode(mode);
+                return;
+              }
+              setModeSwitch({ mode, warning });
+              setIsModeSwitchOpen(true);
             }}
           >
             <SelectTrigger id="output-masking-columns-mode" className="w-full">
@@ -185,6 +203,23 @@ export const OutputMaskingPolicyEditor = ({
           One regex per line, masked in addition to the presets above.
         </FieldDescription>
       </Field>
+      <AlertDialog open={isModeSwitchOpen} onOpenChange={setIsModeSwitchOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear Listed {nounTitle}?</AlertDialogTitle>
+            <AlertDialogDescription>{modeSwitch?.warning}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="danger"
+              onClick={() => modeSwitch && applyMode(modeSwitch.mode)}
+            >
+              {modeSwitch?.mode === COLUMNS_OFF ? "Turn Off" : "Switch Mode"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Alert variant="warning">
         <AlertTitle>Output Masking is best effort</AlertTitle>
         <AlertDescription>
