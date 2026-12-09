@@ -211,6 +211,16 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     enableDirectIssuance: true,
     hasDeleteProtection: false,
     configuration: { appConnectionId: "godaddy-prod", productType: GoDaddyProductType.DV_SSL }
+  },
+  {
+    id: "e4a8c2b6-0f3d-4e91-a7e5-3b9f1d7a5c24",
+    projectId,
+    type: CaType.ZEROSSL,
+    status: CaStatus.ACTIVE,
+    name: "zerossl-dv",
+    enableDirectIssuance: true,
+    hasDeleteProtection: false,
+    configuration: { appConnectionId: "zerossl-prod" }
   }
 ];
 

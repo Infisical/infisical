@@ -372,7 +372,7 @@ describe("deleteAppConnection", () => {
       },
       {
         externalCertificateAuthorityDAL: {
-          hasDigiCertCaLinkingDnsZoneConnection: vi.fn(async () => true)
+          hasExternalCaLinkingDnsZoneConnection: vi.fn(async () => true)
         }
       }
     );
@@ -383,7 +383,7 @@ describe("deleteAppConnection", () => {
 
   test("checks for linked DigiCert DNS zones under the connection row lock and checks deferred keys before the delete returns", async () => {
     const callOrder: string[] = [];
-    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async () => {
+    const hasExternalCaLinkingDnsZoneConnection = vi.fn(async () => {
       callOrder.push("guard");
       return false;
     });
@@ -394,7 +394,7 @@ describe("deleteAppConnection", () => {
           rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
         })
       },
-      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+      { externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection } }
     );
     connectionRowLock.mockImplementation(() => callOrder.push("lock"));
     connectionRowTx.raw.mockImplementation(async (sql: string) => {
@@ -408,12 +408,12 @@ describe("deleteAppConnection", () => {
     await service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor).catch(() => undefined);
 
     expect(callOrder).toEqual(["lock", "guard", "SET CONSTRAINTS ALL IMMEDIATE", "delete"]);
-    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+    expect(hasExternalCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
     expect(appConnectionDAL.deleteById).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
   });
 
-  test("checks DigiCert DNS zones by the stored connection ID, not the spelling in the request", async () => {
-    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async (id: string) => id === CONNECTION_ID);
+  test("checks linked external CA DNS zones by the stored connection ID, not the spelling in the request", async () => {
+    const hasExternalCaLinkingDnsZoneConnection = vi.fn(async (id: string) => id === CONNECTION_ID);
     const { service, appConnectionDAL } = buildService(
       { orgId: ACTOR_ORG_ID, projectId: null },
       {
@@ -421,13 +421,13 @@ describe("deleteAppConnection", () => {
           rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
         })
       },
-      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+      { externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection } }
     );
 
     await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID.toUpperCase(), actor)).rejects.toThrow(
       BadRequestError
     );
-    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
+    expect(hasExternalCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
     expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
   });
 });

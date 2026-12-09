@@ -104,7 +104,10 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     id: string,
     status: string,
     errorMessage?: string,
-    tx?: Knex
+    tx?: Knex,
+    {
+      fromStatuses = [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION]
+    }: { fromStatuses?: CertificateRequestStatus[] } = {}
   ): Promise<TCertificateRequests | null> => {
     try {
       const updateData: Partial<TCertificateRequests> = { status, pendingMessage: null };
@@ -113,12 +116,31 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
       }
       const [updated] = await (tx || db)(TableName.CertificateRequests)
         .where({ id })
-        .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
+        .whereIn("status", fromStatuses)
         .update(updateData)
         .returning("*");
       return updated ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Transition certificate request from pending status" });
+    }
+  };
+
+  const findByIdForUpdate = async (id: string, tx?: Knex): Promise<TCertificateRequests | undefined> => {
+    try {
+      return await (tx || db)(TableName.CertificateRequests).where({ id }).forUpdate().first();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate request by ID for update" });
+    }
+  };
+
+  const updateMetadataIfPending = async (id: string, metadata: string, tx?: Knex): Promise<void> => {
+    try {
+      await (tx || db)(TableName.CertificateRequests)
+        .where({ id })
+        .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
+        .update({ metadata });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Update certificate request metadata" });
     }
   };
 
@@ -560,6 +582,8 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     findPendingByProjectId,
     findPendingValidationByCaType,
     transitionFromPending,
+    findByIdForUpdate,
+    updateMetadataIfPending,
     setPendingMessage,
     transitionToPendingValidation,
     attachCertificate,

@@ -30,6 +30,7 @@ import {
 } from "@app/hooks/api/appConnections/types/venafi-connection";
 import { VenafiTppConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-tpp-connection";
 import { ZabbixConnectionMethod } from "@app/hooks/api/appConnections/types/zabbix-connection";
+import { ZeroSslConnectionMethod } from "@app/hooks/api/appConnections/types/zerossl-connection";
 import {
   auth0ConnectionFormSchema,
   digiCertConnectionFormSchema,
@@ -38,6 +39,7 @@ import {
   externalInfisicalConnectionFormSchema,
   f5BigIpConnectionFormSchema,
   goDaddyConnectionFormSchema,
+  zeroSslConnectionFormSchema,
   redfishConnectionFormSchema,
   impervaConnectionFormSchema,
   kempLoadMasterConnectionFormSchema,
@@ -557,6 +559,26 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             description: "Generate a key and secret at developer.godaddy.com under Keys."
           },
           { name: "credentials.apiSecret", label: "API secret", kind: "secret" }
+        ]
+      }
+    ]
+  },
+  [AppConnection.ZeroSSL]: {
+    app: AppConnection.ZeroSSL,
+    name: APP_CONNECTION_MAP[AppConnection.ZeroSSL].name,
+    schema: zeroSslConnectionFormSchema,
+    methods: [
+      {
+        value: ZeroSslConnectionMethod.ApiKey,
+        label: methodLabel(ZeroSslConnectionMethod.ApiKey),
+        credentials: { apiKey: "" },
+        fields: [
+          {
+            name: "credentials.apiKey",
+            label: "API access key",
+            kind: "secret",
+            description: "Find your API access key under Developer in your ZeroSSL dashboard."
+          }
         ]
       }
     ]

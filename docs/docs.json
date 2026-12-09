@@ -511,6 +511,7 @@
                       "documentation/platform/pki/ca/digicert",
                       "documentation/platform/pki/ca/digicert-direct",
                       "documentation/platform/pki/ca/godaddy",
+                      "documentation/platform/pki/ca/zerossl",
                       "documentation/platform/pki/ca/sectigo",
                       "documentation/platform/pki/ca/adcs",
                       "documentation/platform/pki/ca/azure-adcs",
@@ -1306,7 +1307,8 @@
                   "integrations/app-connections/windmill",
                   "integrations/app-connections/smb",
                   "integrations/app-connections/winrm",
-                  "integrations/app-connections/zabbix"
+                  "integrations/app-connections/zabbix",
+                  "integrations/app-connections/zerossl"
                 ]
               }
             ]
@@ -2959,6 +2961,12 @@
                           "api-reference/endpoints/app-connections/zabbix/create",
                           "api-reference/endpoints/app-connections/zabbix/update",
                           "api-reference/endpoints/app-connections/zabbix/delete"
+                        ]
+                      },
+                      {
+                        "group": "ZeroSSL",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/zerossl/create"
                         ]
                       }
                     ]
@@ -4857,6 +4865,16 @@
                             "group": "GoDaddy",
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/godaddy/create"
+                            ]
+                          },
+                          {
+                            "group": "ZeroSSL",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/zerossl/list",
+                              "api-reference/endpoints/certificate-authorities/zerossl/create",
+                              "api-reference/endpoints/certificate-authorities/zerossl/read",
+                              "api-reference/endpoints/certificate-authorities/zerossl/update",
+                              "api-reference/endpoints/certificate-authorities/zerossl/delete"
                             ]
                           }
                         ]

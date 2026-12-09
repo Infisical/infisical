@@ -107,7 +107,7 @@ import {
   validateCertificateRequestLicense,
   validatePqcLicense
 } from "../certificate-common/certificate-utils";
-import { CertificateReissueMap } from "../certificate-common/external-metadata-schemas";
+import { CertificateReissueMap, getExternalMetadataRenewalTtl } from "../certificate-common/external-metadata-schemas";
 import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
 import {
   assertNoRenewalAwaitingApproval,
@@ -161,6 +161,7 @@ import {
   withIssuedRenewalNames
 } from "./certificate-renewal-fns";
 import { persistSelfSignedCertificate, prepareSelfSignedCertificate } from "./certificate-self-signed-fns";
+import { validateExternalCaIssuanceInputs } from "./certificate-v3-fns";
 import {
   CertificateRenewalKeySource,
   TCertificateIssuanceResponse,
@@ -897,7 +898,9 @@ export const certificateRenewalServiceFactory = ({
     profileCustomExtensions?: TProfileCustomExtension[] | null;
     maxTtlDays?: number;
   }) => {
-    const originalTtl = certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
+    const originalTtl =
+      getExternalMetadataRenewalTtl(originalCert.externalMetadata) ??
+      certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
 
     const carriedCustomExtensions = resolveRenewalCustomExtensions(issuedFrom, originalCert);
 
@@ -1796,6 +1799,14 @@ export const certificateRenewalServiceFactory = ({
             algorithms?: { signature?: string[] };
           });
         }
+
+        validateExternalCaIssuanceInputs(caType, {
+          csr,
+          keyAlgorithm: effectiveKeyAlgorithm,
+          altNames: renewalAltNames,
+          commonName: certificateRequest.commonName,
+          ttl
+        });
 
         const approvalSnapshot = buildRenewalApprovalSnapshot({
           certificateRequest,

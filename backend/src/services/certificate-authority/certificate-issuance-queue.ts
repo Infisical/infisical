@@ -95,6 +95,7 @@ import { appendDomainValidationFailures, digiCertDomainValidationFactory } from 
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
+import { buildZeroSslDcvOutcome, ZeroSslCertificateAuthorityFns } from "./zerossl/zerossl-certificate-authority-fns";
 
 const base64UrlToBase64 = (base64url: string): string => {
   let base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
@@ -177,7 +178,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
-    "create" | "update" | "findOne" | "findDigiCertConfigurationForUpdate"
+    "create" | "update" | "findOne" | "findExternalCaConfigurationForUpdate"
   >;
   certificateDAL: TCertificateDALFactory;
   projectDAL: Pick<TProjectDALFactory, "findProjectBySlug" | "findOne" | "findById">;
@@ -205,7 +206,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   >;
   certificateRequestDAL?: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "setPendingMessage" | "transitionToPendingValidation"
+    "updateById" | "findById" | "setPendingMessage" | "transitionToPendingValidation" | "updateMetadataIfPending"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -356,6 +357,24 @@ export const certificateIssuanceQueueFactory = ({
     kmsKeyService
   });
 
+  const zerosslFns = ZeroSslCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService,
+    keyStore,
+    queueService
+  });
+
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
     appConnectionDAL,
     appConnectionService,
@@ -458,17 +477,21 @@ export const certificateIssuanceQueueFactory = ({
       }
     };
 
-    const isCancelled = async (): Promise<boolean> => {
-      if (!certificateRequestId || !certificateRequestDAL) return false;
-      // Approval sets the request PENDING just before queueing this job, and a lagging replica would still show
-      // it awaiting approval, which reads as cancelled.
-      const current = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
-      if (!current) return false;
-      return (
+    // Approval sets the request PENDING just before queueing this job, and a lagging replica would still show
+    // it awaiting approval, which reads as cancelled.
+    const readCurrentRequest = async () => {
+      if (!certificateRequestId || !certificateRequestDAL) return undefined;
+      return certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
+    };
+
+    const isRequestCancelled = (current: Awaited<ReturnType<typeof readCurrentRequest>>) =>
+      Boolean(
+        current &&
         current.status !== CertificateRequestStatus.PENDING &&
         current.status !== CertificateRequestStatus.PENDING_VALIDATION
       );
-    };
+
+    const isCancelled = async (): Promise<boolean> => isRequestCancelled(await readCurrentRequest());
 
     // DigiCert and GoDaddy attach the certificate later in their processors, so a pending order
     // must not be reported as issued.
@@ -480,7 +503,8 @@ export const certificateIssuanceQueueFactory = ({
     try {
       logger.info(`Processing certificate issuance job for [certificateId=${certificateId}] [caId=${caId}]`);
 
-      if (await isCancelled()) {
+      const initialRequest = await readCurrentRequest();
+      if (isRequestCancelled(initialRequest)) {
         logger.info(
           `Skipping issuance — certificate request is no longer pending [certificateRequestId=${certificateRequestId}]`
         );
@@ -515,6 +539,17 @@ export const certificateIssuanceQueueFactory = ({
       const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
         ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
         : "";
+
+      if (
+        ca.externalCa?.type === CaType.ZEROSSL &&
+        initialRequest?.status === CertificateRequestStatus.PENDING_VALIDATION
+      ) {
+        certificateExistsAfterThisJob = false;
+        logger.info(
+          `ZeroSSL order already transitioned to pending validation, skipping duplicate submission [certificateRequestId=${certificateRequestId}]`
+        );
+        return;
+      }
 
       failureStage = CaOperationFailureStage.Ca;
       await setPending("Starting certificate issuance");
@@ -1216,6 +1251,88 @@ export const certificateIssuanceQueueFactory = ({
         );
         logger.info(
           `GoDaddy order placed, awaiting validation [certificateRequestId=${certificateRequestId}] [godaddyCertificateId=${godaddyResult.metadata.godaddy.certificateId}]`
+        );
+      } else if (ca.externalCa?.type === CaType.ZEROSSL) {
+        if (!certificateRequestId || !certificateRequestDAL) {
+          throw new NotFoundError({
+            message: "ZeroSSL issuance requires a certificate request and request DAL"
+          });
+        }
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled before ZeroSSL order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        await setPending("Submitting the request to ZeroSSL");
+
+        const zerosslResult = await zerosslFns.orderCertificate({
+          caId,
+          commonName: commonName || "",
+          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
+          ttl: requiredTtl,
+          ...(csr && { csr })
+        });
+
+        const metadataWithRenewal = {
+          ...zerosslResult.metadata,
+          zerossl: {
+            ...zerosslResult.metadata.zerossl,
+            ...(isRenewal && originalCertificateId ? { isRenewal: true, originalCertificateId } : {})
+          }
+        };
+
+        try {
+          const transitioned = await certificateRequestDAL.transitionToPendingValidation(certificateRequestId, {
+            metadata: JSON.stringify(metadataWithRenewal),
+            ...(zerosslResult.encryptedPrivateKey && { encryptedPrivateKey: zerosslResult.encryptedPrivateKey })
+          });
+
+          if (!transitioned) {
+            logger.info(
+              `Skipping ZeroSSL validation transition because request is no longer pending, attempting upstream cancel [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}]`
+            );
+            await zerosslFns.cancelOrderBestEffort({ caId, certificateId: zerosslResult.certificateId });
+            return;
+          }
+        } catch (postOrderError) {
+          await zerosslFns.cancelOrderBestEffort({ caId, certificateId: zerosslResult.certificateId });
+          throw postOrderError;
+        }
+
+        certificateExistsAfterThisJob = false;
+
+        try {
+          if (zerosslResult.dcvRecords.length > 0) {
+            const dcvResult = await zerosslFns.provisionAndVerifyCnameDcv({
+              caId,
+              certificateId: zerosslResult.certificateId,
+              records: zerosslResult.dcvRecords,
+              onProgress: setPending,
+              isCancelled
+            });
+
+            const dcvOutcome = buildZeroSslDcvOutcome({
+              metadata: metadataWithRenewal,
+              dcvResult,
+              certificateId: zerosslResult.certificateId,
+              pendingMessage: zerosslResult.pendingMessage
+            });
+            await certificateRequestDAL.updateMetadataIfPending(certificateRequestId, dcvOutcome.metadata);
+            await setPending(dcvOutcome.pendingMessage);
+          } else {
+            await setPending(zerosslResult.pendingMessage);
+          }
+        } catch (postTransitionError) {
+          logger.warn(
+            `ZeroSSL post-transition validation setup failed; falling back to polling/manual validation [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}]: ${postTransitionError instanceof Error ? postTransitionError.message : String(postTransitionError)}`
+          );
+          await setPending(zerosslResult.pendingMessage).catch(() => undefined);
+        }
+
+        logger.info(
+          `ZeroSSL order placed, awaiting validation [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}] [autoDcvRecords=${zerosslResult.dcvRecords.length}]`
         );
       } else if (ca.externalCa?.type === CaType.VENAFI_TPP) {
         await setPending("Submitting the request to Venafi TPP");

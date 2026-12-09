@@ -38,7 +38,8 @@ import {
   detectSanTypeFromValue,
   EXTERNAL_CA_TEMPLATE_HINT,
   isExternalTemplateCa,
-  rowErrorsOf
+  rowErrorsOf,
+  ZEROSSL_TTL_HINT
 } from "@app/helpers/certificateUtils";
 import { useGetCert } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca";
@@ -398,6 +399,8 @@ export const CertificateIssuanceModal = ({
 
   const isAwsPcaProfile = externalCaType === CaType.AWS_PCA;
   isAwsPcaProfileRef.current = isAwsPcaProfile;
+
+  const isZeroSslProfile = externalCaType === CaType.ZEROSSL;
 
   const digicertProductNameId =
     externalCaType === CaType.DIGICERT
@@ -861,6 +864,7 @@ export const CertificateIssuanceModal = ({
               control={control}
               className="mb-4"
               label="Time to Live (TTL)"
+              description={isZeroSslProfile ? ZEROSSL_TTL_HINT : undefined}
               hint={policy.ttlHint}
               policyError={policy.ttlError}
               revealPolicyError={policy.isRevealed("ttl")}

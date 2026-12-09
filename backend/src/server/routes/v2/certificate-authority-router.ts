@@ -16,6 +16,7 @@ import { DigiCertCertificateAuthoritySchema } from "@app/services/certificate-au
 import { GoDaddyCertificateAuthoritySchema } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-schemas";
 import { InternalCertificateAuthoritySchema } from "@app/services/certificate-authority/internal/internal-certificate-authority-schemas";
 import { VenafiTppCertificateAuthoritySchema } from "@app/services/certificate-authority/venafi-tpp/venafi-tpp-certificate-authority-schemas";
+import { ZeroSslCertificateAuthoritySchema } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-schemas";
 
 const CertificateAuthoritySchema = z.discriminatedUnion("type", [
   InternalCertificateAuthoritySchema,
@@ -25,6 +26,7 @@ const CertificateAuthoritySchema = z.discriminatedUnion("type", [
   AwsPcaCertificateAuthoritySchema,
   DigiCertCertificateAuthoritySchema,
   GoDaddyCertificateAuthoritySchema,
+  ZeroSslCertificateAuthoritySchema,
   AwsAcmPublicCaCertificateAuthoritySchema,
   VenafiTppCertificateAuthoritySchema
 ]);
@@ -125,6 +127,14 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
         req.actor
       );
 
+      const zerosslCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+        {
+          projectId,
+          type: CaType.ZEROSSL
+        },
+        req.actor
+      );
+
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId,
@@ -140,7 +150,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
               ...(digicertCas ?? []).map((ca) => ca.id),
               ...(awsAcmPublicCas ?? []).map((ca) => ca.id),
               ...(venafiTppCas ?? []).map((ca) => ca.id),
-              ...(godaddyCas ?? []).map((ca) => ca.id)
+              ...(godaddyCas ?? []).map((ca) => ca.id),
+              ...(zerosslCas ?? []).map((ca) => ca.id)
             ]
           }
         }
@@ -156,7 +167,8 @@ export const registerCaRouter = async (server: FastifyZodProvider) => {
           ...(digicertCas ?? []),
           ...(awsAcmPublicCas ?? []),
           ...(venafiTppCas ?? []),
-          ...(godaddyCas ?? [])
+          ...(godaddyCas ?? []),
+          ...(zerosslCas ?? [])
         ]
       };
     }

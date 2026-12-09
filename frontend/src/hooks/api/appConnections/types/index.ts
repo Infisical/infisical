@@ -104,6 +104,7 @@ import { TVercelConnection } from "./vercel-connection";
 import { TWindmillConnection } from "./windmill-connection";
 import { TWinRMConnection } from "./winrm-connection";
 import { TZabbixConnection } from "./zabbix-connection";
+import { TZeroSslConnection } from "./zerossl-connection";
 
 export * from "./1password-connection";
 export * from "./sentinelone-connection";
@@ -282,6 +283,7 @@ export type TAppConnection =
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
+  | TZeroSslConnection
   | TTravisCIConnection
   | TSalesforceConnection
   | TSnowflakeConnection

@@ -57,6 +57,11 @@ const getProviderReference = (metadata?: TCertificateExternalMetadata | null) =>
         provider: "GoDaddy",
         references: [{ label: "Certificate ID", value: metadata.certificateId }]
       };
+    case CaType.ZEROSSL:
+      return {
+        provider: "ZeroSSL",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
     case CaType.AWS_ACM_PUBLIC_CA:
       return {
         provider: "AWS ACM Public CA",

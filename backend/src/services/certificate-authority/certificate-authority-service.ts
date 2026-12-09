@@ -23,6 +23,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
+import { TQueueServiceFactory } from "@app/queue";
 import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certificate-quota-scope";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -117,7 +118,10 @@ import {
   castDbEntryToDigiCertCertificateAuthority,
   DigiCertCertificateAuthorityFns
 } from "./digicert/digicert-certificate-authority-fns";
-import { processDigiCertPendingValidationRequest } from "./digicert/digicert-certificate-authority-processor";
+import {
+  processDigiCertPendingValidationRequest,
+  TProcessDigiCertRequestResult
+} from "./digicert/digicert-certificate-authority-processor";
 import {
   TCreateDigiCertCertificateAuthorityDTO,
   TUpdateDigiCertCertificateAuthorityDTO
@@ -127,7 +131,10 @@ import {
   castDbEntryToGoDaddyCertificateAuthority,
   GoDaddyCertificateAuthorityFns
 } from "./godaddy/godaddy-certificate-authority-fns";
-import { processGoDaddyPendingValidationRequest } from "./godaddy/godaddy-certificate-authority-processor";
+import {
+  processGoDaddyPendingValidationRequest,
+  TProcessGoDaddyRequestResult
+} from "./godaddy/godaddy-certificate-authority-processor";
 import {
   TCreateGoDaddyCertificateAuthorityDTO,
   TUpdateGoDaddyCertificateAuthorityDTO
@@ -142,6 +149,18 @@ import {
   TCreateVenafiTppCertificateAuthorityDTO,
   TUpdateVenafiTppCertificateAuthorityDTO
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
+import {
+  castDbEntryToZeroSslCertificateAuthority,
+  ZeroSslCertificateAuthorityFns
+} from "./zerossl/zerossl-certificate-authority-fns";
+import {
+  processZeroSslPendingValidationRequest,
+  TProcessZeroSslRequestResult
+} from "./zerossl/zerossl-certificate-authority-processor";
+import {
+  TCreateZeroSslCertificateAuthorityDTO,
+  TUpdateZeroSslCertificateAuthorityDTO
+} from "./zerossl/zerossl-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
@@ -163,7 +182,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   >;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
-    "create" | "update" | "findOne" | "findDigiCertConfigurationForUpdate"
+    "create" | "update" | "findOne" | "findExternalCaConfigurationForUpdate"
   >;
   internalCertificateAuthorityService: TInternalCertificateAuthorityServiceFactory;
   projectDAL: Pick<TProjectDALFactory, "findById">;
@@ -186,7 +205,9 @@ type TCertificateAuthorityServiceFactoryDep = {
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
     | "findById"
+    | "findByIdForUpdate"
     | "updateById"
+    | "updateMetadataIfPending"
     | "transitionFromPending"
     | "attachCertificate"
     | "attachCertificateIfUnlinked"
@@ -196,6 +217,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
+  queueService: Pick<TQueueServiceFactory, "queue">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "assertCanUse" | "describeKey" | "prepareKeyReleases">;
@@ -236,6 +258,7 @@ export const certificateAuthorityServiceFactory = ({
   gatewayV2Service,
   gatewayPoolService,
   keyStore,
+  queueService,
   licenseService,
   usageMeteringService,
   caKeySourceService,
@@ -354,6 +377,23 @@ export const certificateAuthorityServiceFactory = ({
     certificateSecretDAL,
     kmsDataKeyService,
     kmsKeyService
+  });
+  const zerosslFns = ZeroSslCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService,
+    keyStore,
+    queueService
   });
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
     appConnectionDAL,
@@ -518,6 +558,16 @@ export const certificateAuthorityServiceFactory = ({
         actor
       });
     }
+    if (type === CaType.ZEROSSL) {
+      return zerosslFns.createCertificateAuthority({
+        name,
+        projectId,
+        configuration: configuration as TCreateZeroSslCertificateAuthorityDTO["configuration"],
+        status,
+        hasDeleteProtection,
+        actor
+      });
+    }
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
       return awsAcmPublicCaFns.createCertificateAuthority({
         name,
@@ -611,6 +661,10 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToGoDaddyCertificateAuthority(certificateAuthority);
     }
 
+    if (type === CaType.ZEROSSL) {
+      return castDbEntryToZeroSslCertificateAuthority(certificateAuthority);
+    }
+
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
       return castDbEntryToAwsAcmPublicCaCertificateAuthority(certificateAuthority);
     }
@@ -695,6 +749,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.GODADDY) {
       return castDbEntryToGoDaddyCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.ZEROSSL) {
+      return castDbEntryToZeroSslCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
@@ -818,6 +876,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.GODADDY) {
       return godaddyFns.listCertificateAuthorities({ projectId, permissionFilters });
+    }
+
+    if (type === CaType.ZEROSSL) {
+      return zerosslFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
@@ -973,6 +1035,17 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.ZEROSSL) {
+      return zerosslFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name,
+        hasDeleteProtection
+      });
+    }
+
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
       return awsAcmPublicCaFns.updateCertificateAuthority({
         id: certificateAuthority.id,
@@ -1081,6 +1154,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.GODADDY) {
       return castDbEntryToGoDaddyCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.ZEROSSL) {
+      return castDbEntryToZeroSslCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
@@ -1212,6 +1289,16 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.ZEROSSL) {
+      return zerosslFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name
+      });
+    }
+
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
       return awsAcmPublicCaFns.updateCertificateAuthority({
         id: certificateAuthority.id,
@@ -1321,6 +1408,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.GODADDY) {
       return castDbEntryToGoDaddyCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.ZEROSSL) {
+      return castDbEntryToZeroSslCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
@@ -1459,6 +1550,11 @@ export const certificateAuthorityServiceFactory = ({
       return;
     }
 
+    if (caType === CaType.ZEROSSL) {
+      await zerosslFns.revokeCertificate({ caId, serialNumber, reason });
+      return;
+    }
+
     if (caType === CaType.AWS_ACM_PUBLIC_CA) {
       await awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
       return;
@@ -1521,11 +1617,16 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificateRequest.caId);
-    if (ca.externalCa?.type !== CaType.DIGICERT && ca.externalCa?.type !== CaType.GODADDY) {
-      throw new BadRequestError({
-        message: `Manual validation is only supported for DigiCert and GoDaddy certificate authorities [caType=${ca.externalCa?.type}]`
-      });
-    }
+    const externalCaType = ca.externalCa?.type as CaType | undefined;
+
+    const approvedRenewalAuditDeps = {
+      auditLogService,
+      approvalRequestDAL,
+      approvalPolicyDAL,
+      certificateDAL,
+      certificateProfileDAL,
+      pkiApplicationDAL
+    };
 
     const certificateRequestService = {
       updateCertificateRequestStatus: async ({
@@ -1564,52 +1665,88 @@ export const certificateAuthorityServiceFactory = ({
       attachCertificateToRequest: ({ certificateRequestId: id, certificateId }: TAttachCertificateToRequestDTO) =>
         attachIssuedCertificate(
           {
-            auditLogService,
-            approvalRequestDAL,
-            approvalPolicyDAL,
-            certificateDAL,
-            certificateProfileDAL,
-            pkiApplicationDAL,
+            ...approvedRenewalAuditDeps,
             certificateRequestDAL
           },
           { certificateRequestId: id, certificateId }
         )
     };
 
-    const result =
-      ca.externalCa.type === CaType.GODADDY
-        ? await processGoDaddyPendingValidationRequest(
-            {
-              certificateAuthorityDAL,
-              appConnectionDAL,
-              kmsDataKeyService,
-              certificateRequestDAL,
-              certificateRequestService,
-              resourceMetadataDAL,
-              godaddyFns,
-              projectDAL,
-              telemetryService,
-              pkiAlertV2Queue,
-              certificateAlertEventEmitter
-            },
-            certificateRequest
-          )
-        : await processDigiCertPendingValidationRequest(
-            {
-              certificateAuthorityDAL,
-              appConnectionDAL,
-              kmsDataKeyService,
-              certificateRequestDAL,
-              certificateRequestService,
-              resourceMetadataDAL,
-              digicertFns,
-              projectDAL,
-              telemetryService,
-              pkiAlertV2Queue,
-              certificateAlertEventEmitter
-            },
-            certificateRequest
-          );
+    type TPendingValidationResult =
+      | TProcessGoDaddyRequestResult
+      | TProcessDigiCertRequestResult
+      | TProcessZeroSslRequestResult;
+
+    const pendingValidationHandlers: Partial<Record<CaType, () => Promise<TPendingValidationResult>>> = {
+      [CaType.GODADDY]: () =>
+        processGoDaddyPendingValidationRequest(
+          {
+            certificateAuthorityDAL,
+            appConnectionDAL,
+            kmsDataKeyService,
+            certificateRequestDAL,
+            certificateRequestService,
+            resourceMetadataDAL,
+            godaddyFns,
+            projectDAL,
+            telemetryService,
+            pkiAlertV2Queue,
+            certificateAlertEventEmitter
+          },
+          certificateRequest
+        ),
+      [CaType.DIGICERT]: () =>
+        processDigiCertPendingValidationRequest(
+          {
+            certificateAuthorityDAL,
+            appConnectionDAL,
+            kmsDataKeyService,
+            certificateRequestDAL,
+            certificateRequestService,
+            resourceMetadataDAL,
+            digicertFns,
+            projectDAL,
+            telemetryService,
+            pkiAlertV2Queue,
+            certificateAlertEventEmitter
+          },
+          certificateRequest
+        ),
+      [CaType.ZEROSSL]: () =>
+        processZeroSslPendingValidationRequest(
+          {
+            certificateAuthorityDAL,
+            appConnectionDAL,
+            kmsDataKeyService,
+            certificateRequestDAL,
+            certificateRequestService,
+            resourceMetadataDAL,
+            approvedRenewalAuditDeps,
+            zerosslFns,
+            projectDAL,
+            telemetryService,
+            pkiAlertV2Queue,
+            certificateAlertEventEmitter
+          },
+          certificateRequest
+        )
+    };
+
+    const runValidation = externalCaType ? pendingValidationHandlers[externalCaType] : undefined;
+    if (!runValidation) {
+      const supportedCas = (Object.keys(pendingValidationHandlers) as CaType[]).map(
+        (type) => CERTIFICATE_AUTHORITIES_TYPE_MAP[type]
+      );
+      const formattedSupportedCas =
+        supportedCas.length > 1
+          ? `${supportedCas.slice(0, -1).join(", ")}, and ${supportedCas[supportedCas.length - 1]}`
+          : supportedCas[0];
+      throw new BadRequestError({
+        message: `Manual validation is only supported for ${formattedSupportedCas} certificate authorities [caType=${ca.externalCa?.type}]`
+      });
+    }
+
+    const result = await runValidation();
 
     return {
       ...result,

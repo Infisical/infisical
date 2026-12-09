@@ -39,7 +39,6 @@ import {
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
@@ -164,7 +163,8 @@ import {
   formatIssuerAltNames,
   getFixedDefaultSubjectAltNames,
   resolveEffectiveTtl,
-  toCommonNameDefaults
+  toCommonNameDefaults,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import {
   TCertificateIssuanceResponse,
@@ -2068,19 +2068,13 @@ export const certificateV3ServiceFactory = ({
       });
     }
 
-    if (preflightCa?.externalCa?.type === CaType.GODADDY) {
-      // When a CSR is supplied, validate what it actually contains (key algorithm + SANs + CN)
-      // rather than the declared request fields, so a BYO CSR can't smuggle a non-RSA key or
-      // extra SANs past the guard and on to GoDaddy.
-      const csrDerived = certificateOrder.csr ? extractCertificateRequestFromCSR(certificateOrder.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certificateOrder.csr
-          ? extractAlgorithmsFromCSR(certificateOrder.csr).keyAlgorithm
-          : certificateOrder.keyAlgorithm,
-        altNames: csrDerived?.subjectAlternativeNames ?? certificateRequest.subjectAlternativeNames,
-        commonName: csrDerived?.commonName ?? certificateRequest.commonName
-      });
-    }
+    validateExternalCaIssuanceInputs(preflightCa?.externalCa?.type as CaType | undefined, {
+      csr: certificateOrder.csr,
+      keyAlgorithm: certificateRequest.keyAlgorithm,
+      altNames: certificateRequest.subjectAlternativeNames,
+      commonName: certificateRequest.commonName,
+      ttl: orderEffectiveTtl
+    });
 
     if (preflightCa?.externalCa?.type === CaType.AWS_PCA) {
       validateAwsPcaCaIssuanceInputs({ basicConstraints: certificateRequest.basicConstraints });

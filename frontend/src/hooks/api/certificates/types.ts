@@ -154,6 +154,7 @@ export type TImportPkcs12EntriesResult = {
 export type TCertificateExternalMetadata =
   | { type: CaType.DIGICERT; orderId: number; certificateId?: number }
   | { type: CaType.GODADDY; certificateId: string }
+  | { type: CaType.ZEROSSL; certificateId: string; validityDays: 90 | 200 }
   | { type: CaType.AWS_ACM_PUBLIC_CA; arn: string; region: string; validationMethod: string };
 
 export type TImportCertificateDTO = {

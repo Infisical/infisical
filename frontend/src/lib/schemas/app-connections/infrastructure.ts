@@ -31,6 +31,7 @@ import {
 } from "@app/hooks/api/appConnections/types/venafi-connection";
 import { VenafiTppConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-tpp-connection";
 import { ZabbixConnectionMethod } from "@app/hooks/api/appConnections/types/zabbix-connection";
+import { ZeroSslConnectionMethod } from "@app/hooks/api/appConnections/types/zerossl-connection";
 
 import { genericAppConnectionFieldsSchema } from "./base";
 
@@ -427,6 +428,23 @@ export const goDaddyConnectionFormSchema = z.discriminatedUnion("method", [
     credentials: z.object({
       apiKey: z.string().trim().min(1, "API Key required"),
       apiSecret: z.string().trim().min(1, "API Secret required")
+    })
+  })
+]);
+
+const zeroSslRootSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.ZeroSSL)
+});
+
+export const zeroSslConnectionFormSchema = z.discriminatedUnion("method", [
+  zeroSslRootSchema.extend({
+    method: z.literal(ZeroSslConnectionMethod.ApiKey),
+    credentials: z.object({
+      apiKey: z
+        .string()
+        .trim()
+        .min(1, "API Access Key required")
+        .max(255, "API Access Key must be at most 255 characters")
     })
   })
 ]);

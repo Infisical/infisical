@@ -78,6 +78,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.Datadog]: "Rotate API and application keys",
   [AppConnection.F5BigIp]: "Sync certificates to BIG-IP",
   [AppConnection.GoDaddy]: "Issue certificates from GoDaddy",
+  [AppConnection.ZeroSSL]: "Issue certificates from ZeroSSL",
   [AppConnection.Convex]: "Sync secrets, rotate access keys",
   [AppConnection.TriggerDev]: "Sync secrets to environment variables",
   [AppConnection.Rundeck]: "Sync secrets to Rundeck",

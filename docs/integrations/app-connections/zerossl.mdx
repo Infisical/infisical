@@ -1,0 +1,83 @@
+---
+title: "ZeroSSL connection"
+sidebarTitle: "ZeroSSL"
+description: "Configure a ZeroSSL connection with an API access key to issue and manage certificates."
+---
+
+A ZeroSSL connection authenticates to the [ZeroSSL REST API](https://zerossl.com/documentation/api/) using an **API Access Key**. Use it with a [ZeroSSL Certificate Authority](/documentation/platform/pki/ca/zerossl) to issue, renew, cancel, and revoke certificates.
+
+## Prerequisites
+
+- A ZeroSSL account with REST API access
+- An API Access Key from the **Developer** section of your ZeroSSL dashboard
+
+## Get your ZeroSSL API access key
+
+<Steps>
+  <Step title="Open the Developer page in ZeroSSL">
+    Sign in to your ZeroSSL dashboard and open **Developer**.
+  </Step>
+  <Step title="Copy the API Access Key">
+    Copy the **API Access Key** shown in the **ZeroSSL API Access** section.
+  </Step>
+</Steps>
+
+## Create a ZeroSSL connection
+
+<Tabs>
+  <Tab title="UI">
+    <Steps>
+      <Step title="Open App Connections">
+        Go to **Integrations** → **App Connections** in your organization.
+      </Step>
+      <Step title="Select ZeroSSL">
+        Select **Add Connection** and choose **ZeroSSL**.
+      </Step>
+      <Step title="Enter your credentials">
+        Fill out the form:
+
+        - **Name**: a unique slug for the connection (for example, `zerossl-prod`)
+        - **Description**: an optional description
+        - **API Access Key**: your ZeroSSL API access key
+      </Step>
+      <Step title="Save the connection">
+        Select **Connect to ZeroSSL** to validate the key against the ZeroSSL API and save the connection.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Create](/api-reference/endpoints/app-connections/zerossl/create) endpoint to create a ZeroSSL connection.
+
+    ```bash Request
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/app-connections/zerossl \
+      --header 'Authorization: Bearer <YOUR_TOKEN>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "zerossl-prod",
+        "method": "api-key",
+        "credentials": {
+          "apiKey": "<YOUR_ZEROSSL_API_ACCESS_KEY>"
+        }
+      }'
+    ```
+
+    ```json Response
+    {
+      "appConnection": {
+        "id": "a1b2c3d4-86f7-4026-a95e-efb8aeb0d8e6",
+        "name": "zerossl-prod",
+        "description": null,
+        "version": 1,
+        "orgId": "6f03caa1-a5de-43ce-b127-95a145d3464c",
+        "createdAt": "2026-12-08T00:00:00.000Z",
+        "updatedAt": "2026-12-08T00:00:00.000Z",
+        "isPlatformManagedCredentials": false,
+        "app": "zerossl",
+        "method": "api-key",
+        "credentials": {}
+      }
+    }
+    ```
+  </Tab>
+</Tabs>

@@ -332,6 +332,10 @@ import {
   WinRMConnectionListItemSchema
 } from "@app/services/app-connection/winrm/winrm-connection-schemas";
 import { SanitizedZabbixConnectionSchema, ZabbixConnectionListItemSchema } from "@app/services/app-connection/zabbix";
+import {
+  SanitizedZeroSslConnectionSchema,
+  ZeroSslConnectionListItemSchema
+} from "@app/services/app-connection/zerossl";
 
 // can't use discriminated due to multiple schemas for certain apps
 const SanitizedAppConnectionSchema = z.union([
@@ -409,6 +413,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedOnaConnectionSchema.options,
   ...SanitizedDigiCertConnectionSchema.options,
   ...SanitizedGoDaddyConnectionSchema.options,
+  ...SanitizedZeroSslConnectionSchema.options,
   ...SanitizedTravisCIConnectionSchema.options,
   ...SanitizedSalesforceConnectionSchema.options,
   ...SanitizedSnowflakeConnectionSchema.options,
@@ -516,6 +521,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   OnaConnectionListItemSchema,
   DigiCertConnectionListItemSchema,
   GoDaddyConnectionListItemSchema,
+  ZeroSslConnectionListItemSchema,
   TravisCIConnectionListItemSchema,
   SalesforceConnectionListItemSchema,
   SnowflakeConnectionListItemSchema,
