@@ -71,6 +71,14 @@ const {
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
+const { applyAsyncIssuedCertificateSettingsMock } = vi.hoisted(() => ({
+  applyAsyncIssuedCertificateSettingsMock: vi.fn(async (_deps: unknown, args: { applicationId?: string | null }) =>
+    args.applicationId === undefined ? null : args.applicationId
+  )
+}));
+vi.mock("../async-issued-certificate-fns", () => ({
+  applyAsyncIssuedCertificateSettings: applyAsyncIssuedCertificateSettingsMock
+}));
 vi.mock("@app/lib/delay", () => ({
   delay: vi.fn().mockResolvedValue(undefined)
 }));
@@ -1171,7 +1179,7 @@ describe("processZeroSslPendingValidationRequest", () => {
 
   const buildDeps = () => {
     const updateCertificateRequestStatus = vi.fn().mockResolvedValue(undefined);
-    const updateMetadataIfPending = vi.fn().mockResolvedValue(undefined);
+    const updateMetadataIfPending = vi.fn().mockResolvedValue(true);
     const setPendingMessage = vi.fn().mockResolvedValue(undefined);
     const persistAndAttachIssuedCertificate = vi.fn();
     const cancelOrderBestEffort = vi
@@ -1211,7 +1219,8 @@ describe("processZeroSslPendingValidationRequest", () => {
       projectDAL: { findById: vi.fn() },
       telemetryService: { sendPostHogEvents: vi.fn() },
       pkiAlertV2Queue: { queueCertificateEvent },
-      certificateAlertEventEmitter: { notify }
+      certificateAlertEventEmitter: { notify },
+      asyncIssuedCertificateDeps: {} as never
     } as unknown as TProcessZeroSslRequestDeps;
 
     return {
@@ -1262,6 +1271,10 @@ describe("processZeroSslPendingValidationRequest", () => {
     expect(reportCertificateIssuedMock).toHaveBeenCalledTimes(1);
     expect(queueCertificateEvent).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledTimes(1);
+    expect(applyAsyncIssuedCertificateSettingsMock).toHaveBeenLastCalledWith(
+      deps.asyncIssuedCertificateDeps,
+      expect.objectContaining({ issuedCertificateId: "issued-cert-1", certificateRequestId: REQUEST_ID })
+    );
   });
 
   test("skips post-commit side effects when concurrent run already attached or cancelled", async () => {
@@ -1275,6 +1288,7 @@ describe("processZeroSslPendingValidationRequest", () => {
     const result = await processZeroSslPendingValidationRequest(deps, baseRequest());
     expect(result.status).toBe(ZeroSslProcessorOutcome.Skipped);
     expect(recordApprovedRenewalIssuedMock).not.toHaveBeenCalled();
+    expect(applyAsyncIssuedCertificateSettingsMock).not.toHaveBeenCalled();
     expect(queueCertificateEvent).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
   });
@@ -1580,6 +1594,20 @@ describe("processZeroSslPendingValidationRequest", () => {
       REQUEST_ID,
       expect.stringContaining('"challengeTriggered":false')
     );
+  });
+
+  test("removes rewritten CNAME records and skips validation when the request was cancelled during the rewrite", async () => {
+    const { deps, ensureDcvRecords, updateMetadataIfPending, cleanupDcvRecords } = buildDeps();
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: ZeroSslCertificateStatus.Draft });
+    updateMetadataIfPending.mockResolvedValueOnce(false);
+    const request = buildInterruptedDcvRequest("2026-12-08T11:00:00.000Z");
+
+    const result = await processZeroSslPendingValidationRequest(deps, request);
+
+    expect(ensureDcvRecords).toHaveBeenCalledTimes(1);
+    expect(cleanupDcvRecords).toHaveBeenCalledWith([expect.objectContaining({ fqdn: "_abc.example.com" })]);
+    expect(client.verifyDomains).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: ZeroSslProcessorOutcome.Skipped, reason: "request no longer pending" });
   });
 
   test("leaves a just-placed order to the issuance job that is still setting up CNAME validation", async () => {

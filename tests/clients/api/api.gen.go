@@ -304,6 +304,7 @@ const (
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
 	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
+	TriggerAdminCronJobParamsJobNameZerosslOrderPolling                           TriggerAdminCronJobParamsJobName = "zerossl-order-polling"
 )
 
 // Defines values for ListAlertsParamsEnabled.
@@ -2021,12 +2022,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97AppTravisCi ListAppConnections200JSONResponseBodyAppConnections97App = "travis-ci"
+	ListAppConnections200JSONResponseBodyAppConnections97AppZerossl ListAppConnections200JSONResponseBodyAppConnections97App = "zerossl"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97MethodApiToken ListAppConnections200JSONResponseBodyAppConnections97Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections97MethodApiKey ListAppConnections200JSONResponseBodyAppConnections97Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97RotationRotationStatus.
@@ -2037,12 +2038,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98AppSalesforce ListAppConnections200JSONResponseBodyAppConnections98App = "salesforce"
+	ListAppConnections200JSONResponseBodyAppConnections98AppTravisCi ListAppConnections200JSONResponseBodyAppConnections98App = "travis-ci"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections98Method = "client-credentials"
+	ListAppConnections200JSONResponseBodyAppConnections98MethodApiToken ListAppConnections200JSONResponseBodyAppConnections98Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98RotationRotationStatus.
@@ -2053,12 +2054,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99AppSnowflake ListAppConnections200JSONResponseBodyAppConnections99App = "snowflake"
+	ListAppConnections200JSONResponseBodyAppConnections99AppSalesforce ListAppConnections200JSONResponseBodyAppConnections99App = "salesforce"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections99Method = "username-and-token"
+	ListAppConnections200JSONResponseBodyAppConnections99MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections99Method = "client-credentials"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99RotationRotationStatus.
@@ -2069,12 +2070,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100AppDatadog ListAppConnections200JSONResponseBodyAppConnections100App = "datadog"
+	ListAppConnections200JSONResponseBodyAppConnections100AppSnowflake ListAppConnections200JSONResponseBodyAppConnections100App = "snowflake"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100MethodToken ListAppConnections200JSONResponseBodyAppConnections100Method = "token"
+	ListAppConnections200JSONResponseBodyAppConnections100MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections100Method = "username-and-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100RotationRotationStatus.
@@ -2090,7 +2091,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101MethodApiKey ListAppConnections200JSONResponseBodyAppConnections101Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections101MethodToken ListAppConnections200JSONResponseBodyAppConnections101Method = "token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101RotationRotationStatus.
@@ -2101,12 +2102,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections102App = "f5-big-ip"
+	ListAppConnections200JSONResponseBodyAppConnections102AppDatadog ListAppConnections200JSONResponseBodyAppConnections102App = "datadog"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections102Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections102MethodApiKey ListAppConnections200JSONResponseBodyAppConnections102Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102RotationRotationStatus.
@@ -2117,12 +2118,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103AppConvex ListAppConnections200JSONResponseBodyAppConnections103App = "convex"
+	ListAppConnections200JSONResponseBodyAppConnections103AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections103App = "f5-big-ip"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections103Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections103MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections103Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103RotationRotationStatus.
@@ -2133,12 +2134,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104AppRundeck ListAppConnections200JSONResponseBodyAppConnections104App = "rundeck"
+	ListAppConnections200JSONResponseBodyAppConnections104AppConvex ListAppConnections200JSONResponseBodyAppConnections104App = "convex"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104MethodApiToken ListAppConnections200JSONResponseBodyAppConnections104Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections104MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections104Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104RotationRotationStatus.
@@ -2149,7 +2150,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections105AppPortainer ListAppConnections200JSONResponseBodyAppConnections105App = "portainer"
+	ListAppConnections200JSONResponseBodyAppConnections105AppRundeck ListAppConnections200JSONResponseBodyAppConnections105App = "rundeck"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105Method.
@@ -2165,7 +2166,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections106AppJenkins ListAppConnections200JSONResponseBodyAppConnections106App = "jenkins"
+	ListAppConnections200JSONResponseBodyAppConnections106AppPortainer ListAppConnections200JSONResponseBodyAppConnections106App = "portainer"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106Method.
@@ -2181,7 +2182,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107AppCoolify ListAppConnections200JSONResponseBodyAppConnections107App = "coolify"
+	ListAppConnections200JSONResponseBodyAppConnections107AppJenkins ListAppConnections200JSONResponseBodyAppConnections107App = "jenkins"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107Method.
@@ -2197,7 +2198,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108AppBuildkite ListAppConnections200JSONResponseBodyAppConnections108App = "buildkite"
+	ListAppConnections200JSONResponseBodyAppConnections108AppCoolify ListAppConnections200JSONResponseBodyAppConnections108App = "coolify"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108Method.
@@ -2213,12 +2214,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109AppQovery ListAppConnections200JSONResponseBodyAppConnections109App = "qovery"
+	ListAppConnections200JSONResponseBodyAppConnections109AppBuildkite ListAppConnections200JSONResponseBodyAppConnections109App = "buildkite"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections109Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections109MethodApiToken ListAppConnections200JSONResponseBodyAppConnections109Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109RotationRotationStatus.
@@ -2229,12 +2230,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110AppLitellm ListAppConnections200JSONResponseBodyAppConnections110App = "litellm"
+	ListAppConnections200JSONResponseBodyAppConnections110AppQovery ListAppConnections200JSONResponseBodyAppConnections110App = "qovery"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110MethodApiKey ListAppConnections200JSONResponseBodyAppConnections110Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections110MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections110Method = "access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110RotationRotationStatus.
@@ -2245,7 +2246,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111AppFireworks ListAppConnections200JSONResponseBodyAppConnections111App = "fireworks"
+	ListAppConnections200JSONResponseBodyAppConnections111AppLitellm ListAppConnections200JSONResponseBodyAppConnections111App = "litellm"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111Method.
@@ -2261,7 +2262,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections112App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections112AppFireworks ListAppConnections200JSONResponseBodyAppConnections112App = "fireworks"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112Method.
@@ -2282,7 +2283,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections113Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKey ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113RotationRotationStatus.
@@ -2293,12 +2294,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114AppPowerdns ListAppConnections200JSONResponseBodyAppConnections114App = "powerdns"
+	ListAppConnections200JSONResponseBodyAppConnections114AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections114App = "nutanix-prism-central"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections114MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections114Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114RotationRotationStatus.
@@ -2309,12 +2310,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115AppSpacelift ListAppConnections200JSONResponseBodyAppConnections115App = "spacelift"
+	ListAppConnections200JSONResponseBodyAppConnections115AppPowerdns ListAppConnections200JSONResponseBodyAppConnections115App = "powerdns"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKey ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115RotationRotationStatus.
@@ -2325,12 +2326,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116AppDaytona ListAppConnections200JSONResponseBodyAppConnections116App = "daytona"
+	ListAppConnections200JSONResponseBodyAppConnections116AppSpacelift ListAppConnections200JSONResponseBodyAppConnections116App = "spacelift"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116RotationRotationStatus.
@@ -2341,12 +2342,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppStripe ListAppConnections200JSONResponseBodyAppConnections117App = "stripe"
+	ListAppConnections200JSONResponseBodyAppConnections117AppDaytona ListAppConnections200JSONResponseBodyAppConnections117App = "daytona"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117MethodOauth ListAppConnections200JSONResponseBodyAppConnections117Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections117MethodApiKey ListAppConnections200JSONResponseBodyAppConnections117Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117RotationRotationStatus.
@@ -2357,12 +2358,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118AppKeeper ListAppConnections200JSONResponseBodyAppConnections118App = "keeper"
+	ListAppConnections200JSONResponseBodyAppConnections118AppStripe ListAppConnections200JSONResponseBodyAppConnections118App = "stripe"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118MethodApiKey ListAppConnections200JSONResponseBodyAppConnections118Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections118MethodOauth ListAppConnections200JSONResponseBodyAppConnections118Method = "oauth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118RotationRotationStatus.
@@ -2373,12 +2374,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119AppRedfish ListAppConnections200JSONResponseBodyAppConnections119App = "redfish"
+	ListAppConnections200JSONResponseBodyAppConnections119AppKeeper ListAppConnections200JSONResponseBodyAppConnections119App = "keeper"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections119Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections119MethodApiKey ListAppConnections200JSONResponseBodyAppConnections119Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatus.
@@ -2389,7 +2390,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120AppServicenow ListAppConnections200JSONResponseBodyAppConnections120App = "servicenow"
+	ListAppConnections200JSONResponseBodyAppConnections120AppRedfish ListAppConnections200JSONResponseBodyAppConnections120App = "redfish"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120Method.
@@ -2405,12 +2406,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections121App = "s3-compatible"
+	ListAppConnections200JSONResponseBodyAppConnections121AppServicenow ListAppConnections200JSONResponseBodyAppConnections121App = "servicenow"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections121Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections121MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections121Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
@@ -2421,12 +2422,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections122App = "azure-blob-storage"
+	ListAppConnections200JSONResponseBodyAppConnections122AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections122App = "s3-compatible"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections122Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections122MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections122Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
@@ -2442,7 +2443,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections123Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections123MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections123Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
@@ -2453,12 +2454,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppJira ListAppConnections200JSONResponseBodyAppConnections124App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections124AppAzureBlobStorage ListAppConnections200JSONResponseBodyAppConnections124App = "azure-blob-storage"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodApiToken ListAppConnections200JSONResponseBodyAppConnections124Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections124Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
@@ -2474,7 +2475,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections125MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections125Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections125MethodApiToken ListAppConnections200JSONResponseBodyAppConnections125Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
@@ -2485,12 +2486,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126AppClickhouse ListAppConnections200JSONResponseBodyAppConnections126App = "clickhouse"
+	ListAppConnections200JSONResponseBodyAppConnections126AppJira ListAppConnections200JSONResponseBodyAppConnections126App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections126MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections126Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections126MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections126Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatus.
@@ -2501,12 +2502,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections127App = "incident-io"
+	ListAppConnections200JSONResponseBodyAppConnections127AppClickhouse ListAppConnections200JSONResponseBodyAppConnections127App = "clickhouse"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections127MethodApiKey ListAppConnections200JSONResponseBodyAppConnections127Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections127MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections127Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatus.
@@ -2517,12 +2518,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128AppSentinelone ListAppConnections200JSONResponseBodyAppConnections128App = "sentinelone"
+	ListAppConnections200JSONResponseBodyAppConnections128AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections128App = "incident-io"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections128MethodApiToken ListAppConnections200JSONResponseBodyAppConnections128Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections128MethodApiKey ListAppConnections200JSONResponseBodyAppConnections128Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatus.
@@ -2533,12 +2534,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129AppLinear ListAppConnections200JSONResponseBodyAppConnections129App = "linear"
+	ListAppConnections200JSONResponseBodyAppConnections129AppSentinelone ListAppConnections200JSONResponseBodyAppConnections129App = "sentinelone"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections129MethodApiKey ListAppConnections200JSONResponseBodyAppConnections129Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections129MethodApiToken ListAppConnections200JSONResponseBodyAppConnections129Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatus.
@@ -2549,27 +2550,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections130AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections130App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections130AppLinear ListAppConnections200JSONResponseBodyAppConnections130App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections130MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections130Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections130MethodApiKey ListAppConnections200JSONResponseBodyAppConnections130Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections131App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections131Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus = "success"
 )
 
 // Defines values for CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -5438,6 +5455,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps.
@@ -5546,6 +5564,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
@@ -5661,6 +5680,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "zerossl"
 )
 
 // Defines values for GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps.
@@ -5769,6 +5789,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsZerossl               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zerossl"
 )
 
 // Defines values for ListPamAccessAutoApprovalOptionsParamsScope.
@@ -6149,6 +6170,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
@@ -6257,6 +6279,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
@@ -6372,6 +6395,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zerossl"
 )
 
 // Defines values for GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
@@ -6480,6 +6504,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZerossl               GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zerossl"
 )
 
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
@@ -7196,6 +7221,7 @@ const (
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGodaddy        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "godaddy"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeInternal       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "internal"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeVenafiTpp      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "venafi-tpp"
+	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeZerossl        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "zerossl"
 )
 
 // Defines values for GetPkiApplicationEnrollment200JSONResponseBodyMicrosoftAutoenrollmentChannelBindingStatus.
@@ -7449,37 +7475,16 @@ const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6TypeGodaddy ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6Type = "godaddy"
 )
 
-// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion.
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionAfSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "af-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApNortheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-northeast-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-south-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionApSoutheast4 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ap-southeast-4"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionCaCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "ca-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuCentral2   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-central-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuNorth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-north-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-south-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionEuWest3      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "eu-west-3"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionMeCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "me-central-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionMeSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "me-south-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionSaEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "sa-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsEast2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-east-2"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsGovEast1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-gov-east-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsGovWest1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-gov-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-west-1"
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegionUsWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion = "us-west-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderAzureDns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "azure-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderCloudflare  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "cloudflare"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderDnsMadeEasy ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "dns-made-easy"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderGcpCloudDns ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderPowerdns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "powerdns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderRfc2136     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "rfc2136"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderRoute53     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "route53"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProviderUltradns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status.
@@ -7491,7 +7496,40 @@ const (
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7TypeAwsAcmPublicCa ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type = "aws-acm-public-ca"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7TypeZerossl ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type = "zerossl"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionAfSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "af-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApNortheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-northeast-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-south-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast1 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast2 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast3 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionApSoutheast4 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ap-southeast-4"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionCaCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "ca-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuCentral2   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-central-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuNorth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-north-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuSouth2     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-south-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionEuWest3      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "eu-west-3"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionMeCentral1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "me-central-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionMeSouth1     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "me-south-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionSaEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "sa-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsEast1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsEast2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-east-2"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsGovEast1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-gov-east-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsGovWest1   ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-gov-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsWest1      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-west-1"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegionUsWest2      ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion = "us-west-2"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status.
@@ -7503,7 +7541,19 @@ const (
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type.
 const (
-	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type = "venafi-tpp"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8TypeAwsAcmPublicCa ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type = "aws-acm-public-ca"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusActive             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "active"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusDisabled           ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "disabled"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9StatusPendingCertificate ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status = "pending-certificate"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type = "venafi-tpp"
 )
 
 // Defines values for CreateAcmeCertificateAuthorityV1JSONBodyConfigurationDnsProviderConfigProvider.
@@ -10763,6 +10813,21 @@ const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata2TypeGodaddy GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type = "godaddy"
 )
 
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "zerossl"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 = 90
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 = 200
+)
+
 // Defines values for RenewCertificateJSONBody1AttributesAltNamesType.
 const (
 	RenewCertificateJSONBody1AttributesAltNamesTypeDnsName   RenewCertificateJSONBody1AttributesAltNamesType = "dns_name"
@@ -10993,6 +11058,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppWindmill              ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "windmill"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppWinrm                 ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "winrm"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppZabbix                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "zabbix"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppZerossl               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "zerossl"
 )
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
@@ -11117,6 +11183,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppWindmill              GetPkiDiscovery200JSONResponseBodyConnectionsApp = "windmill"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppWinrm                 GetPkiDiscovery200JSONResponseBodyConnectionsApp = "winrm"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppZabbix                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "zabbix"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppZerossl               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "zerossl"
 )
 
 // Defines values for UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores.
@@ -11182,6 +11249,7 @@ const (
 	GetSignerById200JSONResponseBodyCaTypeGodaddy        GetSignerById200JSONResponseBodyCaType = "godaddy"
 	GetSignerById200JSONResponseBodyCaTypeInternal       GetSignerById200JSONResponseBodyCaType = "internal"
 	GetSignerById200JSONResponseBodyCaTypeVenafiTpp      GetSignerById200JSONResponseBodyCaType = "venafi-tpp"
+	GetSignerById200JSONResponseBodyCaTypeZerossl        GetSignerById200JSONResponseBodyCaType = "zerossl"
 )
 
 // Defines values for GetSignerById200JSONResponseBodyCertificateAuthorityStatus.
@@ -11202,6 +11270,7 @@ const (
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGodaddy        GetSignerById200JSONResponseBodyCertificateAuthorityType = "godaddy"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeInternal       GetSignerById200JSONResponseBodyCertificateAuthorityType = "internal"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeVenafiTpp      GetSignerById200JSONResponseBodyCertificateAuthorityType = "venafi-tpp"
+	GetSignerById200JSONResponseBodyCertificateAuthorityTypeZerossl        GetSignerById200JSONResponseBodyCertificateAuthorityType = "zerossl"
 )
 
 // Defines values for GetSignerById200JSONResponseBodyCertificateRequestStatus.
@@ -12378,6 +12447,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsWindmill              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "windmill"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsWinrm                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "winrm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsZabbix                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "zabbix"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsZerossl               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "zerossl"
 )
 
 // Defines values for ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection.
@@ -12486,6 +12556,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionWindmill              ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "windmill"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionWinrm                 ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "winrm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionZabbix                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "zabbix"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionZerossl               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "zerossl"
 )
 
 // Defines values for ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsDestination.
@@ -28112,12 +28183,9 @@ type ListAppConnections200JSONResponseBodyAppConnections97RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections98 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections98 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections98App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The instance URL of the Salesforce org to connect to.
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections98App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -28177,11 +28245,8 @@ type ListAppConnections200JSONResponseBodyAppConnections99 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections99App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
-		Account string `json:"account"`
-
-		// Username The username (login name) used to authenticate with Snowflake.
-		Username string `json:"username"`
+		// InstanceUrl The instance URL of the Salesforce org to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -28242,8 +28307,11 @@ type ListAppConnections200JSONResponseBodyAppConnections100 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections100App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
-		Url string `json:"url"`
+		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
+		Account string `json:"account"`
+
+		// Username The username (login name) used to authenticate with Snowflake.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28366,11 +28434,8 @@ type ListAppConnections200JSONResponseBodyAppConnections102 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections102App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
+		Url string `json:"url"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28431,8 +28496,11 @@ type ListAppConnections200JSONResponseBodyAppConnections103 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections103App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28493,8 +28561,8 @@ type ListAppConnections200JSONResponseBodyAppConnections104 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections104App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Rundeck instance URL to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28555,7 +28623,7 @@ type ListAppConnections200JSONResponseBodyAppConnections105 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections105App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Portainer instance URL to connect to.
+		// InstanceUrl The Rundeck instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -28617,11 +28685,8 @@ type ListAppConnections200JSONResponseBodyAppConnections106 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections106App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
+		// InstanceUrl The Portainer instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
-
-		// Username The username of the Jenkins user that owns the API token.
-		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28682,8 +28747,11 @@ type ListAppConnections200JSONResponseBodyAppConnections107 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections107App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
 		InstanceUrl string `json:"instanceUrl"`
+
+		// Username The username of the Jenkins user that owns the API token.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28741,9 +28809,12 @@ type ListAppConnections200JSONResponseBodyAppConnections107RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections108 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections108 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections108App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections108App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -28859,12 +28930,9 @@ type ListAppConnections200JSONResponseBodyAppConnections109RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections110 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections110 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections110App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections110App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -28924,8 +28992,8 @@ type ListAppConnections200JSONResponseBodyAppConnections111 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections111App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountId The Fireworks account ID used to identify the Fireworks account.
-		AccountId string `json:"accountId"`
+		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -28986,10 +29054,8 @@ type ListAppConnections200JSONResponseBodyAppConnections112 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections112App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		// AccountId The Fireworks account ID used to identify the Fireworks account.
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29054,7 +29120,6 @@ type ListAppConnections200JSONResponseBodyAppConnections113 struct {
 		Port                  *int    `json:"port,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29115,17 +29180,11 @@ type ListAppConnections200JSONResponseBodyAppConnections114 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections114App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
-		ApiUrl string `json:"apiUrl"`
-
-		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
-		ServerId *string `json:"serverId,omitempty"`
-
-		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29186,8 +29245,17 @@ type ListAppConnections200JSONResponseBodyAppConnections115 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections115App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		ApiKeyId string `json:"apiKeyId"`
-		ApiUrl   string `json:"apiUrl"`
+		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
+		ApiUrl string `json:"apiUrl"`
+
+		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
+		ServerId *string `json:"serverId,omitempty"`
+
+		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29248,8 +29316,8 @@ type ListAppConnections200JSONResponseBodyAppConnections116 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections116App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
-		OrganizationId string `json:"organizationId"`
+		ApiKeyId string `json:"apiKeyId"`
+		ApiUrl   string `json:"apiUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29310,7 +29378,8 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		AccountId string `json:"accountId"`
+		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
+		OrganizationId string `json:"organizationId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29371,8 +29440,7 @@ type ListAppConnections200JSONResponseBodyAppConnections118 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections118App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
-		InstanceUrl string `json:"instanceUrl"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29433,20 +29501,8 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections119App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
-		Hostname string `json:"hostname"`
-
-		// Port The HTTPS port of the Redfish service (default: 443).
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username of the local account used to authenticate with the Redfish service.
-		Username string `json:"username"`
+		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29507,10 +29563,19 @@ type ListAppConnections200JSONResponseBodyAppConnections120 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections120App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
-		InstanceUrl string `json:"instanceUrl"`
+		// Hostname The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').
+		Hostname string `json:"hostname"`
 
-		// Username The User ID of the ServiceNow integration user.
+		// Port The HTTPS port of the Redfish service (default: 443).
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the Redfish service's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username of the local account used to authenticate with the Redfish service.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -29572,14 +29637,11 @@ type ListAppConnections200JSONResponseBodyAppConnections121 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
-		AccessKeyId string `json:"accessKeyId"`
+		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
-		Endpoint string `json:"endpoint"`
-
-		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
-		Region *string `json:"region,omitempty"`
+		// Username The User ID of the ServiceNow integration user.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29640,14 +29702,14 @@ type ListAppConnections200JSONResponseBodyAppConnections122 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections122App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
-		AccountName string `json:"accountName"`
+		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
+		AccessKeyId string `json:"accessKeyId"`
 
-		// ClientId The client ID of the Microsoft Entra app registration.
-		ClientId openapi_types.UUID `json:"clientId"`
+		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
+		Endpoint string `json:"endpoint"`
 
-		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
-		TenantId openapi_types.UUID `json:"tenantId"`
+		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
+		Region *string `json:"region,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29710,6 +29772,12 @@ type ListAppConnections200JSONResponseBodyAppConnections123 struct {
 	Credentials struct {
 		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
 		AccountName string `json:"accountName"`
+
+		// ClientId The client ID of the Microsoft Entra app registration.
+		ClientId openapi_types.UUID `json:"clientId"`
+
+		// TenantId The ID of the Microsoft Entra tenant the app registration belongs to.
+		TenantId openapi_types.UUID `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29770,11 +29838,8 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
+		// AccountName The name of the Azure storage account, such as 'mystorageaccount'.
+		AccountName string `json:"accountName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29835,14 +29900,11 @@ type ListAppConnections200JSONResponseBodyAppConnections125 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
+
 		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
 		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29903,26 +29965,14 @@ type ListAppConnections200JSONResponseBodyAppConnections126 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections126App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -29980,9 +30030,30 @@ type ListAppConnections200JSONResponseBodyAppConnections126RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections127 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections127 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections127App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections127App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30039,12 +30110,9 @@ type ListAppConnections200JSONResponseBodyAppConnections127RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections128 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections128 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections128App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections128App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30101,9 +30169,12 @@ type ListAppConnections200JSONResponseBodyAppConnections128RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections129 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections129 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections129App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections129App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30160,21 +30231,9 @@ type ListAppConnections200JSONResponseBodyAppConnections129RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections130 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections130App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections130App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -30223,14 +30282,85 @@ type ListAppConnections200JSONResponseBodyAppConnections130 struct {
 // ListAppConnections200JSONResponseBodyAppConnections130App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130App string
 
-// ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections130CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections130Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections131 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections131App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections131Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections131App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131App string
+
+// ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections131Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -41010,7 +41140,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -41098,17 +41228,23 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7 struct {
 	Configuration struct {
-		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
+		// AppConnectionId The ID of the ZeroSSL app connection to order certificates through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// DnsAppConnectionId The ID of the AWS App Connection to use for creating and managing Route 53 CNAME records required for ACM domain validation.
-		DnsAppConnectionId openapi_types.UUID `json:"dnsAppConnectionId"`
+		// DnsZones Optional DNS zones used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL.
+		DnsZones *[]struct {
+			// AppConnectionId The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// HostedZoneId The Route 53 hosted zone ID to use for ACM DNS validation CNAME records.
-		HostedZoneId string `json:"hostedZoneId"`
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			HostedZoneId string `json:"hostedZoneId"`
 
-		// Region The AWS region to use for the ACM API calls.
-		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion `json:"region"`
+			// Provider The DNS provider that hosts the zone.
+			Provider ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider `json:"provider"`
+
+			// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+			ZoneName string `json:"zoneName"`
+		} `json:"dnsZones,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
 	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
@@ -41119,8 +41255,8 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Type   `json:"type"`
 }
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationDnsZonesProvider string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7Status string
@@ -41130,6 +41266,39 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8 struct {
+	Configuration struct {
+		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// DnsAppConnectionId The ID of the AWS App Connection to use for creating and managing Route 53 CNAME records required for ACM domain validation.
+		DnsAppConnectionId openapi_types.UUID `json:"dnsAppConnectionId"`
+
+		// HostedZoneId The Route 53 hosted zone ID to use for ACM DNS validation CNAME records.
+		HostedZoneId string `json:"hostedZoneId"`
+
+		// Region The AWS region to use for the ACM API calls.
+		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion `json:"region"`
+	} `json:"configuration"`
+	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
+	Id                   openapi_types.UUID                                                                  `json:"id"`
+	Name                 string                                                                              `json:"name"`
+	ProjectId            string                                                                              `json:"projectId"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type   `json:"type"`
+}
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8ConfigurationRegion string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 struct {
 	Configuration struct {
 		// AppConnectionId The Venafi TPP App Connection ID.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -41142,15 +41311,15 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
-	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status `json:"status"`
-	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type   `json:"type"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type   `json:"type"`
 }
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Status string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Status string
 
-// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type defines parameters for ListCertificateAuthoritiesV1General.
-type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities8Type string
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item struct {
@@ -41440,7 +41609,7 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -41543,7 +41712,7 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 			HostedZoneId string `json:"hostedZoneId"`
 
 			// Provider The DNS provider that hosts the zone.
@@ -43005,6 +43174,9 @@ type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfig
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs8 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs8 = map[string]interface{}
 
+// ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 defines parameters for ListCertificateProfiles.
+type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 = map[string]interface{}
+
 // ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs struct {
 	union json.RawMessage
@@ -43178,6 +43350,9 @@ type CreateCertificateProfileJSONBodyExternalConfigs7 = map[string]interface{}
 // CreateCertificateProfileJSONBodyExternalConfigs8 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 
+// CreateCertificateProfileJSONBodyExternalConfigs9 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
+
 // CreateCertificateProfileJSONBody_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -43237,6 +43412,9 @@ type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
 
+// CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
 // CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -43289,6 +43467,9 @@ type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalCon
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfileBySlug.
+type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -43343,6 +43524,9 @@ type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
 
+// DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for DeleteCertificateProfile.
+type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
 // DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -43395,6 +43579,9 @@ type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs7 
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfile.
+type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -43562,6 +43749,9 @@ type UpdateCertificateProfileJSONBodyExternalConfigs7 = map[string]interface{}
 // UpdateCertificateProfileJSONBodyExternalConfigs8 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 
+// UpdateCertificateProfileJSONBodyExternalConfigs9 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
+
 // UpdateCertificateProfileJSONBody_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -43620,6 +43810,9 @@ type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 = map[string]interface{}
+
+// UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
 // UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -44024,6 +44217,27 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2 struct {
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3 struct {
+	CertificateId string                                                                        `json:"certificateId"`
+	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type             `json:"type"`
+	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays `json:"validityDays"`
+}
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type string
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 float32
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 float32
+
+// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays struct {
+	union json.RawMessage
+}
 
 // GetCertificate200JSONResponseBody_Certificate_ExternalMetadata defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata struct {
@@ -70440,6 +70654,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListApp
 	return err
 }
 
+// AsListAppConnections200JSONResponseBodyAppConnections131 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections131
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections131() (ListAppConnections200JSONResponseBodyAppConnections131, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections131
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections131 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections131
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections131(v ListAppConnections200JSONResponseBodyAppConnections131) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections131 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections131
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections131(v ListAppConnections200JSONResponseBodyAppConnections131) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListAppConnections200JSONResponseBody_AppConnections_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -84772,6 +85012,32 @@ func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAutho
 	return err
 }
 
+// AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 returns the union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as a ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9() (ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9, error) {
+	var body ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 overwrites any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9 performs a merge with any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item, using the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -85926,6 +86192,32 @@ func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_External
 	return err
 }
 
+// AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 returns the union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as a ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9() (ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9, error) {
+	var body ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 overwrites any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 performs a merge with any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs, using the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -86160,6 +86452,32 @@ func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificate
 
 // MergeCreateCertificateProfileJSONBodyExternalConfigs8 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs8
 func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs8(v CreateCertificateProfileJSONBodyExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateCertificateProfileJSONBodyExternalConfigs9 returns the union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as a CreateCertificateProfileJSONBodyExternalConfigs9
+func (t CreateCertificateProfileJSONBody_ExternalConfigs) AsCreateCertificateProfileJSONBodyExternalConfigs9() (CreateCertificateProfileJSONBodyExternalConfigs9, error) {
+	var body CreateCertificateProfileJSONBodyExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfileJSONBodyExternalConfigs9 overwrites any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as the provided CreateCertificateProfileJSONBodyExternalConfigs9
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs9
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -86414,6 +86732,32 @@ func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -86648,6 +86992,32 @@ func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_Exter
 
 // MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8
 func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9() (GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -86902,6 +87272,32 @@ func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87136,6 +87532,32 @@ func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalCon
 
 // MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8
 func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -87390,6 +87812,32 @@ func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificat
 	return err
 }
 
+// AsUpdateCertificateProfileJSONBodyExternalConfigs9 returns the union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as a UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t UpdateCertificateProfileJSONBody_ExternalConfigs) AsUpdateCertificateProfileJSONBodyExternalConfigs9() (UpdateCertificateProfileJSONBodyExternalConfigs9, error) {
+	var body UpdateCertificateProfileJSONBodyExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfileJSONBodyExternalConfigs9 overwrites any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as the provided UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) FromUpdateCertificateProfileJSONBodyExternalConfigs9(v UpdateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs, using the provided UpdateCertificateProfileJSONBodyExternalConfigs9
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificateProfileJSONBodyExternalConfigs9(v UpdateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfileJSONBody_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87634,6 +88082,32 @@ func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 returns the union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9() (UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9, error) {
+	var body UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 overwrites any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87742,6 +88216,68 @@ func (t *ImportCertificateJSONBody_ExternalMetadata) UnmarshalJSON(b []byte) err
 	return err
 }
 
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsGetCertificate200JSONResponseBodyCertificateExternalMetadata0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata0
 func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata0, error) {
 	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata0
@@ -87810,6 +88346,32 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGet
 
 // MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata2 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata2
 func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata2(v GetCertificate200JSONResponseBodyCertificateExternalMetadata2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -114751,7 +115313,7 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -114824,7 +115386,7 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -114892,7 +115454,7 @@ type GetDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.
@@ -114960,7 +115522,7 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
 				HostedZoneId string `json:"hostedZoneId"`
 
 				// Provider The DNS provider that hosts the zone.

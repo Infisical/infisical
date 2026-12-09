@@ -25,6 +25,10 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
+import {
+  applyAsyncIssuedCertificateSettings,
+  TAsyncIssuedCertificateSettingsDeps
+} from "../async-issued-certificate-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { TZeroSslApiClient } from "./zerossl-api-client";
 import {
@@ -63,6 +67,7 @@ export type TProcessZeroSslRequestDeps = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
+  asyncIssuedCertificateDeps: TAsyncIssuedCertificateSettingsDeps;
 };
 
 export type TProcessZeroSslRequestResult =
@@ -164,12 +169,21 @@ export const processZeroSslPendingValidationRequest = async (
       certificateId
     });
 
+    const scopedApplicationId = await applyAsyncIssuedCertificateSettings(deps.asyncIssuedCertificateDeps, {
+      issuedCertificateId: certificateId,
+      applicationId: request.applicationId,
+      isRenewal,
+      originalCertificateId,
+      profileId: request.profileId,
+      certificateRequestId: request.id
+    });
+
     await reportCertificateIssued({
       telemetryService: deps.telemetryService,
       projectDAL: deps.projectDAL,
       projectId: request.projectId,
       profileId: request.profileId,
-      applicationId: request.applicationId,
+      applicationId: scopedApplicationId,
       enrollmentType: EnrollmentType.API,
       operation: isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER
     });
@@ -179,7 +193,7 @@ export const processZeroSslPendingValidationRequest = async (
         certificateId,
         projectId: request.projectId,
         eventType: isRenewal ? PkiAlertEventType.RENEWAL : PkiAlertEventType.ISSUANCE,
-        applicationId: request.applicationId
+        applicationId: scopedApplicationId
       });
     } catch (error) {
       logger.warn(
@@ -191,7 +205,7 @@ export const processZeroSslPendingValidationRequest = async (
       certificateId,
       projectId: request.projectId,
       eventType: getIssuanceAlertEvent(isRenewal),
-      applicationId: request.applicationId
+      applicationId: scopedApplicationId
     });
 
     await deps.zerosslFns.cleanupDcvRecords(dcvRecords);
@@ -300,6 +314,17 @@ export const processZeroSslPendingValidationRequest = async (
       if (isDcvSetupInterrupted) {
         await deps.zerosslFns.ensureDcvRecords(dcvRecords);
         nextChallengeTriggered = false;
+        const stillPending = await deps.certificateRequestDAL.updateMetadataIfPending(
+          request.id,
+          JSON.stringify({ ...parsed, zerossl: { ...parsed.zerossl, challengeTriggered: false } })
+        );
+        if (!stillPending) {
+          await deps.zerosslFns.cleanupDcvRecords(dcvRecords);
+          logger.info(
+            `ZeroSSL request left pending validation while its DNS CNAME records were rewritten, removed them [certificateRequestId=${request.id}]`
+          );
+          return { status: ZeroSslProcessorOutcome.Skipped, reason: "request no longer pending" };
+        }
       }
       const triggered = await client.verifyDomains(zerosslCertificateId);
       certificateInfo = triggered;

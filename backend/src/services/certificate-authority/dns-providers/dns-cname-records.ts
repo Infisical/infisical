@@ -2,7 +2,6 @@ import { isAxiosError } from "axios";
 
 import { request } from "@app/lib/config/request";
 import { normalizeDnsName } from "@app/lib/dns-update";
-import { logger } from "@app/lib/logger";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 import { TAwsConnection } from "@app/services/app-connection/aws/aws-connection-types";
 import {
@@ -520,10 +519,7 @@ export const DNS_CNAME_RECORD_PROVIDERS: Record<AcmeDnsProvider, TDnsCnameRecord
           });
         });
       } catch (error) {
-        logger.warn(
-          { zoneName: record.zoneName, fqdn: record.fqdn, err: error },
-          `Failed to delete RFC 2136 CNAME record: ${getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret)}`
-        );
+        throw new Error(getRfc2136ErrorMessage(error, rfcConnection.credentials.tsigSecret));
       }
     }
   },

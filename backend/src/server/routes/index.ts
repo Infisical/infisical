@@ -4192,7 +4192,10 @@ export const registerRoutes = async (
     auditLogService,
     approvalRequestDAL,
     approvalPolicyDAL,
-    approvalPolicyService
+    approvalPolicyService,
+    certificateSyncDAL,
+    pkiApplicationProfileDAL,
+    apiEnrollmentConfigDAL
   });
 
   const certificateEstService = certificateEstServiceFactory({
@@ -4817,7 +4820,16 @@ export const registerRoutes = async (
     projectDAL,
     telemetryService,
     pkiAlertV2Queue,
-    certificateAlertEventEmitter
+    certificateAlertEventEmitter,
+    asyncIssuedCertificateDeps: {
+      certificateDAL,
+      certificateProfileDAL,
+      pkiApplicationProfileDAL,
+      apiEnrollmentConfigDAL,
+      certificateSyncDAL,
+      pkiSyncDAL,
+      pkiSyncQueue
+    }
   });
 
   const certificateEstV3Service = certificateEstV3ServiceFactory({

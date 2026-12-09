@@ -73,6 +73,7 @@ import {
   TCreateADCSCertificateAuthorityDTO,
   TUpdateADCSCertificateAuthorityDTO
 } from "./adcs/adcs-certificate-authority-types";
+import { TAsyncIssuedCertificateSettingsDeps } from "./async-issued-certificate-fns";
 import {
   AwsAcmPublicCaCertificateAuthorityFns,
   castDbEntryToAwsAcmPublicCaCertificateAuthority
@@ -203,7 +204,10 @@ type TCertificateAuthorityServiceFactoryDep = {
   kmsKeyService: TKmsKeyService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
+  pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
+  certificateSyncDAL: TAsyncIssuedCertificateSettingsDeps["certificateSyncDAL"];
+  pkiApplicationProfileDAL: NonNullable<TAsyncIssuedCertificateSettingsDeps["pkiApplicationProfileDAL"]>;
+  apiEnrollmentConfigDAL: NonNullable<TAsyncIssuedCertificateSettingsDeps["apiEnrollmentConfigDAL"]>;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId" | "findById" | "findByIdWithConfigs">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateRequestDAL: Pick<
@@ -212,6 +216,7 @@ type TCertificateAuthorityServiceFactoryDep = {
     | "findByIdForUpdate"
     | "updateById"
     | "updateMetadataIfPending"
+    | "hasPendingValidationRequestsForCa"
     | "transitionFromPending"
     | "attachCertificate"
     | "attachCertificateIfUnlinked"
@@ -275,7 +280,10 @@ export const certificateAuthorityServiceFactory = ({
   approvalRequestDAL,
   approvalPolicyDAL,
   approvalPolicyService,
-  oidcIssuerService
+  oidcIssuerService,
+  certificateSyncDAL,
+  pkiApplicationProfileDAL,
+  apiEnrollmentConfigDAL
 }: TCertificateAuthorityServiceFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
     appConnectionDAL,
@@ -899,6 +907,27 @@ export const certificateAuthorityServiceFactory = ({
     throw unsupportedCaTypeError(type);
   };
 
+  const assertZeroSslConnectionSwitchAllowed = async (
+    certificateAuthority: { id: string; externalCa?: { type?: string; appConnectionId?: string | null } | null },
+    appConnectionId?: string
+  ) => {
+    if (certificateAuthority.externalCa?.type !== CaType.ZEROSSL) return;
+    const currentConnectionId = certificateAuthority.externalCa.appConnectionId;
+    if (
+      !appConnectionId ||
+      !currentConnectionId ||
+      appConnectionId.toLowerCase() === currentConnectionId.toLowerCase()
+    ) {
+      return;
+    }
+    if (await certificateRequestDAL.hasPendingValidationRequestsForCa(certificateAuthority.id)) {
+      throw new BadRequestError({
+        message:
+          "This certificate authority has ZeroSSL orders waiting for validation, and only its current ZeroSSL connection can complete them. Wait for those orders to finish or cancel them, then switch the connection."
+      });
+    }
+  };
+
   const updateCertificateAuthority = async (
     { id, type, configuration, status, name, hasDeleteProtection }: TUpdateCertificateAuthorityDTO,
     actor: TActorContext
@@ -1042,6 +1071,10 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     if (type === CaType.ZEROSSL) {
+      await assertZeroSslConnectionSwitchAllowed(
+        certificateAuthority,
+        (configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"] | undefined)?.appConnectionId
+      );
       return zerosslFns.updateCertificateAuthority({
         id: certificateAuthority.id,
         configuration: configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"],
@@ -1299,6 +1332,10 @@ export const certificateAuthorityServiceFactory = ({
     }
 
     if (type === CaType.ZEROSSL) {
+      await assertZeroSslConnectionSwitchAllowed(
+        certificateAuthority,
+        (configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"] | undefined)?.appConnectionId
+      );
       return zerosslFns.updateCertificateAuthority({
         id: certificateAuthority.id,
         configuration: configuration as TUpdateZeroSslCertificateAuthorityDTO["configuration"],
@@ -1738,7 +1775,16 @@ export const certificateAuthorityServiceFactory = ({
             projectDAL,
             telemetryService,
             pkiAlertV2Queue,
-            certificateAlertEventEmitter
+            certificateAlertEventEmitter,
+            asyncIssuedCertificateDeps: {
+              certificateDAL,
+              certificateProfileDAL,
+              pkiApplicationProfileDAL,
+              apiEnrollmentConfigDAL,
+              certificateSyncDAL,
+              pkiSyncDAL,
+              pkiSyncQueue
+            }
           },
           certificateRequest
         )

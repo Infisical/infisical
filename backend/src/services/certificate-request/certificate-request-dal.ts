@@ -133,14 +133,26 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const updateMetadataIfPending = async (id: string, metadata: string, tx?: Knex): Promise<void> => {
+  const updateMetadataIfPending = async (id: string, metadata: string, tx?: Knex): Promise<boolean> => {
     try {
-      await (tx || db)(TableName.CertificateRequests)
+      const updatedRows = await (tx || db)(TableName.CertificateRequests)
         .where({ id })
         .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
         .update({ metadata });
+      return updatedRows > 0;
     } catch (error) {
       throw new DatabaseError({ error, name: "Update certificate request metadata" });
+    }
+  };
+
+  const hasPendingValidationRequestsForCa = async (caId: string, tx?: Knex): Promise<boolean> => {
+    try {
+      const row = await (tx || db)(TableName.CertificateRequests)
+        .where({ caId, status: CertificateRequestStatus.PENDING_VALIDATION })
+        .first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check pending validation certificate requests for CA" });
     }
   };
 
@@ -584,6 +596,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     transitionFromPending,
     findByIdForUpdate,
     updateMetadataIfPending,
+    hasPendingValidationRequestsForCa,
     setPendingMessage,
     transitionToPendingValidation,
     attachCertificate,

@@ -385,4 +385,11 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
       })
     );
   });
+
+  test("RFC 2136 rejects when the delete fails so the cleanup can retry it", async () => {
+    updateCnameRecord.mockRejectedValueOnce(new Error("REFUSED"));
+    await expect(
+      DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.Rfc2136].deleteCnameRecord(makeConn(), RECORD, makeDeps())
+    ).rejects.toThrow("REFUSED");
+  });
 });

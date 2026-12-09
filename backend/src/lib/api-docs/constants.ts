@@ -3456,6 +3456,7 @@ export const CertificateAuthorities = {
       zoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
     },
     ZEROSSL: {
+      appConnectionId: `The ID of the ZeroSSL app connection to order certificates through.`,
       dnsZones: `Optional DNS zones used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL.`,
       dnsZoneAppConnectionId: `The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.`
     },

@@ -32,11 +32,7 @@ export const ZeroSslValidityDaysSchema = z.union([
 ]);
 
 export const ZeroSslCertificateAuthorityConfigurationSchema = z.object({
-  appConnectionId: z
-    .string()
-    .uuid()
-    .trim()
-    .describe("The ID of the ZeroSSL app connection to order certificates through."),
+  appConnectionId: z.string().uuid().trim().describe(CertificateAuthorities.CONFIGURATIONS.ZEROSSL.appConnectionId),
   dnsZones: ZeroSslDnsZoneSchema.array()
     .max(ZEROSSL_MAX_DNS_ZONES)
     .optional()

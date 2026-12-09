@@ -35,10 +35,6 @@ import {
   CertificateIssuanceOperation,
   CertKeyAlgorithm
 } from "../certificate-common/certificate-constants";
-import {
-  calculateFinalRenewBeforeDays,
-  resolveEffectiveApiConfig
-} from "../certificate-common/certificate-issuance-utils";
 import { CertificateRequestCancelledError } from "../certificate-common/certificate-request-errors";
 import { reportCertificateIssued } from "../certificate-common/certificate-telemetry-fns";
 import {
@@ -49,7 +45,6 @@ import { TCertificateRequestDALFactory } from "../certificate-request/certificat
 import { TCertificateRequestServiceFactory } from "../certificate-request/certificate-request-service";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
-import { certificateSpanToTtl } from "../certificate-v3/certificate-renewal-fns";
 import { resolveEffectiveTtl } from "../certificate-v3/certificate-v3-fns";
 import { TRenewCertificateDTO } from "../certificate-v3/certificate-v3-types";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -61,11 +56,6 @@ import { TPkiApplicationProfileDALFactory } from "../pki-application/pki-applica
 import { TPkiSubscriberDALFactory } from "../pki-subscriber/pki-subscriber-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
 import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
-import {
-  addRenewedCertificateToSyncs,
-  queueCertificateFilterReconcile,
-  triggerAutoSyncForCertificate
-} from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "../resource-metadata/resource-metadata-fns";
 import { runWithAcmeCancellation } from "./acme/acme-cancellation";
@@ -78,6 +68,7 @@ import {
 } from "./acme/acme-certificate-authority-errors";
 import { AcmeCertificateAuthorityFns } from "./acme/acme-certificate-authority-fns";
 import { ADCSCertificateAuthorityFns } from "./adcs/adcs-certificate-authority-fns";
+import { applyAsyncIssuedCertificateSettings } from "./async-issued-certificate-fns";
 import { AcmPendingError, AcmTerminalError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
 import { AwsAcmPublicCaCertificateAuthorityFns } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { AwsPcaCertificateAuthorityFns } from "./aws-pca/aws-pca-certificate-authority-fns";
@@ -1412,78 +1403,26 @@ export const certificateIssuanceQueueFactory = ({
         `Successfully processed certificate issuance job with [certificateId=${certificateId}] [caId=${caId}]`
       );
 
-      let scopedApplicationId: string | null = data.applicationId ?? null;
-      try {
-        if (!scopedApplicationId && isRenewal && originalCertificateId) {
-          const orig = await certificateDAL.findById(originalCertificateId);
-          scopedApplicationId = orig?.applicationId ?? null;
+      const scopedApplicationId = await applyAsyncIssuedCertificateSettings(
+        {
+          certificateDAL,
+          certificateProfileDAL,
+          pkiApplicationProfileDAL,
+          apiEnrollmentConfigDAL,
+          certificateSyncDAL,
+          pkiSyncDAL,
+          pkiSyncQueue
+        },
+        {
+          issuedCertificateId,
+          applicationId: data.applicationId,
+          isRenewal,
+          originalCertificateId,
+          profileId,
+          ttl,
+          certificateRequestId
         }
-        if (scopedApplicationId && issuedCertificateId) {
-          await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
-        }
-      } catch (stampErr) {
-        logger.warn(
-          stampErr,
-          `Failed to stamp applicationId on async-issued certificate [certificateRequestId=${certificateRequestId}]`
-        );
-      }
-
-      try {
-        if (scopedApplicationId && profileId && certificateProfileDAL && issuedCertificateId) {
-          const profile = await certificateProfileDAL.findByIdWithConfigs(profileId);
-          if (profile) {
-            const effectiveApiConfig = await resolveEffectiveApiConfig({
-              applicationId: scopedApplicationId,
-              profileId,
-              profileApiConfig: profile.apiConfig,
-              pkiApplicationProfileDAL,
-              apiEnrollmentConfigDAL
-            });
-            const cert = await certificateDAL.findById(issuedCertificateId);
-            if (cert && !cert.renewBeforeDays) {
-              const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
-                { apiConfig: effectiveApiConfig },
-                ttl ?? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)),
-                new Date(cert.notAfter)
-              );
-              if (finalRenewBeforeDays !== undefined) {
-                await certificateDAL.updateById(issuedCertificateId, { renewBeforeDays: finalRenewBeforeDays });
-              }
-            }
-          }
-        }
-      } catch (renewErr) {
-        logger.warn(
-          renewErr,
-          `Failed to set renewBeforeDays on async-issued certificate [certificateRequestId=${certificateRequestId}]`
-        );
-      }
-
-      try {
-        if (isRenewal && originalCertificateId && issuedCertificateId) {
-          await addRenewedCertificateToSyncs(originalCertificateId, issuedCertificateId, { certificateSyncDAL });
-          await triggerAutoSyncForCertificate(issuedCertificateId, {
-            certificateSyncDAL,
-            pkiSyncDAL,
-            pkiSyncQueue
-          });
-        }
-
-        if (issuedCertificateId && scopedApplicationId) {
-          await queueCertificateFilterReconcile(issuedCertificateId, scopedApplicationId, pkiSyncQueue);
-
-          if (isRenewal && originalCertificateId) {
-            await queueCertificateFilterReconcile(originalCertificateId, scopedApplicationId, pkiSyncQueue);
-          }
-        }
-      } catch (syncErr) {
-        logger.warn(
-          syncErr,
-          `Failed to link certificate to PKI syncs [isRenewal=${String(isRenewal)}] [originalCertificateId=${
-            originalCertificateId ?? "none"
-          }] [certificateRequestId=${certificateRequestId}]`
-        );
-      }
+      );
 
       try {
         // The job's certificateId is an order id minted before issuance, not a certificate row, so the
