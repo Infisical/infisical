@@ -63,6 +63,13 @@ declare module "@tanstack/react-router" {
   }
 }
 
+const RoutePageEndMarks = () => {
+  const shown = useMatches({
+    select: (matches) => matches.at(-1)?.staticData.pageEndMarks !== false
+  });
+  return shown ? <PageEndMarks /> : null;
+};
+
 const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
@@ -151,9 +158,6 @@ export const V4Shell = ({
   const session = useV4Session();
   const { orgId = session.organization.id } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
-  const pageEndMarks = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.pageEndMarks !== false
-  });
   const navigate = useNavigate();
   const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -394,7 +398,7 @@ export const V4Shell = ({
               })}
             />
             <PageGutter className={styles.content}>{content}</PageGutter>
-            {pageEndMarks && <PageEndMarks />}
+            <RoutePageEndMarks />
           </AppInset>
           {chrome.dialog}
           <CommandPalette
