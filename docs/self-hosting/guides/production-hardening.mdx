@@ -5,15 +5,11 @@ description: "Harden a self-hosted Infisical deployment for production."
 
 This document provides specific security hardening recommendations for production Infisical deployments. These recommendations follow Infisical's security model and focus on defense in depth.
 
-Choose your deployment method below and follow the recommendations for your specific setup. Start with [the recommendations for all deployments](#every-deployment), then follow your deployment-specific section.
+Choose your deployment method below and follow the recommendations for your specific setup. Start with the recommendations for all deployments on this page, then follow your [deployment-specific section](#deployment-specific-hardening).
 
-## Every deployment
+## Cryptographic security
 
-These security configurations apply to all Infisical deployments, regardless of how you deploy.
-
-### Cryptographic security
-
-#### Generate secure keys
+### Generate secure keys
 
 Generate strong keys for your deployment:
 
@@ -22,7 +18,7 @@ ENCRYPTION_KEY=$(openssl rand -base64 32)
 AUTH_SECRET=$(openssl rand -base64 32)
 ```
 
-#### Configure token lifetimes
+### Configure token lifetimes
 
 Keep token lifetimes short, so a leaked token stops working sooner. Adjust them to your security requirements:
 
@@ -31,9 +27,9 @@ JWT_AUTH_LIFETIME=15m        # Authentication tokens
 JWT_REFRESH_LIFETIME=24h     # Refresh tokens
 ```
 
-### Network security
+## Network security
 
-#### TLS configuration
+### TLS configuration
 
 Serve Infisical over HTTPS and set `HTTPS_ENABLED` so browsers send the session cookies only over HTTPS. Don't set it if users reach Infisical over plain HTTP, because they can't stay logged in.
 
@@ -50,7 +46,7 @@ DB_CONNECTION_URI="postgresql://user:pass@host:5432/db?sslmode=require"
 DB_ROOT_CERT="<base64-encoded-certificate>"
 ```
 
-#### Post-quantum key exchange
+### Post-quantum key exchange
 
 Configure the load balancer or ingress that terminates TLS in front of Infisical to offer `X25519MLKEM768`, a hybrid key exchange group that adds post-quantum protection to TLS 1.3. If a client supports the group, an attacker who records its TLS 1.3 traffic can't decrypt the traffic later with a quantum computer. Clients that don't support the group keep using classical key exchange.
 
@@ -63,7 +59,7 @@ To check a load balancer or ingress, run this command with OpenSSL 3.5 or later.
 openssl s_client -connect <your-infisical-domain>:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
 
-#### Redis security
+### Redis security
 
 Use authentication and TLS for Redis:
 
@@ -79,7 +75,7 @@ REDIS_SENTINEL_USERNAME="sentinel_user"
 REDIS_SENTINEL_PASSWORD="sentinel_password"
 ```
 
-#### Network access controls
+### Network access controls
 
 Limit CORS to your own domains, and keep Infisical from connecting to internal and private IP addresses, such as metadata endpoints, internal APIs, and databases:
 
@@ -88,7 +84,7 @@ CORS_ALLOWED_ORIGINS='["https://your-app.example.com"]'
 ALLOW_INTERNAL_IP_CONNECTIONS=false
 ```
 
-#### Server-side request forgery (SSRF) protection
+### Server-side request forgery (SSRF) protection
 
 Features that send requests to destinations users configure, such as App Connections, webhooks, audit log streams, Dynamic Secrets, and PKI Discovery, use an HTTP client that validates each destination and connects only to the validated IP address.
 
@@ -112,7 +108,7 @@ If your instance doesn't send outbound traffic through a forward proxy, set `SAF
 SAFE_REQUEST_FORCE_DIRECT_EGRESS=true
 ```
 
-#### Firewalls
+### Firewalls
 
 Allow only the traffic Infisical needs, and deny all other incoming traffic:
 
@@ -121,9 +117,9 @@ Allow only the traffic Infisical needs, and deny all other incoming traffic:
 
 The [deployment-specific recommendations](#deployment-specific-hardening) have the firewall rules for each method.
 
-### Application security
+## Application security
 
-#### Site configuration
+### Site configuration
 
 Set the absolute URL of your instance, including the protocol:
 
@@ -131,7 +127,7 @@ Set the absolute URL of your instance, including the protocol:
 SITE_URL="https://app.infisical.com"
 ```
 
-#### Protect the initial admin setup
+### Protect the initial admin setup
 
 Until someone creates the first super admin account, anyone who can reach your instance can
 create that account and take control of the instance. To stop that, set a
@@ -145,7 +141,7 @@ INSTANCE_SETUP_TOKEN="<your-setup-token>"
 
 The super admin signup page then asks for the token. Share the token with the person who'll set up the instance.
 
-#### Public signups are disabled after admin setup
+### Public signups are disabled after admin setup
 
 On a self-hosted instance, self-service signups turn off once the first super admin account is created, with no configuration. To add users, invite them to your organization.
 
@@ -166,7 +162,7 @@ If you run a trusted internal instance and want open signups, go to **Server Con
   **Disabled**.
 </Note>
 
-#### SMTP security
+### SMTP security
 
 Use TLS for email:
 
@@ -181,7 +177,7 @@ SMTP_FROM_ADDRESS="noreply@example.com"
 SMTP_FROM_NAME="Infisical"
 ```
 
-#### Privacy configuration
+### Privacy configuration
 
 Telemetry is on by default. To turn it off:
 
@@ -189,9 +185,9 @@ Telemetry is on by default. To turn it off:
 TELEMETRY_ENABLED=false
 ```
 
-### Database security
+## Database security
 
-#### High availability configuration
+### High availability configuration
 
 For high availability, add PostgreSQL read replicas:
 
@@ -199,7 +195,7 @@ For high availability, add PostgreSQL read replicas:
 DB_READ_REPLICAS='[{"DB_CONNECTION_URI":"postgresql://user:pass@replica:5432/db?sslmode=require"}]'
 ```
 
-#### Backup security
+### Backup security
 
 Encrypt your PostgreSQL backups:
 
@@ -207,9 +203,9 @@ Encrypt your PostgreSQL backups:
 pg_dump $DB_CONNECTION_URI | gpg --cipher-algo AES256 --compress-algo 1 --symmetric --output backup.sql.gpg
 ```
 
-### Operational security
+## Operational security
 
-#### User access management
+### User access management
 
 When a user leaves, remove their access right away:
 
@@ -219,7 +215,7 @@ When a user leaves, remove their access right away:
 4. Review the audit logs for their activity
 5. Rotate any shared secrets they could access
 
-#### Maintenance and updates
+### Maintenance and updates
 
 Upgrade to the latest Infisical version regularly, and apply security updates from the [Infisical repository](https://github.com/Infisical/infisical) promptly.
 
@@ -227,432 +223,17 @@ Send Infisical's logs to your SIEM or logging platform, so you can analyze secur
 
 ## Deployment-specific hardening
 
-<Tabs>
-  <Tab title="Docker">
-    Run the container with a read-only root filesystem. Infisical needs a writable `/tmp` for secret scanning and for generating and validating SSH certificates, so mount a `tmpfs` there:
-
-    ```bash
-    docker run --read-only \
-      --tmpfs /tmp:rw,exec,size=1G \
-      infisical/infisical:latest
-    ```
-
-    Drop all Linux capabilities:
-
-    ```bash
-    docker run --cap-drop=ALL infisical/infisical:latest
-    ```
-
-    Use a specific image tag, never `latest`, in production:
-
-    ```bash
-    docker run infisical/infisical:v0.167.20
-    ```
-
-    Set memory and CPU limits, so one container can't exhaust the host. Size them from the [hardware requirements](/self-hosting/configuration/requirements#cpu-and-memory):
-
-    ```bash
-    docker run --memory=4g --cpus=2 infisical/infisical:latest
-    ```
-
-    Add a health check, in your Dockerfile or `docker-compose.yml`:
-
-    ```dockerfile
-    HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-      CMD curl -f http://localhost:8080/api/status || exit 1
-    ```
-
-    Configure the host firewall:
-
-    ```bash
-    sudo ufw default deny incoming
-    sudo ufw default allow outgoing
-
-    # Adjust to your port mapping
-    sudo ufw allow 8080/tcp
-    # Only if the host terminates HTTPS
-    sudo ufw allow 443/tcp
-
-    sudo ufw --force enable
-    ```
-
-    <Warning>
-      Docker adds its own iptables rules for published ports ahead of ufw's, so ufw doesn't block
-      them. Publish only the ports you need, bind ports that only local services use to
-      `127.0.0.1` (for example, `-p 127.0.0.1:5432:5432`), and add restrictions for published ports
-      to the `DOCKER-USER` chain.
-    </Warning>
-
-    Watch [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) for new releases, and update your image tags regularly.
-  </Tab>
-  <Tab title="Kubernetes">
-    Apply the restricted Pod Security Standard to the namespace:
-
-    ```yaml
-    apiVersion: v1
-    kind: Namespace
-    metadata:
-      name: infisical
-      labels:
-        pod-security.kubernetes.io/enforce: restricted
-        pod-security.kubernetes.io/audit: restricted
-        pod-security.kubernetes.io/warn: restricted
-    ```
-
-    Set a security context and resource limits on the deployment. A read-only root filesystem needs a writable `/tmp`, which Infisical uses for secret scanning, signing, and SSH certificates:
-
-    ```yaml expandable
-    apiVersion: apps/v1
-    kind: Deployment
-    metadata:
-      name: infisical
-    spec:
-      template:
-        spec:
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 1001
-            fsGroup: 1001
-          containers:
-            - name: infisical
-              image: infisical/infisical:v0.167.20
-              securityContext:
-                readOnlyRootFilesystem: true
-                allowPrivilegeEscalation: false
-                runAsNonRoot: true
-                runAsUser: 1001
-                seccompProfile:
-                  type: RuntimeDefault
-                capabilities:
-                  drop:
-                    - ALL
-              volumeMounts:
-                - name: tmp
-                  mountPath: /tmp
-              resources:
-                limits:
-                  memory: 1000Mi
-                  cpu: 500m
-                requests:
-                  cpu: 350m
-                  memory: 512Mi
-          volumes:
-            - name: tmp
-              emptyDir: {}
-    ```
-
-    If you deploy with the [Helm chart](/self-hosting/deployment-options/kubernetes-helm), it already sets this security context, except for the read-only root filesystem. To turn that on, set `readOnlyRootFilesystem: true` in `infisical.containerSecurityContext` and mount the `emptyDir` at `/tmp` with `infisical.extraVolumes` and `infisical.extraVolumeMounts`.
-
-    Restrict pod traffic with a network policy. Replace the labels with the ones on your ingress controller's namespace and your PostgreSQL and Redis pods, and add egress rules for the other services Infisical connects to, such as SMTP and the destinations of your integrations:
-
-    ```yaml expandable
-    apiVersion: networking.k8s.io/v1
-    kind: NetworkPolicy
-    metadata:
-      name: infisical-netpol
-      namespace: infisical
-    spec:
-      podSelector:
-        matchLabels:
-          app: infisical
-      policyTypes:
-        - Ingress
-        - Egress
-      ingress:
-        - from:
-            - namespaceSelector:
-                matchLabels:
-                  kubernetes.io/metadata.name: ingress-nginx
-          ports:
-            - protocol: TCP
-              port: 8080
-      egress:
-        # DNS
-        - to:
-            - namespaceSelector: {}
-              podSelector:
-                matchLabels:
-                  k8s-app: kube-dns
-          ports:
-            - protocol: UDP
-              port: 53
-            - protocol: TCP
-              port: 53
-        - to:
-            - podSelector:
-                matchLabels:
-                  app: postgres
-          ports:
-            - protocol: TCP
-              port: 5432
-        - to:
-            - podSelector:
-                matchLabels:
-                  app: redis
-          ports:
-            - protocol: TCP
-              port: 6379
-    ```
-
-    Restrict traffic at the infrastructure level too:
-
-    - In the cloud, with AWS security groups, Azure NSGs, or GCP firewall rules: Allow ingress from the load balancer to the service and egress to managed databases, and block all other traffic
-    - On premises: Allow ingress from the ingress controllers and egress to external services, such as databases and SMTP, in the node firewalls
-
-    Run Infisical under a dedicated service account that doesn't mount its token:
-
-    ```yaml
-    apiVersion: v1
-    kind: ServiceAccount
-    metadata:
-      name: infisical
-      namespace: infisical
-    automountServiceAccountToken: false
-    ---
-    apiVersion: apps/v1
-    kind: Deployment
-    metadata:
-      name: infisical
-    spec:
-      template:
-        spec:
-          serviceAccountName: infisical
-    ```
-
-    Serve Infisical through an ingress with TLS:
-
-    ```yaml expandable
-    apiVersion: networking.k8s.io/v1
-    kind: Ingress
-    metadata:
-      name: infisical-ingress
-      namespace: infisical
-      annotations:
-        cert-manager.io/cluster-issuer: "letsencrypt-prod"
-        nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-    spec:
-      ingressClassName: nginx
-      tls:
-        - secretName: infisical-tls
-          hosts:
-            - app.example.com
-      rules:
-        - host: app.example.com
-          http:
-            paths:
-              - path: /
-                pathType: Prefix
-                backend:
-                  service:
-                    name: infisical
-                    port:
-                      number: 8080
-    ```
-
-    Store the sensitive configuration in a Kubernetes secret:
-
-    ```yaml
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: infisical-secrets
-      namespace: infisical
-    type: Opaque
-    stringData:
-      AUTH_SECRET: "<generate-with-openssl-rand-base64-32>"
-      ENCRYPTION_KEY: "<generate-with-openssl-rand-base64-32>"
-      DB_CONNECTION_URI: "<your-postgres-connection-string>"
-      REDIS_URL: "<your-redis-connection-string>"
-      SITE_URL: "<your-site-url>"
-    ```
-
-    Kubernetes only base64-encodes secrets, and doesn't encrypt them at rest unless you turn on etcd encryption. In production:
-
-    - Turn on [etcd encryption at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)
-    - Give only trusted administrators access to etcd and the Kubernetes API
-
-    Add readiness and liveness probes:
-
-    ```yaml
-    containers:
-      - name: infisical
-        readinessProbe:
-          httpGet:
-            path: /api/status
-            port: 8080
-          initialDelaySeconds: 10
-          periodSeconds: 5
-        livenessProbe:
-          httpGet:
-            path: /api/status
-            port: 8080
-          initialDelaySeconds: 30
-          periodSeconds: 10
-    ```
-
-    Use managed PostgreSQL and Redis services rather than in-cluster instances when you can, because they usually handle security, backups, and maintenance better.
-
-    Watch [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) for new releases, and update the image tags in your manifests regularly.
-  </Tab>
-  <Tab title="Linux package">
-    The [Infisical Linux package](/self-hosting/deployment-options/native/linux-package/installation), which you manage with `infisical-ctl`, includes these protections:
-
-    - **Privilege dropping:** `chpst` runs the application as the dedicated `infisical` user, not `root`
-    - **Service supervision:** `runsvdir` supervises the services and restarts them when they stop
-    - **Standard directories:** Application files, data, and logs live in `/opt/infisical-core`, `/var/opt/infisical-core`, and `/var/log/infisical-core`
-
-    The package ships a systemd unit, `infisical-runsvdir.service`, that starts `runsvdir`. Harden it with a drop-in override, which leaves the original unit file unchanged:
-
-    ```bash
-    sudo systemctl edit infisical-runsvdir.service
-    ```
-
-    Add this content to the override file:
-
-    ```ini /etc/systemd/system/infisical-runsvdir.service.d/override.conf expandable
-    [Service]
-    RestartSec=10
-
-    NoNewPrivileges=true
-    PrivateTmp=true
-    ProtectHome=true
-
-    # Read-only filesystem except for these paths
-    ProtectSystem=strict
-    ReadWritePaths=/opt/infisical-core
-    ReadWritePaths=/var/opt/infisical-core
-    ReadWritePaths=/var/log/infisical-core
-
-    RuntimeDirectory=infisical-core
-
-    ProtectKernelModules=true
-    ProtectControlGroups=true
-    RestrictSUIDSGID=true
-
-    # No core dumps
-    LimitCORE=0
-
-    # No swap for this service
-    MemorySwapMax=0
-    ```
-
-    Reload systemd and restart the service:
-
-    ```bash
-    sudo systemctl daemon-reload
-    sudo systemctl restart infisical-runsvdir.service
-    ```
-
-    <Warning>
-      Don't set `User=` or `Group=` in the override. The package drops privileges to the `infisical` user with `chpst`, and these settings conflict with it and break the service.
-    </Warning>
-
-    <Warning>
-      Don't set `ProtectKernelTunables=true`. The `runsvdir-start` script adjusts `/proc/sys/fs/file-max` at startup, and this setting makes `/proc/sys` read-only. The service may still start, but it logs warnings and may perform worse.
-    </Warning>
-
-    Restrict access to `infisical.rb`, which holds credentials:
-
-    ```bash
-    sudo chmod 600 /etc/infisical/infisical.rb
-    sudo chown root:root /etc/infisical/infisical.rb
-    ```
-
-    Use strong keys and encrypted connections in the configuration:
-
-    ```ruby /etc/infisical/infisical.rb
-    # Generate with: openssl rand -base64 32
-    infisical_core['ENCRYPTION_KEY'] = '<secure-random-base64-key>'
-
-    # Generate with: openssl rand -base64 32
-    infisical_core['AUTH_SECRET'] = '<secure-random-base64-key>'
-
-    infisical_core['DB_CONNECTION_URI'] = 'postgres://user:pass@host:5432/db?sslmode=require'
-
-    # TLS for Redis, if your Redis deployment supports it
-    infisical_core['REDIS_URL'] = 'rediss://user:password@redis:6380'
-    ```
-
-    Apply the configuration changes:
-
-    ```bash
-    infisical-ctl reconfigure
-    ```
-
-    Set the ownership and permissions of the Infisical directories:
-
-    ```bash
-    sudo chown -R root:root /opt/infisical-core
-    sudo chmod 755 /opt/infisical-core
-
-    sudo chown -R infisical:infisical /var/opt/infisical-core
-    sudo chmod 750 /var/opt/infisical-core
-
-    sudo chown -R infisical:infisical /var/log/infisical-core
-    sudo chmod 750 /var/log/infisical-core
-    ```
-
-    Turn off swap, so sensitive data isn't written to disk:
-
-    ```bash
-    sudo swapoff -a
-
-    # Keep swap off after a reboot
-    sudo sed -i '/swap/d' /etc/fstab
-    ```
-
-    Turn off core dumps, which can expose encryption keys:
-
-    ```bash
-    echo "* hard core 0" | sudo tee -a /etc/security/limits.conf
-    ulimit -c 0
-    ```
-
-    Synchronize the system clock, which JWT validation and audit log timestamps depend on. Most distributions turn on `systemd-timesyncd` by default, but you can use chrony or ntp instead:
-
-    ```bash
-    timedatectl status
-    sudo systemctl enable --now systemd-timesyncd
-    ```
-
-    Configure the host firewall:
-
-    ```bash
-    sudo ufw default deny incoming
-    sudo ufw default allow outgoing
-
-    sudo ufw allow 8080/tcp
-
-    # Only if Infisical terminates TLS
-    sudo ufw allow 443/tcp
-
-    sudo ufw --force enable
-    ```
-
-    Check the service's health and logs with `infisical-ctl`:
-
-    ```bash
-    infisical-ctl status
-    infisical-ctl tail
-    ```
-
-    Watch the [Infisical releases](https://github.com/Infisical/infisical/releases) for new package versions, and update with your package manager:
-
-    ```bash
-    # Debian and Ubuntu
-    sudo apt-get update && sudo apt-get install --only-upgrade infisical-core
-
-    # RHEL, CentOS, and Amazon Linux
-    sudo yum update infisical-core
-    ```
-
-    Then apply the new version:
-
-    ```bash
-    infisical-ctl reconfigure
-    ```
-  </Tab>
-</Tabs>
+<CardGroup cols={3}>
+  <Card title="Docker" icon="docker" iconType="brands" href="/self-hosting/guides/production-hardening/docker">
+    Harden a Docker deployment of Infisical for production.
+  </Card>
+  <Card title="Kubernetes" icon="settings" href="/self-hosting/guides/production-hardening/kubernetes">
+    Harden a Kubernetes deployment of Infisical for production.
+  </Card>
+  <Card title="Linux package" icon="linux" iconType="brands" href="/self-hosting/guides/production-hardening/linux-package">
+    Harden an Infisical Linux package deployment for production.
+  </Card>
+</CardGroup>
 
 ## Enterprise security features
 
