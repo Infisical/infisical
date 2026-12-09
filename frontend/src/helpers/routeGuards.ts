@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type ParsedLocation, redirect } from "@tanstack/react-router";
 import { AxiosError } from "axios";
-import { addSeconds, formatISO } from "date-fns";
 
 import { createNotification } from "@app/components/notifications";
 import SecurityClient from "@app/components/utilities/SecurityClient";
@@ -9,6 +8,7 @@ import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { isAccountBlockedError, isOrganizationBlockedError } from "@app/helpers/blocklist";
+import { storeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { userKeys } from "@app/hooks/api";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import { authKeys, fetchAuthToken, selectOrganization } from "@app/hooks/api/auth/queries";
@@ -46,13 +46,7 @@ export const authenticateSession = async ({
 
       // persist current URL in session storage so that we can come back to this after successful login. Long enough
       // to find a password and pass MFA: an app's sign-in link (such as an MCP client's) often lands here signed out.
-      sessionStorage.setItem(
-        SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-        JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 300)),
-          data: window.location.href
-        })
-      );
+      storeLoginRedirectUrl();
 
       context.queryClient.removeQueries({
         queryKey: authKeys.getAuthToken

@@ -1,6 +1,5 @@
 import { ReactNode, useState } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
-import { addSeconds, formatISO } from "date-fns";
 import {
   ArrowLeftRightIcon,
   CheckCircle2,
@@ -42,9 +41,9 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
-import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
 import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import { storeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
@@ -96,9 +95,6 @@ const PRODUCT_ACCESS = [
 
 // Preselected when offered, least access first: reading secret values and writes are opted into.
 const DEFAULT_LEVEL_ORDER = ["describe", "read", "full"];
-
-// Long enough to pick an organization and pass its MFA or SSO before returning here.
-const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
 
 const ConsentDetailRow = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex min-h-10 items-center justify-between gap-4 px-3.5 py-2">
@@ -222,13 +218,7 @@ export const OauthConsentPage = () => {
       return;
     }
 
-    sessionStorage.setItem(
-      SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-      JSON.stringify({
-        expiry: formatISO(addSeconds(new Date(), ORG_SWITCH_RETURN_TTL_SECONDS)),
-        data: window.location.href
-      })
-    );
+    storeLoginRedirectUrl();
     navigate({ to: "/login/select-organization", search: { org_id: targetOrganization.id } });
   };
 
