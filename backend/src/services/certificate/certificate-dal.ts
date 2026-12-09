@@ -467,6 +467,7 @@ export const certificateDALFactory = (db: TDbClient) => {
             SELECT certificate_requests."enrollmentType"
             FROM certificate_requests
             WHERE certificate_requests."certificateId" = certificates.id
+              AND certificate_requests."createdAt" <= ?
             ORDER BY certificate_requests."createdAt" ASC
             LIMIT 1
           ),
@@ -476,7 +477,7 @@ export const certificateDALFactory = (db: TDbClient) => {
             ELSE 'api'
           END
         ) IN (${placeholders})`,
-        filters.enrollmentTypes
+        [getOriginatingRequestLatestCreatedAt(), ...filters.enrollmentTypes]
       );
     }
 
