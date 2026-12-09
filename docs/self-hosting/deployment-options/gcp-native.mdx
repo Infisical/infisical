@@ -367,14 +367,9 @@ For production deployments with many users or secrets, increase these values.
                     component: infisical
                 topologyKey: topology.kubernetes.io/zone
 
+    # You create a GKE Ingress yourself, and Cloud Load Balancing replaces ingress-nginx
     ingress:
-      enabled: true
-      hostName: infisical.example.com
-      ingressClassName: gce
-      annotations:
-        kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
-        networking.gke.io/managed-certificates: "infisical-cert"
-      # Cloud Load Balancing replaces the bundled ingress-nginx controller
+      enabled: false
       nginx:
         enabled: false
 
@@ -386,6 +381,8 @@ For production deployments with many users or secrets, increase these values.
     ```
 
     The chart already runs Infisical as a non-root user (UID 1001) with a restricted security context.
+
+    The chart's own ingress always sets `spec.ingressClassName`, which GKE ignores, so the values turn it off. You create a GKE Ingress after you install the chart.
   </Step>
   <Step>
     Reserve a static IP address, and note it:
@@ -403,6 +400,31 @@ For production deployments with many users or secrets, increase these values.
       --namespace infisical \
       --create-namespace \
       --values infisical-values.yaml
+    ```
+  </Step>
+  <Step>
+    Create an Ingress for the chart's service, and apply it. GKE reads the Ingress class only from the `kubernetes.io/ingress.class` annotation:
+
+    ```yaml infisical-ingress.yaml
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: infisical
+      namespace: infisical
+      annotations:
+        kubernetes.io/ingress.class: "gce"
+        kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
+        networking.gke.io/managed-certificates: "infisical-cert"
+    spec:
+      defaultBackend:
+        service:
+          name: infisical-infisical-standalone-infisical
+          port:
+            number: 8080
+    ```
+
+    ```bash
+    kubectl apply -f infisical-ingress.yaml
     ```
   </Step>
   <Step>
@@ -476,13 +498,15 @@ For production deployments with many users or secrets, increase these values.
         kubectl apply -f letsencrypt-prod.yaml
         ```
 
-        In your Helm values, replace the `networking.gke.io/managed-certificates` annotation with the cert-manager annotation, and add a TLS section:
+        In `infisical-ingress.yaml`, replace the `networking.gke.io/managed-certificates` annotation with the cert-manager annotation, add a TLS section, and apply the file again:
 
-        ```yaml infisical-values.yaml
-        ingress:
+        ```yaml infisical-ingress.yaml
+        metadata:
           annotations:
+            kubernetes.io/ingress.class: "gce"
             kubernetes.io/ingress.global-static-ip-name: "infisical-ip"
             cert-manager.io/cluster-issuer: "letsencrypt-prod"
+        spec:
           tls:
             - secretName: infisical-tls
               hosts:
@@ -509,11 +533,10 @@ For production deployments with many users or secrets, increase these values.
     kubectl apply -f frontend-config.yaml
     ```
 
-    Add the annotation to your ingress:
+    Add this annotation to `metadata.annotations` in `infisical-ingress.yaml`, and apply the file again:
 
-    ```yaml
-    annotations:
-      networking.gke.io/v1beta1.FrontendConfig: "ssl-redirect"
+    ```yaml infisical-ingress.yaml
+    networking.gke.io/v1beta1.FrontendConfig: "ssl-redirect"
     ```
   </Step>
   <Step>
@@ -699,7 +722,7 @@ For production deployments with many users or secrets, increase these values.
   <Accordion title="Monitoring and telemetry">
     To view Infisical logs, go to **Logging > Logs Explorer** in the Google Cloud console, and filter on `resource.type="k8s_container" resource.labels.namespace_name="infisical"`.
 
-    To alert on high CPU usage, go to **Monitoring** > **Alerting** in the Google Cloud console, and create a policy on the `kubernetes.io/container/cpu/limit_utilization` metric, filtered to the `infisical` namespace.
+    To alert on high CPU usage, go to **Monitoring** > **Alerting** in the Google Cloud console, and create a policy on the `kubernetes.io/container/cpu/request_utilization` metric, filtered to the `infisical` namespace.
 
     To add an uptime check, go to **Monitoring > Uptime checks** in the Google Cloud console, and create a check for `https://infisical.example.com/api/status` at a frequency such as every minute.
 
