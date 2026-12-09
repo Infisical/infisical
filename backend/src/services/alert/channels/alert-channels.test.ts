@@ -10,6 +10,7 @@ import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotifi
 import {
   AlertChannelType,
   DIRECTED_ALERT_CHANNEL_TYPES,
+  MicrosoftTeamsChannelConfigSchema,
   SlackChannelConfigSchema,
   TAlertPayload,
   WEBHOOK_MAX_HEADERS_LENGTH,
@@ -17,6 +18,10 @@ import {
   WebhookChannelConfigSchema
 } from "../alert-channel-types";
 import { sendEmailNotification } from "./alert-channel-email-fns";
+import {
+  buildMicrosoftTeamsPayload,
+  sendMicrosoftTeamsNotification
+} from "./alert-channel-microsoft-teams-fns";
 import { buildPagerDutyEvent } from "./alert-channel-pagerduty-fns";
 import { ALERT_CHANNEL_REGISTRY } from "./alert-channel-registry";
 import { buildSlackPayload } from "./alert-channel-slack-fns";
@@ -160,6 +165,26 @@ describe("item links", () => {
     expect(items[0].url).toBe(CERT_A_URL);
     expect(items[1]).not.toHaveProperty("url");
   });
+
+  test("microsoft teams links an item's name only when the item has a url, and keeps the overview button", () => {
+    const card = buildMicrosoftTeamsPayload(payloadWithFirstItemUrl()).attachments[0].content;
+    const names = card.body
+      .filter((block) => block.type === "FactSet")
+      .map((block) => block.facts[0].value);
+    expect(names).toEqual([`[api.prod.example.com](${CERT_A_URL})`, "web.example.com"]);
+    expect(card.actions).toEqual([
+      { type: "Action.OpenUrl", title: "View in Infisical", url: "https://app.infisical.com/inventory" }
+    ]);
+  });
+
+  test("microsoft teams still escapes a linked name", () => {
+    const payload = payloadWithFirstItemUrl();
+    payload.items[0].title = "*click* [me]";
+    const names = buildMicrosoftTeamsPayload(payload)
+      .attachments[0].content.body.filter((block) => block.type === "FactSet")
+      .map((block) => block.facts[0].value);
+    expect(names[0]).toBe(`[\\*click\\* \\[me\\]](${CERT_A_URL})`);
+  });
 });
 
 describe("alert description", () => {
@@ -239,14 +264,28 @@ describe("alert description", () => {
       buildPagerDutyEvent(plain, plain.items[0], "a".repeat(32)).payload.custom_details.description
     ).toBeUndefined();
   });
+
+  test("microsoft teams shows the description, escaped, right after the summary", () => {
+    const body = buildMicrosoftTeamsPayload(withDescription("*bold* [x]")).attachments[0].content.body;
+    expect(body[1]).toMatchObject({ type: "TextBlock", text: "2 certificates expiring within 30d" });
+    expect(body[2]).toEqual({ type: "TextBlock", text: "\\*bold\\* \\[x\\]", wrap: true });
+  });
+
+  test("microsoft teams adds no description block when the alert has none", () => {
+    const withBlock = buildMicrosoftTeamsPayload(withDescription("Page the on-call.")).attachments[0].content.body;
+    const without = buildMicrosoftTeamsPayload(samplePayload()).attachments[0].content.body;
+    expect(without).toEqual([withBlock[0], withBlock[1], ...withBlock.slice(3)]);
+  });
 });
 
 describe("alert channel registry", () => {
-  test("exposes all four channels with correct directed flags", () => {
+  test("exposes every channel with correct directed flags", () => {
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.EMAIL].directed).toBe(true);
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.SLACK].directed).toBe(false);
+    expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.SLACK_APP].directed).toBe(false);
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.WEBHOOK].directed).toBe(false);
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.PAGERDUTY].directed).toBe(false);
+    expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.MICROSOFT_TEAMS].directed).toBe(false);
   });
 
   test("each entry is keyed by its own type", () => {
@@ -341,6 +380,57 @@ describe("buildSlackPayload", () => {
     if (headerBlock.type === "header") {
       expect(headerBlock.text.text).toContain("<!channel> ping");
     }
+  });
+});
+
+describe("buildMicrosoftTeamsPayload", () => {
+  const card = (payload: TAlertPayload) => buildMicrosoftTeamsPayload(payload).attachments[0].content;
+
+  test("builds an Adaptive Card envelope with a view button", () => {
+    const payload = samplePayload();
+    const teams = buildMicrosoftTeamsPayload(payload);
+    const content = card(payload);
+
+    expect(teams.type).toBe("message");
+    expect(teams.attachments[0].contentType).toBe("application/vnd.microsoft.card.adaptive");
+    expect(content.type).toBe("AdaptiveCard");
+    expect(content.$schema).toBe("http://adaptivecards.io/schemas/adaptive-card.json");
+    expect(content.version).toBe("1.2");
+    expect(content.body[0]).toMatchObject({
+      type: "TextBlock",
+      weight: "Bolder",
+      text: "Certificate Expiration Alert: prod-cert-expiry"
+    });
+    expect(content.actions).toEqual([
+      { type: "Action.OpenUrl", title: "View in Infisical", url: "https://app.infisical.com/inventory" }
+    ]);
+  });
+
+  test("caps displayed items at 2 and adds a +more indicator", () => {
+    const payload = samplePayload();
+    payload.items.push({ id: "cert-c", title: "extra.example.com" });
+    const body = card(payload).body;
+    expect(body.filter((block) => block.type === "FactSet")).toHaveLength(2);
+    expect(body.some((block) => block.type === "TextBlock" && block.text === "+1 more...")).toBe(true);
+  });
+
+  test("escapes Adaptive Card markdown in resource-controlled values", () => {
+    const payload = samplePayload();
+    payload.alert.name = "*urgent* [ping]";
+    payload.summary = "a_b";
+    payload.items[0].title = "`code`";
+    payload.items[0].fields = [{ label: "Note~", value: "a\\b" }];
+
+    const content = card(payload);
+    expect(content.body[0]).toMatchObject({ text: "Certificate Expiration Alert: \\*urgent\\* \\[ping\\]" });
+    expect(content.body[1]).toMatchObject({ text: "a\\_b" });
+    const facts = content.body.find((block) => block.type === "FactSet")?.facts ?? [];
+    expect(facts).toEqual(
+      expect.arrayContaining([
+        { title: "Name", value: "\\`code\\`" },
+        { title: "Note\\~", value: "a\\\\b" }
+      ])
+    );
   });
 });
 
@@ -621,12 +711,17 @@ describe("webhook alert self-hosting flags", () => {
     expect(WebhookChannelConfigSchema.safeParse({ url: "ftp://example.com/hook" }).success).toBe(false);
   });
 
-  test("leaves Slack strict with both flags on", () => {
+  test("leaves Slack and Microsoft Teams strict with both flags on", () => {
     configState.ALERT_WEBHOOK_ALLOW_HTTP = true;
     configState.ALERT_WEBHOOK_ALLOW_INTERNAL_IP = true;
     expect(SlackChannelConfigSchema.safeParse({ webhookUrl: "http://hooks.slack.com/services/T/B/x" }).success).toBe(
       false
     );
+    expect(
+      MicrosoftTeamsChannelConfigSchema.safeParse({
+        webhookUrl: "http://contoso.webhook.office.com/webhookb2/x"
+      }).success
+    ).toBe(false);
   });
 
   test("passes ALERT_WEBHOOK_ALLOW_INTERNAL_IP to the request", async () => {
@@ -663,6 +758,45 @@ describe("webhook alert self-hosting flags", () => {
     await expect(result).rejects.toBeInstanceOf(BadRequestError);
     await expect(result).rejects.toThrow(/^Webhook URL must use HTTPS\. If you are self-hosting/);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendMicrosoftTeamsNotification", () => {
+  test("posts the Adaptive Card to the webhook URL", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+    const webhookUrl = "https://contoso.webhook.office.com/webhookb2/x";
+    await sendMicrosoftTeamsNotification({ ...baseCtx(), config: { webhookUrl } });
+
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, body, options] = post.mock.calls[0];
+    expect(url).toBe(webhookUrl);
+    expect(body).toEqual(buildMicrosoftTeamsPayload(samplePayload()));
+    expect(options).toMatchObject({ headers: { "Content-Type": "application/json" } });
+    expect(options).not.toHaveProperty("allowPrivateIps");
+  });
+});
+
+describe("MicrosoftTeamsChannelConfigSchema", () => {
+  test("rejects non-https", () => {
+    expect(
+      MicrosoftTeamsChannelConfigSchema.safeParse({
+        webhookUrl: "http://contoso.webhook.office.com/webhookb2/x"
+      }).success
+    ).toBe(false);
+  });
+
+  test("accepts an https URL from any host", () => {
+    expect(
+      MicrosoftTeamsChannelConfigSchema.safeParse({
+        webhookUrl: "https://prod-00.westus.logic.azure.com/workflows/abc"
+      }).success
+    ).toBe(true);
+    expect(
+      MicrosoftTeamsChannelConfigSchema.safeParse({
+        webhookUrl: "https://contoso.webhook.office.com/webhookb2/x"
+      }).success
+    ).toBe(true);
   });
 });
 

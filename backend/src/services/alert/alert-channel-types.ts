@@ -18,7 +18,8 @@ export enum AlertChannelType {
   SLACK = "slack",
   SLACK_APP = "slack-app",
   WEBHOOK = "webhook",
-  PAGERDUTY = "pagerduty"
+  PAGERDUTY = "pagerduty",
+  MICROSOFT_TEAMS = "microsoft-teams"
 }
 
 // Channel types that address individual principals and therefore cannot deliver without recipients.
@@ -294,6 +295,14 @@ export const SlackChannelConfigSchema = z.object({
         return false;
       }
     }, "Slack webhook URL must be from hooks.slack.com")
+});
+
+export const MicrosoftTeamsChannelConfigSchema = z.object({
+  webhookUrl: z
+    .string()
+    .max(2048)
+    .url()
+    .refine((url) => url.startsWith("https://"), "Microsoft Teams webhook URL must use HTTPS")
 });
 
 export const MAX_SLACK_APP_CHANNELS = 20;
