@@ -114,6 +114,12 @@ export const restrictLoginSignup = async ({
         href: `/organizations/${data.organizationId ?? orgId}/billing?${billingSearch.toString()}`
       });
     }
+    const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: orgId });
+    if (loginRedirectUrl) {
+      localStorage.setItem("orgData.id", orgId);
+      window.location.assign(loginRedirectUrl);
+      return;
+    }
     throw redirect({
       to: "/organizations/$orgId/projects",
       params: { orgId }
@@ -283,8 +289,9 @@ export const autoSelectOrganization = async ({
       }
 
       // Check for a stored redirect URL from before login (e.g., deep links like /pam/access)
-      const loginRedirectUrl = consumeLoginRedirectUrl();
+      const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: targetOrgId });
       if (loginRedirectUrl) {
+        localStorage.setItem("orgData.id", targetOrgId);
         window.location.assign(loginRedirectUrl);
         return { autoSelectErrorMessage: undefined };
       }
