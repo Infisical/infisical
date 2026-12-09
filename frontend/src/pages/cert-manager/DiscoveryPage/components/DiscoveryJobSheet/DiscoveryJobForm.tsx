@@ -94,7 +94,7 @@ const STEP_META: Record<
     short: "Namespaces to scan",
     subtitle: "Scan every namespace, or only the ones you list.",
     rightDescription:
-      "The scan reads secrets of type kubernetes.io/tls. The gateway sends Infisical only their certificates, so private keys never reach Infisical.\n\nThe service account needs list on secrets in the namespaces it scans, and get on the kube-system namespace, which identifies the cluster.\n\nAfter each scan, a renewed secret shows only its current certificate and a deleted secret is removed. Namespaces the service account can't list are reported in the scan and left as they are."
+      "The scan reads secrets of type kubernetes.io/tls. The gateway sends Infisical only their certificates, so private keys never reach Infisical.\n\nThe service account needs list on secrets in the namespaces it scans, and get on the kube-system namespace, which identifies the cluster.\n\nAfter each scan, the installation of a renewed secret shows only its current certificate, and the installation of a deleted secret is removed. Namespaces the service account can't list are reported in the scan, and their installations stay as they are."
   },
   [DiscoveryJobStep.Stores]: {
     name: "Stores",

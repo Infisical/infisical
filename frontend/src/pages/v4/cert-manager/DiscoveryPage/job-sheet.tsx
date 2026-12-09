@@ -678,7 +678,7 @@ const JobSheet = ({
           aside: stepAside(
             "The scan reads secrets of type kubernetes.io/tls. The gateway sends Infisical only their certificates, so private keys never reach Infisical.",
             "The service account needs list on secrets in the namespaces it scans, and get on the kube-system namespace, which identifies the cluster.",
-            "After each scan, a renewed secret shows only its current certificate and a deleted secret is removed. Namespaces the service account can't list are reported in the scan and left as they are."
+            "After each scan, the installation of a renewed secret shows only its current certificate, and the installation of a deleted secret is removed. Namespaces the service account can't list are reported in the scan, and their installations stay as they are."
           ),
           validate: check("namespaces"),
           content: <NamespacesStep {...stepProps} />
