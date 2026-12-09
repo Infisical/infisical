@@ -68,6 +68,24 @@ describe("fetchAuthToken", () => {
     expect(getAuthToken()).toBe(fresh);
   });
 
+  test("keeps a newer token another tab supplied while the refresh was pending", async () => {
+    setAuthToken(jwt(nowInSeconds() - 60));
+    let rejectRefresh: (error: unknown) => void = () => {};
+    post.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectRefresh = reject;
+      })
+    );
+
+    const pending = fetchAuthToken();
+    const fromOtherTab = jwt(nowInSeconds() + 900);
+    setAuthToken(fromOtherTab);
+    rejectRefresh(new AxiosError("Network Error"));
+
+    await expect(pending).rejects.toBeInstanceOf(AxiosError);
+    expect(getAuthToken()).toBe(fromOtherTab);
+  });
+
   test("reuses a valid in-memory token without calling the server", async () => {
     const valid = jwt(nowInSeconds() + 900);
     setAuthToken(valid);

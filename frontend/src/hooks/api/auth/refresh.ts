@@ -77,8 +77,11 @@ export const fetchAuthToken = async (): Promise<GetAuthTokenAPI> => {
     })
     .catch((error) => {
       // The refresh token is stale or invalid: drop the in-memory token so a later
-      // call can't reuse it without revalidating, then let the caller handle the error
-      setAuthToken("");
+      // call can't reuse it without revalidating, then let the caller handle the error.
+      // Skip this when another tab broadcast a newer token while the request was pending.
+      if (getAuthToken() === currentToken) {
+        setAuthToken("");
+      }
       throw error;
     })
     .finally(() => {
