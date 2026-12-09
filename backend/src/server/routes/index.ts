@@ -257,6 +257,8 @@ import { auditLogStreamAlertDALFactory } from "@app/services/alert/providers/aud
 import { auditLogStreamAlertProviderFactory } from "@app/services/alert/providers/audit-log-stream-alert-provider";
 import { certManagerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-alert-provider";
 import { certManagerApplicationAlertProviderFactory } from "@app/services/alert/providers/cert-manager-application-alert-provider";
+import { certManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
+import { certManagerCaAlertProviderFactory } from "@app/services/alert/providers/cert-manager-ca-alert-provider";
 import { certManagerCertificateAlertDALFactory } from "@app/services/alert/providers/cert-manager-certificate-alert-dal";
 import { certManagerSignerAlertDALFactory } from "@app/services/alert/providers/cert-manager-signer-alert-dal";
 import { certManagerSignerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-signer-alert-provider";
@@ -1014,6 +1016,7 @@ export const registerRoutes = async (
   const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
   const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
+  const certManagerCaAlertDAL = certManagerCaAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
     projectDAL
@@ -1085,6 +1088,14 @@ export const registerRoutes = async (
     certManagerSignerAlertProviderFactory({
       projectPermissionService,
       certManagerSignerAlertDAL: certManagerSignerAlertDALFactory(db),
+      licenseService,
+      certManagerProjectResolver
+    })
+  );
+  alertProviderRegistry.register(
+    certManagerCaAlertProviderFactory({
+      projectPermissionService,
+      certManagerCaAlertDAL,
       licenseService,
       certManagerProjectResolver
     })
@@ -1294,6 +1305,7 @@ export const registerRoutes = async (
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     orgPermissionService,
     secretsPermissionService,
     orgInviteQuota,
@@ -2604,6 +2616,7 @@ export const registerRoutes = async (
     projectDAL,
     projectsService,
     projectManagementService: domains.projectManagement.projectManagementService,
+    projectRoleService: domains.projectManagement.projectRoleService,
     projectQueue: projectQueueService,
     secretValueTrackingService,
     userDAL,
@@ -4005,6 +4018,8 @@ export const registerRoutes = async (
   });
 
   const internalCertificateAuthorityService = internalCertificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -4140,6 +4155,8 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityService = certificateAuthorityServiceFactory({
+    certManagerCaAlertDAL,
+    alertService,
     projectPermissionService,
     oidcIssuerService,
     instanceConfigService,

@@ -14,7 +14,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import {
   CertManagerNotSetUp,
   useCertManagerProjectId
@@ -51,7 +51,14 @@ const ProjectAuditLogs = ({
   let body = <AuditLogsTab project={{ id: projectId, type: projectType }} />;
   if (activeTab === "settings")
     body = <AuditLogSettings projectId={projectId} projectType={projectType} />;
-  else if (!readable) body = <AccessRestricted requirement="read Audit Logs" />;
+  else if (!readable)
+    body = (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionAuditLogsActions.Read, ProjectPermissionSub.AuditLogs)
+        ]}
+      />
+    );
 
   return (
     <Stack gap={24}>

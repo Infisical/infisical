@@ -2,6 +2,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { ProjectType } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { DynamicSecretStatus } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ServerBusyError } from "@app/lib/errors";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
@@ -364,6 +365,386 @@ describe("MCP tools", () => {
     );
 
     expect((JSON.parse(result.content[0].text) as { id: string }[]).map(({ id }) => id)).toEqual(["replication-id"]);
+  });
+});
+
+describe("dynamic secret tools", () => {
+  const location = { projectId: "project-id", environmentSlug: "dev", secretPath: "/db" };
+  const createdAt = new Date("2026-06-01T00:00:00Z");
+  const dynamicSecret = {
+    id: "dynamic-secret-id",
+    name: "postgres-readonly",
+    type: "sql-database",
+    defaultTTL: "1h",
+    maxTTL: null,
+    status: null,
+    statusDetails: null,
+    encryptedInput: Buffer.from("stored inputs"),
+    folderId: "folder-id",
+    createdAt,
+    updatedAt: createdAt
+  };
+  const getProject = () => vi.fn().mockResolvedValue({ id: "project-id", slug: "project-slug" });
+
+  test("list-dynamic-secrets returns their settings and status without their stored inputs or the provider's error text, and records the list", async () => {
+    const createAuditLog = vi.fn();
+    const listDynamicSecretsByEnv = vi.fn().mockResolvedValue({
+      dynamicSecrets: [
+        {
+          ...dynamicSecret,
+          usernameTemplate: "{{identity.name}}-{{random 5}}",
+          metadata: [{ id: "metadata-id", key: "team", value: "platform" }],
+          status: DynamicSecretStatus.FailedDeletion,
+          statusDetails: "Failed to revoke lease from provider: password authentication failed"
+        }
+      ],
+      environment: "dev",
+      secretPath: "/db",
+      projectId: "project-id"
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-dynamic-secrets", arguments: location },
+      { dynamicSecret: { listDynamicSecretsByEnv }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
+    );
+
+    expect(listDynamicSecretsByEnv).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", environmentSlug: "dev", path: "/db" })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual([
+      {
+        id: "dynamic-secret-id",
+        name: "postgres-readonly",
+        provider: "sql-database",
+        defaultTTL: "1h",
+        maxTTL: null,
+        usernameTemplate: "{{identity.name}}-{{random 5}}",
+        metadata: [{ key: "team", value: "platform" }],
+        status: DynamicSecretStatus.FailedDeletion,
+        createdAt: createdAt.toISOString(),
+        updatedAt: createdAt.toISOString()
+      }
+    ]);
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "project-id",
+        event: {
+          type: EventType.LIST_DYNAMIC_SECRETS,
+          metadata: { environment: "dev", secretPath: "/db", projectId: "project-id" }
+        }
+      })
+    );
+  });
+
+  test("create-dynamic-secret checks the provider's inputs before creating anything", async () => {
+    const create = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "postgres-readonly",
+          defaultTTL: "1h",
+          provider: { type: "sql-database", inputs: { host: "db.internal" } }
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("password");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test("create-dynamic-secret refuses a username template with an unknown variable before creating anything", async () => {
+    const create = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "github-totp",
+          defaultTTL: "1h",
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+          usernameTemplate: "{{identity.email}}"
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("usernameTemplate");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "create-dynamic-secret",
+      {
+        dynamicSecretName: "github-totp",
+        defaultTTL: "1h",
+        provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+      }
+    ],
+    ["update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }]
+  ])("%s refuses more than 50 metadata entries before writing anything", async (tool, args) => {
+    const create = vi.fn();
+    const updateByName = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: tool,
+        arguments: {
+          ...location,
+          ...args,
+          metadata: Array.from({ length: 51 }, (_, i) => ({ key: `key-${i}`, value: "value" }))
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create, updateByName } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("at most 50 metadata entries");
+    expect(create).not.toHaveBeenCalled();
+    expect(updateByName).not.toHaveBeenCalled();
+  });
+
+  // The service checks the metadata against the role, so a role that allows creating only with certain metadata needs it.
+  test("create-dynamic-secret creates it in the project the ID names, with its metadata and username template", async () => {
+    const create = vi.fn().mockResolvedValue({
+      ...dynamicSecret,
+      type: "totp",
+      projectId: "project-id",
+      environment: "dev",
+      secretPath: "/db",
+      gatewayV2Id: null,
+      usernameTemplate: "{{randomUsername}}"
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "github-totp",
+          defaultTTL: "1h",
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+          metadata: [{ key: "team", value: "platform" }],
+          usernameTemplate: "{{randomUsername}}"
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { create } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectSlug: "project-slug",
+        environmentSlug: "dev",
+        path: "/db",
+        name: "github-totp",
+        defaultTTL: "1h",
+        provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } },
+        metadata: [{ key: "team", value: "platform" }],
+        usernameTemplate: "{{randomUsername}}"
+      })
+    );
+  });
+
+  test("update-dynamic-secret replaces the metadata and removes the username template when asked", async () => {
+    const updateByName = vi.fn().mockResolvedValue({
+      dynamicSecret: { ...dynamicSecret, usernameTemplate: null },
+      updatedFields: ["metadata", "usernameTemplate"],
+      projectId: "project-id",
+      environment: "dev",
+      secretPath: "/db"
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "update-dynamic-secret",
+        arguments: {
+          ...location,
+          dynamicSecretName: "postgres-readonly",
+          metadata: [{ key: "team", value: "data" }],
+          usernameTemplate: null
+        }
+      },
+      { projectManagement: { getProject: getProject() }, dynamicSecret: { updateByName } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(updateByName).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "postgres-readonly",
+        metadata: [{ key: "team", value: "data" }],
+        usernameTemplate: null
+      })
+    );
+  });
+
+  // Refused before any lookup, so the error can't tell an existing dynamic secret from a missing one.
+  test.each(
+    [
+      [
+        "create-dynamic-secret",
+        {
+          dynamicSecretName: "totp",
+          defaultTTL: "1h",
+          provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
+        }
+      ],
+      ["update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
+      ["delete-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
+      ["create-dynamic-secret-lease", { dynamicSecretName: "postgres-readonly" }],
+      ["list-dynamic-secret-leases", { dynamicSecretName: "postgres-readonly" }],
+      ["renew-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }],
+      ["revoke-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }]
+    ].flatMap(([tool, args]) =>
+      [OauthScope.SecretsDescribe, OauthScope.SecretsRead].map((scope) => [tool, scope, args] as const)
+    )
+  )("%s refuses a %s connection before looking anything up", async (tool, scope, args) => {
+    const lookUpProject = getProject();
+
+    const result = await callMcp<TToolResult>(
+      [scope],
+      "tools/call",
+      { name: tool, arguments: { ...location, ...(args as object) } },
+      { projectManagement: { getProject: lookUpProject } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Reconnect and choose Full Access");
+    expect(lookUpProject).not.toHaveBeenCalled();
+  });
+
+  test("a folder path is looked up and recorded in its canonical form, so an audit search for /db finds it", async () => {
+    const createAuditLog = vi.fn();
+    const listDynamicSecretsByEnv = vi.fn().mockResolvedValue({ dynamicSecrets: [] });
+
+    await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-dynamic-secrets", arguments: { ...location, secretPath: "//db/" } },
+      { dynamicSecret: { listDynamicSecretsByEnv }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
+    );
+
+    expect(listDynamicSecretsByEnv).toHaveBeenCalledWith(expect.objectContaining({ path: "/db" }));
+    const [[auditLog]] = createAuditLog.mock.calls as [[{ event: { metadata: object } }]];
+    expect(auditLog.event.metadata).toMatchObject({ secretPath: "/db" });
+  });
+
+  test("create-dynamic-secret-lease returns the new credential with the lease, and records the lease", async () => {
+    const createAuditLog = vi.fn();
+    const expireAt = new Date("2026-06-01T01:00:00Z");
+    const create = vi.fn().mockResolvedValue({
+      lease: {
+        id: "lease-id",
+        version: 1,
+        externalEntityId: "infisical-user-abc",
+        expireAt,
+        status: null,
+        statusDetails: null,
+        dynamicSecretId: "dynamic-secret-id",
+        config: null,
+        encryptedLeaseData: Buffer.from("lease data"),
+        createdAt,
+        updatedAt: createdAt
+      },
+      data: { DB_USERNAME: "infisical-user-abc", DB_PASSWORD: "generated-password" },
+      dynamicSecret,
+      projectId: "project-id",
+      environment: "dev",
+      secretPath: "/db"
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-dynamic-secret-lease",
+        arguments: { ...location, dynamicSecretName: "postgres-readonly", ttl: "30m" }
+      },
+      {
+        projectManagement: { getProject: getProject() },
+        dynamicSecretLease: { create },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ projectSlug: "project-slug", name: "postgres-readonly", ttl: "30m" })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      lease: {
+        id: "lease-id",
+        externalEntityId: "infisical-user-abc",
+        expireAt: expireAt.toISOString(),
+        status: null,
+        statusDetails: null,
+        createdAt: createdAt.toISOString()
+      },
+      credentials: { DB_USERNAME: "infisical-user-abc", DB_PASSWORD: "generated-password" }
+    });
+    const [[auditLog]] = createAuditLog.mock.calls as [[{ event: { type: string; metadata: object } }]];
+    expect(auditLog.event.type).toBe(EventType.CREATE_DYNAMIC_SECRET_LEASE);
+    expect(auditLog.event.metadata).toMatchObject({ leaseId: "lease-id", dynamicSecretId: "dynamic-secret-id" });
+  });
+
+  test("create-dynamic-secret-lease records the project the lease was created in if the slug moved to another project", async () => {
+    const createAuditLog = vi.fn();
+    const create = vi.fn().mockResolvedValue({
+      lease: { id: "lease-id", externalEntityId: "infisical-user-abc", expireAt: createdAt, createdAt },
+      data: {},
+      dynamicSecret,
+      projectId: "other-project-id",
+      environment: "dev",
+      secretPath: "/db"
+    });
+
+    await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "create-dynamic-secret-lease", arguments: { ...location, dynamicSecretName: "postgres-readonly" } },
+      {
+        projectManagement: { getProject: getProject() },
+        dynamicSecretLease: { create },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
+      }
+    );
+
+    const [[auditLog]] = createAuditLog.mock.calls as [[{ projectId: string; event: { metadata: object } }]];
+    expect(auditLog.projectId).toBe("other-project-id");
+    expect(auditLog.event.metadata).toMatchObject({ projectId: "other-project-id" });
+  });
+
+  test.each(["30", "forever", "11y"])("create-dynamic-secret-lease refuses the TTL %s", async (ttl) => {
+    const create = vi.fn();
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "create-dynamic-secret-lease", arguments: { ...location, dynamicSecretName: "postgres-readonly", ttl } },
+      { projectManagement: { getProject: getProject() }, dynamicSecretLease: { create } }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Use a duration from 1m to 10y");
+    expect(create).not.toHaveBeenCalled();
   });
 });
 

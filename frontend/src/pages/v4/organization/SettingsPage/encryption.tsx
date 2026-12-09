@@ -41,7 +41,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -255,7 +255,11 @@ export const EncryptionTab = () => {
   return (
     <Stack gap={24}>
       <PageHeader scope={scope} title="Encryption" />
-      {!permissionPending && !canRead && <AccessRestricted requirement="Read KMS" />}
+      {!permissionPending && !canRead && (
+        <AccessRestricted
+          missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Kms)]}
+        />
+      )}
       {canRead && (
         <Card
           variant="framed"

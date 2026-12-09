@@ -45,7 +45,7 @@ import type { TRelayWithAuthMethod } from "@app/hooks/api/relays/types";
 import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { saved, toast } from "../../access/toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, EditDetailsButton, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -359,7 +359,12 @@ export const RelayDetailsByIDPage = () => {
 
   if (permissionPending || (canList && isPending))
     return <Loader size="page" label="Loading relay" />;
-  if (!canList) return <AccessRestricted requirement="list Relays" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)]}
+      />
+    );
   if (!relay)
     return (
       <EmptyState

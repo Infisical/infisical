@@ -845,6 +845,7 @@ export const CertificateIssuanceModal = ({
             <SubjectAltNamesField
               control={control}
               allowedSanTypes={constraints.allowedSanTypes}
+              allowsWildcards={policyData?.allowWildcardCertificates !== false}
               error={
                 (formState.errors as { subjectAltNames?: { message?: string } }).subjectAltNames
                   ?.message

@@ -40,6 +40,7 @@ import {
 } from "@app/components/agent-vault/hooks/hookSchema";
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultHook } from "@app/hooks/api/agentVault/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -294,7 +295,13 @@ export const HookViewSheet = ({
                           hostPattern={service.hostPattern}
                           serviceType={service.type}
                         />
-                        <Link link={{ to: servicesRoute, params: { orgId, projectId } }}>
+                        <Link
+                          link={{
+                            to: servicesRoute,
+                            params: { orgId, projectId },
+                            search: allResourcesSearch
+                          }}
+                        >
                           {service.name}
                         </Link>
                       </Inline>

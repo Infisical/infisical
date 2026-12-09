@@ -759,7 +759,11 @@ const DefaultsFields = ({
         }
         typeLabels={SUBJECT_LABELS}
         shortLabels={SUBJECT_SHORT_LABELS}
-        placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
+        placeholder={(type) =>
+          type === "common_name" && constraints?.allowsWildcards === false
+            ? "e.g. example.com"
+            : SUBJECT_PLACEHOLDERS[type]
+        }
         addReason={subjectAddReason}
         onAdd={() =>
           setDefaults({
@@ -779,7 +783,9 @@ const DefaultsFields = ({
         types={() => constraints?.sanTypes ?? []}
         typeLabels={SAN_LABELS}
         shortLabels={SAN_SHORT_LABELS}
-        placeholder={() => "example.com or *.example.com"}
+        placeholder={() =>
+          constraints?.allowsWildcards === false ? "example.com" : "example.com or *.example.com"
+        }
         addReason={sanAddReason}
         onAdd={() =>
           setDefaults({

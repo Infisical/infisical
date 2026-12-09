@@ -18,7 +18,7 @@ import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Link, useParams } from "@tanstack/react-router";
 
 import type { TPamAccount } from "@app/hooks/api/pam";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
@@ -140,7 +140,7 @@ export const LaunchSessionSheet = ({
       <SheetContent size="xl">
         <SheetAside
           mainLabel="Launch"
-          media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+          media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
           title={account?.name ?? (isPending ? "Loading account" : "Account not found")}
           description={account?.folderName ?? undefined}
           badges={meta && <Badge tone="outline">{meta.name}</Badge>}

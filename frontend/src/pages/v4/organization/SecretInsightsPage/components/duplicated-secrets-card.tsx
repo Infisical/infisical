@@ -25,6 +25,7 @@ import type {
 } from "@app/hooks/api/secretInsights/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
+import { AccessRestricted, orgPermission } from "../../../access/ui";
 import { ValueTrackingPrompt } from "../../../components/secret-value-search/value-tracking-prompt";
 import { useV4Adapter } from "../../../data/adapters";
 import { v4Path } from "../../../links";
@@ -193,11 +194,13 @@ export const DuplicatedSecretsCard = () => {
       {canSearchAllValues ? (
         <DuplicatedSecretsBody orgId={orgId} />
       ) : (
-        <EmptyState
-          size="sm"
-          icon="lock"
-          title="You don't have access to organization-wide duplicates"
-          description="Ask an organization admin for the Search All Secret Values permission under Secrets Management Insights."
+        <AccessRestricted
+          missing={[
+            orgPermission(
+              OrgPermissionSecretsManagementInsightsActions.SearchAllSecretValues,
+              OrgPermissionSubjects.SecretsManagementInsights
+            )
+          ]}
         />
       )}
     </Card>

@@ -24,6 +24,8 @@ import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-uti
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
+import { TAlertServiceFactory } from "@app/services/alert/alert-service";
+import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { isInstanceWidePkiQuota } from "@app/services/certificate-common/certificate-quota-scope";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -163,6 +165,8 @@ import {
 } from "./zerossl/zerossl-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
+  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   certificateAuthorityDAL: Pick<
@@ -234,6 +238,8 @@ type TCertificateAuthorityServiceFactoryDep = {
 export type TCertificateAuthorityServiceFactory = ReturnType<typeof certificateAuthorityServiceFactory>;
 
 export const certificateAuthorityServiceFactory = ({
+  certManagerCaAlertDAL,
+  alertService,
   certificateAuthorityDAL,
   projectDAL,
   telemetryService,
@@ -1113,9 +1119,12 @@ export const certificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
+      projectId: certificateAuthority.projectId,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      certManagerCaAlertDAL,
+      alertService
     });
 
     if (type === CaType.INTERNAL) {
@@ -1367,9 +1376,12 @@ export const certificateAuthorityServiceFactory = ({
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
       caName: certificateAuthority.name,
+      projectId: certificateAuthority.projectId,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
-      caKeySourceService
+      caKeySourceService,
+      certManagerCaAlertDAL,
+      alertService
     });
 
     if (type === CaType.INTERNAL) {

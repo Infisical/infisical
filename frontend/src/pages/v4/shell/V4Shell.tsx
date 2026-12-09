@@ -12,7 +12,7 @@ import { type LinkOptions, useNavigate, useParams, useRouterState } from "@tanst
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { AccessRestricted } from "../access/ui";
+import { AccessRestricted, labelledPermission } from "../access/ui";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
@@ -35,6 +35,7 @@ import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
 import {
   hueOf,
+  ORG_HUE,
   orgSections,
   products,
   productHome,
@@ -187,6 +188,7 @@ export const V4Shell = ({
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
+    located.level === "agent-vault",
     located.level === "agent-vault" ? loadedProjectId : undefined
   );
   const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
@@ -225,7 +227,7 @@ export const V4Shell = ({
 
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
-    media: <Icon name="building" />,
+    media: <Icon name="building" {...hueScope(ORG_HUE)} />,
     href: resolve(`${base}/projects`),
     switcher: {
       label: "Switch organization",
@@ -296,7 +298,17 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
-        ...(at.group ? [{ label: at.group.label, href: resolve(`${base}${at.group.path}`) }] : []),
+        ...(at.group
+          ? [
+              {
+                label: at.group.label,
+                // A group can open a view of its page, such as All resources, that only its search selects.
+                href: resolve(
+                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
+                )
+              }
+            ]
+          : []),
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 
@@ -313,7 +325,7 @@ export const V4Shell = ({
     content = (
       <>
         <PageTitle title={adminOnlyPage.label} />
-        <AccessRestricted requirement="Certificate Management admin" />
+        <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
       </>
     );
   else if (gatedProjectId)

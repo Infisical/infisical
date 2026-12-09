@@ -41,7 +41,7 @@ import {
 
 import { failed, toast } from "../../access/toast";
 import { AutoApprovalOutcome, LinkedRecord } from "../../components/auto-approval-outcome";
-import { ProviderIcon } from "../../components/provider-icon";
+import { ProviderLogo } from "../../components/provider-logo";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import {
@@ -142,7 +142,7 @@ const RequestBody = ({
     <SheetContent size="xl" pending={Boolean(decision) || revoking}>
       <SheetAside
         mainLabel="Request"
-        media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+        media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
         title={request.accountName ?? "Access request"}
         description={`Request from ${request.requesterName}`}
         badges={

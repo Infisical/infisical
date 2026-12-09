@@ -62,7 +62,7 @@ import {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { dismissToast, saved, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 
 const eventLabel = (event: WebhookEvent) => {
@@ -401,7 +401,11 @@ export const WebhooksSettings = () => {
 
   if (permissionPending) return <Card title="Webhooks" />;
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks))
-    return <AccessRestricted requirement="read Webhooks" />;
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks)]}
+      />
+    );
 
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Webhooks);
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Webhooks);

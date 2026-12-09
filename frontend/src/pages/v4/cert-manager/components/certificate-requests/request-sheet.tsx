@@ -595,6 +595,7 @@ export const RequestCertificateSheet = ({
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
             rows={draft.subjectAltNames}
+            allowsWildcards={policy?.allowWildcardCertificates !== false}
             onChange={(subjectAltNames) => patch({ subjectAltNames }, ["subjectAltNames"])}
             allowedTypes={constraints.allowedSanTypes}
             rowErrors={rowErrors}
