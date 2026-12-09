@@ -40,6 +40,8 @@ type SubjectAltNamesFieldProps = {
   shouldUnregister?: boolean;
   namePrefix?: string;
   onDismissCommonNameSan?: (type: CertSubjectAlternativeNameType) => void;
+  /** False when the profile's policy refuses wildcard common names and DNS SANs. */
+  allowsWildcards?: boolean;
 };
 
 export const SubjectAltNamesField = ({
@@ -52,7 +54,8 @@ export const SubjectAltNamesField = ({
   revealPolicyErrors,
   shouldUnregister,
   namePrefix = "subjectAltNames",
-  onDismissCommonNameSan
+  onDismissCommonNameSan,
+  allowsWildcards = true
 }: SubjectAltNamesFieldProps) => {
   const sanTypeLabels = getSanTypeLabels();
   const { subscription } = useSubscription();
@@ -135,7 +138,10 @@ export const SubjectAltNamesField = ({
                             newValue[index] = { ...san, value: nextSanValue };
                             onChange(newValue);
                           }}
-                          placeholder={getSanPlaceholder(san.type)}
+                          placeholder={getSanPlaceholder(
+                            san.type,
+                            allowsWildcards && !areWildcardsUnavailable
+                          )}
                           isError={Boolean(rowError)}
                           readOnly={san.isFromCommonName}
                           className="w-full"

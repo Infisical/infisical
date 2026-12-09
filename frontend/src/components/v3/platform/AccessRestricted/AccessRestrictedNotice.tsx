@@ -4,7 +4,7 @@ import { LockIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../generic/Empty";
 import { cn } from "../../utils";
 import { MissingPermissions } from "./MissingPermissions";
-import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./missingPermissions";
+import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./permissionRequirements";
 
 const NONE: readonly TAccessRestrictedRequirement[] = [];
 
