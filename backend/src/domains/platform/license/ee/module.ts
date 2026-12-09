@@ -12,7 +12,6 @@ export type TLicenseEeDeps = {
     | "LICENSE_SERVER_V2_SERVICE_KEY"
     | "LICENSE_SERVER_URL"
     | "INTERNAL_REGION"
-    | "INFISICAL_PLATFORM_VERSION"
     | "isCloud"
   >;
   instanceOrgs: TInstanceOrgReader;

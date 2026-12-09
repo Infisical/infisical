@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { logger } from "@app/lib/logger";
 
-import { createSelfHostedTokenProvider, TInstanceIdentity } from "./token-provider";
+import { createSelfHostedTokenProvider } from "./token-provider";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
@@ -21,8 +21,8 @@ const makeJwt = (expSeconds: number | null): string => {
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-const provide = (getInstanceIdentity: () => Promise<TInstanceIdentity> = async () => ({})) =>
-  createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL, getInstanceIdentity });
+const provide = (getInstanceOrgId: () => Promise<string | null> = async () => null) =>
+  createSelfHostedTokenProvider(LICENSE_KEY, { serverUrl: SERVER_URL, getInstanceOrgId });
 
 const sentBody = (fetchMock: typeof fetch) => {
   const [, init] = (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [URL, RequestInit];
@@ -123,22 +123,14 @@ describe("createSelfHostedTokenProvider", () => {
   });
 
   test.each([
-    [
-      "the instance's org and version",
-      async () => ({ orgId: ORG_ID, version: "v0.150.0" }),
-      { org_id: ORG_ID, infisical_version: "v0.150.0" }
-    ],
-    [
-      "only the version while the instance has no org",
-      async () => ({ orgId: null, version: "v0.150.0" }),
-      { infisical_version: "v0.150.0" }
-    ],
+    ["the instance's org", async () => ORG_ID, { org_id: ORG_ID }],
+    ["no org while the instance has none", async () => null, {}],
     ["no org when the lookup fails", async () => Promise.reject(new Error("db down")), {}]
-  ])("sends %s at the exchange", async (_name, getInstanceIdentity, wantBody) => {
+  ])("sends %s at the exchange", async (_name, getInstanceOrgId, wantBody) => {
     const fetchMock = mockFetchReturning(makeJwt(nowSeconds() + 3600));
     vi.stubGlobal("fetch", fetchMock);
 
-    await provide(getInstanceIdentity as () => Promise<TInstanceIdentity>).getToken();
+    await provide(getInstanceOrgId as () => Promise<string | null>).getToken();
 
     expect(sentBody(fetchMock)).toEqual(wantBody);
   });

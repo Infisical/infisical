@@ -61,11 +61,7 @@ export type TInstanceOrgReader = { findOldestRootOrgId(): Promise<string | null>
 export type TLicenseServerClientConfig = {
   envConfig: Pick<
     TEnvConfig,
-    | "LICENSE_SERVER_V2_SERVICE_KEY"
-    | "LICENSE_SERVER_URL"
-    | "LICENSE_KEY"
-    | "INTERNAL_REGION"
-    | "INFISICAL_PLATFORM_VERSION"
+    "LICENSE_SERVER_V2_SERVICE_KEY" | "LICENSE_SERVER_URL" | "LICENSE_KEY" | "INTERNAL_REGION"
   >;
   isOffline: boolean;
   instanceOrgs: TInstanceOrgReader;
@@ -168,10 +164,7 @@ const connect = (
       serverUrl,
       auth: createSelfHostedTokenProvider(envConfig.LICENSE_KEY, {
         serverUrl,
-        getInstanceIdentity: async () => ({
-          orgId: await instanceOrgs.findOldestRootOrgId(),
-          version: envConfig.INFISICAL_PLATFORM_VERSION
-        })
+        getInstanceOrgId: () => instanceOrgs.findOldestRootOrgId()
       }),
       isSelfHosted: true,
       reportsUsage: allowsUsageReports(serverUrl),

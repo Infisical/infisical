@@ -11,9 +11,6 @@ export type TLicenseTokenProvider = {
 
 const LICENSE_LOGIN_PATH = "/api/auth/v1/license-login";
 
-// Sent at each exchange so a license locked to one instance can bind to, and then check, this instance's org.
-export type TInstanceIdentity = { orgId?: string | null; version?: string };
-
 const INSTANCE_LOCK_HINTS: Record<string, string> = {
   license_instance_mismatch:
     "This license is locked to another Infisical instance; contact Infisical for a new license or a lock reset.",
@@ -45,7 +42,8 @@ const readJwtExp = (token: string): number | null => {
 
 export const createSelfHostedTokenProvider = (
   licenseKey: string,
-  opts: { serverUrl: string; getInstanceIdentity: () => Promise<TInstanceIdentity> }
+  // The org is sent at each exchange so a license locked to one instance can bind to, and then check, it.
+  opts: { serverUrl: string; getInstanceOrgId: () => Promise<string | null> }
 ): TLicenseTokenProvider => {
   let cachedToken: string | null = null;
   let expiresAtSeconds = 0;
@@ -53,22 +51,22 @@ export const createSelfHostedTokenProvider = (
   let pending: Promise<string> | null = null;
 
   // A failed lookup must not block the exchange: an unbound license still answers, a bound one retries next refresh.
-  const readIdentity = async (): Promise<TInstanceIdentity> => {
+  const readOrgId = async (): Promise<string | null> => {
     try {
-      return await opts.getInstanceIdentity();
+      return await opts.getInstanceOrgId();
     } catch (error) {
       logger.error(error, "license-client: failed to read the instance's org; exchanging without it");
-      return {};
+      return null;
     }
   };
 
   const exchange = async (): Promise<string> => {
     const url = new URL(LICENSE_LOGIN_PATH, opts.serverUrl);
-    const { orgId, version } = await readIdentity();
+    const orgId = await readOrgId();
     const res = await fetch(url, {
       method: "POST",
       headers: { "X-API-KEY": licenseKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ org_id: orgId || undefined, infisical_version: version || undefined }),
+      body: JSON.stringify({ org_id: orgId || undefined }),
       redirect: "manual"
     });
     const requestId = readLicenseRequestId(res);
