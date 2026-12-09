@@ -598,11 +598,13 @@ function EnvironmentTable({
 function KindRowView({
   kind,
   rowKey,
+  rowIndex,
   entries,
   ctx
 }: {
   kind: keyof typeof specs;
   rowKey: string;
+  rowIndex?: number;
   entries: Resource[];
   ctx: RowContext;
 }) {
@@ -632,6 +634,7 @@ function KindRowView({
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
           data-row-key={rowKey}
+          aria-rowindex={rowIndex}
           className={styles.row}
         >
           <SelectCell
@@ -661,6 +664,7 @@ function KindRowView({
       <TableRow
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-row-key={rowKey}
+        aria-rowindex={rowIndex}
         className={styles.row}
         data-expanded={expanded || undefined}
         data-has-selection={
@@ -706,6 +710,7 @@ function KindRowView({
 
 function FolderRowView({
   rowKey,
+  rowIndex,
   entries,
   ctx,
   secretPath,
@@ -713,6 +718,7 @@ function FolderRowView({
   onDelete
 }: {
   rowKey: string;
+  rowIndex?: number;
   entries: Of<"folder">[];
   ctx: RowContext;
   secretPath: string;
@@ -814,6 +820,7 @@ function FolderRowView({
       <TableRow
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-row-key={rowKey}
+        aria-rowindex={rowIndex}
         data-pending={ctx.pending?.[first.id]}
         className={styles.row}
       >
@@ -1011,6 +1018,7 @@ const EMPTY_IMPORT_MESSAGES: Record<ScopeState, string> = {
 
 export function ImportRow({
   rowKey,
+  rowIndex,
   entries,
   ctx,
   source,
@@ -1018,6 +1026,7 @@ export function ImportRow({
   revealAll
 }: {
   rowKey: string;
+  rowIndex?: number;
   entries: Of<"import">[];
   ctx: RowContext;
   source: ImportSource;
@@ -1137,6 +1146,7 @@ export function ImportRow({
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
           data-row-key={rowKey}
+          aria-rowindex={rowIndex}
           className={styles.row}
           data-expanded={expanded || undefined}
           onClick={() => setExpanded(!expanded)}

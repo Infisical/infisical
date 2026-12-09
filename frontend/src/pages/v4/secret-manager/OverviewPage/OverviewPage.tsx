@@ -95,6 +95,7 @@ import type {
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
+import { ROW_WINDOW_THRESHOLD } from "@app/hooks/useRowWindow";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -278,6 +279,7 @@ const sortOptions: {
   }
 ];
 
+const PAGE_SIZES = [100, 250, 500, 1000];
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 const filterRowTypes: Record<ResourceKind, string> = {
   secret: "secret",
@@ -324,7 +326,8 @@ export const OverviewPage = () => {
   const [carriedQuery, setCarriedQuery] = useState<{ path: string; search: string }>();
   const [sort, setSort] = useState<Sort>({ field: "name", direction: "asc" });
   const [paging, setPaging] = useState({ scope: "", page: 1 });
-  const [perPage, setPerPage] = usePageSize("secretOverviewTable", 100);
+  const [savedPerPage, setPerPage] = usePageSize("secretOverviewTable", PAGE_SIZES[0]);
+  const perPage = PAGE_SIZES.includes(savedPerPage) ? savedPerPage : PAGE_SIZES[0];
   const [revealAll, setRevealAll] = useState(false);
   const [showValues, setShowValues] = useState(
     () => localStorage.getItem("overview-reveal-all-values") === "true"
@@ -1001,7 +1004,7 @@ export const OverviewPage = () => {
   const pageCount = Math.max(1, Math.ceil(totalCount / perPage));
   const currentPage = Math.min(page, pageCount);
   const windowRows = ordered;
-  const [virtualRows] = useState(() => localStorage.getItem("overview-virtual-rows") === "on");
+  const windowed = windowRows.length > ROW_WINDOW_THRESHOLD;
   const rowWindow = useRef<WindowedRowsHandle>(null);
   const hadPending = useRef(false);
   useEffect(() => {
@@ -1804,6 +1807,8 @@ export const OverviewPage = () => {
     !loading &&
     totalCount > 0 &&
     !visibleEnvironments.some((environment) => createDenied(environment.value));
+  // aria-rowindex counts the header row, and the quick-add row when it shows.
+  const firstRowIndex = canQuickAdd ? 3 : 2;
   const gate = (reason: string | undefined, node: ReactNode) =>
     reason ? (
       <Tooltip content={reason}>
@@ -2560,7 +2565,7 @@ export const OverviewPage = () => {
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
-                        aria-rowcount={virtualRows ? windowRows.length + 1 : undefined}
+                        aria-rowcount={windowed ? firstRowIndex + windowRows.length - 1 : undefined}
                       >
                         <colgroup>
                           <col className={styles.colIcon} />
@@ -2707,7 +2712,7 @@ export const OverviewPage = () => {
                           )}
                           {!loading && (
                             <WindowedRows
-                              enabled={virtualRows}
+                              enabled={windowed}
                               keys={windowRows.map(([key]) => key)}
                               handle={rowWindow}
                               renderRow={(index) => {
@@ -2718,6 +2723,7 @@ export const OverviewPage = () => {
                                     <ImportRow
                                       key={key}
                                       rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
                                       entries={entries as Of<"import">[]}
                                       ctx={ctx}
                                       source={importSource}
@@ -2730,6 +2736,7 @@ export const OverviewPage = () => {
                                     <FolderRow
                                       key={key}
                                       rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
                                       entries={entries as Of<"folder">[]}
                                       ctx={ctx}
                                       secretPath={childPath(path, first.name)}
@@ -2742,6 +2749,7 @@ export const OverviewPage = () => {
                                     <SecretRow
                                       key={key}
                                       rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
                                       entries={entries as Secret[]}
                                       ctx={ctx}
                                       revealAll={single ? revealAll : showValues}
@@ -2752,6 +2760,7 @@ export const OverviewPage = () => {
                                   <KindRow
                                     key={key}
                                     rowKey={key}
+                                    rowIndex={windowed ? firstRowIndex + index : undefined}
                                     kind={first.kind}
                                     entries={entries}
                                     ctx={ctx}
@@ -2773,7 +2782,7 @@ export const OverviewPage = () => {
                             page={currentPage}
                             total={totalCount}
                             pageSize={perPage}
-                            pageSizeOptions={[10, 20, 50, 100]}
+                            pageSizeOptions={PAGE_SIZES}
                             onPageChange={(value) => {
                               setPage(value);
                               setSelected([]);

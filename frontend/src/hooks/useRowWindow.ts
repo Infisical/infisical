@@ -1,6 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 
+// A page of up to this many rows renders every row, so find-in-page reaches all of them. Larger
+// pages render only the rows near the viewport.
+export const ROW_WINDOW_THRESHOLD = 100;
 const ESTIMATED_ROW_HEIGHT = 40;
 const OVERSCAN = 10;
 
@@ -9,6 +12,7 @@ export type RowWindowItem =
   | { type: "gap"; id: string; height: number; anchor: boolean };
 
 const scrollParent = (node: HTMLElement | null) => {
+  // The table's own container scrolls sideways only, so the search starts above it.
   let current = node?.closest("table")?.parentElement?.parentElement ?? null;
   while (current) {
     const { overflowY } = getComputedStyle(current);
@@ -18,40 +22,61 @@ const scrollParent = (node: HTMLElement | null) => {
   return null;
 };
 
+const rowKeyOf = (target: EventTarget | null, body: HTMLElement) => {
+  let row = target instanceof Element ? target.closest<HTMLElement>("tr") : null;
+  while (row && row.parentElement !== body) row = row.parentElement?.closest("tr") ?? null;
+  while (row && row.dataset.rowKey === undefined)
+    row = row.previousElementSibling as HTMLElement | null;
+  return row?.dataset.rowKey;
+};
+
+// Windows the rows of a table body that scrolls with the page. Each item starts at a row carrying
+// data-row-key (its key in `keys`) and includes the rows after it, up to the next keyed row or
+// spacer. Render `items` in order: a gap is a spacer row with data-spacer, and the gap flagged
+// `anchor` takes `anchorRef`.
 export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string[] }) => {
   const [anchor, setAnchor] = useState<HTMLTableRowElement | null>(null);
   const [margin, setMargin] = useState(0);
-  const [focusedKey, setFocusedKey] = useState<string>();
+  const [printing, setPrinting] = useState(false);
+  // A row holds state of its own (a revealed value, an open editor, an open menu), and all of it
+  // starts with a press or a focus inside the row. Rows touched that way stay mounted.
+  const [touched, setTouched] = useState<string[]>([]);
+  const windowed = enabled && !printing;
   const signature = keys.join("\n");
   const keysRef = useRef(keys);
-  keysRef.current = keys;
+  useLayoutEffect(() => {
+    keysRef.current = keys;
+  });
   const indexByKey = useMemo(
-    () => new Map(keysRef.current.map((key, index) => [key, index])),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => new Map(signature ? signature.split("\n").map((key, index) => [key, index]) : []),
     [signature]
   );
-  const focusedIndex = focusedKey === undefined ? undefined : indexByKey.get(focusedKey);
+  const held = useMemo(
+    () =>
+      touched.flatMap((key) => indexByKey.get(key) ?? []).sort((first, second) => first - second),
+    [touched, indexByKey]
+  );
   const scroller = useMemo(() => scrollParent(anchor), [anchor]);
 
   const virtualizer = useVirtualizer({
     count: keys.length,
-    enabled,
+    enabled: windowed,
     getScrollElement: () => scroller,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
     overscan: OVERSCAN,
     scrollMargin: margin,
     getItemKey: useCallback(
       (index: number) => keysRef.current[index] ?? index,
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- sizes are cached by key, so the cache must be re-read when the keys change
       [signature]
     ),
     rangeExtractor: useCallback(
       (range: Range) => {
         const indexes = defaultRangeExtractor(range);
-        if (focusedIndex === undefined || indexes.includes(focusedIndex)) return indexes;
-        return [...indexes, focusedIndex].sort((a, b) => a - b);
+        if (!held.length) return indexes;
+        return [...new Set([...indexes, ...held])].sort((first, second) => first - second);
       },
-      [focusedIndex]
+      [held]
     )
   });
 
@@ -61,7 +86,8 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
     const nextMargin = Math.round(
       anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
     );
-    setMargin((current) => (Math.abs(current - nextMargin) < 1 ? current : nextMargin));
+    setMargin((current) => (current === nextMargin ? current : nextMargin));
+    // An item is its keyed row plus the rows that follow it (an expanded row's nested table).
     let index: number | undefined;
     let size = 0;
     const flush = () => {
@@ -81,7 +107,6 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
         flush();
         index = indexByKey.get(key);
         size = 0;
-        if (index !== undefined) row.setAttribute("aria-rowindex", String(index + 2));
       }
       if (index !== undefined) size += row.getBoundingClientRect().height;
     });
@@ -89,45 +114,55 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
   }, [anchor, scroller, virtualizer, indexByKey]);
 
   useLayoutEffect(() => {
-    if (enabled) measure();
+    if (windowed) measure();
   });
 
   useLayoutEffect(() => {
     const body = anchor?.parentElement;
-    if (!enabled || !body) return undefined;
+    if (!windowed || !body) return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(body);
-    const onFocus = (event: FocusEvent) => {
-      let row = (event.target as HTMLElement).closest<HTMLElement>("tbody > tr");
-      while (row && row.parentElement !== body)
-        row = row.parentElement?.closest<HTMLElement>("tbody > tr") ?? null;
-      while (row && row.dataset.rowKey === undefined)
-        row = row.previousElementSibling as HTMLElement | null;
-      if (row?.dataset.rowKey !== undefined) setFocusedKey(row.dataset.rowKey);
+    const touch = (event: Event) => {
+      const key = rowKeyOf(event.target, body);
+      if (key !== undefined)
+        setTouched((current) => (current.includes(key) ? current : [...current, key]));
     };
-    body.addEventListener("focusin", onFocus);
+    body.addEventListener("focusin", touch);
+    body.addEventListener("pointerdown", touch, true);
     return () => {
       observer.disconnect();
-      body.removeEventListener("focusin", onFocus);
+      body.removeEventListener("focusin", touch);
+      body.removeEventListener("pointerdown", touch, true);
     };
-  }, [enabled, anchor, measure]);
+  }, [windowed, anchor, measure]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const before = () => setPrinting(true);
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, [enabled]);
 
   const scrollToKey = useCallback(
     (key: string) => {
       const index = indexByKey.get(key);
-      if (index === undefined) return false;
+      if (!windowed || index === undefined) return false;
       virtualizer.scrollToIndex(index, { align: "auto" });
       return true;
     },
-    [indexByKey, virtualizer]
+    [windowed, indexByKey, virtualizer]
   );
 
-  if (!enabled)
+  if (!windowed)
     return {
       items: keys.map((_, index): RowWindowItem => ({ type: "row", index })),
-      rowCount: undefined,
       anchorRef: setAnchor,
-      scrollToKey: undefined
+      scrollToKey
     };
 
   const items: RowWindowItem[] = [];
@@ -147,5 +182,5 @@ export const useRowWindow = ({ enabled, keys }: { enabled: boolean; keys: string
   const rest = margin + virtualizer.getTotalSize() - cursor;
   if (items.length > 1 && rest >= 1)
     items.push({ type: "gap", id: "bottom", height: rest, anchor: false });
-  return { items, rowCount: keys.length + 1, anchorRef: setAnchor, scrollToKey };
+  return { items, anchorRef: setAnchor, scrollToKey };
 };
