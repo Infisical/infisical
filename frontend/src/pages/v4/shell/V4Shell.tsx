@@ -35,6 +35,7 @@ import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
 import {
   hueOf,
+  ORG_HUE,
   orgSections,
   products,
   productHome,
@@ -225,7 +226,7 @@ export const V4Shell = ({
 
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
-    media: <Icon name="building" />,
+    media: <Icon name="building" {...hueScope(ORG_HUE)} />,
     href: resolve(`${base}/projects`),
     switcher: {
       label: "Switch organization",
