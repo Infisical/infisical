@@ -275,11 +275,9 @@ export const SubjectAltNamesField = ({
                     label="SAN type"
                     width="xs"
                     disabledReason={
-                      policy?.isLocked
-                        ? "The certificate policy sets this name"
-                        : row.isFromCommonName
-                          ? COMMON_NAME_SAN_REASON
-                          : undefined
+                      (policy?.isLocked && "The certificate policy sets this name") ||
+                      (row.isFromCommonName && COMMON_NAME_SAN_REASON) ||
+                      undefined
                     }
                     options={[...new Set([row.type, ...allowedTypes])].map((type) =>
                       ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
