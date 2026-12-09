@@ -621,7 +621,7 @@ const scanKubernetesConnection = async (
         // Secrets past the budget are still in the response, so removal treats them as present and keeps their installations.
         if (!chainBudget.charge(chains)) {
           issues.push(
-            `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked`
+            `${cluster.clusterName}: The certificate chains in this cluster add up to more than one scan can import, so ${(secrets.length - index).toLocaleString("en-US")} secrets were not checked. List namespaces on the job to scan the cluster in smaller parts.`
           );
           break;
         }
