@@ -8,10 +8,11 @@ Using Go templates, you can format, combine, and create new key-value pairs from
 When a template is set, only the keys defined in `template.data` are included in the output.
 When no template is set, all fetched secrets are included as-is.
 
-Each secret is available in the template context as `.SECRET_KEY`, which is an object with two accessors:
+Each secret is available in the template context as `.SECRET_KEY`, which is an object with three accessors:
 
 - `.Value`: the secret value.
 - `.SecretPath`: the path of the secret in Infisical.
+- `.Tags`: the slugs of the secret's tags, as a list. A secret without tags has an empty list. See [Filtering secrets by tag](#filtering-secrets-by-tag).
 
 ### Key/value template map
 
@@ -43,6 +44,36 @@ targets:
         {{ $key }}: "{{ $secret.Value }}"
         {{- end }}
 ```
+
+### Filtering secrets by tag
+
+`.Tags` holds tag slugs, the same identifiers the [`tagSlugs` source filter](/integrations/platforms/kubernetes/infisical-static-secret-crd#sources) takes. Use it with the `has` function to choose secrets by their tags in a template. For example, to render every secret except the ones tagged `private`:
+
+```yaml
+targets:
+  - name: public-secrets
+    namespace: default
+    kind: Secret
+    creationPolicy: Owner
+    template:
+      engineVersion: v1
+      data: |
+        {{- range $key, $secret := . }}
+        {{- if not (has "private" $secret.Tags) }}
+        {{ $key }}: "{{ $secret.Value }}"
+        {{- end }}
+        {{- end }}
+```
+
+To fetch only the secrets that have a tag, use the `tagSlugs` source filter instead.
+
+<Note>
+  `.Tags` requires operator v0.11.21 or later.
+</Note>
+
+<Warning>
+  Secrets that come from [secret imports](/documentation/platform/secret-reference#secret-imports) always have an empty `.Tags`, because Infisical doesn't return the tags of imported secrets. A template that leaves out secrets tagged `private` still renders an imported secret with that tag.
+</Warning>
 
 To help transform your secrets further, the operator provides a set of built-in functions that you can use in your templates.
 
