@@ -244,7 +244,7 @@ export type TListPkiApplicationsParams = {
   orderBy?: PkiApplicationOrderBy;
   orderDirection?: OrderByDirection;
   applicationIds?: string[];
-  isMember?: true;
+  isMember?: boolean;
 };
 
 export type TListPkiApplicationsResponse = {

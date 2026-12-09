@@ -44,8 +44,8 @@ import {
   useListWorkspaceGroups
 } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { useGetUser } from "@app/hooks/api/users/queries";
 
+import { useV4Session } from "../session/contract";
 import type { MemberCandidate, PkiApplicationsAdapter } from "./contract";
 import { enrollmentLive } from "./live-enrollment";
 
@@ -55,15 +55,14 @@ const candidates = <T>(
 ) => ({ data: query.data?.map(toCandidate), isPending: query.isPending, error: query.error });
 
 const useJoinApplication = () => {
-  const { data: user } = useGetUser();
+  const { user } = useV4Session();
   const addUserMembers = useAddPkiApplicationUserMembers();
   return {
     isPending: addUserMembers.isPending,
     mutateAsync: ({ applicationId }: { applicationId: string }) =>
       addUserMembers.mutateAsync({
         applicationId,
-        userIds: user ? [user.id] : [],
-        emails: [],
+        userIds: [user.id],
         role: "admin"
       })
   };

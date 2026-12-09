@@ -12,6 +12,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PkiApplicationOrderBy } from "@app/services/pki-application/pki-application-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { booleanSchema } from "../sanitizedSchemas";
 import { registerPkiApplicationAlertRoutes } from "./pki-application-alert-router";
 import { registerPkiApplicationEnrollmentRoutes } from "./pki-application-enrollment-routers";
 import { registerPkiApplicationMembershipRoutes } from "./pki-application-membership-routers";
@@ -119,11 +120,7 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
             return ids.length > 0 ? ids : undefined;
           })
           .pipe(z.array(z.string().uuid()).optional()),
-        isMember: z
-          .literal("true")
-          .transform(() => true as const)
-          .optional()
-          .describe(PKI_APPLICATIONS.LIST.isMember)
+        isMember: booleanSchema.optional().describe(PKI_APPLICATIONS.LIST.isMember)
       }),
       response: {
         200: z.object({

@@ -65,7 +65,7 @@ export type TListPkiApplicationsDTO = {
   orderBy?: PkiApplicationOrderBy;
   orderDirection?: OrderByDirection;
   applicationIds?: string[];
-  isMember?: true;
+  isMember?: boolean;
   projectId: string;
 } & TActorInput;
 

@@ -3123,8 +3123,7 @@ export const PKI_APPLICATIONS = {
     search: "Filter applications whose name or description contains this text.",
     orderBy: "The column to order applications by.",
     orderDirection: "The direction to order applications in.",
-    isMember:
-      "Only return applications you are a member of, directly or through a group. Only true is accepted; leave it out to list every application you can see."
+    isMember: "Set to true to only list applications you are a member of, directly or through a group."
   }
 };
 
