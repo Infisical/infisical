@@ -1,91 +1,81 @@
 ---
-title: "Hardware requirements (self-hosted)"
-sidebarTitle: "Hardware requirements"
-description: "Find out the minimal requirements for operating Infisical."
+title: "System requirements"
+description: "Plan the resources a self-hosted Infisical instance needs."
 ---
 
-This page details the minimum requirements necessary for installing and using Infisical. 
-The actual resource requirements will vary in direct proportion to the operations performed by Infisical and the level of utilization by the end users.
-
-
+These are the minimum resources for a self-hosted Infisical instance. Your exact requirements may vary based on your usage and the number of secrets you store.
 
 ## Deployment sizes
 
-**Small** suitable for most initial production setups, as well as development and testing scenarios.
+- **Small:** Most initial production setups, and development or testing environments
+- **Medium:** Production environments between small and large
+- **Large:** Production environments with a high volume of secret operations, a large number of secrets, or both
 
-**Large** suitable for high-demand production environments, characterized by either a high volume of transactions, large number of secrets, or both.
-
-
-## Hardware requirements
+## Infisical instances
 
 ### Storage
 
-Infisical doesn’t require file storage as all persisted data is saved in the database. 
-However, its logs and metrics are saved to disk for later viewing. As a result, we recommend provisioning 1-2 GB of storage.
+Infisical stores all persistent data in the database, so it doesn't need file storage. The Linux package writes its logs to disk, so provision 1-2 GB of storage for each instance that runs it. Containers write their logs to standard output.
 
-### CPU and memory (per container/instance)
+### CPU and memory
 
-Infisical is stateless and scales horizontally by running across multiple containers/instances. Each instance typically doesn't need more than **2–4 CPU cores** and **4–8 GB** of memory. 
-If you need additional capacity, simply increase the **number** of containers/instances running in parallel.
+Infisical is stateless, so you can add capacity by running more containers or instances in parallel. Each instance usually needs no more than 2-4 CPU cores and 4-8 GB of memory.
 
-| **Deployment Size** | **CPU (Cores, per container)** | **Memory (GB, per container)** | **Recommended Number of Containers** |
-|---------------------|--------------------------------|--------------------------------|--------------------------------------|
-| **Small**           | 2                              | 4                              | 2+                                   |
-| **Medium**          | 2–4                            | 4–8                            | 5+                                   |
-| **Large**           | 2–4                            | 4–8                            | 10+                                  |
+| Deployment size | CPU cores per container | Memory per container (GB) | Containers |
+|-----------------|-------------------------|---------------------------|------------|
+| Small           | 2                       | 4                         | 2+         |
+| Medium          | 2-4                     | 4-8                       | 5+         |
+| Large           | 2-4                     | 4-8                       | 10+        |
 
-> **Note:**  
-> - Adding more containers (horizontal scaling) is generally the best way to handle spikes in secret operations.  
-> - If you prefer, you can increase CPU/memory on a single container (vertical scaling), but horizontal scaling is more flexible and resilient.
+<Note>
+  To handle spikes in secret operations, add containers (horizontal scaling). You can also give one container more CPU and memory (vertical scaling), but adding containers is more flexible and resilient.
+</Note>
 
-## Database & caching layer
+## Database and cache
 
 ### PostgreSQL
 
-PostgreSQL is the only database supported by Infisical. Infisical has been extensively tested with PostgreSQL version 16. We recommend using versions 14 and up for optimal compatibility.
-The compute required for PostgreSQL is largely dependent on the number of secret operations (reads and writes) you expect. The more frequently you read and write secrets, the more compute you'll need.
-You'll notice that storage requirements are high and this is because audit logs are by default stored in the database.
+PostgreSQL is the only database Infisical supports. Infisical is tested most extensively with PostgreSQL 16, and supports version 14 and later.
 
+The compute needed for PostgreSQL depends on how often you read and write secrets.
 
-Recommended resource allocation based on deployment size. You may require more resources if you have a large number of secrets or high transaction volume:
-- **small:** 2 vCPU / 8 GB RAM / 100 GB Disk
-- **medium:** 4vCPU / 16 GB RAM / 200 GB Disk
-- **large:** 8vCPU / 32 GB RAM / 500 GB Disk
+| Deployment size | vCPU | RAM | Disk |
+|-----------------|------|-----|------|
+| Small           | 2    | 8 GB  | 100 GB |
+| Medium          | 4    | 16 GB | 200 GB |
+| Large           | 8    | 32 GB | 500 GB |
+
+<Tip>
+Infisical stores audit logs in the database by default, so plan for more storage than you'd need for the secrets alone.
+</Tip>
 
 ### Redis
 
-Infisical treats Redis as a **required, persistent datastore**. Beyond
-caching, it holds the background job queue, distributed locks, and cross-instance coordination
-state for scheduled jobs. An instance refuses to start unless a Redis
-connection is configured, and a running instance is degraded for as long as Redis is unreachable.
+Infisical uses Redis as a required, persistent datastore. Besides the cache, Redis holds the background job queue, distributed locks, and the state that instances share for scheduled jobs.
 
-<Info>
-**Active-passive** setup is recommended for Redis. **Active-active** setup for Redis hasn't been tested.
-</Info>
+<Note>
+Infisical won't start if it can't connect to Redis. If Redis becomes unreachable while Infisical is running, Infisical stays degraded until Redis is back.
+</Note>
 
 Redis requirements:
 
-- Use Redis versions 6.x or 7.x. We advise upgrading to at least Redis 6.2.
-- Redis Standalone (with or without High Availability) and Redis Sentinel are 
-  supported. See [Redis configuration](/self-hosting/configuration/envars#redis) for the
-  environment variables each mode expects.
-- Redis storage needs are minimal: a setup with 2 vCPU, 4 GB RAM, and 30GB SSD will be sufficient for small deployments.
-- Set cache eviction policy to `noeviction`. Because Redis holds queue and coordination state,
-  evicting keys under memory pressure would silently drop work. This setting is required, not a
-  tuning suggestion.
-- Enable persistence (AOF, or RDB snapshots at minimum) and include Redis in your backup strategy.
-  Pending background jobs (secret rotations, syncs, webhook deliveries) live in Redis; a Redis
-  that comes back empty loses them.
-- Because Redis is a hard dependency, give it the same availability target as the Infisical
-  instances themselves. A single unreplicated Redis is a single point of failure for the whole
-  deployment.
+- Use Redis 6.x, 7.x, or 8.x, at least version 6.2
+- Run Redis Standalone (with or without high availability), Redis Sentinel, or Redis Cluster (see [Redis configuration](/self-hosting/configuration/envars#redis) for the environment variables each mode needs)
+- For small deployments, 2 vCPU, 4 GB RAM, and 30 GB SSD is enough
+- Set the eviction policy to `noeviction`. Because Redis holds queue and coordination state, evicting keys under memory pressure would silently drop work
+- Enable persistence (AOF, or RDB snapshots at minimum) and back up Redis, because pending background jobs such as secret rotations, syncs, and webhook deliveries are lost if Redis restarts empty
+- Give Redis the same availability target as your Infisical instances. A single Redis without replicas can take the whole deployment down
+
+<Info>
+  We recommend running Redis in an active-passive setup. Infisical hasn't been tested with active-active Redis.
+</Info>
 
 ## Supported web browsers
 
-Infisical supports a range of web browsers. However, features such as browser-based CLI login only work on Google Chrome and Firefox at the moment.
+Infisical supports the following browsers. Browser-based CLI login currently only works on Google Chrome and Firefox.
 
 - [Mozilla Firefox](https://www.mozilla.org/en-US/firefox/new/)
-- [Google Chrome](https://www.google.com/chrome/) 
+- [Google Chrome](https://www.google.com/chrome/)
 - [Chromium](https://www.chromium.org/getting-involved/dev-channel/)
 - [Apple Safari](https://www.apple.com/safari/)
-- [Microsoft Edge](https://www.microsoft.com/en-us/edge?form=MA13FJ)
+- [Microsoft Edge](https://www.microsoft.com/en-us/edge)

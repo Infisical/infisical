@@ -1428,11 +1428,18 @@
                     ]
                   },
                   "self-hosting/guides/rotating-the-encryption-key",
-                  "self-hosting/guides/monitoring-telemetry",
-                  "self-hosting/guides/mongo-to-postgres"
+                  "self-hosting/guides/mongo-to-postgres",
+                  {
+                    "group": "Monitoring",
+                    "pages": [
+                      "self-hosting/guides/monitoring-telemetry",
+                      "self-hosting/guides/metric-meters",
+                      "self-hosting/guides/metrics-reference"
+                    ]
+                  },
+                  "self-hosting/faq"
                 ]
-              },
-              "self-hosting/faq"
+              }
             ]
           },
           {
