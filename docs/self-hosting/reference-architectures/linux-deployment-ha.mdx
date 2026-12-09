@@ -184,7 +184,9 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
               password: your_replication_password
           pg_hba:
             - local all all peer
-            - host replication replicator 10.0.0.0/24 scram-sha-256
+            - host replication replicator 10.0.0.6/32 scram-sha-256
+            - host replication replicator 10.0.0.7/32 scram-sha-256
+            - host replication replicator 10.0.0.8/32 scram-sha-256
             - host all postgres 10.0.0.6/32 scram-sha-256
             - host all postgres 10.0.0.7/32 scram-sha-256
             - host all postgres 10.0.0.8/32 scram-sha-256
@@ -418,7 +420,13 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the four `REDIS_` settings with `REDIS_URL` for your Redis service. `HOST` set to `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it. Set `SITE_URL` to the address users open Infisical at, through your external load balancer.
+    Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. In the file:
+
+    - Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node
+    - If you use managed PostgreSQL, set `DB_CONNECTION_URI` to your PostgreSQL service
+    - If you use managed Redis, replace the four `REDIS_` settings with `REDIS_URL` for your Redis service
+    - `HOST` set to `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it
+    - Set `SITE_URL` to the address users open Infisical at: your external load balancer, or `http://10.0.0.2` if you don't have one
 
     ```ruby infisical.rb
     infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
@@ -433,12 +441,6 @@ On each Infisical node:
     infisical_core['HOST'] = '0.0.0.0'
     infisical_core['PORT'] = 8080
     infisical_core['SITE_URL'] = 'https://<your-domain>'
-    ```
-
-    The file holds secrets, so make it readable only by root:
-
-    ```bash
-    sudo chmod 600 /etc/infisical/infisical.rb
     ```
   </Step>
   <Step>
