@@ -362,7 +362,7 @@ export type TUpdateAlertDTO = {
   channels?: TAlertChannelInput[];
 };
 
-const normalizeWebhookUrl = (url?: string) => {
+export const normalizeWebhookUrl = (url?: string) => {
   try {
     return new URL(url ?? "").href;
   } catch {
