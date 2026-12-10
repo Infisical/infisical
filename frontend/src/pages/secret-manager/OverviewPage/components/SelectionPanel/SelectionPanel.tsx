@@ -475,6 +475,17 @@ export const SelectionPanel = ({
           ))
     );
 
+  let clipboardDisabledReason = "You don't have permission to read some of the selected values";
+  if (selectedSecretEntries.length === 0)
+    clipboardDisabledReason = "Select at least one secret to copy";
+  else if (areFoldersSelected)
+    clipboardDisabledReason = "Folders can't be copied to the clipboard. Deselect them first.";
+  else if (areRotationsSelected)
+    clipboardDisabledReason = "Secret rotations can't be copied to the clipboard";
+  else if (hasUnmaterializedSecretSelection)
+    clipboardDisabledReason =
+      "Unavailable secrets cannot be copied. Select materialized secrets only";
+
   const handleCopyToClipboard = async () => {
     if (isClipboardDisabled || isCopying) return;
     if (
@@ -640,10 +651,20 @@ export const SelectionPanel = ({
                 </TooltipTrigger>
                 <TooltipContent>{copyDisabledReason}</TooltipContent>
               </Tooltip>
-              <DropdownMenuItem isDisabled={isClipboardDisabled} onSelect={handleCopyToClipboard}>
-                <ClipboardIcon />
-                Copy to Clipboard
-              </DropdownMenuItem>
+              <Tooltip open={isClipboardDisabled ? undefined : false}>
+                <TooltipTrigger asChild>
+                  <span>
+                    <DropdownMenuItem
+                      isDisabled={isClipboardDisabled}
+                      onSelect={handleCopyToClipboard}
+                    >
+                      <ClipboardIcon />
+                      Copy to Clipboard
+                    </DropdownMenuItem>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{clipboardDisabledReason}</TooltipContent>
+              </Tooltip>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

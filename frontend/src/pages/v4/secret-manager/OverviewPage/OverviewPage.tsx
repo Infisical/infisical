@@ -1944,7 +1944,6 @@ export const OverviewPage = () => {
   const rotationsSelected = selectedEntries.some((entry) => entry.kind === "rotation");
   const honeySelected = selectedSecrets.some((secret) => secret.honeyToken);
   const managedSelected = selectedSecrets.some((secret) => secret.managedBy || secret.honeyToken);
-  const deleteBlocked = rotationsSelected || managedSelected;
   let moveBlock: string | undefined;
   if (honeySelected) moveBlock = "Moving honey tokens is not supported";
   else if (
@@ -1962,11 +1961,25 @@ export const OverviewPage = () => {
     new Set([...selectedSecrets, ...selectedFolders].map((entry) => entry.environment)).size > 1
   )
     bulkCopyBlock = "Select secrets from one environment to copy";
-  const clipboardBlock =
-    !selectedSecrets.length ||
-    selectedFolders.length > 0 ||
-    rotationsSelected ||
-    selectedSecrets.some((secret) => secret.value.status === "unreadable");
+  let clipboardBlock: string | undefined;
+  if (!selectedSecrets.length) clipboardBlock = "Select at least one secret to copy";
+  else if (selectedFolders.length)
+    clipboardBlock = "Folders can't be copied to the clipboard. Deselect them first.";
+  else if (rotationsSelected) clipboardBlock = "Secret rotations can't be copied to the clipboard";
+  else if (selectedSecrets.some((secret) => secret.value.status === "unreadable"))
+    clipboardBlock = "You don't have permission to read some of the selected values";
+  let tagBlock = writeBlock;
+  if (!tagBlock && !selectedSecrets.length)
+    tagBlock = "Tags apply to secrets, and none are selected";
+  let deleteBlock = writeBlock;
+  if (!deleteBlock && rotationsSelected)
+    deleteBlock = "Secret rotations are deleted from their own row menu";
+  else if (!deleteBlock && honeySelected)
+    deleteBlock = "Honey tokens are deleted from their own row menu";
+  else if (!deleteBlock && managedSelected)
+    deleteBlock =
+      "Rotated secrets are managed by their secret rotation. Delete the rotation instead.";
+  else if (!deleteBlock && !deletable.length) deleteBlock = "Nothing selected can be deleted";
   const groupByEnvironment = <T extends Resource, V>(entries: T[], map: (entry: T) => V) =>
     entries.reduce<Record<string, V[]>>(
       (byEnvironment, entry) => ({
@@ -2859,7 +2872,7 @@ export const OverviewPage = () => {
                     {
                       label: commitLabel(pendingHere.length),
                       icon: "check",
-                      disabled: Boolean(writeBlock),
+                      disabledReason: writeBlock,
                       onClick: () => commitChanges(pendingHere, "")
                     }
                   ]}
@@ -2874,26 +2887,26 @@ export const OverviewPage = () => {
                     {
                       label: "Add tags",
                       icon: "plus",
-                      disabled: Boolean(writeBlock) || !selectedSecrets.length,
+                      disabledReason: tagBlock,
                       onClick: () => setTagging(selectedSecrets)
                     },
                     {
                       label: "Move",
                       icon: "folder",
-                      disabled: Boolean(writeBlock || moveBlock),
+                      disabledReason: writeBlock ?? moveBlock,
                       onClick: () => setMoving(selectedEntries)
                     },
                     {
                       label: "Copy to clipboard",
                       icon: "copy",
-                      disabled: Boolean(clipboardBlock),
+                      disabledReason: clipboardBlock,
                       onClick: copySelectionToClipboard
                     },
                     {
                       label: "Delete",
                       icon: "trash",
                       danger: true,
-                      disabled: Boolean(writeBlock) || !deletable.length || deleteBlocked,
+                      disabledReason: deleteBlock,
                       onClick: () => setDeleting(deletable)
                     }
                   ]}
