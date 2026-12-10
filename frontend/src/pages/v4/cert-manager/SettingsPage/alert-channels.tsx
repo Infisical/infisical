@@ -281,7 +281,7 @@ const EmailRecipientsField = ({
       description={
         [
           allowEmailAddresses
-            ? "Pick organization members or type an email address on a verified email domain."
+            ? `Pick ${pickable}, or type an email address on a verified email domain.`
             : undefined,
           also.length ? `Also sent to ${also.join(" and ")}.` : undefined
         ]
@@ -295,11 +295,7 @@ const EmailRecipientsField = ({
         options={options}
         value={selected}
         onChange={setEmails}
-        placeholder={
-          allowEmailAddresses
-            ? "Select members or type an email"
-            : `Select ${groupOptions ? "members or groups" : "members"}`
-        }
+        placeholder={`Select ${groupOptions ? "members or groups" : "members"}${allowEmailAddresses ? ", or type an email" : ""}`}
         noMatchText={
           allowEmailAddresses
             ? "No matching members. Type a full email to add it."
