@@ -281,7 +281,7 @@ const EmailRecipientsField = ({
       description={
         [
           allowEmailAddresses
-            ? `Pick ${pickable}, or type an email address on a verified email domain.`
+            ? `Pick ${groupOptions ? "members or groups" : "members"}, or type an email address on a verified email domain.`
             : undefined,
           also.length ? `Also sent to ${also.join(" and ")}.` : undefined
         ]
