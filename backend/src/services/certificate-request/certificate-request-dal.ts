@@ -117,6 +117,9 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
       if (errorMessage !== undefined) {
         updateData.errorMessage = errorMessage;
       }
+      if (status === CertificateRequestStatus.FAILED || status === CertificateRequestStatus.REJECTED) {
+        updateData.encryptedPrivateKey = null;
+      }
       const [updated] = await (tx || db)(TableName.CertificateRequests)
         .where({ id })
         .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
@@ -136,6 +139,28 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
         .update({ pendingMessage });
     } catch (error) {
       throw new DatabaseError({ error, name: "Set certificate request pending message" });
+    }
+  };
+
+  const saveExternalCaResumeState = async (
+    id: string,
+    { metadataPatch, encryptedPrivateKey }: { metadataPatch: Record<string, unknown>; encryptedPrivateKey?: Buffer }
+  ): Promise<TCertificateRequests | null> => {
+    try {
+      const [updated] = await db(TableName.CertificateRequests)
+        .where({ id })
+        .where("status", CertificateRequestStatus.PENDING)
+        .update({
+          metadata: db.raw(
+            `(COALESCE(CASE WHEN "metadata" ~ '^\\s*\\{' THEN "metadata"::jsonb END, '{}'::jsonb) || ?::jsonb)::text`,
+            [JSON.stringify(metadataPatch)]
+          ) as unknown as string,
+          ...(encryptedPrivateKey && { encryptedPrivateKey })
+        })
+        .returning("*");
+      return updated ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save external CA resume state on certificate request" });
     }
   };
 
@@ -169,7 +194,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
           CertificateRequestStatus.PENDING_VALIDATION,
           CertificateRequestStatus.ISSUED
         ])
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {
@@ -195,7 +225,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
               void issuedWithoutCertificate.where("status", CertificateRequestStatus.ISSUED).whereNull("certificateId");
             });
         })
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {
@@ -594,6 +629,7 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     findPendingValidationByCaType,
     transitionFromPending,
     setPendingMessage,
+    saveExternalCaResumeState,
     transitionToPendingValidation,
     attachCertificate,
     attachCertificateIfUnlinked,

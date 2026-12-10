@@ -8,7 +8,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -19,6 +19,10 @@ import {
   listDigiCertProducts
 } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import {
   DigiCertExternalMetadataSchema,
   TDigiCertExternalMetadata
@@ -49,10 +53,12 @@ import { ACME_DNS_PROVIDER_APP_CONNECTION_MAP } from "../acme/acme-certificate-a
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
+  caTlsVerificationError,
   caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
-  externalCaNotSavedError
+  externalCaNotSavedError,
+  isCaRequestNeverSent
 } from "../certificate-authority-errors";
 import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
@@ -769,6 +775,20 @@ export const DigiCertCertificateAuthorityFns = ({
       "cannot_renew_expired_order",
       "product_not_eligible_for_renewal"
     ];
+    const toOrderPlacementError = (error: unknown) => {
+      if (isCaRequestNeverSent(error)) return new RetryableCaError((error as Error).message);
+      if (error instanceof InternalServerError && (error as InternalServerError & { status?: number }).status === 429) {
+        return new RetryableCaError(error.message);
+      }
+      const tlsError = caTlsVerificationError("DigiCert CertCentral", error);
+      if (tlsError) return tlsError;
+      if (error instanceof InternalServerError) {
+        return new CaOrderOutcomeUnknownError(
+          `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`
+        );
+      }
+      return error;
+    };
     let orderResponse: TPlaceOrderResponse;
     try {
       orderResponse = await client.placeOrder<TPlaceOrderResponse>(productNameId, {
@@ -783,9 +803,13 @@ export const DigiCertCertificateAuthorityFns = ({
         logger.warn(
           `DigiCert rejected renewal linkage (renewal_of_order_id=${renewalOfOrderId}) as not eligible; retrying as a fresh order [caId=${caId}]`
         );
-        orderResponse = await client.placeOrder<TPlaceOrderResponse>(productNameId, baseOrderPayload);
+        orderResponse = await client
+          .placeOrder<TPlaceOrderResponse>(productNameId, baseOrderPayload)
+          .catch((retryError: unknown) => {
+            throw toOrderPlacementError(retryError);
+          });
       } else {
-        throw err;
+        throw toOrderPlacementError(err);
       }
     }
 
