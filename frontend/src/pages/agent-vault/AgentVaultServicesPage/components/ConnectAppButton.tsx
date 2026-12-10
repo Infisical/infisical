@@ -187,8 +187,8 @@ export const ConnectAppButton = ({
               {neverConnectedNames.length ? (
                 <>
                   {notConnectedText(neverConnectedNames)} Start{" "}
-                  {neverConnectedNames.length === 1 ? "it" : "them"} with <Mono>--mcp-port</Mono>{" "}
-                  so members can connect apps.
+                  {neverConnectedNames.length === 1 ? "it" : "them"} with <Mono>--mcp-port</Mono> so
+                  members can connect apps.
                 </>
               ) : (
                 "Turn on a proxy's MCP endpoint so members can connect apps."
