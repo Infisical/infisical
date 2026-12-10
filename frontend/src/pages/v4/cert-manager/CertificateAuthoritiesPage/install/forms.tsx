@@ -166,8 +166,8 @@ export const InternalInstallForm = ({
           {isPending ? (
             <Skeleton height={32} />
           ) : (
-            <Select
-              aria-label="Parent CA"
+            <Combobox
+              label="Parent CA"
               placeholder="Select a parent CA"
               value={parent?.id ?? ""}
               invalid={Boolean(errors.parent)}
@@ -195,8 +195,8 @@ export const InternalInstallForm = ({
           />
         </Field>
         <Field label="Path length">
-          <Select
-            aria-label="Path length"
+          <Combobox
+            label="Path length"
             value={pathLength}
             options={pathOptions(pathChoices)}
             onValueChange={setMaxPathLength}

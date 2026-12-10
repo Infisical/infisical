@@ -1,113 +1,90 @@
 ---
 title: "Install Infisical with a Linux package"
 sidebarTitle: "Installation"
-description: "Learn how to deploy Infisical using the Linux package"
+description: "Run Infisical on a Linux server without containers."
 ---
 
-Infisical can be deployed on Linux virtual machines without the need for containers using our standalone Linux packages. 
-These packages are available in both .deb (for Debian-based systems) and .rpm (for RHEL-based systems) formats.
-The installation includes the Infisical service, along with a CLI tool (infisical-ctl) to help you manage configurations, startup, and application logging. 
-This approach is ideal for environments where containerization isn't desired, while still providing a lightweight deployment option.
+The Infisical Linux package installs Infisical directly on a Linux server without the need for containers. It's available as a .deb package for Debian-based systems and an .rpm package for RHEL-based systems. The package includes the Infisical service and `infisical-ctl`, a CLI that helps you manage its configuration, startup, and logs.
 
 ## Prerequisites
 
-This installation method only provides the Infisical application. You're responsible for configuring both PostgreSQL and Redis, either by using managed services (e.g., AWS RDS, Azure Database, GCP Cloud SQL/Memorystore) or by deploying them manually in your on-prem environment. 
-Please ensure you have the following before beginning installation of Infisical:
+- An AMD64 Linux server running Debian, Ubuntu, or a RHEL-based distribution
+- A running PostgreSQL database, version 14 or later
+- A running Redis instance, version 6.x, 7.x, or 8.x
 
-- A Linux server running a Debian/Ubuntu or RHEL-based distribution
-- A running PostgreSQL database instance (version 14 and up)
-- A running Redis database instance (versions 6.x, 7.x, or 8.x)
+<Note>
+The package includes only Infisical. You'll need to set up PostgreSQL and Redis yourself, either as managed services (e.g., Amazon RDS, Azure Database, Cloud SQL, Memorystore) or on your own servers.
+</Note>
 
-## Installation steps
+## Install Infisical
 
 <Steps>
+  <Step>
+    Add the Infisical repository and install the package:
 
-  <Step title="Install the Infisical Package">
-  Select your Linux distribution to get started. Only AMD64-based systems are supported at this time, ARM support is coming soon.
+    <CodeGroup>
+    ```bash Debian/Ubuntu
+    curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
+    sudo apt-get update && sudo apt-get install -y infisical-core
+    ```
 
-  <Tabs>
-    <Tab title="Debian/Ubuntu">
-
-    <Warning>
-      As of October 10, 2025, all future releases for Debian/Ubuntu will be distributed via the official Infisical repository at https://artifacts-infisical-core.infisical.com.
-      No new releases will be published for Debian/Ubuntu on Cloudsmith going forward.
-    </Warning>
-
-      Add the Infisical repository:
-      ```bash
-      curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
-      ```
-
-      Install Infisical:
-      ```bash
-      sudo apt-get update && sudo apt-get install -y infisical-core
-      ```
-
-      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported. The base64 `ENCRYPTION_KEY` in the configuration example below requires Infisical v0.167.18 or later.
-
-  </Tab>
-    <Tab title="RedHat/CentOS/Amazon Linux">
+    ```bash Red Hat/CentOS/Amazon Linux
+    curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
+    sudo yum install infisical-core
+    ```
+    </CodeGroup>
 
     <Warning>
-      As of October 10, 2025, all future releases for Red Hat/CentOS/Amazon Linux will be distributed via the official Infisical repository at https://artifacts-infisical-core.infisical.com.
-      No new releases will be published for Red Hat/CentOS/Amazon Linux on Cloudsmith going forward.
+      Since October 10, 2025, Infisical publishes new Linux packages only to `artifacts-infisical-core.infisical.com`, not to Cloudsmith.
     </Warning>
 
-      Add the Infisical repository:
-      ```bash
-      curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
-      ```
+    For production use,we recommend pinning a specific [version](https://github.com/Infisical/infisical/releases), from `infisical-core-0.150.0~nightly~20251005` or later.
 
-      Install Infisical:
-      ```bash
-      sudo yum install infisical-core
-      ```
+    Check that `infisical-ctl` is installed:
 
-      > **Note**: For production use, we recommend locking to a specific version to ensure consistency. [View available versions](https://github.com/Infisical/infisical/releases). All versions from `infisical-core-0.150.0~nightly~20251005` and above are supported. The base64 `ENCRYPTION_KEY` in the configuration example below requires Infisical v0.167.18 or later.
-      
-    </Tab>
-  </Tabs>
-
-  Verify the installation:
-  ```bash
-  infisical-ctl help
-  ```
+    ```bash
+    infisical-ctl help
+    ```
   </Step>
 
-  <Step title="Create the Configuration File">
-  Create an `infisical.rb` file at `/etc/infisical`. This file contains your database connection strings and other runtime settings.
+  <Step>
+    Generate an encryption key and an auth secret, and run the command once for each:
 
-  ```ruby
-  # Important: Replace with secure values in production
-  infisical_core['ENCRYPTION_KEY'] = 'UbChdPj0wRvylLT0eGqDdJdyHmT8/CKnaKpKO01p+kY='
-  infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
+    ```bash
+    openssl rand -base64 32
+    ```
 
-  # Example database connection strings
-  infisical_core['DB_CONNECTION_URI'] = 'postgres://<db-username>:<db-password>@<db-host>:<db-port>/<db-name>'
-  infisical_core['REDIS_URL'] = 'redis://<redis-host>:<redis-port>'
-  ```
+    Create the configuration file `/etc/infisical/infisical.rb` with the two values and your connection strings. It accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
 
-  See the full list of options in our [configuration documentation](/self-hosting/configuration/envars).
+    ```ruby infisical.rb
+    infisical_core['ENCRYPTION_KEY'] = '<encryption-key>'
+    infisical_core['AUTH_SECRET'] = '<auth-secret>'
+
+    infisical_core['DB_CONNECTION_URI'] = 'postgres://<db-username>:<db-password>@<db-host>:<db-port>/<db-name>'
+    infisical_core['REDIS_URL'] = 'redis://<redis-host>:<redis-port>'
+    ```
+
+    The base64 `ENCRYPTION_KEY` format in this example requires Infisical v0.167.18 or later.
   </Step>
 
-  <Step title="Start Infisical">
-  1. Start the Infisical service:
+  <Step>
+    Start Infisical:
+
     ```bash
     infisical-ctl reconfigure
     ```
-    The server runs on port `8080` by default (customizable in `infisical.rb`).
 
-  2. Check the service status:
-      ```bash
-      infisical-ctl status
-      ```
-
-    View the service logs in real-time:
-      ```bash
-      infisical-ctl tail
-      ```
+    Infisical listens on port `8080` by default. You can change the port in `infisical.rb`.
   </Step>
 
+  <Step>
+    Check the service status, and follow its logs:
+
+    ```bash
+    infisical-ctl status
+    infisical-ctl tail
+    ```
+  </Step>
 </Steps>
 
 ## Platform support
@@ -118,11 +95,11 @@ Infisical is built for Linux-based systems. It isn't supported on Microsoft Wind
 ### Unsupported Linux distributions and Unix-like systems
 Infisical isn't tested or officially supported on the following:
 
-- Arch Linux  
-- Fedora  
-- FreeBSD  
-- Gentoo  
-- macOS  
+- Arch Linux
+- Fedora
+- FreeBSD
+- Gentoo
+- macOS
 
 We recommend sticking to officially supported distributions for the best experience.
 
@@ -130,5 +107,5 @@ We recommend sticking to officially supported distributions for the best experie
 
 Infisical is a stateless application, which means it can be easily scaled and redeployed without maintaining internal state between instances.
 
-If your use case requires rolling updates, self-healing, or auto-scaling, we recommend deploying Infisical in a containerized environment such as Kubernetes/OpenShift, or using managed container orchestration services like AWS ECS or Google Cloud Run. 
+If your use case requires rolling updates, self-healing, or auto-scaling, we recommend deploying Infisical in a containerized environment such as Kubernetes/OpenShift, or using managed container orchestration services like AWS ECS or Google Cloud Run.
 These platforms offer built-in capabilities for high availability and help simplify operational overhead for your deployment.

@@ -23,7 +23,7 @@ import type { TSecretScanningConfig } from "@app/hooks/api/secretScanningV2/type
 import { useProjectPermission } from "../../access/permissions";
 import { ProductProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AuditLogSettings } from "../../project/AuditLogsPage/settings";
@@ -111,7 +111,16 @@ const ScanningConfig = ({ orgId, projectId }: { orgId: string; projectId: string
       ProjectPermissionSub.SecretScanningConfigs
     )
   )
-    return <AccessRestricted requirement="read Secret Scanning configs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretScanningConfigActions.Read,
+            ProjectPermissionSub.SecretScanningConfigs
+          )
+        ]}
+      />
+    );
   if (isPending) return <Loader label="Loading scanning configuration" />;
   if (!config) return <EmptyState title="Could not load the scanning configuration" />;
   return (

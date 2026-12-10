@@ -158,7 +158,7 @@ const AssignmentsCard = ({
             renderMenu: (row) => (
               <DropdownMenuItem
                 variant="destructive"
-                disabled={pending}
+                disabledReason={pending ? "Wait for your changes to save" : undefined}
                 onSelect={() => onRemove(row.key)}
               >
                 <Icon name="trash" />

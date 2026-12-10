@@ -43,31 +43,19 @@ span.nameFallback {
   max-width: calc(6 * var(--cipher-space-16));
 }
 
-.sidebar {
-  --v4-sidebar-label-rest: color-mix(in oklab, var(--cipher-ink) 50%, var(--cipher-sidebar));
+/* Sub-organizations nest under their parent in the switcher: the guide fills the icon column so
+   their names start at the parent's title edge, and runs through the row's padding to join up. */
+.subOrgGuide {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--cipher-space-16);
 }
 
-:global([data-scheme="dark"]) .sidebar {
-  --v4-sidebar-label-rest: color-mix(in oklab, var(--cipher-ink) 55%, var(--cipher-sidebar));
-}
-
-.sidebar[data-slot="sidebar"] [data-slot="list-highlight"][data-thumb="selection"][data-target] {
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--cipher-hue-icon) 24%, transparent),
-    transparent 80%
-  );
-}
-
-.sidebar [data-sidebar-target][data-current] > svg,
-.sidebar[data-collapsed] [data-sidebar-target][data-holds-current] > svg {
-  color: var(--cipher-hue-icon);
-}
-
-.sidebar
-  [data-sidebar-target]:not([data-current], [data-holds-current], :hover)
-  > :is(svg, [aria-hidden])
-  + span,
-.sidebar [data-sidebar-target][data-child]:not([data-current], :hover) > span:first-child {
-  color: var(--v4-sidebar-label-rest);
+.subOrgGuide::before {
+  position: absolute;
+  inset: calc(-1 * var(--cipher-space-6)) auto calc(-1 * var(--cipher-space-6)) 50%;
+  width: 1px;
+  background: var(--cipher-line);
+  content: "";
 }

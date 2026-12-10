@@ -37,7 +37,7 @@ import { Dash } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { formatDateTime } from "../../access/roles";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useAlertMembers } from "../../cert-manager/SettingsPage/alert-members";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -459,7 +459,16 @@ export const SecretSyncDetailsByIDPage = () => {
   if (permissionPending || (isPending && !error))
     return <Loader size="page" label="Loading secret sync" />;
   if (!permission.can(ProjectPermissionSecretSyncActions.Read, ProjectPermissionSub.SecretSyncs))
-    return <AccessRestricted requirement="read secret syncs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretSyncActions.Read,
+            ProjectPermissionSub.SecretSyncs
+          )
+        ]}
+      />
+    );
   if (!sync)
     return (
       <EmptyState

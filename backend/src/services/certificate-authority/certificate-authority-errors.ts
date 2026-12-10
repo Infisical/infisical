@@ -1,6 +1,7 @@
-import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
+import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 
 import { CaStatus, CaType } from "./certificate-authority-enums";
 
@@ -58,6 +59,8 @@ const NETWORK_ERROR_CODES = [
 // checks answer them with a 5xx that a client retries instead of a 400 it reads as its own mistake. The SDK adds an
 // empty `$metadata` to every error once its retries run out, network errors included, so these are matched by name
 // and code rather than by the presence of an HTTP status.
+export const isAwsThrottlingError = (error: Error) => AWS_THROTTLING_ERROR_NAMES.includes(error.name);
+
 export const isAwsTransientError = (error: unknown) => {
   if (!(error instanceof Error) || !("$metadata" in error)) return false;
   const { $fault, $metadata, $retryable, code } = error as {
@@ -72,10 +75,63 @@ export const isAwsTransientError = (error: unknown) => {
     httpStatusCode >= 500 ||
     httpStatusCode === 429 ||
     $retryable !== undefined ||
-    AWS_THROTTLING_ERROR_NAMES.includes(error.name) ||
+    isAwsThrottlingError(error) ||
     AWS_TIMEOUT_ERROR_NAMES.includes(error.name) ||
     (code !== undefined && NETWORK_ERROR_CODES.includes(code))
   );
+};
+
+const CA_REQUEST_NEVER_SENT_ERROR_CODES = ["ECONNREFUSED", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"];
+
+const hasCaRequestNeverSentCode = (value: unknown) => {
+  const code = (value as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && CA_REQUEST_NEVER_SENT_ERROR_CODES.includes(code);
+};
+
+export const isCaRequestNeverSent = (error: unknown) => {
+  const cause = (error as { cause?: unknown } | null | undefined)?.cause;
+  return (
+    error instanceof GatewayTransportError ||
+    cause instanceof GatewayTransportError ||
+    hasCaRequestNeverSentCode(error) ||
+    hasCaRequestNeverSentCode(cause)
+  );
+};
+
+const TLS_VERIFICATION_ERROR_CODES = [
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "CERT_REVOKED",
+  "CERT_UNTRUSTED",
+  "CERT_REJECTED",
+  "CERT_SIGNATURE_FAILURE",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID"
+];
+
+const tlsVerificationErrorCode = (value: unknown) => {
+  const code = (value as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && TLS_VERIFICATION_ERROR_CODES.includes(code) ? code : undefined;
+};
+
+export const caTlsVerificationErrorCode = (error: unknown) =>
+  tlsVerificationErrorCode(error) ?? tlsVerificationErrorCode((error as { cause?: unknown } | null)?.cause);
+
+export const caTlsVerificationError = (service: string, error: unknown, hint?: string) => {
+  const code = caTlsVerificationErrorCode(error);
+  if (!code) return undefined;
+  return new BadRequestError({
+    message: `Infisical couldn't verify the HTTPS certificate of ${service} (${code}), so the certificate request wasn't sent.${hint ? ` ${hint}` : ""}`
+  });
+};
+
+export const awsTransientCaError = (service: string, error: Error) => {
+  const { code } = error as { code?: string };
+  return new RetryableCaError(`${service} is temporarily unavailable (${code ?? error.name}).`);
 };
 
 export const awsTransientError = (service: string, error: Error) => {

@@ -83,12 +83,12 @@ In the following steps, we explore how to create and use identities to access th
     <Warning>Restrict access by configuring the Subject, Audiences, and Claims fields</Warning>
 
     Here's some more guidance on each field:
-    - <div style={{ textAlign: 'justify' }}>**OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration from the identity provider. This is used to fetch the public keys needed to verify the JWT. For Azure, set this to `https://login.microsoftonline.com/{tenant-id}/v2.0` (replace `{tenant-id}` with your Entra ID tenant ID).</div>
-    - <div style={{ textAlign: 'justify' }}>**Issuer**: The value of the `iss` claim that the token must match. For Azure, this should be `https://login.microsoftonline.com/{tenant-id}/v2.0`.</div>
-    - **Subject**: This must match the `sub` claim in the JWT.
-    - **Audiences**: Values that must match the `aud` claim.
-    - **Claims**: Additional claims that must be present. Refer to [Azure DevOps docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops#workload-identity-federation) for available claims.
-    - **Access Token TTL**: Lifetime of the issued token (in seconds), e.g., `2592000` (30 days)
+    - **OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration, including the public keys that verify the JWT, from the identity provider (for Azure, `https://login.microsoftonline.com/{tenant-id}/v2.0` with `{tenant-id}` replaced by your Entra ID tenant ID)
+    - **Issuer**: The value of the `iss` claim that the token must match (for Azure, `https://login.microsoftonline.com/{tenant-id}/v2.0`)
+    - **Subject**: This must match the `sub` claim in the JWT
+    - **Audiences**: Values that must match the `aud` claim
+    - **Claims**: Additional claims that must be present (see the [Azure DevOps docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure?view=azure-devops#workload-identity-federation) for available claims)
+    - **Access Token TTL**: Lifetime of the issued token, such as 30 days
     - **Access Token Max TTL**: Maximum allowed lifetime of the token
     - **Access Token Max Number of Uses**: Max times the token can be used (`0` = unlimited)
     - **Access Token Trusted IPs**: List of allowed IP ranges (defaults to `0.0.0.0/0`)

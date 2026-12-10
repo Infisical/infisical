@@ -33,7 +33,7 @@ import type { TSecretScanningDataSource } from "@app/hooks/api/secretScanningV2/
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -93,7 +93,17 @@ const DataSource = ({ dataSource }: { dataSource: TSecretScanningDataSource }) =
           onDeleted={() => go(orgHref(orgId, "/secret-scanning/data-sources"))}
         />
       );
-    if (!canReadFindings) return <AccessRestricted requirement="Read findings" />;
+    if (!canReadFindings)
+      return (
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionSecretScanningFindingActions.Read,
+              ProjectPermissionSub.SecretScanningFindings
+            )
+          ]}
+        />
+      );
     return (
       <FindingsTable
         projectId={dataSource.projectId}
@@ -195,7 +205,16 @@ const Guarded = ({ dataSource }: { dataSource: TSecretScanningDataSource }) => {
       ProjectPermissionSub.SecretScanningDataSources
     )
   )
-    return <AccessRestricted requirement="Read data sources" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretScanningDataSourceActions.Read,
+            ProjectPermissionSub.SecretScanningDataSources
+          )
+        ]}
+      />
+    );
   return <DataSource dataSource={dataSource} />;
 };
 

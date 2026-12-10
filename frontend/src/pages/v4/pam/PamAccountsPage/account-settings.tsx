@@ -3,6 +3,7 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
@@ -10,7 +11,6 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, type DataListItem } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
-import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { SheetBody } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -250,7 +250,7 @@ const Dependencies = ({ accountId }: { accountId: string }) => {
       variant="framed"
       flush
       title="Dependencies"
-      badges={<Count tone="neutral">{dependencies.length}</Count>}
+      badges={<Count tone="hue">{dependencies.length}</Count>}
       hint={`Rotating this account updates ${dependencies.length} ${dependencies.length === 1 ? "dependency" : "dependencies"} across ${machines} ${machines === 1 ? "machine" : "machines"}.`}
       footer={
         open ? (
@@ -415,6 +415,9 @@ export const RotationPanel = ({
   const { can } = pam.useAccountActions(accountId);
   const canManage = can(PamResourcePermissionActions.ManageRotation);
   const updateRotation = pamAccess.useUpdateRotation();
+  let rotationAccountBlock: string | undefined;
+  if (!canManage) rotationAccountBlock = "You don't have permission to manage rotation";
+  else if (updateRotation.isPending) rotationAccountBlock = "Wait for the change to save";
   const [draft, setDraftState] = useState<string>();
   const stored = rotation?.rotationAccountId ?? NONE;
   const setDraft = (next?: string) => {
@@ -487,11 +490,11 @@ export const RotationPanel = ({
               label="Rotation account"
               description="The privileged account used to rotate this password. Pick this account to rotate its own password."
             >
-              <Select
+              <Combobox
                 label="Rotation account"
                 value={draft ?? stored}
                 options={options}
-                disabled={!canManage || updateRotation.isPending}
+                disabledReason={rotationAccountBlock}
                 onValueChange={(next) => setDraft(next)}
               />
             </Field>
@@ -689,7 +692,7 @@ const RecordingOverride = ({
             object. Keep the same bucket and key prefix when rotating credentials.
           </Alert>
           <Field label="Connection">
-            <Select
+            <Combobox
               label="Connection"
               value={values.connectionId ?? NONE}
               options={[

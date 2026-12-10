@@ -166,10 +166,22 @@ const SaveActions = ({
         Unsaved changes
       </span>
     )}
-    <Button variant="outline" disabled={!hasChanges || saving} onClick={onDiscard}>
+    <Button
+      variant="outline"
+      disabledReason={
+        (!hasChanges && "No changes to discard") ||
+        (saving && "Wait for the save to finish") ||
+        undefined
+      }
+      onClick={onDiscard}
+    >
       Discard
     </Button>
-    <Button variant="primary" disabled={!hasChanges} onClick={onSave}>
+    <Button
+      variant="primary"
+      disabledReason={hasChanges ? undefined : "No changes to save"}
+      onClick={onSave}
+    >
       Save version
     </Button>
   </Inline>
@@ -199,7 +211,7 @@ const OlderVersionAlert = ({
             variant="outline"
             size="sm"
             icon="history"
-            disabled={!loaded}
+            disabledReason={loaded ? undefined : "Loading this version"}
             onClick={onRollBack}
           >
             Roll back to this version
@@ -493,13 +505,13 @@ const SkillVersionsTable = ({
   projectId,
   skill,
   viewed,
-  disabled,
+  disabledReason,
   onView
 }: {
   projectId: string;
   skill: { id: string; name: string; latestVersion: number };
   viewed: number | null;
-  disabled: boolean;
+  disabledReason?: string;
   onView: (version: number) => void;
 }) => {
   const { data: versions = [], isPending } = useV4Adapter("agentVaultResources").useSkillVersions(
@@ -515,7 +527,7 @@ const SkillVersionsTable = ({
         <Button
           variant="link"
           underline="hover"
-          disabled={disabled}
+          disabledReason={disabledReason}
           onClick={() => onView(version.version)}
         >
           {`v${version.version}${version.version === skill.latestVersion ? " (latest)" : ""}`}
@@ -654,8 +666,7 @@ const SkillOptionsMenu = ({
       <Button
         variant="outline"
         layout="trigger"
-        disabled={locked}
-        disabledReason={locked ? "Save or discard your changes first." : undefined}
+        disabledReason={locked ? "Save or discard your changes first" : undefined}
       >
         Options
       </Button>
@@ -668,7 +679,7 @@ const SkillOptionsMenu = ({
         </DropdownMenuItem>
       )}
       <DropdownMenuItem
-        disabled={!version}
+        disabledReason={version ? undefined : "Loading this version"}
         onSelect={() => version && downloadSkillVersion(skillName, version)}
       >
         <Icon name="download" />
@@ -896,7 +907,7 @@ const SkillSheetEditor = ({
         skill={skill}
         projectId={projectId}
         viewed={viewed}
-        disabled={hasChanges}
+        disabledReason={hasChanges ? "Save or discard your changes first" : undefined}
         onView={(version) => {
           setViewed(version);
           setShowingVersions(false);

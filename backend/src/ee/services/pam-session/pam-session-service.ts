@@ -936,11 +936,11 @@ export const pamSessionServiceFactory = ({
     });
 
     // A launch that fails after the row exists must not leave it live, or it holds a session cap slot until it expires.
+    // It starts only once the gateway hands out connection details, so a refused launch never counts as use.
     const certs = await (async () => {
       try {
-        await pamSessionDAL.activateSession(session.id);
         await pamSessionExpirationService.scheduleSessionExpiration(session.id, expiresAt);
-        return await gatewayV2Service.getPAMConnectionDetails({
+        const details = await gatewayV2Service.getPAMConnectionDetails({
           gatewayId: effectiveGatewayId,
           sessionId: session.id,
           accountType: resolveGatewayAccountType(account.accountType as PamAccountType),
@@ -956,6 +956,8 @@ export const pamSessionServiceFactory = ({
           clientSupportsDirect:
             accessMethod === PamAccessMethod.Web || cliSupports(actorUserAgent, CliCapability.DirectGatewayTransport)
         });
+        if (!details) throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
+        return details;
       } catch (err) {
         await pamSessionDAL
           .endSessionById(session.id)
@@ -966,9 +968,9 @@ export const pamSessionServiceFactory = ({
       }
     })();
 
-    if (!certs) {
-      await pamSessionDAL.endSessionById(session.id);
-      throw new BadRequestError({ message: "Failed to obtain gateway connection details" });
+    // Only a Starting session activates, so nothing comes back once it was ended or terminated meanwhile.
+    if (!(await pamSessionDAL.activateSession(session.id))) {
+      throw new ForbiddenRequestError({ message: "This session was ended before it started. Start a new session." });
     }
 
     const metadata: Record<string, string> = {};

@@ -341,7 +341,10 @@ export const RequestsTab = ({
                   </DropdownMenuItem>
                 )}
                 {request.status === CertificateRequestStatus.PENDING_VALIDATION && (
-                  <DropdownMenuItem disabled={busy} onSelect={() => runValidation(request)}>
+                  <DropdownMenuItem
+                    disabledReason={busy ? "Wait for the current action to finish" : undefined}
+                    onSelect={() => runValidation(request)}
+                  >
                     <Icon name="sync" />
                     Trigger validation
                   </DropdownMenuItem>
@@ -349,7 +352,7 @@ export const RequestsTab = ({
                 {cancellable && (
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={busy}
+                    disabledReason={busy ? "Wait for the current action to finish" : undefined}
                     onSelect={() => cancelRequest(request)}
                   >
                     <Icon name="x" />

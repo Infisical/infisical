@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   Dialog,
@@ -33,14 +34,16 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 
 import type { ClientSecretData, IdentityAccessToken } from "@app/hooks/api/identities/types";
+import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useV4Adapter } from "../../data/adapters";
 import { formatDate } from "../roles";
 import { failed, readableFailure, saved } from "../toast";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 
 const NumberField = ({
   label,
@@ -145,11 +148,15 @@ const RevokeDialog = ({
 );
 
 const CreateButton = ({ allowed, onClick }: { allowed: boolean; onClick: () => void }) => (
-  <Gate allowed={allowed}>
-    <Button variant="outline" size="sm" icon="plus" disabled={!allowed} onClick={onClick}>
-      Create
-    </Button>
-  </Gate>
+  <Button
+    variant="outline"
+    size="sm"
+    icon="plus"
+    disabledReason={allowed ? undefined : RESTRICTED}
+    onClick={onClick}
+  >
+    Create
+  </Button>
 );
 
 const RevokeMenu = ({
@@ -174,8 +181,7 @@ const RevokeMenu = ({
     <DropdownMenuContent align="end">
       {onRename && (
         <DropdownMenuItem
-          disabled={!renameAllowed}
-          description={renameAllowed ? undefined : RESTRICTED}
+          disabledReason={renameAllowed ? undefined : RESTRICTED}
           onSelect={onRename}
         >
           <Icon name="pencil" />
@@ -184,8 +190,7 @@ const RevokeMenu = ({
       )}
       <DropdownMenuItem
         variant="destructive"
-        disabled={!allowed}
-        description={allowed ? undefined : RESTRICTED}
+        disabledReason={allowed ? undefined : RESTRICTED}
         onSelect={onClick}
       >
         <Icon name="trash" />
@@ -426,7 +431,17 @@ export const AccessTokens = ({
   canRevoke: boolean;
 }) => {
   const access = useV4Adapter("access");
-  const { data: tokens = [], isPending } = access.useIdentityTokenAuthTokens(identityId);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
+  const offset = (page - 1) * perPage;
+  const { data, isPending } = access.useIdentityTokenAuthTokens({
+    identityId,
+    offset,
+    limit: perPage
+  });
+  const tokens = data?.tokens ?? [];
+  const totalCount = data?.totalCount ?? 0;
+  useResetPageHelper({ totalCount, offset, setPage });
   const create = access.useCreateIdentityTokenAuthToken();
   const revoke = access.useRevokeIdentityTokenAuthToken();
   const [creating, setCreating] = useState(false);
@@ -476,17 +491,34 @@ export const AccessTokens = ({
             title="No access tokens have been generated"
           />
         }
+        footer={
+          !isPending && totalCount > Math.min(perPage, 10) ? (
+            <Pagination
+              label="Access token pages"
+              variant="compact"
+              page={page}
+              total={totalCount}
+              pageSize={perPage}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPerPage(size);
+                setPage(1);
+              }}
+            />
+          ) : undefined
+        }
       >
-        {tokens
-          .filter((token) => !token.isAccessTokenRevoked)
-          .map((token) => (
-            <ListRow
-              key={token.id}
-              value={token.id}
-              label={token.name || token.id}
-              title={<code>{token.name || "Unnamed token"}</code>}
-              description={`${usesLabel(token.accessTokenNumUses, token.accessTokenNumUsesLimit)}, ${expiryLabel(token.createdAt, token.accessTokenTTL)}`}
-              actions={
+        {tokens.map((token) => (
+          <ListRow
+            key={token.id}
+            value={token.id}
+            label={token.name || token.id}
+            title={<code>{token.name || "Unnamed token"}</code>}
+            description={`${usesLabel(token.accessTokenNumUses, token.accessTokenNumUsesLimit)}, ${expiryLabel(token.createdAt, token.accessTokenTTL)}`}
+            badge={token.isAccessTokenRevoked ? <Badge tone="outline">Revoked</Badge> : undefined}
+            actions={
+              token.isAccessTokenRevoked ? undefined : (
                 <RevokeMenu
                   allowed={canRevoke}
                   renameAllowed={canCreate}
@@ -494,9 +526,10 @@ export const AccessTokens = ({
                   onClick={() => setRevoking(token)}
                   onRename={() => setRenaming(token)}
                 />
-              }
-            />
-          ))}
+              )
+            }
+          />
+        ))}
       </List>
       <Dialog open={creating} onOpenChange={(open) => !open && close()}>
         <DialogContent pending={pending}>

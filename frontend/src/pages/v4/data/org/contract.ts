@@ -7,6 +7,7 @@ import type {
   DeleteIncidentContactDTO,
   IncidentContact
 } from "@app/hooks/api/incidentContacts/types";
+import type { TOrgWithSubOrgs } from "@app/hooks/api/organization/queries";
 import type {
   Organization,
   TOrgProductStats,
@@ -27,6 +28,7 @@ export type V4InfiniteQueryResult<TPage> = V4QueryResult<InfiniteData<TPage>> & 
 
 export type OrgAdapter = {
   useLogout: V4Mutation<void>;
+  useOrganizationsWithSubOrgs: () => V4QueryResult<TOrgWithSubOrgs[]>;
   getSessionToken: () => string;
   useAnnouncements: () => V4QueryResult<TRecentAnnouncementsResponse>;
   useMarkAnnouncementSeen: V4Mutation<string, string | null>;

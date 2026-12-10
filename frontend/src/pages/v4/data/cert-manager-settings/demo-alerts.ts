@@ -4,6 +4,7 @@ import {
   AlertPrincipalType,
   AlertResourceType,
   AlertRunStatus,
+  CaAlertEventType,
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   CertificateManagerAlertEventType,
@@ -37,7 +38,8 @@ const application = (id: string, name: string, certificateCount: number) => ({
   updatedAt: "2026-04-02T10:00:00Z",
   profileCount: 2,
   memberCount: 4,
-  certificateCount
+  certificateCount,
+  isMember: true
 });
 
 const applications: TPkiApplicationListItem[] = [
@@ -91,12 +93,13 @@ const filterNames: Record<string, string> = {
   "b9e03d57-6f21-4c8a-91d4-2e7b8a6c0f15": "mtls-client",
   "e2c75a19-8d40-4b6e-a3f2-5c1d9e0b7a28": "code-signing",
   "5b1f7c3a-8e2d-4a69-b0c4-9d6e3f2a1b85": "release-signer",
-  "c3a8e041-6d7b-4f12-9e5c-2b4f8a0d6e93": "firmware-signer"
+  "c3a8e041-6d7b-4f12-9e5c-2b4f8a0d6e93": "firmware-signer",
+  "8d2f4c61-3a7e-4b19-9f05-c6e1a2b7d438": "acme-issuing-g2"
 };
 
 const toFilters = (condition: TAlert["condition"]) =>
   Object.fromEntries(
-    (["applicationIds", "profileIds", "signerIds", "sources"] as const).flatMap((kind) => {
+    (["applicationIds", "profileIds", "signerIds", "caIds", "sources"] as const).flatMap((kind) => {
       const ids: string[] = condition?.[kind] ?? [];
       return ids.length
         ? [[kind, ids.map((id): TAlertFilterValue => ({ id, name: filterNames[id] ?? null }))]]
@@ -215,7 +218,8 @@ const syncAlerts = () => [
       config: {},
       recipients: [
         { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
-        { principalType: AlertPrincipalType.User, principalId: "u-sarah" }
+        { principalType: AlertPrincipalType.User, principalId: "u-sarah" },
+        { principalType: AlertPrincipalType.Email, principalId: "payments-oncall@acme.com" }
       ]
     },
     {
@@ -243,6 +247,31 @@ const syncAlerts = () => [
       recipients: []
     }
   ])
+];
+
+const rotationAlerts = () => [
+  alert({
+    id: "7da4f063-9051-4c3b-b8f2-4e1a0b3c5d73",
+    name: "Rotation failure alert",
+    eventType: AlertEventType.SecretRotationFailed,
+    resourceType: AlertResourceType.SecretRotation,
+    resourceId: "rotation-ledger-app-db-creds",
+    projectId: IDENTITY_PROJECT_ID,
+    condition: null,
+    channels: [
+      {
+        id: "c1a2b3c4-0301-4000-8000-000000000001",
+        name: "Email",
+        channelType: AlertChannelType.Email,
+        enabled: true,
+        config: {},
+        recipients: [
+          { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
+          { principalType: AlertPrincipalType.Email, principalId: "ledger-dba@acme.com" }
+        ]
+      }
+    ]
+  })
 ];
 
 const identityAlerts = () => [
@@ -477,6 +506,29 @@ const alerts = createFixtureStore<TAlert[]>([
     lastRun: { timestamp: hoursAgo(5), status: AlertRunStatus.Failed }
   }),
   alert({
+    id: "a7d9c1e3-8b0d-4f2a-9e64-7d9f1b3d5e67",
+    name: "Issuing CA expiry",
+    description: "Gives the PKI team time to renew the issuing CA before its certificate lapses.",
+    eventType: CaAlertEventType.CertificateExpiry,
+    resourceType: CertificateAlertResourceType.CertificateAuthority,
+    condition: {
+      alertBefore: "3m",
+      dailyReminder: true,
+      caIds: ["8d2f4c61-3a7e-4b19-9f05-c6e1a2b7d438"]
+    },
+    channels: [
+      {
+        id: "c1a2b3c4-0007-4000-8000-000000000001",
+        name: "Email",
+        channelType: AlertChannelType.Email,
+        enabled: true,
+        config: {},
+        recipients: [{ principalType: AlertPrincipalType.User, principalId: "u-priya" }]
+      }
+    ],
+    lastRun: { timestamp: hoursAgo(3), status: AlertRunStatus.Success }
+  }),
+  alert({
     id: "d4a6f8b0-5e7a-4c9d-bf31-4a6c8e0a2b34",
     name: "Revocation notice",
     eventType: CertificateManagerAlertEventType.Revocation,
@@ -537,6 +589,7 @@ const alerts = createFixtureStore<TAlert[]>([
   }),
   ...identityAlerts(),
   ...syncAlerts(),
+  ...rotationAlerts(),
   ...orgAlerts()
 ]);
 

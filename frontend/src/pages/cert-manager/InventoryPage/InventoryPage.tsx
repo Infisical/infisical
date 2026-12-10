@@ -111,10 +111,13 @@ export const InventoryPage = () => {
             />
           ) : (
             <AccessRestrictedDialog
-              requirement={{
-                action: ProjectPermissionCertificateActions.Read,
-                subject: ProjectPermissionSub.Certificates
-              }}
+              missing={[
+                {
+                  action: ProjectPermissionCertificateActions.Read,
+                  subject: ProjectPermissionSub.Certificates,
+                  scope: "project"
+                }
+              ]}
             />
           )}
         </CertManagerAdminOnly>
