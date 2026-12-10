@@ -418,6 +418,7 @@ export type TWriteContext = {
   kmsEncryptor: TKmsEncryptor;
   // Null for a certificate that failed to import, so the scan tries each certificate once.
   certificateIdsByFingerprint: Map<string, string | null>;
+  certificateIdsByLeaf?: WeakMap<Buffer, string | null>;
   targetInstallationId?: string;
 };
 
@@ -444,10 +445,20 @@ export const importCertificateChains = async (
 ) => {
   const certificateIds: string[] = [];
   for (const chain of chains) {
-    const parsed = parseCertificateDer(chain[0]);
-    if (!parsed) continue; // eslint-disable-line no-continue
+    const [leaf] = chain;
+    if (ctx.certificateIdsByLeaf?.has(leaf)) {
+      const knownCertificateId = ctx.certificateIdsByLeaf.get(leaf);
+      if (knownCertificateId) certificateIds.push(knownCertificateId);
+      continue; // eslint-disable-line no-continue
+    }
+    const parsed = parseCertificateDer(leaf);
+    if (!parsed) {
+      ctx.certificateIdsByLeaf?.set(leaf, null);
+      continue; // eslint-disable-line no-continue
+    }
     if (ctx.certificateIdsByFingerprint.has(parsed.fingerprint)) {
-      const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint);
+      const knownCertificateId = ctx.certificateIdsByFingerprint.get(parsed.fingerprint) ?? null;
+      ctx.certificateIdsByLeaf?.set(leaf, knownCertificateId);
       if (knownCertificateId) certificateIds.push(knownCertificateId);
       continue; // eslint-disable-line no-continue
     }
@@ -470,6 +481,7 @@ export const importCertificateChains = async (
       }
     );
     ctx.certificateIdsByFingerprint.set(parsed.fingerprint, certificateId);
+    ctx.certificateIdsByLeaf?.set(leaf, certificateId);
     if (certificateId) certificateIds.push(certificateId);
   }
   return certificateIds;
@@ -772,7 +784,8 @@ export const executeHostScan = async <TConfig extends THostScanTargetConfig>(
         scanTime: startedAt,
         importStandaloneCaCertificates: targetConfig.importStandaloneCaCertificates ?? false,
         kmsEncryptor,
-        certificateIdsByFingerprint: new Map()
+        certificateIdsByFingerprint: new Map(),
+        certificateIdsByLeaf: new WeakMap()
       },
       writeLimit: pLimit(1),
       certificateIds: new Set(),

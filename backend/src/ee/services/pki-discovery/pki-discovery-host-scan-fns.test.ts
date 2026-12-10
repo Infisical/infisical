@@ -333,3 +333,22 @@ test("KMS Core domain errors keep their message", () => {
   );
   expect(toHostScanErrorMessage(new RuleViolationError({ message: "Key is disabled" }), "ctx")).toBe("Key is disabled");
 });
+
+test("importCertificateChains answers a repeated leaf buffer from the scan's cache before parsing it", async () => {
+  const pooledLeaf = Buffer.from("not a certificate");
+  const unparsableLeaf = Buffer.from("also not a certificate");
+  const ctx = {
+    projectId: "c2a1f0e9-8d7c-4b6a-9f5e-4d3c2b1a0f9e",
+    scanTime: new Date("2026-10-07T00:00:00Z"),
+    importStandaloneCaCertificates: false,
+    kmsEncryptor: vi.fn(),
+    certificateIdsByFingerprint: new Map<string, string | null>(),
+    certificateIdsByLeaf: new WeakMap<Buffer, string | null>([[pooledLeaf, "cert-1"]])
+  };
+
+  await expect(
+    importCertificateChains([[pooledLeaf], [pooledLeaf], [unparsableLeaf]], {}, ctx, {} as THostScanDeps)
+  ).resolves.toEqual(["cert-1", "cert-1"]);
+  expect(ctx.certificateIdsByLeaf.has(unparsableLeaf)).toBe(true);
+  expect(ctx.certificateIdsByLeaf.get(unparsableLeaf)).toBeNull();
+});
