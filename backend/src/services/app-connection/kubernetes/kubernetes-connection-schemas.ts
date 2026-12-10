@@ -157,7 +157,7 @@ export const UpdateKubernetesConnectionSchema = z
       ])
       .optional()
       .describe(
-        "New credentials for a Service Account Token connection. A Gateway Service Account connection stores none."
+        "New credentials for a Service Account Token connection, required when the update changes its gateway or gateway pool. A Gateway Service Account connection stores none."
       )
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnection.Kubernetes, { supportsGateways: true }));

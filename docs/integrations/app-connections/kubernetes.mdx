@@ -180,10 +180,10 @@ Now that your Kubernetes app connection is configured, you can use it to set up 
 
 <AccordionGroup>
   <Accordion title="Can I change a connection's gateway?">
-    Yes. Select another gateway or gateway pool on the connection, and Infisical validates the connection again through the new gateway or pool. You can't remove the gateway, because Infisical reaches the cluster only through the gateway.
+    Yes. Select another gateway or gateway pool on the connection, and Infisical validates the connection again through the new gateway or pool. For the Service Account Token method, enter the token again in the same update, because the connection hands it to the new gateway. You can't remove the gateway, because Infisical reaches the cluster only through the gateway.
   </Accordion>
-  <Accordion title="Why does Infisical report that the gateway isn't running inside a Kubernetes cluster?">
-    The Gateway Service Account method only works with a gateway that runs as a pod in the cluster, because Infisical uses the pod's service account. If the gateway runs outside the cluster, use the Service Account Token method instead.
+  <Accordion title="Why does Infisical report that the gateway can't use a service account?">
+    The Gateway Service Account method only works with a gateway that runs as a pod in the cluster, because Infisical uses the pod's service account. If the gateway runs outside the cluster, use the Service Account Token method instead. If the gateway runs in the cluster, check that `automountServiceAccountToken` isn't turned off for its pod or service account, because the gateway reads the token Kubernetes mounts in the pod.
   </Accordion>
   <Accordion title="Why can't Infisical verify the API server's certificate?">
     Most clusters issue the API server's certificate from their own CA. Paste the cluster's CA certificate in **CA Certificate**, and check that the **Cluster URL** uses a name or address that the API server's certificate covers.
