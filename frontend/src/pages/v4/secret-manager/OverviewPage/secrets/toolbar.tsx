@@ -123,17 +123,19 @@ export function ResourceFilterMenu({
 type HeaderEnvironment = { value: string; label: string };
 
 export function EnvironmentItems({
+  label = "Environment",
   environments,
   blockOf,
   onSelect
 }: {
+  label?: string;
   environments: HeaderEnvironment[];
   blockOf?: (environment: string) => string | undefined;
   onSelect: (environment: HeaderEnvironment) => void;
 }) {
   return (
     <>
-      <DropdownMenuLabel>Environment</DropdownMenuLabel>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
       {environments.map((environment) => {
         const block = blockOf?.(environment.value);
         return (
@@ -168,6 +170,7 @@ export const environmentChoice = (
 
 export function EnvironmentMenuItem({
   label,
+  environmentsLabel,
   icon,
   environments,
   disabledReason,
@@ -175,6 +178,7 @@ export function EnvironmentMenuItem({
   onSelect
 }: {
   label: string;
+  environmentsLabel?: string;
   icon: ReactNode;
   environments: HeaderEnvironment[];
   disabledReason?: string;
@@ -200,7 +204,12 @@ export function EnvironmentMenuItem({
         {label}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        <EnvironmentItems environments={environments} blockOf={blockOf} onSelect={onSelect} />
+        <EnvironmentItems
+          label={environmentsLabel}
+          environments={environments}
+          blockOf={blockOf}
+          onSelect={onSelect}
+        />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -358,6 +367,7 @@ export function AddNewMenu({
         </DropdownMenuItem>
         <EnvironmentMenuItem
           label="Import secrets"
+          environmentsLabel="Import into"
           icon={<ResourceKindIcon kind="import" />}
           environments={environments}
           disabledReason={writeBlock ?? accessBlocks.import}
@@ -402,6 +412,7 @@ export function AddNewMenu({
                 <EnvironmentMenuItem
                   key={source}
                   label={label}
+                  environmentsLabel="Import into"
                   icon={<ProviderIcon icon={icon} alt="" data-menu-icon="" />}
                   environments={environments}
                   disabledReason={writeBlock ?? accessBlocks.secret}

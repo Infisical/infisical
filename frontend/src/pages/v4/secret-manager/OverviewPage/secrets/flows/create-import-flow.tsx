@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
@@ -10,7 +11,9 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
+import { Inset } from "@infisical/cipher/ui/inset";
 import { Select } from "@infisical/cipher/ui/select";
 import { SmallText } from "@infisical/cipher/ui/text";
 
@@ -246,11 +249,7 @@ export function CreateImportFlow({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add secret import</DialogTitle>
-          <DialogDescription>
-            {grants.length > 0
-              ? "Reference secrets from another environment, folder or project. Changes at the source show up here."
-              : "Reference secrets from another environment or folder. Changes at the source show up here."}
-          </DialogDescription>
+          <DialogDescription>Changes at the source show up in the destination.</DialogDescription>
         </DialogHeader>
         <form
           id="create-import-flow"
@@ -261,10 +260,21 @@ export function CreateImportFlow({
             submit();
           }}
         >
+          <Inset hang className={styles.destination}>
+            <SmallText muted>Import into</SmallText>
+            <Badge tone="outline" icon="layers" collapse>
+              {scope.environments.find((entry) => entry.value === destination)?.label ??
+                destination}
+            </Badge>
+            <span className={styles.destinationPath} title={scope.path}>
+              <Icon name="folder" size="var(--cipher-size-icon-small)" />
+              <span>{scope.path}</span>
+            </span>
+          </Inset>
           {grants.length > 0 && (
-            <Field label="Project">
+            <Field label="Source project">
               <Combobox
-                label="Project"
+                label="Source project"
                 options={projectOptions}
                 value={sourceProject}
                 onValueChange={(value) => {
@@ -276,9 +286,9 @@ export function CreateImportFlow({
               />
             </Field>
           )}
-          <Field label="Environment" error={errors.environment}>
+          <Field label="Source environment" error={errors.environment}>
             <Combobox
-              label="Environment"
+              label="Source environment"
               options={environmentOptions}
               value={environment}
               placeholder="Select environment..."
@@ -290,10 +300,10 @@ export function CreateImportFlow({
               }}
             />
           </Field>
-          <Field label="Secret path" error={errors.path}>
+          <Field label="Source secret path" error={errors.path}>
             {crossProject ? (
               <Combobox
-                label="Secret path"
+                label="Source secret path"
                 options={pathOptions}
                 value={secretPath}
                 placeholder={environment ? "Select folder..." : "Select an environment first"}
