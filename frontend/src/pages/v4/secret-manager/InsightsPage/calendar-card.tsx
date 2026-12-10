@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -15,10 +16,11 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Link } from "@tanstack/react-router";
-import { format, formatDistanceToNow, isSameMonth } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 
 import type { TCalendarReminder, TCalendarRotation } from "@app/hooks/api/secretInsights/types";
 
+import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { overviewLink } from "./insights.utils";
 
@@ -179,18 +181,10 @@ const EventSheet = ({
   );
 };
 
-export const CalendarCard = ({
-  orgId,
-  projectId,
-  hasRotations
-}: {
-  orgId: string;
-  projectId: string;
-  hasRotations: boolean;
-}) => {
+export const CalendarCard = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const [month, setMonth] = useState(() => new Date());
   const [selected, setSelected] = useState<CalendarItem | null>(null);
-  const { data, isPending } = useV4Adapter("secretInsights").useCalendar({
+  const { data, isPending, error } = useV4Adapter("secretInsights").useCalendar({
     projectId,
     month: month.getMonth() + 1,
     year: month.getFullYear()
@@ -222,19 +216,24 @@ export const CalendarCard = ({
     });
   });
 
-  if (!hasRotations && !isPending && !events.length && isSameMonth(month, new Date())) return null;
-
   return (
     <Card title="Rotation & Reminder Calendar">
-      <EventCalendar
-        aria-label="Rotations and reminders"
-        events={events}
-        month={month}
-        onMonthChange={setMonth}
-        categories={CATEGORIES}
-        loading={isPending}
-        onEventSelect={(event) => setSelected(items.get(event.id) ?? null)}
-      />
+      <Stack gap={16}>
+        {Boolean(error) && (
+          <Alert tone="bad" title="Couldn't load rotations and reminders for this month">
+            {errorMessage(error) ?? "Try again in a moment."}
+          </Alert>
+        )}
+        <EventCalendar
+          aria-label="Rotations and reminders"
+          events={events}
+          month={month}
+          onMonthChange={setMonth}
+          categories={CATEGORIES}
+          loading={isPending}
+          onEventSelect={(event) => setSelected(items.get(event.id) ?? null)}
+        />
+      </Stack>
       <EventSheet
         orgId={orgId}
         projectId={projectId}

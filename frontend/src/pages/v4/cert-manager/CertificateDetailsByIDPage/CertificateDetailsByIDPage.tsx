@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import {
@@ -12,27 +13,36 @@ import {
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { DataList, type DataListItem, List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { SmallText } from "@infisical/cipher/ui/text";
+import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
   certKeyAlgorithmToNameMap,
   certSignatureAlgorithmToNameMap,
+  crlReasonCodeToNameMap,
   EXTENDED_KEY_USAGES_OPTIONS,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
-import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
+import { type CertKeyAlgorithm, CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
+import {
+  getCertificateChangeSummary,
+  getCertSourceLabel,
+  getRevokedAtNote
+} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -124,11 +134,9 @@ const LinkedCertificate = ({
 }) => {
   const { data } = useV4Adapter("certificates").useCertificate(certificateId);
   return (
-    <Button variant="link" asChild>
-      <a href={certificateHref(orgId, certificateId, { applicationName })}>
-        {data?.certificate ? certificateName(data.certificate) : certificateId}
-      </a>
-    </Button>
+    <Link underline="always" href={certificateHref(orgId, certificateId, { applicationName })}>
+      {data?.certificate ? certificateName(data.certificate) : certificateId}
+    </Link>
   );
 };
 
@@ -203,6 +211,121 @@ const backCrumbOf = (orgId: string, applicationName?: string, fromHsmConnector?:
 
 const when = (condition: unknown, item: DataListItem): DataListItem[] => (condition ? [item] : []);
 
+// In UTC, like the certificate's validity dates, so the day shown doesn't depend on the viewer's time zone.
+const dateTime = (value?: string | null) => {
+  if (!value) return "None";
+  const iso = new Date(value).toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+};
+
+const ChangeValue = ({ change }: { change: Parameters<typeof getCertificateChangeSummary>[0] }) => {
+  const summary = getCertificateChangeSummary(change);
+  if (!summary) return <SmallText muted>Not recorded</SmallText>;
+  const kindLabel = summary.actorKind === "machine-identity" ? "Machine identity" : "User";
+  return (
+    <Stack gap={2}>
+      <Inline gap={6} align="center">
+        {summary.actorKind && (
+          <TooltipProvider>
+            <TooltipText
+              className="inline-flex"
+              content={
+                <Stack gap={0}>
+                  <span>{kindLabel}</span>
+                  {summary.actorId && <code>{summary.actorId}</code>}
+                </Stack>
+              }
+            >
+              <Icon
+                name={summary.actorKind === "machine-identity" ? "machine" : "user"}
+                size={14}
+                label={kindLabel}
+              />
+            </TooltipText>
+          </TooltipProvider>
+        )}
+        <span>{summary.actor}</span>
+      </Inline>
+      {summary.detail && <SmallText muted>{summary.detail}</SmallText>}
+    </Stack>
+  );
+};
+
+// Who revoked or deleted the certificate, when, and how.
+const statusChangeItems = (cert: TCertificate): DataListItem[] => {
+  const revokedAtNote = getRevokedAtNote(cert.revokedVia);
+  const revocationReason =
+    cert.revocationReason !== undefined && cert.revocationReason !== null
+      ? crlReasonCodeToNameMap[cert.revocationReason]
+      : undefined;
+  return [
+    ...(cert.status === CertStatus.REVOKED
+      ? [
+          [
+            "Revoked by",
+            <ChangeValue
+              key="revoked-by"
+              change={{
+                actorType: cert.revokedByActorType,
+                actorId: cert.revokedByActorId,
+                actorName: cert.revokedByActorName,
+                via: cert.revokedVia
+              }}
+            />
+          ] as DataListItem,
+          ...when(cert.revokedAt, [
+            "Revoked at",
+            <Inline key="revoked-at" gap={6} align="center">
+              <span>{dateTime(cert.revokedAt)}</span>
+              {revokedAtNote && (
+                <TooltipProvider>
+                  <TooltipText className="inline-flex" content={revokedAtNote}>
+                    <Icon name="info" size={13} label={revokedAtNote} />
+                  </TooltipText>
+                </TooltipProvider>
+              )}
+            </Inline>
+          ]),
+          ...when(revocationReason, ["Revocation reason", revocationReason])
+        ]
+      : []),
+    ...(cert.deletedAt
+      ? [
+          [
+            "Deleted by",
+            <ChangeValue
+              key="deleted-by"
+              change={{
+                actorType: cert.deletedByActorType,
+                actorId: cert.deletedByActorId,
+                actorName: cert.deletedByActorName,
+                via: cert.deletedVia
+              }}
+            />
+          ] as DataListItem,
+          ["Deleted at", dateTime(cert.deletedAt)] as DataListItem
+        ]
+      : [])
+  ];
+};
+
+// Who asked for the renewal that replaced this certificate, and when; shown under the link to the replacement.
+const renewalItems = (cert: TCertificate): DataListItem[] => [
+  [
+    "Renewal requested by",
+    <ChangeValue
+      key="renewed-by-actor"
+      change={{
+        actorType: cert.renewedByActorType,
+        actorId: cert.renewedByActorId,
+        actorName: cert.renewedByActorName,
+        via: cert.renewedVia
+      }}
+    />
+  ],
+  ...when(cert.renewedAt, ["Renewed at", dateTime(cert.renewedAt)])
+];
+
 const overviewItems = (
   cert: TCertificate,
   orgId: string,
@@ -222,6 +345,7 @@ const overviewItems = (
     <TruncatedValue key="order" value={cert.orderId ?? ""} copyLabel="Copy order ID to clipboard" />
   ]),
   ["Status", <CertificateStatusBadge key="status" cert={cert} />],
+  ...statusChangeItems(cert),
   ["Source", getCertSourceLabel(cert.source ?? null)],
   ["Not before", shortDate(cert.notBefore)],
   [
@@ -248,22 +372,27 @@ const overviewItems = (
       applicationName={applicationName}
     />
   ]),
-  ...when(cert.renewedByCertificateId, [
-    "Renewed by",
-    <LinkedCertificate
-      key="renewed-by"
-      orgId={orgId}
-      certificateId={cert.renewedByCertificateId ?? ""}
-      applicationName={applicationName}
-    />
-  ])
+  ...(cert.renewedByCertificateId
+    ? [
+        [
+          "Replaced by",
+          <LinkedCertificate
+            key="renewed-by"
+            orgId={orgId}
+            certificateId={cert.renewedByCertificateId ?? ""}
+            applicationName={applicationName}
+          />
+        ] as DataListItem,
+        ...renewalItems(cert)
+      ]
+    : [])
 ];
 
 const issuerOf = (cert: TCertificate, org: string) =>
   cert.caId ? (
-    <Button key="ca" variant="link" asChild>
-      <a href={`${org}/ca/${cert.caId}`}>{cert.caName ?? cert.caId}</a>
-    </Button>
+    <Link key="ca" underline="always" href={`${org}/ca/${cert.caId}`}>
+      {cert.caName ?? cert.caId}
+    </Link>
   ) : (
     cert.discoveryMetadata?.issuerCommonName || "None"
   );
@@ -443,6 +572,31 @@ const CertificateActionsMenu = ({
   );
 };
 
+const CustomExtensionsList = ({
+  extensions
+}: {
+  extensions: NonNullable<TCertificate["customExtensions"]>;
+}) =>
+  extensions.length ? (
+    <List label="Custom extensions" title="Custom extensions" size="sm">
+      {extensions.map((extension) => {
+        const label = customExtensionLabelFor(extension.oid);
+        const isNamed = label !== extension.oid;
+        return (
+          <ListRow
+            key={extension.oid}
+            value={extension.oid}
+            label={label}
+            title={isNamed ? label : <code>{extension.oid}</code>}
+            description={extension.displayValue ?? extension.value}
+            meta={isNamed ? <code>{extension.oid}</code> : undefined}
+            badge={extension.critical ? <Badge tone="warn">Critical</Badge> : undefined}
+          />
+        );
+      })}
+    </List>
+  ) : null;
+
 const CertificateDetail = ({
   cert,
   orgId,
@@ -569,6 +723,7 @@ const CertificateDetail = ({
             <ListRow key={san} value={san} label={san} title={<code>{san}</code>} meta="DNS name" />
           ))}
         </List>
+        <CustomExtensionsList extensions={cert.customExtensions ?? []} />
         <List label="Certificate chain" title="Certificate chain" size="sm">
           <ListRow
             value="leaf"

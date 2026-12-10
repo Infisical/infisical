@@ -378,8 +378,8 @@ const RequestSheet = ({
                   />
                 </Field>
                 <Field label="How long the approval lasts" description={windowHint}>
-                  <Select
-                    aria-label="How long the approval lasts"
+                  <Combobox
+                    label="How long the approval lasts"
                     width="md"
                     value={windowDuration}
                     options={windowOptions(maxWindowDuration)}

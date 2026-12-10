@@ -3,15 +3,67 @@ import crypto from "node:crypto";
 import {
   assertValidOauthClientGrantConfig,
   computePkceChallenge,
+  getMcpOauthUrls,
+  getMcpResourceMetadataUrl,
   hasClientAuthorityChanged,
   hasWithdrawnTokenExchangeTrust,
   isAllowedRedirectUri,
   isClientMetadataDocumentUrl,
+  isMcpResource,
   isRegisteredRedirectUri,
   OauthClientMetadataDocumentSchema,
   parseBasicAuthHeader
 } from "./oauth-client-fns";
 import { OauthGrantType } from "./oauth-client-types";
+
+const config = vi.hoisted(() => ({
+  SITE_URL: "https://app.example.com",
+  MCP_SERVER_URL: undefined as string | undefined
+}));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
+
+describe("MCP server addresses", () => {
+  afterEach(() => {
+    config.MCP_SERVER_URL = undefined;
+  });
+
+  test("without MCP_SERVER_URL, SITE_URL/api/mcp is the only address", () => {
+    expect(getMcpOauthUrls().mcpResource).toBe("https://app.example.com/api/mcp");
+    expect(isMcpResource("https://app.example.com/api/mcp/")).toBe(true);
+    expect(isMcpResource("https://mcp.example.com/mcp")).toBe(false);
+    expect(getMcpResourceMetadataUrl("internal-host:8080")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource/api/mcp"
+    );
+  });
+
+  test("MCP_SERVER_URL is given to new clients, and SITE_URL/api/mcp stays valid for clients already connected", () => {
+    config.MCP_SERVER_URL = "https://mcp.example.com/mcp";
+
+    expect(getMcpOauthUrls().mcpResource).toBe("https://mcp.example.com/mcp");
+    expect(isMcpResource("https://mcp.example.com/mcp")).toBe(true);
+    expect(isMcpResource("https://app.example.com/api/mcp")).toBe(true);
+    expect(isMcpResource("https://app.example.com/mcp")).toBe(false);
+  });
+
+  test("a 401 points to the metadata for the address on the host the client connected to", () => {
+    config.MCP_SERVER_URL = "https://mcp.example.com/mcp";
+
+    expect(getMcpResourceMetadataUrl("app.example.com")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource/api/mcp"
+    );
+    expect(getMcpResourceMetadataUrl("mcp.example.com")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource/mcp"
+    );
+  });
+
+  test("a 401 points to the metadata for MCP_SERVER_URL when it is on SITE_URL's host", () => {
+    config.MCP_SERVER_URL = "https://app.example.com/mcp";
+
+    expect(getMcpResourceMetadataUrl("app.example.com")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource/mcp"
+    );
+  });
+});
 
 describe("parseBasicAuthHeader", () => {
   test("parses a valid Basic auth header", () => {

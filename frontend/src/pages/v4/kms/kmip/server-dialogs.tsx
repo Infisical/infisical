@@ -10,6 +10,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -319,7 +320,7 @@ export const CertConfigDialog = ({
               />
             </Field>
             <Field label="Key algorithm" description="Signs the server certificate.">
-              <Select
+              <Combobox
                 label="Key algorithm"
                 value={keyAlgorithm}
                 options={keyAlgorithmOptions}

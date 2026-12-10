@@ -125,7 +125,18 @@ export const OrgMcpConnections = () => {
     );
 
   const renderConnections = () => {
-    if (!canManageConnections) return <PermissionDeniedBanner />;
+    if (!canManageConnections)
+      return (
+        <PermissionDeniedBanner
+          missing={[
+            {
+              action: OrgPermissionActions.Edit,
+              subject: OrgPermissionSubjects.Settings,
+              scope: "org"
+            }
+          ]}
+        />
+      );
 
     if (isError) {
       return (

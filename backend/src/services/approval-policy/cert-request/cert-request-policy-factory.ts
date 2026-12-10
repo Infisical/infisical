@@ -5,6 +5,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { attributeChangeToApprovalRequester } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CaOperationFailureStage,
   CertificateIssuanceOperation
@@ -230,7 +231,8 @@ export const certRequestApprovalResourceFactory = ({
           certificateRequestId: certReqId,
           organizationId: request.organizationId,
           renewal,
-          reviewedCertificateRequest
+          reviewedCertificateRequest,
+          requestedBy: attributeChangeToApprovalRequester(request)
         });
       } else {
         await certificateApprovalService.issueCertificate(certReqId, renewalOfCertificateId);

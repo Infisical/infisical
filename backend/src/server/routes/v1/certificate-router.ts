@@ -17,12 +17,14 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { validateCaDateField } from "@app/services/certificate-authority/certificate-authority-validators";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertExtendedKeyUsageType,
   buildAltNamesSchema,
   buildCustomExtensionsSchema,
   certificateAttributesSchema,
   customExtensionRequestSchema,
+  customExtensionValueSchema,
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
@@ -71,6 +73,12 @@ type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertifica
 // subjectAttributeSchema does against the varchar(255) columns they are persisted in.
 const subjectAttributeField = subjectAttributeSchema;
 
+const describedCustomExtensionItemSchema = customExtensionRequestSchema.extend({
+  oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
+  value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
+  critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
+});
+
 const { shape: attributeShape } = certificateAttributesSchema;
 const describedCertificateAttributesSchema = certificateAttributesSchema.extend({
   commonName: attributeShape.commonName.describe(CERTIFICATES.ATTRIBUTES.commonName),
@@ -101,13 +109,7 @@ const describedCertificateAttributesSchema = certificateAttributesSchema.extend(
     })
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.basicConstraints),
-  customExtensions: buildCustomExtensionsSchema(
-    customExtensionRequestSchema.extend({
-      oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
-      value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
-      critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
-    })
-  )
+  customExtensions: buildCustomExtensionsSchema(describedCustomExtensionItemSchema)
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.customExtensions)
 });
@@ -1428,7 +1430,18 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional()
             .describe(CERTIFICATES.RENEW.renewalKeySource),
           csr: csrSchema.optional().describe(CERTIFICATES.RENEW.csr),
-          attributes: describedCertificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
+          attributes: describedCertificateAttributesSchema
+            .extend({
+              customExtensions: buildCustomExtensionsSchema(
+                describedCustomExtensionItemSchema.extend({
+                  value: customExtensionValueSchema.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue)
+                })
+              )
+                .optional()
+                .describe(CERTIFICATES.RENEW.customExtensions)
+            })
+            .optional()
+            .describe(CERTIFICATES.RENEW.attributes),
           externalConfiguration: z
             .object({
               reissue: booleanSchema.optional().describe(CERTIFICATES.RENEW.reissue)
@@ -1689,6 +1702,24 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
               .describe(CERTIFICATES.GET.deletedByActorType),
             deletedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.deletedByActorId),
             deletedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.deletedByActorName),
+            deletedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.deletedVia),
+            revokedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.revokedByActorType),
+            revokedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.revokedByActorId),
+            revokedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.revokedByActorName),
+            revokedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.revokedVia),
+            renewedAt: z.date().nullable().optional().describe(CERTIFICATES.GET.renewedAt),
+            renewedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.renewedByActorType),
+            renewedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.renewedByActorId),
+            renewedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.renewedByActorName),
+            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.renewedVia),
             metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional()
           })
         })

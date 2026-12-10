@@ -4,6 +4,7 @@ import { ProjectMembershipRole } from "@app/db/schemas/models";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -150,6 +151,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     await resource.postApprovalRoutine!({
       id: "approval-1",
       organizationId: "org-1",
+      requesterId: "user-1",
       requestData: { requestData: { certificateRequestId: "cert-req-1", renewal, certificateRequest } }
     } as never);
 
@@ -157,7 +159,8 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       certificateRequestId: "cert-req-1",
       organizationId: "org-1",
       renewal,
-      reviewedCertificateRequest: certificateRequest
+      reviewedCertificateRequest: certificateRequest,
+      requestedBy: { actorType: ActorType.USER, actorId: "user-1", via: CertificateChangeVia.ApprovalRequest }
     });
     expect(deps.certificateApprovalService.issueCertificate).not.toHaveBeenCalled();
   });

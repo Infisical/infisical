@@ -843,7 +843,8 @@ const project = (state: AccessState, projectId: string): Project | undefined => 
     secretDetectionIgnoreValues: [],
     enforceEncryptedSecretManagerSecretMetadata: false,
     secretBlindIndexEnabled: false,
-    isLegacyAdditionalPrivilegesEnabled: Boolean(found.legacyPrivileges)
+    isLegacyAdditionalPrivilegesEnabled: Boolean(found.legacyPrivileges),
+    defaultMembershipRole: "member"
   };
 };
 

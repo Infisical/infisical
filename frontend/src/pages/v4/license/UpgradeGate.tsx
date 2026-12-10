@@ -55,10 +55,11 @@ import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
 import { useResolveV4Href } from "../resolveV4Href";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
+import { productHue, productLabel } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { ProductUpgradeDialog } from "./ProductUpgradeDialog";
 import { ProductUpgradeSuccessDialog } from "./ProductUpgradeSuccessDialog";
-import { focusUpgradeDialog } from "./UpgradeDialogLayout";
+import { focusUpgradeDialog, UpgradeDialogLayout } from "./UpgradeDialogLayout";
 
 const CONTACT_SALES_URL = "https://infisical.com/talk-to-us";
 
@@ -163,7 +164,8 @@ const ProductUpgradeGate = ({
   const catalog = billing.useCatalog(billingOrgId, { enabled: canLoadBilling });
   const startTrial = billing.useStartTrial();
   const product = catalog.data?.find((candidate) => candidate.id === intent.productKey);
-  const productName = product?.name ?? formatProductName(intent.productKey);
+  const productName =
+    product?.name ?? productLabel(intent.productKey) ?? formatProductName(intent.productKey);
   const checkingBillingReturn =
     returnedFromBilling &&
     ((overview.isFetching && !overview.isFetchedAfterMount) ||
@@ -371,8 +373,14 @@ const ProductUpgradeGate = ({
 
   if (isResolvingAccess || overview.isPending || catalog.isPending || checkingBillingReturn) {
     return (
-      <Dialog
-        open
+      <UpgradeDialogLayout
+        key="loading"
+        busy
+        scopeName={productName}
+        icon={<ProductIcon product={{ id: intent.productKey, name: productName }} size={24} />}
+        title={intent.upgradeLabel ?? `Unlock ${productName}`}
+        hue={productHue(intent.productKey)}
+        seed={intent.productKey}
         onOpenChange={(open) => {
           if (!open && !hasTrackedView.current) {
             hasTrackedView.current = true;
@@ -380,23 +388,13 @@ const ProductUpgradeGate = ({
           }
           onOpenChange(open);
         }}
+        footer={<Skeleton height={32} width="100%" />}
       >
-        <DialogContent key="loading" aria-busy="true">
-          <DialogHeader>
-            <DialogTitle>Upgrade {productName}</DialogTitle>
-          </DialogHeader>
-          <div
-            className="flex flex-col gap-6"
-            aria-label={`Loading plan details for ${productName}`}
-          >
-            <Skeleton height={32} />
-            <Skeleton lines={4} />
-          </div>
-          <DialogFooter>
-            <Skeleton height={32} width="100%" />
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <div className="flex flex-col gap-6" aria-label={`Loading plan details for ${productName}`}>
+          <Skeleton height={32} width="60%" />
+          <Skeleton lines={6} />
+        </div>
+      </UpgradeDialogLayout>
     );
   }
 
@@ -617,14 +615,14 @@ const ProductUpgradeGate = ({
   };
 
   let productUpgradeAction = (
-    <Button variant="primary" className="w-full" onClick={openRootBilling}>
+    <Button variant="accent" className="w-full" onClick={openRootBilling}>
       View billing options
     </Button>
   );
   if (requiredPlan && !planMeetsRequirement) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         disabledReason="The selected plan doesn't include this feature"
       >
@@ -634,7 +632,7 @@ const ProductUpgradeGate = ({
   } else if (requiredPlan && canManageBilling && (plan.salesLed || !selfServe)) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         onClick={() => {
           trackUpgradeClick();
@@ -647,7 +645,7 @@ const ProductUpgradeGate = ({
   } else if (requiredPlan && canManageBilling && checkoutFrozen) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         disabledReason="Purchases and plan changes are paused right now"
       >
@@ -657,7 +655,7 @@ const ProductUpgradeGate = ({
   } else if (trialAvailable) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         loading={startTrial.isPending}
         onClick={handleStartTrial}

@@ -13,6 +13,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -208,6 +209,7 @@ export const pkiApplicationServiceFactory = ({
     orderBy,
     orderDirection,
     applicationIds,
+    isMember,
     projectId,
     actor
   }: TListPkiApplicationsDTO) => {
@@ -215,7 +217,16 @@ export const pkiApplicationServiceFactory = ({
 
     permission.assert({ action: ProjectPermissionApplicationActions.List, subject: ProjectPermissionSub.Application });
 
-    if (permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+    const memberships = await membershipDAL.findResourceMembershipsForActor({
+      projectId,
+      resourceType: ResourceType.CertificateApplication,
+      actorType: actor.principal.type,
+      actorId: actor.principal.id
+    });
+
+    const memberIds = new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)));
+
+    if (permission.hasRole({ slug: ProjectMembershipRole.Admin }) && !isMember) {
       const [applications, total] = await Promise.all([
         pkiApplicationDAL.findByProjectId(projectId, {
           search,
@@ -227,20 +238,13 @@ export const pkiApplicationServiceFactory = ({
         }),
         pkiApplicationDAL.countByProjectId(projectId, search, undefined, applicationIds)
       ]);
-      return { applications, total };
+      return {
+        applications: applications.map((application) => ({ ...application, isMember: memberIds.has(application.id) })),
+        total
+      };
     }
 
-    const memberships = await membershipDAL.findResourceMembershipsForActor({
-      projectId,
-      resourceType: ResourceType.CertificateApplication,
-      actorType: actor.principal.type,
-      actorId: actor.principal.id
-    });
-
-    const allowedIds = Array.from(
-      new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)))
-    );
-
+    const allowedIds = Array.from(memberIds);
     const scopedIds = applicationIds ? allowedIds.filter((id) => applicationIds.includes(id)) : allowedIds;
 
     if (scopedIds.length === 0) {
@@ -258,7 +262,7 @@ export const pkiApplicationServiceFactory = ({
       }),
       pkiApplicationDAL.countByProjectId(projectId, search, undefined, scopedIds)
     ]);
-    return { applications, total };
+    return { applications: applications.map((application) => ({ ...application, isMember: true })), total };
   };
 
   const updateApplication = async ({
@@ -476,7 +480,10 @@ export const pkiApplicationServiceFactory = ({
       throw new NotFoundError({ message: `Application with id '${applicationId}' not found.` });
     }
 
-    const permission = await $loadResourcePermission(applicationId, projectId, actor);
+    const permission = await applicationPermissionService.getApplicationPermission(
+      { actor, projectId, applicationId },
+      { readFrom: ReadFrom.Primary }
+    );
 
     permission.assert({
       action: ApplicationPermissionActions.Read,

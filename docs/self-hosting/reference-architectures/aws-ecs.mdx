@@ -1,51 +1,40 @@
 ---
 title: "High availability on AWS ECS"
 sidebarTitle: "High availability"
-description: "Reference architecture for self-hosting Infisical on AWS ECS"
+description: "Plan a highly available Infisical deployment on Amazon ECS."
 ---
 
-This guide will provide high-level architecture design for deploying the Infisical on AWS ECS and give insights into the core components, high availability strategies, and secure credential management for Infisical's root secrets. 
-
-## Overview
-
-In this guide, we'll focus on running Infisical on AWS Elastic Container Service (ECS) across multiple Availability Zones (AZs), ensuring high availability and resilience. 
-The architecture utilizes Amazon Relational Database Service (RDS) for persistent storage, ElastiCache for Redis as an in-memory data store for caching, and Amazon Simple Email Service (SES) to handle email based communications from Infisical.
-
+This architecture runs Infisical on Amazon Elastic Container Service (ECS) across several Availability Zones (AZs). It uses Amazon RDS for PostgreSQL to store data, Amazon ElastiCache for Redis as a cache, and Amazon Simple Email Service (SES) to send email.
 
 ![AWS ECS architecture](/images/self-hosting/reference-architectures/Infisical-AWS-ECS-architecture.jpeg)
 
-### Core components
+## Core components
 
-- **ECS Fargate:** In this architecture, Infisical is deployed on ECS using Fargate launch type. The ECS services are deployed across multiple Availability Zones to ensure high availability.
+- **ECS Fargate:** Runs Infisical with the Fargate launch type, with ECS services in several Availability Zones
+- **Amazon RDS for PostgreSQL:** Stores Infisical's data in a Multi-AZ deployment, with a standby instance in another AZ that RDS fails over to if the primary's AZ fails
+- **Amazon ElastiCache for Redis:** Provides the Redis that Infisical requires, as a replication group with a primary and a standby in two AZs
+- **Amazon SES:** Sends Infisical's email
 
-- **Amazon RDS:** Infisical uses PostgreSQL as it's persistent layer. As such, RDS for PostgreSQL is used as the database engine. The setup includes a primary instance in one AZ and a read replica in another AZ. 
-This ensures that if there is a failure in one availability zone, the working replica will become the primary and continue  processing workloads.
+## Network
 
-- **Amazon ElastiCache for Redis:** To enhance performance, Infisical requires Redis. In this architecture, Redis is set up with a primary and standby replication group across two AZs to increase availability.
+Each Availability Zone has a public subnet. Infisical needs internet access in two cases:
 
-- **Amazon Simple Email Service (SES):** Infisical requires email service to facilitate outbound communication. AWS SES is integrated into the architecture to handle such communication.
+- To connect to external secret managers outside your virtual private network
+- To pull the Docker image from Docker Hub (to avoid this, pull from Amazon ECR through VPC endpoints with AWS PrivateLink)
 
-### Network setup
+A NAT gateway routes Infisical's outbound requests to the internet, only for these two cases.
 
-- **Public Subnets:** Each Availability Zone contains a public subnet. There are two main reasons you might need internet access. First, if you intend to use Infisical to communicate with external secrets managers not located within your virtual private network, enabling internet access is necessary. Second, downloading the Docker image from Docker Hub requires internet access, though this can be avoided by utilizing AWS ECR with VPC Endpoints through AWS Private Link.
+## Root credentials
 
-- **NAT Gateway:** This is used to route outbound requests from Infisical to the internet and is only used to communicate with external secrets manager and or downloading container images.
+- **Parameter Store:** Store Infisical's root credentials, such as the database connection string and encryption key, in AWS Systems Manager Parameter Store, and let only the tasks that run Infisical read them
+- **AWS Secrets Manager:** Let RDS store the master database user's credentials in AWS Secrets Manager, through its Secrets Manager integration, so the credentials can't be misplaced
 
-### Securing Infisical's root credential
+## High availability and scaling
 
-- **Parameter Store:** To secure Infisical's root credentials (database connection string, encryption key, etc), we highly recommend that you use AWS Parameter Store and only allow the tasks running Infisical to access them.
-- **AWS Secrets Manager:** We strongly advise securing the master credentials for RDS by utilizing the latest AWS RDS integration with AWS Secrets Manager. This integration automatically stores the master database user's credentials in AWS Secrets Manager, thereby reducing the risk of misplacing the root RDS credential.
+- **Multiple Availability Zones:** If one AZ has issues, traffic moves to the healthy AZ without interruption
+- **Auto Scaling:** AWS Auto Scaling adjusts capacity to keep performance steady at the lowest cost
+- **Multiple regions:** To protect against a regional outage, deploy Infisical in several regions
 
-### High availability (HA) and scalability
+## Air-gapped environments
 
-- **Multi-AZ Deployment:** By spreading resources across multiple Availability Zones, we ensure that if one AZ experiences issues, traffic can be redirected to the remaining healthy AZ without service interruption.
-
-- **Auto Scaling:** AWS Auto Scaling is in place to adjust capacity to maintain steady and predictable performance at the lowest possible cost.
-
-- **Cross-Region Deployment:** For even greater high availability, you may deploy Infisical across multiple regions. This extends the HA capabilities of the architecture and protects against regional service disruptions.
-
-
-### Frequently asked questions
-<Accordion title="Can Infisical run in an air-gapped environment without any internet access?" defaultOpen >
-    Yes, Infisical can function in an air-gapped environment. To do so, update your ECS task to use the publicly available AWS Elastic Container Registry (ECR) image instead of the default Docker Hub image. Additionally, it's necessary to configure VPC endpoints, which allows your system to access AWS ECR via a private network route instead of the internet, ensuring all connectivity remains within the secure, private network.
-</Accordion>
+Infisical can run without internet access. Update your ECS task to use the public Amazon ECR image instead of the Docker Hub image, and configure VPC endpoints, so the tasks reach Amazon ECR over a private network route.
