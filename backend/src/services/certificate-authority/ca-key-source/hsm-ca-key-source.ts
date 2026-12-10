@@ -8,7 +8,7 @@ import {
   splitCompositePublicKeySpki
 } from "@app/lib/crypto/pqc";
 import { bufferToArrayBuffer, ecdsaRawRsToDer, Pkcs11Mechanism } from "@app/lib/csr/pkcs11-algorithm-map";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { isPkcs11Error, Pkcs11ErrorCode } from "@app/lib/gateway-v2/pkcs11-rpc";
 import { logger } from "@app/lib/logger";
@@ -144,7 +144,14 @@ export const hsmCaKeySourceFactory = ({
           logger.warn(
             `Composite CA key generation failed after its ML-DSA key was created on the HSM; remove the orphaned key [hsmConnectorId=${hsmConnectorId}] [keyLabel=${mlDsaKey.keyLabel}] [keyId=${mlDsaKey.keyId}]`
           );
-          throw err;
+          const cleanup = `The ML-DSA half of the composite key was already created on the HSM with the label '${mlDsaKey.keyLabel}'. Delete that key on the HSM, and also any key with the label '${keyLabel}' if the HSM created it, then try again.`;
+          if (err instanceof NotFoundError) throw new NotFoundError({ message: `${err.message} ${cleanup}` });
+          if (err instanceof BadRequestError)
+            throw new BadRequestError({ message: `${err.message} ${cleanup}`, error: err });
+          throw new InternalServerError({
+            message: `The HSM couldn't create the classical half of the composite key. ${cleanup}`,
+            error: err
+          });
         });
         return {
           hsmConnectorId,

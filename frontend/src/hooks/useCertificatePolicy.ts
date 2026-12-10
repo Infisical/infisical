@@ -20,12 +20,14 @@ import {
   SubjectAltName,
   SubjectAttribute
 } from "@app/helpers/certificateUtils";
+import { IssuerType } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
   getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedIssuedKeyAlgorithm,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -476,11 +478,15 @@ export const useCertificatePolicy = (
     ) {
       setValue("signatureAlgorithm", defaults.signatureAlgorithm);
     }
+    const profileKeyAlgorithm =
+      selectedProfile.issuerType === IssuerType.SELF_SIGNED
+        ? getSelfSignedIssuedKeyAlgorithm(defaults.keyAlgorithm, defaults.signatureAlgorithm)
+        : defaults.keyAlgorithm;
     if (
-      defaults.keyAlgorithm &&
-      availableKeyAlgorithms.some((opt) => opt.value === defaults.keyAlgorithm)
+      profileKeyAlgorithm &&
+      availableKeyAlgorithms.some((opt) => opt.value === profileKeyAlgorithm)
     ) {
-      setValue("keyAlgorithm", defaults.keyAlgorithm);
+      setValue("keyAlgorithm", profileKeyAlgorithm);
     }
   }, [
     isModalOpen,

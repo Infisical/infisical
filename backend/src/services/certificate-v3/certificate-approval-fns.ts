@@ -135,6 +135,7 @@ export type TIssueCertificateFromApprovedRequestDeps = {
     | "addCertificates"
     | "findByPkiSyncAndCertificate"
     | "updateSyncMetadata"
+    | "clearSyncMetadataFlag"
     | "primaryNode"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
@@ -827,7 +828,13 @@ export const certificateApprovalServiceFactory = (
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestInput.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+    const effectiveAlgorithms = getEffectiveAlgorithms(
+      effectiveSignatureAlgorithm,
+      effectiveKeyAlgorithm,
+      undefined,
+      undefined,
+      { isSelfSigned: true }
+    );
     const prepared = await prepareSelfSignedCertificate({
       certificateRequest: certificateRequestInput,
       policy: certPolicy,
@@ -1221,10 +1228,14 @@ export const certificateApprovalServiceFactory = (
 
       const policyViolations = [
         ...validationResult.errors,
-        ...findMissingPolicyAlgorithmViolations(certPolicy, {
-          keyAlgorithm: certificateRequestInput.keyAlgorithm,
-          signatureAlgorithm: certificateRequestInput.signatureAlgorithm
-        })
+        ...findMissingPolicyAlgorithmViolations(
+          certPolicy,
+          {
+            keyAlgorithm: certificateRequestInput.keyAlgorithm,
+            signatureAlgorithm: certificateRequestInput.signatureAlgorithm
+          },
+          { isStoredRequest: true }
+        )
       ];
 
       if (policyViolations.length > 0) {

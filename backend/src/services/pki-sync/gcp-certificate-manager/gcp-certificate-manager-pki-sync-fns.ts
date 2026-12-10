@@ -129,6 +129,32 @@ export const gcpCertificateManagerPkiSyncFactory = ({
     return desired.every((name) => have.has(name));
   };
 
+  const buildGcpRetainedOverflowMessage = (entryId: string, certificateCount: number) =>
+    `This sync would attach ${certificateCount} certificates to the GCP certificate map entry "${entryId}", counting certificates kept in place because their renewals couldn't be synced. GCP allows at most ${GCP_MAX_CERTIFICATES_PER_MAP_ENTRY}. Link fewer certificates to this sync until the kept certificates expire.`;
+
+  const $findCertificateMapEntry = async ({
+    client,
+    certificateMap,
+    entryId,
+    gcpProjectId
+  }: {
+    client: ReturnType<typeof createGcpCertificateManagerClient>;
+    certificateMap: string;
+    entryId: string;
+    gcpProjectId: string;
+  }): Promise<TGcpCertificateMapEntry | undefined> => {
+    try {
+      return await client.getCertificateMapEntry(certificateMap, entryId);
+    } catch (error) {
+      throw mapGcpError(error, {
+        operation: "certificate map entry lookup",
+        gcpProjectId,
+        resource: `certificate map entry "${entryId}" in map "${certificateMap}"`,
+        permission: gcpCertificateMapEntryPermission(GcpCertificateManagerAction.Get)
+      });
+    }
+  };
+
   const $reconcileCertificateMapEntry = async ({
     client,
     pkiSync,
@@ -149,17 +175,7 @@ export const gcpCertificateManagerPkiSyncFactory = ({
     const { certificateMap, hostname } = certificateMapBinding;
     const entryId = toGcpCertificateMapEntryId(pkiSync.id);
 
-    let existingEntry: TGcpCertificateMapEntry | undefined;
-    try {
-      existingEntry = await client.getCertificateMapEntry(certificateMap, entryId);
-    } catch (error) {
-      throw mapGcpError(error, {
-        operation: "certificate map entry lookup",
-        gcpProjectId,
-        resource: `certificate map entry "${entryId}" in map "${certificateMap}"`,
-        permission: gcpCertificateMapEntryPermission(GcpCertificateManagerAction.Get)
-      });
-    }
+    const existingEntry = await $findCertificateMapEntry({ client, certificateMap, entryId, gcpProjectId });
 
     const desiredResourceNames = Array.from(
       new Set([
@@ -167,6 +183,13 @@ export const gcpCertificateManagerPkiSyncFactory = ({
         ...retainResourceNames.filter((name) => existingEntry?.certificates?.includes(name))
       ])
     );
+
+    if (desiredResourceNames.length > GCP_MAX_CERTIFICATES_PER_MAP_ENTRY) {
+      throw new PkiSyncError({
+        shouldRetry: false,
+        message: buildGcpRetainedOverflowMessage(entryId, desiredResourceNames.length)
+      });
+    }
 
     if (existingEntry && !isInfisicalManaged(existingEntry.labels)) {
       throw new PkiSyncError({
@@ -755,6 +778,41 @@ export const gcpCertificateManagerPkiSyncFactory = ({
         shouldRetry: false,
         message: buildGcpTooManyCertificatesMessage(certificateMapBinding.certificateMap, uploadTargets.length)
       });
+    }
+
+    const retainedResourceNames = new Set([...retainResourceNames, ...(pkiSync.retainedDestinationIdentifiers ?? [])]);
+    if (certificateMapBinding && uploadTargets.length && retainedResourceNames.size) {
+      const entryId = toGcpCertificateMapEntryId(pkiSync.id);
+      const currentEntry = await $findCertificateMapEntry({
+        client,
+        certificateMap: certificateMapBinding.certificateMap,
+        entryId,
+        gcpProjectId
+      }).catch((error: unknown) => {
+        logger.warn(
+          { syncId: pkiSync.id, error },
+          "Could not read the GCP certificate map entry before uploading; the map update after upload checks it again"
+        );
+        return undefined;
+      });
+      const plannedResourceNames = new Set([
+        ...uploadTargets.map((target) => target.resourceName),
+        ...Array.from(retainedResourceNames).filter((name) => currentEntry?.certificates?.includes(name))
+      ]);
+      if (plannedResourceNames.size > GCP_MAX_CERTIFICATES_PER_MAP_ENTRY) {
+        const overflowMessage = buildGcpRetainedOverflowMessage(entryId, plannedResourceNames.size);
+        return {
+          uploaded: 0,
+          removed: 0,
+          failedRemovals: 0,
+          skipped: skippedCertificates.length,
+          details: {
+            ...(skippedCertificates.length && { skippedCertificates }),
+            failedUploads: uploadTargets.map((target) => ({ name: target.key, error: overflowMessage }))
+          },
+          partialFailureMessage: overflowMessage
+        };
+      }
     }
 
     const uploadResults = await executeWithConcurrencyLimit(

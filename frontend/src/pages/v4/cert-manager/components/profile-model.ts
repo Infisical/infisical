@@ -12,6 +12,7 @@ import {
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getSelfSignedIssuedKeyAlgorithm,
   isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS,
@@ -208,7 +209,8 @@ export const defaultsToApi = (
     customExtensions,
     fixedTtlDays,
     signatureAlgorithm,
-    keyAlgorithm
+    keyAlgorithm,
+    isSelfSigned = false
   }: {
     constraints?: PolicyConstraints;
     externalAdcs: boolean;
@@ -216,6 +218,7 @@ export const defaultsToApi = (
     fixedTtlDays?: number;
     signatureAlgorithm: string;
     keyAlgorithm: string;
+    isSelfSigned?: boolean;
   }
 ): TCertificateProfileDefaults | null => {
   const result: TCertificateProfileDefaults = {};
@@ -226,8 +229,11 @@ export const defaultsToApi = (
   if (!externalAdcs) {
     const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
     const requiredExtended = constraints?.requiredExtendedKeyUsages ?? [];
+    const usageKeyAlgorithm = isSelfSigned
+      ? getSelfSignedIssuedKeyAlgorithm(keyAlgorithm, signatureAlgorithm)
+      : keyAlgorithm;
     const filteredKeyUsages = defaults.keyUsages?.filter((usage) =>
-      isKeyUsageAllowedForKey(keyAlgorithm, usage, requiredKeyUsages)
+      isKeyUsageAllowedForKey(usageKeyAlgorithm, usage, requiredKeyUsages)
     );
     if (filteredKeyUsages?.length || requiredKeyUsages.length)
       result.keyUsages = unique([...(filteredKeyUsages ?? []), ...requiredKeyUsages]);

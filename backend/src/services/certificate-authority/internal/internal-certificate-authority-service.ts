@@ -1736,7 +1736,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       const { signatureAlgorithm: topSignatureAlgorithm } = extractCertificateAlgorithms(topChainCertObj);
       if (!isCompositeAlgorithm(topSignatureAlgorithm)) {
         throw new BadRequestError({
-          message: `The certificate chain ends at '${topChainCertObj.subject}', which is signed with ${topSignatureAlgorithm ?? "a classical algorithm"} rather than a composite algorithm, so the certificate authority above it may only have classical protection. Add the composite certificate authority certificates that issued it, or the composite root, to the chain.`
+          message: `The certificate chain ends at '${topChainCertObj.subject}', which was signed with ${topSignatureAlgorithm ?? "a non-composite algorithm"}, so the certificate authority that issued it doesn't have a composite key. Use a copy of '${topChainCertObj.subject}' issued by a composite certificate authority, and include that certificate authority's certificate in the chain.`
         });
       }
     }

@@ -123,7 +123,7 @@ export const buildImpervaCertificatePayload = (cert: string, certificateChain?: 
 };
 
 const IMPERVA_RETAINED_SLOT_REASON =
-  "The website keeps its current custom certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Imperva doesn't support. Revoke the current certificate to sync this one now.";
+  "The website keeps its current custom certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Imperva doesn't support. To sync this one sooner, revoke the current certificate, then run the sync (it runs on its own when auto-sync is on).";
 
 export const impervaPkiSyncFactory = ({
   certificateSyncDAL,

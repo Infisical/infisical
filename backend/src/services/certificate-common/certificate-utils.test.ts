@@ -83,7 +83,7 @@ describe("assertKeyIssuable", () => {
         keyUsages: keyEncipherment
       })
     ).toThrow(
-      /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+      /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
     );
     expect(() =>
       assertKeyIssuable({
@@ -93,6 +93,17 @@ describe("assertKeyIssuable", () => {
         keyUsages: keyEncipherment
       })
     ).not.toThrow();
+  });
+
+  test("points Key Agreement to an ECDSA key, encipherment usages to an RSA key, and a mix to removing some", () => {
+    const issue = (keyUsages: CertKeyUsageType[]) => () =>
+      assertKeyIssuable({ caName: "issuing-ca", caKeyAlgorithm: compositeCa, keyAlgorithm: undefined, keyUsages });
+
+    expect(issue([CertKeyUsageType.KEY_AGREEMENT])).toThrow(/Request an ECDSA key, or remove/);
+    expect(issue([CertKeyUsageType.DATA_ENCIPHERMENT])).toThrow(/Request an RSA key, or remove/);
+    expect(issue([CertKeyUsageType.KEY_ENCIPHERMENT, CertKeyUsageType.KEY_AGREEMENT])).toThrow(
+      /No single key type allows all of them: \S+ need an RSA key and \S+ need an ECDSA key/
+    );
   });
 
   test("refuses an inherited Ed25519 composite key in FIPS mode", () => {

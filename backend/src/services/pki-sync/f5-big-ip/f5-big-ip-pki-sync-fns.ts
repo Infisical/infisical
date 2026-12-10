@@ -542,7 +542,7 @@ const bindCertToServerSslProfile = async (
 };
 
 const buildRetainedServerSslProfileReason = (targetName: string, profileName: string) =>
-  `Uploaded to F5 BIG-IP as "${targetName}" but not bound to the Server SSL profile "${profileName}". The profile keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which F5 BIG-IP doesn't support. Revoke the current certificate to bind this one now.`;
+  `Uploaded to F5 BIG-IP as "${targetName}" but not bound to the Server SSL profile "${profileName}". The profile keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which F5 BIG-IP doesn't support. To bind this one sooner, revoke the current certificate, then run the sync (it runs on its own when auto-sync is on).`;
 
 const getServerSslProfileCertPath = async (
   session: TF5BigIpSession,

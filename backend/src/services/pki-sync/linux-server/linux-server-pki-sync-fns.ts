@@ -54,6 +54,7 @@ import {
 import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { LINUX_SERVER_DEFAULT_EXPORT_FORMAT } from "./linux-server-pki-sync-constants";
 import { TLinuxServerPkiSyncConfig } from "./linux-server-pki-sync-types";
 
 type TLinuxServerPkiSyncFactoryDeps = {
@@ -332,7 +333,7 @@ export const reconcileLinuxServerRemovals = async (args: {
 };
 
 const resolveLinuxExportOptions = (options: TLinuxServerSyncOptions) => ({
-  format: options.exportFormat ?? PkiSyncExportFormat.Pem,
+  format: options.exportFormat ?? LINUX_SERVER_DEFAULT_EXPORT_FORMAT,
   includePrivateKey: options.includePrivateKey ?? true,
   pemCertificateExtension: options.pemCertificateExtension,
   combineCertificateChain: options.combineCertificateChain,

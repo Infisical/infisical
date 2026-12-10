@@ -498,7 +498,7 @@ describe("composite key algorithm guards", () => {
 
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow(
-        "The certificate chain ends at 'CN=composite-parent', which is signed with ECDSA-SHA256"
+        "The certificate chain ends at 'CN=composite-parent', which was signed with ECDSA-SHA256, so the certificate authority that issued it doesn't have a composite key"
       );
       expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
     });
@@ -551,7 +551,7 @@ describe("composite key algorithm guards", () => {
 
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
       await expect(result).rejects.toThrow(
-        "The certificate chain ends at 'CN=rollover-root', which is signed with RSA-SHA256"
+        "The certificate chain ends at 'CN=rollover-root', which was signed with RSA-SHA256"
       );
       expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
     });

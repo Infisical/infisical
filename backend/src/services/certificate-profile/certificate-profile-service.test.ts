@@ -496,7 +496,7 @@ describe("CertificateProfileService", () => {
             defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, keyUsages: ["key_encipherment"] }
           })
         ).rejects.toThrow(
-          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
         );
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
@@ -512,7 +512,7 @@ describe("CertificateProfileService", () => {
         await expect(
           createWithDefaults({ defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
         ).rejects.toThrow(
-          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
         );
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
@@ -531,16 +531,42 @@ describe("CertificateProfileService", () => {
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
 
-      it("refuses a self-signed composite default signature with no default key algorithm", async () => {
+      it("saves a self-signed composite default signature with no default key algorithm", async () => {
+        await createWithDefaults({
+          issuerType: IssuerType.SELF_SIGNED,
+          caId: undefined,
+          defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
+        });
+        expect(mockCertificateProfileDAL.create).toHaveBeenCalled();
+      });
+
+      it("checks the key a self-signed post-quantum default signature implies against the policy", async () => {
+        mockCertificatePolicyService.validateRequestAgainstPolicy.mockImplementationOnce(
+          (_policy: unknown, request: { keyAlgorithm?: string }) => ({
+            isValid: request.keyAlgorithm !== CertKeyAlgorithm.ML_DSA_65,
+            errors: ["Key algorithm 'ML-DSA-65' is not allowed by the policy"],
+            warnings: []
+          })
+        );
+
         await expect(
           createWithDefaults({
             issuerType: IssuerType.SELF_SIGNED,
             caId: undefined,
-            defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
+            defaults: { signatureAlgorithm: CertSignatureAlgorithm.ML_DSA_65 }
           })
-        ).rejects.toThrow(
-          `Set the default key algorithm to ${CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512}, or remove the default signature algorithm.`
-        );
+        ).rejects.toThrow(/ML-DSA-65/);
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses a self-signed ML-DSA default signature with no default key but Key Encipherment", async () => {
+        await expect(
+          createWithDefaults({
+            issuerType: IssuerType.SELF_SIGNED,
+            caId: undefined,
+            defaults: { signatureAlgorithm: CertSignatureAlgorithm.ML_DSA_65, keyUsages: ["key_encipherment"] }
+          })
+        ).rejects.toThrow(/can only sign/);
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
 
@@ -909,6 +935,27 @@ describe("CertificateProfileService", () => {
       ).rejects.toThrow(/composite/);
     });
 
+    it("refuses moving a self-signed profile with only a composite signature default to a policy that requires Key Encipherment", async () => {
+      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
+        inActorOrg({
+          ...sampleProfile,
+          caId: null,
+          issuerType: IssuerType.SELF_SIGNED,
+          defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
+        })
+      );
+      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
+        ...samplePolicy,
+        id: "policy-456",
+        keyUsages: { required: ["key_encipherment"] }
+      });
+
+      await expect(
+        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
+      ).rejects.toThrow(/post-quantum and composite keys can only sign/);
+      expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
+    });
+
     describe("revalidating a stored composite default when only its context changes", () => {
       const compositeCa = { id: "ca-123", name: "issuing-ca", externalCa: null, projectId: "project-123" };
 
@@ -933,7 +980,7 @@ describe("CertificateProfileService", () => {
         await expect(
           service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
         ).rejects.toThrow(
-          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
         );
         expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
       });

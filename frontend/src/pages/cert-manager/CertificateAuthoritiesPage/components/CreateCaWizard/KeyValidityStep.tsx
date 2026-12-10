@@ -294,7 +294,7 @@ export const KeyValidityStep = ({
       )}
 
       <Field>
-        <FieldLabel>
+        <FieldLabel id="ca-key-type-label">
           Key type <span className="text-danger">*</span>
         </FieldLabel>
         <FieldContent>
@@ -319,7 +319,7 @@ export const KeyValidityStep = ({
               );
             }}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="w-full" aria-labelledby="ca-key-type-label">
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper">

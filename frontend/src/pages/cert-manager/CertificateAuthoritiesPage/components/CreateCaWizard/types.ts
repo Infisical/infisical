@@ -40,7 +40,7 @@ export const STEPS: WizardStep[] = [
     subtitle: "Choose where the signing key is generated and how long the CA is valid.",
     rightLabel: "KEY & VALIDITY",
     rightDescription:
-      "Pick the key source: Infisical generates and manages the keypair, HSM keeps it inside your own Hardware Security Module, and AWS KMS creates it in your AWS account. With HSM and AWS KMS, every signature is performed there. The key type picks classical, post-quantum (ML-DSA) or composite keys. A composite key pairs ML-DSA with a classical key, and its signatures only count if both halves verify. HSM offers only the ECDSA combinations. Root CAs are self-signed immediately, so their validity and path length are set here.",
+      "Pick the key source: Infisical generates and manages the keypair, HSM keeps it inside your own Hardware Security Module, and AWS KMS creates it in your AWS account. With HSM and AWS KMS, every signature is performed there. HSM offers only the ECDSA composite combinations. Root CAs are self-signed immediately, so their validity and path length are set here.",
     docsUrl: PkiDocsUrls.ca.internal
   },
   {

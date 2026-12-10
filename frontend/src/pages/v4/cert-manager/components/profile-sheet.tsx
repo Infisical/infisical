@@ -32,9 +32,9 @@ import {
   getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityGroup,
   getRequiredKeyUsageIncompatibilityReason,
-  getSelfSignedDefaultSignatureReason,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips,
+  getSelfSignedIssuedKeyAlgorithm,
   isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -222,8 +222,8 @@ const UsageChecks = ({
         </Grid>
         {blockedUsages.length > 0 && (
           <SmallText muted>
-            Composite keys can only sign, so encryption and key agreement usages aren&apos;t
-            available.
+            Post-quantum and composite keys can only sign, so encryption and key agreement usages
+            aren&apos;t available.
           </SmallText>
         )}
         {hint && <SmallText muted>{hint}</SmallText>}
@@ -628,9 +628,9 @@ const AlgorithmDefaults = ({
   fipsEnabled,
   constraints,
   caKeyAlgorithm,
+  isSelfSigned,
   signatureAlgorithm,
   keyAlgorithm,
-  signatureError,
   setDefaults
 }: {
   externalAdcs: boolean;
@@ -638,9 +638,9 @@ const AlgorithmDefaults = ({
   fipsEnabled?: boolean;
   constraints?: PolicyConstraints;
   caKeyAlgorithm?: string | null;
+  isSelfSigned: boolean;
   signatureAlgorithm: string;
   keyAlgorithm: string;
-  signatureError?: string;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
 }) => {
   const fipsReasonOf = (algorithm: string) =>
@@ -651,7 +651,7 @@ const AlgorithmDefaults = ({
     <FieldSet legend="Algorithms">
       <Inline gap={12} align="start">
         {!externalAdcs && (
-          <Field label="Signature algorithm" error={signatureError}>
+          <Field label="Signature algorithm">
             <Select
               aria-label="Signature algorithm"
               width="md"
@@ -661,7 +661,11 @@ const AlgorithmDefaults = ({
                   const fipsReason = fipsReasonOf(option.value);
                   const reason =
                     fipsReason ??
-                    getSignatureIncompatibilityReason(option.value, caKeyAlgorithm, keyAlgorithm);
+                    getSignatureIncompatibilityReason(
+                      option.value,
+                      caKeyAlgorithm,
+                      isSelfSigned ? keyAlgorithm : undefined
+                    );
                   let group: string | undefined;
                   if (fipsReason) group = "Not available in FIPS mode";
                   else if (reason)
@@ -789,7 +793,16 @@ const DefaultsFields = ({
   const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
   const blockedKeyUsages = keyUsageOptions
     .map(({ value }) => value)
-    .filter((value) => !isKeyUsageAllowedForKey(keyAlgorithm, value, requiredKeyUsages));
+    .filter(
+      (value) =>
+        !isKeyUsageAllowedForKey(
+          draft.issuerType === IssuerType.SELF_SIGNED
+            ? getSelfSignedIssuedKeyAlgorithm(keyAlgorithm, signatureAlgorithm)
+            : keyAlgorithm,
+          value,
+          requiredKeyUsages
+        )
+    );
   const selectedKeyUsages = new Set(defaults.keyUsages ?? []);
   const needsClassicalKeyHint =
     !keyAlgorithm &&
@@ -869,13 +882,9 @@ const DefaultsFields = ({
         fipsEnabled={fipsEnabled}
         constraints={constraints}
         caKeyAlgorithm={caKeyAlgorithm}
+        isSelfSigned={draft.issuerType === IssuerType.SELF_SIGNED}
         signatureAlgorithm={signatureAlgorithm}
         keyAlgorithm={keyAlgorithm}
-        signatureError={
-          draft.issuerType === IssuerType.SELF_SIGNED
-            ? getSelfSignedDefaultSignatureReason(signatureAlgorithm, keyAlgorithm)
-            : undefined
-        }
         setDefaults={setDefaults}
       />
       {!externalAdcs && keyUsageOptions.length > 0 && (
@@ -887,7 +896,7 @@ const DefaultsFields = ({
           blockedUsages={blockedKeyUsages}
           hint={
             needsClassicalKeyHint
-              ? "Requests that use these default key usages need an RSA or ECDSA key, because composite keys can only sign."
+              ? "Post-quantum and composite keys can only sign, so requests that use these default key usages need an RSA key for Key or Data Encipherment, or an ECDSA key for Key Agreement, Encipher Only or Decipher Only."
               : undefined
           }
           onChange={(keyUsages) => setDefaults({ keyUsages })}
@@ -990,7 +999,7 @@ export const CertificateProfileSheet = ({
     !getSignatureIncompatibilityReason(
       draft.defaults.signatureAlgorithm,
       caKeyAlgorithm,
-      keyAlgorithm
+      draft.issuerType === IssuerType.SELF_SIGNED ? keyAlgorithm : undefined
     )
       ? draft.defaults.signatureAlgorithm
       : "";
@@ -1060,10 +1069,6 @@ export const CertificateProfileSheet = ({
       ttlDays:
         ttl && !isAwsAcmPublic && !(Number.parseInt(ttl, 10) >= 1)
           ? "Enter at least 1 day, or leave it empty."
-          : undefined,
-      signatureAlgorithm:
-        draft.issuerType === IssuerType.SELF_SIGNED
-          ? getSelfSignedDefaultSignatureReason(signatureAlgorithm, keyAlgorithm)
           : undefined
     });
   };
@@ -1075,7 +1080,8 @@ export const CertificateProfileSheet = ({
       customExtensions: supportsCustomExtensions,
       fixedTtlDays: isAwsAcmPublic ? AWS_ACM_PUBLIC_TTL_DAYS : undefined,
       signatureAlgorithm,
-      keyAlgorithm
+      keyAlgorithm,
+      isSelfSigned: draft.issuerType === IssuerType.SELF_SIGNED
     });
     const externalConfigs = externalAdcs ? { template: draft.template.trim() } : undefined;
     const slug = draft.slug.trim();

@@ -14,7 +14,7 @@ import {
   opensslSign,
   verifyPqcOpenSSLAvailability
 } from "@app/lib/crypto/pqc/pqc-openssl";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { hsmCaKeySourceFactory } from "./hsm-ca-key-source";
@@ -119,6 +119,77 @@ describe("HSM CA key source", () => {
         input: { hsmConnectorId: "connector" }
       })
     ).rejects.toThrow(/slot does not support ML-DSA-44 keys/);
+  });
+
+  test("names the ML-DSA key left on the HSM when the classical half of a composite key fails", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new BadRequestError({ message: "The HSM refused the ECDSA key." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    await expect(
+      provider.createKey({
+        projectId: "project",
+        caName: "root",
+        keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+        input: { hsmConnectorId: "connector" }
+      })
+    ).rejects.toThrow(
+      /The HSM refused the ECDSA key\. .*label 'ca-root-\w+-pq'\. Delete that key on the HSM, and also any key with the label 'ca-root-\w+' if the HSM created it/
+    );
+  });
+
+  test("keeps a missing connector a not-found error with the cleanup instruction", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new NotFoundError({ message: "HSM Connector not found." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    const failure = provider.createKey({
+      projectId: "project",
+      caName: "root",
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      input: { hsmConnectorId: "connector" }
+    });
+    await expect(failure).rejects.toBeInstanceOf(NotFoundError);
+    await expect(failure).rejects.toThrow(/HSM Connector not found\. .*Delete that key on the HSM/);
+  });
+
+  test("keeps the cleanup instruction when the classical half fails with an internal error", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: args.keyLabel, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new TypeError("connection reset");
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    const failure = provider.createKey({
+      projectId: "project",
+      caName: "root",
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      input: { hsmConnectorId: "connector" }
+    });
+    await expect(failure).rejects.toBeInstanceOf(InternalServerError);
+    await expect(failure).rejects.toThrow(/couldn't create the classical half.*Delete that key on the HSM/);
   });
 
   test("ML-DSA certificates signed through the HSM with CKM_ML_DSA verify against the HSM public key", async ({

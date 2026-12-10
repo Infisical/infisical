@@ -55,6 +55,11 @@ const SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES = new Set<CertKeyUsageType>([
   CertKeyUsageType.DECIPHER_ONLY
 ]);
 
+const RSA_ONLY_KEY_USAGES = new Set<CertKeyUsageType>([
+  CertKeyUsageType.KEY_ENCIPHERMENT,
+  CertKeyUsageType.DATA_ENCIPHERMENT
+]);
+
 export const assertSignatureOnlyKeyUsages = (
   keyAlgorithm: string | null | undefined,
   keyUsages: string[] | undefined
@@ -64,8 +69,14 @@ export const assertSignatureOnlyKeyUsages = (
     SIGNATURE_ONLY_FORBIDDEN_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage))
   );
   if (requested.length > 0) {
+    const rsaUsages = requested.filter((usage) => RSA_ONLY_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage)));
+    const ecdsaUsages = requested.filter((usage) => !RSA_ONLY_KEY_USAGES.has(mapLegacyKeyUsageToStandard(usage)));
+    let advice = "Request an ECDSA key, or remove those key usages.";
+    if (!ecdsaUsages.length) advice = "Request an RSA key, or remove those key usages.";
+    else if (rsaUsages.length)
+      advice = `No single key type allows all of them: ${rsaUsages.join(", ")} need an RSA key and ${ecdsaUsages.join(", ")} need an ECDSA key. Remove the ones you don't need.`;
     throw new BadRequestError({
-      message: `Key usages ${requested.join(", ")} aren't valid for a ${keyAlgorithm} key, because post-quantum and composite keys can only sign. Request an RSA or ECDSA key, or remove those key usages.`
+      message: `Key usages ${requested.join(", ")} aren't valid for a ${keyAlgorithm} key, because post-quantum and composite keys can only sign. ${advice}`
     });
   }
 };

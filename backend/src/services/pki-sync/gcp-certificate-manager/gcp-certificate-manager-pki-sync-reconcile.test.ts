@@ -397,6 +397,29 @@ describe("renewal that replaces the GCP resource", () => {
     expect(clientMock.deleteCertificate).not.toHaveBeenCalled();
   });
 
+  test("refuses before uploading when a kept certificate would push the map entry over four certificates", async () => {
+    const retainedResource = resourceName("retained-rsa");
+    const ids = ["c1", "c2", "c3", "c4"];
+    syncRecords = [{ id: "rec-retained", certificateId: "cert-retained", externalIdentifier: retainedResource }];
+    certificateRows = Object.fromEntries(ids.map((id) => [id, { id }]));
+    clientMock.listCertificates.mockResolvedValue(
+      new Map([[retainedResource, gcpCertificate("retained-rsa", entryName(MAP))]])
+    );
+    clientMock.getCertificateMapEntry.mockResolvedValue(managedEntry(MAP, [retainedResource]));
+
+    const result = await buildFns().syncCertificates(
+      pkiSync({ retainedDestinationIdentifiers: new Set([retainedResource]) }),
+      Object.fromEntries(ids.map((id) => [id, { cert: LEAF, privateKey: KEY, certificateId: id }])) as never
+    );
+
+    expect(result.uploaded).toBe(0);
+    expect(result.partialFailureMessage).toMatch(/would attach 5 certificates/);
+    expect(result.details?.failedUploads?.map(({ name }) => name).sort()).toEqual(ids);
+    expect(clientMock.upsertCertificate).not.toHaveBeenCalled();
+    expect(clientMock.updateCertificateMapEntryCertificates).not.toHaveBeenCalled();
+    expect(clientMock.deleteCertificate).not.toHaveBeenCalled();
+  });
+
   test("preserves the old map entry for a retained certificate when switching maps with only skipped renewals", async () => {
     const retainedResource = resourceName("retained-rsa");
     syncRecords = [{ id: "rec-retained", certificateId: "cert-retained", externalIdentifier: retainedResource }];

@@ -121,6 +121,16 @@ describe("HSM Connector routing", () => {
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 
+  test("a current single gateway whose HSM lacks ML-DSA context support names that capability", async () => {
+    const { routing } = buildRouting([
+      { id: "current-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true, pkcs11MlDsaContext: false } }
+    ]);
+
+    await expect(
+      signThroughPool(routing, HsmGatewayCapability.MlDsaContext, { gatewayId: "current-gateway", gatewayPoolId: null })
+    ).rejects.toThrow(/does not support ML-DSA signing with a context string, which composite keys need/);
+  });
+
   test("a single gateway with ML-DSA support is used", async () => {
     const { routing, getPlatformConnectionDetailsByGatewayId } = buildRouting([
       { id: "new-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true } }

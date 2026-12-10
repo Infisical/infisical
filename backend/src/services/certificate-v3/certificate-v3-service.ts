@@ -110,6 +110,7 @@ import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certific
 import {
   assertCaKeyCanSignWithAlgorithm,
   assertSelfSignedSignatureMatchesKey,
+  findSignatureMatchedKeyAlgorithm,
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
@@ -220,6 +221,7 @@ type TCertificateV3ServiceFactoryDep = {
     | "addCertificates"
     | "findByPkiSyncAndCertificate"
     | "updateSyncMetadata"
+    | "clearSyncMetadataFlag"
     | "primaryNode"
   >;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
@@ -682,7 +684,10 @@ export const certificateV3ServiceFactory = ({
         commonName: profileDefaultedRequest.commonName,
         subjectAlternativeNames: profileDefaultedRequest.altNames,
         requestedSubjectAlternativeNames: certificateRequest.altNames ?? []
-      }).subjectAlternativeNames
+      }).subjectAlternativeNames,
+      keyAlgorithm:
+        profileDefaultedRequest.keyAlgorithm ||
+        (profile.caId ? undefined : findSignatureMatchedKeyAlgorithm(profileDefaultedRequest.signatureAlgorithm))
     };
 
     const quotaUsage = await validateCertificateRequestLicense({
@@ -946,7 +951,13 @@ export const certificateV3ServiceFactory = ({
         flowDefaultTtl: ""
       });
 
-      const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+      const effectiveAlgorithms = getEffectiveAlgorithms(
+        effectiveSignatureAlgorithm,
+        effectiveKeyAlgorithm,
+        undefined,
+        undefined,
+        { isSelfSigned: true }
+      );
       const preparedSelfSigned = await prepareSelfSignedCertificate({
         certificateRequest: {
           ...certificateRequestWithDefaults,

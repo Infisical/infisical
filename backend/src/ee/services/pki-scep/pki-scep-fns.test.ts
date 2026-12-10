@@ -655,12 +655,11 @@ describe("getScepUnsupportedReason", () => {
     await expect(
       getScepUnsupportedReason(
         {
-          name: "composite-ca",
           internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, activeCaCertId: "x" }
         },
         deps
       )
-    ).resolves.toMatch("can't use composite certificate authority 'composite-ca'");
+    ).resolves.toMatch("can't use this profile's certificate authority, because it has a composite key");
     expect(getCaCertChain).not.toHaveBeenCalled();
   });
 
@@ -668,7 +667,7 @@ describe("getScepUnsupportedReason", () => {
     vi.mocked(getCaCertChain).mockClear();
 
     await expect(
-      getScepUnsupportedReason({ name: "pending-ca", internalCa: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 } }, deps)
+      getScepUnsupportedReason({ internalCa: { keyAlgorithm: CertKeyAlgorithm.RSA_2048 } }, deps)
     ).resolves.toBeNull();
     expect(getCaCertChain).not.toHaveBeenCalled();
   });

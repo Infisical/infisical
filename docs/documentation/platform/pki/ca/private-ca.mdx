@@ -82,6 +82,8 @@ Create a simple Private CA hierarchy with a root CA and intermediate CA.
             You've successfully created a Private CA hierarchy. Now check out the [Applications section](/documentation/platform/pki/applications/overview) to learn more about issuing certificates.
           </Tab>
           <Tab title="Manual">
+            Signing outside Infisical needs a plan that includes externally signed intermediate CAs.
+
             Select **Manual** and press **Continue**. This option allows you to sign the intermediate CA certificate using an external root CA that you manage outside of Infisical.
 
             Choose a **Path Length** to generate the CSR. It sets the maximum number of intermediate CAs that can be chained below this CA, where `-1` means no limit. If the CA's current certificate has a path length limit, the CSR keeps that limit and it can't be changed.
@@ -182,6 +184,8 @@ Create a simple Private CA hierarchy with a root CA and intermediate CA.
       <Tab title="Infisical CA">
         Get a CSR from the intermediate CA, sign it with the root CA, and import the certificate back.
 
+        The [Import certificate](/api-reference/endpoints/certificate-authorities/internal/import-cert) endpoint needs a plan that includes externally signed intermediate CAs.
+
         **Get the CSR:**
 
         ```bash Request
@@ -221,6 +225,8 @@ Create a simple Private CA hierarchy with a root CA and intermediate CA.
       </Tab>
       <Tab title="Manual">
         Get the CSR from the intermediate CA and use it to generate a certificate from your external root CA.
+
+        The [Import certificate](/api-reference/endpoints/certificate-authorities/internal/import-cert) endpoint needs a plan that includes externally signed intermediate CAs.
 
         **Get the CSR:**
 

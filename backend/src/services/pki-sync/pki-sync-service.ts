@@ -143,6 +143,7 @@ type TPkiSyncServiceFactoryDep = {
     | "findWithDetails"
     | "updateSyncMetadata"
     | "clearSyncMetadataFlag"
+    | "setSyncMetadataFlag"
     | "transaction"
     | "primaryNode"
   >;
@@ -1931,11 +1932,7 @@ export const pkiSyncServiceFactory = ({
     await certificateSyncDAL.clearSyncMetadataFlag(pkiSyncId, "isDefault");
 
     // Set isDefault on the specified certificate
-    const existingMetadata = (certificateSync.syncMetadata as Record<string, unknown>) || {};
-    await certificateSyncDAL.updateSyncMetadata(pkiSyncId, certificateId, {
-      ...existingMetadata,
-      isDefault: true
-    });
+    await certificateSyncDAL.setSyncMetadataFlag(pkiSyncId, "isDefault", [certificateId]);
 
     if (pkiSync.isAutoSyncEnabled) {
       await pkiSyncQueue.queuePkiSyncSyncCertificatesById({ syncId: pkiSyncId });

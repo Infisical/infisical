@@ -212,3 +212,7 @@ tests/clients/api/api.gen.go:generic-api-key:14257
 tests/clients/api/api.gen.go:generic-api-key:14258
 tests/clients/api/api.gen.go:generic-api-key:14342
 tests/clients/api/api.gen.go:generic-api-key:14343
+tests/clients/api/api.gen.go:generic-api-key:14272
+tests/clients/api/api.gen.go:generic-api-key:14273
+tests/clients/api/api.gen.go:generic-api-key:14372
+tests/clients/api/api.gen.go:generic-api-key:14373

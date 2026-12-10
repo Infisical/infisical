@@ -188,7 +188,11 @@ export const addRenewedCertificateToSyncs = async (
   dependencies: {
     certificateSyncDAL: Pick<
       TCertificateSyncDALFactory,
-      "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+      | "findPkiSyncIdsByCertificateId"
+      | "addCertificates"
+      | "findByPkiSyncAndCertificate"
+      | "updateSyncMetadata"
+      | "clearSyncMetadataFlag"
     >;
   },
   tx?: Knex
@@ -221,7 +225,7 @@ export const addRenewedCertificateToSyncs = async (
       const oldSyncMetadata = oldCertificateRecord?.syncMetadata as { isDefault?: boolean } | null;
       if (oldSyncMetadata?.isDefault) {
         await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, newCertificateId, { isDefault: true }, tx);
-        await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, oldCertificateId, null, tx);
+        await dependencies.certificateSyncDAL.clearSyncMetadataFlag(pkiSyncId, "isDefault", tx, [oldCertificateId]);
       }
     });
     await Promise.all(addPromises);
@@ -237,7 +241,11 @@ type TLinkRenewedCertificateDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
-    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+    | "findPkiSyncIdsByCertificateId"
+    | "addCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "updateSyncMetadata"
+    | "clearSyncMetadataFlag"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
 };

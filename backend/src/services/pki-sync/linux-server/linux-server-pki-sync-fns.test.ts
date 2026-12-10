@@ -60,7 +60,7 @@ describe("reconcileLinuxServerRemovals composite retention", () => {
         removeCertificates
       } as never,
       certificateDAL: {
-        findActiveCertificatesByIds: vi.fn(async () => [{ id: "composite-cert-id" }])
+        findActiveCertificatesByIds: vi.fn(async () => [])
       } as never
     });
 

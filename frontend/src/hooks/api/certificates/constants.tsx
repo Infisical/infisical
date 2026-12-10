@@ -184,16 +184,23 @@ export const isKeyUsageAllowedForKey = (
   requiredUsages: readonly string[] = []
 ) =>
   !keyAlgorithm ||
-  !isCompositeAlgorithm(keyAlgorithm) ||
+  !isPqcAlgorithm(keyAlgorithm) ||
   !NON_SIGNING_KEY_USAGES.includes(usage) ||
   requiredUsages.includes(usage);
+
+export const getSelfSignedIssuedKeyAlgorithm = (
+  keyAlgorithm: string | null | undefined,
+  signatureAlgorithm: string | null | undefined
+) =>
+  keyAlgorithm ||
+  (signatureAlgorithm && isPqcAlgorithm(signatureAlgorithm) ? signatureAlgorithm : undefined);
 
 export const dropNonSigningKeyUsages = <T,>(
   keyAlgorithm: string | null | undefined,
   keyUsages: Record<string, T>,
   requiredUsages: string[] = []
 ): Record<string, T> =>
-  keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
+  keyAlgorithm && isPqcAlgorithm(keyAlgorithm)
     ? Object.fromEntries(
         Object.entries(keyUsages).filter(([usage]) =>
           isKeyUsageAllowedForKey(keyAlgorithm, usage, requiredUsages)
@@ -261,22 +268,6 @@ export const getCaSignatureIncompatibilityReason = (
   return `Incompatible with the profile's CA. Its ${caKeyName} key can only sign ${caFamily} signature algorithms.`;
 };
 
-export const getSelfSignedDefaultSignatureReason = (
-  signatureAlgorithm: string | null | undefined,
-  keyAlgorithm: string | null | undefined
-): string | undefined => {
-  if (
-    !signatureAlgorithm ||
-    keyAlgorithm ||
-    ["RSA", "ECDSA"].includes(getSignatureAlgorithmFamily(signatureAlgorithm))
-  )
-    return undefined;
-  const signatureName =
-    (certKeyAlgorithmToNameMap as Record<string, string | undefined>)[signatureAlgorithm] ??
-    signatureAlgorithm;
-  return `Requests without a key algorithm get an RSA 2048 key, which can't sign with ${signatureName}. Set the default key algorithm to ${signatureName}, or remove the default signature algorithm.`;
-};
-
 export const getSignatureIncompatibilityReason = (
   signatureAlgorithm: string,
   caKeyAlgorithm?: string | null,
@@ -320,12 +311,12 @@ export const getRequiredKeyUsageIncompatibilityReason = (
   keyAlgorithm: string,
   requiredKeyUsages: readonly string[] = []
 ): string | undefined => {
-  if (!isCompositeAlgorithm(keyAlgorithm)) return undefined;
+  if (!isPqcAlgorithm(keyAlgorithm)) return undefined;
   const requiredNonSigningUsages = KEY_USAGES_OPTIONS.filter(
     ({ value }) => NON_SIGNING_KEY_USAGES.includes(value) && requiredKeyUsages.includes(value)
   ).map(({ label }) => label);
   if (!requiredNonSigningUsages.length) return undefined;
-  return `Incompatible with the policy. It requires ${requiredNonSigningUsages.join(", ")}, and composite keys can only sign.`;
+  return `Incompatible with the policy. It requires ${requiredNonSigningUsages.join(", ")}, and post-quantum and composite keys can only sign.`;
 };
 
 export const getCaSignatureIncompatibilityGroup = (caKeyAlgorithm?: string | null) => {

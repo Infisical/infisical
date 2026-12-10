@@ -3,7 +3,11 @@ import type {
   TCreateCertificatePolicyDTO,
   TCustomExtensionRule
 } from "@app/hooks/api/certificatePolicies/types";
-import { COMPOSITE_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
+import {
+  COMPOSITE_KEY_ALGORITHMS,
+  isPqcAlgorithm,
+  NON_SIGNING_KEY_USAGES
+} from "@app/hooks/api/certificates/constants";
 
 export const POLICY_DOCS =
   "https://infisical.com/docs/documentation/platform/pki/settings/policies";
@@ -845,7 +849,7 @@ export const applyPreset = (draft: PolicyDraft, presetId: string): PolicyDraft =
 };
 
 export type PolicyErrors = Partial<
-  Record<"name" | "description" | "signature" | "keyAlgorithm" | "extensions", string>
+  Record<"name" | "description" | "signature" | "keyAlgorithm" | "keyUsages" | "extensions", string>
 > & { rules?: Record<string, string> };
 
 const ruleValueError = (value: string) =>
@@ -896,6 +900,17 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
       errors.signature = "Select at least one signature algorithm, or turn off the restriction.";
     if (draft.restrict.keyAlgorithm && !draft.keyAlgorithms.length)
       errors.keyAlgorithm = "Select at least one key algorithm, or turn off the restriction.";
+  }
+  if (step === 3 && draft.restrict.keyUsages && draft.restrict.keyAlgorithm) {
+    const requiredNonSigning = draft.keyUsages.required.filter((usage) =>
+      NON_SIGNING_KEY_USAGES.includes(usage)
+    );
+    if (
+      requiredNonSigning.length &&
+      draft.keyAlgorithms.length &&
+      draft.keyAlgorithms.every((algorithm) => isPqcAlgorithm(algorithm))
+    )
+      errors.keyUsages = `This policy allows only post-quantum and composite key algorithms, which can only sign, but requires ${requiredNonSigning.map(usageLabel).join(", ")}, so no certificate could meet it. Stop requiring it, or allow a classical key algorithm on the Algorithms step.`;
   }
   if (step === 4 && draft.restrict.customExtensions) {
     if (draft.customExtensions.some((rule) => !rule.oid.trim()))

@@ -61,7 +61,7 @@ import {
 } from "../certificate-common/certificate-extension-fns";
 import {
   assertSelfSignedSignatureMatchesKey,
-  isSelfSignedSignatureAllowed,
+  findSignatureMatchedKeyAlgorithm,
   isSignatureAlgorithmCompatibleWithCaKey
 } from "../certificate-common/certificate-issuance-utils";
 import { assertKeyIssuable } from "../certificate-common/certificate-utils";
@@ -175,16 +175,12 @@ const validateDefaultsAgainstCa = async (
 ) => {
   const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
   if (!caId) {
-    assertKeyIssuable({ keyAlgorithm, keyUsages: explicitKeyUsages, isSelfSigned: true });
-    if (
-      signatureAlgorithm &&
-      !keyAlgorithm &&
-      !isSelfSignedSignatureAllowed(signatureAlgorithm, CertKeyAlgorithm.RSA_2048)
-    ) {
-      throw new BadRequestError({
-        message: `Requests without a key algorithm get an ${CertKeyAlgorithm.RSA_2048} key, which can't produce the default ${signatureAlgorithm} signature. Set the default key algorithm to ${signatureAlgorithm}, or remove the default signature algorithm.`
-      });
-    }
+    const issuedKeyAlgorithm = keyAlgorithm || findSignatureMatchedKeyAlgorithm(signatureAlgorithm);
+    assertKeyIssuable({
+      keyAlgorithm: issuedKeyAlgorithm,
+      keyUsages: issuedKeyAlgorithm ? keyUsages : undefined,
+      isSelfSigned: true
+    });
     assertSelfSignedSignatureMatchesKey(signatureAlgorithm, keyAlgorithm);
     return;
   }
@@ -618,7 +614,9 @@ export const certificateProfileServiceFactory = ({
           keyUsages: data.defaults.keyUsages,
           extendedKeyUsages: data.defaults.extendedKeyUsages,
           signatureAlgorithm: data.defaults.signatureAlgorithm,
-          keyAlgorithm: data.defaults.keyAlgorithm,
+          keyAlgorithm:
+            data.defaults.keyAlgorithm ||
+            (data.caId ? undefined : findSignatureMatchedKeyAlgorithm(data.defaults.signatureAlgorithm)),
           validity: data.defaults.ttlDays ? { ttl: `${data.defaults.ttlDays}d` } : undefined,
           basicConstraints: data.defaults.basicConstraints
         };
@@ -1006,7 +1004,9 @@ export const certificateProfileServiceFactory = ({
           keyUsages: data.defaults.keyUsages,
           extendedKeyUsages: data.defaults.extendedKeyUsages,
           signatureAlgorithm: data.defaults.signatureAlgorithm,
-          keyAlgorithm: data.defaults.keyAlgorithm,
+          keyAlgorithm:
+            data.defaults.keyAlgorithm ||
+            (finalCaId ? undefined : findSignatureMatchedKeyAlgorithm(data.defaults.signatureAlgorithm)),
           validity: data.defaults.ttlDays ? { ttl: `${data.defaults.ttlDays}d` } : undefined,
           basicConstraints: data.defaults.basicConstraints
         };
@@ -1036,7 +1036,7 @@ export const certificateProfileServiceFactory = ({
     ) {
       await validateDefaultsAgainstCa(
         {
-          signatureAlgorithm: data.defaults?.signatureAlgorithm,
+          signatureAlgorithm: finalDefaults?.signatureAlgorithm,
           keyAlgorithm: finalDefaults?.keyAlgorithm,
           keyUsages: withPolicyRequiredKeyUsages(finalDefaults?.keyUsages, finalCertificatePolicy),
           usesScep: finalEnrollmentType === EnrollmentType.SCEP

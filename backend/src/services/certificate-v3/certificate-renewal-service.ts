@@ -89,6 +89,7 @@ import {
   assertSelfSignedSignatureMatchesKey,
   detectSanType,
   extractCertificateFromBuffer,
+  findSignatureMatchedKeyAlgorithm,
   getEffectiveAlgorithms,
   isSelfSignedSignatureAllowed,
   isValidRenewalTiming,
@@ -209,6 +210,7 @@ type TCertificateRenewalServiceFactoryDep = {
     | "addCertificates"
     | "findByPkiSyncAndCertificate"
     | "updateSyncMetadata"
+    | "clearSyncMetadataFlag"
     | "primaryNode"
   >;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
@@ -959,7 +961,11 @@ export const certificateRenewalServiceFactory = ({
 
     const requestedTtl = mergedRequest.validity?.ttl || originalTtl;
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
-    const renewalKeyAlgorithm = mergedRequest.keyAlgorithm || originalKeyAlgorithm;
+    const derivedSelfSignedKeyAlgorithm =
+      isSelfSigned && !mergedRequest.keyAlgorithm && !originalKeyAlgorithm
+        ? findSignatureMatchedKeyAlgorithm(mergedRequest.signatureAlgorithm)
+        : undefined;
+    const renewalKeyAlgorithm = mergedRequest.keyAlgorithm || originalKeyAlgorithm || derivedSelfSignedKeyAlgorithm;
     const isInheritedSignatureUnusable =
       isSelfSigned &&
       !attributes?.signatureAlgorithm &&
@@ -967,6 +973,7 @@ export const certificateRenewalServiceFactory = ({
       !isSelfSignedSignatureAllowed(mergedRequest.signatureAlgorithm!, renewalKeyAlgorithm!);
     const certificateRequest = {
       ...mergedRequest,
+      ...(derivedSelfSignedKeyAlgorithm && { keyAlgorithm: derivedSelfSignedKeyAlgorithm }),
       ...(isInheritedSignatureUnusable && {
         signatureAlgorithm: getSelfSignedSignatureForKey(renewalKeyAlgorithm as CertKeyAlgorithm)
       }),
@@ -1815,7 +1822,8 @@ export const certificateRenewalServiceFactory = ({
             certificateRequest.signatureAlgorithm as CertSignatureAlgorithm,
             certificateRequest.keyAlgorithm as CertKeyAlgorithm,
             originalSignatureAlgorithm,
-            originalKeyAlgorithm
+            originalKeyAlgorithm,
+            { isSelfSigned: issuerType === IssuerType.SELF_SIGNED }
           );
         const renewalAltNames = certificateRequest.subjectAlternativeNames ?? [];
         const renewalBasicConstraints = certificateRequest.basicConstraints?.isCA

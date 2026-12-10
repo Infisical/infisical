@@ -80,8 +80,8 @@ import { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/type
 import {
   certKeyAlgorithms,
   dropNonSigningKeyUsages,
+  getSelfSignedIssuedKeyAlgorithm,
   EXTENDED_KEY_USAGES_OPTIONS,
-  getSelfSignedDefaultSignatureReason,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS,
   toAlgorithmOptions
@@ -235,27 +235,6 @@ const applyIssuerRefinements = <T extends z.ZodTypeAny>(schema: T) =>
       {
         message: "Self-signed issuer type cannot have a certificate authority",
         path: ["certificateAuthorityId"]
-      }
-    )
-    .superRefine(
-      (
-        data: {
-          issuerType: IssuerType;
-          defaults?: { signatureAlgorithm?: string | null; keyAlgorithm?: string | null } | null;
-        },
-        ctx
-      ) => {
-        if (data.issuerType !== IssuerType.SELF_SIGNED) return;
-        const message = getSelfSignedDefaultSignatureReason(
-          data.defaults?.signatureAlgorithm,
-          data.defaults?.keyAlgorithm
-        );
-        if (message)
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message,
-            path: ["defaults", "signatureAlgorithm"]
-          });
       }
     );
 
@@ -887,7 +866,12 @@ export const CreateProfileForm = ({
       const nextDefaults = { ...effectiveDefaults };
       if (nextDefaults.keyUsages) {
         nextDefaults.keyUsages = dropNonSigningKeyUsages(
-          nextDefaults.keyAlgorithm,
+          data.issuerType === IssuerType.SELF_SIGNED
+            ? getSelfSignedIssuedKeyAlgorithm(
+                nextDefaults.keyAlgorithm,
+                nextDefaults.signatureAlgorithm
+              )
+            : nextDefaults.keyAlgorithm,
           nextDefaults.keyUsages,
           policyConstraints.requiredKeyUsages
         );

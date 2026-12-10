@@ -194,6 +194,7 @@ type TCertificateIssuanceQueueFactoryDep = {
     | "addCertificates"
     | "findByPkiSyncAndCertificate"
     | "updateSyncMetadata"
+    | "clearSyncMetadataFlag"
     | "primaryNode"
   >;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById" | "findByIdWithConfigs">;

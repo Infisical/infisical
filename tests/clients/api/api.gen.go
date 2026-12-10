@@ -14234,12 +14234,27 @@ const (
 
 // Defines values for CreateKmipClientCertificateJSONBodyKeyAlgorithm.
 const (
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmECPrime256v1 CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_prime256v1"
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmECSecp384r1  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_secp384r1"
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmECSecp521r1  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_secp521r1"
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA2048      CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_2048"
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA3072      CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_3072"
-	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA4096      CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_4096"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmECPrime256v1    CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_prime256v1"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmECSecp384r1     CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_secp384r1"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmECSecp521r1     CreateKmipClientCertificateJSONBodyKeyAlgorithm = "EC_secp521r1"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmMLDSA44         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "ML-DSA-44"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmMLDSA65         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "ML-DSA-65"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmMLDSA87         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "ML-DSA-87"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA2048         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_2048"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA3072         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_3072"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmRSA4096         CreateKmipClientCertificateJSONBodyKeyAlgorithm = "RSA_4096"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2128f  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2128s  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2192f  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2192s  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2256f  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHA2256s  CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE128f CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE128s CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE192f CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE192s CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE256f CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateKmipClientCertificateJSONBodyKeyAlgorithmSLHDSASHAKE256s CreateKmipClientCertificateJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateKmipServerJSONBodyAuthMethod0Method.
@@ -14254,12 +14269,27 @@ const (
 
 // Defines values for CreateKmipServerJSONBodyKeyAlgorithm.
 const (
-	CreateKmipServerJSONBodyKeyAlgorithmECPrime256v1 CreateKmipServerJSONBodyKeyAlgorithm = "EC_prime256v1"
-	CreateKmipServerJSONBodyKeyAlgorithmECSecp384r1  CreateKmipServerJSONBodyKeyAlgorithm = "EC_secp384r1"
-	CreateKmipServerJSONBodyKeyAlgorithmECSecp521r1  CreateKmipServerJSONBodyKeyAlgorithm = "EC_secp521r1"
-	CreateKmipServerJSONBodyKeyAlgorithmRSA2048      CreateKmipServerJSONBodyKeyAlgorithm = "RSA_2048"
-	CreateKmipServerJSONBodyKeyAlgorithmRSA3072      CreateKmipServerJSONBodyKeyAlgorithm = "RSA_3072"
-	CreateKmipServerJSONBodyKeyAlgorithmRSA4096      CreateKmipServerJSONBodyKeyAlgorithm = "RSA_4096"
+	CreateKmipServerJSONBodyKeyAlgorithmECPrime256v1    CreateKmipServerJSONBodyKeyAlgorithm = "EC_prime256v1"
+	CreateKmipServerJSONBodyKeyAlgorithmECSecp384r1     CreateKmipServerJSONBodyKeyAlgorithm = "EC_secp384r1"
+	CreateKmipServerJSONBodyKeyAlgorithmECSecp521r1     CreateKmipServerJSONBodyKeyAlgorithm = "EC_secp521r1"
+	CreateKmipServerJSONBodyKeyAlgorithmMLDSA44         CreateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-44"
+	CreateKmipServerJSONBodyKeyAlgorithmMLDSA65         CreateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-65"
+	CreateKmipServerJSONBodyKeyAlgorithmMLDSA87         CreateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-87"
+	CreateKmipServerJSONBodyKeyAlgorithmRSA2048         CreateKmipServerJSONBodyKeyAlgorithm = "RSA_2048"
+	CreateKmipServerJSONBodyKeyAlgorithmRSA3072         CreateKmipServerJSONBodyKeyAlgorithm = "RSA_3072"
+	CreateKmipServerJSONBodyKeyAlgorithmRSA4096         CreateKmipServerJSONBodyKeyAlgorithm = "RSA_4096"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128f  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128s  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192f  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192s  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256f  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256s  CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128f CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128s CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192f CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192s CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256f CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	CreateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256s CreateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for CreateKmipServer200JSONResponseBodyAuthMethod0Method.
@@ -14339,12 +14369,27 @@ const (
 
 // Defines values for UpdateKmipServerJSONBodyKeyAlgorithm.
 const (
-	UpdateKmipServerJSONBodyKeyAlgorithmECPrime256v1 UpdateKmipServerJSONBodyKeyAlgorithm = "EC_prime256v1"
-	UpdateKmipServerJSONBodyKeyAlgorithmECSecp384r1  UpdateKmipServerJSONBodyKeyAlgorithm = "EC_secp384r1"
-	UpdateKmipServerJSONBodyKeyAlgorithmECSecp521r1  UpdateKmipServerJSONBodyKeyAlgorithm = "EC_secp521r1"
-	UpdateKmipServerJSONBodyKeyAlgorithmRSA2048      UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_2048"
-	UpdateKmipServerJSONBodyKeyAlgorithmRSA3072      UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_3072"
-	UpdateKmipServerJSONBodyKeyAlgorithmRSA4096      UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_4096"
+	UpdateKmipServerJSONBodyKeyAlgorithmECPrime256v1    UpdateKmipServerJSONBodyKeyAlgorithm = "EC_prime256v1"
+	UpdateKmipServerJSONBodyKeyAlgorithmECSecp384r1     UpdateKmipServerJSONBodyKeyAlgorithm = "EC_secp384r1"
+	UpdateKmipServerJSONBodyKeyAlgorithmECSecp521r1     UpdateKmipServerJSONBodyKeyAlgorithm = "EC_secp521r1"
+	UpdateKmipServerJSONBodyKeyAlgorithmMLDSA44         UpdateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-44"
+	UpdateKmipServerJSONBodyKeyAlgorithmMLDSA65         UpdateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-65"
+	UpdateKmipServerJSONBodyKeyAlgorithmMLDSA87         UpdateKmipServerJSONBodyKeyAlgorithm = "ML-DSA-87"
+	UpdateKmipServerJSONBodyKeyAlgorithmRSA2048         UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_2048"
+	UpdateKmipServerJSONBodyKeyAlgorithmRSA3072         UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_3072"
+	UpdateKmipServerJSONBodyKeyAlgorithmRSA4096         UpdateKmipServerJSONBodyKeyAlgorithm = "RSA_4096"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128f  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2128s  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-128s"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192f  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2192s  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-192s"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256f  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHA2256s  UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHA2-256s"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128f UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE128s UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-128s"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192f UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE192s UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-192s"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256f UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256f"
+	UpdateKmipServerJSONBodyKeyAlgorithmSLHDSASHAKE256s UpdateKmipServerJSONBodyKeyAlgorithm = "SLH-DSA-SHAKE-256s"
 )
 
 // Defines values for UpdateKmipServer200JSONResponseBodyAuthMethod0Method.
@@ -114252,7 +114297,7 @@ type GetPkiApplicationEnrollmentResponse struct {
 		} `json:"scep"`
 		ScepConfigured bool `json:"scepConfigured"`
 
-		// ScepUnsupportedReason Why this profile cannot use SCEP, such as a composite certificate authority, or one with a composite certificate in its chain, that SCEP clients cannot use. Null when the certificate authority does not block SCEP.
+		// ScepUnsupportedReason A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`.
 		ScepUnsupportedReason *string `json:"scepUnsupportedReason"`
 	}
 }

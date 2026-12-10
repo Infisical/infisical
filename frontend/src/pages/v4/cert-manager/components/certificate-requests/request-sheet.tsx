@@ -21,10 +21,15 @@ import type { SubjectAltName } from "@app/helpers/certificateUtils";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
-import { EnrollmentType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
+import {
+  EnrollmentType,
+  IssuerType,
+  type TCertificateProfile
+} from "@app/hooks/api/certificateProfiles/types";
 import {
   getCaKeyIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedIssuedKeyAlgorithm,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips
 } from "@app/hooks/api/certificates/constants";
@@ -222,13 +227,17 @@ const seedFromProfile = ({
     Object.fromEntries([...(base ?? []), ...(required ?? [])].map((usage) => [usage, true]));
   const caKeyAlgorithm = profile.certificateAuthority?.keyAlgorithm;
   const isExternalCa = profile.certificateAuthority?.isExternal;
+  const profileKeyAlgorithm =
+    profile.issuerType === IssuerType.SELF_SIGNED
+      ? getSelfSignedIssuedKeyAlgorithm(defaults?.keyAlgorithm, defaults?.signatureAlgorithm)
+      : defaults?.keyAlgorithm;
   const keyAlgorithm =
-    defaults?.keyAlgorithm &&
-    keyOptions.some((option) => option.value === defaults.keyAlgorithm) &&
-    !isAlgorithmUnavailableInFips(defaults.keyAlgorithm, fipsEnabled) &&
-    !getCaKeyIncompatibilityReason(defaults.keyAlgorithm, caKeyAlgorithm, isExternalCa) &&
-    !getRequiredKeyUsageIncompatibilityReason(defaults.keyAlgorithm, constraints.requiredKeyUsages)
-      ? defaults.keyAlgorithm
+    profileKeyAlgorithm &&
+    keyOptions.some((option) => option.value === profileKeyAlgorithm) &&
+    !isAlgorithmUnavailableInFips(profileKeyAlgorithm, fipsEnabled) &&
+    !getCaKeyIncompatibilityReason(profileKeyAlgorithm, caKeyAlgorithm, isExternalCa) &&
+    !getRequiredKeyUsageIncompatibilityReason(profileKeyAlgorithm, constraints.requiredKeyUsages)
+      ? profileKeyAlgorithm
       : "";
   const signatureAlgorithm =
     defaults?.signatureAlgorithm &&

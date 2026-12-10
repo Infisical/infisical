@@ -38,9 +38,9 @@ import {
   FIPS_UNAVAILABLE_ALGORITHM_REASON,
   getCaKeyIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
-  getSelfSignedDefaultSignatureReason,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips,
+  getSelfSignedIssuedKeyAlgorithm,
   isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -268,7 +268,8 @@ const KeyUsageGrid = ({
     </div>
     {blockedUsages.length > 0 && (
       <FieldDescription className="mt-3">
-        Composite keys can only sign, so encryption and key agreement usages aren&apos;t available.
+        Post-quantum and composite keys can only sign, so encryption and key agreement usages
+        aren&apos;t available.
       </FieldDescription>
     )}
     {hint && <FieldDescription className="mt-3">{hint}</FieldDescription>}
@@ -322,11 +323,15 @@ export const ProfileDefaultsStep = ({
   useEffect(() => {
     if (!watchedDefaultSigAlg) return;
     if (
-      getSignatureIncompatibilityReason(watchedDefaultSigAlg, caKeyAlgorithm, watchedDefaultKeyAlg)
+      getSignatureIncompatibilityReason(
+        watchedDefaultSigAlg,
+        caKeyAlgorithm,
+        isSelfSigned ? watchedDefaultKeyAlg : undefined
+      )
     ) {
       setValue("defaults.signatureAlgorithm", null);
     }
-  }, [watchedDefaultSigAlg, caKeyAlgorithm, watchedDefaultKeyAlg, setValue]);
+  }, [watchedDefaultSigAlg, caKeyAlgorithm, watchedDefaultKeyAlg, isSelfSigned, setValue]);
   useEffect(() => {
     if (!watchedDefaultKeyAlg) return;
     if (getCaKeyIncompatibilityReason(watchedDefaultKeyAlg, caKeyAlgorithm, isExternalCa)) {
@@ -348,17 +353,21 @@ export const ProfileDefaultsStep = ({
         .filter(
           (value) =>
             !isKeyUsageAllowedForKey(
-              watchedDefaultKeyAlg,
+              isSelfSigned
+                ? getSelfSignedIssuedKeyAlgorithm(watchedDefaultKeyAlg, watchedDefaultSigAlg)
+                : watchedDefaultKeyAlg,
               value,
               policyConstraints.requiredKeyUsages
             )
         ),
-    [watchedDefaultKeyAlg, filteredKeyUsages, policyConstraints.requiredKeyUsages]
+    [
+      isSelfSigned,
+      watchedDefaultKeyAlg,
+      watchedDefaultSigAlg,
+      filteredKeyUsages,
+      policyConstraints.requiredKeyUsages
+    ]
   );
-
-  const selfSignedSignatureReason = isSelfSigned
-    ? getSelfSignedDefaultSignatureReason(watchedDefaultSigAlg, watchedDefaultKeyAlg)
-    : undefined;
 
   const needsClassicalKeyHint =
     !watchedDefaultKeyAlg &&
@@ -520,7 +529,7 @@ export const ProfileDefaultsStep = ({
                           getSignatureIncompatibilityReason(
                             option.value,
                             caKeyAlgorithm,
-                            watchedDefaultKeyAlg
+                            isSelfSigned ? watchedDefaultKeyAlg : undefined
                           );
 
                         const item = (
@@ -552,9 +561,6 @@ export const ProfileDefaultsStep = ({
                       })}
                     </SelectContent>
                   </Select>
-                  {selfSignedSignatureReason && (
-                    <FieldError>{selfSignedSignatureReason}</FieldError>
-                  )}
                 </FieldContent>
               </Field>
             )}
@@ -629,7 +635,7 @@ export const ProfileDefaultsStep = ({
           blockedUsages={blockedKeyUsages}
           hint={
             needsClassicalKeyHint
-              ? "Requests that use these default key usages need an RSA or ECDSA key, because composite keys can only sign."
+              ? "Post-quantum and composite keys can only sign, so requests that use these default key usages need an RSA key for Key or Data Encipherment, or an ECDSA key for Key Agreement, Encipher Only or Decipher Only."
               : undefined
           }
         />

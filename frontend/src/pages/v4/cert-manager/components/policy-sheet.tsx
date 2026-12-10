@@ -767,6 +767,7 @@ const AlgorithmsStep = ({
       },
       clear
     );
+    if (key === "keyAlgorithms") setErrors((current) => ({ ...current, keyUsages: undefined }));
   };
   const algorithmGrid = (
     options: readonly string[],
@@ -839,25 +840,28 @@ const AlgorithmsStep = ({
 
 const UsagesStep = ({
   draft,
+  errors,
   change,
   restrict
-}: Pick<StepProps, "draft" | "change" | "restrict">) => {
+}: Pick<StepProps, "draft" | "errors" | "change" | "restrict">) => {
   return (
     <div className={styles.sections}>
       <SectionToggle
         label="Restrict key usages"
         checked={draft.restrict.keyUsages}
-        onCheckedChange={(on) =>
+        onCheckedChange={(on) => {
           restrict("keyUsages", on, {
             keyUsages: { required: [], allowed: [] }
-          })
-        }
+          });
+          change({}, "keyUsages");
+        }}
       >
         <UsageGrid
           options={KEY_USAGES}
           rules={draft.keyUsages}
-          onChange={(keyUsages) => change({ keyUsages })}
+          onChange={(keyUsages) => change({ keyUsages }, "keyUsages")}
         />
+        {errors.keyUsages && <FieldError>{errors.keyUsages}</FieldError>}
       </SectionToggle>
       <Separator />
       <SectionToggle
@@ -1264,7 +1268,10 @@ export const CertificatePolicySheet = ({
             aside: stepAside(
               "With no restriction, certificates can carry any key usage or extended key usage. Turn one on to mark each usage as required, allowed or denied."
             ),
-            content: <UsagesStep draft={draft} change={change} restrict={restrict} />
+            validate: () => check(3),
+            content: (
+              <UsagesStep draft={draft} errors={errors} change={change} restrict={restrict} />
+            )
           },
           {
             title: STEP_TITLES[4],

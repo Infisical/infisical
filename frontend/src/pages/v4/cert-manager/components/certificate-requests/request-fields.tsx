@@ -555,8 +555,8 @@ export const UsageChecks = ({
         </Grid>
         {blockedUsages.length > 0 && (
           <SmallText muted>
-            Composite keys can only sign, so encryption and key agreement usages aren&apos;t
-            available.
+            Post-quantum and composite keys can only sign, so encryption and key agreement usages
+            aren&apos;t available.
           </SmallText>
         )}
       </Stack>

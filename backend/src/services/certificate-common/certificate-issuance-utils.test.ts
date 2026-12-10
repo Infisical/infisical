@@ -78,6 +78,31 @@ describe("self-signed composite certificates", () => {
     );
   });
 
+  it.each([CertSignatureAlgorithm.ML_DSA_65, CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512])(
+    "issues a %s signature with the same-named key when no key algorithm is set",
+    (signatureAlgorithm) => {
+      expect(
+        getEffectiveAlgorithms(signatureAlgorithm, undefined, undefined, undefined, { isSelfSigned: true })
+      ).toEqual({
+        signatureAlgorithm,
+        keyAlgorithm: signatureAlgorithm
+      });
+    }
+  );
+
+  it("never takes a CA's post-quantum signature as the key of a CA-issued certificate", () => {
+    expect(
+      getEffectiveAlgorithms(undefined, undefined, CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512, undefined)
+        .keyAlgorithm
+    ).toBe(CertKeyAlgorithm.RSA_2048);
+  });
+
+  it("keeps the RSA 2048 fallback for a classical signature with no key algorithm", () => {
+    expect(getEffectiveAlgorithms(CertSignatureAlgorithm.ECDSA_SHA256, undefined).keyAlgorithm).toBe(
+      CertKeyAlgorithm.RSA_2048
+    );
+  });
+
   it("refuses a self-signed signature algorithm that is post-quantum and not the certificate's own key", () => {
     expect(() =>
       assertSelfSignedSignatureMatchesKey(CertSignatureAlgorithm.MLDSA44_ECDSA_P256_SHA256, CertKeyAlgorithm.RSA_2048)

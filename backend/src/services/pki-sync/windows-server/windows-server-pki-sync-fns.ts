@@ -46,6 +46,7 @@ import {
 import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT } from "./windows-server-pki-sync-constants";
 import { TWindowsServerPkiSyncConfig } from "./windows-server-pki-sync-types";
 
 type TWindowsServerPkiSyncFactoryDeps = {
@@ -74,7 +75,7 @@ type TWindowsServerSyncOptions = {
 };
 
 const resolveWindowsExportOptions = (options: TWindowsServerSyncOptions) => ({
-  format: options.exportFormat ?? PkiSyncExportFormat.Pkcs12,
+  format: options.exportFormat ?? WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT,
   includePrivateKey: options.includePrivateKey ?? true,
   pemCertificateExtension: options.pemCertificateExtension,
   combineCertificateChain: options.combineCertificateChain,

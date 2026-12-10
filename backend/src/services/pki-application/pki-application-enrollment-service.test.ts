@@ -1049,7 +1049,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       });
 
       expect((await get()).scepUnsupportedReason).toMatch(
-        /SCEP enrollment can't use composite certificate authority 'pq-root'/
+        /SCEP enrollment can't use this profile's certificate authority, because it has a composite key/
       );
     });
 
@@ -1270,7 +1270,9 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
           config: { challengeType: ScepChallengeType.DYNAMIC },
           ...actor
         })
-      ).rejects.toThrow(/SCEP enrollment can't use composite certificate authority 'pq-root'/);
+      ).rejects.toThrow(
+        /SCEP enrollment can't use this profile's certificate authority, because it has a composite key/
+      );
       expect(deps.pkiApplicationProfileDAL.transaction).not.toHaveBeenCalled();
     });
   });

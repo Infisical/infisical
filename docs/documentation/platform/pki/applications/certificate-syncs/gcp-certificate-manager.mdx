@@ -266,7 +266,7 @@ Use the [Sync Certificates](/api-reference/endpoints/pki/syncs/gcp-certificate-m
   </Accordion>
 
   <Accordion title="How many certificates can one sync push?">
-    GCP allows 1,000 self-managed certificates per project for global certificates, and 100 per region for regional certificates. A sync using certificate map binding is limited to four certificates, which is the GCP limit for one certificate map entry, and every one of them has to cover the bound hostname.
+    GCP allows 1,000 self-managed certificates per project for global certificates, and 100 per region for regional certificates. A sync using certificate map binding is limited to four certificates, which is the GCP limit for one certificate map entry, and every one of them has to cover the bound hostname. Certificates the sync keeps on the map entry because their renewals couldn't be synced count toward the four, and the sync uploads nothing when the total would be higher.
   </Accordion>
 </AccordionGroup>
 

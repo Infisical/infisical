@@ -94,7 +94,8 @@ import {
   COMPOSITE_KEY_ALGORITHMS,
   getAlgorithmDisplayName,
   isAlgorithmUnavailableInFips,
-  isPqcAlgorithm
+  isPqcAlgorithm,
+  NON_SIGNING_KEY_USAGES
 } from "@app/hooks/api/certificates/constants";
 
 import { RequestReferenceCombobox } from "../../../components/RequestReferenceCombobox";
@@ -1100,6 +1101,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
       const next = checked ? [...current, value] : current.filter((v) => v !== value);
       setValue(fieldName, { [key]: next } as never);
       clearError(fieldName === "signatureAlgorithm" ? "signature" : "keyAlgorithm");
+      if (fieldName === "keyAlgorithm") clearError("keyUsages");
       markCustomPreset();
     };
 
@@ -1155,6 +1157,19 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         if (restrictKeyAlg && !watchedKeyAlgs.length) {
           stepErrors.keyAlgorithm =
             "Select at least one key algorithm, or turn off the restriction.";
+        }
+      }
+
+      if (stepIndex === 3 && restrictKeyUsages && restrictKeyAlg) {
+        const requiredNonSigning = (watchedKeyUsages.requiredUsages ?? []).filter((usage) =>
+          NON_SIGNING_KEY_USAGES.includes(usage)
+        );
+        if (
+          requiredNonSigning.length &&
+          watchedKeyAlgs.length &&
+          watchedKeyAlgs.every((algorithm) => isPqcAlgorithm(algorithm))
+        ) {
+          stepErrors.keyUsages = `This policy allows only post-quantum and composite key algorithms, which can only sign, but requires ${requiredNonSigning.map((usage) => formatKeyUsage(usage)).join(", ")}, so no certificate could meet it. Stop requiring it, or allow a classical key algorithm on the Algorithms step.`;
         }
       }
 
@@ -1606,6 +1621,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 setRestrictKeyAlg(enabled);
                 if (!enabled) setValue("keyAlgorithm", { allowedKeyTypes: [] });
                 clearError("keyAlgorithm");
+                clearError("keyUsages");
                 markCustomPreset();
               }}
             >

@@ -378,6 +378,7 @@ describe("CertificateV3Service", () => {
         addCertificates: vi.fn().mockResolvedValue([]),
         findByPkiSyncAndCertificate: vi.fn().mockResolvedValue(null),
         updateSyncMetadata: vi.fn().mockResolvedValue(null),
+        clearSyncMetadataFlag: vi.fn().mockResolvedValue(undefined),
         primaryNode: vi.fn()
       },
       pkiSyncDAL: {
@@ -660,7 +661,7 @@ describe("CertificateV3Service", () => {
           ...mockActorContext
         })
       ).rejects.toThrow(
-        /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+        /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
       );
       expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
     });
@@ -691,7 +692,7 @@ describe("CertificateV3Service", () => {
       ).rejects.toThrow("own MLDSA65-RSA3072-PSS-SHA512 key, which can't produce a RSA-SHA256 signature");
     });
 
-    it("refuses a self-signed composite signature request without a key algorithm before any approval hold", async () => {
+    it("gives a self-signed composite default signature with no key algorithm the same-named key", async () => {
       vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
         id: "profile-123",
         projectId: "project-123",
@@ -708,6 +709,11 @@ describe("CertificateV3Service", () => {
       vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue({
         id: "approval-policy-1"
       } as never);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({ id: "policy-123" } as never);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: false,
+        errors: ["stop after policy validation"]
+      } as never);
 
       await expect(
         service.issueCertificateFromProfile({
@@ -718,8 +724,15 @@ describe("CertificateV3Service", () => {
           },
           ...mockActorContext
         })
-      ).rejects.toThrow("own RSA_2048 key, which can't produce a MLDSA65-ECDSA-P256-SHA512 signature");
-      expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+      ).rejects.toThrow("stop after policy validation");
+      expect(mockCertificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+        "policy-123",
+        expect.objectContaining({
+          keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+          signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+        }),
+        expect.anything()
+      );
     });
 
     it("resolves the composite signature algorithm before policy validation on a self-signed approval request", async () => {
@@ -4641,6 +4654,36 @@ describe("CertificateV3Service", () => {
           );
         }
       );
+
+      it("checks the key a self-signed renewal derives from its signature when the original key is unrecognized", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({
+          ...mockOriginalCert,
+          caId: null,
+          keyAlgorithm: "ED25519",
+          signatureAlgorithm: "ED25519"
+        } as never);
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        vi.mocked(mockCertificatePolicyService.validateRequestAgainstPolicy).mockReturnValue({
+          isValid: false,
+          errors: ["Key algorithm not allowed"],
+          warnings: []
+        } as never);
+
+        await expect(
+          service.renewCertificate({
+            certificateId: "cert-123",
+            renewalKeySource: CertificateRenewalKeySource.New,
+            attributes: { signatureAlgorithm: CertSignatureAlgorithm.ML_DSA_65 },
+            ...mockActorContext
+          })
+        ).rejects.toThrow(/Key algorithm not allowed/);
+        expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ keyAlgorithm: CertKeyAlgorithm.ML_DSA_65 }),
+          expect.anything()
+        );
+      });
 
       it("still renews a self-signed certificate from an RSA key onto an ECDSA key, as before composite keys", async () => {
         const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;

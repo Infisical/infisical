@@ -384,17 +384,22 @@ export const describeUnsupportedCommonNameDefaultSans = (
 
 export const findMissingPolicyAlgorithmViolations = (
   policy: Pick<TCertificatePolicy, "algorithms"> | null | undefined,
-  { keyAlgorithm, signatureAlgorithm }: { keyAlgorithm?: string | null; signatureAlgorithm?: string | null }
+  { keyAlgorithm, signatureAlgorithm }: { keyAlgorithm?: string | null; signatureAlgorithm?: string | null },
+  { isStoredRequest = false }: { isStoredRequest?: boolean } = {}
 ): string[] => {
   const violations: string[] = [];
+  const fixFor = (field: string, label: string) =>
+    isStoredRequest
+      ? `This request was saved without one, so submit a new request that sets ${field}.`
+      : `Add ${field} to the request, or set a default ${label} on the certificate profile.`;
   if (policy?.algorithms?.keyAlgorithm && !keyAlgorithm) {
     violations.push(
-      `The certificate policy restricts key algorithms, so the request must set one. Add keyAlgorithm to the request, or set a default key algorithm on the certificate profile. Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+      `The certificate policy restricts key algorithms, so the request must set one. ${fixFor("keyAlgorithm", "key algorithm")} Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
     );
   }
   if (policy?.algorithms?.signature && !signatureAlgorithm) {
     violations.push(
-      `The certificate policy restricts signature algorithms, so the request must set one. Add signatureAlgorithm to the request, or set a default signature algorithm on the certificate profile. Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+      `The certificate policy restricts signature algorithms, so the request must set one. ${fixFor("signatureAlgorithm", "signature algorithm")} Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
     );
   }
   return violations;

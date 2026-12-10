@@ -96,7 +96,7 @@ export const inferPrivateKeyAlgorithm = (certPem: string): NutanixKeyAlgorithm =
 const pemToNutanixFormat = (pem: string): string => Buffer.from(pem.trim()).toString("base64");
 
 const NUTANIX_RETAINED_SLOT_REASON =
-  "The cluster certificate slot keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Nutanix Prism Central doesn't support. Revoke the current certificate to sync this one now.";
+  "The cluster certificate slot keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Nutanix Prism Central doesn't support. To sync this one sooner, revoke the current certificate, then run the sync (it runs on its own when auto-sync is on).";
 
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_ATTEMPTS = 20;

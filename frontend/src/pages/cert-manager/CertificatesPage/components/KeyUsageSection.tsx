@@ -83,8 +83,8 @@ export const KeyUsageSection = ({
       </div>
       {blockedUsages.length > 0 && (
         <FieldDescription>
-          Composite keys can only sign, so encryption and key agreement usages aren&apos;t
-          available.
+          Post-quantum and composite keys can only sign, so encryption and key agreement usages
+          aren&apos;t available.
         </FieldDescription>
       )}
     </Field>

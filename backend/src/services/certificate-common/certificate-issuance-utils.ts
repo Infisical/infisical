@@ -206,37 +206,22 @@ export const isSignatureAlgorithmCompatibleWithCaKey = (
   return false;
 };
 
-const getSignatureKeyFamily = (signatureAlgorithm: string): string => {
-  if (signatureAlgorithm.startsWith("ML-DSA")) return "ML-DSA";
-  if (signatureAlgorithm.startsWith("SLH-DSA")) return "SLH-DSA";
-  return signatureAlgorithm.split("-")[0];
-};
-
 export const assertCaKeyCanSignWithAlgorithm = (caKeyAlg: string, signatureAlgorithm: string) => {
-  const isRsaCa = caKeyAlg.startsWith("RSA");
-  const isEcdsaCa = caKeyAlg.startsWith("EC") || caKeyAlg.startsWith("ECDSA");
-
-  let caSupports = "unknown";
-  if (isRsaCa) caSupports = "RSA";
-  else if (isEcdsaCa) caSupports = "ECDSA";
+  if (isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlg)) return;
 
   if (isPqcAlgorithm(caKeyAlg)) {
-    if (signatureAlgorithm !== caKeyAlg) {
-      throw new BadRequestError({
-        message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
-      });
-    }
-    return;
-  }
-
-  const requestedKeyType = getSignatureKeyFamily(signatureAlgorithm);
-  const isRequestValid = (requestedKeyType === "RSA" && isRsaCa) || (requestedKeyType === "ECDSA" && isEcdsaCa);
-
-  if (!isRequestValid) {
     throw new BadRequestError({
-      message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
+      message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
     });
   }
+
+  let caSupports = "unknown";
+  if (caKeyAlg.startsWith("RSA")) caSupports = "RSA";
+  else if (caKeyAlg.startsWith("EC")) caSupports = "ECDSA";
+
+  throw new BadRequestError({
+    message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
+  });
 };
 
 /**
@@ -287,19 +272,34 @@ export const assertSelfSignedSignatureMatchesKey = (
 /**
  * Gets the effective algorithms with fallbacks
  */
+const SIGNATURE_MATCHED_KEY_ALGORITHMS = new Set<string>([
+  CertKeyAlgorithm.ML_DSA_44,
+  CertKeyAlgorithm.ML_DSA_65,
+  CertKeyAlgorithm.ML_DSA_87
+]);
+
+export const findSignatureMatchedKeyAlgorithm = (signatureAlgorithm: string | null | undefined) =>
+  signatureAlgorithm &&
+  (SIGNATURE_MATCHED_KEY_ALGORITHMS.has(signatureAlgorithm) || isCompositeAlgorithm(signatureAlgorithm))
+    ? (signatureAlgorithm as CertKeyAlgorithm)
+    : undefined;
+
 export const getEffectiveAlgorithms = (
   requestSignatureAlgorithm?: CertSignatureAlgorithm,
   requestKeyAlgorithm?: CertKeyAlgorithm,
   originalSignatureAlgorithm?: CertSignatureAlgorithm,
-  originalKeyAlgorithm?: CertKeyAlgorithm
+  originalKeyAlgorithm?: CertKeyAlgorithm,
+  { isSelfSigned = false }: { isSelfSigned?: boolean } = {}
 ): { signatureAlgorithm: CertSignatureAlgorithm; keyAlgorithm: CertKeyAlgorithm } => {
-  const keyAlgorithm = requestKeyAlgorithm || originalKeyAlgorithm || CertKeyAlgorithm.RSA_2048;
+  const givenSignatureAlgorithm = requestSignatureAlgorithm || originalSignatureAlgorithm;
+  const keyAlgorithm =
+    requestKeyAlgorithm ||
+    originalKeyAlgorithm ||
+    (isSelfSigned ? findSignatureMatchedKeyAlgorithm(givenSignatureAlgorithm) : undefined) ||
+    CertKeyAlgorithm.RSA_2048;
   return {
     signatureAlgorithm:
-      requestSignatureAlgorithm ||
-      originalSignatureAlgorithm ||
-      findCompositeCaSignatureAlgorithm(keyAlgorithm) ||
-      CertSignatureAlgorithm.RSA_SHA256,
+      givenSignatureAlgorithm || findCompositeCaSignatureAlgorithm(keyAlgorithm) || CertSignatureAlgorithm.RSA_SHA256,
     keyAlgorithm
   };
 };

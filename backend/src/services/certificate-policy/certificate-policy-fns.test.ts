@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CertSubjectAttributeType } from "../certificate-common/certificate-constants";
-import { validateDomainComponentsAgainstRule } from "./certificate-policy-fns";
+import { findMissingPolicyAlgorithmViolations, validateDomainComponentsAgainstRule } from "./certificate-policy-fns";
 import { TSubjectRule } from "./certificate-policy-types";
 
 const domainComponentRule = (rule: Omit<TSubjectRule, "type">): TSubjectRule => ({
@@ -167,5 +167,23 @@ describe("validateDomainComponentsAgainstRule", () => {
     expect(validate(["corp", "example", "com"], domainComponentRule({ allowed: [" corp , example , com "] }))).toEqual(
       []
     );
+  });
+});
+
+describe("findMissingPolicyAlgorithmViolations", () => {
+  const policy = { algorithms: { keyAlgorithm: ["RSA-2048"], signature: ["SHA256-RSA"] } } as never;
+
+  it("suggests a profile default for a new request", () => {
+    const [keyViolation] = findMissingPolicyAlgorithmViolations(policy, {});
+    expect(keyViolation).toMatch(/set a default key algorithm on the certificate profile/);
+  });
+
+  it("asks for a new request when a stored request is missing the algorithm", () => {
+    const violations = findMissingPolicyAlgorithmViolations(policy, {}, { isStoredRequest: true });
+    expect(violations).toHaveLength(2);
+    violations.forEach((violation) => {
+      expect(violation).toMatch(/submit a new request that sets/);
+      expect(violation).not.toMatch(/certificate profile/);
+    });
   });
 });
