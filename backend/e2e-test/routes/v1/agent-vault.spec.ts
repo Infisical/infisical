@@ -11518,7 +11518,8 @@ describe("Agent Vault V1 Router", async () => {
           200
         );
         expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [member.userId] })).statusCode).toBe(200);
-        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+        // An uppercase spelling of the id names the same service.
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id.toUpperCase()}/personal-values`, {
           values: [{ field: "credential-value", value: "sk-mine" }]
         });
         expect(saved.statusCode, saved.payload).toBe(200);

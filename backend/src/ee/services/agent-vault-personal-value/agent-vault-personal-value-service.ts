@@ -315,7 +315,7 @@ export const agentVaultPersonalValueServiceFactory = ({
             callerGrantedServiceIds: grantedServiceIds,
             owner,
             reachesEveryBundle,
-            serviceId: dto.serviceId
+            serviceId: service.id
           },
           tx
         );
@@ -452,7 +452,7 @@ export const agentVaultPersonalValueServiceFactory = ({
             callerGrantedServiceIds: grantedServiceIds,
             owner,
             reachesEveryBundle,
-            serviceId: dto.serviceId
+            serviceId: service.id
           },
           tx
         );
