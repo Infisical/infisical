@@ -62,6 +62,7 @@ import {
   type RequestErrors,
   type SanRow,
   type SubjectRow,
+  resetSpentCommonNameDismissals,
   usePolicyGuidance,
   withCommonNameSans
 } from "./request-model";
@@ -331,11 +332,13 @@ export const RequestCertificateSheet = ({
     externalType === CaType.DIGICERT ? profile?.certificateAuthority?.productNameId : undefined;
   const declarations = profile?.defaults?.customExtensions ?? [];
   const isManaged = draft.method === "managed";
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(orgId);
   const sanRows = withCommonNameSans({
     rows: draft.subjectAltNames,
     subjectAttributes: draft.subjectAttributes,
     defaults: profile?.defaults,
-    dismissedTypes: draft.dismissedCommonNameSanTypes
+    dismissedTypes: draft.dismissedCommonNameSanTypes,
+    maxSans: subscription?.maxSansPerCertificate
   });
 
   const guidance = usePolicyGuidance({
@@ -353,7 +356,9 @@ export const RequestCertificateSheet = ({
   });
 
   const patch = (next: Partial<Draft>, touched: PolicyField[] = []) => {
-    setDraft((current) => ({ ...current, ...next }));
+    setDraft((current) =>
+      resetSpentCommonNameDismissals({ ...current, ...next }, profile?.defaults)
+    );
     setErrors({});
     if (touched.length) {
       guidance.hide(touched);

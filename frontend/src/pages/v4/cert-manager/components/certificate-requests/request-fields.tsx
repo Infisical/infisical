@@ -234,17 +234,21 @@ export const SubjectAltNamesField = ({
           size="sm"
           icon="plus"
           onClick={() => {
-            const commonNameRows = rows.filter((row) => row.isFromCommonName);
-            if (isAtLimit && !commonNameRows.length) {
+            const droppable = rows.filter(
+              (row, index) => row.isFromCommonName && !guidance?.rows[index]?.isLocked
+            );
+            if (isAtLimit && rows.length - droppable.length >= (maxSans ?? 0)) {
               openUpgradeGate({
                 intent: CertificateIssuanceLimitsUpgradeIntent,
                 paywallKey: "cert-manager.certificate-san-limit"
               });
               return;
             }
-            if (isAtLimit) onDismissCommonNameSan?.(commonNameRows.map((row) => row.type));
+            const dropped = new Set(droppable);
+            const kept = isAtLimit ? rows.filter((row) => !dropped.has(row)) : rows;
+            if (isAtLimit) onDismissCommonNameSan?.(droppable.map((row) => row.type));
             onChange([
-              ...rows,
+              ...kept,
               {
                 key: ruleKey(),
                 type: allowedTypes[0] ?? CertSubjectAlternativeNameType.DNS_NAME,

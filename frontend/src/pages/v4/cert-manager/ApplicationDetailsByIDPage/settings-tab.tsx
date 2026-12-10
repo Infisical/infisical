@@ -896,7 +896,7 @@ const AlertsCard = ({
         />
       )}
       <AlertDetailsSheet
-        alert={viewing}
+        alert={isMembersPending ? undefined : viewing}
         members={members}
         scope={scope}
         onClose={() => setViewing(undefined)}

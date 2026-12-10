@@ -38,12 +38,14 @@ export const withCommonNameSans = ({
   rows,
   subjectAttributes,
   defaults,
-  dismissedTypes
+  dismissedTypes,
+  maxSans
 }: {
   rows: SanRow[];
   subjectAttributes: SubjectAttribute[];
   defaults?: TCertificateProfileDefaults | null;
   dismissedTypes: CertSubjectAlternativeNameType[];
+  maxSans?: number | null;
 }): SanRow[] => {
   const commonName =
     subjectAttributes
@@ -56,20 +58,39 @@ export const withCommonNameSans = ({
         san.type === type &&
         normalizeSanValue(san.value.trim(), type) === normalizeSanValue(commonName, type)
     );
-  const commonNameRowsFor = (dismissed: ReadonlySet<CertSubjectAlternativeNameType>): SanRow[] =>
-    getProfileReferenceSans(defaults)
-      .filter(
-        ({ type }) => !dismissed.has(type) && isValidSanValue(type, commonName) && !isListed(type)
-      )
-      .map(({ type }) => ({
-        key: `common-name-${type}`,
-        type,
-        value: commonName,
-        isFromCommonName: true
-      }));
-  const commonNameRows = commonNameRowsFor(new Set(dismissedTypes));
-  if (!rows.length && !commonNameRows.length) return commonNameRowsFor(new Set());
+  const dismissed = new Set(dismissedTypes);
+  const commonNameRows: SanRow[] = getProfileReferenceSans(defaults)
+    .filter(
+      ({ type }) => !dismissed.has(type) && isValidSanValue(type, commonName) && !isListed(type)
+    )
+    .slice(0, typeof maxSans === "number" ? Math.max(0, maxSans - rows.length) : undefined)
+    .map(({ type }) => ({
+      key: `common-name-${type}`,
+      type,
+      value: commonName,
+      isFromCommonName: true
+    }));
   return [...rows, ...commonNameRows];
+};
+
+export const resetSpentCommonNameDismissals = <
+  T extends {
+    subjectAltNames: SanRow[];
+    subjectAttributes: SubjectAttribute[];
+    dismissedCommonNameSanTypes: CertSubjectAlternativeNameType[];
+  }
+>(
+  draft: T,
+  defaults?: TCertificateProfileDefaults | null
+): T => {
+  if (!draft.dismissedCommonNameSanTypes.length || draft.subjectAltNames.length) return draft;
+  const remaining = withCommonNameSans({
+    rows: [],
+    subjectAttributes: draft.subjectAttributes,
+    defaults,
+    dismissedTypes: draft.dismissedCommonNameSanTypes
+  });
+  return remaining.length ? draft : { ...draft, dismissedCommonNameSanTypes: [] };
 };
 
 export const POLICY_FIELDS = [
