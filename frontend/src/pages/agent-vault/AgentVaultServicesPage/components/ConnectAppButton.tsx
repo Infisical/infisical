@@ -1,5 +1,4 @@
 import { ReactNode, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { CheckIcon, CopyIcon, PlugIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
@@ -8,7 +7,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DocumentationLinkBadge,
@@ -21,7 +19,6 @@ import {
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub,
-  useOrganization,
   useProject,
   useProjectPermission
 } from "@app/context";
@@ -113,8 +110,6 @@ export const ConnectAppButton = ({
   isLoadFailed,
   canEditProxies
 }: TMcpEndpoints) => {
-  const { projectId } = useProject();
-  const { currentOrg } = useOrganization();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -122,14 +117,6 @@ export const ConnectAppButton = ({
   if (!endpoints.length && !canEditProxies) return null;
 
   const selected = endpoints.find((endpoint) => endpoint.id === selectedId) ?? endpoints[0];
-  const proxiesLink = (
-    <Link
-      to="/organizations/$orgId/projects/agent-vault/$projectId/proxies"
-      params={{ orgId: currentOrg.id, projectId }}
-    >
-      Go to Proxies
-    </Link>
-  );
 
   return (
     <>
@@ -191,16 +178,9 @@ export const ConnectAppButton = ({
                   members can connect apps.
                 </>
               ) : (
-                "Turn on a proxy's MCP endpoint so members can connect apps."
+                "Turn on a proxy's MCP endpoint in Proxies so members can connect apps."
               )}
             </p>
-          )}
-          {canEditProxies && (
-            <DialogFooter>
-              <Button variant="outline" asChild>
-                {proxiesLink}
-              </Button>
-            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>

@@ -5,7 +5,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
@@ -13,7 +12,6 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field } from "@infisical/cipher/ui/field";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { Meta, Text } from "@infisical/cipher/ui/text";
-import { Link } from "@tanstack/react-router";
 
 import {
   ProjectPermissionAgentVaultProxyActions,
@@ -24,12 +22,9 @@ import { copyToClipboard } from "@app/helpers/clipboard";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 
 import css from "./connect-app-card.module.css";
-
-const proxiesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/proxies");
 
 // One page of proxies covers any real project; the list is filtered on the server.
 const MAX_PROXIES = 20;
@@ -104,14 +99,12 @@ const notConnectedText = (names: string[]) =>
 
 // Members see it once a proxy can take app sign-ins. Admins always do, so they can find out how to turn it on.
 export const ConnectAppButton = ({
-  orgId,
-  projectId,
   endpoints,
   neverConnectedNames,
   isLoaded,
   isLoadFailed,
   canEditProxies
-}: TMcpEndpoints & { orgId: string; projectId: string }) => {
+}: TMcpEndpoints) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -171,17 +164,8 @@ export const ConnectAppButton = ({
             <Text muted>
               {neverConnectedNames.length
                 ? notConnectedText(neverConnectedNames)
-                : "Turn on a proxy's MCP endpoint so members can connect apps."}
+                : "Turn on a proxy's MCP endpoint in Proxies so members can connect apps."}
             </Text>
-          )}
-          {canEditProxies && (
-            <DialogFooter>
-              <Button variant="outline" asChild>
-                <Link to={proxiesRoute} params={{ orgId, projectId }}>
-                  Go to proxies
-                </Link>
-              </Button>
-            </DialogFooter>
           )}
         </DialogContent>
       </Dialog>
