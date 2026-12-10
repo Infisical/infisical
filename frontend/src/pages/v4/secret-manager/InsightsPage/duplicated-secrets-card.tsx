@@ -22,7 +22,8 @@ import type {
 import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 import { errorMessage, failed } from "../../access/toast";
-import { ShowMoreFooter, showingStatus } from "../../components/show-more-footer";
+import { ShowMoreFooter } from "../../components/show-more-footer";
+import { showingStatus } from "../../components/showing-status";
 import { useV4Adapter } from "../../data/adapters";
 import { overviewLink, plural, updatesIn } from "./insights.utils";
 

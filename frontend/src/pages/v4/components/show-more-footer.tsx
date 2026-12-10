@@ -3,9 +3,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { Meta } from "@infisical/cipher/ui/text";
 
-export const showingStatus = (shown: number, total: number, noun: string, hasMore = false) =>
-  `Showing ${shown.toLocaleString()} of ${total.toLocaleString()}${hasMore ? "+" : ""} ${noun}`;
-
 // Stand-in: Cipher's quiet show more footer lives inside DataTable only, so Lists and other
 // non-table collections compose the same count and Show more here until Cipher ships one for them.
 export const ShowMoreFooter = ({

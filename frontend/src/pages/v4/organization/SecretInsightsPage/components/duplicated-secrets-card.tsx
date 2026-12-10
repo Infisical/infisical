@@ -28,7 +28,8 @@ import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { AccessRestricted, orgPermission } from "../../../access/ui";
 import { ValueTrackingPrompt } from "../../../components/secret-value-search/value-tracking-prompt";
-import { ShowMoreFooter, showingStatus } from "../../../components/show-more-footer";
+import { ShowMoreFooter } from "../../../components/show-more-footer";
+import { showingStatus } from "../../../components/showing-status";
 import { useV4Adapter } from "../../../data/adapters";
 import { v4Path } from "../../../links";
 

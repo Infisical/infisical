@@ -18,7 +18,7 @@ import type {
 import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 import { useOrgId } from "../../../access/permissions";
-import { showingStatus } from "../../../components/show-more-footer";
+import { showingStatus } from "../../../components/showing-status";
 import { v4Path } from "../../../links";
 
 const NEEDS_ATTENTION = "needs-attention";
