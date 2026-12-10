@@ -250,7 +250,7 @@ const Dependencies = ({ accountId }: { accountId: string }) => {
       variant="framed"
       flush
       title="Dependencies"
-      badges={<Count tone="neutral">{dependencies.length}</Count>}
+      badges={<Count tone="hue">{dependencies.length}</Count>}
       hint={`Rotating this account updates ${dependencies.length} ${dependencies.length === 1 ? "dependency" : "dependencies"} across ${machines} ${machines === 1 ? "machine" : "machines"}.`}
       footer={
         open ? (

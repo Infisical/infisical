@@ -55,7 +55,7 @@ import { useOrgId, useOrgPermission } from "../permissions";
 import { DELETE_PROTECTED } from "../project/identity-common";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../ui";
+import { AccessRestricted, EditDetailsButton, RESTRICTED, orgPermission } from "../ui";
 import {
   AUTH_METHOD_ORDER,
   type AuthIdentity,
@@ -266,7 +266,11 @@ export const OrgIdentityDetail = () => {
   if (permissionPending || isPending)
     return <Loader size="page" label="Loading machine identity" />;
   if (!can(OrgPermissionIdentityActions.Read))
-    return <AccessRestricted requirement="read Identity" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity)]}
+      />
+    );
   if (!membership)
     return (
       <EmptyState

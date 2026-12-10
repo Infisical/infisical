@@ -480,7 +480,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     locality,
     keyUsages = [],
     extendedKeyUsages = [],
-    isCancelled
+    isCancelled,
+    canWriteForRenewal,
+    onRenewalAccepted,
+    renewalAccepted
   }: {
     caId: string;
     profileId?: string;
@@ -500,6 +503,9 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     keyUsages?: string[];
     extendedKeyUsages?: string[];
     isCancelled?: () => Promise<boolean>;
+    canWriteForRenewal?: (params: { submitsRenewal: boolean }) => Promise<boolean>;
+    onRenewalAccepted?: () => Promise<void>;
+    renewalAccepted?: boolean;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -582,7 +588,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       const alreadyRenewedByAws = Boolean(awsSerial && storedSerial && awsSerial !== storedSerial);
 
       if (!alreadyRenewedByAws) {
-        if (detail.DomainValidationOptions) {
+        const renewalInProgress =
+          Boolean(renewalAccepted) || detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
+        const mayWrite = (await canWriteForRenewal?.({ submitsRenewal: !renewalInProgress })) ?? true;
+        if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
             dnsAppConnectionId,
             appConnectionDAL,
@@ -604,10 +613,11 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           }
         }
 
-        const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
         if (!renewalInProgress) {
+          await canWriteForRenewal?.({ submitsRenewal: true });
           await acmClient.send(new RenewCertificateCommand({ CertificateArn: certificateArn }));
         }
+        await onRenewalAccepted?.();
 
         const afterRenew = await acmClient.send(new DescribeCertificateCommand({ CertificateArn: certificateArn }));
         const renewStatus = afterRenew.Certificate?.RenewalSummary?.RenewalStatus;
@@ -864,7 +874,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       logger.info(
         `Skipping AWS ACM revoke for superseded certificate — ARN now points at renewed cert [certificateId=${cert.id}] [renewedByCertificateId=${cert.renewedByCertificateId}]`
       );
-      return;
+      return { alreadyRevoked: false };
     }
 
     const parsedMetadata = ExternalMetadataSchema.safeParse(cert.externalMetadata);
@@ -909,12 +919,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         logger.info(
           `AWS ACM certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [certificateArn=${certificateArn}]`
         );
-        return;
+        return { alreadyRevoked: true };
       }
       throw new BadRequestError({
         message: `Failed to revoke certificate via AWS Certificate Manager: ${error instanceof Error ? error.message : "Unknown error"}`
       });
     }
+    return { alreadyRevoked: false };
   };
 
   return {

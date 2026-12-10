@@ -22,7 +22,7 @@ import type { TKmipServer } from "@app/hooks/api/kmipServers/types";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
@@ -49,7 +49,17 @@ export const KmipServersPage = () => {
   const [deleting, setDeleting] = useState<TKmipServer>();
 
   if (permissionPending) return <Loader size="page" label="Loading KMIP servers" />;
-  if (!canList) return <AccessRestricted requirement="list KMIP servers" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgKmipServerPermissionActions.ListKmipServers,
+            OrgPermissionSubjects.KmipServer
+          )
+        ]}
+      />
+    );
 
   const canCreate = permission.can(
     OrgKmipServerPermissionActions.CreateKmipServers,

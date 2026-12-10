@@ -31,12 +31,12 @@ import { slugSchema } from "@app/lib/schemas";
 
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
-import { RelayHealth } from "../../networking/health";
+import { RelayHealthCell } from "../../networking/health";
 
 const relayNameSchema = slugSchema({ min: 1, max: 32, field: "Name" });
 
@@ -203,7 +203,11 @@ export const RelaysPanel = ({
   if (!permissionPending && !can(OrgRelayPermissionActions.ListRelays))
     return (
       <>
-        <AccessRestricted requirement="list Relays" />
+        <AccessRestricted
+          missing={[
+            orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)
+          ]}
+        />
         {dialogs}
       </>
     );
@@ -249,7 +253,7 @@ export const RelaysPanel = ({
       id: "health",
       header: "Health check",
       width: 160,
-      render: (relay) => <RelayHealth heartbeat={relay.heartbeat} />
+      render: (relay) => <RelayHealthCell relay={relay} />
     }
   ];
 

@@ -3,8 +3,13 @@ import { LockIcon } from "lucide-react";
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../generic/Empty";
 import { cn } from "../../utils";
+import { MissingPermissions } from "./MissingPermissions";
+import { accessRestrictedCopy, type TAccessRestrictedRequirement } from "./permissionRequirements";
+
+const NONE: readonly TAccessRestrictedRequirement[] = [];
 
 type Props = {
+  missing?: readonly TAccessRestrictedRequirement[];
   title?: string;
   description?: ReactNode;
   className?: string;
@@ -15,23 +20,22 @@ type Props = {
  * the page stays usable. Page- and tab-level gates use AccessRestrictedDialog instead.
  */
 export const AccessRestrictedNotice = ({
-  title = "Access Restricted",
-  description = (
-    <>
-      Your role doesn&apos;t include permission to view this section.
-      <br />
-      An administrator can grant it.
-    </>
-  ),
+  missing = NONE,
+  title,
+  description,
   className
-}: Props) => (
-  <Empty className={cn("border", className)}>
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <LockIcon />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      <EmptyDescription>{description}</EmptyDescription>
-    </EmptyHeader>
-  </Empty>
-);
+}: Props) => {
+  const copy = accessRestrictedCopy(missing.length);
+  return (
+    <Empty className={cn("border", className)}>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <LockIcon />
+        </EmptyMedia>
+        <EmptyTitle>{title ?? copy.title}</EmptyTitle>
+        <EmptyDescription>{description ?? copy.body}</EmptyDescription>
+      </EmptyHeader>
+      {missing.length > 0 && <MissingPermissions missing={missing} className="max-w-md" />}
+    </Empty>
+  );
+};

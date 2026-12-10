@@ -11,3 +11,5 @@ export type TAzureAdCsCertificateAuthority = z.infer<typeof AzureAdCsCertificate
 export type TCreateAzureAdCsCertificateAuthorityDTO = z.infer<typeof CreateAzureAdCsCertificateAuthoritySchema>;
 
 export type TUpdateAzureAdCsCertificateAuthorityDTO = z.infer<typeof UpdateAzureAdCsCertificateAuthoritySchema>;
+
+export type TAzureAdCsCertificateOrderResume = { requestId?: string; privateKey?: string };

@@ -10,6 +10,8 @@ import { buildCsrWithExternalSigner } from "@app/lib/csr/build-csr-with-external
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { TAwsPcaCertificateOrderResume } from "../certificate-authority/aws-pca/aws-pca-certificate-authority-types";
+import { TAzureAdCsCertificateOrderResume } from "../certificate-authority/azure-ad-cs/azure-ad-cs-certificate-authority-types";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
 import { keyAlgorithmToAlgCfg } from "../certificate-authority/certificate-authority-fns";
@@ -19,6 +21,11 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import {
+  attributeChangeToPlatform,
+  CertificateChangeVia,
+  TCertificateChangeAttribution
+} from "../certificate-common/certificate-change-attribution";
 import { isCsrKeyOfCertificate } from "../certificate-common/certificate-csr-utils";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -55,6 +62,7 @@ import {
   getSignerJobDigiCertOrderId,
   hsmKeyAlgorithmToCertKeyAlgorithm,
   isDigiCertPlacementInFlight,
+  orderWhileExternalCaPending,
   TDigiCertExternalOrderRef,
   TDigiCertLifecycle,
   verifyCodeSigningEku
@@ -571,11 +579,12 @@ export const signerIssuanceServiceFactory = ({
   const revokeAtCa = async (
     certificate: Pick<TCertificates, "id" | "caId" | "serialNumber">,
     revocationReason: CrlReason,
-    orgId: string
+    orgId: string,
+    revokedBy: TCertificateChangeAttribution
   ): Promise<{ caRequestId?: number; crlWarning?: string }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(certificate.caId as string);
     if (ca?.externalCa?.type === CaType.DIGICERT) {
-      const caRequestId = await digicertFns.revokeCertificate({
+      const { requestId: caRequestId, alreadyRevoked } = await digicertFns.revokeCertificate({
         caId: ca.id,
         serialNumber: certificate.serialNumber,
         reason: revocationReason,
@@ -585,14 +594,17 @@ export const signerIssuanceServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason,
-        orgId
+        orgId,
+        // Revoked in CertCentral before this request, so the revocation isn't the requester's.
+        revokedBy: alreadyRevoked ? attributeChangeToPlatform(CertificateChangeVia.CertificateAuthority) : revokedBy
       });
       return {};
     }
     const { crlWarning } = await certificateService.revokeOwnedCertificate({
       certificateId: certificate.id,
       revocationReason,
-      orgId
+      orgId,
+      revokedBy
     });
     return { crlWarning };
   };
@@ -605,7 +617,12 @@ export const signerIssuanceServiceFactory = ({
     if (!cert || cert.status === CertStatus.REVOKED) return null;
     try {
       const project = await projectDAL.findOne({ id: cert.projectId });
-      const { caRequestId } = await revokeAtCa(cert, CrlReason.CESSATION_OF_OPERATION, project.orgId);
+      const { caRequestId } = await revokeAtCa(
+        cert,
+        CrlReason.CESSATION_OF_OPERATION,
+        project.orgId,
+        attributeChangeToPlatform(CertificateChangeVia.CodeSigningCleanup)
+      );
       return caRequestId ? { caRequestId, leftover: $pendingRevocationLeftover(caRequestId, cert.serialNumber) } : null;
     } catch (err) {
       const recheckedCert = await certificateDAL.findById(certificateId);
@@ -654,7 +671,8 @@ export const signerIssuanceServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId,
         revocationReason: CrlReason.CESSATION_OF_OPERATION,
-        orgId: project.orgId
+        orgId: project.orgId,
+        revokedBy: attributeChangeToPlatform(CertificateChangeVia.CodeSigningCleanup)
       });
       return null;
     }
@@ -887,18 +905,23 @@ export const signerIssuanceServiceFactory = ({
             "HSM-backed signers are not supported with Azure AD CS yet. Use AWS Private CA, or switch the signer's key source to Infisical."
         });
       }
-      const azureResult = await azureAdCsFns.orderCertificate({
-        caId: job.caId,
-        commonName: job.commonName,
-        altNames: [],
-        keyUsages: [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT],
-        extendedKeyUsages: [CertExtendedKeyUsage.CODE_SIGNING],
-        validity: { ttl: `${job.certificateTtlDays}d` },
-        keyAlgorithm: job.keyAlgorithm as CertKeyAlgorithm,
-        csr,
-        isRenewal: false,
-        isCancelled: async () => false
-      });
+      const azureResult = await orderWhileExternalCaPending(
+        (resume: TAzureAdCsCertificateOrderResume | undefined, onSubmitted) =>
+          azureAdCsFns.orderCertificate({
+            caId: job.caId,
+            commonName: job.commonName,
+            altNames: [],
+            keyUsages: [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT],
+            extendedKeyUsages: [CertExtendedKeyUsage.CODE_SIGNING],
+            validity: { ttl: `${job.certificateTtlDays}d` },
+            keyAlgorithm: job.keyAlgorithm as CertKeyAlgorithm,
+            csr,
+            isRenewal: false,
+            isCancelled: async () => false,
+            resume,
+            onSubmitted
+          })
+      );
       if (!azureResult?.certificateId) {
         throw new BadRequestError({ message: "Azure AD CS order returned without a certificate id." });
       }
@@ -936,19 +959,24 @@ export const signerIssuanceServiceFactory = ({
       }
       certificateId = adcsResult.certificateId;
     } else {
-      const awsResult = await awsPcaFns.orderCertificate({
-        caId: job.caId,
-        idempotencyKey: job.id,
-        commonName: job.commonName,
-        altNames: [],
-        keyUsages: [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT],
-        extendedKeyUsages: [CertExtendedKeyUsage.CODE_SIGNING],
-        validity: { ttl: `${job.certificateTtlDays}d` },
-        keyAlgorithm: job.keyAlgorithm as CertKeyAlgorithm,
-        isRenewal: false,
-        csr,
-        isCancelled: async () => false
-      });
+      const awsResult = await orderWhileExternalCaPending(
+        (resume: TAwsPcaCertificateOrderResume | undefined, onSubmitted) =>
+          awsPcaFns.orderCertificate({
+            caId: job.caId,
+            idempotencyKey: job.id,
+            commonName: job.commonName,
+            altNames: [],
+            keyUsages: [CertKeyUsage.DIGITAL_SIGNATURE, CertKeyUsage.KEY_ENCIPHERMENT],
+            extendedKeyUsages: [CertExtendedKeyUsage.CODE_SIGNING],
+            validity: { ttl: `${job.certificateTtlDays}d` },
+            keyAlgorithm: job.keyAlgorithm as CertKeyAlgorithm,
+            isRenewal: false,
+            csr,
+            isCancelled: async () => false,
+            resume,
+            onSubmitted
+          })
+      );
       if (!awsResult?.certificateId) {
         throw new BadRequestError({ message: "AWS PCA order returned without a certificate id." });
       }

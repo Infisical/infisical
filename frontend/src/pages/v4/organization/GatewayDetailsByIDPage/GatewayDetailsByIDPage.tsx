@@ -35,7 +35,7 @@ import {
 import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { saved, toast } from "../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, Muted, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -169,7 +169,14 @@ export const GatewayDetailsByIDPage = () => {
 
   if (permissionPending || (canList && isPending))
     return <Loader size="page" label="Loading gateway" />;
-  if (!canList) return <AccessRestricted requirement="list Gateways" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgGatewayPermissionActions.ListGateways, OrgPermissionSubjects.Gateway)
+        ]}
+      />
+    );
   if (!gateway)
     return (
       <EmptyState

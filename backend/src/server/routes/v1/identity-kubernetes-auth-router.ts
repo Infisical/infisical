@@ -117,7 +117,7 @@ export const registerIdentityKubernetesRouter = async (server: FastifyZodProvide
         return {
           accessToken,
           tokenType: "Bearer" as const,
-          expiresIn: identityKubernetesAuth.accessTokenTTL,
+          expiresIn: identityAccessToken.accessTokenTTL,
           accessTokenMaxTTL: identityKubernetesAuth.accessTokenMaxTTL
         };
       } catch (error) {
@@ -227,7 +227,7 @@ export const registerIdentityKubernetesRouter = async (server: FastifyZodProvide
             superRefineKubernetesConnectionFields(data, ctx);
           }
 
-          if (data.accessTokenTTL > data.accessTokenMaxTTL) {
+          if (data.accessTokenMaxTTL > 0 && data.accessTokenTTL > data.accessTokenMaxTTL) {
             ctx.addIssue({
               path: ["accessTokenTTL"],
               code: z.ZodIssueCode.custom,

@@ -5,6 +5,7 @@ Set `resourceType` and `resourceId` to the certificates the alert covers:
 | Organization-wide | `cert-manager` | Leave out |
 | Application | `cert-manager.application` | The application's ID, from [the list applications endpoint](/api-reference/endpoints/pki/applications/configuration/list) |
 | Signer certificate expiration | `cert-manager.signer` | Leave out |
+| CA certificate expiration | `cert-manager.certificate-authority` | Leave out |
 
 An application can have up to 20 alerts, of any type.
 
@@ -17,6 +18,7 @@ Set `eventType` to the event the alert watches:
 | Renewal | `cert-manager.certificate.renewal` | `cert-manager.application.certificate.renewal` |
 | Revocation | `cert-manager.certificate.revocation` | `cert-manager.application.certificate.revocation` |
 | Signer certificate expiration | `cert-manager.signer.certificate.expiry` | Not available |
+| CA certificate expiration | `cert-manager.certificate-authority.certificate.expiry` | Not available |
 
 Set `condition` to the same settings as the **Alert Before** field, the **Repeat daily until expiry** toggle, and the **Filters** step in Infisical:
 
@@ -28,6 +30,7 @@ Set `condition` to the same settings as the **Alert Before** field, the **Repeat
 | `profileIds` | Organization-wide alerts | Up to 100 certificate profile IDs |
 | `sources` | Organization-wide alerts | Any of `issued` (**Managed** in Infisical), `imported`, and `discovered` |
 | `signerIds` | Signer certificate expiration alerts | Up to 100 signer IDs |
+| `caIds` | CA certificate expiration alerts | Up to 100 internal CA IDs |
 
 For issuance, renewal, and revocation alerts on an application, leave out `condition`.
 

@@ -71,6 +71,7 @@ import { formatDate, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
 import {
   AccessRestricted,
+  orgPermission,
   EditDetailsButton,
   ListToolbar,
   Muted,
@@ -469,7 +470,11 @@ export const OrgGroupDetail = () => {
   const back = () => go(accessLinks.org(orgId, OrgAccessControlTabSections.Groups));
   if (permissionPending || isPending) return <Loader size="page" label="Loading group" />;
   if (!permission.can(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups))
-    return <AccessRestricted requirement="read Groups" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups)]}
+      />
+    );
   const group = data?.group;
   if (!group)
     return (

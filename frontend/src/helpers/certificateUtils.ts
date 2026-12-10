@@ -10,10 +10,13 @@ import { isIPv4, isIPv6 } from "@app/helpers/ip";
 import { CaType } from "@app/hooks/api/ca";
 import { TCertificateProfileDefaults } from "@app/hooks/api/certificateProfiles/types";
 
-export const getSanPlaceholder = (sanType: CertSubjectAlternativeNameType): string => {
+export const getSanPlaceholder = (
+  sanType: CertSubjectAlternativeNameType,
+  allowsWildcards = true
+): string => {
   switch (sanType) {
     case CertSubjectAlternativeNameType.DNS_NAME:
-      return "example.com or *.example.com";
+      return allowsWildcards ? "example.com or *.example.com" : "example.com";
     case CertSubjectAlternativeNameType.IP_ADDRESS:
       return "192.168.1.1";
     case CertSubjectAlternativeNameType.EMAIL:

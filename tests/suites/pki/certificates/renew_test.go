@@ -3,6 +3,7 @@ package certificates_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
@@ -37,6 +38,29 @@ func TestCertificate_Renew(t *testing.T) {
 		require.Equal(t, name, renewed.Subject.CommonName)
 		require.Equal(t, []string{name}, renewed.DNSNames)
 		require.Equal(t, original.SerialNumber, pki.ReadCertificate(t, g.Operator, original.ID).JSON200.Certificate.SerialNumber)
+	})
+
+	t.Run("should record on the original who renewed it, how and when", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		original := g.Issue(t, pki.ServerCertificate(id.Short()+".renew.test"))
+
+		// Action
+		res := pki.Renew(t, g.Operator, original.ID, map[string]any{})
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "renewing returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		got := pki.ReadCertificate(t, g.Operator, original.ID).JSON200.Certificate
+		require.Equal(t, res.JSON200.CertificateId, got.RenewedByCertificateId.String())
+		require.NotNil(t, got.RenewedAt)
+		require.WithinDuration(t, time.Now(), *got.RenewedAt, time.Minute)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUser), got.RenewedByActorType)
+		require.Equal(t, &g.Operator.ID, got.RenewedByActorId)
+		require.Equal(t, new(g.Operator.Name), got.RenewedByActorName)
+		require.Equal(t, new(api.GetCertificate200JSONResponseBodyCertificateRenewedViaApi), got.RenewedVia)
 	})
 
 	t.Run("should issue the renewal on the key of the CSR it is given", func(t *testing.T) {

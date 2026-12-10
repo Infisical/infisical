@@ -37,7 +37,7 @@ import {
 } from "@app/hooks/api/signers/types";
 
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -418,7 +418,7 @@ const Page = () => {
   const can = (action: SignerPermissionActions) =>
     Boolean(access?.permission.can(action, SignerPermissionSub.Signer));
   if (!can(SignerPermissionActions.Read))
-    return <AccessRestricted requirement="Read this signer" />;
+    return <AccessRestricted missing={[labelledPermission("Read", signer.name)]} />;
   return <SignerDetail orgId={orgId} signer={signer} can={can} />;
 };
 

@@ -48,7 +48,7 @@ import { GenericResourceNameSchema, slugSchema } from "@app/lib/schemas";
 
 import { useOrgPermission } from "../../access/permissions";
 import { failed, saved as savedToast } from "../../access/toast";
-import { AccessRestricted, ListToolbar, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -385,7 +385,11 @@ const IncidentContacts = ({ orgId }: { orgId: string }) => {
             onRemove={setRemoving}
           />
         ) : (
-          <AccessRestricted />
+          <AccessRestricted
+            missing={[
+              orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.IncidentAccount)
+            ]}
+          />
         )}
       </SettingsCard>
       <AddContactDialog orgId={orgId} open={adding} onOpenChange={setAdding} />

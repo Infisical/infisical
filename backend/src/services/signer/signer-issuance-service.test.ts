@@ -5,6 +5,7 @@ import { Knex } from "knex";
 import { describe, expect, it, vi } from "vitest";
 
 import { TPkiSignerCertificateIssuanceJobs, TPkiSigners } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError } from "@app/lib/errors";
 
 import { CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
@@ -12,6 +13,7 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import { CertKeyAlgorithm, CertStatus } from "../certificate/certificate-types";
 import {
   CertKeySource,
@@ -168,7 +170,7 @@ const buildService = ({
     downloadCodeSigningCertificate: vi.fn().mockResolvedValue({ certificateId: NEW_CERT_ID }),
     orderCodeSigningCertificate: vi.fn().mockResolvedValue({ orderId: 9999, certificateId: null }),
     reissueCodeSigningCertificate: vi.fn().mockResolvedValue({ orderId: 9999, certificateId: null }),
-    revokeCertificate: vi.fn().mockResolvedValue(undefined),
+    revokeCertificate: vi.fn().mockResolvedValue({ alreadyRevoked: false }),
     getRevocationRequestStatus: vi.fn().mockResolvedValue(DigiCertRevocationRequestStatus.Pending)
   };
   const deps = {
@@ -371,7 +373,11 @@ describe("signerIssuanceService attaching an issued certificate", () => {
     closed.deps.signerIssuanceJobDAL.update.mockResolvedValue([]);
     await closed.service.processJob(JOB_ID);
     expect(closed.deps.certificateService.revokeOwnedCertificate).toHaveBeenCalledWith(
-      expect.objectContaining({ certificateId: NEW_CERT_ID, orgId: ORG_ID })
+      expect.objectContaining({
+        certificateId: NEW_CERT_ID,
+        orgId: ORG_ID,
+        revokedBy: { actorType: ActorType.PLATFORM, actorId: null, via: CertificateChangeVia.CodeSigningCleanup }
+      })
     );
 
     const owned = buildService({ signerOwningCertificate: { id: "signer-2" } });
@@ -880,7 +886,10 @@ describe("signerIssuanceService revoking a DigiCert certificate a canceled reque
   it("keeps the job open while DigiCert waits for approval, and stores the request to poll later", async () => {
     const { service, deps } = buildService({ job: digicertCertificateJob() });
     useDigiCertCa(deps);
-    deps.certificateIssuanceQueue.digicertFns.revokeCertificate.mockResolvedValue(77);
+    deps.certificateIssuanceQueue.digicertFns.revokeCertificate.mockResolvedValue({
+      requestId: 77,
+      alreadyRevoked: false
+    });
 
     await service.processJob(JOB_ID);
 

@@ -36,12 +36,17 @@ import {
   CERTIFICATE_AUTHORITIES_TYPE_MAP
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
+import {
+  attributeChangeToActor,
+  attributeChangeToPlatform,
+  CertificateChangeVia,
+  TCertificateChangeAttribution,
+  TStoredCertificateChange,
+  toStoredCertificateChange
+} from "@app/services/certificate-common/certificate-change-attribution";
 import { extractSubjectAltNames } from "@app/services/certificate-common/certificate-csr-utils";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
-import {
-  TProfileCustomExtension,
-  TResolvedCustomExtension
-} from "@app/services/certificate-common/certificate-extension-fns";
+import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
@@ -70,9 +75,11 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
+import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TCertificateIssuanceQueueFactory } from "../certificate-authority/certificate-issuance-queue";
 import {
@@ -212,7 +219,7 @@ type TCertificateRenewalServiceFactoryDep = {
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "attachCertificate" | "transitionFromPending" | "updateById"
+    "attachCertificate" | "transitionFromPending" | "updateById" | "findById"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete" | "find">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -231,6 +238,8 @@ type TCertificateRenewalServiceFactoryDep = {
   resolveRequesterInfo: TResolveRequesterInfo;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
+  userDAL: Pick<TUserDALFactory, "findById">;
+  identityDAL: Pick<TIdentityDALFactory, "findById">;
 };
 
 // An imported or discovered certificate was never reviewed by Infisical, so every renewal of it is held.
@@ -253,13 +262,9 @@ type TRenewalActor = {
   actor: ActorType;
   actorId: string;
   actorOrgId: string;
+  // Recorded on the request that renews the certificate, so the certificate can show who renewed it and how.
+  requestedBy: TStoredCertificateChange;
 };
-
-const toRenewalActor = (actor: TActorContext): TRenewalActor => ({
-  actor: actor.principal.type,
-  actorId: actor.principal.id,
-  actorOrgId: actor.org.id
-});
 
 export type TResolveApplicationIdForProfile = (
   profile: { id: string; projectId: string; slug: string },
@@ -319,7 +324,9 @@ export const certificateRenewalServiceFactory = ({
   reportCertificateIssued: $reportCertificateIssued,
   resolveRequesterInfo: $resolveRequesterInfo,
   approvalPolicyService,
-  approvalPolicyDAL
+  approvalPolicyDAL,
+  userDAL,
+  identityDAL
 }: TCertificateRenewalServiceFactoryDep) => {
   const $openRenewalRequest = async (
     request: Parameters<TCertificateRequestServiceFactory["createCertificateRequest"]>[0],
@@ -327,10 +334,21 @@ export const certificateRenewalServiceFactory = ({
   ) => {
     if (!approvedCertificateRequestId) return certificateRequestService.createCertificateRequest(request);
 
-    const { status, certificateId, csr, notBefore, notAfter, tx } = request;
+    const { status, certificateId, csr, notBefore, notAfter, tx, requestedBy } = request;
+    // A request held before requesters were recorded has none, so it takes the approval request's requester.
+    const held = await certificateRequestDAL.findById(approvedCertificateRequestId, tx);
+    const missingRequester =
+      requestedBy && !held?.requestedVia
+        ? {
+            requestedByActorType: requestedBy.actorType,
+            requestedByActorId: requestedBy.actorId,
+            requestedByActorName: requestedBy.actorName,
+            requestedVia: requestedBy.via
+          }
+        : {};
     return certificateRequestDAL.updateById(
       approvedCertificateRequestId,
-      { status, certificateId, notBefore, notAfter, ...(csr && { csr }) },
+      { status, certificateId, notBefore, notAfter, ...(csr && { csr }), ...missingRequester },
       tx
     );
   };
@@ -518,6 +536,7 @@ export const certificateRenewalServiceFactory = ({
     actor,
     actorId,
     actorOrgId,
+    requestedBy,
     removeRootsFromChain,
     resolvedCustomExtensions,
     altNameEntries,
@@ -540,6 +559,7 @@ export const certificateRenewalServiceFactory = ({
     actor: ActorType;
     actorId: string;
     actorOrgId: string;
+    requestedBy: TStoredCertificateChange;
     removeRootsFromChain?: boolean;
     resolvedCustomExtensions?: TResolvedCustomExtension[];
     altNameEntries?: TCertificateRequest["subjectAlternativeNames"];
@@ -577,6 +597,7 @@ export const certificateRenewalServiceFactory = ({
     const pendingRequest = await $openRenewalRequest(
       {
         internal: true,
+        requestedBy,
         projectId: originalCert.projectId,
         caId: ca.id,
         profileId: originalCert.profileId ?? undefined,
@@ -877,24 +898,26 @@ export const certificateRenewalServiceFactory = ({
   const $buildValidatedRenewalRequest = ({
     originalCert,
     policy,
+    caType,
     csrRenewalRequest,
+    isStoredCsr,
     issuedFrom,
     attributes,
     keySource,
     originalSignatureAlgorithm,
     originalKeyAlgorithm,
-    profileCustomExtensions,
     maxTtlDays
   }: {
     originalCert: TCertificates;
     policy: Parameters<TCertificatePolicyServiceFactory["validateRequestAgainstPolicy"]>[0];
+    caType?: CaType;
     csrRenewalRequest: TCertificateRequest | null;
+    isStoredCsr: boolean;
     issuedFrom: TOriginatingCertificateRequest;
     attributes?: TRenewCertificateDTO["attributes"];
     keySource: CertificateRenewalKeySource;
     originalSignatureAlgorithm?: CertSignatureAlgorithm;
     originalKeyAlgorithm?: CertKeyAlgorithm;
-    profileCustomExtensions?: TProfileCustomExtension[] | null;
     maxTtlDays?: number;
   }) => {
     const originalTtl = certificateSpanToTtl(originalCert.notBefore, originalCert.notAfter);
@@ -919,11 +942,22 @@ export const certificateRenewalServiceFactory = ({
       })
     };
 
+    const storedCsrCustomExtensions =
+      caType && caType !== CaType.INTERNAL
+        ? [
+            ...carriedCustomExtensions,
+            ...(csrRenewalRequest?.customExtensions ?? []).filter(
+              (extension) => !carriedCustomExtensions.some((carried) => carried.oid === extension.oid)
+            )
+          ]
+        : carriedCustomExtensions;
+
     const mergedRequest = csrRenewalRequest
       ? {
           ...keepCertificateFactsInCsrRenewal(csrRenewalRequest, originalRequest),
           customExtensions:
-            attributes?.customExtensions ?? csrRenewalRequest.customExtensions ?? carriedCustomExtensions
+            attributes?.customExtensions ??
+            (isStoredCsr ? storedCsrCustomExtensions : (csrRenewalRequest.customExtensions ?? carriedCustomExtensions))
         }
       : buildRenewalCertificateRequest({ original: originalRequest, attributes });
 
@@ -941,9 +975,7 @@ export const certificateRenewalServiceFactory = ({
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
     const certificateRequest = { ...mergedRequest, validity: { ttl } };
 
-    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest, {
-      profileCustomExtensions
-    });
+    const validationResult = certificatePolicyService.validateRequestAgainstPolicy(policy, certificateRequest);
     if (!validationResult.isValid) {
       throw new RenewalBlockedError(describePolicyViolations(validationResult.errors));
     }
@@ -1087,6 +1119,7 @@ export const certificateRenewalServiceFactory = ({
       const createdRequest = await $openRenewalRequest(
         {
           internal: true,
+          requestedBy: actorCtx.requestedBy,
           customExtensions: resolvedCustomExtensions,
           projectId: originalCert.projectId,
           tx,
@@ -1191,6 +1224,7 @@ export const certificateRenewalServiceFactory = ({
     const pendingRequest = await $openRenewalRequest(
       {
         internal: true,
+        requestedBy: actorCtx.requestedBy,
         projectId: originalCert.projectId,
         caId: ca.id,
         profileId: originalCert.profileId ?? undefined,
@@ -1443,6 +1477,11 @@ export const certificateRenewalServiceFactory = ({
         createCertificateRequest: async () => {
           const heldRequest = await certificateRequestService.createCertificateRequest({
             internal: true,
+            // A renewal someone asked for happens through the approval. One auto-renewal raised is still auto-renewal.
+            requestedBy:
+              actorCtx.actor === ActorType.PLATFORM
+                ? actorCtx.requestedBy
+                : { ...actorCtx.requestedBy, via: CertificateChangeVia.ApprovalRequest },
             projectId: originalCert.projectId,
             tx,
             caId,
@@ -1556,12 +1595,32 @@ export const certificateRenewalServiceFactory = ({
       certificateRequestId: string;
       reviewedCertificateRequest: TCertRequestRequestData["certificateRequest"];
       reviewedCaId?: string;
+      requestedBy: TCertificateChangeAttribution;
     };
   }): Promise<TCertificateIssuanceResponse> => {
     const approvedCertificateRequestId = approvedRenewal?.certificateRequestId;
+    // Without an actor this is auto-renewal or an approved renewal. An approved renewal completes the request its
+    // requester raised (approvedRenewal), which keeps its own requester unless it has none.
+    let platformRequestedBy: TStoredCertificateChange = {
+      ...attributeChangeToPlatform(CertificateChangeVia.AutoRenewal),
+      actorName: null
+    };
+    if (approvedRenewal) {
+      platformRequestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, approvedRenewal.requestedBy);
+    }
     const actorCtx: TRenewalActor = actor
-      ? toRenewalActor(actor)
-      : { actor: ActorType.PLATFORM, actorId: "", actorOrgId: organizationId ?? "" };
+      ? {
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id,
+          requestedBy: await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(actor))
+        }
+      : {
+          actor: ActorType.PLATFORM,
+          actorId: "",
+          actorOrgId: organizationId ?? "",
+          requestedBy: platformRequestedBy
+        };
     const callerKeySource = resolveRenewalKeySource({ renewalKeySource: requestedKeySource, csr: requestedCsr });
     let keySource = callerKeySource;
     let csr = requestedCsr;
@@ -1649,7 +1708,11 @@ export const certificateRenewalServiceFactory = ({
     const approval = approvalPolicy
       ? {
           policy: approvalPolicy,
-          requester: await $resolveRequesterInfo(actorCtx.actor, actorCtx.actorId, EnrollmentType.API),
+          // The name recorded on the renewal, so the approval request and the certificate name the requester alike.
+          requester: {
+            ...(await $resolveRequesterInfo(actorCtx.actor, actorCtx.actorId, EnrollmentType.API)),
+            ...(actorCtx.requestedBy.actorName && { requesterName: actorCtx.requestedBy.actorName })
+          },
           policyOperation: parseCertRequestPolicyOperation(approvalPolicy)
         }
       : null;
@@ -1712,13 +1775,14 @@ export const certificateRenewalServiceFactory = ({
         const { certificateRequest, replayedRequest, ttl, resolvedCustomExtensions } = $buildValidatedRenewalRequest({
           originalCert,
           policy,
+          caType,
           csrRenewalRequest,
+          isStoredCsr,
           issuedFrom: originatingRequest,
           attributes,
           keySource,
           originalSignatureAlgorithm,
           originalKeyAlgorithm,
-          profileCustomExtensions: profile?.defaults?.customExtensions,
           maxTtlDays:
             externalConfiguration?.reissue && caType ? CertificateReissueMap[caType]?.maxValidityDays : undefined
         });
@@ -2033,6 +2097,7 @@ export const certificateRenewalServiceFactory = ({
       const certificateRequest = await $openRenewalRequest(
         {
           internal: true,
+          requestedBy: actorCtx.requestedBy,
           customExtensions: resolvedCustomExtensions,
           projectId: originalCert.projectId,
           profileId: profile?.id,
@@ -2275,12 +2340,14 @@ export const certificateRenewalServiceFactory = ({
     certificateRequestId,
     organizationId,
     renewal,
-    reviewedCertificateRequest
+    reviewedCertificateRequest,
+    requestedBy
   }: {
     certificateRequestId: string;
     organizationId: string;
     renewal: NonNullable<TCertRequestRequestData["renewal"]>;
     reviewedCertificateRequest: TCertRequestRequestData["certificateRequest"];
+    requestedBy: TCertificateChangeAttribution;
   }) => {
     const renewedCertificateId = await findEndOfRenewalChain(certificateDAL, renewal.certificateId);
     const renewed = await renewCertificate({
@@ -2291,7 +2358,7 @@ export const certificateRenewalServiceFactory = ({
       csr: renewal.csr,
       attributes: renewal.attributes,
       externalConfiguration: renewal.externalConfiguration,
-      approvedRenewal: { certificateRequestId, reviewedCertificateRequest, reviewedCaId: renewal.caId }
+      approvedRenewal: { certificateRequestId, reviewedCertificateRequest, reviewedCaId: renewal.caId, requestedBy }
     });
     return { ...renewed, originalCertificateId: renewedCertificateId };
   };

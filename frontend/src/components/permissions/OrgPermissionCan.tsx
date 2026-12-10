@@ -22,9 +22,9 @@ export const OrgPermissionGuardBanner = ({
   accessRestrictedMode?: "dialog" | "notice";
 }) => {
   return accessRestrictedMode === "dialog" ? (
-    <AccessRestrictedDialog requirement={requirement} />
+    <AccessRestrictedDialog missing={requirement ? [requirement] : []} />
   ) : (
-    <AccessRestrictedNotice />
+    <AccessRestrictedNotice missing={requirement ? [requirement] : []} />
   );
 };
 
@@ -90,7 +90,11 @@ export const OrgPermissionCan: FunctionComponent<Props<OrgPermissionSet>> = ({
           return (
             <OrgPermissionGuardBanner
               accessRestrictedMode={accessRestrictedMode}
-              requirement={toPermissionRequirement(props.I, "a" in props ? props.a : props.an)}
+              requirement={toPermissionRequirement(
+                props.I,
+                "a" in props ? props.a : props.an,
+                "org"
+              )}
             />
           );
         }

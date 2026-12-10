@@ -17,7 +17,11 @@ export const PkiSignerCertificateRevocationsSchema = z.object({
   caRequestId: z.number().nullable().optional(),
   failureReason: z.string().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  requestedByActorType: z.string().nullable().optional(),
+  requestedByActorId: z.string().uuid().nullable().optional(),
+  requestedByActorName: z.string().nullable().optional(),
+  requestedVia: z.string().nullable().optional()
 });
 
 export type TPkiSignerCertificateRevocations = z.infer<typeof PkiSignerCertificateRevocationsSchema>;

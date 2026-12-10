@@ -1,46 +1,30 @@
 ---
 title: "Infisical Enterprise"
 sidebarTitle: "Enterprise licensing"
-description: "Find out how to activate Infisical Enterprise edition (EE) features."
+description: "Activate Infisical Enterprise features on a self-hosted instance."
 ---
 
-While most features in Infisical are free to use, others are paid and require purchasing an enterprise license to use them.
-
-This guide walks through how you can use these paid features on a self-hosted instance of Infisical.
+Most Infisical features are free. Enterprise features need a license, which you activate by setting an environment variable on your self-hosted instance.
 
 <Steps>
-    <Step title="Purchase a license">
-        Start by either signing up for a free demo [here](https://infisical.com/schedule-demo) or contacting sales@infisical.com to purchase a license.
+  <Step>
+    [Schedule a demo](https://infisical.com/schedule-demo) or email sales@infisical.com to purchase a license. After you purchase it, you receive a license key.
+  </Step>
+  <Step>
+    Set the `LICENSE_KEY` environment variable on your Infisical instance to your license key. This works for both regular and offline license keys.
 
-        Once purchased, you will be issued a license key.
-    </Step>
-    <Step title="Activate the license">
-        Set your license key as the value of the **LICENSE_KEY** environment variable within your Infisical instance.
+    <Note>
+    With a regular license, your instance validates the key with the Infisical license server. If your firewall restricts outbound traffic, make sure your instance can reach the license server by allowing connections to these IP addresses:
 
-        <Tabs>
-            <Tab title="Regular License">
-            - Assign the issued license key to the `LICENSE_KEY` environment variable in your Infisical instance.
+    - `13.248.249.247`
+    - `35.71.190.59`
 
-            - Your Infisical instance will need to communicate with the Infisical license server to validate the license key.
-            If you want to limit outgoing connections only to the Infisical license server, you can use the following IP addresses: `13.248.249.247` and `35.71.190.59`
-
-            <Note>
-                Ensure that your firewall or network settings allow outbound connections to these IP addresses to avoid any issues with license validation.
-            </Note>
-            </Tab>
-            <Tab title="Offline License">
-            - Assign the issued offline license key to the `LICENSE_KEY` environment variable in your Infisical instance.
-
-            - The system will automatically detect that it's an offline license based on the key format.
-
-            <Note>
-                While the LICENSE_KEY_OFFLINE environment variable continues to be supported for compatibility with existing configurations, we recommend transitioning to LICENSE_KEY for all license types going forward.
-            </Note>
-            </Tab>
-        </Tabs>
-
-        Once your instance starts up, the license key will be validated and you'll be able to use the paid features.
-        However, when the license expires, Infisical will continue to run, but EE features will be disabled until the license is renewed or a new one is purchased.
-    </Step>
-
+    If you have an offline license, your instance doesn't need access to the license server.
+    </Note>
+  </Step>
+  <Step>
+    Restart your instance. Infisical validates the license key when it starts, and the Enterprise features become available.
+  </Step>
 </Steps>
+
+If the license expires, Infisical keeps running, but Enterprise features stay off until you renew the license or purchase a new one.
