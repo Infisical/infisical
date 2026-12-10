@@ -16,6 +16,7 @@ import { PostHogEventTypes } from "./telemetry-types";
 // still green. These tests watch the wire instead.
 
 const received: { events: Record<string, unknown>[]; requests: number } = { events: [], requests: 0 };
+let responseStatus = 200;
 let server: Server;
 let host: string;
 
@@ -60,14 +61,16 @@ const createHarness = (payloads: Record<string, unknown>[]) => {
     setExpiry: vi.fn(async () => 1),
     streamAdd: vi.fn(async () => "1-0"),
     streamLength: vi.fn(async () => 0),
-    streamCollect: vi.fn(async (key: string) =>
-      key === `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`
-        ? {
-            entries: payloads.map((p, i) => [`${i + 1}-0`, ["data", JSON.stringify(p)]] as [string, string[]]),
-            lastId: `${payloads.length}-0`
-          }
-        : { entries: [], lastId: null }
-    ),
+    getItemPrimary: vi.fn(async () => null),
+    setItemWithExpiry: vi.fn(async () => "OK"),
+    deleteItem: vi.fn(async () => 1),
+    streamRange: vi.fn(async (key: string, start: string, _end: string, count?: number) => {
+      if (key !== `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`) return [];
+      const offset = start === "-" ? 0 : Number(start.slice(1).split("-")[0]);
+      return payloads
+        .slice(offset, offset + (count ?? payloads.length))
+        .map((p, i) => [`${offset + i + 1}-0`, ["data", JSON.stringify(p)]] as [string, string[]]);
+    }),
     streamTrim: vi.fn(async (_key: string, _minId: string, inclusive?: boolean) => {
       if (inclusive) trims.push({ deliveredEventsAtTrim: received.events.length });
       return 0;
@@ -94,8 +97,10 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
         const body = Buffer.concat(chunks);
         const raw = req.headers["content-encoding"] === "gzip" ? gunzipSync(body).toString() : body.toString();
         received.requests += 1;
-        received.events.push(...((JSON.parse(raw) as { batch: Record<string, unknown>[] }).batch ?? []));
-        res.writeHead(200, { "Content-Type": "application/json" });
+        if (responseStatus === 200) {
+          received.events.push(...((JSON.parse(raw) as { batch: Record<string, unknown>[] }).batch ?? []));
+        }
+        res.writeHead(responseStatus, { "Content-Type": "application/json" });
         res.end("{}");
       });
     });
@@ -116,6 +121,7 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
   beforeEach(() => {
     received.events = [];
     received.requests = 0;
+    responseStatus = 200;
     vi.clearAllMocks();
   });
 
@@ -129,6 +135,36 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
     expect(received.events).toHaveLength(2);
     expect(trims).toHaveLength(1);
     expect(trims[0].deliveredEventsAtTrim).toBe(2);
+    await telemetryService.flushAll();
+  });
+
+  // Once 20 events are queued the SDK starts sending by itself, drops a batch PostHog refuses and only logs
+  // it. The flush the drain awaits then finds an empty queue and resolves.
+  test("keeps the shard when PostHog refuses a batch the SDK sent in the background", async () => {
+    const { telemetryService, trims } = createHarness(Array.from({ length: 50 }, (_, i) => pulledEvent(`user-${i}`)));
+    responseStatus = 400;
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("PostHog did not accept a batch");
+
+    expect(received.requests).toBeGreaterThan(0);
+    expect(trims).toHaveLength(0);
+    responseStatus = 200;
+    await telemetryService.flushAll();
+  });
+
+  // PostHog can only dedupe a re-sent range if the SDK passes our id and timestamp through.
+  test("sends the event id and timestamp derived from the drained range", async () => {
+    const { telemetryService } = createHarness([pulledEvent("user-1"), pulledEvent("user-2")]);
+
+    await telemetryService.processAggregatedEvents();
+    const firstRun = received.events.map(({ uuid, timestamp }) => ({ uuid, timestamp }));
+    received.events = [];
+    await telemetryService.processAggregatedEvents();
+
+    expect(firstRun).toHaveLength(2);
+    expect(firstRun[0].uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(firstRun[0].timestamp).toBe(new Date(2).toISOString());
+    expect(received.events.map(({ uuid, timestamp }) => ({ uuid, timestamp }))).toEqual(firstRun);
     await telemetryService.flushAll();
   });
 

@@ -1,5 +1,6 @@
 import { requestContext } from "@fastify/request-context";
 import { PostHog } from "posthog-node";
+import { v5 as uuidv5 } from "uuid";
 
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { InstanceType, PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -60,15 +61,20 @@ const TELEMETRY_BUCKET_NAMES = Array.from(
   (_, i) => `bucket-${i.toString().padStart(2, "0")}`
 );
 
-const TELEMETRY_EVENT_STREAM_BATCH_SIZE = 10_000;
+const TELEMETRY_EVENT_STREAM_PAGE_SIZE = 1_000;
+const TELEMETRY_YIELD_EVERY = 500;
+const TELEMETRY_DISTINCT_PAYLOADS_HELD = 5_000;
 const TELEMETRY_EVENT_STREAM_COLLECT_CEILING = 50_000;
 const TELEMETRY_EVENT_STREAM_MAX_ENTRIES = 100_000;
-const TELEMETRY_EVENT_STREAM_RETENTION_MS = 30 * 60 * 1000;
-const TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS = 60 * 60;
-const BUCKET_CONCURRENCY = 2;
+const TELEMETRY_EVENT_STREAM_RETENTION_MS = 60 * 60 * 1000;
+const TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS = 2 * 60 * 60;
+const BUCKET_CONCURRENCY = 4;
+const TELEMETRY_AGGREGATED_EVENT_ID_NAMESPACE = "b8c18b9f-79c8-4c8b-8a88-27c30fc54979";
 
 const ORG_GROUP_PROPERTIES_BATCH_SIZE = 1000;
 const TELEMETRY_POSTHOG_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * BUCKET_CONCURRENCY;
+const TELEMETRY_POSTHOG_MAX_BATCH_SIZE = 1_000;
+const TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES = 512 * 1024;
 
 type AggregatedEventData = Record<string, unknown>;
 type SingleEventData = {
@@ -78,23 +84,48 @@ type SingleEventData = {
   organizationId: string;
   organizationName?: string;
 };
+type TAggregationGroup = {
+  distinctId: string;
+  organizationId?: string;
+  organizationName?: string;
+  breakdownValues: Record<string, string>;
+  properties: AggregatedEventData & { count: number };
+  numberOfSecretsByChannel?: Record<string, number>;
+};
+type TAggregationRun = {
+  orgsIdentifyAttempted: Set<string>;
+  deadlineAt: number;
+  deliveryFailed: boolean;
+  shardsLeftUndrained: number;
+};
 
 export type TTelemetryServiceFactory = ReturnType<typeof telemetryServiceFactory>;
 export type TTelemetryServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   keyStore: Pick<
     TKeyStoreFactory,
-    "incrementBy" | "setItemWithExpiryNX" | "setExpiry" | "streamAdd" | "streamCollect" | "streamTrim" | "streamLength"
+    | "incrementBy"
+    | "getItemPrimary"
+    | "setItemWithExpiry"
+    | "setItemWithExpiryNX"
+    | "deleteItem"
+    | "setExpiry"
+    | "streamAdd"
+    | "streamRange"
+    | "streamTrim"
+    | "streamLength"
   >;
   licenseService: TLicenseService;
   orgDAL: Pick<TOrgDALFactory, "findOrgById">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
 };
 
-const settleCapturedEvents = () =>
+const yieldToEventLoop = () =>
   new Promise<void>((resolve) => {
     setImmediate(resolve);
   });
+
+const settleCapturedEvents = yieldToEventLoop;
 
 const getBucketForDistinctId = (distinctId: string): string => {
   // Use SHA-256 hash for consistent distribution
@@ -173,7 +204,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   const postHog = appCfg.TELEMETRY_ENABLED
     ? new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
         host: appCfg.POSTHOG_HOST,
-        maxQueueSize: TELEMETRY_POSTHOG_MAX_QUEUE_SIZE
+        maxQueueSize: TELEMETRY_POSTHOG_MAX_QUEUE_SIZE,
+        maxBatchSize: TELEMETRY_POSTHOG_MAX_BATCH_SIZE
       })
     : undefined;
 
@@ -423,127 +455,210 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  const aggregateGroupProperties = (events: SingleEventData[], excludeKeys: string[] = []): AggregatedEventData => {
-    const aggregatedData: AggregatedEventData = {};
+  // occurrences: how many identical events these properties stand for.
+  const foldEventProperties = (
+    target: AggregatedEventData,
+    properties: unknown,
+    occurrences: number,
+    excludeKeys: string[]
+  ) => {
+    if (!properties) return;
+    const aggregatedData = target;
 
-    // Set the total count
-    aggregatedData.count = events.length;
+    for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
+      // eslint-disable-next-line no-continue
+      if (excludeKeys.includes(key)) continue;
 
-    events.forEach((event) => {
-      if (!event.properties) return;
+      if (Array.isArray(value)) {
+        const existingCounts =
+          aggregatedData[key] && typeof aggregatedData[key] === "object" && aggregatedData[key]?.constructor === Object
+            ? (aggregatedData[key] as Record<string, number>)
+            : {};
 
-      Object.entries(event.properties as Record<string, unknown>).forEach(([key, value]: [string, unknown]) => {
-        // Skip properties that are used as breakdown dimensions (they're set as flat values on the event)
-        if (excludeKeys.includes(key)) return;
-        if (Array.isArray(value)) {
-          // For arrays, count occurrences of each item
-          const existingCounts =
-            aggregatedData[key] &&
-            typeof aggregatedData[key] === "object" &&
-            aggregatedData[key]?.constructor === Object
-              ? (aggregatedData[key] as Record<string, number>)
-              : {};
+        value.forEach((item) => {
+          const itemKey = typeof item === "object" ? JSON.stringify(item) : String(item);
+          existingCounts[itemKey] = (existingCounts[itemKey] || 0) + occurrences;
+        });
 
-          value.forEach((item) => {
-            const itemKey = typeof item === "object" ? JSON.stringify(item) : String(item);
-            existingCounts[itemKey] = (existingCounts[itemKey] || 0) + 1;
-          });
+        aggregatedData[key] = existingCounts;
+      } else if (typeof value === "object" && value?.constructor === Object) {
+        const existingCounts =
+          aggregatedData[key] && typeof aggregatedData[key] === "object" && aggregatedData[key]?.constructor === Object
+            ? (aggregatedData[key] as Record<string, number>)
+            : {};
 
-          aggregatedData[key] = existingCounts;
-        } else if (typeof value === "object" && value?.constructor === Object) {
-          // For objects, count occurrences of each field value
-          const existingCounts =
-            aggregatedData[key] &&
-            typeof aggregatedData[key] === "object" &&
-            aggregatedData[key]?.constructor === Object
-              ? (aggregatedData[key] as Record<string, number>)
-              : {};
+        Object.values(value).forEach((fieldValue) => {
+          const valueKey = typeof fieldValue === "object" ? JSON.stringify(fieldValue) : String(fieldValue);
+          existingCounts[valueKey] = (existingCounts[valueKey] || 0) + occurrences;
+        });
+        aggregatedData[key] = existingCounts;
+      } else if (typeof value === "number") {
+        aggregatedData[key] = ((aggregatedData[key] as number) || 0) + value * occurrences;
+      } else if (value !== undefined && value !== null) {
+        const stringValue = String(value);
+        const existingValue = aggregatedData[key];
 
-          if (value) {
-            Object.values(value).forEach((fieldValue) => {
-              const valueKey = typeof fieldValue === "object" ? JSON.stringify(fieldValue) : String(fieldValue);
-              existingCounts[valueKey] = (existingCounts[valueKey] || 0) + 1;
-            });
-          }
-          aggregatedData[key] = existingCounts;
-        } else if (typeof value === "number") {
-          // For numbers, add to existing sum
-          aggregatedData[key] = ((aggregatedData[key] as number) || 0) + value;
-        } else if (value !== undefined && value !== null) {
-          // For other types (strings, booleans, etc.), count occurrences
-          const stringValue = String(value);
-          const existingValue = aggregatedData[key];
-
-          if (!existingValue) {
-            aggregatedData[key] = { [stringValue]: 1 };
-          } else if (existingValue && typeof existingValue === "object" && existingValue.constructor === Object) {
-            const countObject = existingValue as Record<string, number>;
-            countObject[stringValue] = (countObject[stringValue] || 0) + 1;
-          } else {
-            const oldValue = String(existingValue);
-            aggregatedData[key] = {
-              [oldValue]: 1,
-              [stringValue]: 1
-            };
-          }
-        }
-      });
-    });
-
-    return aggregatedData;
-  };
-
-  const parseEventPayloads = (entries: [string, string[]][], context: string): SingleEventData[] => {
-    const parsed: SingleEventData[] = [];
-    for (const [, fields] of entries) {
-      const payload = fields[1];
-      if (payload) {
-        try {
-          parsed.push(JSON.parse(payload) as SingleEventData);
-        } catch (error) {
-          logger.error(error, `Skipping unparseable telemetry event [${context}]`);
+        if (!existingValue) {
+          aggregatedData[key] = { [stringValue]: occurrences };
+        } else if (existingValue && typeof existingValue === "object" && existingValue.constructor === Object) {
+          const countObject = existingValue as Record<string, number>;
+          countObject[stringValue] = (countObject[stringValue] || 0) + occurrences;
+        } else {
+          const oldValue = String(existingValue);
+          aggregatedData[key] = {
+            [oldValue]: 1,
+            [stringValue]: occurrences
+          };
         }
       }
     }
-    return parsed;
+  };
+
+  // Length-prefix each part so two values can't run together and merge groups.
+  const groupKeyPart = (value: unknown) => {
+    if (value === undefined || value === null) return "-";
+    const text = String(value);
+    return `${text.length}:${text}`;
+  };
+
+  const foldEventIntoGroups = (
+    groups: Map<string, TAggregationGroup>,
+    eventType: string,
+    event: SingleEventData,
+    occurrences: number,
+    breakdownDimensions: string[]
+  ) => {
+    const properties = event.properties as Record<string, unknown> | undefined | null;
+
+    let groupKey = groupKeyPart(event.distinctId) + groupKeyPart(event.organizationId);
+    for (const dim of breakdownDimensions) {
+      groupKey += groupKeyPart(properties?.[dim]);
+    }
+
+    let group = groups.get(groupKey);
+    if (!group) {
+      const breakdownValues: Record<string, string> = {};
+      for (const dim of breakdownDimensions) {
+        const value = properties?.[dim];
+        if (value !== undefined && value !== null) breakdownValues[dim] = String(value);
+      }
+      group = {
+        distinctId: event.distinctId,
+        organizationId: event.organizationId,
+        organizationName: event.organizationName,
+        breakdownValues,
+        properties: { count: 0 }
+      };
+      groups.set(groupKey, group);
+    }
+
+    group.properties.count += occurrences;
+    foldEventProperties(group.properties, properties, occurrences, breakdownDimensions);
+
+    if (eventType === PostHogEventTypes.SecretPulled && properties) {
+      const { channel, numberOfSecrets } = properties as TSecretModifiedEvent["properties"];
+      const channelKey = channel ?? "unknown";
+      group.numberOfSecretsByChannel ??= {};
+      group.numberOfSecretsByChannel[channelKey] =
+        (group.numberOfSecretsByChannel[channelKey] ?? 0) + numberOfSecrets * occurrences;
+    }
+  };
+
+  // Most events repeat an earlier one byte for byte (same actor, same path), so count identical payloads and parse
+  // each distinct one once. Only the aggregates are kept, never the events.
+  const foldShardEvents = async (streamKey: string, eventType: string, bucketId: string, endId: string | null) => {
+    const groups = new Map<string, TAggregationGroup>();
+    const breakdownDimensions = AGGREGATION_BREAKDOWN_DIMENSIONS[eventType as PostHogEventTypes] || [];
+    const payloadOccurrences = new Map<string, number>();
+
+    let lastId: string | null = null;
+    let collected = 0;
+    let folded = 0;
+
+    const foldCountedPayloads = async () => {
+      let foldedSinceYield = 0;
+      for (const [payload, occurrences] of payloadOccurrences) {
+        try {
+          foldEventIntoGroups(
+            groups,
+            eventType,
+            JSON.parse(payload) as SingleEventData,
+            occurrences,
+            breakdownDimensions
+          );
+          folded += occurrences;
+        } catch (error) {
+          logger.error(error, `Skipping unparseable telemetry event [event=${eventType} bucket=${bucketId}]`);
+        }
+
+        foldedSinceYield += 1;
+        if (foldedSinceYield >= TELEMETRY_YIELD_EVERY) {
+          foldedSinceYield = 0;
+          // eslint-disable-next-line no-await-in-loop
+          await yieldToEventLoop();
+        }
+      }
+      payloadOccurrences.clear();
+    };
+
+    while (collected < TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
+      const pageSize = Math.min(TELEMETRY_EVENT_STREAM_PAGE_SIZE, TELEMETRY_EVENT_STREAM_COLLECT_CEILING - collected);
+      // eslint-disable-next-line no-await-in-loop
+      const page = await keyStore.streamRange(streamKey, lastId ? `(${lastId}` : "-", endId ?? "+", pageSize);
+      if (page.length === 0) break;
+
+      for (const [, fields] of page) {
+        const payload = fields[1];
+        if (payload) payloadOccurrences.set(payload, (payloadOccurrences.get(payload) ?? 0) + 1);
+      }
+
+      collected += page.length;
+      // eslint-disable-next-line prefer-destructuring
+      lastId = page[page.length - 1][0];
+
+      if (payloadOccurrences.size >= TELEMETRY_DISTINCT_PAYLOADS_HELD) {
+        // eslint-disable-next-line no-await-in-loop
+        await foldCountedPayloads();
+      }
+      if (page.length < pageSize) break;
+    }
+
+    await foldCountedPayloads();
+
+    if (collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
+      logger.warn(
+        `Product analytics aggregation hit the collection ceiling for bucket ${bucketId} of ${eventType} [collected=${collected}] [ceiling=${TELEMETRY_EVENT_STREAM_COLLECT_CEILING}] [maxLen=${TELEMETRY_EVENT_STREAM_MAX_ENTRIES}]: the shard is backing up; the run keeps draining it while it has time, and what is left is dropped once it ages past the retention window or the stream hits its MAXLEN cap`
+      );
+    }
+
+    recordProductAnalyticsDroppedMetric({
+      eventType,
+      reason: ProductAnalyticsDropReason.Unparseable,
+      count: collected - folded
+    });
+
+    return { groups, collected, folded, lastId };
   };
 
   const publishAggregatedEvents = async (
     eventType: string,
-    events: SingleEventData[],
+    groups: Map<string, TAggregationGroup>,
+    range: { streamKey: string; endId: string },
     orgsIdentifyAttempted: Set<string>
   ) => {
-    if (!postHog || events.length === 0) return;
-
-    const eventsGrouped = new Map<string, SingleEventData[]>();
-
-    const breakdownDimensions = AGGREGATION_BREAKDOWN_DIMENSIONS[eventType as PostHogEventTypes] || [];
-
-    events.forEach((event) => {
-      const breakdownValues: Record<string, string> = {};
-      if (breakdownDimensions.length > 0 && event.properties) {
-        const props = event.properties as Record<string, unknown>;
-        for (const dim of breakdownDimensions) {
-          if (props[dim] !== undefined && props[dim] !== null) {
-            breakdownValues[dim] = String(props[dim]);
-          }
-        }
-      }
-      const key = JSON.stringify({ id: event.distinctId, org: event.organizationId, ...breakdownValues });
-      if (!eventsGrouped.has(key)) {
-        eventsGrouped.set(key, []);
-      }
-      eventsGrouped.get(key)!.push(event);
-    });
+    if (!postHog || groups.size === 0) return;
 
     const instanceId = await getInstanceId();
+    const timestamp = new Date(Number(range.endId.split("-")[0]));
+    let publishedSinceYield = 0;
 
-    for (const [eventsKey, groupedEvents] of eventsGrouped) {
-      const key = JSON.parse(eventsKey) as { id: string; org?: string; [dim: string]: string | undefined };
-      if (key.org && !orgsIdentifyAttempted.has(key.org)) {
-        orgsIdentifyAttempted.add(key.org);
+    for (const [groupKey, group] of groups) {
+      const { distinctId, organizationId, properties } = group;
+
+      if (organizationId && !orgsIdentifyAttempted.has(organizationId)) {
+        orgsIdentifyAttempted.add(organizationId);
         try {
-          const groupIdentifyCacheKey = KeyStorePrefixes.TelemetryGroupIdentify(key.org);
+          const groupIdentifyCacheKey = KeyStorePrefixes.TelemetryGroupIdentify(organizationId);
           // eslint-disable-next-line no-await-in-loop
           const wasSet = await keyStore.setItemWithExpiryNX(
             groupIdentifyCacheKey,
@@ -552,79 +667,56 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           );
           if (wasSet) {
             // eslint-disable-next-line no-await-in-loop
-            const groupProperties = await getOrgGroupProperties(key.org, groupedEvents[0]?.organizationName);
+            const groupProperties = await getOrgGroupProperties(organizationId, group.organizationName);
             postHog.groupIdentify({
               groupType: "organization",
-              groupKey: key.org,
+              groupKey: organizationId,
               properties: groupProperties,
-              distinctId: key.id
+              distinctId
             });
           }
         } catch (error) {
           logger.error(error, "Failed to identify PostHog organization");
         }
       }
-      const properties = aggregateGroupProperties(groupedEvents, breakdownDimensions);
 
-      if (eventType === PostHogEventTypes.SecretPulled) {
-        const numberOfSecretsByChannel: Record<string, number> = {};
-        for (const event of groupedEvents) {
-          const { channel, numberOfSecrets } = event.properties as TSecretModifiedEvent["properties"];
-          const channelKey = channel ?? "unknown";
-          numberOfSecretsByChannel[channelKey] = (numberOfSecretsByChannel[channelKey] ?? 0) + numberOfSecrets;
-        }
-        properties.numberOfSecretsByChannel = numberOfSecretsByChannel;
+      if (group.numberOfSecretsByChannel) {
+        properties.numberOfSecretsByChannel = group.numberOfSecretsByChannel;
       }
 
-      for (const dim of breakdownDimensions) {
-        if (key[dim] !== undefined) {
-          properties[dim] = key[dim];
-        }
-      }
+      Object.assign(properties, group.breakdownValues);
 
-      if (key.org) {
-        properties.orgId = key.org;
+      if (organizationId) {
+        properties.orgId = organizationId;
       }
 
       if (instanceId) {
         properties.instanceId = instanceId;
       }
 
+      const propertiesBytes = Buffer.byteLength(JSON.stringify(properties));
+      if (propertiesBytes >= TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES) {
+        logger.warn(
+          `Product analytics aggregated event for ${eventType} is ${propertiesBytes} bytes [distinctId=${distinctId}] [events=${properties.count}]: PostHog discards events over 1 MB without reporting an error`
+        );
+      }
+
       postHog.capture({
         event: `${eventType} aggregated`,
-        distinctId: key.id,
+        distinctId,
         properties,
-        ...(key.org ? { groups: { organization: key.org } } : {})
+        uuid: uuidv5(`${range.streamKey}|${range.endId}|${groupKey}`, TELEMETRY_AGGREGATED_EVENT_ID_NAMESPACE),
+        timestamp,
+        ...(organizationId ? { groups: { organization: organizationId } } : {})
       });
+
+      publishedSinceYield += 1;
+      if (publishedSinceYield >= TELEMETRY_YIELD_EVERY) {
+        publishedSinceYield = 0;
+        // eslint-disable-next-line no-await-in-loop
+        await yieldToEventLoop();
+      }
     }
-  };
-
-  const collectShardEvents = async (streamKey: string, eventType: string, bucketId: string) => {
-    const { entries, lastId } = await keyStore.streamCollect(
-      streamKey,
-      TELEMETRY_EVENT_STREAM_BATCH_SIZE,
-      TELEMETRY_EVENT_STREAM_COLLECT_CEILING
-    );
-
-    if (entries.length >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING) {
-      logger.warn(
-        `Product analytics aggregation hit the collection ceiling for bucket ${bucketId} of ${eventType} [collected=${entries.length}] [ceiling=${TELEMETRY_EVENT_STREAM_COLLECT_CEILING}] [maxLen=${TELEMETRY_EVENT_STREAM_MAX_ENTRIES}] — the shard is backing up; the excess is dropped once it ages past the retention window or the stream hits its MAXLEN cap`
-      );
-    }
-
-    const events = parseEventPayloads(entries, `event=${eventType} bucket=${bucketId}`);
-
-    recordProductAnalyticsDroppedMetric({
-      eventType,
-      reason: ProductAnalyticsDropReason.Unparseable,
-      count: entries.length - events.length
-    });
-
-    return {
-      events,
-      collected: entries.length,
-      lastId
-    };
   };
 
   const recordShardBacklog = async (streamKey: string, eventType: string, bucketId: string) => {
@@ -639,7 +731,65 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  const processBucketEvents = async (eventType: string, bucketId: string, orgsIdentifyAttempted: Set<string>) => {
+  // The range's last id is saved before publishing and cleared after the trim, so if a run dies in between, the next
+  // one re-sends exactly that range under the same ids.
+  const drainShardRange = async (eventType: string, bucketId: string, run: TAggregationRun) => {
+    if (!postHog) return { published: 0, hasMore: false };
+
+    const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
+    const publishingKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishing(eventType, bucketId);
+
+    const interruptedEndId = await keyStore.getItemPrimary(publishingKey);
+    const { groups, collected, folded, lastId } = await foldShardEvents(
+      streamKey,
+      eventType,
+      bucketId,
+      interruptedEndId
+    );
+
+    if (collected === 0 || !lastId) {
+      if (interruptedEndId) {
+        await keyStore.deleteItem(publishingKey);
+        return { published: 0, hasMore: true };
+      }
+      recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
+      return { published: 0, hasMore: false };
+    }
+
+    const endId = interruptedEndId ?? lastId;
+    if (!interruptedEndId) {
+      await keyStore.setItemWithExpiry(publishingKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS, endId);
+    }
+
+    await publishAggregatedEvents(eventType, groups, { streamKey, endId }, run.orgsIdentifyAttempted);
+
+    await settleCapturedEvents();
+
+    try {
+      await postHog.flush();
+    } catch (error) {
+      // eslint-disable-next-line no-param-reassign
+      run.deliveryFailed = true;
+      throw error;
+    }
+    if (run.deliveryFailed) {
+      throw new Error("PostHog refused a batch sent while this range was being published");
+    }
+
+    await keyStore.streamTrim(streamKey, endId, true);
+    await keyStore.deleteItem(publishingKey);
+
+    recordProductAnalyticsPublishedMetric({ eventType, count: folded });
+    await recordShardBacklog(streamKey, eventType, bucketId);
+
+    logger.info(`Processed ${folded} events from bucket ${bucketId} for ${eventType}`);
+    return {
+      published: folded,
+      hasMore: Boolean(interruptedEndId) || collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING
+    };
+  };
+
+  const processBucketEvents = async (eventType: string, bucketId: string, run: TAggregationRun) => {
     if (!postHog) return { published: 0, expired: 0 };
 
     const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
@@ -662,38 +812,34 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       logger.error(error, `Failed to apply retention trim to bucket ${bucketId} for ${eventType}`);
     }
 
+    let published = 0;
     try {
-      const { events, collected, lastId } = await collectShardEvents(streamKey, eventType, bucketId);
-
-      if (collected === 0 || !lastId) {
-        recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
-        return { published: 0, expired };
+      let hasMore = true;
+      while (hasMore) {
+        if (run.deliveryFailed || Date.now() >= run.deadlineAt) {
+          // eslint-disable-next-line no-param-reassign
+          run.shardsLeftUndrained += 1;
+          break;
+        }
+        // eslint-disable-next-line no-await-in-loop
+        const range = await drainShardRange(eventType, bucketId, run);
+        published += range.published;
+        hasMore = range.hasMore;
       }
-
-      await publishAggregatedEvents(eventType, events, orgsIdentifyAttempted);
-
-      await settleCapturedEvents();
-
-      await postHog.flush();
-
-      await keyStore.streamTrim(streamKey, lastId, true);
-
-      recordProductAnalyticsPublishedMetric({ eventType, count: events.length });
-      await recordShardBacklog(streamKey, eventType, bucketId);
-
-      logger.info(`Processed ${events.length} events from bucket ${bucketId} for ${eventType}`);
-      return { published: events.length, expired };
     } catch (error) {
       logger.error(error, `Failed to process bucket ${bucketId} for ${eventType}`);
-      return { published: 0, expired };
     }
+
+    if (published >= TELEMETRY_EVENT_STREAM_MAX_ENTRIES) {
+      logger.warn(
+        `Product analytics shard ${bucketId} of ${eventType} held ${published} events, at its ${TELEMETRY_EVENT_STREAM_MAX_ENTRIES} entry cap: older events were likely dropped before they could be published`
+      );
+    }
+
+    return { published, expired };
   };
 
-  const processAggregatedEvents = async () => {
-    if (!postHog) return;
-
-    const orgsIdentifyAttempted = new Set<string>();
-
+  const drainAllShards = async (run: TAggregationRun) => {
     for (const eventType of POSTHOG_AGGREGATED_EVENTS) {
       let totalProcessed = 0;
       let totalExpired = 0;
@@ -702,9 +848,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       for (let i = 0; i < TELEMETRY_BUCKET_NAMES.length; i += BUCKET_CONCURRENCY) {
         const batch = TELEMETRY_BUCKET_NAMES.slice(i, i + BUCKET_CONCURRENCY);
         // eslint-disable-next-line no-await-in-loop
-        const results = await Promise.all(
-          batch.map((bucketId) => processBucketEvents(eventType, bucketId, orgsIdentifyAttempted))
-        );
+        const results = await Promise.all(batch.map((bucketId) => processBucketEvents(eventType, bucketId, run)));
         totalProcessed += results.reduce((sum, result) => sum + result.published, 0);
         totalExpired += results.reduce((sum, result) => sum + result.expired, 0);
       }
@@ -718,6 +862,43 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           }-minute retention window before they could be published`
         );
       }
+    }
+  };
+
+  // Rejects when PostHog refused a batch so the cron retries. Shards still get their age trim and expiry refresh
+  // after draining stops.
+  const processAggregatedEvents = async ({ deadlineAt = Number.POSITIVE_INFINITY }: { deadlineAt?: number } = {}) => {
+    if (!postHog) return;
+
+    const run: TAggregationRun = {
+      orgsIdentifyAttempted: new Set<string>(),
+      deadlineAt,
+      deliveryFailed: false,
+      shardsLeftUndrained: 0
+    };
+
+    // The SDK also sends by itself once enough events are queued, and drops a batch PostHog refuses there with
+    // only a log. The awaited flush() then finds nothing left and resolves, so the error event is the only signal.
+    const stopListening = postHog.on("error", () => {
+      run.deliveryFailed = true;
+    });
+
+    try {
+      await drainAllShards(run);
+    } finally {
+      stopListening();
+    }
+
+    if (run.deliveryFailed) {
+      throw new Error(
+        `Product analytics aggregation stopped because PostHog did not accept a batch [shardsLeftUndrained=${run.shardsLeftUndrained}]. The events stay buffered and are published by a later run, unless they first age past the retention window`
+      );
+    }
+
+    if (run.shardsLeftUndrained > 0) {
+      logger.warn(
+        `Product analytics aggregation ran out of time and left ${run.shardsLeftUndrained} shards for the next run`
+      );
     }
   };
 

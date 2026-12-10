@@ -296,6 +296,8 @@ export const KeyStorePrefixes = {
 
   TelemetryAggregatedEventStream: (event: string, bucketId: string) =>
     `telemetry-agg-stream:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishing: (event: string, bucketId: string) =>
+    `telemetry-agg-publishing:${event}:${bucketId}` as const,
 
   AuditLogStreamFlushDebounce: (streamId: string) => `audit-log-stream:${streamId}:flush-debounce` as const,
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
