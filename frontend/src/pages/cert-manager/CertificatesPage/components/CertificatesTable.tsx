@@ -67,9 +67,9 @@ import { useSlashFocusSearch } from "@app/hooks";
 import { useUpdateRenewalConfig } from "@app/hooks/api";
 import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
 import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
+import { caCanRevoke } from "@app/hooks/api/ca/constants";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
+import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
   useDeleteCertificateInventoryView,
   useListCertificateInventoryViews,
@@ -360,11 +360,11 @@ export const CertificatesTable = ({
   const { mutateAsync: updateRenewalConfig } = useUpdateRenewalConfig();
   const { user } = useUser();
 
-  const caCapabilityMap = useMemo(() => {
+  const casById = useMemo(() => {
     if (!caData) return {};
-    const map: Record<string, CaType> = {};
+    const map: Partial<Record<string, TUnifiedCertificateAuthority>> = {};
     caData.forEach((ca) => {
-      map[ca.id] = ca.type;
+      map[ca.id] = ca;
     });
     return map;
   }, [caData]);
@@ -989,11 +989,10 @@ export const CertificatesTable = ({
                     approval: deletion,
                     accessBlockedReason: rowApplicationAccess?.deleteBlockedReason
                   });
-                  const certificateCaType = caCapabilityMap[certificate.caId];
+                  const certificateCa = casById[certificate.caId];
+                  const certificateCaType = certificateCa?.type;
                   const canRevokeCertificate =
-                    Boolean(certificate.caId) &&
-                    (!certificateCaType ||
-                      caSupportsCapability(certificateCaType, CaCapability.REVOKE_CERTIFICATES));
+                    Boolean(certificate.caId) && (!certificateCa || caCanRevoke(certificateCa));
                   const isRevocableAfterDeletion = canRevokeAfterDeletion(
                     certificate,
                     certificateCaType

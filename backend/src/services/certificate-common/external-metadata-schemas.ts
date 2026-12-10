@@ -31,10 +31,18 @@ export const GoDaddyExternalMetadataSchema = z.object({
 
 export type TGoDaddyExternalMetadata = z.infer<typeof GoDaddyExternalMetadataSchema>;
 
+export const GcpCasExternalMetadataSchema = z.object({
+  type: z.literal(CaType.GCP_CAS),
+  certificateName: z.string().trim().min(1)
+});
+
+export type TGcpCasExternalMetadata = z.infer<typeof GcpCasExternalMetadataSchema>;
+
 export const ExternalMetadataSchema = z.discriminatedUnion("type", [
   AwsAcmPublicCaExternalMetadataSchema,
   DigiCertExternalMetadataSchema,
-  GoDaddyExternalMetadataSchema
+  GoDaddyExternalMetadataSchema,
+  GcpCasExternalMetadataSchema
 ]);
 
 export type TExternalMetadata = z.infer<typeof ExternalMetadataSchema>;
@@ -88,5 +96,6 @@ export const CA_TYPE_LABEL: Record<CaType, string> = {
   [CaType.AWS_ACM_PUBLIC_CA]: "AWS ACM Public CA",
   [CaType.DIGICERT]: "DigiCert CertCentral",
   [CaType.VENAFI_TPP]: "Venafi TPP",
-  [CaType.GODADDY]: "GoDaddy"
+  [CaType.GODADDY]: "GoDaddy",
+  [CaType.GCP_CAS]: "Google Cloud CA Service"
 };

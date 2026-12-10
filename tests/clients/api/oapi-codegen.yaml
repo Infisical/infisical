@@ -990,6 +990,11 @@ output-options:
     - updateAwsPcaCertificateAuthorityV1
     - getAwsAcmPublicCaCertificateAuthorityV1
     - updateAwsAcmPublicCaCertificateAuthorityV1
+    - createGcpCasCertificateAuthorityV1
+    - listGcpCasCertificateAuthoritiesV1
+    - getGcpCasCertificateAuthorityV1
+    - updateGcpCasCertificateAuthorityV1
+    - deleteGcpCasCertificateAuthorityV1
     - getAzureAdcsTemplates
     - createCaSigningConfig
     - installCaCertificateVenafi

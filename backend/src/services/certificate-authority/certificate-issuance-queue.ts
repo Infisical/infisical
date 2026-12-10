@@ -113,6 +113,7 @@ import {
   digiCertDomainValidationFactory
 } from "./digicert/digicert-domain-validation";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
+import { GcpCasCertificateAuthorityFns } from "./gcp-cas/gcp-cas-certificate-authority-fns";
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
 import { VenafiTppCertificateRequestMetadataSchema } from "./venafi-tpp/venafi-tpp-certificate-authority-schemas";
@@ -356,6 +357,20 @@ export const certificateIssuanceQueueFactory = ({
     instanceConfigService,
     kmsKeyService,
     certificateProfileDAL
+  });
+
+  const gcpCasFns = GcpCasCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
+    oidcIssuerService
   });
 
   const digicertFns = DigiCertCertificateAuthorityFns({
@@ -1088,6 +1103,80 @@ export const certificateIssuanceQueueFactory = ({
             await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
               certificateRequestId,
               certificateId: awsPcaResult.certificateId
+            });
+
+            logger.info(`Certificate attached to request [certificateRequestId=${certificateRequestId}]`);
+          } catch (attachError) {
+            logger.error(
+              attachError,
+              `Failed to attach certificate to request [certificateRequestId=${certificateRequestId}]`
+            );
+            try {
+              await certificateRequestService.updateCertificateRequestStatus({
+                certificateRequestId,
+                status: CertificateRequestStatus.FAILED,
+                operation: issuanceOperation,
+                originalCertificateId,
+                error: attachError,
+                failureStage: CaOperationFailureStage.AttachingIssuedCertificate,
+                errorMessage: `Failed to attach certificate: ${attachError instanceof Error ? attachError.message : String(attachError)}`
+              });
+            } catch (statusUpdateError) {
+              logger.error(
+                statusUpdateError,
+                `Failed to update certificate request status [certificateRequestId=${certificateRequestId}]`
+              );
+            }
+          }
+        }
+      } else if (ca.externalCa?.type === CaType.GCP_CAS) {
+        await setPending("Submitting the request to Google Cloud CA Service");
+        const gcpCasParams = {
+          caId,
+          profileId,
+          idempotencyKey: certificateRequestId ?? certificateId,
+          commonName: commonName || "",
+          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          keyUsages: keyUsages as CertKeyUsage[],
+          extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
+          validity: { ttl: requiredTtl },
+          signatureAlgorithm,
+          keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
+          isRenewal,
+          originalCertificateId,
+          ...(csr && { csr }),
+          organization,
+          organizationalUnit,
+          country,
+          state,
+          locality,
+          basicConstraints,
+          isCancelled
+        };
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled before Google Cloud CA Service order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        const gcpCasResult = await gcpCasFns.orderCertificate(gcpCasParams);
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled after Google Cloud CA Service order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        if (certificateRequestId && certificateRequestService && gcpCasResult?.certificateId) {
+          try {
+            await certificateRequestService.attachCertificateToRequest({
+              certificateRequestId,
+              certificateId: gcpCasResult.certificateId
+            });
+            issuedCertificateId = gcpCasResult.certificateId;
+
+            await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
+              certificateRequestId,
+              certificateId: gcpCasResult.certificateId
             });
 
             logger.info(`Certificate attached to request [certificateRequestId=${certificateRequestId}]`);

@@ -9,6 +9,7 @@ const EXTERNAL_CA_IMAGES: Partial<Record<string, string>> = {
   [CaType.AZURE_AD_CS]: "Microsoft Azure.png",
   [CaType.AWS_PCA]: "Amazon Web Services.png",
   [CaType.AWS_ACM_PUBLIC_CA]: "Amazon Web Services.png",
+  [CaType.GCP_CAS]: "Google Cloud Platform.png",
   [CaType.DIGICERT]: "DigiCert.png",
   [CaType.VENAFI_TPP]: "Venafi.png",
   [CaType.GODADDY]: "GoDaddy.png"

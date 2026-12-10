@@ -39,7 +39,8 @@ const orderFns = {
   [CaType.ADCS]: { orderCertificate: vi.fn() },
   [CaType.AWS_ACM_PUBLIC_CA]: { orderCertificate: vi.fn() },
   [CaType.AWS_PCA]: { orderCertificate: vi.fn() },
-  [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() }
+  [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() },
+  [CaType.GCP_CAS]: { orderCertificate: vi.fn() }
 };
 vi.mock("./acme/acme-certificate-authority-fns", () => ({
   AcmeCertificateAuthorityFns: () => acmeFns
@@ -57,6 +58,9 @@ vi.mock("./aws-pca/aws-pca-certificate-authority-fns", async (importOriginal) =>
 }));
 vi.mock("./venafi-tpp/venafi-tpp-certificate-authority-fns", () => ({
   VenafiTppCertificateAuthorityFns: () => orderFns[CaType.VENAFI_TPP]
+}));
+vi.mock("./gcp-cas/gcp-cas-certificate-authority-fns", () => ({
+  GcpCasCertificateAuthorityFns: () => orderFns[CaType.GCP_CAS]
 }));
 
 const CA_ID = "ca-1";

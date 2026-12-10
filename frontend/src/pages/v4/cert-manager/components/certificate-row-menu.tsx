@@ -5,7 +5,7 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type { CaType } from "@app/hooks/api/ca/enums";
+import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { getApplicationCertificateAccess } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
@@ -46,13 +46,13 @@ const useIsProjectAdmin = (projectId: string) => {
 
 export const CertificateRowMenu = ({
   cert,
-  caType,
+  ca,
   projectId,
   onView,
   onAction
 }: {
   cert: TCertificate;
-  caType?: CaType;
+  ca?: TUnifiedCertificateAuthority;
   projectId: string;
   onView: () => void;
   onAction: (kind: CertificateRowActionKind) => void;
@@ -61,7 +61,7 @@ export const CertificateRowMenu = ({
   const revocation = useRevocationApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !cert.applicationName,
-    caType,
+    ca,
     revocation
   });
   const { editReason, renewReason, autoRenewReason, syncReason, revokeReason, deleteReason } =
@@ -167,13 +167,13 @@ const CertificateRenewSheet = ({
 
 export const CertificateRowDialogs = ({
   action: { kind, cert },
-  caType,
+  ca,
   projectId,
   applicationName,
   onClose
 }: {
   action: CertificateRowAction;
-  caType?: CaType;
+  ca?: TUnifiedCertificateAuthority;
   projectId: string;
   applicationName?: string;
   onClose: () => void;
@@ -214,12 +214,7 @@ export const CertificateRowDialogs = ({
       );
     default:
       return (
-        <DeleteCertificateDialog
-          cert={cert}
-          caType={caType}
-          projectId={projectId}
-          onClose={onClose}
-        />
+        <DeleteCertificateDialog cert={cert} ca={ca} projectId={projectId} onClose={onClose} />
       );
   }
 };

@@ -11,7 +11,8 @@ export const CERTIFICATE_AUTHORITIES_TYPE_MAP: Record<CaType, string> = {
   [CaType.DIGICERT]: "DigiCert",
   [CaType.AWS_ACM_PUBLIC_CA]: "AWS ACM Public CA",
   [CaType.VENAFI_TPP]: "Venafi Trust Protection Platform",
-  [CaType.GODADDY]: "GoDaddy"
+  [CaType.GODADDY]: "GoDaddy",
+  [CaType.GCP_CAS]: "Google Cloud CA Service"
 };
 
 export const CERTIFICATE_AUTHORITIES_CAPABILITIES_MAP: Record<CaType, CaCapability[]> = {
@@ -51,7 +52,12 @@ export const CERTIFICATE_AUTHORITIES_CAPABILITIES_MAP: Record<CaType, CaCapabili
     CaCapability.RENEW_CERTIFICATES
   ],
   [CaType.VENAFI_TPP]: [CaCapability.ISSUE_CERTIFICATES, CaCapability.RENEW_CERTIFICATES],
-  [CaType.GODADDY]: [CaCapability.ISSUE_CERTIFICATES, CaCapability.REVOKE_CERTIFICATES, CaCapability.RENEW_CERTIFICATES]
+  [CaType.GODADDY]: [
+    CaCapability.ISSUE_CERTIFICATES,
+    CaCapability.REVOKE_CERTIFICATES,
+    CaCapability.RENEW_CERTIFICATES
+  ],
+  [CaType.GCP_CAS]: [CaCapability.ISSUE_CERTIFICATES, CaCapability.REVOKE_CERTIFICATES, CaCapability.RENEW_CERTIFICATES]
 };
 
 /**
@@ -68,7 +74,8 @@ const CA_ISSUES_FROM_CSR: Record<CaType, boolean> = {
   [CaType.DIGICERT]: true,
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
-  [CaType.GODADDY]: true
+  [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true
 };
 
 export const caIssuesFromCsr = (caType: CaType): boolean => CA_ISSUES_FROM_CSR[caType];
@@ -82,7 +89,8 @@ const CA_SIGNS_CSR_AS_SENT: Record<CaType, boolean> = {
   [CaType.DIGICERT]: false,
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
-  [CaType.GODADDY]: false
+  [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false
 };
 
 export const caSignsCsrAsSent = (caType: CaType | undefined): boolean =>
@@ -97,7 +105,8 @@ const CA_ALLOWS_ORDER_WITHOUT_TTL: Record<CaType, boolean> = {
   [CaType.DIGICERT]: false,
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: false,
-  [CaType.GODADDY]: false
+  [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false
 };
 
 export const caAllowsOrderWithoutTtl = (caType: CaType | undefined): boolean =>
@@ -112,7 +121,8 @@ const CA_ISSUANCE_REQUIRES_QUEUED_TTL: Record<CaType, boolean> = {
   [CaType.DIGICERT]: true,
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
-  [CaType.GODADDY]: true
+  [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true
 };
 
 export const caIssuanceRequiresQueuedTtl = (caType: CaType | undefined): boolean =>
@@ -138,7 +148,8 @@ export const CERTIFICATE_AUTHORITIES_EXTERNAL_ISSUANCE_MAP: Record<CaType, boole
   [CaType.DIGICERT]: true,
   [CaType.AWS_ACM_PUBLIC_CA]: true,
   [CaType.VENAFI_TPP]: true,
-  [CaType.GODADDY]: true
+  [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true
 };
 
 export const caUsesExternalIssuanceQueue = (caType: CaType): boolean =>

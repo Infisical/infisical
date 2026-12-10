@@ -34,9 +34,9 @@ import {
   useProjectPermission
 } from "@app/context";
 import { useGetPkiSubscriberCertificates } from "@app/hooks/api";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
+import { caCanRevoke } from "@app/hooks/api/ca/constants";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
+import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -68,13 +68,13 @@ export const PkiSubscriberCertificatesTable = ({ subscriberName, handlePopUpOpen
   // Fetch CA data to determine capabilities
   const { data: caData } = useListCasByProjectId();
 
-  // Create mapping from caId to CA type for capability checking
-  const caCapabilityMap = useMemo(() => {
+  // Create mapping from caId to CA for capability checking
+  const casById = useMemo(() => {
     if (!caData) return {};
 
-    const map: Record<string, CaType> = {};
+    const map: Partial<Record<string, TUnifiedCertificateAuthority>> = {};
     caData.forEach((ca) => {
-      map[ca.id] = ca.type;
+      map[ca.id] = ca;
     });
     return map;
   }, [caData]);
@@ -156,9 +156,8 @@ export const PkiSubscriberCertificatesTable = ({ subscriberName, handlePopUpOpen
                     </TableCell>
                     <TableCell variant="action">
                       {(() => {
-                        const caType = caCapabilityMap[certificate.caId];
-                        const supportsRevocation =
-                          caType && caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES);
+                        const ca = casById[certificate.caId];
+                        const supportsRevocation = ca && caCanRevoke(ca);
 
                         // Don't show dropdown for CAs that don't support revocation
                         if (!supportsRevocation) {

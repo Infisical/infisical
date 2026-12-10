@@ -94,7 +94,8 @@ export const useListExternalCasByProjectId = () => {
         digicertResponse,
         awsAcmPublicCaResponse,
         venafiTppResponse,
-        godaddyResponse
+        godaddyResponse,
+        gcpCasResponse
       ] = await Promise.allSettled([
         apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.ACME}`),
         apiRequest.get<TUnifiedCertificateAuthority[]>(
@@ -111,7 +112,8 @@ export const useListExternalCasByProjectId = () => {
         apiRequest.get<TUnifiedCertificateAuthority[]>(
           `/api/v1/cert-manager/ca/${CaType.VENAFI_TPP}`
         ),
-        apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.GODADDY}`)
+        apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.GODADDY}`),
+        apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.GCP_CAS}`)
       ]);
 
       const allCas: TUnifiedCertificateAuthority[] = [];
@@ -146,6 +148,10 @@ export const useListExternalCasByProjectId = () => {
 
       if (godaddyResponse.status === "fulfilled") {
         allCas.push(...godaddyResponse.value.data);
+      }
+
+      if (gcpCasResponse.status === "fulfilled") {
+        allCas.push(...gcpCasResponse.value.data);
       }
 
       return allCas;

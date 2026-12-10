@@ -1,0 +1,976 @@
+import * as x509 from "@peculiar/x509";
+import { AxiosError, isAxiosError } from "axios";
+import { v4 as uuidv4 } from "uuid";
+
+import { TableName } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { request } from "@app/lib/config/request";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError, GatewayTimeoutError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
+import { logger } from "@app/lib/logger";
+import { ms } from "@app/lib/ms";
+import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
+import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
+import { isGcpServiceDisabledError, TGoogleApiError } from "@app/services/app-connection/gcp/gcp-connection-errors";
+import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
+import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
+import {
+  CERT_EXTENDED_KEY_USAGES,
+  mapLegacyExtendedKeyUsageToStandard,
+  mapLegacyKeyUsageToStandard
+} from "@app/services/certificate-common/certificate-constants";
+import { parseCsr } from "@app/services/certificate-common/certificate-csr-utils";
+import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import { GcpCasExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
+import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import {
+  extractExternallyIssuedCertificateFields,
+  linkRenewedCertificate
+} from "@app/services/certificate/certificate-fns";
+import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
+import {
+  CertExtendedKeyUsage,
+  CertKeyAlgorithm,
+  CertKeyUsage,
+  CertStatus,
+  CertSubjectAlternativeNameType,
+  CrlReason
+} from "@app/services/certificate/certificate-types";
+import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
+
+import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
+import { CaStatus, CaType } from "../certificate-authority-enums";
+import {
+  caAppConnectionNotFoundError,
+  caTypeMismatchError,
+  duplicateCaNameError,
+  externalCaNotSavedError
+} from "../certificate-authority-errors";
+import { extractDnParts, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
+import {
+  CRL_REASON_TO_GCP_CAS_REVOCATION_REASON,
+  GCP_CAS_EXTENDED_KEY_USAGE_OPTION,
+  GCP_CAS_KEY_USAGE_OPTION,
+  GCP_CAS_REQUEST_TIMEOUT_MS,
+  GcpCasPoolTier,
+  TGcpCasExtendedKeyUsageOption,
+  TGcpCasKeyUsageOption
+} from "./gcp-cas-certificate-authority-enums";
+import {
+  TCreateGcpCasCertificateAuthorityDTO,
+  TGcpCasCertificate,
+  TGcpCasCertificateAuthority,
+  TUpdateGcpCasCertificateAuthorityDTO
+} from "./gcp-cas-certificate-authority-types";
+import {
+  buildGcpCasCertificateId,
+  buildGcpCasIssueRequestId,
+  getGcpCasProjectFromResourceName,
+  isValidGcpCasCertificateName,
+  resolveGcpCasPoolTier,
+  TGcpCasPool
+} from "./gcp-cas-certificate-authority-validators";
+
+export type TGcpCasOperation = "checkPool" | "issue" | "readCertificate" | "revoke";
+
+const GCP_CAS_OPERATIONS: Record<TGcpCasOperation, { action: string; resourceLabel: string; permission: string }> = {
+  checkPool: { action: "check", resourceLabel: "CA pool", permission: "privateca.caPools.get" },
+  issue: {
+    action: "issue a certificate from",
+    resourceLabel: "CA pool",
+    permission: "privateca.certificates.create"
+  },
+  readCertificate: { action: "read", resourceLabel: "certificate", permission: "privateca.certificates.get" },
+  revoke: { action: "revoke", resourceLabel: "certificate", permission: "privateca.certificates.update" }
+};
+
+const GOOGLE_MESSAGE_MAX_LENGTH = 500;
+
+const describeGoogleMessage = (message: string) => {
+  const trimmed = message.trim().endsWith(".") ? message.trim().slice(0, -1) : message.trim();
+  return trimmed.length > GOOGLE_MESSAGE_MAX_LENGTH ? `${trimmed.slice(0, GOOGLE_MESSAGE_MAX_LENGTH)}...` : trimmed;
+};
+
+const getGoogleErrorStatus = (error: unknown) =>
+  isAxiosError(error) ? (error.response?.data as TGoogleApiError | undefined)?.error?.status : undefined;
+
+const isGcpCasAlreadyExistsError = (error: unknown) =>
+  isAxiosError(error) && error.response?.status === 409 && getGoogleErrorStatus(error) === "ALREADY_EXISTS";
+
+// Turns a failed call to Google into an error a user can act on: Google refusing the request is a 400 naming what to
+// fix, and Google being unavailable (429, 5xx, ABORTED, network) is a 5xx that says to try again. The request client
+// has already retried the transient ones by then.
+export const toGcpCasError = (error: unknown, operation: TGcpCasOperation, resourceName: string): Error => {
+  if (!isAxiosError(error)) {
+    return error instanceof Error ? error : new InternalServerError({ error });
+  }
+
+  const { action, resourceLabel, permission } = GCP_CAS_OPERATIONS[operation];
+  const target = `${resourceLabel} '${resourceName}'`;
+  const status = error.response?.status;
+  const body = error.response?.data as TGoogleApiError | undefined;
+  const googleStatus = body?.error?.status;
+  const googleMessage = describeGoogleMessage(body?.error?.message || error.message || "No details returned");
+
+  logger.warn(
+    { operation, resourceName, httpStatus: status, googleStatus, googleMessage, code: error.code },
+    "Google Cloud CA Service request failed"
+  );
+
+  if (!status) {
+    if (error.code === AxiosError.ECONNABORTED || error.code === AxiosError.ETIMEDOUT) {
+      return new GatewayTimeoutError({
+        message: `Google Cloud CA Service did not respond within ${GCP_CAS_REQUEST_TIMEOUT_MS / 1000} seconds when Infisical tried to ${action} ${target}. Try again shortly.`
+      });
+    }
+    return new InternalServerError({
+      message: `Infisical could not reach Google Cloud CA Service (${IntegrationUrls.GCP_PRIVATE_CA_SERVICE_NAME}${error.code ? `, ${error.code}` : ""}) to ${action} ${target}. This is usually temporary. Try again shortly, and if it keeps failing, ask your instance administrator to check that Infisical can reach ${IntegrationUrls.GCP_PRIVATE_CA_SERVICE_NAME}.`
+    });
+  }
+
+  if (status === 429 || status >= 500 || googleStatus === "ABORTED") {
+    return new InternalServerError({
+      message: `Google Cloud CA Service could not ${action} ${target} (HTTP ${status}${googleStatus ? ` ${googleStatus}` : ""}). This is a temporary problem on Google's side, not your configuration. Try again shortly.`
+    });
+  }
+
+  if (status === 401) {
+    return new BadRequestError({
+      message: `Google rejected the GCP connection's credentials when Infisical tried to ${action} ${target}. Check the GCP connection under App Connections, then try again.`
+    });
+  }
+
+  if (status === 403) {
+    if (isGcpServiceDisabledError(body, googleMessage)) {
+      return new BadRequestError({
+        message: `The Certificate Authority Service API (${IntegrationUrls.GCP_PRIVATE_CA_SERVICE_NAME}) is not enabled on GCP project '${getGcpCasProjectFromResourceName(resourceName)}'. Enable it in the Google Cloud console, then try again.`
+      });
+    }
+    return new BadRequestError({
+      message: `Google denied the GCP connection permission to ${action} ${target}: ${googleMessage}. Check that the connection's service account has ${permission} on the CA pool, that the location in the CA pool name is the pool's location (Google also answers this way for a pool it cannot find), and that no VPC Service Controls perimeter blocks Infisical.`
+    });
+  }
+
+  if (status === 404) {
+    return new BadRequestError({
+      message:
+        resourceLabel === "CA pool"
+          ? `Google Cloud CA Service has no ${target}. Check the project, location and pool ID in the CA pool name.`
+          : `Google Cloud CA Service has no ${target}. It may have been deleted along with its CA pool.`
+    });
+  }
+
+  return new BadRequestError({
+    message: `Google Cloud CA Service refused to ${action} ${target} (${googleStatus ?? `HTTP ${status}`}): ${googleMessage}.`
+  });
+};
+
+const gcpCasRequestConfig = (accessToken: string) => ({
+  headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+  timeout: GCP_CAS_REQUEST_TIMEOUT_MS
+});
+
+const gcpCasUrl = (path: string) => `${IntegrationUrls.GCP_PRIVATE_CA_URL}/v1/${path}`;
+
+const getGcpCasResource = async <T>(accessToken: string, resourceName: string) => {
+  const { data } = await request.get<T>(gcpCasUrl(resourceName), gcpCasRequestConfig(accessToken));
+  return data;
+};
+
+export type TGcpCasSubject = {
+  commonName?: string;
+  countryCode?: string;
+  organization?: string;
+  organizationalUnit?: string;
+  locality?: string;
+  province?: string;
+};
+
+// A CSR's subject wins over the request fields, as it does for AWS Private CA.
+export const buildGcpCasSubject = ({
+  csr,
+  commonName,
+  organization,
+  organizationalUnit,
+  country,
+  state,
+  locality
+}: {
+  csr?: x509.Pkcs10CertificateRequest;
+  commonName?: string;
+  organization?: string;
+  organizationalUnit?: string;
+  country?: string;
+  state?: string;
+  locality?: string;
+}): TGcpCasSubject => {
+  const parts = csr
+    ? extractDnParts(csr.subjectName)
+    : { commonName, organization, ou: organizationalUnit, country, province: state, locality };
+
+  const subject: TGcpCasSubject = {};
+  if (parts.commonName) subject.commonName = parts.commonName;
+  if (parts.country) subject.countryCode = parts.country;
+  if (parts.organization) subject.organization = parts.organization;
+  if (parts.ou) subject.organizationalUnit = parts.ou;
+  if (parts.locality) subject.locality = parts.locality;
+  if (parts.province) subject.province = parts.province;
+  return subject;
+};
+
+export type TGcpCasSubjectAltNames = {
+  dnsNames?: string[];
+  ipAddresses?: string[];
+  emailAddresses?: string[];
+  uris?: string[];
+};
+
+const GCP_CAS_SAN_FIELD: Partial<Record<CertSubjectAlternativeNameType, keyof TGcpCasSubjectAltNames>> = {
+  [CertSubjectAlternativeNameType.DNS_NAME]: "dnsNames",
+  [CertSubjectAlternativeNameType.IP_ADDRESS]: "ipAddresses",
+  [CertSubjectAlternativeNameType.EMAIL]: "emailAddresses",
+  [CertSubjectAlternativeNameType.URI]: "uris"
+};
+
+export const buildGcpCasSubjectAltNames = (
+  altNames: Array<{ type: CertSubjectAlternativeNameType; value: string }>
+): TGcpCasSubjectAltNames =>
+  altNames.reduce<TGcpCasSubjectAltNames>((sans, san) => {
+    const field = GCP_CAS_SAN_FIELD[san.type];
+    if (!field) {
+      throw new BadRequestError({
+        message: `Infisical can't request a ${san.type === CertSubjectAlternativeNameType.UPN ? "UPN" : `'${san.type}'`} subject alternative name from Google Cloud CA Service. Use DNS names, IP addresses, email addresses or URIs.`
+      });
+    }
+    return { ...sans, [field]: [...(sans[field] ?? []), san.value] };
+  }, {});
+
+const toStandardUsage = <T>(toStandard: (usage: string) => T, usage: string, label: string) => {
+  try {
+    return toStandard(usage);
+  } catch {
+    throw new BadRequestError({ message: `Unknown ${label} '${usage}'.` });
+  }
+};
+
+const oidToObjectIdPath = (oid: string) => oid.split(".").map((arc) => Number(arc));
+
+export type TGcpCasKeyUsage = {
+  baseKeyUsage?: Partial<Record<TGcpCasKeyUsageOption, true>>;
+  extendedKeyUsage?: Partial<Record<TGcpCasExtendedKeyUsageOption, true>>;
+  unknownExtendedKeyUsages?: Array<{ objectIdPath: number[] }>;
+};
+
+// Empty groups are left out: a key usage extension with no bit set is invalid (RFC 5280, 4.2.1.3).
+export const buildGcpCasKeyUsage = ({
+  keyUsages,
+  extendedKeyUsages
+}: {
+  keyUsages: string[];
+  extendedKeyUsages: string[];
+}): TGcpCasKeyUsage | undefined => {
+  const baseKeyUsage = Object.fromEntries(
+    keyUsages.map((usage) => [
+      GCP_CAS_KEY_USAGE_OPTION[toStandardUsage(mapLegacyKeyUsageToStandard, usage, "key usage")],
+      true as const
+    ])
+  );
+
+  const standardExtendedKeyUsages = extendedKeyUsages.map((usage) =>
+    toStandardUsage(mapLegacyExtendedKeyUsageToStandard, usage, "extended key usage")
+  );
+  const extendedKeyUsage = Object.fromEntries(
+    standardExtendedKeyUsages.flatMap((usage) => {
+      const option = GCP_CAS_EXTENDED_KEY_USAGE_OPTION[usage];
+      return option ? [[option, true as const]] : [];
+    })
+  );
+  const unknownExtendedKeyUsages = standardExtendedKeyUsages
+    .filter((usage) => !GCP_CAS_EXTENDED_KEY_USAGE_OPTION[usage])
+    .map((usage) => ({ objectIdPath: oidToObjectIdPath(CERT_EXTENDED_KEY_USAGES[usage].oid) }));
+
+  const keyUsage: TGcpCasKeyUsage = {
+    ...(Object.keys(baseKeyUsage).length > 0 && { baseKeyUsage }),
+    ...(Object.keys(extendedKeyUsage).length > 0 && { extendedKeyUsage }),
+    ...(unknownExtendedKeyUsages.length > 0 && { unknownExtendedKeyUsages })
+  };
+
+  return Object.keys(keyUsage).length > 0 ? keyUsage : undefined;
+};
+
+export const buildGcpCasCaOptions = (basicConstraints?: { isCA: boolean } | null) => {
+  if (basicConstraints?.isCA) {
+    throw new BadRequestError({
+      message:
+        "Google Cloud CA Service certificate authorities issue only end-entity certificates. Remove the CA basic constraint from the request."
+    });
+  }
+  return { isCa: false };
+};
+
+export const buildGcpCasPublicKey = (spkiPem: string) => ({
+  format: "PEM" as const,
+  key: Buffer.from(spkiPem).toString("base64")
+});
+
+export const buildGcpCasLifetime = (ttl: string) => {
+  const durationMs = ms(ttl);
+  if (!durationMs || durationMs <= 0) {
+    throw new BadRequestError({ message: `Invalid TTL '${ttl}'. Use a duration such as '30d', '12h', or '1y'.` });
+  }
+  return `${Math.max(1, Math.floor(durationMs / 1000))}s`;
+};
+
+export const buildGcpCasCertificateRequestBody = ({
+  ttl,
+  subject,
+  altNames,
+  keyUsages,
+  extendedKeyUsages,
+  basicConstraints,
+  publicKeyPem
+}: {
+  ttl: string;
+  subject: TGcpCasSubject;
+  altNames: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
+  keyUsages: string[];
+  extendedKeyUsages: string[];
+  basicConstraints?: { isCA: boolean } | null;
+  publicKeyPem: string;
+}) => {
+  const subjectAltName = buildGcpCasSubjectAltNames(altNames);
+  const keyUsage = buildGcpCasKeyUsage({ keyUsages, extendedKeyUsages });
+
+  return {
+    lifetime: buildGcpCasLifetime(ttl),
+    config: {
+      subjectConfig: {
+        subject,
+        ...(Object.keys(subjectAltName).length > 0 && { subjectAltName })
+      },
+      publicKey: buildGcpCasPublicKey(publicKeyPem),
+      x509Config: {
+        ...(keyUsage && { keyUsage }),
+        caOptions: buildGcpCasCaOptions(basicConstraints)
+      }
+    }
+  };
+};
+
+const toSpkiDer = (publicKey: x509.PublicKey) =>
+  crypto.nativeCrypto
+    .createPublicKey({ key: Buffer.from(publicKey.rawData), format: "der", type: "spki" })
+    .export({ format: "der", type: "spki" });
+
+const spkiDerToPem = (spkiDer: Buffer) =>
+  crypto.nativeCrypto
+    .createPublicKey({ key: spkiDer, format: "der", type: "spki" })
+    .export({ format: "pem", type: "spki" })
+    .toString();
+
+export const castDbEntryToGcpCasCertificateAuthority = (
+  ca: Awaited<ReturnType<TCertificateAuthorityDALFactory["findByIdWithAssociatedCa"]>>
+): TGcpCasCertificateAuthority => {
+  if (!ca.externalCa?.id) {
+    throw new BadRequestError({ message: "Malformed Google Cloud CA Service certificate authority" });
+  }
+
+  if (!ca.externalCa.appConnectionId) {
+    throw new BadRequestError({
+      message: "GCP app connection ID is missing from certificate authority configuration"
+    });
+  }
+
+  const configuration = ca.externalCa.configuration as { caPoolName?: string; tier?: GcpCasPoolTier };
+
+  if (!configuration?.caPoolName || !configuration.tier) {
+    throw new BadRequestError({
+      message: "Google Cloud CA Service configuration is incomplete: the CA pool name or tier is missing"
+    });
+  }
+
+  return {
+    id: ca.id,
+    type: CaType.GCP_CAS,
+    enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
+    name: ca.name,
+    projectId: ca.projectId,
+    configuration: {
+      appConnectionId: ca.externalCa.appConnectionId,
+      caPoolName: configuration.caPoolName,
+      tier: configuration.tier
+    },
+    status: ca.status as CaStatus
+  };
+};
+
+type TGcpCasCertificateAuthorityFnsDeps = {
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update">;
+  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  certificateAuthorityDAL: Pick<
+    TCertificateAuthorityDALFactory,
+    "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa"
+  >;
+  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    "create" | "findById" | "findOneLiveFirst" | "transaction" | "updateById"
+  >;
+  certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
+  certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+  instanceConfigService: TInstanceConfigService;
+  oidcIssuerService: TGcpConnectionAuthDeps["oidcIssuerService"];
+};
+
+export const GcpCasCertificateAuthorityFns = ({
+  appConnectionDAL,
+  appConnectionService,
+  certificateAuthorityDAL,
+  externalCertificateAuthorityDAL,
+  certificateDAL,
+  certificateBodyDAL,
+  certificateSecretDAL,
+  kmsDataKeyService,
+  kmsKeyService,
+  instanceConfigService,
+  oidcIssuerService
+}: TGcpCasCertificateAuthorityFnsDeps) => {
+  const authDeps: TGcpConnectionAuthDeps = {
+    appConnectionDAL,
+    kmsDataKeyService,
+    oidcIssuerService,
+    instanceConfigService
+  };
+
+  const getAccessTokenForConnection = async (appConnectionId: string) => {
+    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    if (!appConnection) {
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.GCP);
+    }
+    const connection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGcpConnection;
+    return getGcpConnectionAuthToken(connection, authDeps);
+  };
+
+  const validateConnectionForProject = async (appConnectionId: string, projectId: string, actor: TActorContext) => {
+    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    if (!appConnection) {
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.GCP);
+    }
+
+    if (appConnection.app !== AppConnection.GCP) {
+      throw new BadRequestError({
+        message: `App connection with ID '${appConnectionId}' is not a GCP connection`
+      });
+    }
+
+    return (await appConnectionService.validateAppConnectionUsageById(
+      AppConnection.GCP,
+      { connectionId: appConnectionId, projectId },
+      actor
+    )) as TGcpConnection;
+  };
+
+  // The one call Google is asked at save time: the pool's tier and issuance policy decide whether Infisical can
+  // issue from it.
+  const checkCaPool = async (connection: TGcpConnection, caPoolName: string) => {
+    const accessToken = await getGcpConnectionAuthToken(connection, authDeps);
+
+    let pool: TGcpCasPool;
+    try {
+      pool = await getGcpCasResource<TGcpCasPool>(accessToken, caPoolName);
+    } catch (error) {
+      throw toGcpCasError(error, "checkPool", caPoolName);
+    }
+
+    return resolveGcpCasPoolTier(caPoolName, pool);
+  };
+
+  const createCertificateAuthority = async ({
+    name,
+    projectId,
+    configuration,
+    actor,
+    status,
+    hasDeleteProtection
+  }: {
+    hasDeleteProtection?: boolean;
+    status: CaStatus;
+    name: string;
+    projectId: string;
+    configuration: TCreateGcpCasCertificateAuthorityDTO["configuration"];
+    actor: TActorContext;
+  }) => {
+    const { appConnectionId, caPoolName } = configuration;
+
+    const connection = await validateConnectionForProject(appConnectionId, projectId, actor);
+    const tier = await checkCaPool(connection, caPoolName);
+
+    const caEntity = await certificateAuthorityDAL.transaction(async (tx) => {
+      try {
+        const ca = await certificateAuthorityDAL.create(
+          {
+            projectId,
+            enableDirectIssuance: false,
+            hasDeleteProtection,
+            name,
+            status
+          },
+          tx
+        );
+
+        await externalCertificateAuthorityDAL.create(
+          {
+            caId: ca.id,
+            appConnectionId,
+            type: CaType.GCP_CAS,
+            configuration: { caPoolName, tier }
+          },
+          tx
+        );
+
+        return await certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
+      } catch (error) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
+        if ((error as any)?.error?.code === "23505") {
+          throw duplicateCaNameError(name);
+        }
+        throw error;
+      }
+    });
+
+    if (!caEntity.externalCa?.id) {
+      throw externalCaNotSavedError(name);
+    }
+
+    return castDbEntryToGcpCasCertificateAuthority(caEntity);
+  };
+
+  const updateCertificateAuthority = async ({
+    id,
+    status,
+    configuration,
+    actor,
+    name,
+    hasDeleteProtection
+  }: {
+    hasDeleteProtection?: boolean;
+    id: string;
+    status?: CaStatus;
+    configuration: TUpdateGcpCasCertificateAuthorityDTO["configuration"];
+    actor: TActorContext;
+    name?: string;
+  }) => {
+    let tier: GcpCasPoolTier | undefined;
+
+    // Checked before the transaction, since it reads the connection through KMS and calls Google.
+    if (configuration) {
+      const { appConnectionId, caPoolName } = configuration;
+
+      const existingCa = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
+      if (existingCa.externalCa?.type !== CaType.GCP_CAS) {
+        throw caTypeMismatchError(id, CaType.GCP_CAS);
+      }
+      const existing = castDbEntryToGcpCasCertificateAuthority(existingCa);
+
+      const connection = await validateConnectionForProject(appConnectionId, existing.projectId, actor);
+
+      const isPoolUnchanged =
+        existing.configuration.caPoolName === caPoolName && existing.configuration.appConnectionId === appConnectionId;
+      tier = isPoolUnchanged ? existing.configuration.tier : await checkCaPool(connection, caPoolName);
+    }
+
+    const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
+      if (configuration && tier) {
+        await externalCertificateAuthorityDAL.update(
+          {
+            caId: id,
+            type: CaType.GCP_CAS
+          },
+          {
+            appConnectionId: configuration.appConnectionId,
+            configuration: { caPoolName: configuration.caPoolName, tier }
+          },
+          tx
+        );
+      }
+
+      if (name || status || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(
+          id,
+          {
+            name,
+            status,
+            hasDeleteProtection
+          },
+          tx
+        );
+      }
+
+      return certificateAuthorityDAL.findByIdWithAssociatedCa(id, tx);
+    });
+
+    if (!updatedCa.externalCa?.id) {
+      throw new BadRequestError({ message: "Failed to update external certificate authority" });
+    }
+
+    return castDbEntryToGcpCasCertificateAuthority(updatedCa);
+  };
+
+  const listCertificateAuthorities = async ({
+    projectId,
+    permissionFilters
+  }: {
+    projectId: string;
+    permissionFilters?: ProcessedPermissionRules;
+  }) => {
+    const cas = await certificateAuthorityDAL.findWithAssociatedCa(
+      {
+        [`${TableName.CertificateAuthority}.projectId` as "projectId"]: projectId,
+        [`${TableName.ExternalCertificateAuthority}.type` as "type"]: CaType.GCP_CAS
+      },
+      {},
+      permissionFilters
+    );
+
+    return cas.map(castDbEntryToGcpCasCertificateAuthority);
+  };
+
+  // A retry of the same issuance sends the same certificateId and requestId. Google answers a certificateId it
+  // already issued with ALREADY_EXISTS, so that certificate is read back instead of issuing a second one. A DevOps
+  // tier pool ignores certificateId and stores nothing to read back.
+  const createCertificateInPool = async ({
+    accessToken,
+    caPoolName,
+    tier,
+    certificateId,
+    requestId,
+    body
+  }: {
+    accessToken: string;
+    caPoolName: string;
+    tier: GcpCasPoolTier;
+    certificateId: string;
+    requestId: string;
+    body: ReturnType<typeof buildGcpCasCertificateRequestBody>;
+  }) => {
+    try {
+      const { data } = await request.post<TGcpCasCertificate>(gcpCasUrl(`${caPoolName}/certificates`), body, {
+        ...gcpCasRequestConfig(accessToken),
+        params: { certificateId, requestId }
+      });
+      return data;
+    } catch (error) {
+      if (!isGcpCasAlreadyExistsError(error)) throw toGcpCasError(error, "issue", caPoolName);
+
+      if (tier === GcpCasPoolTier.DEVOPS) {
+        throw new BadRequestError({
+          message: `Google Cloud CA Service may already have issued this certificate from CA pool '${caPoolName}', but a DevOps tier pool keeps no copy Infisical can read back. Request the certificate again.`
+        });
+      }
+
+      const certificateName = `${caPoolName}/certificates/${certificateId}`;
+      logger.info(`Google Cloud CA Service already issued this certificate, reading it back [${certificateName}]`);
+      try {
+        return await getGcpCasResource<TGcpCasCertificate>(accessToken, certificateName);
+      } catch (readError) {
+        throw toGcpCasError(readError, "readCertificate", certificateName);
+      }
+    }
+  };
+
+  const orderCertificate = async ({
+    caId,
+    profileId,
+    idempotencyKey,
+    commonName,
+    altNames = [],
+    keyUsages = [],
+    extendedKeyUsages = [],
+    validity,
+    signatureAlgorithm,
+    keyAlgorithm = CertKeyAlgorithm.RSA_2048,
+    isRenewal,
+    originalCertificateId,
+    csr,
+    organization,
+    organizationalUnit,
+    country,
+    state,
+    locality,
+    basicConstraints,
+    isCancelled
+  }: {
+    caId: string;
+    profileId?: string;
+    // Stable across retries of one issuance, so Google returns the same certificate instead of issuing twice.
+    idempotencyKey: string;
+    commonName: string;
+    altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
+    keyUsages?: CertKeyUsage[];
+    extendedKeyUsages?: CertExtendedKeyUsage[];
+    validity: { ttl: string };
+    signatureAlgorithm?: string;
+    keyAlgorithm?: CertKeyAlgorithm;
+    isRenewal?: boolean;
+    originalCertificateId?: string;
+    csr?: string;
+    organization?: string;
+    organizationalUnit?: string;
+    country?: string;
+    state?: string;
+    locality?: string;
+    basicConstraints?: { isCA: boolean; pathLength?: number | null } | null;
+    isCancelled?: () => Promise<boolean>;
+  }) => {
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    if (!ca.externalCa || ca.externalCa.type !== CaType.GCP_CAS) {
+      throw new BadRequestError({ message: "CA is not a Google Cloud CA Service certificate authority" });
+    }
+
+    const gcpCasCa = castDbEntryToGcpCasCertificateAuthority(ca);
+    if (gcpCasCa.status !== CaStatus.ACTIVE) {
+      throw new BadRequestError({ message: "CA is disabled" });
+    }
+
+    const { appConnectionId, caPoolName, tier } = gcpCasCa.configuration;
+
+    let publicKeySpkiDer: Buffer;
+    let csrObj: x509.Pkcs10CertificateRequest | undefined;
+    let skLeaf: string | undefined;
+
+    // Google never sees the CSR in config-based issuance, so Infisical checks the requester holds its key.
+    if (csr) {
+      csrObj = parseCsr(csr);
+      const isSignatureValid = await csrObj.verify().catch(() => false);
+      if (!isSignatureValid) {
+        throw new BadRequestError({
+          message: "The CSR's signature does not match its public key. Generate the CSR again with its private key."
+        });
+      }
+      publicKeySpkiDer = toSpkiDer(csrObj.publicKey);
+    } else {
+      const leafKeys = await crypto.nativeCrypto.subtle.generateKey(keyAlgorithmToAlgCfg(keyAlgorithm), true, [
+        "sign",
+        "verify"
+      ]);
+      skLeaf = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey).export({
+        format: "pem",
+        type: "pkcs8"
+      }) as string;
+      publicKeySpkiDer = crypto.nativeCrypto.KeyObject.from(leafKeys.publicKey).export({ format: "der", type: "spki" });
+    }
+
+    const body = buildGcpCasCertificateRequestBody({
+      ttl: validity.ttl,
+      subject: buildGcpCasSubject({
+        csr: csrObj,
+        commonName,
+        organization,
+        organizationalUnit,
+        country,
+        state,
+        locality
+      }),
+      altNames,
+      keyUsages,
+      extendedKeyUsages,
+      basicConstraints,
+      publicKeyPem: spkiDerToPem(publicKeySpkiDer)
+    });
+
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
+    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
+
+    const accessToken = await getAccessTokenForConnection(appConnectionId);
+    const issued = await createCertificateInPool({
+      accessToken,
+      caPoolName,
+      tier,
+      certificateId: buildGcpCasCertificateId(idempotencyKey),
+      requestId: buildGcpCasIssueRequestId(idempotencyKey),
+      body
+    });
+
+    const certificateName = tier === GcpCasPoolTier.ENTERPRISE ? issued.name : undefined;
+    if (!issued.pemCertificate || (tier === GcpCasPoolTier.ENTERPRISE && !certificateName)) {
+      throw new BadRequestError({
+        message: `Google Cloud CA Service returned no certificate for CA pool '${caPoolName}'. Request the certificate again.`
+      });
+    }
+
+    let certObj: x509.X509Certificate;
+    try {
+      certObj = new x509.X509Certificate(issued.pemCertificate);
+    } catch (error) {
+      throw new BadRequestError({
+        message: `Failed to parse certificate from Google Cloud CA Service: ${error instanceof Error ? error.message : "Unknown error"}`
+      });
+    }
+
+    // A certificate read back after ALREADY_EXISTS was issued for an earlier attempt, which generated its own key.
+    if (!toSpkiDer(certObj.publicKey).equals(publicKeySpkiDer)) {
+      throw new BadRequestError({
+        message: `Google Cloud CA Service already issued ${issued.name ? `certificate '${issued.name}'` : "a certificate"} for this request with a different key pair, so Infisical can't use it. Request the certificate again.`
+      });
+    }
+
+    const certificatePem = issued.pemCertificate;
+    const certificateChainPem = (issued.pemCertificateChain ?? []).map((pem) => pem.trim()).join("\n");
+
+    const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
+      plainText: Buffer.from(new Uint8Array(certObj.rawData))
+    });
+
+    const { cipherTextBlob: encryptedCertificateChain } = await kmsEncryptor({
+      plainText: Buffer.from(certificateChainPem)
+    });
+
+    const encryptedPrivateKey = skLeaf
+      ? (await kmsEncryptor({ plainText: Buffer.from(skLeaf) })).cipherTextBlob
+      : undefined;
+
+    if (isCancelled && (await isCancelled())) {
+      throw new CertificateRequestCancelledError();
+    }
+
+    const parsedFields = extractExternallyIssuedCertificateFields(certObj);
+
+    const certificateId = await certificateDAL.transaction(async (tx) => {
+      const cert = await certificateDAL.create(
+        {
+          ...parsedFields,
+          caId: ca.id,
+          profileId,
+          status: CertStatus.ACTIVE,
+          projectId: ca.projectId,
+          friendlyName: parsedFields.commonName ?? commonName,
+          commonName: parsedFields.commonName ?? commonName,
+          altNames: parsedFields.altNames ?? altNames.map((san) => san.value).join(","),
+          keyUsages: parsedFields.keyUsages ?? keyUsages,
+          extendedKeyUsages: parsedFields.extendedKeyUsages ?? extendedKeyUsages,
+          keyAlgorithm: parsedFields.keyAlgorithm ?? keyAlgorithm,
+          signatureAlgorithm: parsedFields.signatureAlgorithm ?? signatureAlgorithm,
+          renewedFromCertificateId: isRenewal && originalCertificateId ? originalCertificateId : null,
+          ...(certificateName && { externalMetadata: { type: CaType.GCP_CAS, certificateName } })
+        },
+        tx
+      );
+
+      if (isRenewal && originalCertificateId) {
+        await linkRenewedCertificate(certificateDAL, originalCertificateId, cert.id, tx);
+      }
+
+      await certificateBodyDAL.create(
+        {
+          certId: cert.id,
+          encryptedCertificate,
+          encryptedCertificateChain
+        },
+        tx
+      );
+
+      if (encryptedPrivateKey) {
+        await certificateSecretDAL.create(
+          {
+            certId: cert.id,
+            encryptedPrivateKey
+          },
+          tx
+        );
+      }
+
+      return cert.id;
+    });
+
+    return {
+      certificate: certificatePem,
+      certificateChain: certificateChainPem,
+      privateKey: skLeaf || "",
+      serialNumber: certObj.serialNumber,
+      certificateId,
+      ca: gcpCasCa
+    };
+  };
+
+  const revokeCertificate = async ({
+    caId,
+    serialNumber,
+    reason
+  }: {
+    caId: string;
+    serialNumber: string;
+    reason: CrlReason;
+  }) => {
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    if (!ca.externalCa || ca.externalCa.type !== CaType.GCP_CAS) {
+      throw new BadRequestError({ message: "CA is not a Google Cloud CA Service certificate authority" });
+    }
+
+    const gcpCasCa = castDbEntryToGcpCasCertificateAuthority(ca);
+
+    const cert = await certificateDAL.findOneLiveFirst({ caId, serialNumber });
+    if (!cert) {
+      throw new NotFoundError({
+        message: `Certificate not found for revocation [caId=${caId}] [serialNumber=${serialNumber}]`
+      });
+    }
+
+    const metadata = GcpCasExternalMetadataSchema.safeParse(cert.externalMetadata);
+    if (!metadata.success || !isValidGcpCasCertificateName(metadata.data.certificateName)) {
+      throw new BadRequestError({
+        message: `Certificate '${cert.id}' has no Google Cloud CA Service certificate name, so Infisical can't revoke it in Google Cloud CA Service.`
+      });
+    }
+    const { certificateName } = metadata.data;
+
+    const accessToken = await getAccessTokenForConnection(gcpCasCa.configuration.appConnectionId);
+
+    try {
+      await request.post(
+        gcpCasUrl(`${certificateName}:revoke`),
+        { reason: CRL_REASON_TO_GCP_CAS_REVOCATION_REASON[reason], requestId: uuidv4() },
+        gcpCasRequestConfig(accessToken)
+      );
+      return { alreadyRevoked: false };
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status !== 400 && status !== 409) throw toGcpCasError(error, "revoke", certificateName);
+
+      // Google's refusal doesn't say whether the certificate was already revoked, so read it back.
+      const current = await getGcpCasResource<TGcpCasCertificate>(accessToken, certificateName).catch(
+        (readError: unknown) => {
+          logger.warn(
+            { httpStatus: isAxiosError(readError) ? readError.response?.status : undefined },
+            `Failed to read the Google Cloud CA Service certificate after a refused revoke [caId=${caId}] [certificateName=${certificateName}]`
+          );
+          return null;
+        }
+      );
+      if (current?.revocationDetails) {
+        logger.info(
+          `Google Cloud CA Service certificate already revoked upstream, treating as success [caId=${caId}] [serialNumber=${serialNumber}]`
+        );
+        return { alreadyRevoked: true };
+      }
+      throw toGcpCasError(error, "revoke", certificateName);
+    }
+  };
+
+  return {
+    createCertificateAuthority,
+    updateCertificateAuthority,
+    listCertificateAuthorities,
+    orderCertificate,
+    revokeCertificate
+  };
+};

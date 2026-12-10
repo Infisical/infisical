@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +80,11 @@ type Rule struct {
 	// Hangup closes the connection without answering, which a client sees as a
 	// connection reset rather than an HTTP error. Status and Body are ignored.
 	Hangup bool `json:"hangup,omitempty"`
+
+	// Delay holds the answer back. With a Status it is the refusal that comes late; with
+	// none the fake handles the request at once and only its answer is late, as when a
+	// service did the work and its reply is slow or the caller gives up waiting first.
+	Delay time.Duration `json:"delay,omitempty"`
 }
 
 type scopeID struct{ host, key string }
@@ -152,19 +158,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sc := s.scope(host, svc, key)
 
 	rec := &recorder{ResponseWriter: w, status: http.StatusOK}
-	if rule := s.takeRule(sc, r); rule != nil && rule.Hangup {
+	rule := s.takeRule(sc, r)
+	switch {
+	case rule != nil && rule.Hangup:
 		rec.status = 0
 		if hj, ok := w.(http.Hijacker); ok {
 			if conn, _, err := hj.Hijack(); err == nil {
 				_ = conn.Close()
 			}
 		}
-	} else if rule != nil {
+	case rule != nil && rule.Status != 0:
+		holdAnswer(r, rule.Delay)
 		rec.WriteHeader(rule.Status)
 		if rule.Body != "" {
 			_, _ = rec.Write([]byte(rule.Body))
 		}
-	} else {
+	case rule != nil:
+		held := httptest.NewRecorder()
+		sc.fake.ServeHTTP(held, r)
+		holdAnswer(r, rule.Delay)
+		for k, v := range held.Header() {
+			rec.Header()[k] = v
+		}
+		rec.WriteHeader(held.Code)
+		_, _ = rec.Write(held.Body.Bytes())
+	default:
 		sc.fake.ServeHTTP(rec, r)
 	}
 
@@ -177,6 +195,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// a test expected: it says whether the call happened at all, and under which
 	// credential.
 	log.Printf("%-6s %s%s -> %d  scope=%s", r.Method, hostOf(r), r.URL.Path, rec.status, short(key))
+}
+
+// holdAnswer waits out a rule's delay, or until the caller gives up, so a client's own
+// timeout is recorded when it happens rather than when the delay ends.
+func holdAnswer(r *http.Request, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-r.Context().Done():
+	}
 }
 
 func short(key string) string {

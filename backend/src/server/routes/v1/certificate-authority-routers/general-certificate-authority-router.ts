@@ -13,6 +13,7 @@ import { AwsPcaCertificateAuthoritySchema } from "@app/services/certificate-auth
 import { AzureAdCsCertificateAuthoritySchema } from "@app/services/certificate-authority/azure-ad-cs/azure-ad-cs-certificate-authority-schemas";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { DigiCertCertificateAuthoritySchema } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-schemas";
+import { GcpCasCertificateAuthoritySchema } from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-schemas";
 import { GoDaddyCertificateAuthoritySchema } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-schemas";
 import { InternalCertificateAuthoritySchema } from "@app/services/certificate-authority/internal/internal-certificate-authority-schemas";
 import { VenafiTppCertificateAuthoritySchema } from "@app/services/certificate-authority/venafi-tpp/venafi-tpp-certificate-authority-schemas";
@@ -26,7 +27,8 @@ const CertificateAuthoritySchema = z.discriminatedUnion("type", [
   DigiCertCertificateAuthoritySchema,
   GoDaddyCertificateAuthoritySchema,
   AwsAcmPublicCaCertificateAuthoritySchema,
-  VenafiTppCertificateAuthoritySchema
+  VenafiTppCertificateAuthoritySchema,
+  GcpCasCertificateAuthoritySchema
 ]);
 
 export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZodProvider) => {
@@ -156,6 +158,14 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
         req.actor
       );
 
+      const gcpCasCas = await server.services.certificateAuthority.listCertificateAuthoritiesByProjectId(
+        {
+          projectId,
+          type: CaType.GCP_CAS
+        },
+        req.actor
+      );
+
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId,
@@ -171,7 +181,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
               ...(digicertCas ?? []).map((ca) => ca.id),
               ...(awsAcmPublicCas ?? []).map((ca) => ca.id),
               ...(venafiTppCas ?? []).map((ca) => ca.id),
-              ...(godaddyCas ?? []).map((ca) => ca.id)
+              ...(godaddyCas ?? []).map((ca) => ca.id),
+              ...(gcpCasCas ?? []).map((ca) => ca.id)
             ]
           }
         }
@@ -187,7 +198,8 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
           ...(digicertCas ?? []),
           ...(awsAcmPublicCas ?? []),
           ...(venafiTppCas ?? []),
-          ...(godaddyCas ?? [])
+          ...(godaddyCas ?? []),
+          ...(gcpCasCas ?? [])
         ]
       };
     }

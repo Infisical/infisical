@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { rebuildCaCrlAfterChange } from "@app/services/certificate-authority/certificate-authority-fns";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 
@@ -236,6 +237,39 @@ describe("certificateService.revokeCertAsPlatform", () => {
       outcome: PlatformRevocationOutcome.NotRevocable,
       reason: "Cannot revoke imported certificates"
     });
+    expect(certificateDAL.update).not.toHaveBeenCalled();
+  });
+
+  it("reports a certificate from a DevOps tier Google Cloud CA Service pool as not revocable", async () => {
+    const certificateAuthorityService = { revokeCertificate: vi.fn() };
+    const { service, certificateDAL } = buildService(activeCertificate, {
+      certificateAuthorityService,
+      certificateAuthorityDAL: {
+        findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
+          id: "ca-1",
+          projectId: "project-1",
+          internalCa: undefined,
+          externalCa: {
+            id: "external-ca-1",
+            type: CaType.GCP_CAS,
+            configuration: { caPoolName: "projects/my-project/locations/us-central1/caPools/my-pool", tier: "devops" }
+          }
+        })
+      }
+    });
+
+    const result = await service.revokeCertAsPlatform({
+      certificateId: "cert-1",
+      revocationReason: CrlReason.UNSPECIFIED,
+      via: CertificateChangeVia.MicrosoftIntune
+    });
+
+    expect(result).toEqual({
+      outcome: PlatformRevocationOutcome.NotRevocable,
+      reason:
+        "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools."
+    });
+    expect(certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
     expect(certificateDAL.update).not.toHaveBeenCalled();
   });
 

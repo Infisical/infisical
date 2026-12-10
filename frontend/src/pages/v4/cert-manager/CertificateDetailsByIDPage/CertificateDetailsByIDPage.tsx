@@ -431,7 +431,7 @@ const CertificateActionsMenu = ({
   cert,
   orgId,
   projectId,
-  caType,
+  ca,
   blocks,
   revocation,
   applicationName
@@ -439,7 +439,7 @@ const CertificateActionsMenu = ({
   cert: TCertificate;
   orgId: string;
   projectId: string;
-  caType?: CaType;
+  ca?: TUnifiedCertificateAuthority;
   blocks: ReturnType<typeof certificateBlocks>;
   revocation: CertificateRevocation;
   applicationName?: string;
@@ -555,7 +555,7 @@ const CertificateActionsMenu = ({
       />
       <DeleteCertificateDialog
         cert={deleting ? cert : undefined}
-        caType={caType}
+        ca={ca}
         projectId={projectId}
         onClose={() => setDeleting(false)}
         onDeleted={() =>
@@ -591,11 +591,11 @@ const CertificateDetail = ({
   });
   const org = orgHref(orgId, "/cert-manager");
   const parentApplication = applicationName ?? cert.applicationName;
-  const caType = authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = authorities.find((ca) => ca.id === cert.caId);
   const revocation = useRevocationApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !parentApplication,
-    caType,
+    ca: issuingCa,
     revocation
   });
   const { metadataReason } = useCertificateReasons(cert, projectId, blocks, revocation);
@@ -614,7 +614,7 @@ const CertificateDetail = ({
               cert={cert}
               orgId={orgId}
               projectId={projectId}
-              caType={caType}
+              ca={issuingCa}
               blocks={blocks}
               revocation={revocation}
               applicationName={applicationName}

@@ -7,7 +7,8 @@ export enum CaType {
   DIGICERT = "digicert",
   AWS_ACM_PUBLIC_CA = "aws-acm-public-ca",
   VENAFI_TPP = "venafi-tpp",
-  GODADDY = "godaddy"
+  GODADDY = "godaddy",
+  GCP_CAS = "gcp-cas"
 }
 
 export enum InternalCaType {
@@ -60,4 +61,9 @@ export enum CaSigningConfigType {
 
 export enum GoDaddyProductType {
   DV_SSL = "DV_SSL"
+}
+
+export enum GcpCasTier {
+  Enterprise = "enterprise",
+  DevOps = "devops"
 }

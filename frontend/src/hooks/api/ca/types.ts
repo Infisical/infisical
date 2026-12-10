@@ -5,6 +5,7 @@ import {
   CaRenewalType,
   CaStatus,
   CaType,
+  GcpCasTier,
   GoDaddyProductType,
   InternalCaType
 } from "./enums";
@@ -70,6 +71,21 @@ export type TAwsPcaCertificateAuthority = {
     appConnectionId: string;
     certificateAuthorityArn: string;
     region: string;
+  };
+};
+
+export type TGcpCasCertificateAuthority = {
+  id: string;
+  projectId: string;
+  type: CaType.GCP_CAS;
+  status: CaStatus;
+  name: string;
+  enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
+  configuration: {
+    appConnectionId: string;
+    caPoolName: string;
+    tier: GcpCasTier;
   };
 };
 
@@ -217,6 +233,7 @@ export type TUnifiedCertificateAuthority =
   | TAzureAdCsCertificateAuthority
   | TAdcsCertificateAuthority
   | TAwsPcaCertificateAuthority
+  | TGcpCasCertificateAuthority
   | TDigiCertCertificateAuthority
   | TGoDaddyCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority

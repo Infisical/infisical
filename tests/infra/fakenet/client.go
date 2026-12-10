@@ -90,6 +90,26 @@ func Body(s string) RuleOption { return func(r *Rule) { r.Body = s } }
 // handling of a dropped connection differs from its handling of an error status.
 func Hangup() RuleOption { return func(r *Rule) { r.Hangup = true } }
 
+// After makes a refusal arrive only after d, or as soon as the caller gives up.
+func After(d time.Duration) RuleOption { return func(r *Rule) { r.Delay = d } }
+
+// Delay lets matching requests reach the fake, which acts on them at once, and holds
+// each answer back for d, or until the caller gives up waiting. It is how a test makes
+// a call that succeeded upstream look slow or lost to the product, or keeps a call in
+// flight while it does something else. Options narrow it as they do for Fail.
+func (s *Scope[S]) Delay(tt *testing.T, method, path string, d time.Duration, opts ...RuleOption) {
+	tt.Helper()
+
+	rule := Rule{Method: method, Path: path}
+	for _, o := range opts {
+		o(&rule)
+	}
+	rule.Status, rule.Body, rule.Hangup, rule.Delay = 0, "", false, d
+	if err := s.do(http.MethodPost, "/rules", rule, nil); err != nil {
+		tt.Fatalf("fakenet: adding a rule: %v", err)
+	}
+}
+
 // Fail makes matching requests answer with status instead of reaching the fake.
 //
 // Method, path and status are required because a rule without them refuses nothing

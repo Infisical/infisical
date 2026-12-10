@@ -84,7 +84,7 @@ func main() {
 		webhook.Splunk,
 		vercel.Service,
 		buildkite.Service,
-		oauth.Google, oauth.GitHub, oauth.GitLab, oauth.GCPCertificateManager, oauth.GCPCloudDNS,
+		oauth.Google, oauth.GitHub, oauth.GitLab, oauth.GCPCertificateManager, oauth.GCPCloudDNS, oauth.GCPCAService,
 		gcp.STS, gcpIAMCredentials{},
 		kubernetes.Service, azure.Service, azure.KeyVault, azure.DNS, alicloud.Service, oci.Service,
 		ldap.Service, linuxserver.Service, snowflake.Service,
