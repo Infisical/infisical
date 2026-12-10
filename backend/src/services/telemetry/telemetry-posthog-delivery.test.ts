@@ -63,7 +63,7 @@ const createHarness = (payloads: Record<string, unknown>[]) => {
     streamLength: vi.fn(async () => 0),
     getItemPrimary: vi.fn(async () => null),
     setItemWithExpiry: vi.fn(async () => "OK"),
-    deleteItem: vi.fn(async () => 1),
+    deleteItemIfValue: vi.fn(async () => true),
     streamRange: vi.fn(async (key: string, start: string, _end: string, count?: number) => {
       if (key !== `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`) return [];
       const offset = start === "-" ? 0 : Number(start.slice(1).split("-")[0]);

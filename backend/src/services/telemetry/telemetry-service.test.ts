@@ -122,7 +122,9 @@ const createHarness = () => {
         return "OK";
       }
     ),
-    deleteItem: vi.fn<(key: string) => Promise<number>>(async (key) => (items.delete(key) ? 1 : 0)),
+    deleteItemIfValue: vi.fn<(key: string, value: string) => Promise<boolean>>(
+      async (key, value) => items.get(key) === value && items.delete(key)
+    ),
     streamRange: vi.fn<(key: string, start: string, end: string, count?: number) => Promise<TStreamEntry[]>>(
       async (key, start, end, count) => {
         const isExclusive = start.startsWith("(");
@@ -142,7 +144,7 @@ const createHarness = () => {
         return entries.length - kept.length;
       }
     ),
-    streamLength: vi.fn<(key: string) => Promise<number>>(async () => 0)
+    streamLength: vi.fn<(key: string) => Promise<number>>(async (key) => streams.get(key)?.length ?? 0)
   };
 
   // Ids are current timestamps so the retention trim leaves them alone. Returns the last id.
@@ -465,6 +467,71 @@ describe("telemetry aggregated event storage", () => {
     expect(loggerMock.warn).toHaveBeenCalledWith(expect.stringContaining("at its 100000 entry cap"));
   });
 
+  // An outage is when a shard fills up, and nothing is published then, so the warning can't depend on delivery.
+  test("warns about a full shard even when none of it could be published", async () => {
+    const { telemetryService, seed } = createHarness();
+    seed(
+      FIRST_SHARD,
+      Array.from({ length: MAX_ENTRIES }, () => pulledEvent())
+    );
+    postHogClient.flush.mockRejectedValueOnce(new Error("PostHog is down"));
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
+
+    expect(loggerMock.warn).toHaveBeenCalledWith(expect.stringContaining("at its 100000 entry cap"));
+  });
+
+  test("measures only the shards that could have been full", async () => {
+    const { keyStore, telemetryService, seed } = createHarness();
+    metrics.isTelemetryEnabled.mockReturnValue(false);
+    seed(FIRST_SHARD, [pulledEvent()]);
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(keyStore.streamLength).not.toHaveBeenCalled();
+  });
+
+  // flush() has no time limit of its own, and a run still uploading at the next fire shares its shards with it.
+  test("stops waiting for an upload that outlasts the run, and leaves the shard for the next one", async () => {
+    const { keyStore, telemetryService, seed, items } = createHarness();
+    const lastId = seed(FIRST_SHARD, [pulledEvent()]);
+    postHogClient.flush.mockImplementationOnce(() => new Promise<undefined>(() => {}));
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const run = telemetryService.processAggregatedEvents({ deadlineAt: Date.now() + 1_000 });
+      const outcome = expect(run).rejects.toThrow("PostHog did not accept a batch");
+      while (postHogClient.flush.mock.calls.length === 0) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+      }
+      await vi.advanceTimersByTimeAsync(12_000);
+      await outcome;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(drainTrims(keyStore)).toHaveLength(0);
+    expect(items.get(publishingKeyOf(FIRST_SHARD))).toBe(lastId);
+  });
+
+  // A run that outlived its window may finish after a later run recorded its own range under the same key.
+  test("leaves a recorded range that another run wrote", async () => {
+    const { keyStore, telemetryService, seed, items } = createHarness();
+    seed(FIRST_SHARD, [pulledEvent()]);
+    const trimStream = keyStore.streamTrim.getMockImplementation()!;
+    keyStore.streamTrim.mockImplementation(async (key, minId, inclusive) => {
+      if (inclusive) items.set(publishingKeyOf(FIRST_SHARD), "9999999999999-0");
+      return trimStream(key, minId, inclusive);
+    });
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(items.get(publishingKeyOf(FIRST_SHARD))).toBe("9999999999999-0");
+  });
+
   test("warns when an aggregated event is large enough that PostHog may discard it", async () => {
     const { telemetryService, seed } = createHarness();
     seed(FIRST_SHARD, [
@@ -497,15 +564,14 @@ describe("telemetry aggregated event storage", () => {
       if (inclusive) order.push("trim");
       return 0;
     });
-    keyStore.deleteItem.mockImplementation(async (key) => {
-      order.push("clear");
-      items.delete(key);
-      return 1;
+    keyStore.deleteItemIfValue.mockImplementation(async (key, value) => {
+      order.push(`clear ${value}`);
+      return items.delete(key);
     });
 
     await telemetryService.processAggregatedEvents();
 
-    expect(order).toEqual([`record ${lastId}`, "capture", "trim", "clear"]);
+    expect(order).toEqual([`record ${lastId}`, "capture", "trim", `clear ${lastId}`]);
     expect(keyStore.setItemWithExpiry).toHaveBeenCalledWith(publishingKeyOf(FIRST_SHARD), KEY_TTL_SECONDS, lastId);
   });
 

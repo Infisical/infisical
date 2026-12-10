@@ -75,6 +75,9 @@ const ORG_GROUP_PROPERTIES_BATCH_SIZE = 1000;
 const TELEMETRY_POSTHOG_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * BUCKET_CONCURRENCY;
 const TELEMETRY_POSTHOG_MAX_BATCH_SIZE = 1_000;
 const TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES = 512 * 1024;
+// How far past the run's deadline an upload may still finish. Has to stay under the cron's margin before the next
+// fire, or the next run starts on a shard this one is still publishing.
+const TELEMETRY_FLUSH_GRACE_MS = 10 * 1000;
 
 type AggregatedEventData = Record<string, unknown>;
 type SingleEventData = {
@@ -108,7 +111,7 @@ export type TTelemetryServiceFactoryDep = {
     | "getItemPrimary"
     | "setItemWithExpiry"
     | "setItemWithExpiryNX"
-    | "deleteItem"
+    | "deleteItemIfValue"
     | "setExpiry"
     | "streamAdd"
     | "streamRange"
@@ -733,6 +736,32 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
   // The range's last id is saved before publishing and cleared after the trim, so if a run dies in between, the next
   // one re-sends exactly that range under the same ids.
+  const flushBeforeRunEnds = async (client: PostHog, run: TAggregationRun) => {
+    const flushBy = run.deadlineAt + TELEMETRY_FLUSH_GRACE_MS;
+    if (!Number.isFinite(flushBy)) {
+      await client.flush();
+      return;
+    }
+
+    const flushed = client.flush();
+    // The SDK keeps sending after we stop waiting, and reports a failure through its error event.
+    flushed.catch(() => {});
+
+    let timer: NodeJS.Timeout | undefined;
+    const ranOutOfTime = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("PostHog did not confirm the upload before the run had to stop")),
+        Math.max(flushBy - Date.now(), 0)
+      );
+    });
+
+    try {
+      await Promise.race([flushed, ranOutOfTime]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const drainShardRange = async (eventType: string, bucketId: string, run: TAggregationRun) => {
     if (!postHog) return { published: 0, hasMore: false };
 
@@ -749,7 +778,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
     if (collected === 0 || !lastId) {
       if (interruptedEndId) {
-        await keyStore.deleteItem(publishingKey);
+        await keyStore.deleteItemIfValue(publishingKey, interruptedEndId);
         return { published: 0, hasMore: true };
       }
       recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
@@ -766,7 +795,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     await settleCapturedEvents();
 
     try {
-      await postHog.flush();
+      await flushBeforeRunEnds(postHog, run);
     } catch (error) {
       // eslint-disable-next-line no-param-reassign
       run.deliveryFailed = true;
@@ -777,7 +806,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
 
     await keyStore.streamTrim(streamKey, endId, true);
-    await keyStore.deleteItem(publishingKey);
+    // Only if it is still ours: a run that outlived its window may find a later run's range recorded here.
+    await keyStore.deleteItemIfValue(publishingKey, endId);
 
     recordProductAnalyticsPublishedMetric({ eventType, count: folded });
     await recordShardBacklog(streamKey, eventType, bucketId);
@@ -813,12 +843,14 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
 
     let published = 0;
+    let stoppedEarly = false;
     try {
       let hasMore = true;
       while (hasMore) {
         if (run.deliveryFailed || Date.now() >= run.deadlineAt) {
           // eslint-disable-next-line no-param-reassign
           run.shardsLeftUndrained += 1;
+          stoppedEarly = true;
           break;
         }
         // eslint-disable-next-line no-await-in-loop
@@ -827,12 +859,25 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         hasMore = range.hasMore;
       }
     } catch (error) {
+      stoppedEarly = true;
       logger.error(error, `Failed to process bucket ${bucketId} for ${eventType}`);
     }
 
-    if (published >= TELEMETRY_EVENT_STREAM_MAX_ENTRIES) {
+    // A shard can only have been full if it hit the ceiling or was not drained, so only those pay for the XLEN.
+    let held = published;
+    if (
+      held < TELEMETRY_EVENT_STREAM_MAX_ENTRIES &&
+      (stoppedEarly || published >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING)
+    ) {
+      try {
+        held += await keyStore.streamLength(streamKey);
+      } catch (error) {
+        logger.error(error, `Failed to measure bucket ${bucketId} for ${eventType}`);
+      }
+    }
+    if (held >= TELEMETRY_EVENT_STREAM_MAX_ENTRIES) {
       logger.warn(
-        `Product analytics shard ${bucketId} of ${eventType} held ${published} events, at its ${TELEMETRY_EVENT_STREAM_MAX_ENTRIES} entry cap: older events were likely dropped before they could be published`
+        `Product analytics shard ${bucketId} of ${eventType} held ${held} events, at its ${TELEMETRY_EVENT_STREAM_MAX_ENTRIES} entry cap: older events were likely dropped before they could be published`
       );
     }
 

@@ -24,6 +24,10 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
 - **A resolved `flush()` doesn't prove delivery.** The SDK also sends by itself once 20 events are queued, drops
   a batch PostHog refuses there and only logs it, so the awaited `flush()` finds nothing left and resolves. The
   run listens to the client's `error` event and no shard is trimmed after one fires.
+- **A range never outlasts its run.** `flush()` has no time limit, so `flushBeforeRunEnds` stops waiting
+  `TELEMETRY_FLUSH_GRACE_MS` after `deadlineAt` and fails the run with the shard untrimmed. Keep that grace under
+  the cron's margin before the next fire. The range marker is cleared with `deleteItemIfValue`, never a plain
+  delete, because a late run may find a later run's range recorded there.
 - **Trim a shard only after `flush()` delivers.** `capture()` enqueues asynchronously, so the drain yields a
   macrotask (`settleCapturedEvents`) before `flush()`, otherwise flush sends nothing and the trim loses the
   batch. `telemetry-posthog-delivery.test.ts` guards this with a real client; a mocked client cannot.
@@ -36,7 +40,9 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
   per round, or a smaller batch, means more round trips to PostHog and a proportionally longer run.
 - **Two drops nobody reports are only visible as warnings.** PostHog discards an event over 1 MB with a 200, so
   `publishAggregatedEvents` warns at 512 KB. Redis drops the oldest entries of a full shard at write time, so
-  `processBucketEvents` warns when a shard held `MAXLEN` entries.
+  `processBucketEvents` warns when a shard held `MAXLEN` entries, counting what it published plus the `XLEN` of
+  what is left, so a run that publishes nothing still warns. Only shards that hit the ceiling or were not drained
+  pay for that `XLEN`.
 - **Two bounds per shard:** `MAXLEN ~` 100k on write, and a 60-minute age trim at the top of every cron
   run, outside the drain's error scope so a failing publish still ages entries out. Retention is how long a
   PostHog outage can last before events are lost, paid for in Redis memory while it lasts.
