@@ -221,6 +221,8 @@ For an [MCP service that allows only some tools](/documentation/platform/agent-v
 - A request the proxy can't read to check which tools it calls, such as a compressed body, a body in a character set other than UTF-8, or JSON that isn't a valid MCP message or doesn't match its `Mcp-Method` and `Mcp-Name` headers. The proxy also blocks a request with a body that isn't a `POST`. The agent gets a 400
 - A request with a body larger than 32 MiB. The agent gets a 413
 
+For a service with response masking ([HTTP](/documentation/platform/agent-vault/http-apis#response-masking), [MCP](/documentation/platform/agent-vault/mcp-servers#response-masking)), the proxy also withholds a response it can't mask, such as one larger than 32 MiB. The agent gets a 502 with the `response_unmaskable` error code.
+
 ### Exceptions
 
 Exceptions allow your agents to access hosts that none of the session's services cover, even when your proxy uses **Service hosts only**. Use exceptions for hosts every agent needs, such as a package registry or a documentation site.

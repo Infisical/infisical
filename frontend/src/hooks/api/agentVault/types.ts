@@ -7,6 +7,7 @@ import {
   AgentVaultOauthAuthorizationStatus,
   AgentVaultOauthClientAuthMethod,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
@@ -162,6 +163,13 @@ export type TAgentVaultVariableReference = {
   | { field: AgentVaultVariableReferenceField.Substitution; substitutionId: string }
 );
 
+// What the proxy replaces with [MASKED] in a service's responses before the agent sees them. null masks nothing.
+export type TAgentVaultResponseMasking = {
+  presets: AgentVaultResponseMaskingPreset[];
+  patterns: string[];
+  jsonKeys: string[];
+};
+
 // Each type carries only its own fields. A database or SSH service is reached by name, so it has no host pattern.
 export type TAgentVaultServiceConfig =
   | {
@@ -170,6 +178,7 @@ export type TAgentVaultServiceConfig =
       // null means unrestricted.
       allowedMethods: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Mcp;
@@ -178,6 +187,7 @@ export type TAgentVaultServiceConfig =
       hostPattern: string;
       // null means every tool.
       allowedTools: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
@@ -644,6 +654,7 @@ export type TCreateAgentVaultServiceDTO = {
       allowedPathPrefixes?: string[] | null;
       credential: TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
       substitutions?: TAgentVaultSubstitutionInput[];
     }
   | {
@@ -657,6 +668,7 @@ export type TCreateAgentVaultServiceDTO = {
         | Extract<TAgentVaultCredentialInput, { type: AgentVaultCredentialType.Bearer }>
         | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
@@ -697,6 +709,7 @@ export type TUpdateAgentVaultServiceDTO = {
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;
   customHeaders?: TAgentVaultCustomHeaderInput[];
   substitutions?: TAgentVaultSubstitutionInput[];
+  responseMasking?: TAgentVaultResponseMasking | null;
   /** Left out keeps the service's hook; null removes it. */
   hook?: TAgentVaultServiceHookInput | null;
 };

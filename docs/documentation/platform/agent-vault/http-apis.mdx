@@ -5,7 +5,7 @@ description: "External APIs that an AI agent can securely call during a session.
 
 An HTTP service is a [service](/documentation/platform/agent-vault/services) for one external API that an agent can call during a [session](/documentation/platform/agent-vault/sessions). Each HTTP service defines the API's [hosts](#host-patterns), its [credential type](#credential-types), and the real credential that the proxy attaches to the agent's requests.
 <Tip>
-An HTTP service can also limit which [HTTP methods and paths](#methods-and-paths) the agent can use, [add custom headers](#custom-headers) to each request, and [replace placeholder values](#substitutions) that the agent sends with real ones.
+An HTTP service can also limit which [HTTP methods and paths](#methods-and-paths) the agent can use, [add custom headers](#custom-headers) to each request, [replace placeholder values](#substitutions) that the agent sends with real ones, and [mask values](#response-masking) in the API's responses.
 </Tip>
 
 ## Prerequisites
@@ -28,7 +28,7 @@ To add an HTTP service to an access bundle:
     </Frame>
   </Step>
   <Step>
-    Fill in the template's steps. Enter the API's credential on the **Credential** step.
+    Fill in the template's steps. Enter the API's credential on the **Credential** step. To hide values such as email addresses from the agent, set [masking rules](#response-masking) on the **Masking** step.
 
     To use a value that several services share, type `{{` in a [field that accepts variables](/documentation/platform/agent-vault/text-variables#use-a-variable-in-a-service) and select a variable from the list that opens.
 
@@ -272,3 +272,72 @@ We recommend using substitutions when your agent's tool won't run without a toke
 
 - **Slashes in the URL path:** The proxy sends a `/` in the real value as `%2F`, so a GitLab project like `group/project` stays one path segment and still passes the service's [path prefixes](#paths)
 - **Large or compressed bodies:** The proxy doesn't replace placeholders in a body larger than 10 MB or compressed with `Content-Encoding` (it forwards the body unchanged and logs a warning that names the service)
+
+## Response masking
+
+An API can return values that the agent doesn't need and shouldn't see, such as customers' email addresses, device serial numbers, or IP addresses. With response masking, the proxy replaces those values with `[MASKED]` in the service's responses before the agent reads them. The rules apply in every session that uses the service, and the agent can't get the original values back.
+
+### Masking rules
+
+A service's masking rules can use any combination of the following:
+
+- **Common values:** Email addresses, IPv4 and IPv6 addresses, phone numbers, card numbers, and JSON Web Tokens
+- **Patterns:** Up to 20 regular expressions in [RE2 syntax](https://github.com/google/re2/wiki/Syntax), such as `SN-\d{6}`
+- **JSON keys:** Up to 50 keys, such as `serialNumber`, whose values the proxy replaces in JSON responses at any depth and in any letter case
+
+The proxy replaces every match of a common value or pattern, in plain text responses and in the strings and numbers of JSON responses. If a JSON string holds more JSON, the proxy masks that JSON too. If the API sends Server-Sent Events, the proxy masks each event as it arrives, so the agent gets each event without waiting for the stream to end.
+
+### Turn on masking
+
+<Tabs>
+  <Tab title="In Infisical">
+    <Steps>
+      <Step>
+        Go to **Services**, then select **Add Service**, or open a service's actions menu and select **Edit**.
+      </Step>
+      <Step>
+        On the **Masking** step, pick the values to mask in **Common Values**, and enter any **Patterns** and **JSON Keys**. Press Enter after each pattern.
+      </Step>
+      <Step>
+        Check the rules on the **Review** step, then select **Add Service**, or **Save** if you're editing the service.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Through the API">
+    Send the rules in `responseMasking` when you call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
+
+    ```bash
+    curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "http",
+        "responseMasking": {
+          "presets": ["email", "ip-address"],
+          "patterns": ["SN-\\d{6}"],
+          "jsonKeys": ["serialNumber"]
+        }
+      }'
+    ```
+
+    The values for `presets` are `email`, `ip-address`, `phone-number`, `credit-card`, and `jwt`. To stop masking, send `"responseMasking": null`.
+  </Tab>
+</Tabs>
+
+Each proxy applies the change at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default). The agent's [list of services](/documentation/platform/agent-vault/service-discovery) marks each service whose responses are masked.
+
+### Responses that can't be masked (502 response)
+
+If the proxy can't mask a response, it doesn't send any of the response to the agent. Instead, the agent gets a `502` response with the `response_unmaskable` error code. This happens in the following cases:
+
+- The response is larger than 32 MiB
+- An event in a Server-Sent Events stream is larger than 8 MiB, which ends the stream
+- The API compressed the response with a format other than `gzip`
+
+If the agent gets this error for a large response, it can ask the API for less at once, such as a smaller page of results.
+
+### Masking limitations
+
+- The proxy doesn't mask response headers
+- The proxy doesn't mask files such as images, audio, video, PDF files, and archives, or any response that isn't valid UTF-8 text
+- If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules with an error that says the service doesn't allow the request's method (update the CLI on the proxy to use the service)

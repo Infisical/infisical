@@ -5541,6 +5541,14 @@ export const AGENT_VAULT = {
       "The path prefixes this service allows, matched on whole segments, so `/repos` covers `/repos/octo` but not `/repositories`. `null` allows every path. A path-restricted service also refuses any request whose path would have to be normalised to judge.",
     allowedTools:
       "The MCP tools agents can call through this service, by exact, case-sensitive name. Each name is 1 to 128 letters, numbers, underscores (_), hyphens (-), or dots (.). `null` allows every tool. The proxy refuses a call to any other tool and leaves it out of the server's tool list. MCP services only.",
+    responseMasking:
+      "What the proxy replaces with `[MASKED]` in this service's response bodies before the agent sees them. `null` masks nothing. A proxy refuses a response it can't mask, such as one over 32 MiB or in an encoding it can't decode, and passes binary content types through unchanged. Proxies released before masking refuse every request to the service. HTTP and MCP services only.",
+    responseMaskingPresets:
+      "Built-in patterns to mask: `email` (email addresses), `ip-address` (IPv4 and IPv6 addresses), `phone-number`, `credit-card` (card numbers by issuer prefix, without a checksum test), and `jwt` (JSON Web Tokens).",
+    responseMaskingPatterns:
+      "Regular expressions to mask, in RE2 syntax (no lookarounds or backreferences), up to 20, each up to 256 characters. In a JSON body they are matched against string values, and elsewhere against the text.",
+    responseMaskingJsonKeys:
+      "JSON keys whose values are masked wherever they appear, matched case-insensitively, up to 50. The whole value is replaced, including an object or array. Keys are also found inside string values that hold JSON, such as an MCP tool result.",
     mcpToolName: "The tool's name, as the MCP server reports it.",
     mcpToolDescription: "The server's description of the tool, or null if it gave none.",
     customHeaders:
@@ -6231,7 +6239,9 @@ export const AGENT_VAULT = {
     placeholderSurfaces: "The parts of a request the proxy replaces the placeholder in: path, query, header, or body.",
     allowedMethods: "The HTTP methods the service allows, or null if it allows every method.",
     allowedPathPrefixes: "The path prefixes the service allows, or null if it allows every path.",
-    allowedTools: "The MCP tools the agent can call, or null if it can call every tool."
+    allowedTools: "The MCP tools the agent can call, or null if it can call every tool.",
+    responsesMasked:
+      "Whether the proxy replaces some values in this service's responses with `[MASKED]` before the agent sees them."
   },
   DELEGATION: {
     machineIdentityId: "The ID of the machine identity the delegation belongs to.",

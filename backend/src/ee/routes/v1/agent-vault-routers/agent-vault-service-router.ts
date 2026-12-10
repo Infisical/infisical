@@ -40,10 +40,11 @@ const ServiceIdParamsSchema = z.object({
 });
 
 // Copied into the audit metadata as they are. The other fields are derived or reduced to names, so they stay explicit.
-const SERVICE_RULE_AUDIT_FIELDS: ("allowedMethods" | "allowedPathPrefixes" | "allowedTools")[] = [
+const SERVICE_RULE_AUDIT_FIELDS: ("allowedMethods" | "allowedPathPrefixes" | "allowedTools" | "responseMasking")[] = [
   "allowedMethods",
   "allowedPathPrefixes",
-  "allowedTools"
+  "allowedTools",
+  "responseMasking"
 ];
 
 const variableKeysOf = (service: { variableReferences?: { key: string }[] }) => [

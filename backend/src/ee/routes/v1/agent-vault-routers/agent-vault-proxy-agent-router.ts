@@ -18,6 +18,7 @@ import {
   AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "@app/ee/services/agent-vault/agent-vault-enums";
+import { AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -193,7 +194,10 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       // record, so the handler counts them as already holding the key and never sends it.
       body: z
         .object({
-          hasSessionLogKey: z.boolean().default(false).describe(AGENT_VAULT.SESSION_LOGS.hasSessionLogKey)
+          hasSessionLogKey: z.boolean().default(false).describe(AGENT_VAULT.SESSION_LOGS.hasSessionLogKey),
+          // What the proxy enforces beyond what every released proxy does. Unknown values are ignored, so a newer
+          // proxy can name ones this server doesn't know.
+          capabilities: z.string().max(64).array().max(32).default([])
         })
         .nullish(),
       response: {
@@ -254,6 +258,10 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               credentialNotConnected: z.boolean().optional(),
               // Proxies use it to tell the agent that a rejected credential is the member's own to fix.
               memberProvided: z.boolean(),
+              // Presets arrive expanded into patterns. Null masks nothing.
+              responseMasking: z.object({ patterns: z.string().array(), jsonKeys: z.string().array() }).nullable(),
+              // The stored rules couldn't be read. Always with personalValuesMissing, which older proxies refuse on.
+              responseMaskingUnavailable: z.boolean().optional(),
               // The bundle the service came from. Null for a service sent with the session.
               accessBundleId: z.string().uuid().nullable(),
               // Asked before the requests its narrowing picks, or every request without one: each HTTP or MCP request,
@@ -297,7 +305,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
         proxyId: req.actor.id,
         orgId: req.actor.orgId,
         sessionToken: req.headers[SESSION_HEADER],
-        hasSessionLogKey: req.body ? req.body.hasSessionLogKey : true
+        hasSessionLogKey: req.body ? req.body.hasSessionLogKey : true,
+        supportsResponseMasking: Boolean(req.body?.capabilities.includes(AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING))
       });
     }
   });

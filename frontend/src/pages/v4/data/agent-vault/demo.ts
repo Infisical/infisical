@@ -107,6 +107,7 @@ const inline = (
   hostPattern,
   allowedMethods: [AgentVaultHttpMethod.Get],
   allowedPathPrefixes: null,
+  responseMasking: null,
   credential: {
     type: AgentVaultCredentialType.Bearer,
     headerName: "Authorization",

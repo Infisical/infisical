@@ -12,6 +12,7 @@ import {
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
 import { isNativeServiceType } from "../agent-vault/agent-vault-native-config-schemas";
+import { parseStoredResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import {
   getAgentVaultServiceType,
   getServiceServerUrl,
@@ -41,6 +42,8 @@ export type TSessionServiceFacts = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  // The proxy replaces some values in the service's responses with [MASKED].
+  responsesMasked: boolean;
   credential: TSessionServiceCredential;
   customHeaderNames: string[];
   substitutions: { placeholder: string; surfaces: string[] }[];
@@ -73,6 +76,7 @@ export type TSessionServiceDescription = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  responsesMasked: boolean;
   howToUse: string;
 };
 
@@ -251,6 +255,14 @@ const howToUse = (
     parts.push(`Only paths starting with ${description.allowedPathPrefixes.join(", ")} are allowed.`);
   }
   if (description.allowedTools) parts.push(`Only these tools can be called: ${description.allowedTools.join(", ")}.`);
+  if (description.responsesMasked) {
+    parts.push(
+      "The proxy replaces some values in this service's responses with [MASKED] before you see them. The real values can't be recovered, so don't ask for them another way."
+    );
+    parts.push(
+      "A proxy on an older Infisical CLI can't mask responses, so it refuses every request to this service, saying the request's method isn't allowed. If that happens, ask the user to upgrade the Infisical CLI where the proxy runs."
+    );
+  }
   return parts.join(" ");
 };
 
@@ -282,7 +294,8 @@ export const describeSessionService = (
       ? sortedUnique(service.allowedMethods.map((method) => method.trim().toUpperCase()))
       : null,
     allowedPathPrefixes: service.allowedPathPrefixes,
-    allowedTools: service.allowedTools ? sortedUnique(service.allowedTools) : null
+    allowedTools: service.allowedTools ? sortedUnique(service.allowedTools) : null,
+    responsesMasked: service.responsesMasked
   };
   return { ...description, howToUse: howToUse(service, description, onBehalfOfUser) };
 };
@@ -441,6 +454,7 @@ export const toBundleServiceFacts = (
     allowedMethods: row.allowedMethods,
     allowedPathPrefixes: row.allowedPathPrefixes,
     allowedTools: row.allowedTools,
+    responsesMasked: parseStoredResponseMasking(row.responseMasking) !== null,
     credential,
     customHeaderNames: context.customHeaderNames,
     substitutions: context.substitutions,

@@ -66,6 +66,7 @@ const SessionServiceSchema = z.object({
   allowedMethods: z.string().array().nullable().describe(AGENT_VAULT.SESSION_SERVICES.allowedMethods),
   allowedPathPrefixes: z.string().array().nullable().describe(AGENT_VAULT.SESSION_SERVICES.allowedPathPrefixes),
   allowedTools: z.string().array().nullable().describe(AGENT_VAULT.SESSION_SERVICES.allowedTools),
+  responsesMasked: z.boolean().describe(AGENT_VAULT.SESSION_SERVICES.responsesMasked),
   howToUse: z.string().describe(AGENT_VAULT.SESSION_SERVICES.howToUse)
 });
 

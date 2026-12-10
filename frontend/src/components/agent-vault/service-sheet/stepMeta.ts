@@ -56,6 +56,28 @@ const hookStep = (kind: THookStepKind): StepMeta => ({
   docsUrl: AgentVaultDocsUrls.hooks
 });
 
+type TMaskingStepKind = "http" | "mcp";
+
+const MASKING_STEP_TIP: Record<TMaskingStepKind, string> = {
+  http: "Response headers and binary files such as images and PDFs aren't masked. Leave everything empty to mask nothing.",
+  mcp: "Response headers aren't masked. Leave everything empty to mask nothing."
+};
+
+const maskingStep = (kind: TMaskingStepKind): StepMeta => ({
+  step: ServiceStep.Masking,
+  name: "Masking",
+  shortDescription: "Values agents never see",
+  title: "Masking",
+  subtitle:
+    "Values the proxy replaces with [MASKED] in this service's responses before the agent reads them.",
+  rightLabel: "MASKING",
+  rightDescription:
+    "The proxy masks every response of this service for every session, including JSON inside MCP tool results. A response too large or encoded in a way the proxy can't mask is withheld from the agent rather than sent unmasked.",
+  rightTip: MASKING_STEP_TIP[kind],
+  docsUrl:
+    kind === "http" ? AgentVaultDocsUrls.httpResponseMasking : AgentVaultDocsUrls.mcpResponseMasking
+});
+
 export const SERVICE_STEPS: StepMeta[] = [
   TEMPLATE_STEP,
   {
@@ -79,6 +101,7 @@ export const SERVICE_STEPS: StepMeta[] = [
       "Agents reach this service without ever holding the credential themselves. Custom headers go out on top of it, and a substitution swaps a placeholder your agent already sends for the real value.",
     rightTip: VARIABLE_TIP
   },
+  maskingStep("http"),
   hookStep("http"),
   REVIEW_STEP
 ];
@@ -118,6 +141,7 @@ export const MCP_SERVICE_STEPS: StepMeta[] = [
     rightTip:
       "Turning off All Tools asks the server for its list with the credential from the previous step. If members provide their own credential, enter a token or sign in with your own account to load the list. Infisical doesn't save it. To allow a tool the server doesn't list, type its exact name in Allowed Tools."
   },
+  maskingStep("mcp"),
   hookStep("mcp"),
   REVIEW_STEP
 ];

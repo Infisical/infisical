@@ -8,6 +8,7 @@ import {
   AgentVaultServiceType,
   AgentVaultVariableType
 } from "@app/ee/services/agent-vault/agent-vault-enums";
+import { TAgentVaultResponseMasking } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { TAgentVaultServiceTypeFields } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -70,15 +71,16 @@ type TServiceTypeReportFields = {
   allowedMethods?: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: TAgentVaultResponseMasking | null;
 };
 
 // What the audit log and telemetry report of a service's own type. Another type's fields are absent.
 export const serviceTypeReportFieldsOf = (service: TAgentVaultServiceTypeFields): TServiceTypeReportFields => {
   switch (service.type) {
     case AgentVaultServiceType.Http:
-      return pick(service, ["hostPattern", "allowedMethods", "allowedPathPrefixes"]);
+      return pick(service, ["hostPattern", "allowedMethods", "allowedPathPrefixes", "responseMasking"]);
     case AgentVaultServiceType.Mcp:
-      return pick(service, ["serverUrl", "transport", "hostPattern", "allowedTools"]);
+      return pick(service, ["serverUrl", "transport", "hostPattern", "allowedTools", "responseMasking"]);
     case AgentVaultServiceType.Ssh:
       return pick(service, ["host", "port"]);
     default:

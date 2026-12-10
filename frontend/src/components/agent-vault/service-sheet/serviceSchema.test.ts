@@ -69,6 +69,11 @@ const mcpForm = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf(null),
   ...overrides
 });
@@ -83,6 +88,7 @@ const storedOAuthService = (serverUrl = SERVER_URL) =>
     serverUrl,
     transport: AgentVaultMcpTransport.StreamableHttp,
     allowedTools: null,
+    responseMasking: null,
     credential: {
       type: AgentVaultCredentialType.OAuth,
       source: "service",

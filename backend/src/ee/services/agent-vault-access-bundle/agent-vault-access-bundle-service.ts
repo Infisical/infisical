@@ -1366,6 +1366,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     allowedMethods,
     allowedPathPrefixes,
     allowedTools,
+    responseMasking,
     credential,
     customHeaders,
     substitutions,
@@ -1393,6 +1394,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
@@ -1526,6 +1528,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             allowedMethods: allowedMethods ?? null,
             allowedPathPrefixes: allowedPathPrefixes ?? null,
             allowedTools: allowedTools ?? null,
+            responseMasking: responseMasking ?? null,
             credentialType: credential.type,
             credentialConfig,
             encryptedCredential,
@@ -1638,6 +1641,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     allowedMethods: sentAllowedMethods,
     allowedPathPrefixes: sentAllowedPathPrefixes,
     allowedTools: sentAllowedTools,
+    responseMasking: sentResponseMasking,
     substitutions: sentSubstitutions,
     hook,
     ...rest
@@ -1670,7 +1674,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedPathPrefixes: sentAllowedPathPrefixes,
         allowedTools: sentAllowedTools,
         customHeaders: sentCustomHeaders,
-        substitutions: sentSubstitutions
+        substitutions: sentSubstitutions,
+        responseMasking: sentResponseMasking
       },
       service.hostPattern ?? null
     );
@@ -1689,7 +1694,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       });
     }
     const requestedHostPattern = sentFields.hostPattern ?? undefined;
-    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions } = sentFields;
+    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions, responseMasking } =
+      sentFields;
     const serverUrl = sentFields.serverUrl ?? undefined;
     const transport = sentFields.transport ?? undefined;
     const host = sentFields.host ?? undefined;
@@ -1703,6 +1709,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
@@ -2145,6 +2152,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           allowedMethods !== undefined ||
           allowedPathPrefixes !== undefined ||
           allowedTools !== undefined ||
+          responseMasking !== undefined ||
           Object.keys(reconciled.credentialUpdate).length > 0 ||
           serviceHook !== undefined;
 
@@ -2160,6 +2168,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedMethods === undefined ? {} : { allowedMethods }),
                 ...(allowedPathPrefixes === undefined ? {} : { allowedPathPrefixes }),
                 ...(allowedTools === undefined ? {} : { allowedTools }),
+                ...(responseMasking === undefined ? {} : { responseMasking }),
                 ...reconciled.credentialUpdate,
                 ...serviceHook?.columns
               },
@@ -2368,6 +2377,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedMethods,
         allowedPathPrefixes,
         allowedTools,
+        responseMasking,
         customHeaders,
         substitutions,
         hookChange: result.hookChange

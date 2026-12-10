@@ -9,6 +9,10 @@ import {
   DetailValue
 } from "@app/components/v3";
 import {
+  RESPONSE_MASKING_PRESET_LABELS,
+  RESPONSE_MASKING_PRESETS
+} from "@app/helpers/agentVaultResponseMasking";
+import {
   AgentVaultCredentialType,
   AgentVaultServiceType,
   AgentVaultVariableReferenceField,
@@ -90,6 +94,8 @@ export const ReviewFields = ({
   const isSshKey = form.credentialType === AgentVaultCredentialType.SshKey;
   const isOAuth = form.credentialType === AgentVaultCredentialType.OAuth;
   const isAllTools = form.toolScope === McpToolScope.All;
+  const isMaskingEmpty =
+    !form.maskPresets.length && !form.maskPatterns.length && !form.maskJsonKeys.length;
   const secretLabel = isBasic ? "Password" : "Token";
   // A database or SSH login sends no HTTP header.
   const sends = isNative ? null : credentialPreview(form);
@@ -327,6 +333,44 @@ export const ReviewFields = ({
               {isAllTools ? "All" : <ExpandableValueList values={form.allowedTools} />}
             </DetailValue>
           </Detail>
+        </DetailGroup>
+      )}
+
+      {!isNative && (
+        <DetailGroup>
+          <DetailGroupHeader className="border-b border-border pb-2">Masking</DetailGroupHeader>
+          {isMaskingEmpty ? (
+            <p className="text-sm text-muted">Responses aren&apos;t masked</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {form.maskPresets.length > 0 && (
+                <Detail className="w-full min-w-0">
+                  <DetailLabel>Common Values</DetailLabel>
+                  <DetailValue>
+                    {RESPONSE_MASKING_PRESETS.filter((preset) => form.maskPresets.includes(preset))
+                      .map((preset) => RESPONSE_MASKING_PRESET_LABELS[preset])
+                      .join(", ")}
+                  </DetailValue>
+                </Detail>
+              )}
+              {form.maskPatterns.length > 0 && (
+                <Detail className="w-full min-w-0">
+                  <DetailLabel>Patterns ({form.maskPatterns.length})</DetailLabel>
+                  <DetailValue className="font-mono">
+                    <ExpandableValueList values={form.maskPatterns} />
+                  </DetailValue>
+                </Detail>
+              )}
+              {form.maskJsonKeys.length > 0 && (
+                <Detail className="w-full min-w-0">
+                  <DetailLabel>JSON Keys ({form.maskJsonKeys.length})</DetailLabel>
+                  <DetailValue>
+                    <ExpandableValueList values={form.maskJsonKeys} />
+                  </DetailValue>
+                </Detail>
+              )}
+            </div>
+          )}
         </DetailGroup>
       )}
 
