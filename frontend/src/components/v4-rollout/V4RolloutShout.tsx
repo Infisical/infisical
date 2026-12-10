@@ -36,7 +36,7 @@ export const V4RolloutShout = () => {
       rolloutPercentage,
       exposure
     });
-  }, [isVisible, orgId]);
+  }, [isVisible, orgId, exposure, rolloutBucket, rolloutPercentage]);
 
   if (!isVisible || !exposure || rolloutBucket === undefined) return null;
 

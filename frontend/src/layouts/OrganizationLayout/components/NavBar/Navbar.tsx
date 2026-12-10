@@ -553,8 +553,8 @@ export const Navbar = () => {
       {isV4SwitchProminent && (
         <Button
           variant="outline"
-          size="sm"
-          className="mr-2 hidden md:inline-flex"
+          size="xs"
+          className="mt-px mr-2 hidden md:inline-flex"
           onClick={switchToNewUiFromTopBar}
         >
           Switch to New UI
