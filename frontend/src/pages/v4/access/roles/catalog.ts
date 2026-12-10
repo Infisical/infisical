@@ -694,6 +694,10 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
       {
         value: "link-group",
         label: "Link group"
+      },
+      {
+        value: "link-identity",
+        label: "Link machine identity"
       }
     ]
   }

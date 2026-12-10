@@ -1104,10 +1104,13 @@ output-options:
     - createProjectRoleV1
     - createUserProjectAdditionalPrivilege
     - updateOrganizationGroupMembership
+    - updateOrganizationIdentityMembership
     - updateProjectRoleV1
     - deleteProjectRoleV1
     - getIdentityProjectAdditionalPrivilege
     - getOrganizationGroupMembership
+    - getOrganizationIdentityMembershipById
+    - listOrganizationIdentityMemberships
     - getProjectRoleByIdV1
     - getProjectRoleBySlugV1
     - listAccessibleOrganizationsWithSubOrgs

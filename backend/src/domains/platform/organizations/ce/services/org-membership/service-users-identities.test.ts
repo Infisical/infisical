@@ -328,6 +328,25 @@ describe("OrgMembershipService identities", () => {
     expect(assertIdentity).not.toHaveBeenCalled();
   });
 
+  test("should refuse linking an identity without link-identity on the root before checking the identity", async () => {
+    // Setup
+    const { service, inSubOrg, subOrg, addUser, actorId } = await arrange({ actorRole: OrgMembershipRole.Member });
+    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
+    const assertIdentity = vi.fn();
+
+    // Action
+    const result = service.authorizeIdentityAdd({
+      actor: inSubOrg(),
+      identityId: randomUUID(),
+      roles: [member(OrgMembershipRole.Member)],
+      assertIdentity
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertIdentity).not.toHaveBeenCalled();
+  });
+
   test("should add an identity once and refuse it as a member the second time", async () => {
     // Setup
     const { service, inSubOrg, subOrg, addUser, actorId, memberOf, transactionRunner } = await arrange();

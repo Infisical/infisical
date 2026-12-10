@@ -1633,6 +1633,16 @@
                     ]
                   },
                   {
+                    "group": "Organization identity memberships",
+                    "pages": [
+                      "api-reference/endpoints/organization-identity-memberships/create",
+                      "api-reference/endpoints/organization-identity-memberships/get-by-id",
+                      "api-reference/endpoints/organization-identity-memberships/list",
+                      "api-reference/endpoints/organization-identity-memberships/update",
+                      "api-reference/endpoints/organization-identity-memberships/delete"
+                    ]
+                  },
+                  {
                     "group": "Organization roles",
                     "pages": [
                       "api-reference/endpoints/organization-roles/create",

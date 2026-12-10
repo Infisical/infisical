@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AccessScope, IdentitiesSchema, MembershipRolesSchema, TemporaryPermissionMode } from "@app/db/schemas";
+import { AccessScope, IdentitiesSchema, TemporaryPermissionMode } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, ORG_IDENTITY_MEMBERSHIP } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -16,6 +16,65 @@ const sanitizedOrgIdentityMembershipSchema = z.object({
   updatedAt: z.date()
 });
 
+type TRoleDocs =
+  | typeof ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles
+  | typeof ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles;
+
+const orgIdentityMembershipRolesSchema = (docs: TRoleDocs) =>
+  z
+    .array(
+      z.union([
+        z.object({
+          role: z.string().trim().min(1).max(64).describe(docs.role),
+          isTemporary: z.literal(false).default(false).describe(docs.isTemporary)
+        }),
+        z.object({
+          role: z.string().trim().min(1).max(64).describe(docs.role),
+          isTemporary: z.literal(true).describe(docs.isTemporary),
+          temporaryMode: z.nativeEnum(TemporaryPermissionMode).describe(docs.temporaryMode),
+          temporaryRange: z
+            .string()
+            .trim()
+            .max(64)
+            .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
+            .describe(docs.temporaryRange),
+          temporaryAccessStartTime: z.string().datetime().describe(docs.temporaryAccessStartTime)
+        })
+      ])
+    )
+    .min(1)
+    .describe(docs.description);
+
+const orgIdentityMembershipDetailSchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  roles: z.array(
+    z.object({
+      id: z.string(),
+      role: z.string(),
+      customRoleId: z.string().optional().nullable(),
+      customRoleName: z.string().optional().nullable(),
+      customRoleSlug: z.string().optional().nullable(),
+      isTemporary: z.boolean(),
+      temporaryMode: z.string().optional().nullable(),
+      temporaryRange: z.string().nullable().optional(),
+      temporaryAccessStartTime: z.date().nullable().optional(),
+      temporaryAccessEndTime: z.date().nullable().optional()
+    })
+  ),
+  identity: IdentitiesSchema.pick({
+    name: true,
+    id: true,
+    orgId: true,
+    projectId: true
+  }).extend({
+    orgId: z.string().describe(ORG_IDENTITY_MEMBERSHIP.IDENTITY_MEMBERSHIP.identityOrgId),
+    authMethods: z.array(z.string()),
+    activeLockoutAuthMethods: z.array(z.string())
+  })
+});
+
 export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "POST",
@@ -23,52 +82,23 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
     config: {
       rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "createOrganizationIdentityMembership",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "Create org identity membership",
+      description:
+        "Link a machine identity from the root organization into the organization the token is scoped to, with the given roles. Only works in a sub-organization.",
       security: [
         {
           bearerAuth: []
         }
       ],
       params: z.object({
-        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.identityId)
+        identityId: z.string().uuid().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.identityId)
       }),
       body: z.object({
-        roles: z
-          .array(
-            z.union([
-              z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(false)
-                  .default(false)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
-              }),
-              z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(true)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
-                temporaryMode: z
-                  .nativeEnum(TemporaryPermissionMode)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.temporaryMode),
-                temporaryRange: z
-                  .string()
-                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
-                  .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.temporaryRange),
-                temporaryAccessStartTime: z
-                  .string()
-                  .datetime()
-                  .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.temporaryAccessStartTime)
-              })
-            ])
-          )
-          .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.description)
-          .min(1)
+        roles: orgIdentityMembershipRolesSchema(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles)
       }),
       response: {
         200: z.object({
@@ -102,7 +132,11 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
+        identityMembership: {
+          ...membership,
+          identityId: req.params.identityId,
+          orgId: req.actor.orgId
+        }
       };
     }
   });
@@ -113,56 +147,26 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
     config: {
       rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "updateOrganizationIdentityMembership",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "Update org identity membership",
+      description: "Replace the roles of a machine identity in the organization the token is scoped to.",
       security: [
         {
           bearerAuth: []
         }
       ],
       params: z.object({
-        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.identityId)
+        identityId: z.string().uuid().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.identityId)
       }),
       body: z.object({
-        roles: z
-          .array(
-            z.union([
-              z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(false)
-                  .default(false)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
-              }),
-              z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
-                isTemporary: z
-                  .literal(true)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
-                temporaryMode: z
-                  .nativeEnum(TemporaryPermissionMode)
-                  .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryMode),
-                temporaryRange: z
-                  .string()
-                  .refine((val) => ms(val) > 0, "Temporary range must be a positive number")
-                  .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryRange),
-                temporaryAccessStartTime: z
-                  .string()
-                  .datetime()
-                  .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.temporaryAccessStartTime)
-              })
-            ])
-          )
-          .min(1)
-          .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.description)
+        roles: orgIdentityMembershipRolesSchema(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles)
       }),
       response: {
         200: z.object({
-          roles: MembershipRolesSchema.array()
+          identityMembership: sanitizedOrgIdentityMembershipSchema
         })
       }
     },
@@ -194,7 +198,11 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        roles: membership.roles.map((el) => ({ ...el, membershipId: membership.id }))
+        identityMembership: {
+          ...membership,
+          identityId: req.params.identityId,
+          orgId: req.actor.orgId
+        }
       };
     }
   });
@@ -205,19 +213,20 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
     config: {
       rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "deleteOrganizationIdentityMembership",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "Delete org identity membership",
+      description:
+        "Remove a linked machine identity from the organization the token is scoped to. Its access to the organization's projects is revoked.",
       security: [
         {
           bearerAuth: []
         }
       ],
       params: z.object({
-        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.DELETE_IDENTITY_MEMBERSHIP.identityId)
+        identityId: z.string().uuid().describe(ORG_IDENTITY_MEMBERSHIP.DELETE_IDENTITY_MEMBERSHIP.identityId)
       }),
       response: {
         200: z.object({
@@ -249,7 +258,11 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
+        identityMembership: {
+          ...membership,
+          identityId: req.params.identityId,
+          orgId: req.actor.orgId
+        }
       };
     }
   });
@@ -260,12 +273,12 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
     config: {
       rateLimit: readLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "listOrganizationIdentityMemberships",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "List org identity memberships",
+      description: "List the machine identities in the organization the token is scoped to, with their roles.",
       security: [
         {
           bearerAuth: []
@@ -274,60 +287,34 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       querystring: z.object({
         offset: z.coerce
           .number()
+          .int()
           .min(0)
           .default(0)
-          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.offset)
-          .optional(),
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.offset),
         limit: z.coerce
           .number()
+          .int()
           .min(1)
           .max(100)
           .default(20)
-          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.limit)
-          .optional(),
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.limit),
         identityName: z
           .string()
           .trim()
-          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.identityName)
-          .optional(),
+          .max(255)
+          .optional()
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.identityName),
         roles: z
           .string()
+          .trim()
+          .max(1000)
           .transform((val) => val.split(",").map((role) => role.trim()))
-          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.roles)
           .optional()
+          .describe(ORG_IDENTITY_MEMBERSHIP.LIST_IDENTITY_MEMBERSHIPS.roles)
       }),
       response: {
         200: z.object({
-          identityMemberships: z
-            .object({
-              id: z.string(),
-              createdAt: z.date(),
-              updatedAt: z.date(),
-              roles: z.array(
-                z.object({
-                  id: z.string(),
-                  role: z.string(),
-                  customRoleId: z.string().optional().nullable(),
-                  customRoleName: z.string().optional().nullable(),
-                  customRoleSlug: z.string().optional().nullable(),
-                  isTemporary: z.boolean(),
-                  temporaryMode: z.string().optional().nullable(),
-                  temporaryRange: z.string().nullable().optional(),
-                  temporaryAccessStartTime: z.date().nullable().optional(),
-                  temporaryAccessEndTime: z.date().nullable().optional()
-                })
-              ),
-              identity: IdentitiesSchema.pick({
-                name: true,
-                id: true,
-                orgId: true,
-                projectId: true
-              }).extend({
-                authMethods: z.array(z.string()),
-                activeLockoutAuthMethods: z.array(z.string())
-              })
-            })
-            .array(),
+          identityMemberships: orgIdentityMembershipDetailSchema.array(),
           totalCount: z.number()
         })
       }
@@ -357,44 +344,23 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
     config: {
       rateLimit: readLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "getOrganizationIdentityMembershipById",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "Get org identity membership by identity ID",
+      description: "Get a machine identity's membership in the organization the token is scoped to, with its roles.",
       security: [
         {
           bearerAuth: []
         }
       ],
       params: z.object({
-        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.GET_IDENTITY_MEMBERSHIP_BY_ID.identityId)
+        identityId: z.string().uuid().describe(ORG_IDENTITY_MEMBERSHIP.GET_IDENTITY_MEMBERSHIP_BY_ID.identityId)
       }),
       response: {
         200: z.object({
-          identityMembership: z.object({
-            id: z.string(),
-            createdAt: z.date(),
-            updatedAt: z.date(),
-            roles: z.array(
-              z.object({
-                id: z.string(),
-                role: z.string(),
-                customRoleId: z.string().optional().nullable(),
-                customRoleName: z.string().optional().nullable(),
-                customRoleSlug: z.string().optional().nullable(),
-                isTemporary: z.boolean(),
-                temporaryMode: z.string().optional().nullable(),
-                temporaryRange: z.string().nullable().optional(),
-                temporaryAccessStartTime: z.date().nullable().optional(),
-                temporaryAccessEndTime: z.date().nullable().optional()
-              })
-            ),
-            identity: IdentitiesSchema.pick({ name: true, id: true, orgId: true, projectId: true }).extend({
-              authMethods: z.array(z.string())
-            })
-          })
+          identityMembership: orgIdentityMembershipDetailSchema
         })
       }
     },

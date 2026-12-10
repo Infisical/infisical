@@ -152,7 +152,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     const level = OrgLevel.of(actor.org);
     level.assertCanLinkGroups();
-    await this.assertCanLinkRootGroups(actor);
+    await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkGroup);
 
     const { subject, create, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Group];
     const permission = await this.orgPermissionService.getOrgPermission({
@@ -193,7 +193,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     const level = OrgLevel.of(actor.org);
     const group = await this.findVisibleGroup(actor, groupId);
-    if (level.isLinkedFromRoot(group)) await this.assertCanLinkRootGroups(actor);
+    if (level.isLinkedFromRoot(group)) await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkGroup);
 
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
@@ -244,7 +244,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     const group = await this.findVisibleGroup(actor, groupId);
     OrgLevel.of(actor.org).assertGroupIsUnlinkable(group);
-    await this.assertCanLinkRootGroups(actor);
+    await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkGroup);
 
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
@@ -404,6 +404,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       scope: OrganizationActionScope.ChildOrganization
     });
     permission.assert({ action: create, subject });
+    await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkIdentity);
     await assertIdentity();
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
@@ -590,18 +591,18 @@ export class OrgMembershipService implements TOrgMembershipService {
     permission.assert({ action: read, subject });
   }
 
-  // Groups live in the root org, so the actor's root org permission decides.
-  private async assertCanLinkRootGroups(actor: TActorContext) {
+  // Linked groups and identities live in the root org, so the actor's root org permission decides.
+  private async assertCanLinkFromRoot(
+    actor: TActorContext,
+    action: OrgPermissionSubOrgActions.LinkGroup | OrgPermissionSubOrgActions.LinkIdentity
+  ) {
     // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
     const rootActor: TActorContext = {
       ...(await this.actorContextService.forPrincipal({ principal: actor.principal, orgId: actor.org.rootOrgId })),
       audit: actor.audit
     };
     const rootPermission = await this.orgPermissionService.getOrgPermission({ actor: rootActor });
-    rootPermission.assert({
-      action: OrgPermissionSubOrgActions.LinkGroup,
-      subject: OrgPermissionSubjects.SubOrganization
-    });
+    rootPermission.assert({ action, subject: OrgPermissionSubjects.SubOrganization });
   }
 
   private async findVisibleGroup(actor: TActorContext, groupId: string) {

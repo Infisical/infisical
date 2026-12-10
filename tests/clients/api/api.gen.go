@@ -14543,6 +14543,21 @@ const (
 	ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClassManagement     ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass = "management"
 )
 
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporaryFalse UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary = false
+)
+
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporaryTrue UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary = true
+)
+
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryModeRelative UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode = "relative"
+)
+
 // Defines values for CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
 const (
 	CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporaryFalse CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary = false
@@ -51560,6 +51575,68 @@ type ListOrganizationAuditLogsParamsUserAgentType string
 // ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass defines parameters for ListOrganizationAuditLogs.
 type ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass string
 
+// ListOrganizationIdentityMembershipsParams defines parameters for ListOrganizationIdentityMemberships.
+type ListOrganizationIdentityMembershipsParams struct {
+	// Offset The offset to start from. If you enter 10, it will start from the 10th identity membership.
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of identity memberships to return.
+	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IdentityName The text that machine identity names are filtered by.
+	IdentityName *string `form:"identityName,omitempty" json:"identityName,omitempty"`
+
+	// Roles The role slugs to filter identity memberships by.
+	Roles *string `form:"roles,omitempty" json:"roles,omitempty"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBody defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBody struct {
+	// Roles A list of role slugs to assign to the identity organization membership.
+	Roles []UpdateOrganizationIdentityMembershipJSONBody_Roles_Item `json:"roles"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles0 defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles0 struct {
+	// IsTemporary Whether the assigned role is temporary. If isTemporary is set true, must provide temporaryMode, temporaryRange and temporaryAccessStartTime.
+	IsTemporary *UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary `json:"isTemporary,omitempty"`
+
+	// Role The role slug to assign to the identity organization membership.
+	Role string `json:"role"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary bool
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1 defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1 struct {
+	// IsTemporary Whether the assigned role is temporary. If isTemporary is set true, must provide temporaryMode, temporaryRange and temporaryAccessStartTime.
+	IsTemporary UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary `json:"isTemporary"`
+
+	// Role The role slug to assign to the identity organization membership.
+	Role string `json:"role"`
+
+	// TemporaryAccessStartTime Time to which the temporary access starts.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary expiry.
+	TemporaryMode UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange Expiry time for temporary access. In relative mode it could be 1s, 2m, 3h, etc.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary bool
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode string
+
+// UpdateOrganizationIdentityMembershipJSONBody_Roles_Item defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBody_Roles_Item struct {
+	union json.RawMessage
+}
+
 // CreateOrganizationIdentityMembershipJSONBody defines parameters for CreateOrganizationIdentityMembership.
 type CreateOrganizationIdentityMembershipJSONBody struct {
 	// Roles A list of role slugs to assign to the identity organization membership.
@@ -65780,6 +65857,9 @@ type UpdateOrganizationAiConfigJSONRequestBody UpdateOrganizationAiConfigJSONBod
 
 // UpdateOrganizationAuditLogSettingsJSONRequestBody defines body for UpdateOrganizationAuditLogSettings for application/json ContentType.
 type UpdateOrganizationAuditLogSettingsJSONRequestBody UpdateOrganizationAuditLogSettingsJSONBody
+
+// UpdateOrganizationIdentityMembershipJSONRequestBody defines body for UpdateOrganizationIdentityMembership for application/json ContentType.
+type UpdateOrganizationIdentityMembershipJSONRequestBody UpdateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationIdentityMembershipJSONRequestBody defines body for CreateOrganizationIdentityMembership for application/json ContentType.
 type CreateOrganizationIdentityMembershipJSONRequestBody CreateOrganizationIdentityMembershipJSONBody
@@ -92252,6 +92332,68 @@ func (t UpdateKmipServer200JSONResponseBody_AuthMethod) MarshalJSON() ([]byte, e
 }
 
 func (t *UpdateKmipServer200JSONResponseBody_AuthMethod) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateOrganizationIdentityMembershipJSONBodyRoles0 returns the union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as a UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) AsUpdateOrganizationIdentityMembershipJSONBodyRoles0() (UpdateOrganizationIdentityMembershipJSONBodyRoles0, error) {
+	var body UpdateOrganizationIdentityMembershipJSONBodyRoles0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationIdentityMembershipJSONBodyRoles0 overwrites any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as the provided UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) FromUpdateOrganizationIdentityMembershipJSONBodyRoles0(v UpdateOrganizationIdentityMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationIdentityMembershipJSONBodyRoles0 performs a merge with any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MergeUpdateOrganizationIdentityMembershipJSONBodyRoles0(v UpdateOrganizationIdentityMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateOrganizationIdentityMembershipJSONBodyRoles1 returns the union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as a UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) AsUpdateOrganizationIdentityMembershipJSONBodyRoles1() (UpdateOrganizationIdentityMembershipJSONBodyRoles1, error) {
+	var body UpdateOrganizationIdentityMembershipJSONBodyRoles1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationIdentityMembershipJSONBodyRoles1 overwrites any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as the provided UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) FromUpdateOrganizationIdentityMembershipJSONBodyRoles1(v UpdateOrganizationIdentityMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationIdentityMembershipJSONBodyRoles1 performs a merge with any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MergeUpdateOrganizationIdentityMembershipJSONBodyRoles1(v UpdateOrganizationIdentityMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -126304,6 +126446,54 @@ func (c *ClientWithResponses) ListAvailableOrganizationGroupsWithResponse(ctx co
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// ListOrganizationIdentityMembershipsResponse is the answer to ListOrganizationIdentityMemberships.
+type ListOrganizationIdentityMembershipsResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMemberships []struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Id        string    `json:"id"`
+			Identity  struct {
+				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
+				AuthMethods              []string           `json:"authMethods"`
+				Id                       openapi_types.UUID `json:"id"`
+				Name                     string             `json:"name"`
+
+				// OrgId The ID of the organization that owns the machine identity. For an identity linked into a sub-organization, this is the root organization.
+				OrgId     string  `json:"orgId"`
+				ProjectId *string `json:"projectId,omitempty"`
+			} `json:"identity"`
+			Roles []struct {
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"identityMemberships"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListOrganizationIdentityMembershipsWithResponse calls GET /api/v1/organization/identity-memberships.
+func (c *ClientWithResponses) ListOrganizationIdentityMembershipsWithResponse(ctx context.Context, params *ListOrganizationIdentityMembershipsParams, reqEditors ...RequestEditorFn) (*ListOrganizationIdentityMembershipsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/identity-memberships")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("identityName", params.IdentityName)
+		req.queryParam("roles", params.Roles)
+	}
+	res := new(ListOrganizationIdentityMembershipsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteOrganizationIdentityMembershipResponse is the answer to DeleteOrganizationIdentityMembership.
 type DeleteOrganizationIdentityMembershipResponse struct {
 	Response
@@ -126319,10 +126509,80 @@ type DeleteOrganizationIdentityMembershipResponse struct {
 }
 
 // DeleteOrganizationIdentityMembershipWithResponse calls DELETE /api/v1/organization/identity-memberships/{identityId}.
-func (c *ClientWithResponses) DeleteOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) DeleteOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrganizationIdentityMembershipResponse, error) {
 	req := c.newRequest(http.MethodDelete, "/api/v1/organization/identity-memberships/{identityId}")
 	req.pathParam("identityId", identityId)
 	res := new(DeleteOrganizationIdentityMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetOrganizationIdentityMembershipByIdResponse is the answer to GetOrganizationIdentityMembershipById.
+type GetOrganizationIdentityMembershipByIdResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Id        string    `json:"id"`
+			Identity  struct {
+				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
+				AuthMethods              []string           `json:"authMethods"`
+				Id                       openapi_types.UUID `json:"id"`
+				Name                     string             `json:"name"`
+
+				// OrgId The ID of the organization that owns the machine identity. For an identity linked into a sub-organization, this is the root organization.
+				OrgId     string  `json:"orgId"`
+				ProjectId *string `json:"projectId,omitempty"`
+			} `json:"identity"`
+			Roles []struct {
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"identityMembership"`
+	}
+}
+
+// GetOrganizationIdentityMembershipByIdWithResponse calls GET /api/v1/organization/identity-memberships/{identityId}.
+func (c *ClientWithResponses) GetOrganizationIdentityMembershipByIdWithResponse(ctx context.Context, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrganizationIdentityMembershipByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/identity-memberships/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(GetOrganizationIdentityMembershipByIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateOrganizationIdentityMembershipResponse is the answer to UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMembership struct {
+			CreatedAt  time.Time          `json:"createdAt"`
+			Id         openapi_types.UUID `json:"id"`
+			IdentityId openapi_types.UUID `json:"identityId"`
+			OrgId      string             `json:"orgId"`
+			UpdatedAt  time.Time          `json:"updatedAt"`
+		} `json:"identityMembership"`
+	}
+}
+
+// UpdateOrganizationIdentityMembershipWithResponse calls PATCH /api/v1/organization/identity-memberships/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, body UpdateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationIdentityMembershipResponse, error) {
+	return c.UpdateOrganizationIdentityMembershipWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateOrganizationIdentityMembershipWithBodyWithResponse calls PATCH /api/v1/organization/identity-memberships/{identityId}.
+func (c *ClientWithResponses) UpdateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationIdentityMembershipResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/organization/identity-memberships/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdateOrganizationIdentityMembershipResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -126341,12 +126601,12 @@ type CreateOrganizationIdentityMembershipResponse struct {
 }
 
 // CreateOrganizationIdentityMembershipWithResponse calls POST /api/v1/organization/identity-memberships/{identityId} with a typed body.
-func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId string, body CreateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, body CreateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
 	return c.CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
 }
 
 // CreateOrganizationIdentityMembershipWithBodyWithResponse calls POST /api/v1/organization/identity-memberships/{identityId}.
-func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
 	req := c.newRequest(http.MethodPost, "/api/v1/organization/identity-memberships/{identityId}")
 	req.pathParam("identityId", identityId)
 	req.setBody(contentType, body)
