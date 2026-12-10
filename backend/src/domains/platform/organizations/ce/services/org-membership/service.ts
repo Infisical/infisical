@@ -87,12 +87,19 @@ export type TAuthorizeIdentityUpdateInput = {
   roles: TRoleInput[];
   isActive?: boolean;
   assertIdentity: TActorCheck;
+  // Undefined when the identity doesn't exist; the later checks refuse it then.
+  findIdentityOrgId: () => Promise<string | undefined>;
 };
 
 export type TAuthorizeIdentityRemovalInput = {
   actor: TActorContext;
   identityId: string;
   assertIdentity: TActorCheck;
+};
+
+export type TAssertCanManageIdentityInput = {
+  actor: TActorContext;
+  identityOrgId: string;
 };
 
 // Who may change an org's members, the privilege boundary and the org's rules. Access Control stores the rows.
@@ -110,6 +117,8 @@ export type TOrgMembershipService = {
   authorizeIdentityAdd(input: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition>;
   authorizeIdentityUpdate(input: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange>;
   authorizeIdentityRemoval(input: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }>;
+  // A root identity linked into a sub-org is changed or unlinked only with link-identity on the actor's root org role.
+  assertCanManageIdentity(input: TAssertCanManageIdentityInput): Promise<void>;
   within(tx: TTransaction): TOrgMembershipTransaction;
 };
 
@@ -432,12 +441,15 @@ export class OrgMembershipService implements TOrgMembershipService {
     identityId,
     roles,
     isActive,
-    assertIdentity
+    assertIdentity,
+    findIdentityOrgId
   }: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange> {
     const identity = Actor.identity(identityId);
     const { subject, edit, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
+    const identityOrgId = await findIdentityOrgId();
+    if (identityOrgId) await this.assertCanManageIdentity({ actor, identityOrgId });
 
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
@@ -498,6 +510,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       scope: OrganizationActionScope.ChildOrganization
     });
     permission.assert({ action: remove, subject });
+    await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkIdentity);
     await assertIdentity();
 
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
@@ -518,6 +531,12 @@ export class OrgMembershipService implements TOrgMembershipService {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }
     return { membershipId: current.id };
+  }
+
+  async assertCanManageIdentity({ actor, identityOrgId }: TAssertCanManageIdentityInput): Promise<void> {
+    if (OrgLevel.of(actor.org).isLinkedFromRoot({ orgId: identityOrgId })) {
+      await this.assertCanLinkFromRoot(actor, OrgPermissionSubOrgActions.LinkIdentity);
+    }
   }
 
   within(tx: TTransaction): TOrgMembershipTransaction {

@@ -51578,10 +51578,10 @@ type ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass string
 // ListOrganizationIdentityMembershipsParams defines parameters for ListOrganizationIdentityMemberships.
 type ListOrganizationIdentityMembershipsParams struct {
 	// Offset The offset to start from. If you enter 10, it will start from the 10th identity membership.
-	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 
 	// Limit The number of identity memberships to return.
-	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// IdentityName The text that machine identity names are filtered by.
 	IdentityName *string `form:"identityName,omitempty" json:"identityName,omitempty"`

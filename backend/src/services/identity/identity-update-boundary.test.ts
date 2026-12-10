@@ -101,6 +101,7 @@ const createService = ({
       })
     } as never,
     membershipRoleDAL: membershipRoleDAL as never,
+    orgMembershipService: { assertCanManageIdentity: vi.fn().mockResolvedValue(undefined) },
     identityDAL: identityDAL as never
   } as never);
 

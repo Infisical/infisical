@@ -230,6 +230,88 @@ func TestSubOrgIdentityMembership_Refusals(t *testing.T) {
 		requireStatus(t, http.StatusNotFound, read.StatusCode(), read.Body)
 	})
 
+	t.Run("should refuse a machine identity without link-identity on the root changing a linked identity's roles, and change nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		caller := subOrgManager(t, tn, sub, "no-access", "admin")
+		target := newUniversalAuth(t, tn)
+		sub.LinkIdentity(t, target.IdentityID, "member")
+
+		// Action
+		res, err := caller.UpdateOrganizationIdentityMembershipWithBodyWithResponse(t.Context(), target.IdentityID,
+			"application/json", jsonBody(t, map[string]any{"roles": []map[string]any{permanent("admin")}}))
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "You are not allowed to link-identity on sub-organization")
+		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
+	})
+
+	t.Run("should refuse a machine identity without link-identity on the root unlinking an identity, and keep the link", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		caller := subOrgManager(t, tn, sub, "no-access", "admin")
+		target := newUniversalAuth(t, tn)
+		sub.LinkIdentity(t, target.IdentityID, "member")
+
+		// Action
+		res, err := caller.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), target.IdentityID)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "You are not allowed to link-identity on sub-organization")
+		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
+	})
+
+	t.Run("should refuse a machine identity without link-identity on the root changing a linked identity's role through the identity route, and change nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		caller := subOrgManager(t, tn, sub, "no-access", "admin")
+		target := newUniversalAuth(t, tn)
+		sub.LinkIdentity(t, target.IdentityID, "member")
+
+		// Action
+		res, err := caller.UpdateMachineIdentityWithResponse(t.Context(), target.IdentityID.String(),
+			api.UpdateMachineIdentityJSONRequestBody{Role: new("admin")})
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "You are not allowed to link-identity on sub-organization")
+		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
+	})
+
+	t.Run("should refuse a machine identity without link-identity on the root unlinking an identity through the identity route, and keep the link", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		caller := subOrgManager(t, tn, sub, "no-access", "admin")
+		target := newUniversalAuth(t, tn)
+		sub.LinkIdentity(t, target.IdentityID, "member")
+
+		// Action
+		res, err := caller.DeleteMachineIdentityWithResponse(t.Context(), target.IdentityID.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusForbidden, res.StatusCode(), res.Body)
+		require.Contains(t, string(res.Body), "You are not allowed to link-identity on sub-organization")
+		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
+	})
+
 	t.Run("should refuse a link with an empty role and link nothing", func(t *testing.T) {
 		t.Parallel()
 

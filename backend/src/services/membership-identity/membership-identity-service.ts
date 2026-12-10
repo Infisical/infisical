@@ -154,7 +154,8 @@ export const membershipIdentityServiceFactory = ({
       identityId,
       roles: dto.data.roles,
       isActive: dto.data.isActive,
-      assertIdentity: () => $assertNotProjectScoped(identityId)
+      assertIdentity: () => $assertNotProjectScoped(identityId),
+      findIdentityOrgId: async () => (await $findIdentity(identityId))?.orgId
     });
 
     let shouldRevokeOrgTokens = false;

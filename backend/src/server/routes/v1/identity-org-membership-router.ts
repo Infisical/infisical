@@ -66,7 +66,6 @@ const orgIdentityMembershipDetailSchema = z.object({
   identity: IdentitiesSchema.pick({
     name: true,
     id: true,
-    orgId: true,
     projectId: true
   }).extend({
     orgId: z.string().describe(ORG_IDENTITY_MEMBERSHIP.IDENTITY_MEMBERSHIP.identityOrgId),
@@ -132,11 +131,7 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        identityMembership: {
-          ...membership,
-          identityId: req.params.identityId,
-          orgId: req.actor.orgId
-        }
+        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
       };
     }
   });
@@ -198,11 +193,7 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        identityMembership: {
-          ...membership,
-          identityId: req.params.identityId,
-          orgId: req.actor.orgId
-        }
+        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
       };
     }
   });
@@ -258,11 +249,7 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
       });
 
       return {
-        identityMembership: {
-          ...membership,
-          identityId: req.params.identityId,
-          orgId: req.actor.orgId
-        }
+        identityMembership: { ...membership, identityId: req.params.identityId, orgId: req.actor.orgId }
       };
     }
   });

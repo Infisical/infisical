@@ -54,8 +54,8 @@ export class OrgLevel {
     }
   }
 
-  isLinkedFromRoot(group: { orgId: string }): boolean {
-    return this.isSubOrg() && group.orgId !== this.org.id;
+  isLinkedFromRoot(member: { orgId: string }): boolean {
+    return this.isSubOrg() && member.orgId !== this.org.id;
   }
 
   // A sub-org sees its own groups and its root org's.

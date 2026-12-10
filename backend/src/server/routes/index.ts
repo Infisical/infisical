@@ -2930,6 +2930,7 @@ export const registerRoutes = async (
     orgDAL,
     membershipIdentityDAL,
     membershipIdentityService,
+    orgMembershipService: domains.organizations.orgMembershipService,
     membershipRoleDAL,
     alertService,
     identityAccessTokenService
