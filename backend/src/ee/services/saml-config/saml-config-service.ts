@@ -513,7 +513,10 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    if (enableGroupSync && authProvider && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
+    const isGroupSyncSupported = GROUP_SYNC_SUPPORTED_PROVIDERS.includes(
+      authProvider ?? (existingCfg.authProvider as SamlProviders)
+    );
+    if (enableGroupSync && !isGroupSyncSupported) {
       throw new BadRequestError({
         message: "Group sync is not supported for this SAML provider."
       });
@@ -563,6 +566,10 @@ export const samlConfigServiceFactory = ({
 
     if (enableGroupSync !== undefined) {
       updateQuery.enableGroupSync = enableGroupSync;
+    }
+    // The toggle is hidden for other providers, and a login without a "groups" attribute removes the user from every group.
+    if (!isGroupSyncSupported) {
+      updateQuery.enableGroupSync = false;
     }
     if (mfaSignalAttribute !== undefined) {
       updateQuery.mfaSignalAttribute = mfaSignalAttribute;
