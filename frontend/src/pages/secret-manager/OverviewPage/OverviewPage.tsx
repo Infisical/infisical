@@ -232,7 +232,6 @@ import {
 } from "@app/hooks/api/types";
 import { useNavigationBlocker } from "@app/hooks/useNavigationBlocker";
 import { usePathAccessPolicies } from "@app/hooks/usePathAccessPolicies";
-import { ROW_WINDOW_THRESHOLD } from "@app/hooks/useRowWindow";
 import {
   useDynamicSecretOverview,
   useFolderOverview,
@@ -400,7 +399,6 @@ const getAuthSessionMarker = () => {
 // proxied service named "foo" and a secret named "ps-foo" both produce "overview-ps-foo". Encoding
 // the row type and the name as a JSON array instead is injective, because JSON.stringify escapes
 // the separators and quotes it emits, so two rows collide only when their type and name are equal.
-const PAGE_SIZES = [100, 250, 500, 1000];
 
 const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
   JSON.stringify([rowType, ...parts]);
@@ -556,11 +554,6 @@ const OverviewPageContent = () => {
     null
   );
 
-  const savedPerPage = getUserTablePreference(
-    "secretOverviewTable",
-    PreferenceKey.PerPage,
-    PAGE_SIZES[0]
-  );
   const {
     offset,
     limit,
@@ -573,7 +566,7 @@ const OverviewPageContent = () => {
     orderBy,
     setOrderBy
   } = usePagination<DashboardSecretsOrderBy>(DashboardSecretsOrderBy.Name, {
-    initPerPage: PAGE_SIZES.includes(savedPerPage) ? savedPerPage : PAGE_SIZES[0]
+    initPerPage: getUserTablePreference("secretOverviewTable", PreferenceKey.PerPage, 100)
   });
   const [sortEnvironment, setSortEnvironment] = useState<string>();
 
@@ -4948,9 +4941,7 @@ const OverviewPageContent = () => {
                       />
                     )}
                     {showOverviewSkeleton ? (
-                      Array.from({
-                        length: Math.min(prevPageSize.current || perPage, ROW_WINDOW_THRESHOLD)
-                      }).map((_, index) => (
+                      Array.from({ length: prevPageSize.current || perPage }).map((_, index) => (
                         <TableRow className="group" key={`loading-row-${index + 1}`}>
                           <TableCell
                             className={twMerge(
@@ -5398,7 +5389,6 @@ const OverviewPageContent = () => {
                   count={totalCount}
                   page={page}
                   perPage={perPage}
-                  perPageList={PAGE_SIZES}
                   onChangePage={(newPage) => {
                     overviewTelemetry.interaction({ action: "pagination", source: "header" });
                     setPage(newPage);

@@ -281,7 +281,6 @@ const sortOptions: {
   }
 ];
 
-const PAGE_SIZES = [100, 250, 500, 1000];
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 const filterRowTypes: Record<ResourceKind, string> = {
   secret: "secret",
@@ -329,8 +328,7 @@ export const OverviewPage = () => {
   const [carriedQuery, setCarriedQuery] = useState<{ path: string; search: string }>();
   const [sort, setSort] = useState<Sort>({ field: "name", direction: "asc" });
   const [paging, setPaging] = useState({ scope: "", page: 1 });
-  const [savedPerPage, setPerPage] = usePageSize("secretOverviewTable", PAGE_SIZES[0]);
-  const perPage = PAGE_SIZES.includes(savedPerPage) ? savedPerPage : PAGE_SIZES[0];
+  const [perPage, setPerPage] = usePageSize("secretOverviewTable", 100);
   const [revealAll, setRevealAll] = useState(false);
   const [showValues, setShowValues] = useState(
     () => localStorage.getItem("overview-reveal-all-values") === "true"
@@ -2802,7 +2800,7 @@ export const OverviewPage = () => {
                             page={currentPage}
                             total={totalCount}
                             pageSize={perPage}
-                            pageSizeOptions={PAGE_SIZES}
+                            pageSizeOptions={[10, 20, 50, 100]}
                             onPageChange={(value) => {
                               setPage(value);
                               setSelected([]);
