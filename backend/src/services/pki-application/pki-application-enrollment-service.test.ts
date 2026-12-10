@@ -1301,4 +1301,43 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.delete).not.toHaveBeenCalled();
     });
   });
+  describe("enrollment methods on API-only certificate authorities", () => {
+    beforeEach(() => {
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        externalCa: { type: CaType.ZEROSSL },
+        internalCa: null
+      });
+    });
+
+    test.each([
+      [
+        "ACME",
+        () => service.setAcmeEnrollment({ applicationId: APPLICATION_ID, profileId: PROFILE_ID, config: {}, ...actor })
+      ],
+      [
+        "EST",
+        () =>
+          service.setEstEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { disableBootstrapCaValidation: true, passphrase: "long-enough-passphrase" },
+            ...actor
+          } as never)
+      ],
+      [
+        "SCEP",
+        () =>
+          service.setScepEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { challengeType: "static", challengePassword: "long-enough-password" },
+            ...actor
+          } as never)
+      ]
+    ])("refuses %s enrollment on a ZeroSSL profile", async (method, save) => {
+      await expect(save()).rejects.toThrow(`ZeroSSL certificate authorities only support API enrollment, so ${method}`);
+      expect(deps.pkiApplicationProfileDAL.update).not.toHaveBeenCalled();
+    });
+  });
 });

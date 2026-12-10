@@ -1,3 +1,5 @@
+import net from "node:net";
+
 import * as x509 from "@peculiar/x509";
 
 import { TableName } from "@app/db/schemas";
@@ -98,6 +100,19 @@ const truncatePendingMessage = (message: string): string =>
 export const buildZeroSslPendingMessage = (response: TZeroSslCertificateResponse): string => {
   const methods = response.validation?.other_methods;
   const entries = methods ? Object.entries(methods) : [];
+
+  if (entries.some(([name]) => net.isIP(name))) {
+    const fileContent = entries.find(([, detail]) => detail?.file_validation_content?.length)?.[1]
+      ?.file_validation_content;
+    const fileUrls = entries.map(([, detail]) => detail?.file_validation_url_http).filter(Boolean);
+    const fileToServe = fileContent?.length
+      ? `a file containing these ${fileContent.length} lines: ${fileContent.map((line) => `"${line}"`).join(", ")},`
+      : "the validation file from ZeroSSL";
+    const where = fileUrls.length ? ` at each of these URLs: ${fileUrls.join(", ")}.` : ".";
+    return truncatePendingMessage(
+      `This order includes an IP address, so ZeroSSL validates every name by HTTP file upload. Serve ${fileToServe}${where} Then verify certificate ${response.id} in ZeroSSL with HTTP file upload.`
+    );
+  }
 
   if (entries.length === 1) {
     const [domain, detail] = entries[0];
@@ -279,7 +294,8 @@ const attemptZeroSslOrderCancel = async (
     }
     if (
       error.code === ZEROSSL_ERROR_CODES.CERTIFICATE_CANNOT_BE_CANCELLED ||
-      error.code === ZEROSSL_ERROR_CODES.FAILED_CANCELLING_CERTIFICATE
+      error.code === ZEROSSL_ERROR_CODES.FAILED_CANCELLING_CERTIFICATE ||
+      error.code === ZEROSSL_ERROR_CODES.CERTIFICATE_NOT_IN_REVOCABLE_STATE
     ) {
       const current = await client.getCertificate(certificateId).catch((readError: unknown) => {
         logger.warn(

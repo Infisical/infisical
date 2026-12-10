@@ -338,7 +338,25 @@ export const processZeroSslPendingValidationRequest = async (
   }
 
   if (orderStatus === ZeroSslCertificateStatus.Issued) {
-    return attachIssuedCertificate(orderStatus);
+    try {
+      return await attachIssuedCertificate(orderStatus);
+    } catch (attachError) {
+      if (age < ZEROSSL_VALIDATION_TIMEOUT_MS + ZEROSSL_ISSUANCE_GRACE_MS) throw attachError;
+      logger.error(
+        attachError,
+        `ZeroSSL issued the certificate but it could not be stored before the deadline, failing the request [certificateRequestId=${request.id}] [zerosslCertificateId=${zerosslCertificateId}]`
+      );
+      const reason = `ZeroSSL issued certificate ${zerosslCertificateId}, but Infisical couldn't download and store it within 25 hours. Download it from your ZeroSSL account, or request a new certificate.`;
+      await deps.certificateRequestService.updateCertificateRequestStatus({
+        certificateRequestId: request.id,
+        status: CertificateRequestStatus.FAILED,
+        operation: isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER,
+        originalCertificateId,
+        errorMessage: reason
+      });
+      await deps.zerosslFns.cleanupDcvRecords(dcvRecords);
+      return { status: CertificateRequestStatus.FAILED, orderStatus, reason };
+    }
   }
 
   if (ZEROSSL_TERMINAL_FAILURE_STATUSES.some((status) => status === orderStatus)) {

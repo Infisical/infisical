@@ -101,15 +101,12 @@ export const collectZeroSslSubjects = ({
       }
       pushSubject(CertSubjectAlternativeNameType.IP_ADDRESS, value);
     } else {
-      if (net.isIPv6(value)) {
+      if (net.isIP(value)) {
         throw new BadRequestError({
-          message: `ZeroSSL does not support IPv6 addresses ("${value}").`
+          message: `"${value}" is an IP address, not a DNS name. Submit it as an IP address SAN instead.`
         });
       }
-      pushSubject(
-        net.isIPv4(value) ? CertSubjectAlternativeNameType.IP_ADDRESS : CertSubjectAlternativeNameType.DNS_NAME,
-        value
-      );
+      pushSubject(CertSubjectAlternativeNameType.DNS_NAME, value);
     }
   }
 

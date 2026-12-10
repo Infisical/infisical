@@ -19,7 +19,7 @@ import {
 } from "../pki-sync/pki-sync-utils";
 
 export type TAsyncIssuedCertificateSettingsDeps = {
-  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById" | "primaryNode">;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs">;
   pkiApplicationProfileDAL?: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   apiEnrollmentConfigDAL?: Pick<TApiEnrollmentConfigDALFactory, "findById">;
@@ -86,7 +86,7 @@ export const applyAsyncIssuedCertificateSettings = async (
           pkiApplicationProfileDAL,
           apiEnrollmentConfigDAL
         });
-        const cert = await certificateDAL.findById(issuedCertificateId);
+        const cert = await certificateDAL.findById(issuedCertificateId, certificateDAL.primaryNode());
         if (cert && !cert.renewBeforeDays) {
           const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
             { apiConfig: effectiveApiConfig },

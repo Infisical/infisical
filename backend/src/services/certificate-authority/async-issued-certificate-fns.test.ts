@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { applyAsyncIssuedCertificateSettings } from "./async-issued-certificate-fns";
 
@@ -11,12 +11,13 @@ const NOT_AFTER = new Date("2027-03-01T00:00:00.000Z");
 
 const buildDeps = () => {
   const certificateDAL = {
-    findById: vi.fn(async (id: string) =>
-      id === "original-cert"
-        ? { id, applicationId: "app-1" }
-        : { id, notBefore: NOT_BEFORE, notAfter: NOT_AFTER, renewBeforeDays: null }
-    ),
-    updateById: vi.fn(async () => ({}))
+    findById: vi.fn(async (id: string, tx?: unknown) => {
+      if (id === "original-cert") return { id, applicationId: "app-1" };
+      if (tx !== "primary") return undefined;
+      return { id, notBefore: NOT_BEFORE, notAfter: NOT_AFTER, renewBeforeDays: null };
+    }),
+    updateById: vi.fn(async () => ({})),
+    primaryNode: vi.fn(() => "primary")
   };
   const certificateSyncDAL = {
     findPkiSyncIdsByCertificateId: vi.fn(async () => ["sync-1"]),
@@ -45,6 +46,15 @@ const buildDeps = () => {
 };
 
 describe("applyAsyncIssuedCertificateSettings", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T00:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("carries a renewal's application, renewal window and syncs over to the replacement certificate", async () => {
     const { deps, certificateDAL, certificateSyncDAL, pkiSyncQueue } = buildDeps();
 

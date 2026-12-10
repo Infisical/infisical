@@ -54,7 +54,10 @@ import type { TCaKeySourceServiceFactory } from "@app/services/certificate-autho
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
-import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "@app/services/certificate-authority/certificate-authority-maps";
+import {
+  CERTIFICATE_AUTHORITIES_TYPE_MAP,
+  caRequiresApiEnrollment
+} from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { MICROSOFT_AUTOENROLLMENT_EXTENSION_OIDS } from "@app/services/certificate-common/certificate-constants";
 import { findMicrosoftAutoenrollmentRuleProblems } from "@app/services/certificate-common/certificate-extension-fns";
@@ -320,6 +323,15 @@ export const pkiApplicationEnrollmentServiceFactory = ({
     if (blocker) throw new BadRequestError({ message: blocker });
   };
 
+  const $assertCaAllowsEnrollment = async (profileId: string, enrollmentName: string) => {
+    const profile = await certificateProfileDAL.findById(profileId);
+    const caType = await resolveCaType(profile?.caId, certificateAuthorityDAL);
+    if (!caRequiresApiEnrollment(caType)) return;
+    throw new BadRequestError({
+      message: `${CERTIFICATE_AUTHORITIES_TYPE_MAP[caType]} certificate authorities only support API enrollment, so ${enrollmentName} can't be enabled for this profile. Use API enrollment instead.`
+    });
+  };
+
   const getEnrollment = async ({ applicationId, profileId, projectId, actor }: TGetEnrollmentDTO) => {
     const { junction, application } = await $assertReadEnrollment(applicationId, profileId, projectId, actor);
 
@@ -503,6 +515,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setEstEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetEstEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "EST");
 
     // Runtime enrollment is already gated in the EST service, so this only moves the refusal to where
     // an admin can act on it instead of surfacing as a device that silently fails to enroll.
@@ -578,6 +591,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setAcmeEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetAcmeEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "ACME");
 
     if (config.skipDnsOwnershipVerification && config.skipEabBinding) {
       throw new BadRequestError({
@@ -691,6 +705,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
 
   const setScepEnrollment = async ({ applicationId, profileId, config, projectId, actor }: TSetScepEnrollmentDTO) => {
     const { junction, application } = await $assertEditEnrollment(applicationId, profileId, projectId, actor);
+    await $assertCaAllowsEnrollment(profileId, "SCEP");
 
     const scepPlan = await licenseService.getPlan(actor.org.id);
     if (!scepPlan.has(PlanFeature.PkiScep)) {

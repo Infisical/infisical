@@ -144,6 +144,21 @@ describe("ZeroSSL validators", () => {
     ).toThrow(/wildcard domains/i);
   });
 
+  test("refuses an IP address submitted as a DNS name SAN instead of re-typing it", () => {
+    expect(() =>
+      collectZeroSslSubjects({
+        commonName: "example.com",
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "203.0.113.10" }]
+      })
+    ).toThrow(/IP address SAN/);
+    expect(() =>
+      collectZeroSslSubjects({
+        commonName: "example.com",
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "2001:db8::1" }]
+      })
+    ).toThrow(/IP address SAN/);
+  });
+
   test("allows DNS and IPv4 SANs and rejects IPv6, email, URI, and unsupported key algorithms", () => {
     expect(() =>
       validateZeroSslIssuanceInputs({
@@ -254,6 +269,33 @@ describe("ZeroSSL error handling and pending message", () => {
     expect(apiError.cause).toBeUndefined();
     expect(JSON.stringify(apiError)).not.toContain(secretKey);
     expect(apiError.message).not.toContain(secretKey);
+  });
+
+  test("gives HTTP file upload steps for every name when the order includes an IP address", () => {
+    const content = ["0123abcd", "comodoca.com", "unique-value"];
+    const message = buildZeroSslPendingMessage({
+      id: ZEROSSL_CERT_ID,
+      status: ZeroSslCertificateStatus.Draft,
+      validation: {
+        other_methods: {
+          "app.example.com": {
+            cname_validation_p1: "_abc.app.example.com",
+            cname_validation_p2: "def.sectigo.com",
+            file_validation_url_http: "http://app.example.com/.well-known/pki-validation/ABC.txt",
+            file_validation_content: content
+          },
+          "203.0.113.10": {
+            file_validation_url_http: "http://203.0.113.10/.well-known/pki-validation/ABC.txt",
+            file_validation_content: content
+          }
+        }
+      }
+    });
+
+    expect(message).toBe(
+      `This order includes an IP address, so ZeroSSL validates every name by HTTP file upload. Serve a file containing these 3 lines: "0123abcd", "comodoca.com", "unique-value", at each of these URLs: http://app.example.com/.well-known/pki-validation/ABC.txt, http://203.0.113.10/.well-known/pki-validation/ABC.txt. Then verify certificate ${ZEROSSL_CERT_ID} in ZeroSSL with HTTP file upload.`
+    );
+    expect(message).not.toContain("CNAME");
   });
 
   test("builds bounded CNAME and HTTP validation hints", () => {
@@ -611,28 +653,47 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
     await expect(fns.cancelPendingRequest({ caId: CA_ID, metadata })).rejects.toThrow(/Try again later/);
   });
 
-  test.each([ZEROSSL_ERROR_CODES.CERTIFICATE_CANNOT_BE_CANCELLED, ZEROSSL_ERROR_CODES.FAILED_CANCELLING_CERTIFICATE])(
-    "cancelPendingRequest says the order is being issued when %s read-back shows pending_validation",
-    async (code) => {
-      const { fns } = buildFns();
-      const metadata = JSON.stringify({
-        zerossl: {
-          certificateId: ZEROSSL_CERT_ID,
-          validityDays: ZEROSSL_VALIDITY_DAYS_90,
-          orderPlacedAt: "2026-12-08T00:00:00.000Z"
-        }
-      });
-      client.cancelCertificate.mockRejectedValueOnce(new ZeroSslApiError({ message: "cannot cancel", code }));
-      client.getCertificate.mockResolvedValueOnce({
-        id: ZEROSSL_CERT_ID,
-        status: ZeroSslCertificateStatus.PendingValidation
-      });
+  test.each([
+    ZEROSSL_ERROR_CODES.CERTIFICATE_CANNOT_BE_CANCELLED,
+    ZEROSSL_ERROR_CODES.FAILED_CANCELLING_CERTIFICATE,
+    ZEROSSL_ERROR_CODES.CERTIFICATE_NOT_IN_REVOCABLE_STATE
+  ])("cancelPendingRequest says the order is being issued when %s read-back shows pending_validation", async (code) => {
+    const { fns } = buildFns();
+    const metadata = JSON.stringify({
+      zerossl: {
+        certificateId: ZEROSSL_CERT_ID,
+        validityDays: ZEROSSL_VALIDITY_DAYS_90,
+        orderPlacedAt: "2026-12-08T00:00:00.000Z"
+      }
+    });
+    client.cancelCertificate.mockRejectedValueOnce(new ZeroSslApiError({ message: "cannot cancel", code }));
+    client.getCertificate.mockResolvedValueOnce({
+      id: ZEROSSL_CERT_ID,
+      status: ZeroSslCertificateStatus.PendingValidation
+    });
 
-      await expect(fns.cancelPendingRequest({ caId: CA_ID, metadata })).rejects.toThrow(
-        `ZeroSSL is currently issuing certificate ${ZEROSSL_CERT_ID}, so it cannot be cancelled right now. Wait for issuance to complete and revoke it instead.`
-      );
-    }
-  );
+    await expect(fns.cancelPendingRequest({ caId: CA_ID, metadata })).rejects.toThrow(
+      `ZeroSSL is currently issuing certificate ${ZEROSSL_CERT_ID}, so it cannot be cancelled right now. Wait for issuance to complete and revoke it instead.`
+    );
+  });
+
+  test("cancelPendingRequest treats 2907 as a state change and reads the status back", async () => {
+    const { fns } = buildFns();
+    const metadata = JSON.stringify({
+      zerossl: {
+        certificateId: ZEROSSL_CERT_ID,
+        validityDays: ZEROSSL_VALIDITY_DAYS_90,
+        orderPlacedAt: "2026-12-08T00:00:00.000Z"
+      }
+    });
+    client.cancelCertificate.mockRejectedValueOnce(
+      new ZeroSslApiError({ message: "state change", code: ZEROSSL_ERROR_CODES.CERTIFICATE_NOT_IN_REVOCABLE_STATE })
+    );
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: ZeroSslCertificateStatus.Issued });
+
+    await expect(fns.cancelPendingRequest({ caId: CA_ID, metadata })).rejects.toThrow(/already issued/i);
+    expect(client.getCertificate).toHaveBeenCalledWith(ZEROSSL_CERT_ID);
+  });
 
   test("cancelPendingRequest keeps 2834 retryable when the read-back shows a draft", async () => {
     const { fns } = buildFns();
@@ -1291,6 +1352,33 @@ describe("processZeroSslPendingValidationRequest", () => {
     expect(applyAsyncIssuedCertificateSettingsMock).not.toHaveBeenCalled();
     expect(queueCertificateEvent).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  test("rethrows an attach failure before 25h so the next poll retries", async () => {
+    const { deps, persistAndAttachIssuedCertificate, updateCertificateRequestStatus } = buildDeps();
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: ZeroSslCertificateStatus.Issued });
+    persistAndAttachIssuedCertificate.mockRejectedValueOnce(new Error("download failed"));
+
+    await expect(processZeroSslPendingValidationRequest(deps, baseRequest("2026-12-07T12:30:00.000Z"))).rejects.toThrow(
+      "download failed"
+    );
+    expect(updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("fails the request when an issued certificate still can't be attached after 25h", async () => {
+    const { deps, persistAndAttachIssuedCertificate, updateCertificateRequestStatus, cleanupDcvRecords } = buildDeps();
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: ZeroSslCertificateStatus.Issued });
+    persistAndAttachIssuedCertificate.mockRejectedValueOnce(new Error("download failed"));
+
+    const result = await processZeroSslPendingValidationRequest(deps, baseRequest("2026-12-07T10:30:00.000Z"));
+    expect(result.status).toBe(CertificateRequestStatus.FAILED);
+    expect(updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        errorMessage: expect.stringContaining("couldn't download and store it") as string
+      })
+    );
+    expect(cleanupDcvRecords).toHaveBeenCalledTimes(1);
   });
 
   test("marks terminal ZeroSSL statuses as FAILED", async () => {

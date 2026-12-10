@@ -41231,7 +41231,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// AppConnectionId The ID of the ZeroSSL app connection to order certificates through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// DnsZones Optional DNS zones used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL.
+		// DnsZones Optional DNS zones (up to 20) used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL. On update, leaving it out keeps the linked zones, and an empty list unlinks them all.
 		DnsZones *[]struct {
 			// AppConnectionId The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
