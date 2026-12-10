@@ -59,6 +59,14 @@ You create the proxy in Infisical once. Every sandbox starts its own copy of the
 
 <SandboxAgentVaultSetup />
 
+### Limit the hosts the proxy forwards to
+
+In the sandbox, the agent runs as a Linux user that can only connect to the proxy. This is enforced via a firewall rule. However, the proxy runs as root, so the rule doesn't limit the hosts the proxy itself can connect to.
+
+Under the proxy's default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, it forwards the agent's requests to any host, including services that listen only on the sandbox's own `127.0.0.1`. The firewall rule blocks the agent from directly accessing those services, but it can still reach them through the proxy. This means if you run other services in the sandbox, such as a database, the agent can read and change their data.
+
+To allow only the hosts that services in the access bundle cover, select **Edit Settings** on the proxy's menu and set **Traffic Policy** to **Service hosts only**. Add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+
 ## Step 2: Give your code the credentials
 
 Add these variables to `.env.local`, next to `VERCEL_OIDC_TOKEN`:
