@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { analytics } from "@app/lib/analytics";
-import { resolveFeatureFlagVariant } from "@app/lib/analytics/experiments/resolveFeatureFlagVariant";
+import { watchServerFeatureFlags } from "@app/lib/analytics/experiments/watchServerFeatureFlags";
 
 import { canPreviewV4States, readV4Flags, V4_FLAGS_CACHE_KEY, type V4Flags } from "./v4AppFlag";
 
@@ -11,8 +11,6 @@ export const V4_FLAG_KEYS = {
 } as const;
 
 const CHANGED_EVENT = "v4-flags-changed";
-const RETRY_LIMIT = 5;
-const RETRY_DELAY_MS = 30_000;
 
 const writeV4Flags = (flags: V4Flags | null) => {
   try {
@@ -26,7 +24,9 @@ const writeV4Flags = (flags: V4Flags | null) => {
 
 let watching = false;
 
-const watchV4Flags = () => {
+// Called once at boot, before PostHog's first response, so that response and every later one (a
+// sign-in as someone else) reaches the cache. A failed load keeps the cached values.
+export const watchV4Flags = () => {
   if (watching) return;
   watching = true;
   const client = analytics.getFeatureFlagClient();
@@ -35,40 +35,19 @@ const watchV4Flags = () => {
     if (!canPreviewV4States()) writeV4Flags(null);
     return;
   }
-  // A timeout or load error keeps the cached values and tries again later, rather than moving
-  // people between UIs on a failed read.
-  const resolveAll = (attempt: number) => {
-    const resolved: Partial<Record<keyof V4Flags, boolean | undefined>> = {};
-    const names = Object.keys(V4_FLAG_KEYS) as (keyof V4Flags)[];
-    names.forEach((name) =>
-      resolveFeatureFlagVariant<boolean | undefined>({
-        client,
-        fallback: undefined,
-        featureFlag: V4_FLAG_KEYS[name],
-        resolve: (value) => value === true,
-        sendExposureEvent: false,
-        timeoutMs: 5000,
-        onResolved: (value) => {
-          resolved[name] = value;
-          if (names.some((key) => !(key in resolved))) return;
-          if (resolved.prominentSwitch === undefined || resolved.defaultCohort === undefined) {
-            if (attempt < RETRY_LIMIT)
-              setTimeout(() => {
-                client.reloadFeatureFlags();
-                resolveAll(attempt + 1);
-              }, RETRY_DELAY_MS);
-            return;
-          }
-          writeV4Flags({
-            prominentSwitch: resolved.prominentSwitch,
-            defaultCohort: resolved.defaultCohort
-          });
-        }
+  watchServerFeatureFlags({
+    client,
+    featureFlags: [V4_FLAG_KEYS.prominentSwitch, V4_FLAG_KEYS.defaultCohort],
+    onLoaded: (values) =>
+      writeV4Flags({
+        prominentSwitch: values[V4_FLAG_KEYS.prominentSwitch] === true,
+        defaultCohort: values[V4_FLAG_KEYS.defaultCohort] === true
       })
-    );
-  };
-  resolveAll(1);
+  });
 };
+
+// The cache belongs to the person signed in, so signing out clears it.
+export const clearV4Flags = () => writeV4Flags(null);
 
 const subscribe = (onChange: () => void) => {
   watchV4Flags();

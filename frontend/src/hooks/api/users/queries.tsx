@@ -5,6 +5,7 @@ import { AxiosError } from "axios";
 import { apiRequest } from "@app/config/request";
 import { SessionStorageKeys } from "@app/const";
 import { getMfaStepUpChallenge } from "@app/helpers/mfaSession";
+import { clearV4Flags } from "@app/helpers/v4Flags";
 import { adminQueryKeys } from "@app/hooks/api/admin/queries";
 import { getAuthToken, queryClient as qc } from "@app/hooks/api/reactQuery";
 
@@ -373,6 +374,7 @@ export const clearSession = () => {
   localStorage.removeItem("PRIVATE_KEY");
   localStorage.removeItem("orgData.id");
   sessionStorage.removeItem(SessionStorageKeys.CLI_TERMINAL_TOKEN);
+  clearV4Flags();
 
   qc.clear();
 

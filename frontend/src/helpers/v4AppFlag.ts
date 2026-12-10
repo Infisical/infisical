@@ -64,12 +64,14 @@ export const setV4Preference = (
   enabled: boolean,
   { source, orgId }: { source: V4SwitchSource; orgId?: string }
 ) => {
-  const wasEnabled = isV4AppEnabled();
+  const previous = readPreference();
+  const next = enabled ? "on" : "off";
+  const defaulted = isDefaultedToV4();
   try {
-    window.localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");
+    window.localStorage.setItem(PREFERENCE_KEY, next);
   } catch {
     return false;
   }
-  if (orgId && wasEnabled !== enabled) analytics.captureV4Switched(enabled, source, orgId);
+  if (orgId && previous !== next) analytics.captureV4Switched(enabled, source, orgId, defaulted);
   return true;
 };

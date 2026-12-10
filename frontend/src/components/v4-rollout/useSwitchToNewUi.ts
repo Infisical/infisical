@@ -21,6 +21,15 @@ export const useSwitchToNewUi = (source: V4SwitchSource) => {
       });
       return;
     }
-    navigate({ href: toV4Href(location.href), replace: true });
+    const target = toV4Href(location.href);
+    if (target !== location.href) {
+      navigate({ href: target, replace: true });
+      return;
+    }
+    createNotification({
+      type: "info",
+      text: "This page isn't in the new UI yet, so you're on the organization overview."
+    });
+    navigate({ href: orgId ? toV4Href(`/organizations/${orgId}/projects`) : "/v4" });
   };
 };

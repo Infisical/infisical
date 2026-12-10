@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 
 import { useOrganization, useServerConfig } from "@app/context";
+import { hasV4Preference } from "@app/helpers/v4AppFlag";
 import { useV4Flags } from "@app/helpers/v4Flags";
 import { isOrgInV4Rollout, v4ExposureOf, v4RolloutBucket } from "@app/helpers/v4Rollout";
 import { fetchOrganizationById, organizationKeys } from "@app/hooks/api/organization/queries";
@@ -19,7 +20,7 @@ const useV4RolloutFor = (org: RolloutOrg | undefined) => {
   return {
     isInRollout,
     exposure,
-    isProminent: exposure !== undefined,
+    isProminent: exposure !== undefined && !hasV4Preference(),
     rolloutBucket: rolloutOrgId ? v4RolloutBucket(rolloutOrgId) : undefined,
     rolloutPercentage: percentage
   };
@@ -36,11 +37,11 @@ export const useSessionV4Rollout = () => {
     from: "/_authenticate",
     select: (el) => el.organizationId
   });
-  const { data: org } = useQuery({
+  const { data: org, isPending } = useQuery({
     queryKey: organizationKeys.getOrgById(organizationId ?? ""),
     queryFn: () => fetchOrganizationById(organizationId ?? ""),
     enabled: Boolean(organizationId),
     staleTime: Infinity
   });
-  return useV4RolloutFor(org);
+  return { ...useV4RolloutFor(org), isPending: Boolean(organizationId) && isPending };
 };

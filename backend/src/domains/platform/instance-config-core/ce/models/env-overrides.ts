@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { logger } from "@app/lib/logger";
 import { zpStr } from "@app/lib/zod";
 
 export type TEnvOverridesRecord = Record<string, string>;
@@ -306,6 +307,15 @@ const stringBool = z
 
 const ROLLOUT_PERCENTAGE = z.coerce.number().int().min(0).max(100);
 
+let warnedInvalidRolloutPercentage = false;
+const invalidRolloutPercentageToZero = ({ input }: { input: unknown }) => {
+  if (!warnedInvalidRolloutPercentage) {
+    warnedInvalidRolloutPercentage = true;
+    logger?.warn(`V4_ROLLOUT_PERCENTAGE must be a whole number from 0 to 100; "${String(input)}" is read as 0`);
+  }
+  return 0;
+};
+
 // Reads fall back to 0 on a bad rollout value so the config route keeps working; saving an override still refuses it.
 const OVERRIDE_WRITE_SCHEMA = z.object({ V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.optional()) });
 
@@ -363,7 +373,7 @@ const OVERRIDABLE_ENV_SCHEMA = z
       .optional()
       .transform((val) => (val === undefined ? undefined : val === "true")),
     DISABLE_PUBLIC_SECRET_SHARING: stringBool.default("false"),
-    V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.default(0)).catch(0)
+    V4_ROLLOUT_PERCENTAGE: zpStr(ROLLOUT_PERCENTAGE.default(0)).catch(invalidRolloutPercentageToZero)
   })
   .transform(
     (data) =>
@@ -498,7 +508,8 @@ export class EnvOverrides {
             key,
             description,
             value: this.values[key] || "",
-            hasEnvEntry: Boolean(fromEnv[key])
+            // A number field can read 0 from an env value that is set (to 0, or to a value read as 0).
+            hasEnvEntry: Boolean(fromEnv[key]) || (typeof fromEnv[key] === "number" && Boolean(processEnv[key]))
           }))
         }
       ])

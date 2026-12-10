@@ -65,7 +65,15 @@ export const V4RolloutShout = () => {
         <p className="text-sm text-accent">
           Applies to this browser. Switch back anytime from the top bar.
         </p>
-        <Button variant="org" size="sm" className="mt-3 self-start" onClick={switchToNewUi}>
+        <Button
+          variant="org"
+          size="sm"
+          className="mt-3 self-start"
+          onClick={() => {
+            setIsDismissed(true);
+            switchToNewUi();
+          }}
+        >
           Switch to New UI
         </Button>
       </div>

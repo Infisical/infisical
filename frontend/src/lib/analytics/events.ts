@@ -319,6 +319,8 @@ export type V4SwitchSource =
 
 export type V4SwitchedProperties = {
   source: V4SwitchSource;
+  // True when the person had not chosen a UI and the default-to-v4 cohort was showing them v4.
+  defaulted: boolean;
 };
 
 export type ThemePreferenceChangedProperties = {

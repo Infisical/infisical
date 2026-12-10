@@ -56,11 +56,11 @@ export const analytics = {
       return undefined;
     }
   },
-  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
+  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string, defaulted: boolean) {
     analytics.captureForOrganization(
       enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff,
       orgId,
-      { source }
+      { source, defaulted }
     );
   },
   captureV4DailySession({ userId, orgId }: { userId: string; orgId: string }) {

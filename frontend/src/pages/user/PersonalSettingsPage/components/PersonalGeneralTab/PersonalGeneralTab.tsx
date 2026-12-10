@@ -6,7 +6,9 @@ import { SessionsSection } from "../SessionsSection";
 import { UserNameSection } from "../UserNameSection";
 
 export const PersonalGeneralTab = () => {
-  const { isProminent } = useSessionV4Rollout();
+  const { isProminent, isPending } = useSessionV4Rollout();
+
+  if (isPending) return null;
 
   return (
     <div className="flex flex-col gap-6">
