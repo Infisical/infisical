@@ -919,6 +919,12 @@ describe("incident.io channel", () => {
     ).toBe("Enter the alert source token");
   });
 
+  test("asks for the token when the config leaves it out", () => {
+    expect(IncidentIoChannelConfigSchema.safeParse({ url: INCIDENT_IO_SOURCE_URL }).error?.issues[0].message).toBe(
+      "Enter the alert source token"
+    );
+  });
+
   test("refuses to keep the saved token when the source URL changed", () => {
     expect(() => assertIncidentIoUrlUnchangedForKeptToken({ url: INCIDENT_IO_OTHER_URL }, sourceConfig)).toThrow(
       "Enter the alert source token again because the incident.io URL changed. The saved token is only sent to the URL it was saved with"

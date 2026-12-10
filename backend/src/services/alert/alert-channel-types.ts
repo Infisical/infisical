@@ -374,7 +374,7 @@ export const IncidentIoChannelConfigSchema = z.object({
       }
     }),
   token: z
-    .string()
+    .string({ required_error: "Enter the alert source token" })
     .trim()
     .min(1, "Enter the alert source token")
     .max(4096, "The token cannot be longer than 4096 characters")
