@@ -43,8 +43,14 @@ const txWith = (fields: Record<string, unknown> = {}) =>
 const createService = ({
   existingMembership = { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID },
   projectType,
-  tx = txWith()
-}: { existingMembership?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
+  tx = txWith(),
+  missingIdentity = false
+}: {
+  existingMembership?: Record<string, unknown> | null;
+  projectType?: ProjectType;
+  tx?: Knex;
+  missingIdentity?: boolean;
+} = {}) => {
   const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
   const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
   const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
@@ -160,7 +166,7 @@ const createService = ({
       }))
     } as never,
     identityDAL: {
-      findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
+      findById: vi.fn().mockResolvedValue(missingIdentity ? undefined : { orgId: ROOT_ORG_ID, projectId: null })
     } as never,
     usageMeteringService: new FakeUsageMeteringService(),
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
@@ -532,5 +538,21 @@ describe("updateMembership org revocation restore", () => {
     expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
     expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
     expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("deleteMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and remove nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true });
+
+    // Action
+    const result = service.deleteMembership(buildDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
   });
 });

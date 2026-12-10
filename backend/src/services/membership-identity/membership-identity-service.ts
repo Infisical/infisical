@@ -301,6 +301,8 @@ export const membershipIdentityServiceFactory = ({
       identityId,
       assertIdentity: async () => {
         const identityDetails = await $findIdentity(identityId);
+        if (!identityDetails)
+          throw new NotFoundError({ message: `Machine identity with ID '${identityId}' not found` });
         if (identityDetails.orgId !== dto.actor.org.rootOrgId) {
           throw new BadRequestError({ message: "Only identities from parent organization can do this operation" });
         }

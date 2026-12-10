@@ -312,6 +312,67 @@ func TestSubOrgIdentityMembership_Refusals(t *testing.T) {
 		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
 	})
 
+	t.Run("should let a custom root role link an identity once link-identity is added to it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		roleID := fixture.NewOrgRole(t, tn, "identity-linker")
+		caller := subOrgManager(t, tn, sub, "identity-linker", "admin")
+		target := newUniversalAuth(t, tn)
+		link := func() *api.CreateOrganizationIdentityMembershipResponse {
+			res, err := caller.CreateOrganizationIdentityMembershipWithBodyWithResponse(t.Context(), target.IdentityID,
+				"application/json", jsonBody(t, map[string]any{"roles": []map[string]any{permanent("member")}}))
+			require.NoError(t, err)
+			return res
+		}
+		refused := link()
+		requireStatus(t, http.StatusForbidden, refused.StatusCode(), refused.Body)
+
+		// Action
+		updated, err := tn.Admin.API.UpdateOrganizationRoleWithBodyWithResponse(t.Context(), roleID, "application/json",
+			jsonBody(t, map[string]any{"permissions": []fixture.Permission{{Subject: "sub-organization", Action: []string{"link-identity"}}}}))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, updated.StatusCode(), updated.Body)
+		res := link()
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "answered %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Equal(t, []string{"member"}, identityMembershipRoles(t, sub.Admin.API, target.IdentityID))
+	})
+
+	t.Run("should answer 404 unlinking a root identity that is not linked", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+		target := newUniversalAuth(t, tn)
+
+		// Action
+		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), target.IdentityID)
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+	})
+
+	t.Run("should answer 404 unlinking a machine identity that doesn't exist", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sub := fixture.NewSubOrg(t, tn)
+
+		// Action
+		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), uuid.New())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusNotFound, res.StatusCode(), res.Body)
+	})
+
 	t.Run("should refuse a link with an empty role and link nothing", func(t *testing.T) {
 		t.Parallel()
 

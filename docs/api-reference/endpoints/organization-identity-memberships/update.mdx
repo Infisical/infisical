@@ -4,3 +4,12 @@ openapi: "PATCH /api/v1/organization/identity-memberships/{identityId}"
 ---
 
 Replaces the roles of a machine identity in the organization the token is scoped to. To read the new roles, call the [Get organization identity membership](/api-reference/endpoints/organization-identity-memberships/get-by-id) endpoint.
+
+## Prerequisites
+
+The user or machine identity that calls this endpoint needs:
+
+- A role in the organization with **Edit Identities** and **Grant Privileges** under **Machine Identity Management**
+- If the identity is linked from the root organization, a root organization role with **Link Identity** under **Sub-Organizations**
+
+The built-in Admin role has these permissions. To use a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) instead, add these permissions to that role.

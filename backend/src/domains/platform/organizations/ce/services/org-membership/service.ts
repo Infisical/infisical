@@ -526,7 +526,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       message: "Failed to remove a more privileged identity from the organization"
     });
 
-    if (!current) throw new RuleViolationError({ message: "Identity doesn't have membership" });
+    if (!current) throw new EntityNotFoundError({ message: "Identity doesn't have membership" });
     if (identityId === actor.principal.id) {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }

@@ -4,3 +4,12 @@ openapi: "POST /api/v1/organization/identity-memberships/{identityId}"
 ---
 
 Links a machine identity from the root organization into the sub-organization the token is scoped to, with the roles you give it. You can only link an identity that the root organization owns.
+
+## Prerequisites
+
+The user or machine identity that calls this endpoint needs:
+
+- A root organization role with **Link Identity** under **Sub-Organizations**
+- A sub-organization role with **Create Identities** and **Grant Privileges** under **Machine Identity Management**
+
+The built-in Admin role has these permissions. To use a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) instead, add these permissions to that role.

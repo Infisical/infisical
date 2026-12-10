@@ -4,3 +4,12 @@ openapi: "DELETE /api/v1/organization/identity-memberships/{identityId}"
 ---
 
 Removes a linked machine identity from the sub-organization the token is scoped to and revokes its access to that sub-organization's projects. You can't remove an identity from the organization that owns it.
+
+## Prerequisites
+
+The user or machine identity that calls this endpoint needs:
+
+- A root organization role with **Link Identity** under **Sub-Organizations**
+- A sub-organization role with **Delete Identities** under **Machine Identity Management**
+
+The built-in Admin role has these permissions. To use a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) instead, add these permissions to that role.

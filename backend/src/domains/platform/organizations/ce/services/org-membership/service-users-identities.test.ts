@@ -434,7 +434,7 @@ describe("OrgMembershipService identities", () => {
     });
 
     // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Identity doesn't have membership" }));
+    await expect(result).rejects.toThrow(new EntityNotFoundError({ message: "Identity doesn't have membership" }));
   });
 });
 
