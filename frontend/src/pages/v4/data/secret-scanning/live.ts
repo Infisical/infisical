@@ -1,3 +1,6 @@
+import { useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
 import { resolveSecretScanningProjectId } from "@app/helpers/secretScanningActiveProject";
 import { useBitbucketConnectionListWorkspaces } from "@app/hooks/api/appConnections/bitbucket/queries";
 import { useGitLabConnectionListGroups } from "@app/hooks/api/appConnections/gitlab/queries";
@@ -15,6 +18,7 @@ import {
   useUpdateSecretScanningDataSource
 } from "@app/hooks/api/secretScanningV2/mutations";
 import {
+  secretScanningFindingLocationsQueryOptions,
   useGetSecretScanningConfig,
   useGetSecretScanningDataSource,
   useGetSecretScanningInstanceState,
@@ -68,11 +72,22 @@ const useFindingLocations: SecretScanningAdapter["useFindingLocations"] = (findi
   };
 };
 
+const usePrefetchFindingLocations: SecretScanningAdapter["usePrefetchFindingLocations"] = () => {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (findingId) => {
+      queryClient.prefetchInfiniteQuery(secretScanningFindingLocationsQueryOptions(findingId));
+    },
+    [queryClient]
+  );
+};
+
 export const secretScanningLive: SecretScanningAdapter = {
   useProjectId: useResolvedProjectId,
   useInstanceState: (orgId) => useGetSecretScanningInstanceState(orgId),
   useFindings: useListSecretScanningFindings,
   useFindingLocations,
+  usePrefetchFindingLocations,
   useUnresolvedFindingCount: useGetSecretScanningUnresolvedFindingCount,
   useDataSources: useListSecretScanningBasicDataSources,
   useDashboardDataSources: useListSecretScanningDataSources,

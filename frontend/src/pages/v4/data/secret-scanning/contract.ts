@@ -49,6 +49,8 @@ export type SecretScanningAdapter = {
     fetchNextPage: () => Promise<unknown>;
     refetch: () => Promise<unknown>;
   };
+  /** Loads a finding's locations into the cache ahead of its sheet. Each call the cache does not answer is one request and one audit log event. */
+  usePrefetchFindingLocations: () => (findingId: string) => void;
   useUnresolvedFindingCount: (projectId: string) => V4QueryResult<number>;
   useDataSources: (projectId: string) => V4QueryResult<TSecretScanningDataSource[]>;
   useDashboardDataSources: (
