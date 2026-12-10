@@ -5932,6 +5932,8 @@ export const AGENT_VAULT = {
     skipped: "The requested grantees who already held a direct grant on the service and were left as they were.",
     revokeSkipped: "The requested grantees who held no direct grant on the service, so nothing was revoked.",
     otherAccess: "How the member can use the service apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every service.",
     otherAccessBundles:
       "The access bundles that hold the service and are granted to the member or to a group the member is in.",
     otherAccessGroups: "The groups the member is in that have a direct grant on the service."
@@ -5946,6 +5948,8 @@ export const AGENT_VAULT = {
     skipped: "The requested grantees who already held a direct grant on the skill and were left as they were.",
     revokeSkipped: "The requested grantees who held no direct grant on the skill, so nothing was revoked.",
     otherAccess: "How the member can use the skill apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every skill.",
     otherAccessBundles:
       "The access bundles that hold the skill and are granted to the member or to a group the member is in.",
     otherAccessGroups: "The groups the member is in that have a direct grant on the skill."

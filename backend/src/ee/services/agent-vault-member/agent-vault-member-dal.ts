@@ -421,5 +421,52 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findProductMembers, findAvailableActors };
+  /**
+   * The live project roles these users, machine identities and groups hold in the project: active memberships whose role
+   * is permanent or not yet expired. One row per role.
+   */
+  const findLiveProjectRoles = async ({
+    projectId,
+    userIds,
+    identityIds,
+    groupIds
+  }: {
+    projectId: string;
+    userIds: string[];
+    identityIds: string[];
+    groupIds: string[];
+  }): Promise<
+    { actorUserId: string | null; actorIdentityId: string | null; actorGroupId: string | null; role: string }[]
+  > => {
+    if (!userIds.length && !identityIds.length && !groupIds.length) return [];
+    try {
+      return await db
+        .replicaNode()(TableName.Membership)
+        .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where((live) => {
+          void live
+            .where(`${TableName.MembershipRole}.isTemporary`, false)
+            .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", db.fn.now());
+        })
+        .where((holder) => {
+          void holder
+            .whereIn(`${TableName.Membership}.actorUserId`, userIds)
+            .orWhereIn(`${TableName.Membership}.actorIdentityId`, identityIds)
+            .orWhereIn(`${TableName.Membership}.actorGroupId`, groupIds);
+        })
+        .select(
+          `${TableName.Membership}.actorUserId`,
+          `${TableName.Membership}.actorIdentityId`,
+          `${TableName.Membership}.actorGroupId`,
+          `${TableName.MembershipRole}.role`
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault live project roles" });
+    }
+  };
+
+  return { findProductMembers, findAvailableActors, findLiveProjectRoles };
 };

@@ -754,7 +754,7 @@ const invalidateGrants = (
   return Promise.all([
     services,
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) }),
-    queryClient.invalidateQueries({ queryKey: agentVaultKeys.skillLists(orgId, projectId) })
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) })
   ]);
 };
 

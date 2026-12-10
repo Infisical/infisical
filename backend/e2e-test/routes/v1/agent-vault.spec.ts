@@ -11658,7 +11658,10 @@ describe("Agent Vault V1 Router", async () => {
           ).statusCode
         ).toBe(200);
 
-        type TOtherAccessRow = { id: string; otherAccess: { accessBundles: unknown[]; groups: unknown[] } };
+        type TOtherAccessRow = {
+          id: string;
+          otherAccess: { isAdmin: boolean; accessBundles: unknown[]; groups: unknown[] };
+        };
         const rowsOf = async (url: string) => {
           const res = await inject("GET", url);
           expect(res.statusCode, res.payload).toBe(200);
@@ -11667,16 +11670,34 @@ describe("Agent Vault V1 Router", async () => {
 
         const granted = await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`);
         expect(granted.get(withBundle.userId)).toEqual({
+          isAdmin: false,
           accessBundles: [{ id: bundle.id, name: bundle.name }],
           groups: []
         });
-        expect(granted.get(group.id)).toEqual({ accessBundles: [], groups: [] });
+        expect(granted.get(group.id)).toEqual({ isAdmin: false, accessBundles: [], groups: [] });
 
         const candidates = await rowsOf(`${serviceMembersUrl(service.id)}/available?search=dg-reach-group-user`);
         expect(candidates.get(inGroup.userId)).toEqual({
+          isAdmin: false,
           accessBundles: [],
           groups: [{ id: group.id, name: "dg-reach-group" }]
         });
+
+        // An admin who also holds a direct grant still shows as an admin in the granted list.
+        expect(
+          (await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode
+        ).toBe(200);
+        expect((await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`)).get(seedData1.id)?.isAdmin).toBe(true);
+
+        // A group whose project role has expired no longer gives its members the service.
+        const groupMembership = await testDb("memberships")
+          .where({ scope: AccessScope.Project, scopeProjectId: agentVaultProjectId, actorGroupId: group.id })
+          .first();
+        await testDb("membership_roles")
+          .where({ membershipId: groupMembership.id })
+          .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
+        const afterExpiry = await rowsOf(`${serviceMembersUrl(service.id)}/available?search=dg-reach-group-user`);
+        expect(afterExpiry.get(inGroup.userId)).toEqual({ isAdmin: false, accessBundles: [], groups: [] });
       } finally {
         await inject("DELETE", `${servicesUrl}/${service.id}`);
         await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}`);

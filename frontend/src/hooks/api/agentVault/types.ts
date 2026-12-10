@@ -297,6 +297,7 @@ export type TAgentVaultProductMember = TAgentVaultProductActor & {
 // How a member can use a service or skill apart from a direct grant of their own. Only the service and skill grant
 // lists return it.
 export type TAgentVaultOtherAccess = {
+  isAdmin: boolean;
   accessBundles: { id: string; name: string }[];
   groups: { id: string; name: string }[];
 };

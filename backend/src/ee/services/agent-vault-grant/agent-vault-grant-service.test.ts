@@ -68,7 +68,10 @@ const buildService = ({
     lockByIdInProject: vi.fn(async ({ id }: { id: string }) => (id === SKILL.id ? SKILL : undefined))
   };
   const agentVaultPersonalValueDAL = { deleteForActorsWithoutGrant: vi.fn(async () => 0) };
-  const agentVaultMemberDAL = { findProductMembers: vi.fn(async () => ({ members: [], totalCount: 0 })) };
+  const agentVaultMemberDAL = {
+    findProductMembers: vi.fn(async () => ({ members: [], totalCount: 0 })),
+    findLiveProjectRoles: vi.fn(async () => [])
+  };
   const agentVaultAccessBundleDAL = { findMembers: vi.fn(async () => ({ members: [], totalCount: 0 })) };
 
   const service = agentVaultGrantServiceFactory({

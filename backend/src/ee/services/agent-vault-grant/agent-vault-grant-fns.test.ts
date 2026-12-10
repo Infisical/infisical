@@ -39,10 +39,11 @@ describe("otherAccessOf", () => {
       ],
       itemGrants: [],
       groupIdsByMember: new Map([[agentVaultActorKey(user), [platform.id]]]),
-      groupNameById: new Map()
+      groupNameById: new Map(),
+      adminHolderKeys: new Set()
     });
 
-    expect(result.otherAccess).toEqual({ accessBundles: [ONCALL, PAYMENTS], groups: [] });
+    expect(result.otherAccess).toEqual({ isAdmin: false, accessBundles: [ONCALL, PAYMENTS], groups: [] });
   });
 
   test("a group that holds a direct grant on the item is listed for its members, by name", () => {
@@ -57,7 +58,8 @@ describe("otherAccessOf", () => {
       groupNameById: new Map([
         [platform.id, "Platform"],
         [support.id, "Support"]
-      ])
+      ]),
+      adminHolderKeys: new Set()
     });
 
     expect(userResult.otherAccess.groups).toEqual([
@@ -76,11 +78,12 @@ describe("otherAccessOf", () => {
       ],
       itemGrants: [serviceGrant({ actorGroupId: platform.id }), serviceGrant({ actorUserId: user.id })],
       groupIdsByMember: new Map(),
-      groupNameById: new Map([[platform.id, "Platform"]])
+      groupNameById: new Map([[platform.id, "Platform"]]),
+      adminHolderKeys: new Set()
     });
 
-    expect(groupResult.otherAccess).toEqual({ accessBundles: [PAYMENTS], groups: [] });
-    expect(userResult.otherAccess).toEqual({ accessBundles: [], groups: [] });
+    expect(groupResult.otherAccess).toEqual({ isAdmin: false, accessBundles: [PAYMENTS], groups: [] });
+    expect(userResult.otherAccess).toEqual({ isAdmin: false, accessBundles: [], groups: [] });
   });
 
   test("the member's own fields are kept", () => {
@@ -90,9 +93,25 @@ describe("otherAccessOf", () => {
       bundleGrants: [],
       itemGrants: [],
       groupIdsByMember: new Map(),
-      groupNameById: new Map()
+      groupNameById: new Map(),
+      adminHolderKeys: new Set()
     });
 
-    expect(result).toEqual({ ...user, grantedAt, otherAccess: { accessBundles: [], groups: [] } });
+    expect(result).toEqual({ ...user, grantedAt, otherAccess: { isAdmin: false, accessBundles: [], groups: [] } });
+  });
+
+  test("a member is an admin when they or a group they're in holds an admin role", () => {
+    const [direct, viaGroup, neither] = otherAccessOf([user, identity, otherUser], {
+      bundles: [],
+      bundleGrants: [],
+      itemGrants: [],
+      groupIdsByMember: new Map([[agentVaultActorKey(identity), [platform.id]]]),
+      groupNameById: new Map(),
+      adminHolderKeys: new Set([agentVaultActorKey(user), agentVaultActorKey(platform)])
+    });
+
+    expect(direct.otherAccess.isAdmin).toBe(true);
+    expect(viaGroup.otherAccess.isAdmin).toBe(true);
+    expect(neither.otherAccess.isAdmin).toBe(false);
   });
 });

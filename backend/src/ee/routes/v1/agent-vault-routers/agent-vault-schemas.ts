@@ -2105,6 +2105,7 @@ export const AgentVaultMemberSchema = z.discriminatedUnion("type", [
 // A member of a service's or skill's grant lists, with the other ways they reach it.
 export const agentVaultGrantMemberSchemas = (docs: {
   otherAccess: string;
+  otherAccessIsAdmin: string;
   otherAccessBundles: string;
   otherAccessGroups: string;
 }) => {
@@ -2112,6 +2113,7 @@ export const agentVaultGrantMemberSchemas = (docs: {
   const otherAccess = {
     otherAccess: z
       .object({
+        isAdmin: z.boolean().describe(docs.otherAccessIsAdmin),
         accessBundles: namedRef.array().describe(docs.otherAccessBundles),
         groups: namedRef.array().describe(docs.otherAccessGroups)
       })

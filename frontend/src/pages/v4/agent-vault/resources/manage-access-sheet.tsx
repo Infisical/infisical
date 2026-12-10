@@ -85,7 +85,10 @@ const pendingInvitation = (member: TActor) =>
 // How a member can use the target without a grant of their own, so an admin sees that granting it adds nothing, or
 // that revoking it leaves them that access.
 const otherAccessBadge = (member: TActor, noun: string) => {
-  if ("role" in member && member.role === ProjectMembershipRole.Admin) {
+  if (
+    member.otherAccess?.isAdmin ||
+    ("role" in member && member.role === ProjectMembershipRole.Admin)
+  ) {
     return (
       <Badge tone="soft" reason={`Admins can use every ${noun} without a grant.`}>
         Admin

@@ -16,7 +16,7 @@ import {
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
 import { TAgentVaultSkillDALFactory } from "../agent-vault-skill/agent-vault-skill-dal";
 import { agentVaultActorKey } from "../agent-vault/agent-vault-actor-name-fns";
-import { AgentVaultMemberType } from "../agent-vault/agent-vault-enums";
+import { AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE, AgentVaultMemberType } from "../agent-vault/agent-vault-enums";
 import {
   AGENT_VAULT_GRANTEE_ACTOR_TYPES,
   agentVaultGrantFnsFactory,
@@ -37,7 +37,7 @@ type TAgentVaultGrantServiceFactoryDep = {
   >;
   agentVaultSkillDAL: Pick<TAgentVaultSkillDALFactory, "findSummaryByIdInProject" | "lockByIdInProject">;
   agentVaultSkillBundleDAL: Pick<TAgentVaultSkillBundleDALFactory, "findBundlesForSkills">;
-  agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers">;
+  agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers" | "findLiveProjectRoles">;
 } & TAgentVaultGrantFnsDeps &
   Pick<TClearPersonalValuesDeps, "agentVaultPersonalValueDAL">;
 
@@ -128,9 +128,31 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
     ]);
     const bundles = bundlesByItem.get(resourceId) ?? [];
 
+    const liveRoles = await agentVaultMemberDAL.findLiveProjectRoles({
+      projectId,
+      userIds,
+      identityIds,
+      groupIds: [
+        ...new Set([
+          ...idsOf(AgentVaultMemberType.Group),
+          ...[...userGroups, ...identityGroups].map(({ groupId }) => groupId)
+        ])
+      ]
+    });
+    const keyOfRole = ({ actorUserId, actorIdentityId, actorGroupId }: (typeof liveRoles)[number]) => {
+      if (actorGroupId) return agentVaultActorKey({ type: AgentVaultMemberType.Group, id: actorGroupId });
+      if (actorUserId) return agentVaultActorKey({ type: AgentVaultMemberType.User, id: actorUserId });
+      return agentVaultActorKey({ type: AgentVaultMemberType.MachineIdentity, id: actorIdentityId ?? "" });
+    };
+    const liveGroupIds = new Set(liveRoles.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : [])));
+    const adminHolderKeys = new Set(
+      liveRoles.filter((row) => AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE.includes(row.role)).map(keyOfRole)
+    );
+
     const groupIdsByMember = new Map<string, string[]>();
-    const addGroup = (key: string, groupId: string) =>
-      groupIdsByMember.set(key, [...(groupIdsByMember.get(key) ?? []), groupId]);
+    const addGroup = (key: string, groupId: string) => {
+      if (liveGroupIds.has(groupId)) groupIdsByMember.set(key, [...(groupIdsByMember.get(key) ?? []), groupId]);
+    };
     userGroups.forEach(({ userId, groupId }) =>
       addGroup(agentVaultActorKey({ type: AgentVaultMemberType.User, id: userId }), groupId)
     );
@@ -161,7 +183,8 @@ export const agentVaultGrantServiceFactory = (deps: TAgentVaultGrantServiceFacto
       bundleGrants,
       itemGrants,
       groupIdsByMember,
-      groupNameById: new Map(namedGroups.map((group) => [group.id, group.name]))
+      groupNameById: new Map(namedGroups.map((group) => [group.id, group.name])),
+      adminHolderKeys
     });
   };
 

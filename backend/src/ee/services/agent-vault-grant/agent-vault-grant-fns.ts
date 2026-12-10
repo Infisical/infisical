@@ -369,11 +369,16 @@ export const agentVaultGrantFnsFactory = ({
 
 export type TAgentVaultNamedRef = { id: string; name: string };
 
-export type TAgentVaultOtherAccess = { accessBundles: TAgentVaultNamedRef[]; groups: TAgentVaultNamedRef[] };
+export type TAgentVaultOtherAccess = {
+  isAdmin: boolean;
+  accessBundles: TAgentVaultNamedRef[];
+  groups: TAgentVaultNamedRef[];
+};
 
-// How each member reaches a service or skill apart from a direct grant of their own: the access bundles that hold it
-// and are granted to them or to a group they're in, and the groups they're in that hold a direct grant on it. Group
-// membership counts the way it does for a session, so this agrees with what the proxy allows.
+// How each member reaches a service or skill apart from a direct grant of their own: an admin role, held themselves or
+// through a group, the access bundles that hold it and are granted to them or to a group they're in, and the groups
+// they're in that hold a direct grant on it. Pass only the groups that hold a live project role, the ones a session
+// counts, so this agrees with what the proxy allows.
 export const otherAccessOf = <T extends TAgentVaultAccessBundleActorRef>(
   members: T[],
   {
@@ -381,7 +386,8 @@ export const otherAccessOf = <T extends TAgentVaultAccessBundleActorRef>(
     bundleGrants,
     itemGrants,
     groupIdsByMember,
-    groupNameById
+    groupNameById,
+    adminHolderKeys
   }: {
     // The access bundles that hold the service or skill.
     bundles: TAgentVaultNamedRef[];
@@ -389,9 +395,11 @@ export const otherAccessOf = <T extends TAgentVaultAccessBundleActorRef>(
     bundleGrants: TMemberships[];
     // The direct grants on the service or skill.
     itemGrants: TMemberships[];
-    // The groups each user and machine identity is in, by agentVaultActorKey.
+    // The groups with a live project role that each user and machine identity is in, by agentVaultActorKey.
     groupIdsByMember: Map<string, string[]>;
     groupNameById: Map<string, string>;
+    // The agentVaultActorKey of every member and group holding a live role that reaches every service and skill.
+    adminHolderKeys: Set<string>;
   }
 ): (T & { otherAccess: TAgentVaultOtherAccess })[] => {
   const bundleIdsByHolder = new Map<string, Set<string>>();
@@ -410,6 +418,7 @@ export const otherAccessOf = <T extends TAgentVaultAccessBundleActorRef>(
     return {
       ...member,
       otherAccess: {
+        isAdmin: holders.some((key) => adminHolderKeys.has(key)),
         accessBundles: bundles.filter((bundle) => holders.some((key) => bundleIdsByHolder.get(key)?.has(bundle.id))),
         groups: groupIds
           .filter((id) => groupIdsWithItem.has(id))

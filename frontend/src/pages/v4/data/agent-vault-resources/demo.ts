@@ -804,7 +804,10 @@ const withOtherAccess =
         bundle.members.some((granted) => granted.type === row.type && granted.id === row.id)
       )
       .map(({ id, name }) => ({ id, name }));
-    return { ...row, otherAccess: { accessBundles, groups: [] } };
+    const isAdmin = actors.some(
+      (actor) => actor.type === row.type && actor.id === row.id && actor.role === "admin"
+    );
+    return { ...row, otherAccess: { isAdmin, accessBundles, groups: [] } };
   };
 
 const isGrantedToViewer = (state: State, target: TAgentVaultGrantTarget) =>
