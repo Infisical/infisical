@@ -737,6 +737,7 @@ export const FindingsTable = ({
     window.clearTimeout(intent.current);
     intent.current = window.setTimeout(() => prefetchLocations(findingId), PREFETCH_DWELL_MS);
   };
+  useEffect(() => () => window.clearTimeout(intent.current), []);
   const [change, setChange] = useState<{
     findings: TSecretScanningFinding[];
     status: SecretScanningFindingStatus;
@@ -1028,7 +1029,8 @@ export const FindingsTable = ({
         rowProps={(row) => ({
           onPointerEnter: () => prefetchOnIntent(row.id),
           onPointerLeave: () => window.clearTimeout(intent.current),
-          onFocus: () => prefetchOnIntent(row.id)
+          onFocus: () => prefetchOnIntent(row.id),
+          onBlur: () => window.clearTimeout(intent.current)
         })}
         empty={
           <EmptyState
