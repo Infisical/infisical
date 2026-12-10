@@ -382,6 +382,24 @@ describe("approvalPolicyService review of a revocation by an approver removed fr
     );
   });
 
+  it("tells the requester their request was rejected when the post-rejection routine fails", async () => {
+    const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], {
+      completeDecision: true,
+      queueHangs: true
+    });
+    ctx.postRejectionRoutine.mockRejectedValue(new Error("connection terminated"));
+
+    await expect(
+      ctx.service.rejectRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation)
+    ).rejects.toThrow("connection terminated");
+
+    await vi.waitFor(() =>
+      expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+        expect.objectContaining({ userId: "requester" })
+      ])
+    );
+  });
+
   it("hands the post-rejection routine and the response the rejected request while a replica still shows it pending", async () => {
     const ctx = buildReviewingService([{ actorUserId: "approver-1", isActive: true }], { completeDecision: true });
 
@@ -681,6 +699,21 @@ describe("approvalPolicyService approval of a request's last step", () => {
     await ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation);
 
     expect(ctx.revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the requester their request was approved when the approved action fails", async () => {
+    const ctx = buildApprovingService();
+    ctx.revoke.mockRejectedValue(new Error("connection terminated"));
+
+    await expect(
+      ctx.service.approveRequest("revocation-1", {}, approver, ApprovalPolicyType.CertRevocation)
+    ).rejects.toThrow("connection terminated");
+
+    await vi.waitFor(() =>
+      expect(ctx.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
+        expect.objectContaining({ userId: "requester" })
+      ])
+    );
   });
 
   it("tells the requester their request was approved", async () => {

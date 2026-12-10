@@ -230,6 +230,23 @@ export const approvalPolicyServiceFactory = ({
       $notificationDeps
     );
 
+  // Runs after a decision commits. The requester's notice starts first and isn't awaited, so a failed follow-up step
+  // can't lose it and a stalled queue or mail server can't hold up the step. dispatchApprovalNotification catches its
+  // own errors.
+  const $finishDecision = async ({
+    followUp,
+    ...notice
+  }: {
+    event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
+    request: TApprovalRequests;
+    actorId: string;
+    comment?: string;
+    followUp: () => Promise<void> | undefined;
+  }) => {
+    void $notify(notice);
+    await followUp();
+  };
+
   const $emitEvent = async (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }, tx: Knex) => {
     const event = resources[args.request.type as ApprovalPolicyType]?.buildEvent?.(args);
     if (event) await eventEmitter.emit([event], tx);
@@ -1893,11 +1910,14 @@ export const approvalPolicyServiceFactory = ({
     const newRequest = { ...finalRequest, steps: finalSteps };
 
     // A concurrent approver can complete the request after this commit, so only the call that approved it runs this.
-    // The approved action doesn't wait on the requester's notice, which needs the queue and the mail server;
-    // dispatchApprovalNotification catches its own errors.
     if (updatedRequest.status === ApprovalRequestStatus.Approved) {
-      void $notify({ event: ApprovalNotificationEvent.Approved, request: updatedRequest, actorId: actor.id, comment });
-      await resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor);
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Approved,
+        request: updatedRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postApprovalRoutine?.(newRequest as TApprovalRequest, actor)
+      });
     }
 
     const decorated = await $decorateRequest(newRequest, actor);
@@ -2011,9 +2031,13 @@ export const approvalPolicyServiceFactory = ({
     if (finalRequest) {
       const resource = $resource(finalRequest.type as ApprovalPolicyType);
 
-      await resource.postRejectionRoutine?.(finalRequest as TApprovalRequest);
-      // Not awaited, for the same reason as the approval notice.
-      void $notify({ event: ApprovalNotificationEvent.Rejected, request: finalRequest, actorId: actor.id, comment });
+      await $finishDecision({
+        event: ApprovalNotificationEvent.Rejected,
+        request: finalRequest,
+        actorId: actor.id,
+        comment,
+        followUp: () => resource.postRejectionRoutine?.(finalRequest as TApprovalRequest)
+      });
     }
 
     const decorated = await $decorateRequest({ ...finalRequest, steps: finalSteps }, actor);
