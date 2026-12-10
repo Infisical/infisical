@@ -359,7 +359,7 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
               <FieldLabel htmlFor="proxy-mcp-endpoint">MCP Endpoint</FieldLabel>
               <FieldDescription>
                 Lets apps like Claude and ChatGPT use your MCP services. Start the proxy with{" "}
-                <code className="font-mono text-xs">--mcp-port</code>.
+                <code className="font-mono text-xs whitespace-nowrap">--mcp-port</code>.
               </FieldDescription>
             </FieldContent>
             <Toggle
