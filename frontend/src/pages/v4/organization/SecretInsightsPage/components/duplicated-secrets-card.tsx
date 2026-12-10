@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   Accordion,
   AccordionContent,
@@ -23,10 +23,12 @@ import type {
   TOrgDuplicatedSecretEntry,
   TOrgDuplicatedSecretGroup
 } from "@app/hooks/api/secretInsights/types";
+import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { AccessRestricted, orgPermission } from "../../../access/ui";
 import { ValueTrackingPrompt } from "../../../components/secret-value-search/value-tracking-prompt";
+import { ShowMoreFooter, showingStatus } from "../../../components/show-more-footer";
 import { useV4Adapter } from "../../../data/adapters";
 import { v4Path } from "../../../links";
 
@@ -74,6 +76,18 @@ const columns: DataTableColumn<Entry>[] = [
   }
 ];
 
+const Frame = ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => (
+  <Card
+    variant="framed"
+    title="Duplicated Secrets"
+    hint="Secrets that share the same value, across every project in the organization."
+    footer={footer}
+    footerPlacement="frame"
+  >
+    {children}
+  </Card>
+);
+
 const DuplicateGroups = ({ groups }: { groups: TOrgDuplicatedSecretGroup[] }) => {
   const orgId = useOrgId();
   const navigate = useNavigate();
@@ -83,65 +97,95 @@ const DuplicateGroups = ({ groups }: { groups: TOrgDuplicatedSecretGroup[] }) =>
     [memberProjects]
   );
 
+  const [open, setOpen] = useState<string[]>([]);
+  const items = useMemo(
+    () =>
+      groups.map((group, groupIndex) => ({
+        group,
+        groupIndex,
+        value: `group-${groupIndex}`
+      })),
+    [groups]
+  );
+  const {
+    rows: shown,
+    paged,
+    canShowMore,
+    canShowFewer,
+    showMore,
+    showFewer
+  } = useCollapsedRows(items, { isKept: (item) => open.includes(item.value) });
+
   return (
-    <Accordion type="multiple">
-      {groups.map((group, groupIndex) => {
-        const value = `group-${groupIndex}`;
-        const isCrossProject = group.projectCount > 1;
-        const rows = group.secrets.map((entry, index) => ({
-          ...entry,
-          id: `${entry.projectId}-${entry.key}-${entry.environment.slug}-${entry.secretPath}-${index}`
-        }));
-        return (
-          <AccordionItem key={value} value={value}>
-            <AccordionTrigger>
-              <Inline gap={12} wrap={false}>
-                <InlineGrow>
-                  <Text>{`${group.secrets.length} secrets share an identical value`}</Text>
-                </InlineGrow>
-                <Badge tone="soft">
-                  {isCrossProject
-                    ? `${counted(group.projectCount, "project")}, ${counted(group.locationCount, "location")}`
-                    : counted(group.locationCount, "location")}
-                </Badge>
-              </Inline>
-            </AccordionTrigger>
-            <AccordionContent>
-              <DataTable
-                label={`Secrets sharing value group ${groupIndex + 1}`}
-                rows={rows}
-                columns={columns}
-                stackBelow={640}
-                getRowId={(entry) => entry.id}
-                rowLabel={(entry) => entry.key}
-                rowActions={{
-                  inline: [
-                    {
-                      label: "Go to Secret",
-                      icon: ArrowRightIcon,
-                      disabledReason: (entry) =>
-                        memberProjectIds.has(entry.projectId)
-                          ? undefined
-                          : "You don't have access to this project",
-                      onSelect: (entry) =>
-                        navigate({
-                          to: overview,
-                          params: { orgId, projectId: entry.projectId },
-                          search: {
-                            secretPath: entry.secretPath,
-                            environments: [entry.environment.slug],
-                            search: entry.key
-                          }
-                        })
-                    }
-                  ]
-                }}
-              />
-            </AccordionContent>
-          </AccordionItem>
-        );
-      })}
-    </Accordion>
+    <Frame
+      footer={
+        paged ? (
+          <ShowMoreFooter
+            status={showingStatus(shown.length, items.length, "duplicate groups")}
+            onShowMore={canShowMore ? showMore : undefined}
+            onShowFewer={canShowFewer ? showFewer : undefined}
+          />
+        ) : undefined
+      }
+    >
+      <Accordion type="multiple" value={open} onValueChange={setOpen}>
+        {shown.map(({ group, groupIndex, value }) => {
+          const isCrossProject = group.projectCount > 1;
+          const rows = group.secrets.map((entry, index) => ({
+            ...entry,
+            id: `${entry.projectId}-${entry.key}-${entry.environment.slug}-${entry.secretPath}-${index}`
+          }));
+          return (
+            <AccordionItem key={value} value={value}>
+              <AccordionTrigger>
+                <Inline gap={12} wrap={false}>
+                  <InlineGrow>
+                    <Text>{`${group.secrets.length} secrets share an identical value`}</Text>
+                  </InlineGrow>
+                  <Badge tone="soft">
+                    {isCrossProject
+                      ? `${counted(group.projectCount, "project")}, ${counted(group.locationCount, "location")}`
+                      : counted(group.locationCount, "location")}
+                  </Badge>
+                </Inline>
+              </AccordionTrigger>
+              <AccordionContent>
+                <DataTable
+                  label={`Secrets sharing value group ${groupIndex + 1}`}
+                  rows={rows}
+                  columns={columns}
+                  stackBelow={640}
+                  getRowId={(entry) => entry.id}
+                  rowLabel={(entry) => entry.key}
+                  rowActions={{
+                    inline: [
+                      {
+                        label: "Go to Secret",
+                        icon: ArrowRightIcon,
+                        disabledReason: (entry) =>
+                          memberProjectIds.has(entry.projectId)
+                            ? undefined
+                            : "You don't have access to this project",
+                        onSelect: (entry) =>
+                          navigate({
+                            to: overview,
+                            params: { orgId, projectId: entry.projectId },
+                            search: {
+                              secretPath: entry.secretPath,
+                              environments: [entry.environment.slug],
+                              search: entry.key
+                            }
+                          })
+                      }
+                    ]
+                  }}
+                />
+              </AccordionContent>
+            </AccordionItem>
+          );
+        })}
+      </Accordion>
+    </Frame>
   );
 };
 
@@ -149,31 +193,51 @@ const DuplicatedSecretsBody = ({ orgId }: { orgId: string }) => {
   const insights = useV4Adapter("secretInsights");
   const { data: status, isPending: isStatusPending } = insights.useOrgValueTrackingStatus(orgId);
   const isTrackingOn = status?.status === "completed";
-  const { data, isPending, error } = insights.useOrgDuplication(orgId, { enabled: isTrackingOn });
+  const { data, isPending, error } = insights.useOrgDuplication(orgId, {
+    enabled: isTrackingOn
+  });
 
-  if (isStatusPending) return <Skeleton height={200} />;
+  if (isStatusPending)
+    return (
+      <Frame>
+        <Skeleton height={200} />
+      </Frame>
+    );
   if (!isTrackingOn)
     return (
-      <ValueTrackingPrompt
-        orgId={orgId}
-        status={status}
-        feature={FEATURE}
-        title="Duplicate detection is off"
-        description="Finds secrets that share a value across the organization."
-      />
+      <Frame>
+        <ValueTrackingPrompt
+          orgId={orgId}
+          status={status}
+          feature={FEATURE}
+          title="Duplicate detection is off"
+          description="Finds secrets that share a value across the organization."
+        />
+      </Frame>
     );
-  if (isPending) return <Skeleton height={280} />;
+  if (isPending)
+    return (
+      <Frame>
+        <Skeleton height={280} />
+      </Frame>
+    );
   if (error)
     return (
-      <EmptyState
-        size="sm"
-        icon="alert"
-        title="Duplicated secrets didn't load"
-        description="Reload the page to try again."
-      />
+      <Frame>
+        <EmptyState
+          size="sm"
+          icon="alert"
+          title="Duplicated secrets didn't load"
+          description="Reload the page to try again."
+        />
+      </Frame>
     );
   if (!data?.groups.length)
-    return <EmptyState size="sm" icon="check-c" title="No duplicated secrets found" />;
+    return (
+      <Frame>
+        <EmptyState size="sm" icon="check-c" title="No duplicated secrets found" />
+      </Frame>
+    );
   return <DuplicateGroups groups={data.groups} />;
 };
 
@@ -185,24 +249,17 @@ export const DuplicatedSecretsCard = () => {
     OrgPermissionSubjects.SecretsManagementInsights
   );
 
+  if (canSearchAllValues) return <DuplicatedSecretsBody orgId={orgId} />;
   return (
-    <Card
-      variant="framed"
-      title="Duplicated Secrets"
-      hint="Secrets that share the same value, across every project in the organization."
-    >
-      {canSearchAllValues ? (
-        <DuplicatedSecretsBody orgId={orgId} />
-      ) : (
-        <AccessRestricted
-          missing={[
-            orgPermission(
-              OrgPermissionSecretsManagementInsightsActions.SearchAllSecretValues,
-              OrgPermissionSubjects.SecretsManagementInsights
-            )
-          ]}
-        />
-      )}
-    </Card>
+    <Frame>
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgPermissionSecretsManagementInsightsActions.SearchAllSecretValues,
+            OrgPermissionSubjects.SecretsManagementInsights
+          )
+        ]}
+      />
+    </Frame>
   );
 };

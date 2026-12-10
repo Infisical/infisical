@@ -15,11 +15,12 @@ import type {
   TOrgProjectInsightWarnings,
   TOrgProjectsInsights
 } from "@app/hooks/api/secretInsights/types";
+import { useCollapsedRows } from "@app/hooks/useCollapsedRows";
 
 import { useOrgId } from "../../../access/permissions";
+import { showingStatus } from "../../../components/show-more-footer";
 import { v4Path } from "../../../links";
 
-const COLLAPSED_ROW_COUNT = 4;
 const NEEDS_ATTENTION = "needs-attention";
 const ALL_PROJECTS = "all-projects";
 
@@ -35,9 +36,21 @@ const WARNING_BADGES: {
   tone: BadgeTone;
   label: (count: number) => string;
 }[] = [
-  { key: "failedRotations", tone: "bad", label: (count) => counted(count, "failed rotation") },
-  { key: "failedSyncs", tone: "warn", label: (count) => counted(count, "failed sync") },
-  { key: "orphanedLeases", tone: "bad", label: (count) => counted(count, "orphaned lease") },
+  {
+    key: "failedRotations",
+    tone: "bad",
+    label: (count) => counted(count, "failed rotation")
+  },
+  {
+    key: "failedSyncs",
+    tone: "warn",
+    label: (count) => counted(count, "failed sync")
+  },
+  {
+    key: "orphanedLeases",
+    tone: "bad",
+    label: (count) => counted(count, "orphaned lease")
+  },
   {
     key: "duplicatedSecrets",
     tone: "soft",
@@ -73,7 +86,6 @@ export const ProjectsInsightsCard = ({
 }) => {
   const orgId = useOrgId();
   const [search, setSearch] = useState("");
-  const [showAll, setShowAll] = useState(false);
   const [view, setView] = useState(NEEDS_ATTENTION);
 
   const filtered = useMemo(() => {
@@ -92,10 +104,10 @@ export const ProjectsInsightsCard = ({
   }, [data.projects, search, view]);
 
   const isSearching = search.trim().length > 0;
-  const rows = showAll || isSearching ? filtered : filtered.slice(0, COLLAPSED_ROW_COUNT);
-
-  const paged = !isSearching && (hasMore || filtered.length > COLLAPSED_ROW_COUNT);
-  const canShowMore = paged && (hasMore || !showAll);
+  const { rows, total, paged, canShowMore, canShowFewer, showMore, showFewer } = useCollapsedRows(
+    filtered,
+    { hasMore, disabled: isSearching }
+  );
 
   const empty = () => {
     if (isSearching) return <NoResultsState onClear={() => setSearch("")} />;
@@ -115,7 +127,10 @@ export const ProjectsInsightsCard = ({
       render: (project) => (
         <RowLink
           chevron
-          link={{ to: projectInsights, params: { orgId, projectId: project.projectId } }}
+          link={{
+            to: projectInsights,
+            params: { orgId, projectId: project.projectId }
+          }}
         >
           {project.projectName}
         </RowLink>
@@ -185,22 +200,20 @@ export const ProjectsInsightsCard = ({
         rowLabel={(project) => project.projectName}
         empty={empty()}
         persistentStatus={
-          paged
-            ? `Showing ${rows.length.toLocaleString()} of ${filtered.length.toLocaleString()}${hasMore ? "+" : ""} projects`
-            : undefined
+          paged ? showingStatus(rows.length, total, "projects", hasMore) : undefined
         }
         loadMore={
           canShowMore
             ? {
                 loading: isLoadingMore,
                 onClick: () => {
-                  setShowAll(true);
+                  showMore();
                   if (hasMore) onLoadMore();
                 }
               }
             : undefined
         }
-        showFewer={paged && showAll ? { onClick: () => setShowAll(false) } : undefined}
+        showFewer={canShowFewer ? { onClick: showFewer } : undefined}
       />
     </Card>
   );
