@@ -11,9 +11,8 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inset } from "@infisical/cipher/ui/inset";
+import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { Select } from "@infisical/cipher/ui/select";
 import { SmallText } from "@infisical/cipher/ui/text";
 
@@ -249,7 +248,19 @@ export function CreateImportFlow({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add secret import</DialogTitle>
-          <DialogDescription>Changes at the source show up in the destination.</DialogDescription>
+          <DialogDescription className={styles.destination}>
+            Into
+            <Badge tone="outline" collapse>
+              {scope.environments.find((entry) => entry.value === destination)?.label ??
+                destination}
+            </Badge>
+            <MiddleTruncate
+              className={styles.destinationPath}
+              keepEnd={Math.min(scope.path.length - scope.path.lastIndexOf("/"), 24)}
+            >
+              {scope.path}
+            </MiddleTruncate>
+          </DialogDescription>
         </DialogHeader>
         <form
           id="create-import-flow"
@@ -260,17 +271,6 @@ export function CreateImportFlow({
             submit();
           }}
         >
-          <Inset hang className={styles.destination}>
-            <SmallText muted>Import into</SmallText>
-            <Badge tone="outline" icon="layers" collapse>
-              {scope.environments.find((entry) => entry.value === destination)?.label ??
-                destination}
-            </Badge>
-            <span className={styles.destinationPath} title={scope.path}>
-              <Icon name="folder" size="var(--cipher-size-icon-small)" />
-              <span>{scope.path}</span>
-            </span>
-          </Inset>
           {grants.length > 0 && (
             <Field label="Source project">
               <Combobox

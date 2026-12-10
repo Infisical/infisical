@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AxiosError } from "axios";
-import { FolderIcon, InfoIcon, Key, LayersIcon } from "lucide-react";
+import { InfoIcon, Key } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
@@ -489,21 +489,18 @@ export const CreateSecretImportForm = ({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Add Secret Import</DialogTitle>
-          <DialogDescription>
-            Import secrets from this project or from another project that has granted you access.
+          <DialogDescription className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0">Into</span>
+            <Badge variant="neutral" isTruncatable>
+              <span className="truncate">
+                {environments.find((env) => env.slug === environment)?.name ?? environment}
+              </span>
+            </Badge>
+            <span className="truncate" title={secretPath}>
+              {secretPath}
+            </span>
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <span className="shrink-0 text-muted">Import into</span>
-          <Badge variant="neutral" isTruncatable>
-            <LayersIcon />
-            <span className="truncate">
-              {environments.find((env) => env.slug === environment)?.name ?? environment}
-            </span>
-          </Badge>
-          <FolderIcon className="size-3.5 shrink-0 text-folder" />
-          <span className="truncate">{secretPath}</span>
-        </div>
         {showSourceStep ? (
           <Tabs
             value={importSource}
