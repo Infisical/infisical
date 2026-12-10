@@ -45,6 +45,7 @@ import {
 } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { useV4Session } from "../session/contract";
 import type { MemberCandidate, PkiApplicationsAdapter } from "./contract";
 import { enrollmentLive } from "./live-enrollment";
 
@@ -52,6 +53,20 @@ const candidates = <T>(
   query: { data?: T[]; isPending: boolean; error: unknown },
   toCandidate: (entry: T) => MemberCandidate
 ) => ({ data: query.data?.map(toCandidate), isPending: query.isPending, error: query.error });
+
+const useJoinApplication = () => {
+  const { user } = useV4Session();
+  const addUserMembers = useAddPkiApplicationUserMembers();
+  return {
+    isPending: addUserMembers.isPending,
+    mutateAsync: ({ applicationId }: { applicationId: string }) =>
+      addUserMembers.mutateAsync({
+        applicationId,
+        userIds: [user.id],
+        role: "admin"
+      })
+  };
+};
 
 export const pkiApplicationsLive: PkiApplicationsAdapter = {
   ...enrollmentLive,
@@ -141,6 +156,7 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
   useDetachProfile: useDetachPkiApplicationProfile,
   useAddMember: useAddPkiApplicationMember,
   useAddUserMembers: useAddPkiApplicationUserMembers,
+  useJoinApplication,
   useUpdateMemberRole: useUpdatePkiApplicationMemberRole,
   useRemoveMember: useRemovePkiApplicationMember,
   useCancelCertificateRequest,
