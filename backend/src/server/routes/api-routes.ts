@@ -17,7 +17,7 @@ import { readLimit } from "@app/server/config/rateLimiter";
 import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
 import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
-import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
+import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/services/oauth-client/oauth-client-fns";
 
 import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";
@@ -103,7 +103,7 @@ export const registerApiRoutes = async (
     // register special routes
     await server.register(registerCertificateEstRouter, { prefix: "/.well-known/est" });
     await server.register(registerOauthServerMetadataRouter, { prefix: "/.well-known/oauth-authorization-server" });
-    await server.register(registerMcpResourceMetadataRouter, { prefix: "/.well-known/oauth-protected-resource" });
+    await server.register(registerMcpResourceMetadataRouter, { prefix: MCP_RESOURCE_METADATA_PATH });
     await server.register(registerMcpRouter, { prefix: MCP_ENDPOINT_PATH });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });
     await server.register(registerMicrosoftAutoenrollmentRouter);

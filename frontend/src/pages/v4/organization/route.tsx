@@ -9,8 +9,9 @@ import { V4OrganizationLayout } from "./V4OrganizationLayout";
 
 export const Route = createFileRoute("/v4/organizations/$orgId")({
   beforeLoad: async ({ context, params, location, matches }) => {
-    const { isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
+    const { assertDemoAvailable, isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../mode");
     if (params.orgId === V4_DEMO_ORG_ID) {
+      assertDemoAvailable();
       const { demoAdapters } = await import("../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }

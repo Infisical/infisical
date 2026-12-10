@@ -1,7 +1,7 @@
 import acme from "acme-client";
-import { UnrecoverableError } from "bullmq";
+import { DelayedError, Job, UnrecoverableError } from "bullmq";
 
-import { TCertificateRequests } from "@app/db/schemas";
+import { TCertificateRequests, TCertificates } from "@app/db/schemas";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -40,7 +40,13 @@ import {
   calculateFinalRenewBeforeDays,
   resolveEffectiveApiConfig
 } from "../certificate-common/certificate-issuance-utils";
-import { CertificateRequestCancelledError } from "../certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  CertificateRequestCancelledError,
+  EXTERNAL_CA_RECHECK_INTERVAL_MS,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "../certificate-common/certificate-request-errors";
 import { reportCertificateIssued } from "../certificate-common/certificate-telemetry-fns";
 import {
   DigiCertExternalMetadataSchema,
@@ -73,7 +79,9 @@ import { runWithAcmeCancellation } from "./acme/acme-cancellation";
 import {
   ACME_ORDER_TIMEOUT_MS,
   AcmeOrderTimeoutError,
+  AcmeOrderFinalizedError,
   AcmeRateLimitError,
+  AcmeTransientError,
   isAcmeRateLimitError,
   runWithAcmeOrderTimeout
 } from "./acme/acme-certificate-authority-errors";
@@ -82,20 +90,32 @@ import { ADCSCertificateAuthorityFns } from "./adcs/adcs-certificate-authority-f
 import { AcmPendingError, AcmTerminalError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
 import { AwsAcmPublicCaCertificateAuthorityFns } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { AwsPcaCertificateAuthorityFns } from "./aws-pca/aws-pca-certificate-authority-fns";
+import { AwsPcaCertificateRequestMetadataSchema } from "./aws-pca/aws-pca-certificate-authority-schemas";
+import { TAwsPcaCertificateOrderResume } from "./aws-pca/aws-pca-certificate-authority-types";
 import { AzureAdCsCertificateAuthorityFns } from "./azure-ad-cs/azure-ad-cs-certificate-authority-fns";
+import { AzureAdCsCertificateRequestMetadataSchema } from "./azure-ad-cs/azure-ad-cs-certificate-authority-schemas";
+import { TAzureAdCsCertificateOrderResume } from "./azure-ad-cs/azure-ad-cs-certificate-authority-types";
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
+import { awsTransientCaError, isAwsTransientError } from "./certificate-authority-errors";
 import { keyAlgorithmToAlgCfg } from "./certificate-authority-fns";
 import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
 } from "./digicert/digicert-certificate-authority-fns";
+import { DigiCertDcvRecheckMetadataSchema } from "./digicert/digicert-certificate-authority-schemas";
 import { TDigiCertCertificateRequestMetadata } from "./digicert/digicert-certificate-authority-types";
-import { appendDomainValidationFailures, digiCertDomainValidationFactory } from "./digicert/digicert-domain-validation";
+import {
+  appendDomainValidationFailures,
+  DCV_RECHECK_INTERVAL_MS,
+  DCV_RECHECK_WINDOW_MS,
+  digiCertDomainValidationFactory
+} from "./digicert/digicert-domain-validation";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
+import { VenafiTppCertificateRequestMetadataSchema } from "./venafi-tpp/venafi-tpp-certificate-authority-schemas";
 
 const base64UrlToBase64 = (base64url: string): string => {
   let base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
@@ -145,6 +165,18 @@ const extractProfileTemplate = async (
   return undefined;
 };
 
+const isCertificateRequestNoLongerPending = (status: string) =>
+  status !== CertificateRequestStatus.PENDING && status !== CertificateRequestStatus.PENDING_VALIDATION;
+
+const parseCertificateRequestMetadata = (metadata?: string | null): unknown => {
+  if (!metadata) return undefined;
+  try {
+    return JSON.parse(metadata) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
 export type TIssueCertificateFromProfileJobData = {
   certificateId: string;
   profileId?: string;
@@ -170,6 +202,8 @@ export type TIssueCertificateFromProfileJobData = {
   applicationId?: string;
   basicConstraints?: { isCA: boolean; pathLength?: number | null } | null;
   customExtensions?: TResolvedCustomExtension[];
+  acmeWaitStartedAt?: string;
+  acmOrderAccepted?: boolean;
 };
 
 type TCertificateIssuanceQueueFactoryDep = {
@@ -206,7 +240,12 @@ type TCertificateIssuanceQueueFactoryDep = {
   >;
   certificateRequestDAL?: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "setPendingMessage" | "transitionToPendingValidation" | "attachCertificateIfUnlinked"
+    | "updateById"
+    | "findById"
+    | "setPendingMessage"
+    | "transitionToPendingValidation"
+    | "saveExternalCaResumeState"
+    | "attachCertificateIfUnlinked"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -390,6 +429,19 @@ export const certificateIssuanceQueueFactory = ({
     gatewayPoolService
   });
 
+  const encryptPrivateKey = async (projectId: string, privateKey: string) => {
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
+    const { cipherTextBlob } = await kmsEncryptor({ plainText: Buffer.from(privateKey) });
+    return cipherTextBlob;
+  };
+
+  const decryptPrivateKey = async (projectId: string, encryptedPrivateKey: Buffer) => {
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+    return (await kmsDecryptor({ cipherTextBlob: encryptedPrivateKey })).toString("utf8");
+  };
+
   /**
    * Queue a certificate issuance job.
    */
@@ -426,7 +478,9 @@ export const certificateIssuanceQueueFactory = ({
   const processCertificateIssuanceJobs = async (
     data: TIssueCertificateFromProfileJobData,
     signal?: AbortSignal,
-    attemptsMade = 0
+    attemptsMade = 0,
+    job?: Pick<Job, "moveToDelayed" | "updateData" | "opts">,
+    token?: string
   ) => {
     const {
       certificateId,
@@ -469,10 +523,7 @@ export const certificateIssuanceQueueFactory = ({
       // it awaiting approval, which reads as cancelled.
       const current = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
       if (!current) return false;
-      return (
-        current.status !== CertificateRequestStatus.PENDING &&
-        current.status !== CertificateRequestStatus.PENDING_VALIDATION
-      );
+      return isCertificateRequestNoLongerPending(current.status);
     };
 
     // DigiCert and GoDaddy attach the certificate later in their processors, so a pending order
@@ -483,11 +534,22 @@ export const certificateIssuanceQueueFactory = ({
     let isFinalizedByDigiCert = false;
     // Infisical's own checks run before any CA call, so a failure there mustn't be reported as the CA's.
     let failureStage = CaOperationFailureStage.Infisical;
+    let externalCaWaitStartedAt: Date | undefined;
+    let acmOrderAcceptedSaved = Boolean(data.acmOrderAccepted);
+    const markAcmOrderAccepted = async () => {
+      if (!job || acmOrderAcceptedSaved) return;
+      await job.updateData({ ...data, acmOrderAccepted: true });
+      acmOrderAcceptedSaved = true;
+    };
 
     try {
       logger.info(`Processing certificate issuance job for [certificateId=${certificateId}] [caId=${caId}]`);
 
-      if (await isCancelled()) {
+      const requestAtStart =
+        certificateRequestId && certificateRequestDAL
+          ? await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode())
+          : undefined;
+      if (requestAtStart && isCertificateRequestNoLongerPending(requestAtStart.status)) {
         logger.info(
           `Skipping issuance — certificate request is no longer pending [certificateRequestId=${certificateRequestId}]`
         );
@@ -500,12 +562,52 @@ export const certificateIssuanceQueueFactory = ({
         });
       }
 
-      if (isRenewal && originalCertificateId && attemptsMade === 0) {
-        const originalCertificate = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
-        if (originalCertificate) assertCertificateNotDeleted(originalCertificate);
+      const requestMetadata = parseCertificateRequestMetadata(requestAtStart?.metadata);
+      const venafiTppResume = VenafiTppCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.venafiTpp;
+      const awsPcaResume = AwsPcaCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.awsPca;
+      const azureAdCsResume = AzureAdCsCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.azureAdCs;
+      const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume;
+      const digicertDcvResume = DigiCertDcvRecheckMetadataSchema.safeParse(requestMetadata).data?.digicertDcv;
+      if (externalCaResume) externalCaWaitStartedAt = new Date(externalCaResume.waitStartedAt);
+
+      const resumesSubmittedOrder = Boolean(
+        venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
+      );
+      const isAcmValidationRetry = Boolean(data.acmOrderAccepted);
+      const assertOriginalUnchangedSinceRequest = async (originalCertificate: TCertificates) => {
+        assertCertificateNotDeleted(originalCertificate);
+        if (originalCertificate.revokedAt) {
+          throw new BadRequestError({
+            message: `Certificate '${originalCertificate.commonName ?? originalCertificate.id}' was revoked, so it wasn't renewed.`
+          });
+        }
+        const requestedAt = requestAtStart?.createdAt;
+        if (!requestedAt || !originalCertificate.renewedByCertificateId) return;
+        if (requestAtStart?.enrollmentType === EnrollmentType.SCEP) return;
+        const successor = await certificateDAL.findById(
+          originalCertificate.renewedByCertificateId,
+          certificateDAL.primaryNode()
+        );
+        if (successor && successor.createdAt > requestedAt) {
+          throw new BadRequestError({
+            message: `Certificate '${originalCertificate.commonName ?? originalCertificate.id}' was renewed by another request after this renewal was requested, so this renewal was stopped. Renew the newer certificate instead.`
+          });
+        }
+      };
+      const findOriginalCertificate = async () =>
+        isRenewal && originalCertificateId
+          ? certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode())
+          : undefined;
+      if (!resumesSubmittedOrder && !isAcmValidationRetry) {
+        const originalCertificate = await findOriginalCertificate();
+        if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
       }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+      const resumePrivateKey =
+        externalCaResume && requestAtStart?.encryptedPrivateKey
+          ? await decryptPrivateKey(ca.projectId, requestAtStart.encryptedPrivateKey)
+          : undefined;
       if (ca.status !== CaStatus.ACTIVE) {
         throw new BadRequestError({
           message:
@@ -524,7 +626,26 @@ export const certificateIssuanceQueueFactory = ({
         : "";
 
       failureStage = CaOperationFailureStage.Ca;
-      await setPending("Starting certificate issuance");
+      if (!externalCaResume) await setPending("Starting certificate issuance");
+
+      const renewalLink = isRenewal && originalCertificateId ? { isRenewal: true, originalCertificateId } : {};
+      let upstreamOrderSaved = resumesSubmittedOrder;
+      const saveExternalCaResumeState = async (
+        buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
+        privateKey?: string,
+        upstreamOrderId?: string
+      ) => {
+        if (!certificateRequestId || !certificateRequestDAL) return;
+        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
+        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
+        const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
+          metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
+          ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) })
+        });
+        if (!saved) throw new CertificateRequestCancelledError();
+        externalCaWaitStartedAt = waitStartedAt;
+        if (upstreamOrderId) upstreamOrderSaved = true;
+      };
 
       if (ca.externalCa?.type === CaType.ACME) {
         let certificateCsr: string;
@@ -586,6 +707,28 @@ export const certificateIssuanceQueueFactory = ({
             )
           );
         } catch (acmeError) {
+          if (acmeError instanceof AcmeTransientError && job) {
+            const acmeWaitStartedAt = data.acmeWaitStartedAt ?? new Date().toISOString();
+            if (!data.acmeWaitStartedAt) await job.updateData({ ...data, acmeWaitStartedAt });
+            externalCaWaitStartedAt = new Date(acmeWaitStartedAt);
+            const recheckInMs = Math.max(acmeError.retryAfterMs ?? 0, EXTERNAL_CA_RECHECK_INTERVAL_MS);
+            const retryAt = acmeError.retryAfterMs ? new Date(Date.now() + acmeError.retryAfterMs) : undefined;
+            const fitsInLimit = Date.now() + recheckInMs < externalCaWaitStartedAt.getTime() + ACME_ORDER_TIMEOUT_MS;
+            if (acmeError.isRateLimit && (!retryAt || !fitsInLimit)) {
+              throw new AcmeRateLimitError(
+                `ACME CA rate-limited the order: ${acmeError.message}${retryAt ? `. Retry after ${retryAt.toISOString()}` : ""}`
+              );
+            }
+            const limitMinutes = ACME_ORDER_TIMEOUT_MS / 60_000;
+            throw new ExternalCaPendingError({
+              message: `Waiting to retry the ACME certificate authority: ${acmeError.message}`,
+              timeoutMessage: retryAt
+                ? `The ACME certificate authority asked to retry after ${retryAt.toISOString()}, past the ${limitMinutes} minute limit for an order. Last error: ${acmeError.message}`
+                : `The ACME certificate authority didn't accept the order within ${limitMinutes} minutes. Last error: ${acmeError.message}`,
+              waitLimitMs: ACME_ORDER_TIMEOUT_MS,
+              retryAfterMs: recheckInMs
+            });
+          }
           if (isAcmeRateLimitError(acmeError)) {
             const message = acmeError instanceof Error ? acmeError.message : String(acmeError);
             throw new AcmeRateLimitError(`ACME CA rate-limited the order: ${message}`);
@@ -639,7 +782,7 @@ export const certificateIssuanceQueueFactory = ({
           }
         }
       } else if (ca.externalCa?.type === CaType.AZURE_AD_CS) {
-        await setPending("Submitting the request to Azure AD CS");
+        if (!externalCaResume) await setPending("Submitting the request to Azure AD CS");
         const template = await extractProfileTemplate(certificateProfileDAL, profileId);
 
         const azureParams = {
@@ -656,7 +799,19 @@ export const certificateIssuanceQueueFactory = ({
           originalCertificateId,
           template,
           ...(csr && { csr }),
-          isCancelled
+          isCancelled,
+          ...(azureAdCsResume && {
+            resume: {
+              requestId: azureAdCsResume.requestId,
+              ...(resumePrivateKey && { privateKey: resumePrivateKey })
+            }
+          }),
+          onSubmitted: ({ requestId, privateKey }: TAzureAdCsCertificateOrderResume) =>
+            saveExternalCaResumeState(
+              (waitStartedAt) => ({ azureAdCs: { requestId, waitStartedAt, ...renewalLink } }),
+              privateKey,
+              requestId
+            )
         };
 
         if (await isCancelled()) {
@@ -804,7 +959,19 @@ export const certificateIssuanceQueueFactory = ({
           country,
           state,
           locality,
-          isCancelled
+          isCancelled,
+          onRenewalAccepted: markAcmOrderAccepted,
+          renewalAccepted: isAcmValidationRetry,
+          canWriteForRenewal: async ({ submitsRenewal }: { submitsRenewal: boolean }) => {
+            if (submitsRenewal && (await isCancelled())) throw new CertificateRequestCancelledError();
+            const originalCertificate = await findOriginalCertificate();
+            if (!originalCertificate) return true;
+            if (!submitsRenewal) return !originalCertificate.deletedAt;
+            failureStage = CaOperationFailureStage.Infisical;
+            await assertOriginalUnchangedSinceRequest(originalCertificate);
+            failureStage = CaOperationFailureStage.Ca;
+            return true;
+          }
         };
 
         if (await isCancelled()) {
@@ -812,7 +979,10 @@ export const certificateIssuanceQueueFactory = ({
           return;
         }
 
-        const acmResult = await awsAcmPublicCaFns.orderCertificate(acmParams);
+        const acmResult = await awsAcmPublicCaFns.orderCertificate(acmParams).catch((error: unknown) => {
+          if (isAwsTransientError(error)) throw awsTransientCaError("AWS Certificate Manager", error as Error);
+          throw error;
+        });
 
         if (await isCancelled()) {
           logger.info(`Cancelled after AWS ACM Public CA order [certificateRequestId=${certificateRequestId}]`);
@@ -857,7 +1027,7 @@ export const certificateIssuanceQueueFactory = ({
           }
         }
       } else if (ca.externalCa?.type === CaType.AWS_PCA) {
-        await setPending("Submitting the request to AWS Private CA");
+        if (!externalCaResume) await setPending("Submitting the request to AWS Private CA");
         const awsPcaParams = {
           caId,
           profileId,
@@ -879,7 +1049,20 @@ export const certificateIssuanceQueueFactory = ({
           locality,
           basicConstraints,
           customExtensions,
-          isCancelled
+          isCancelled,
+          ...(awsPcaResume && {
+            resume: {
+              certificateArn: awsPcaResume.certificateArn,
+              ...(resumePrivateKey && { privateKey: resumePrivateKey })
+            }
+          }),
+          onSubmitted: async ({ certificateArn, privateKey }: TAwsPcaCertificateOrderResume) => {
+            await saveExternalCaResumeState(
+              (waitStartedAt) => ({ awsPca: { certificateArn, waitStartedAt, ...renewalLink } }),
+              privateKey,
+              certificateArn
+            );
+          }
         };
 
         if (await isCancelled()) {
@@ -971,12 +1154,6 @@ export const certificateIssuanceQueueFactory = ({
           ...(csr && { csr })
         };
 
-        const encryptPrivateKey = async (privateKey: string) => {
-          const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
-          const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
-          const { cipherTextBlob } = await kmsEncryptor({ plainText: Buffer.from(privateKey) });
-          return cipherTextBlob;
-        };
         let domainValidationFailures: string[] = [];
         const withRenewalMetadata = (metadata: TDigiCertCertificateRequestMetadata) => ({
           ...metadata,
@@ -988,16 +1165,39 @@ export const certificateIssuanceQueueFactory = ({
         });
 
         const validateDomainsBeforeOrder: TDigiCertBeforeOrderHook = async (order) => {
-          domainValidationFailures = await digicertDomainValidation.validateDomainsBeforeOrder({
+          const { failures, unconfirmedDomainIds } = await digicertDomainValidation.validateDomainsBeforeOrder({
             ...order,
             onProgress: setPending,
-            isCancelled
+            isCancelled,
+            recheckDomainIds: digicertDcvResume?.domainIds
           });
+          domainValidationFailures = failures;
           if (await isCancelled()) throw new CertificateRequestCancelledError();
+
+          const unconfirmedZones = Object.keys(unconfirmedDomainIds);
+          const dcvWaitStartedAt = digicertDcvResume?.waitStartedAt ?? new Date().toISOString();
+          if (
+            unconfirmedZones.length &&
+            job &&
+            token &&
+            Date.now() + DCV_RECHECK_INTERVAL_MS < Date.parse(dcvWaitStartedAt) + DCV_RECHECK_WINDOW_MS
+          ) {
+            const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
+              metadataPatch: { digicertDcv: { domainIds: unconfirmedDomainIds, waitStartedAt: dcvWaitStartedAt } }
+            });
+            if (!saved) throw new CertificateRequestCancelledError();
+            externalCaWaitStartedAt = new Date(dcvWaitStartedAt);
+            throw new ExternalCaPendingError({
+              message: `Waiting for DigiCert to confirm the persistent DNS TXT record for ${unconfirmedZones.join(", ")}`,
+              timeoutMessage: `DigiCert didn't confirm the persistent DNS TXT record for ${unconfirmedZones.join(", ")}. Request the certificate again.`,
+              waitLimitMs: DCV_RECHECK_WINDOW_MS + DCV_RECHECK_INTERVAL_MS,
+              retryAfterMs: DCV_RECHECK_INTERVAL_MS
+            });
+          }
           await setPending("Submitting the request to DigiCert");
         };
         const withDomainValidationFailures = (error: unknown) => {
-          if (error instanceof Error) {
+          if (error instanceof Error && !(error instanceof ExternalCaPendingError)) {
             // eslint-disable-next-line no-param-reassign
             error.message = appendDomainValidationFailures(error.message, domainValidationFailures);
           }
@@ -1020,7 +1220,7 @@ export const certificateIssuanceQueueFactory = ({
                   originalCertificateId,
                   onBeforeOrder: validateDomainsBeforeOrder,
                   onBeforeSubmit: async ({ metadata, privateKey }) => {
-                    encryptedPrivateKey = privateKey ? await encryptPrivateKey(privateKey) : undefined;
+                    encryptedPrivateKey = privateKey ? await encryptPrivateKey(ca.projectId, privateKey) : undefined;
                     const transitioned = await certificateRequestDAL.transitionToPendingValidation(
                       certificateRequestId,
                       {
@@ -1075,7 +1275,9 @@ export const certificateIssuanceQueueFactory = ({
             });
           }
         } else {
-          if (digicertResult.privateKey) encryptedPrivateKey = await encryptPrivateKey(digicertResult.privateKey);
+          if (digicertResult.privateKey) {
+            encryptedPrivateKey = await encryptPrivateKey(ca.projectId, digicertResult.privateKey);
+          }
 
           const transitioned = await certificateRequestDAL.transitionToPendingValidation(certificateRequestId, {
             metadata: JSON.stringify(withRenewalMetadata(digicertResult.metadata)),
@@ -1205,13 +1407,9 @@ export const certificateIssuanceQueueFactory = ({
           return;
         }
 
-        let encryptedPrivateKey: Buffer | undefined;
-        if (godaddyResult.privateKey) {
-          const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
-          const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
-          const { cipherTextBlob } = await kmsEncryptor({ plainText: Buffer.from(godaddyResult.privateKey) });
-          encryptedPrivateKey = cipherTextBlob;
-        }
+        const encryptedPrivateKey = godaddyResult.privateKey
+          ? await encryptPrivateKey(ca.projectId, godaddyResult.privateKey)
+          : undefined;
 
         const metadataWithRenewal = {
           ...godaddyResult.metadata,
@@ -1241,7 +1439,7 @@ export const certificateIssuanceQueueFactory = ({
           `GoDaddy order placed, awaiting validation [certificateRequestId=${certificateRequestId}] [godaddyCertificateId=${godaddyResult.metadata.godaddy.certificateId}]`
         );
       } else if (ca.externalCa?.type === CaType.VENAFI_TPP) {
-        await setPending("Submitting the request to Venafi TPP");
+        if (!externalCaResume) await setPending("Submitting the request to Venafi TPP");
         const venafiTppParams = {
           caId,
           profileId,
@@ -1260,7 +1458,19 @@ export const certificateIssuanceQueueFactory = ({
           country,
           state,
           locality,
-          isCancelled
+          isCancelled,
+          ...(venafiTppResume && {
+            resume: {
+              certificateDN: venafiTppResume.certificateDN,
+              ...(resumePrivateKey && { privateKey: resumePrivateKey })
+            }
+          }),
+          onSubmitted: ({ certificateDN, privateKey }: { certificateDN?: string; privateKey?: string }) =>
+            saveExternalCaResumeState(
+              (waitStartedAt) => ({ venafiTpp: { certificateDN, waitStartedAt, ...renewalLink } }),
+              privateKey,
+              certificateDN
+            )
         };
 
         if (await isCancelled()) {
@@ -1446,7 +1656,23 @@ export const certificateIssuanceQueueFactory = ({
           operation: issuanceOperation
         });
       }
-    } catch (error: unknown) {
+    } catch (caught: unknown) {
+      const recheckInMs =
+        caught instanceof ExternalCaPendingError && externalCaWaitStartedAt
+          ? caught.nextRecheckInMs(externalCaWaitStartedAt.getTime())
+          : undefined;
+      if (caught instanceof ExternalCaPendingError && job && token && recheckInMs !== undefined) {
+        await setPending(caught.message);
+        logger.info(
+          `External CA hasn't issued the certificate yet, checking again in ${Math.ceil(recheckInMs / 1000)}s [certificateRequestId=${certificateRequestId}] [caId=${caId}]`
+        );
+        await job.moveToDelayed(Date.now() + recheckInMs, token);
+        throw new DelayedError();
+      }
+
+      const error =
+        caught instanceof ExternalCaPendingError ? new BadRequestError({ message: caught.timeoutMessage }) : caught;
+
       if (error instanceof CertificateRequestCancelledError) {
         logger.info(
           `Certificate issuance aborted — request was cancelled before persistence [certificateRequestId=${certificateRequestId}]`
@@ -1458,6 +1684,7 @@ export const certificateIssuanceQueueFactory = ({
       // in flight. Don't mark the request as FAILED on every poll — only after the queue exhausts attempts.
       const isRetryable = error instanceof AcmPendingError;
       if (isRetryable) {
+        await markAcmOrderAccepted();
         await setPending(`AWS ACM is validating DNS records — ${error.message}`);
         logger.info(
           `Certificate issuance pending ACM operation — will retry [certificateId=${certificateId}] [caId=${caId}]`
@@ -1465,9 +1692,20 @@ export const certificateIssuanceQueueFactory = ({
         throw error;
       }
 
+      if (error instanceof RetryableCaError && attemptsMade + 1 < (job?.opts?.attempts ?? 1)) {
+        await setPending(`Retrying shortly: ${error.message}`);
+        logger.info(
+          `Certificate issuance hit a temporary CA error, retrying [certificateRequestId=${certificateRequestId}] [caId=${caId}]`
+        );
+        throw error;
+      }
+
       logger.error(error, `Certificate issuance job failed for [certificateId=${certificateId}] [caId=${caId}]`);
 
-      const isAcmeTerminal = error instanceof AcmeOrderTimeoutError || error instanceof AcmeRateLimitError;
+      const isAcmeTerminal =
+        error instanceof AcmeOrderTimeoutError ||
+        error instanceof AcmeRateLimitError ||
+        error instanceof AcmeOrderFinalizedError;
 
       if (certificateRequestId && certificateRequestService) {
         try {
@@ -1479,7 +1717,9 @@ export const certificateIssuanceQueueFactory = ({
             originalCertificateId,
             error,
             failureStage,
-            errorMessage: isAcmeTerminal ? errorMessage : `Certificate issuance failed: ${errorMessage}`
+            errorMessage: isAcmeTerminal
+              ? errorMessage
+              : `Certificate issuance failed: ${error instanceof RetryableCaError ? `${errorMessage.endsWith(".") ? errorMessage : `${errorMessage}.`} Request the certificate again in a few minutes.` : errorMessage}`
           });
           logger.info(`Updated certificate request ${certificateRequestId} status to failed due to issuance error`);
         } catch (statusUpdateError) {
@@ -1492,7 +1732,7 @@ export const certificateIssuanceQueueFactory = ({
 
       // For ACM's 30-attempt queue, wrap non-retryable errors so BullMQ stops retrying immediately.
       // Other CAs keep default retry behavior (3 attempts is short enough that running through them is fine).
-      if (data.caType === CaType.AWS_ACM_PUBLIC_CA || isAcmeTerminal) {
+      if (data.caType === CaType.AWS_ACM_PUBLIC_CA || isAcmeTerminal || error instanceof CaOrderOutcomeUnknownError) {
         const message = error instanceof Error ? error.message : String(error);
         const wrapped = new UnrecoverableError(message);
         (wrapped as Error).cause = error;
@@ -1503,10 +1743,10 @@ export const certificateIssuanceQueueFactory = ({
     }
   };
 
-  queueService.start(QueueName.CertificateIssuance, async (job, _token, signal) => {
+  queueService.start(QueueName.CertificateIssuance, async (job, token, signal) => {
     const work = (async () => {
       try {
-        await processCertificateIssuanceJobs(job.data, signal, job.attemptsMade ?? 0);
+        await processCertificateIssuanceJobs(job.data, signal, job.attemptsMade ?? 0, job, token);
       } catch (error) {
         // AcmPendingError is rethrown on every retry so BullMQ keeps polling; the in-handler
         // FAILED-update branch never runs for it. On the final attempt we still need to flip the request
@@ -1564,6 +1804,7 @@ export const certificateIssuanceQueueFactory = ({
     try {
       await Promise.race([work, aborted]);
     } catch (error) {
+      if (error instanceof DelayedError) throw error;
       if (signal.aborted) {
         work.catch((err) => logger.warn(err, `Orphaned cert issuance after cancel [jobId=${job.id}]`));
         throw new UnrecoverableError(error instanceof Error ? error.message : String(error));

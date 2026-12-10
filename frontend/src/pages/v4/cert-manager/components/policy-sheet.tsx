@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
@@ -180,7 +180,7 @@ const RuleRow = ({
   );
 };
 
-const SanValueCombobox = ({
+export const SanValueCombobox = ({
   type,
   value,
   describedBy,
@@ -188,12 +188,42 @@ const SanValueCombobox = ({
 }: {
   type: SanType;
   value: string;
-  describedBy: string | undefined;
+  describedBy?: string;
   onChange: (value: string) => void;
 }) => {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const typed = useRef("");
+  const settled = useRef(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") settled.current = true;
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+  const choose = (next: string) => {
+    settled.current = true;
+    onChange(next);
+  };
+  const commitTypedOnClose = (query: string) => {
+    if (query) {
+      typed.current = query;
+      settled.current = false;
+      return;
+    }
+    const pending = typed.current.trim();
+    typed.current = "";
+    if (!pending) return;
+    setTimeout(() => {
+      const isClosed = trigger.current?.getAttribute("aria-expanded") !== "true";
+      if (isClosed && !settled.current) onChange(pending);
+      settled.current = false;
+    }, 0);
+  };
   const literal = value && value !== COMMON_NAME_REFERENCE;
   return (
     <Combobox
+      ref={trigger}
       label="SAN value"
       placeholder={SAN_PLACEHOLDERS[type]}
       searchPlaceholder="Type a value"
@@ -211,8 +241,9 @@ const SanValueCombobox = ({
         ...(literal ? [{ value, label: value }] : [])
       ]}
       value={value}
-      onChange={onChange}
-      onCreate={(query) => onChange(query.trim())}
+      onChange={choose}
+      onSearch={commitTypedOnClose}
+      onCreate={(query) => choose(query.trim())}
       createLabel={(query) => `Use "${query}"`}
     />
   );

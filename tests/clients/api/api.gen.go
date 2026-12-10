@@ -40742,6 +40742,9 @@ type ListPkiApplicationsParams struct {
 	ApplicationIds *struct {
 		union json.RawMessage
 	} `form:"applicationIds,omitempty" json:"applicationIds,omitempty"`
+
+	// IsMember Set to true to only list applications you are a member of, directly or through a group.
+	IsMember *bool `form:"isMember,omitempty" json:"isMember,omitempty"`
 }
 
 // ListPkiApplicationsParamsOrderBy defines parameters for ListPkiApplications.
@@ -113609,11 +113612,14 @@ type ListPkiApplicationsResponse struct {
 			CreatedAt        time.Time          `json:"createdAt"`
 			Description      *string            `json:"description,omitempty"`
 			Id               openapi_types.UUID `json:"id"`
-			MemberCount      int                `json:"memberCount"`
-			Name             string             `json:"name"`
-			ProfileCount     int                `json:"profileCount"`
-			ProjectId        string             `json:"projectId"`
-			UpdatedAt        time.Time          `json:"updatedAt"`
+
+			// IsMember Whether you are a member of the application, directly or through a group.
+			IsMember     bool      `json:"isMember"`
+			MemberCount  int       `json:"memberCount"`
+			Name         string    `json:"name"`
+			ProfileCount int       `json:"profileCount"`
+			ProjectId    string    `json:"projectId"`
+			UpdatedAt    time.Time `json:"updatedAt"`
 		} `json:"applications"`
 		Total int `json:"total"`
 	}
@@ -113629,6 +113635,7 @@ func (c *ClientWithResponses) ListPkiApplicationsWithResponse(ctx context.Contex
 		req.queryParam("orderBy", params.OrderBy)
 		req.queryParam("orderDirection", params.OrderDirection)
 		req.queryParam("applicationIds", params.ApplicationIds)
+		req.queryParam("isMember", params.IsMember)
 	}
 	res := new(ListPkiApplicationsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))

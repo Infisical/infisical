@@ -3208,7 +3208,9 @@ export const PKI_APPLICATIONS = {
   LIST: {
     search: "Filter applications whose name or description contains this text.",
     orderBy: "The column to order applications by.",
-    orderDirection: "The direction to order applications in."
+    orderDirection: "The direction to order applications in.",
+    isMember: "Set to true to only list applications you are a member of, directly or through a group.",
+    isMemberField: "Whether you are a member of the application, directly or through a group."
   }
 };
 
