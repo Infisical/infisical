@@ -77,6 +77,21 @@ This guide shows you how to create approval policies that require changes to sec
   </Step>
 </Steps>
 
+## Alerts
+
+An alert notifies your team about change requests under a policy through email, Slack, a webhook, or PagerDuty. Alerts don't replace the approvers' notifications. Each alert watches one of the following events:
+
+| Event | Event type in the API | When the alert fires |
+|-------|-----------------------|----------------------|
+| **Change Requested** | `secret.change-policy.change-requested` | Someone opens a change request under the policy |
+| **Request Approved** | `secret.change-policy.change-request-approved` | A change request gets the last approval it needs, or an [auto-approval rule](/documentation/platform/secrets-mgmt/auto-approval) approves it |
+| **Request Rejected** | `secret.change-policy.change-request-rejected` | An approver rejects a change request |
+| **Merged Without Approval** | `secret.change-policy.change-request-bypassed` | Someone [bypasses the approvals](#configure-bypass-approvals) to merge a change request |
+
+To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
+
+If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.change-policy` as the resource type and the policy's ID as the resource ID.
+
 ## Verify the result
 
 To confirm the workflow is working end-to-end:

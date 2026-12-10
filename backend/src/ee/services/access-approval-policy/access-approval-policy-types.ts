@@ -3,6 +3,7 @@ import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
+import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -126,4 +127,5 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
     TDelegatedApprovalServiceFactory,
     "validateConnection" | "assertPlanAllowsPolicyEdit" | "createPolicy" | "updatePolicy" | "deletePolicyByPolicyId"
   >;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
 };

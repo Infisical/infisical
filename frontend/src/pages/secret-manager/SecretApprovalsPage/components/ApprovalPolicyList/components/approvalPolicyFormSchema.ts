@@ -2,6 +2,8 @@ import ms from "ms";
 import { z } from "zod";
 
 import { ApproverType, BypasserType } from "@app/hooks/api/accessApproval/types";
+import { AlertEventType, channelFormSchema, TChannelForm } from "@app/hooks/api/alerts/types";
+import { toChannelInput } from "@app/hooks/api/alerts/utils";
 import { DelegatedApprovalPolicyType } from "@app/hooks/api/delegatedApprovals/enums";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 
@@ -13,6 +15,10 @@ const MAX_POLICY_SUBJECTS = 100;
 const memberEmailSchema = z.string().trim().email().max(255);
 
 export const isValidMemberEmail = (value: string) => memberEmailSchema.safeParse(value).success;
+
+const alertChannelsSchema = z
+  .array(channelFormSchema)
+  .min(1, "Add at least one channel, or switch this event off.");
 
 const userApproverSchema = z
   .object({
@@ -70,6 +76,25 @@ const durationSchema = z
     }
   });
 
+export const serializeAlertChannels = (channels: TChannelForm[]) =>
+  JSON.stringify(channels.map(toChannelInput));
+
+type TAlertDraft = {
+  enabled: boolean;
+  channels: TChannelForm[];
+  saved?: { enabled: boolean; channels: string };
+};
+
+// A saved alert is only checked and written when it was changed in this sheet, so one the user left alone
+// (eg a channel emptied by recipient cleanup) never blocks saving the policy. A switched-off event saves only
+// that it's off, so its channels don't count.
+export const needsAlertWrite = ({ enabled, channels, saved }: TAlertDraft) => {
+  if (!saved) return enabled;
+  return (
+    enabled !== saved.enabled || (enabled && serializeAlertChannels(channels) !== saved.channels)
+  );
+};
+
 export const approvalPolicyFormSchema = z
   .object({
     environments: z.array(z.object({ slug: z.string(), name: z.string() })).min(1),
@@ -116,9 +141,32 @@ export const approvalPolicyFormSchema = z
         type: z.nativeEnum(DelegatedApprovalPolicyType).optional(),
         connectionId: z.string().optional()
       })
-      .optional()
+      .optional(),
+    alerts: z
+      .object({
+        eventType: z.nativeEnum(AlertEventType),
+        enabled: z.boolean(),
+        channels: z.custom<TChannelForm[]>(),
+        // The alert as saved when the sheet opened, which a save compares against.
+        saved: z
+          .object({ alertId: z.string(), enabled: z.boolean(), channels: z.string() })
+          .optional()
+      })
+      .array()
+      .default([])
   })
   .superRefine((data, ctx) => {
+    data.alerts.forEach((alert, index) => {
+      if (!alert.enabled || !needsAlertWrite(alert)) return;
+      alertChannelsSchema.safeParse(alert.channels).error?.issues.forEach((issue) => {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: issue.message,
+          path: ["alerts", index, "channels", ...issue.path]
+        });
+      });
+    });
+
     const isDelegatedPolicy = data.policyType === PolicyType.AccessPolicy && data.isDelegated;
 
     if (!isDelegatedPolicy) {
@@ -258,3 +306,5 @@ export const approvalPolicyFormSchema = z
   });
 
 export type TApprovalPolicyFormSchema = z.infer<typeof approvalPolicyFormSchema>;
+
+export type TPolicyAlertForm = TApprovalPolicyFormSchema["alerts"][number];

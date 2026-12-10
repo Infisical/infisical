@@ -271,6 +271,11 @@ import { identityCredentialAlertDALFactory } from "@app/services/alert/providers
 import { identityCredentialAlertProviderFactory } from "@app/services/alert/providers/identity-credential-alert-provider";
 import { pamFolderAlertDALFactory } from "@app/services/alert/providers/pam-folder-alert-dal";
 import { pamFolderAlertProviderFactory } from "@app/services/alert/providers/pam-folder-alert-provider";
+import { secretApprovalPolicyAlertDALFactory } from "@app/services/alert/providers/secret-approval-policy-alert-dal";
+import {
+  secretAccessPolicyAlertProviderFactory,
+  secretChangePolicyAlertProviderFactory
+} from "@app/services/alert/providers/secret-approval-policy-alert-provider";
 import { secretReminderAlertDALFactory } from "@app/services/alert/providers/secret-reminder-alert-dal";
 import { secretReminderAlertProviderFactory } from "@app/services/alert/providers/secret-reminder-alert-provider";
 import { secretRotationAlertDALFactory } from "@app/services/alert/providers/secret-rotation-alert-dal";
@@ -1068,6 +1073,13 @@ export const registerRoutes = async (
       folderDAL
     })
   );
+  const secretApprovalPolicyAlertDeps = {
+    secretsPermissionService,
+    secretApprovalPolicyAlertDAL: secretApprovalPolicyAlertDALFactory(db),
+    folderDAL
+  };
+  alertProviderRegistry.register(secretAccessPolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
+  alertProviderRegistry.register(secretChangePolicyAlertProviderFactory(secretApprovalPolicyAlertDeps));
   alertProviderRegistry.register(
     certManagerApplicationAlertProviderFactory({
       applicationPermissionService,
@@ -2406,7 +2418,8 @@ export const registerRoutes = async (
     secretImportDAL,
     folderDAL,
     licenseService,
-    autoApprovalService
+    autoApprovalService,
+    alertService
   });
 
   gatewayProxyRegistry.register(async ({ gatewayV2Id, gatewayPoolId, targetHost, targetPort }) => {
@@ -3514,7 +3527,8 @@ export const registerRoutes = async (
     projectMicrosoftTeamsConfigDAL,
     queueService,
     secretAccessApprovalGlobalResource,
-    licenseService
+    licenseService,
+    eventEmitter
   });
 
   const delegatedApprovalDecisionMaps = delegatedApprovalDecisionMapsFactory({
@@ -3553,7 +3567,8 @@ export const registerRoutes = async (
     approvalRequestStepEligibleApproversDAL,
     approvalRequestGrantsDAL,
     additionalPrivilegeDAL,
-    delegatedApprovalService
+    delegatedApprovalService,
+    alertService
   });
 
   const objectStorageService = objectStorageServiceFactory({

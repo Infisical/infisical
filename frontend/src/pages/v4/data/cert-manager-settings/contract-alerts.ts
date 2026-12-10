@@ -15,7 +15,7 @@ import type { OrgUser } from "@app/hooks/api/users/types";
 import type { V4Mutation, V4QueryResult } from "../contract";
 
 export type CertManagerAlertsAdapter = {
-  useAlerts: (dto: TListAlertsDTO) => V4QueryResult<TAlert[]>;
+  useAlerts: (dto: TListAlertsDTO, options?: { enabled?: boolean }) => V4QueryResult<TAlert[]>;
   useCreateAlert: V4Mutation<TCreateAlertDTO, TAlert>;
   useUpdateAlert: V4Mutation<TUpdateAlertDTO, TAlert>;
   useDeleteAlert: V4Mutation<{ alertId: string }, { id: string }>;

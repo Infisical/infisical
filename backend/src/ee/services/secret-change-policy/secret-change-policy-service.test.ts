@@ -191,7 +191,8 @@ const buildService = ({
       })),
       getCatalog: vi.fn().mockResolvedValue({ apps: [], fieldApps: [], requesterApps: [], ai: {}, connections: [] }),
       listOptions: vi.fn().mockResolvedValue({ options: [{ value: "Done", label: "Done" }] })
-    }
+    },
+    alertService: { deleteAlertsForDeletedResource: vi.fn().mockResolvedValue(undefined) }
   };
 
   const service = secretChangePolicyServiceFactory(
@@ -851,6 +852,10 @@ describe("secretChangePolicy deleteSecretApprovalPolicy", () => {
       TX
     );
     expect(deps.approvalPolicyDAL.deleteById).toHaveBeenCalledWith("policy-1", TX);
+    expect(deps.alertService.deleteAlertsForDeletedResource).toHaveBeenCalledWith(
+      { resourceType: "secret.change-policy", resourceId: "policy-1" },
+      TX
+    );
     const [lockOrder] = deps.approvalPolicyDAL.findByIdForUpdate.mock.invocationCallOrder;
     const [closeOrder] = deps.approvalRequestDAL.update.mock.invocationCallOrder;
     const [deleteOrder] = deps.approvalPolicyDAL.deleteById.mock.invocationCallOrder;

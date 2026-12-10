@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { UpgradeIntent } from "@app/components/license/UpgradeGate";
 import { CertSource } from "@app/hooks/api/certificates/enums";
+import { PolicyType } from "@app/hooks/api/policies/enums";
 import { SecretScanningScanTrigger } from "@app/hooks/api/secretScanningV2/enums";
 
 export enum AlertResourceType {
@@ -12,6 +13,8 @@ export enum AlertResourceType {
   SecretRotation = "secret.rotation",
   SecretSync = "secret.sync",
   HoneyToken = "secret.honey-token",
+  SecretAccessPolicy = "secret.access-policy",
+  SecretChangePolicy = "secret.change-policy",
   SecretScanning = "secret-scanning.data-source",
   Gateway = "networking.gateway"
 }
@@ -27,6 +30,14 @@ export enum AlertEventType {
   SecretRotationFailed = "secret.rotation.failed",
   SecretSyncFailed = "secret.sync.failed",
   HoneyTokenTriggered = "secret.honey-token.triggered",
+  SecretAccessRequested = "secret.access-policy.access-requested",
+  SecretAccessRequestApproved = "secret.access-policy.access-request-approved",
+  SecretAccessRequestDenied = "secret.access-policy.access-request-denied",
+  SecretAccessRequestBypassed = "secret.access-policy.access-request-bypassed",
+  SecretChangeRequested = "secret.change-policy.change-requested",
+  SecretChangeRequestApproved = "secret.change-policy.change-request-approved",
+  SecretChangeRequestRejected = "secret.change-policy.change-request-rejected",
+  SecretChangeRequestBypassed = "secret.change-policy.change-request-bypassed",
   SecretScanningSecretsDetected = "secret-scanning.data-source.secrets-detected",
   SecretScanningScanFailed = "secret-scanning.data-source.scan-failed",
   GatewayOffline = "networking.gateway.offline"
@@ -52,6 +63,18 @@ export const ALERT_RESOURCE_EVENT_TYPES: Record<AlertResourceType, AlertEventTyp
   [AlertResourceType.SecretSync]: [],
   // Honey token alerts are edited from the honey token form, not the generic alert form.
   [AlertResourceType.HoneyToken]: [],
+  [AlertResourceType.SecretAccessPolicy]: [
+    AlertEventType.SecretAccessRequested,
+    AlertEventType.SecretAccessRequestApproved,
+    AlertEventType.SecretAccessRequestDenied,
+    AlertEventType.SecretAccessRequestBypassed
+  ],
+  [AlertResourceType.SecretChangePolicy]: [
+    AlertEventType.SecretChangeRequested,
+    AlertEventType.SecretChangeRequestApproved,
+    AlertEventType.SecretChangeRequestRejected,
+    AlertEventType.SecretChangeRequestBypassed
+  ],
   [AlertResourceType.SecretScanning]: [
     AlertEventType.SecretScanningSecretsDetected,
     AlertEventType.SecretScanningScanFailed
@@ -59,12 +82,19 @@ export const ALERT_RESOURCE_EVENT_TYPES: Record<AlertResourceType, AlertEventTyp
   [AlertResourceType.Gateway]: [AlertEventType.GatewayOffline]
 };
 
+export const POLICY_ALERT_RESOURCE_TYPES: Record<PolicyType, AlertResourceType> = {
+  [PolicyType.AccessPolicy]: AlertResourceType.SecretAccessPolicy,
+  [PolicyType.ChangePolicy]: AlertResourceType.SecretChangePolicy
+};
+
 // Resource types whose provider accepts plain email addresses as email channel recipients
 export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [
   AlertResourceType.PamFolder,
   AlertResourceType.SecretSync,
   AlertResourceType.SecretRotation,
-  AlertResourceType.HoneyToken
+  AlertResourceType.HoneyToken,
+  AlertResourceType.SecretAccessPolicy,
+  AlertResourceType.SecretChangePolicy
 ];
 
 // Only secrets and secret scanning have a project-wide audience, so other resource types don't offer project
@@ -75,6 +105,8 @@ export const ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS: string[] = [
   AlertResourceType.SecretRotation,
   AlertResourceType.SecretSync,
   AlertResourceType.HoneyToken,
+  AlertResourceType.SecretAccessPolicy,
+  AlertResourceType.SecretChangePolicy,
   AlertResourceType.SecretScanning
 ];
 
@@ -190,6 +222,8 @@ export const ALERT_RESOURCE_TYPE_LABELS: Record<AlertResourceType, string> = {
   [AlertResourceType.SecretRotation]: "Secret Rotation",
   [AlertResourceType.SecretSync]: "Secret Sync",
   [AlertResourceType.HoneyToken]: "Honey Token",
+  [AlertResourceType.SecretAccessPolicy]: "Access Policy",
+  [AlertResourceType.SecretChangePolicy]: "Change Policy",
   [AlertResourceType.SecretScanning]: "Secret Scanning",
   [AlertResourceType.Gateway]: "Gateway"
 };
@@ -205,6 +239,14 @@ export const ALERT_EVENT_TYPE_LABELS: Record<AlertEventType, string> = {
   [AlertEventType.SecretRotationFailed]: "Rotation Failure",
   [AlertEventType.SecretSyncFailed]: "Sync Failure",
   [AlertEventType.HoneyTokenTriggered]: "Honey Token Triggered",
+  [AlertEventType.SecretAccessRequested]: "Access Requested",
+  [AlertEventType.SecretAccessRequestApproved]: "Request Approved",
+  [AlertEventType.SecretAccessRequestDenied]: "Request Denied",
+  [AlertEventType.SecretAccessRequestBypassed]: "Break-Glass Used",
+  [AlertEventType.SecretChangeRequested]: "Change Requested",
+  [AlertEventType.SecretChangeRequestApproved]: "Request Approved",
+  [AlertEventType.SecretChangeRequestRejected]: "Request Rejected",
+  [AlertEventType.SecretChangeRequestBypassed]: "Merged Without Approval",
   [AlertEventType.SecretScanningSecretsDetected]: "Secrets Detected",
   [AlertEventType.SecretScanningScanFailed]: "Scan Failure",
   [AlertEventType.GatewayOffline]: "Gateway Offline"
@@ -231,6 +273,20 @@ export const ALERT_EVENT_TYPE_DESCRIPTIONS: Record<AlertEventType, string> = {
     "Notify when a sync, import or remove fails after all of its retries.",
   [AlertEventType.HoneyTokenTriggered]:
     "Notify when someone uses the honey token's decoy credentials.",
+  [AlertEventType.SecretAccessRequested]: "Notify when someone requests access under this policy.",
+  [AlertEventType.SecretAccessRequestApproved]:
+    "Notify when an access request under this policy is approved.",
+  [AlertEventType.SecretAccessRequestDenied]:
+    "Notify when an access request under this policy is denied.",
+  [AlertEventType.SecretAccessRequestBypassed]:
+    "Notify when someone uses break-glass to get access under this policy without approval.",
+  [AlertEventType.SecretChangeRequested]: "Notify when someone opens a change request under this policy.",
+  [AlertEventType.SecretChangeRequestApproved]:
+    "Notify when a change request under this policy has all the approvals it needs.",
+  [AlertEventType.SecretChangeRequestRejected]:
+    "Notify when an approver rejects a change request under this policy.",
+  [AlertEventType.SecretChangeRequestBypassed]:
+    "Notify when someone merges a change request under this policy without the required approvals.",
   [AlertEventType.SecretScanningSecretsDetected]:
     "Notify when a scan finds a secret for the first time, or a push brings back a resolved one.",
   [AlertEventType.SecretScanningScanFailed]: "Notify when a scan fails after all of its retries.",
