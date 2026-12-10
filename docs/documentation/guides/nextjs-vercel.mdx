@@ -188,7 +188,7 @@ At this stage, you know how to use the Infisical CLI to inject secrets into your
 Use our [Vercel Secret Syncs](../../integrations/secret-syncs/vercel) guide to sync secrets from Infisical to Vercel as production environment variables.
 
 <Note>
-  Leave the key schema unset for `NEXT_PUBLIC_` variables. A schema such as `NEXT_PUBLIC_{{secretKey}}` applied to a stored key named `NEXT_PUBLIC_NAME` syncs it to Vercel as `NEXT_PUBLIC_NEXT_PUBLIC_NAME`, which Next.js doesn't expose to the browser. Leave **Prevent secret deletion** on in the sync options instead, so the sync doesn't remove variables on Vercel that you manage outside Infisical.
+  Leave the key schema unset for `NEXT_PUBLIC_` variables. A schema such as `NEXT_PUBLIC_{{secretKey}}` applied to a stored key named `NEXT_PUBLIC_NAME` syncs it to Vercel as `NEXT_PUBLIC_NEXT_PUBLIC_NAME`. That name no longer matches the app's `process.env.NEXT_PUBLIC_NAME` lookup. Leave **Prevent secret deletion** on in the sync options instead, so the sync doesn't remove variables on Vercel that you manage outside Infisical.
 </Note>
 
 At this stage, you know how to use the Infisical-Vercel integration to sync production secrets from Infisical to Vercel.
