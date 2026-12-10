@@ -33,6 +33,7 @@ export const SECRET_SYNC_NAME_MAP: Record<SecretSync, string> = {
   [SecretSync.Heroku]: "Heroku",
   [SecretSync.Render]: "Render",
   [SecretSync.Flyio]: "Fly.io",
+  [SecretSync.Floo]: "Floo",
   [SecretSync.TriggerDev]: "Trigger.dev",
   [SecretSync.GitLab]: "GitLab",
   [SecretSync.CloudflarePages]: "Cloudflare Pages",
@@ -92,6 +93,7 @@ export const SECRET_SYNC_CONNECTION_MAP: Record<SecretSync, AppConnection> = {
   [SecretSync.Heroku]: AppConnection.Heroku,
   [SecretSync.Render]: AppConnection.Render,
   [SecretSync.Flyio]: AppConnection.Flyio,
+  [SecretSync.Floo]: AppConnection.Floo,
   [SecretSync.TriggerDev]: AppConnection.TriggerDev,
   [SecretSync.GitLab]: AppConnection.GitLab,
   [SecretSync.CloudflarePages]: AppConnection.Cloudflare,
@@ -151,6 +153,7 @@ export const SECRET_SYNC_PLAN_MAP: Record<SecretSync, SecretSyncPlanType> = {
   [SecretSync.Heroku]: SecretSyncPlanType.Regular,
   [SecretSync.Render]: SecretSyncPlanType.Regular,
   [SecretSync.Flyio]: SecretSyncPlanType.Regular,
+  [SecretSync.Floo]: SecretSyncPlanType.Regular,
   [SecretSync.TriggerDev]: SecretSyncPlanType.Regular,
   [SecretSync.GitLab]: SecretSyncPlanType.Regular,
   [SecretSync.CloudflarePages]: SecretSyncPlanType.Regular,
@@ -210,6 +213,7 @@ export const SECRET_SYNC_SKIP_FIELDS_MAP: Record<SecretSync, string[]> = {
   [SecretSync.Heroku]: ["appName"],
   [SecretSync.Render]: [],
   [SecretSync.Flyio]: [],
+  [SecretSync.Floo]: [],
   [SecretSync.TriggerDev]: [],
   [SecretSync.GitLab]: [
     "projectName",
@@ -406,6 +410,7 @@ export const DESTINATION_DUPLICATE_CHECK_MAP: Record<SecretSync, DestinationDupl
   [SecretSync.Heroku]: defaultDuplicateCheck,
   [SecretSync.Render]: defaultDuplicateCheck,
   [SecretSync.Flyio]: defaultDuplicateCheck,
+  [SecretSync.Floo]: defaultDuplicateCheck,
   [SecretSync.TriggerDev]: defaultDuplicateCheck,
   [SecretSync.GitLab]: async ({ existingSync, newSync }) => {
     const existingConfig = existingSync.destinationConfig;

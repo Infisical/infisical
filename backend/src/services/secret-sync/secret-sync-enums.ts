@@ -19,6 +19,7 @@ export enum SecretSync {
   Heroku = "heroku",
   Render = "render",
   Flyio = "flyio",
+  Floo = "floo",
   TriggerDev = "trigger-dev",
   GitLab = "gitlab",
   CloudflarePages = "cloudflare-pages",
