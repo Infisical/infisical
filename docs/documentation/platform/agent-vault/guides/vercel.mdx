@@ -1,0 +1,488 @@
+---
+title: "Run agents in Vercel sandboxes with Agent Vault"
+sidebarTitle: "Vercel"
+icon: "/images/agent-vault-agents/vercel.svg"
+description: "Run an Agent Vault proxy and a non-root agent in each Vercel sandbox."
+---
+
+import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
+
+If your agent runs in a [Vercel sandbox](https://vercel.com/docs/sandbox), it runs commands that a prompt can influence. Any API key you give the sandbox can leak through a [prompt injection](/documentation/platform/agent-vault/why-agent-vault).
+
+With Agent Vault, you don't give the sandbox any API keys. Each Vercel sandbox is one virtual machine (VM), and the Agent Vault [proxy](/documentation/platform/agent-vault/proxies) runs in that VM with the agent:
+
+- The proxy runs as root and attaches the real credential to requests for the APIs in the session's access bundle
+- The agent runs as a separate Linux user that can't use `sudo`, so it can't read the proxy's token or the credentials the proxy fetched
+- A firewall rule lets the agent's user connect only to the proxy, so every request the agent makes goes through the proxy
+
+```mermaid
+flowchart LR
+  orchestrator["Your code"]
+  subgraph sandbox["Vercel sandbox, one per run"]
+    agent["Agent<br/>(agent user, no sudo)"]
+    proxy["Agent Vault proxy<br/>(root)"]
+  end
+  apis["api.anthropic.com<br/>api.github.com<br/>..."]
+  infisical["Infisical"]
+  orchestrator -->|"creates a session and the sandbox"| sandbox
+  agent -->|"request with a session token"| proxy
+  proxy -->|"request with the credential"| apis
+  proxy -->|"fetches the credentials"| infisical
+```
+
+<Warning>
+  In this setup, the proxy runs in the same VM as the agent. Vercel sandboxes can't run a second container or connect to each other, so the proxy can't run next to the agent with full isolation. This means that only Linux user permissions stop the agent from reading the proxy's token and the credentials it fetched. If the agent becomes root, it can read them.
+
+  This boundary is weaker than in the setup we recommend, where the proxy runs outside the agent's container or sandbox. Before you use this setup, read its [limitations](#limitations).
+</Warning>
+
+For each run, your code does the following:
+
+1. Creates an Agent Vault [session](/documentation/platform/agent-vault/sessions) for the run
+2. Creates a sandbox from a snapshot that has the [Infisical CLI](/cli/overview) and your agent installed
+3. Starts the proxy as root, then turns on the firewall rule for the agent's user
+4. Starts the agent as the agent's user, with the session token
+5. Revokes the session and deletes the sandbox when the agent finishes
+
+You create the proxy in Infisical once. Every sandbox starts its own copy of the proxy from the same proxy token.
+
+## Prerequisites
+
+- The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
+- An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including the agent's model provider, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
+- A [Vercel](https://vercel.com) project, with the folder of your code linked to the project by `vercel link`
+- A [Vercel OIDC token](https://vercel.com/docs/sandbox/concepts/authentication#vercel-oidc-token-recommended) in `.env.local`, which `vercel env pull` writes
+- The Vercel Sandbox SDK for your language: the [`vercel-sandbox`](https://vercel.com/docs/sandbox/sdk/python) package for Python, or the [`@vercel/sandbox`](https://www.npmjs.com/package/@vercel/sandbox) package for TypeScript
+- The Infisical SDK for your language: the [Python SDK](/sdks/languages/python) or the [Node.js SDK](/sdks/languages/node)
+
+## Step 1: Set up Agent Vault
+
+<SandboxAgentVaultSetup />
+
+## Step 2: Give your code the credentials
+
+Add these variables to `.env.local`, next to `VERCEL_OIDC_TOKEN`:
+
+- `INFISICAL_AGENT_VAULT_PROXY_TOKEN`: the proxy token
+- `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`: the machine identity's credentials
+
+## Step 3: Build a snapshot
+
+Each sandbox starts from a snapshot. The following script installs the Infisical CLI, Claude Code, and the nftables firewall tool in a sandbox. It then saves the sandbox as a snapshot and prints the snapshot's ID:
+
+<CodeGroup>
+
+```python Python
+# build_snapshot.py
+from vercel.sandbox import sync as sandbox
+
+box = sandbox.create_sandbox(region="fra1", execution_time_limit=15 * 60)
+
+install = box.run_command(
+    "sh",
+    [
+        "-c",
+        "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y nftables && "
+        "npm install -g @infisical/cli @anthropic-ai/claude-code",
+    ],
+    sudo=True,
+    capture_output=True,
+)
+if install.returncode != 0:
+    raise RuntimeError(f"Installing the tools failed:\n{install.stderr.decode()}")
+
+# Taking a snapshot stops the sandbox.
+snapshot = box.snapshot(expiration=0)
+print(snapshot.id)
+```
+
+```typescript TypeScript
+// buildSnapshot.ts
+import { Sandbox } from "@vercel/sandbox";
+
+const sandbox = await Sandbox.create({ region: "fra1", timeout: 15 * 60 * 1000 });
+
+const install = await sandbox.runCommand({
+  cmd: "sh",
+  args: [
+    "-c",
+    "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y nftables && " +
+      "npm install -g @infisical/cli @anthropic-ai/claude-code",
+  ],
+  sudo: true,
+});
+if (install.exitCode !== 0) {
+  throw new Error(`Installing the tools failed:\n${await install.stderr()}`);
+}
+
+// Taking a snapshot stops the sandbox.
+const snapshot = await sandbox.snapshot({ expiration: 0 });
+console.log(snapshot.snapshotId);
+```
+
+</CodeGroup>
+
+Run the script once:
+
+<CodeGroup>
+
+```bash Python
+uv run --env-file .env.local build_snapshot.py
+```
+
+```bash TypeScript
+node --env-file=.env.local buildSnapshot.ts
+```
+
+</CodeGroup>
+
+- **Region:** replace `fra1` (Frankfurt) with the [Vercel region](https://vercel.com/docs/sandbox/concepts/regions) your sandboxes run in, and use the same region in [step 4](#step-4-run-an-agent-in-a-sandbox)
+- **Updates:** the snapshot keeps the versions of the CLI and Claude Code that it was built with, so run the script again to update them
+
+## Step 4: Run an agent in a sandbox
+
+This function runs one prompt in a new sandbox. At the top, replace the following values:
+
+- `<project-id>`: the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id))
+- `<access-bundle-name>`: your access bundle's name
+- `<snapshot-id>`: the ID that the script in [step 3](#step-3-build-a-snapshot) printed
+- `https://app.infisical.com`: if you use EU Cloud, `https://eu.infisical.com`, or if you self-host Infisical, the URL of your instance
+
+<CodeGroup>
+
+```python Python expandable
+# run_agent.py
+import os
+import subprocess
+
+from infisical_sdk import InfisicalSDKClient
+from vercel.sandbox import SnapshotSource
+from vercel.sandbox import sync as sandbox
+
+INFISICAL_URL = "https://app.infisical.com"
+PROJECT_ID = "<project-id>"
+ACCESS_BUNDLE = "<access-bundle-name>"
+SNAPSHOT_ID = "<snapshot-id>"
+
+# Lets the agent user connect only to the proxy's port on the sandbox itself.
+FIREWALL = """
+nft add table inet agent_vault
+nft add chain inet agent_vault output '{ type filter hook output priority 0; policy accept; }'
+nft add rule inet agent_vault output meta skuid agent oifname lo tcp dport 17323 accept
+nft add rule inet agent_vault output meta skuid agent reject
+"""
+
+WAIT_FOR_PROXY = (
+    "for i in $(seq 60); do "
+    "curl -fs http://127.0.0.1:17323/_agent-vault/ca > /dev/null && exit 0; "
+    "sleep 0.5; done; cat /root/proxy.log; exit 1"
+)
+
+# The first line of stdin is the session token, and the rest is the prompt.
+START_AGENT = r"""
+IFS= read -r INFISICAL_AGENT_VAULT_SESSION_TOKEN
+export INFISICAL_AGENT_VAULT_SESSION_TOKEN
+exec infisical agent-vault run --telemetry=false --proxy 127.0.0.1:17323 \
+  -- claude -p --permission-mode bypassPermissions
+"""
+
+AGENT_ENV = {
+    # Claude Code won't start without a key; the proxy replaces this one.
+    "ANTHROPIC_API_KEY": "agent-vault",
+    # Makes the fetch built into Node.js send requests through the proxy.
+    "NODE_USE_ENV_PROXY": "1",
+    # Skips Claude Code's update checks and telemetry, which the firewall blocks.
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
+}
+
+
+def run_as_root(box, script: str) -> None:
+    result = box.run_command("sh", ["-c", script], sudo=True, capture_output=True)
+    if result.returncode != 0:
+        output = result.stdout.decode() + result.stderr.decode()
+        raise RuntimeError(f"{script}\nfailed:\n{output}")
+
+
+def run_agent(prompt: str) -> str:
+    infisical = InfisicalSDKClient(host=INFISICAL_URL)
+    infisical.auth.universal_auth.login(
+        client_id=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"],
+        client_secret=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"],
+    )
+
+    # One session per run, with a ttl longer than the sandbox's 15-minute limit.
+    session = infisical.agent_vault.sessions.create(
+        project_id=PROJECT_ID, access_bundle=ACCESS_BUNDLE, ttl="20m"
+    )
+
+    try:
+        # Leaving the with block deletes the sandbox.
+        with sandbox.create_sandbox(
+            source=SnapshotSource(snapshot_id=SNAPSHOT_ID),
+            region="fra1",
+            execution_time_limit=15 * 60,
+            persistent=False,
+        ) as box:
+            agent_user = box.create_user("agent")
+
+            box.create_command(
+                "sh",
+                [
+                    "-c",
+                    "exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
+                ],
+                sudo=True,
+                env={
+                    "INFISICAL_AGENT_VAULT_PROXY_TOKEN": os.environ["INFISICAL_AGENT_VAULT_PROXY_TOKEN"],
+                    "INFISICAL_DOMAIN": INFISICAL_URL,
+                },
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            run_as_root(box, WAIT_FOR_PROXY)
+            run_as_root(box, FIREWALL)
+
+            # Any user in the sandbox can read a command's arguments, so the token goes on stdin.
+            agent = agent_user.create_command(
+                "sh", ["-c", START_AGENT], env=AGENT_ENV, stdin=subprocess.PIPE
+            )
+            stdout, stderr = agent.communicate(f"{session.token}\n{prompt}".encode())
+            if agent.returncode != 0:
+                raise RuntimeError(f"The agent failed:\n{stderr.decode()}")
+            return stdout.decode()
+    finally:
+        infisical.agent_vault.sessions.revoke(session_id=session.id)
+```
+
+```typescript TypeScript expandable
+// runAgent.ts
+import { InfisicalSDK } from "@infisical/sdk";
+import { Sandbox } from "@vercel/sandbox";
+
+const INFISICAL_URL = "https://app.infisical.com";
+const PROJECT_ID = "<project-id>";
+const ACCESS_BUNDLE = "<access-bundle-name>";
+const SNAPSHOT_ID = "<snapshot-id>";
+
+// Lets the agent user connect only to the proxy's port on the sandbox itself.
+const FIREWALL = `
+nft add table inet agent_vault
+nft add chain inet agent_vault output '{ type filter hook output priority 0; policy accept; }'
+nft add rule inet agent_vault output meta skuid agent oifname lo tcp dport 17323 accept
+nft add rule inet agent_vault output meta skuid agent reject
+`;
+
+const WAIT_FOR_PROXY =
+  "for i in $(seq 60); do " +
+  "curl -fs http://127.0.0.1:17323/_agent-vault/ca > /dev/null && exit 0; " +
+  "sleep 0.5; done; cat /root/proxy.log; exit 1";
+
+// The first line of stdin is the session token, and the rest is the prompt.
+const START_AGENT = String.raw`
+IFS= read -r INFISICAL_AGENT_VAULT_SESSION_TOKEN
+export INFISICAL_AGENT_VAULT_SESSION_TOKEN
+exec infisical agent-vault run --telemetry=false --proxy 127.0.0.1:17323 \
+  -- claude -p --permission-mode bypassPermissions
+`;
+
+const AGENT_ENV = {
+  // Claude Code won't start without a key; the proxy replaces this one.
+  ANTHROPIC_API_KEY: "agent-vault",
+  // Makes the fetch built into Node.js send requests through the proxy.
+  NODE_USE_ENV_PROXY: "1",
+  // Skips Claude Code's update checks and telemetry, which the firewall blocks.
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  DISABLE_AUTOUPDATER: "1",
+};
+
+async function runAsRoot(sandbox: Sandbox, script: string) {
+  const result = await sandbox.runCommand({ cmd: "sh", args: ["-c", script], sudo: true });
+  if (result.exitCode !== 0) {
+    throw new Error(`${script}\nfailed:\n${await result.stdout()}${await result.stderr()}`);
+  }
+}
+
+export async function runAgent(prompt: string): Promise<string> {
+  const infisical = new InfisicalSDK({ siteUrl: INFISICAL_URL });
+  await infisical.auth().universalAuth.login({
+    clientId: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID!,
+    clientSecret: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET!,
+  });
+
+  // One session per run, with a ttl longer than the sandbox's 15-minute timeout.
+  const session = await infisical.agentVault().sessions.create({
+    projectId: PROJECT_ID,
+    accessBundle: ACCESS_BUNDLE,
+    ttl: "20m",
+  });
+
+  let sandbox: Sandbox | undefined;
+  try {
+    sandbox = await Sandbox.create({
+      source: { type: "snapshot", snapshotId: SNAPSHOT_ID },
+      region: "fra1",
+      timeout: 15 * 60 * 1000,
+      persistent: false,
+    });
+
+    const agentUser = await sandbox.createUser("agent");
+
+    await sandbox.runCommand({
+      cmd: "sh",
+      args: [
+        "-c",
+        "exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
+      ],
+      sudo: true,
+      detached: true,
+      env: {
+        INFISICAL_AGENT_VAULT_PROXY_TOKEN: process.env.INFISICAL_AGENT_VAULT_PROXY_TOKEN!,
+        INFISICAL_DOMAIN: INFISICAL_URL,
+      },
+    });
+    await runAsRoot(sandbox, WAIT_FOR_PROXY);
+    await runAsRoot(sandbox, FIREWALL);
+
+    // Any user in the sandbox can read a command's arguments, so the token goes on stdin.
+    const agent = await agentUser.runCommand({
+      cmd: "sh",
+      args: ["-c", START_AGENT],
+      env: AGENT_ENV,
+      stdin: true,
+      detached: true,
+    });
+    await agent.writeStdin(`${session.token}\n${prompt}`);
+    await agent.closeStdin();
+    const finished = await agent.wait();
+    if (finished.exitCode !== 0) {
+      throw new Error(`The agent failed:\n${await finished.stderr()}`);
+    }
+    return await finished.stdout();
+  } finally {
+    // Revoke first, so the session ends even if deleting the sandbox fails.
+    try {
+      await infisical.agentVault().sessions.revoke(session.id);
+    } finally {
+      await sandbox?.delete();
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+To run a different agent:
+
+1. Install the agent in [the snapshot](#step-3-build-a-snapshot)
+2. In `START_AGENT`, replace the `claude` command after [`infisical agent-vault run`](/cli/reference#agent-vault-run) with the agent's non-interactive command, such as `codex exec`
+3. In `AGENT_ENV`, replace the Claude Code settings with the agent's own settings
+
+## Step 5: Verify it works
+
+Call the function with a prompt that needs an API in the access bundle:
+
+<CodeGroup>
+
+```python Python
+# main.py
+from run_agent import run_agent
+
+print(run_agent("Reply with the word OK."))
+```
+
+```typescript TypeScript
+// main.ts
+import { runAgent } from "./runAgent.ts";
+
+console.log(await runAgent("Reply with the word OK."));
+```
+
+</CodeGroup>
+
+<CodeGroup>
+
+```bash Python
+uv run --env-file .env.local main.py
+```
+
+```bash TypeScript
+node --env-file=.env.local main.ts
+```
+
+</CodeGroup>
+
+The script prints `OK`, even though the agent's user has no Anthropic API key and can connect only to the proxy.
+
+<Check>
+  Each run now gets its own sandbox, proxy, and session. The only credential the agent's user can read is a session token. Your code revokes the session when the run ends.
+</Check>
+
+To check which requests the agent made, [set up session logs](/documentation/platform/agent-vault/session-logs), then [view the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) in your Agent Vault project. Requests that got a credential have the outcome **Brokered**.
+
+## Limitations
+
+### Isolation inside one VM
+
+If the agent becomes root, such as through a flaw in the Linux kernel or in Vercel's sandbox, the agent can read the following:
+
+- The real credentials that the proxy fetched for the run's session, which are limited to the services in the session's access bundle
+- The proxy token, which can't fetch credentials without a valid session token from the same Agent Vault project
+- The private key of the proxy's certificate authority
+
+To limit the credentials that a root agent can read, give each access bundle only the services that its agent needs. If you think an agent became root in a sandbox, [rotate the proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token), then update `INFISICAL_AGENT_VAULT_PROXY_TOKEN` in the environment of your code.
+
+### Hosts the sandbox can reach
+
+The firewall rule doesn't apply to root, so if the agent becomes root, it can connect to any host. To limit the hosts that the whole sandbox can reach, add a [network policy](https://vercel.com/docs/sandbox/concepts/firewall) where the code in [step 4](#step-4-run-an-agent-in-a-sandbox) creates the sandbox. List your Infisical instance and the hosts of the services in your access bundles:
+
+<CodeGroup>
+
+```python Python
+# Also import NetworkPolicy from vercel.sandbox.
+network_policy=NetworkPolicy.custom(allow={"app.infisical.com": (), "api.anthropic.com": ()}),
+```
+
+```typescript TypeScript
+networkPolicy: { allow: ["app.infisical.com", "api.anthropic.com"] },
+```
+
+</CodeGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="The proxy doesn't start">
+    The function's error includes the proxy's log. If the log says `The provided access token is malformed`, the proxy token is wrong. Check the following:
+
+    - `INFISICAL_AGENT_VAULT_PROXY_TOKEN` in the environment of your code has the current proxy token (a token stops working when you rotate it)
+    - If you use EU Cloud or self-host Infisical, `INFISICAL_URL` in your code is the URL of your instance
+    - The snapshot has an Infisical CLI version that can start a proxy from a proxy token (to update the CLI, [build the snapshot](#step-3-build-a-snapshot) again)
+  </Accordion>
+  <Accordion title="Creating the session fails">
+    Check the following:
+
+    - `PROJECT_ID` in your code is the ID of the Agent Vault project that holds the access bundle
+    - The machine identity is a member of that project and has a grant on the access bundle
+  </Accordion>
+  <Accordion title="Requests fail with a 403 partway through a run">
+    The session expired or was revoked. Set the session's `ttl` a few minutes longer than the sandbox's time limit (`execution_time_limit` in Python, `timeout` in TypeScript), so the session lasts as long as the sandbox can run.
+  </Accordion>
+  <Accordion title="Requests to a host fail with a 403 from the start">
+    If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
+  </Accordion>
+  <Accordion title="A command in the sandbox fails with a connection error">
+    If a tool ignores the `HTTPS_PROXY` environment variable, it can't connect, because the firewall rule lets the agent's user connect only to the proxy. Set the tool's own proxy setting to `http://127.0.0.1:17323`.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
+    Create a session for each agent run from your own code.
+  </Card>
+  <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
+    Record every request an agent makes during a session.
+  </Card>
+</CardGroup>
