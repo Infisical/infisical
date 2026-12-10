@@ -13,6 +13,8 @@ This guide demonstrates how to use Infisical to manage secrets for your Next.js 
 
 To begin, we need to set up a project in Infisical and add secrets to an environment in it.
 
+Store the browser-exposed variable with its full `NEXT_PUBLIC_` name, such as `NEXT_PUBLIC_NAME`. Next.js only exposes variables with that prefix to the browser, and [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) injects each secret under the name stored in Infisical, with no renaming. A [key schema](/integrations/secret-syncs/overview#key-schemas) can't add the prefix for local development because key schemas only transform names when Infisical syncs secrets to a destination such as Vercel.
+
 ### Create a project
 
 1. Create a new project in [Infisical](https://app.infisical.com/).
@@ -185,6 +187,10 @@ At this stage, you know how to use the Infisical CLI to inject secrets into your
 
 Use our [Vercel Secret Syncs](../../integrations/secret-syncs/vercel) guide to sync secrets from Infisical to Vercel as production environment variables.
 
+<Note>
+  Leave the key schema unset for `NEXT_PUBLIC_` variables. A schema such as `NEXT_PUBLIC_{{secretKey}}` applied to a stored key named `NEXT_PUBLIC_NAME` syncs it to Vercel as `NEXT_PUBLIC_NEXT_PUBLIC_NAME`, which Next.js doesn't expose to the browser. Leave **Prevent secret deletion** on in the sync options instead, so the sync doesn't remove variables on Vercel that you manage outside Infisical.
+</Note>
+
 At this stage, you know how to use the Infisical-Vercel integration to sync production secrets from Infisical to Vercel.
 
 <Warning>
@@ -209,6 +215,9 @@ At this stage, you know how to use the Infisical-Vercel integration to sync prod
         - Overriding secrets that should be unique amongst team members.
 
         And much more.
+    </Accordion>
+    <Accordion title="Can I store the variable without the NEXT_PUBLIC_ prefix and add it with a key schema?">
+        No. A key schema transforms names only when Infisical syncs secrets to a destination, so Vercel would receive `NEXT_PUBLIC_NAME` from a stored key named `NAME`. For local development, [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) injects the stored name unchanged, and Next.js only exposes variables starting with `NEXT_PUBLIC_` to the browser. Store the variable with its full `NEXT_PUBLIC_` name in Infisical, and leave the key schema unset in the Vercel sync.
     </Accordion>
 </AccordionGroup>
 
