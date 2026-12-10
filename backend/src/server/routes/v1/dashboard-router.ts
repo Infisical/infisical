@@ -204,7 +204,13 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
           .transform(removeTrailingSlash)
           .describe(DASHBOARD.SECRET_OVERVIEW_LIST.secretPath),
         offset: z.coerce.number().min(0).optional().default(0).describe(DASHBOARD.SECRET_OVERVIEW_LIST.offset),
-        limit: z.coerce.number().min(1).max(100).optional().default(100).describe(DASHBOARD.SECRET_OVERVIEW_LIST.limit),
+        limit: z.coerce
+          .number()
+          .min(1)
+          .max(1000)
+          .optional()
+          .default(100)
+          .describe(DASHBOARD.SECRET_OVERVIEW_LIST.limit),
         orderBy: z
           .nativeEnum(SecretSortField)
           .default(SecretSortField.Name)

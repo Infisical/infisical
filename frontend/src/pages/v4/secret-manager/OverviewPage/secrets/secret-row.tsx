@@ -1580,12 +1580,14 @@ function OverrideRow({
 
 function SingleSecretRowView({
   rowKey,
+  rowIndex,
   entries,
   ctx,
   revealAll,
   handlers
 }: {
   rowKey: string;
+  rowIndex?: number;
   entries: Secret[];
   ctx: RowContext;
   revealAll: boolean;
@@ -1630,6 +1632,7 @@ function SingleSecretRowView({
         setOpen={setOverlay}
         row={{
           "data-recent": ctx.recent.includes(rowKey) || undefined,
+          "aria-rowindex": rowIndex,
           "data-pending": pendingType,
           className: `${styles.row} ${styles.topAligned}`
         }}
@@ -1747,12 +1750,14 @@ function SingleSecretRowView({
 
 function SecretRowView({
   rowKey,
+  rowIndex,
   entries,
   ctx,
   revealAll,
   handlers
 }: {
   rowKey: string;
+  rowIndex?: number;
   entries: Secret[];
   ctx: RowContext;
   revealAll: boolean;
@@ -1841,6 +1846,7 @@ function SecretRowView({
       <RowContextMenu {...groupActions}>
         <TableRow
           data-recent={ctx.recent.includes(rowKey) || undefined}
+          aria-rowindex={rowIndex}
           className={styles.row}
           data-expanded={expanded || undefined}
           data-has-selection={

@@ -5,6 +5,7 @@ import { TableName } from "@app/db/schemas";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { chunkArray } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 
@@ -43,6 +44,8 @@ type TReminderServiceFactoryDep = {
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
 };
 
+const RECIPIENT_LOOKUP_CHUNK_SIZE = 10_000;
+
 export const reminderServiceFactory = ({
   reminderDAL,
   eventEmitter,
@@ -58,19 +61,25 @@ export const reminderServiceFactory = ({
   };
 
   const $findReminderRecipientIds = async (secretIds: string[], tx?: Knex): Promise<Map<string, string[]>> => {
-    const rows = await alertService.findRecipientsForResources(
-      {
-        resourceType: SECRET_REMINDER_RESOURCE_TYPE,
-        resourceIds: secretIds,
-        channelType: AlertChannelType.EMAIL,
-        principalType: AlertPrincipalType.USER
-      },
-      tx
-    );
+    // One bind parameter per ID, so a large dashboard page is looked up in chunks, as in
+    // reminderDAL.findSecretReminders.
     const bySecret = new Map<string, string[]>();
-    rows.forEach(({ resourceId, principalId }) => {
-      bySecret.set(resourceId, [...(bySecret.get(resourceId) ?? []), principalId]);
-    });
+    for (const resourceIds of chunkArray(secretIds, RECIPIENT_LOOKUP_CHUNK_SIZE)) {
+      const rows = await alertService.findRecipientsForResources(
+        {
+          resourceType: SECRET_REMINDER_RESOURCE_TYPE,
+          resourceIds,
+          channelType: AlertChannelType.EMAIL,
+          principalType: AlertPrincipalType.USER
+        },
+        tx
+      );
+      rows.forEach(({ resourceId, principalId }) => {
+        const recipients = bySecret.get(resourceId);
+        if (recipients) recipients.push(principalId);
+        else bySecret.set(resourceId, [principalId]);
+      });
+    }
     return bySecret;
   };
 

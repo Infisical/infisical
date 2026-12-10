@@ -318,6 +318,7 @@ import {
   UnsavedEditsScope,
   useUnsavedEdits
 } from "./components/UnsavedEditsBar";
+import { WindowedTableRows } from "./components/WindowedTableRows";
 import {
   createOverviewTelemetry,
   observeOverviewRequest,
@@ -398,6 +399,8 @@ const getAuthSessionMarker = () => {
 // proxied service named "foo" and a secret named "ps-foo" both produce "overview-ps-foo". Encoding
 // the row type and the name as a JSON array instead is injective, because JSON.stringify escapes
 // the separators and quotes it emits, so two rows collide only when their type and name are equal.
+const PAGE_SIZES = [100, 250, 500, 1000];
+
 const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
   JSON.stringify([rowType, ...parts]);
 
@@ -552,6 +555,11 @@ const OverviewPageContent = () => {
     null
   );
 
+  const savedPerPage = getUserTablePreference(
+    "secretOverviewTable",
+    PreferenceKey.PerPage,
+    PAGE_SIZES[0]
+  );
   const {
     offset,
     limit,
@@ -564,7 +572,7 @@ const OverviewPageContent = () => {
     orderBy,
     setOrderBy
   } = usePagination<DashboardSecretsOrderBy>(DashboardSecretsOrderBy.Name, {
-    initPerPage: getUserTablePreference("secretOverviewTable", PreferenceKey.PerPage, 100)
+    initPerPage: PAGE_SIZES.includes(savedPerPage) ? savedPerPage : PAGE_SIZES[0]
   });
   const [sortEnvironment, setSortEnvironment] = useState<string>();
 
@@ -5039,56 +5047,28 @@ const OverviewPageContent = () => {
                               secretPath={secretPath}
                             />
                           )}
-                        {quickAddedSecKeys.map((key) =>
-                          renderSecretRow(key, overviewRowKey("quick-added-secret", key))
-                        )}
-                        {isSingleEnvView &&
-                          sortableImportItems.map((imp, idx) => (
-                            <SecretImportTableRow
-                              key={overviewRowKey("import", imp.id)}
-                              isExpanded={expandedResourceRows.has(
-                                overviewRowKey("import", imp.id)
-                              )}
-                              onExpandedChange={(isExpanded) =>
-                                setResourceRowExpanded(overviewRowKey("import", imp.id), isExpanded)
-                              }
-                              index={idx}
-                              secretImport={imp}
-                              importEnvSlug={imp.importEnv.slug}
-                              importEnvName={imp.importEnv.name}
-                              importPath={imp.importPath}
-                              environments={visibleEnvs}
-                              isSecretImportInEnv={isSecretImportInEnv}
-                              getSecretImportByEnv={getSecretImportByEnv}
-                              secretPath={secretPath}
-                              searchFilter={searchFilter}
-                              onDelete={(secretImport) =>
-                                handlePopUpOpen("deleteSecretImport", secretImport)
-                              }
-                              importedSecrets={importedSecretsForRows}
-                              isVisible={isSingleEnvSecretsVisible}
-                              activityId={getTableRowActivityId("secret-import", imp.id)}
-                              onActivityChange={handleTableRowActivityChange}
-                            />
-                          ))}
-                        {!isSingleEnvView &&
-                          secretImportNames.map(
-                            ({ importEnvSlug, importEnvName, importPath }, index) => (
+                        <WindowedTableRows heldCount={quickAddedSecKeys.length}>
+                          {quickAddedSecKeys.map((key) =>
+                            renderSecretRow(key, overviewRowKey("quick-added-secret", key))
+                          )}
+                          {isSingleEnvView &&
+                            sortableImportItems.map((imp, idx) => (
                               <SecretImportTableRow
-                                key={overviewRowKey("import", importEnvSlug, importPath)}
+                                key={overviewRowKey("import", imp.id)}
                                 isExpanded={expandedResourceRows.has(
-                                  overviewRowKey("import", importEnvSlug, importPath)
+                                  overviewRowKey("import", imp.id)
                                 )}
                                 onExpandedChange={(isExpanded) =>
                                   setResourceRowExpanded(
-                                    overviewRowKey("import", importEnvSlug, importPath),
+                                    overviewRowKey("import", imp.id),
                                     isExpanded
                                   )
                                 }
-                                index={index}
-                                importEnvSlug={importEnvSlug}
-                                importEnvName={importEnvName}
-                                importPath={importPath}
+                                index={idx}
+                                secretImport={imp}
+                                importEnvSlug={imp.importEnv.slug}
+                                importEnvName={imp.importEnv.name}
+                                importPath={imp.importPath}
                                 environments={visibleEnvs}
                                 isSecretImportInEnv={isSecretImportInEnv}
                                 getSecretImportByEnv={getSecretImportByEnv}
@@ -5099,212 +5079,247 @@ const OverviewPageContent = () => {
                                 }
                                 importedSecrets={importedSecretsForRows}
                                 isVisible={isSingleEnvSecretsVisible}
-                                activityId={getTableRowActivityId(
-                                  "secret-import",
-                                  importEnvSlug,
-                                  importPath
-                                )}
+                                activityId={getTableRowActivityId("secret-import", imp.id)}
                                 onActivityChange={handleTableRowActivityChange}
+                              />
+                            ))}
+                          {!isSingleEnvView &&
+                            secretImportNames.map(
+                              ({ importEnvSlug, importEnvName, importPath }, index) => (
+                                <SecretImportTableRow
+                                  key={overviewRowKey("import", importEnvSlug, importPath)}
+                                  isExpanded={expandedResourceRows.has(
+                                    overviewRowKey("import", importEnvSlug, importPath)
+                                  )}
+                                  onExpandedChange={(isExpanded) =>
+                                    setResourceRowExpanded(
+                                      overviewRowKey("import", importEnvSlug, importPath),
+                                      isExpanded
+                                    )
+                                  }
+                                  index={index}
+                                  importEnvSlug={importEnvSlug}
+                                  importEnvName={importEnvName}
+                                  importPath={importPath}
+                                  environments={visibleEnvs}
+                                  isSecretImportInEnv={isSecretImportInEnv}
+                                  getSecretImportByEnv={getSecretImportByEnv}
+                                  secretPath={secretPath}
+                                  searchFilter={searchFilter}
+                                  onDelete={(secretImport) =>
+                                    handlePopUpOpen("deleteSecretImport", secretImport)
+                                  }
+                                  importedSecrets={importedSecretsForRows}
+                                  isVisible={isSingleEnvSecretsVisible}
+                                  activityId={getTableRowActivityId(
+                                    "secret-import",
+                                    importEnvSlug,
+                                    importPath
+                                  )}
+                                  onActivityChange={handleTableRowActivityChange}
+                                />
+                              )
+                            )}
+                          {mergedFolderNamesAndDescriptions.map(
+                            (
+                              { name: folderName, description, pendingAction: folderPendingAction },
+                              index
+                            ) => (
+                              <FolderTableRow
+                                folderName={folderName}
+                                secretPath={secretPath}
+                                isNavigationDisabled={isOverviewPending}
+                                description={description}
+                                isFolderPresentInEnv={isFolderPresentInEnv}
+                                isSelected={
+                                  !hasPendingBatchChanges &&
+                                  Boolean(selectedEntries.folder[folderName])
+                                }
+                                onToggleFolderSelect={(_, isShiftKey) => {
+                                  if (!hasPendingBatchChanges)
+                                    toggleSelectedEntry(EntryType.FOLDER, folderName, isShiftKey);
+                                }}
+                                environments={visibleEnvs}
+                                key={overviewRowKey("folder", folderName, index)}
+                                onClick={handleFolderClick}
+                                onToggleFolderEdit={(name: string) =>
+                                  handlePopUpOpen("updateFolder", { name, description })
+                                }
+                                onToggleFolderMove={(name: string) => handleMoveFolder(name)}
+                                onToggleFolderDelete={(name: string) =>
+                                  handlePopUpOpen("deleteFolder", { name })
+                                }
+                                onToggleFolderAccess={
+                                  isSingleEnvView ? handleFolderAccessOpen : undefined
+                                }
+                                canManageFolderAccess={canManageFolderAccessInRow(folderName)}
+                                canEditFolder={canEditFolders}
+                                canDeleteFolder={canDeleteFolders}
+                                pendingAction={folderPendingAction}
+                                onBatchRevert={handleBatchFolderRevert}
+                                onPendingSave={handlePendingFolderSave}
+                                isSelectionDisabled={hasPendingBatchChanges}
                               />
                             )
                           )}
-                        {mergedFolderNamesAndDescriptions.map(
-                          (
-                            { name: folderName, description, pendingAction: folderPendingAction },
-                            index
-                          ) => (
-                            <FolderTableRow
-                              folderName={folderName}
-                              secretPath={secretPath}
-                              isNavigationDisabled={isOverviewPending}
-                              description={description}
-                              isFolderPresentInEnv={isFolderPresentInEnv}
-                              isSelected={
-                                !hasPendingBatchChanges &&
-                                Boolean(selectedEntries.folder[folderName])
-                              }
-                              onToggleFolderSelect={(_, isShiftKey) => {
-                                if (!hasPendingBatchChanges)
-                                  toggleSelectedEntry(EntryType.FOLDER, folderName, isShiftKey);
-                              }}
+                          {dynamicSecretNames.map((dynamicSecretName) => (
+                            <DynamicSecretTableRow
+                              dynamicSecretName={dynamicSecretName}
+                              isDynamicSecretInEnv={isDynamicSecretPresentInEnv}
+                              getDynamicSecretByName={getDynamicSecretByName}
+                              getDynamicSecretStatusesByName={getDynamicSecretStatusesByName}
                               environments={visibleEnvs}
-                              key={overviewRowKey("folder", folderName, index)}
-                              onClick={handleFolderClick}
-                              onToggleFolderEdit={(name: string) =>
-                                handlePopUpOpen("updateFolder", { name, description })
+                              secretPath={secretPath}
+                              key={overviewRowKey("dynamic-secret", dynamicSecretName)}
+                              isExpanded={expandedResourceRows.has(
+                                overviewRowKey("dynamic-secret", dynamicSecretName)
+                              )}
+                              onExpandedChange={(isExpanded) =>
+                                setResourceRowExpanded(
+                                  overviewRowKey("dynamic-secret", dynamicSecretName),
+                                  isExpanded
+                                )
                               }
-                              onToggleFolderMove={(name: string) => handleMoveFolder(name)}
-                              onToggleFolderDelete={(name: string) =>
-                                handlePopUpOpen("deleteFolder", { name })
+                              onEdit={(dynamicSecret) =>
+                                handlePopUpOpen("editDynamicSecret", dynamicSecret)
                               }
-                              onToggleFolderAccess={
-                                isSingleEnvView ? handleFolderAccessOpen : undefined
+                              onViewLeases={(dynamicSecret) =>
+                                handlePopUpOpen("dynamicSecretLeases", dynamicSecret)
                               }
-                              canManageFolderAccess={canManageFolderAccessInRow(folderName)}
-                              canEditFolder={canEditFolders}
-                              canDeleteFolder={canDeleteFolders}
-                              pendingAction={folderPendingAction}
-                              onBatchRevert={handleBatchFolderRevert}
-                              onPendingSave={handlePendingFolderSave}
-                              isSelectionDisabled={hasPendingBatchChanges}
+                              onGenerateLease={(dynamicSecret) =>
+                                handlePopUpOpen("createDynamicSecretLease", dynamicSecret)
+                              }
+                              onDelete={(dynamicSecret) =>
+                                handlePopUpOpen("deleteDynamicSecret", dynamicSecret)
+                              }
+                              onForceDelete={(dynamicSecret) =>
+                                handlePopUpOpen("deleteDynamicSecret", {
+                                  ...dynamicSecret,
+                                  isForced: true
+                                })
+                              }
                             />
-                          )
-                        )}
-                        {dynamicSecretNames.map((dynamicSecretName) => (
-                          <DynamicSecretTableRow
-                            dynamicSecretName={dynamicSecretName}
-                            isDynamicSecretInEnv={isDynamicSecretPresentInEnv}
-                            getDynamicSecretByName={getDynamicSecretByName}
-                            getDynamicSecretStatusesByName={getDynamicSecretStatusesByName}
-                            environments={visibleEnvs}
-                            secretPath={secretPath}
-                            key={overviewRowKey("dynamic-secret", dynamicSecretName)}
-                            isExpanded={expandedResourceRows.has(
-                              overviewRowKey("dynamic-secret", dynamicSecretName)
-                            )}
-                            onExpandedChange={(isExpanded) =>
-                              setResourceRowExpanded(
-                                overviewRowKey("dynamic-secret", dynamicSecretName),
-                                isExpanded
-                              )
-                            }
-                            onEdit={(dynamicSecret) =>
-                              handlePopUpOpen("editDynamicSecret", dynamicSecret)
-                            }
-                            onViewLeases={(dynamicSecret) =>
-                              handlePopUpOpen("dynamicSecretLeases", dynamicSecret)
-                            }
-                            onGenerateLease={(dynamicSecret) =>
-                              handlePopUpOpen("createDynamicSecretLease", dynamicSecret)
-                            }
-                            onDelete={(dynamicSecret) =>
-                              handlePopUpOpen("deleteDynamicSecret", dynamicSecret)
-                            }
-                            onForceDelete={(dynamicSecret) =>
-                              handlePopUpOpen("deleteDynamicSecret", {
-                                ...dynamicSecret,
-                                isForced: true
-                              })
-                            }
-                          />
-                        ))}
-                        {secretRotationNames.map((secretRotationName) => (
-                          <SecretRotationTableRow
-                            secretRotationName={secretRotationName}
-                            isSecretRotationInEnv={isSecretRotationPresentInEnv}
-                            environments={visibleEnvs}
-                            getSecretRotationByName={getSecretRotationByName}
-                            getSecretRotationStatusesByName={getSecretRotationStatusesByName}
-                            key={overviewRowKey("secret-rotation", secretRotationName)}
-                            isExpanded={expandedResourceRows.has(
-                              overviewRowKey("secret-rotation", secretRotationName)
-                            )}
-                            onExpandedChange={(isExpanded) =>
-                              setResourceRowExpanded(
-                                overviewRowKey("secret-rotation", secretRotationName),
-                                isExpanded
-                              )
-                            }
-                            isSelected={Boolean(selectedEntries.secretRotation[secretRotationName])}
-                            onToggleRotationSelect={(_, isShiftKey) =>
-                              toggleSelectedEntry(
-                                EntryType.SECRET_ROTATION,
-                                secretRotationName,
-                                isShiftKey
-                              )
-                            }
-                            onEdit={(secretRotation) =>
-                              handlePopUpOpen("editSecretRotation", secretRotation)
-                            }
-                            onRotate={(secretRotation) =>
-                              handlePopUpOpen("rotateSecretRotation", secretRotation)
-                            }
-                            onReconcile={(secretRotation) =>
-                              handlePopUpOpen("reconcileSecretRotation", secretRotation)
-                            }
-                            onViewGeneratedCredentials={(secretRotation) =>
-                              handlePopUpOpen(
-                                "viewSecretRotationGeneratedCredentials",
-                                secretRotation
-                              )
-                            }
-                            onDelete={(secretRotation) =>
-                              handlePopUpOpen("deleteSecretRotation", secretRotation)
-                            }
-                            onCheckActiveCredentials={async (secretRotation) => {
-                              await checkSecretRotationCredentials({
-                                rotationId: secretRotation.id,
-                                type: secretRotation.type
-                              });
-                              createNotification({
-                                type: "success",
-                                title: "Credentials verified",
-                                text: `Successfully authenticated to ${SECRET_ROTATION_MAP[secretRotation.type].name} with the current rotated credentials for ${secretRotation.name}`
-                              });
-                            }}
-                            activityId={getTableRowActivityId(
-                              "secret-rotation",
-                              secretRotationName
-                            )}
-                            onActivityChange={handleTableRowActivityChange}
-                          />
-                        ))}
-                        {honeyTokenNames.map((honeyTokenName) => (
-                          <HoneyTokenTableRow
-                            honeyTokenName={honeyTokenName}
-                            secretPath={secretPath}
-                            isHoneyTokenInEnv={isHoneyTokenPresentInEnv}
-                            environments={visibleEnvs}
-                            getHoneyTokenByName={getHoneyTokenByName}
-                            key={overviewRowKey("honey-token", honeyTokenName)}
-                            isExpanded={expandedResourceRows.has(
-                              overviewRowKey("honey-token", honeyTokenName)
-                            )}
-                            onExpandedChange={(isExpanded) =>
-                              setResourceRowExpanded(
-                                overviewRowKey("honey-token", honeyTokenName),
-                                isExpanded
-                              )
-                            }
-                            onEdit={(honeyToken) => handlePopUpOpen("editHoneyToken", honeyToken)}
-                            onRevoke={(honeyToken) =>
-                              handlePopUpOpen("revokeHoneyToken", honeyToken)
-                            }
-                            onDelete={(honeyToken) =>
-                              handlePopUpOpen("deleteHoneyToken", honeyToken)
-                            }
-                            onViewDetails={(honeyToken) =>
-                              setDetailsDrawerHoneyTokenId(honeyToken.id)
-                            }
-                          />
-                        ))}
-                        {proxiedServiceNames.map((proxiedServiceName) => (
-                          <ProxiedServiceTableRow
-                            key={overviewRowKey("proxied-service", proxiedServiceName)}
-                            isExpanded={expandedResourceRows.has(
-                              overviewRowKey("proxied-service", proxiedServiceName)
-                            )}
-                            onExpandedChange={(isExpanded) =>
-                              setResourceRowExpanded(
-                                overviewRowKey("proxied-service", proxiedServiceName),
-                                isExpanded
-                              )
-                            }
-                            proxiedServiceName={proxiedServiceName}
-                            environments={visibleEnvs}
-                            isProxiedServiceInEnv={isProxiedServicePresentInEnv}
-                            getProxiedServiceByName={getProxiedServiceByName}
-                            onEdit={(proxiedService) =>
-                              handlePopUpOpen("editProxiedService", proxiedService)
-                            }
-                            onDelete={(proxiedService) =>
-                              handlePopUpOpen("deleteProxiedService", proxiedService)
-                            }
-                          />
-                        ))}
-                        {sortedSecKeys.map((key) =>
-                          renderSecretRow(key, overviewRowKey("secret", key))
-                        )}
+                          ))}
+                          {secretRotationNames.map((secretRotationName) => (
+                            <SecretRotationTableRow
+                              secretRotationName={secretRotationName}
+                              isSecretRotationInEnv={isSecretRotationPresentInEnv}
+                              environments={visibleEnvs}
+                              getSecretRotationByName={getSecretRotationByName}
+                              getSecretRotationStatusesByName={getSecretRotationStatusesByName}
+                              key={overviewRowKey("secret-rotation", secretRotationName)}
+                              isExpanded={expandedResourceRows.has(
+                                overviewRowKey("secret-rotation", secretRotationName)
+                              )}
+                              onExpandedChange={(isExpanded) =>
+                                setResourceRowExpanded(
+                                  overviewRowKey("secret-rotation", secretRotationName),
+                                  isExpanded
+                                )
+                              }
+                              isSelected={Boolean(
+                                selectedEntries.secretRotation[secretRotationName]
+                              )}
+                              onToggleRotationSelect={(_, isShiftKey) =>
+                                toggleSelectedEntry(
+                                  EntryType.SECRET_ROTATION,
+                                  secretRotationName,
+                                  isShiftKey
+                                )
+                              }
+                              onEdit={(secretRotation) =>
+                                handlePopUpOpen("editSecretRotation", secretRotation)
+                              }
+                              onRotate={(secretRotation) =>
+                                handlePopUpOpen("rotateSecretRotation", secretRotation)
+                              }
+                              onReconcile={(secretRotation) =>
+                                handlePopUpOpen("reconcileSecretRotation", secretRotation)
+                              }
+                              onViewGeneratedCredentials={(secretRotation) =>
+                                handlePopUpOpen(
+                                  "viewSecretRotationGeneratedCredentials",
+                                  secretRotation
+                                )
+                              }
+                              onDelete={(secretRotation) =>
+                                handlePopUpOpen("deleteSecretRotation", secretRotation)
+                              }
+                              onCheckActiveCredentials={async (secretRotation) => {
+                                await checkSecretRotationCredentials({
+                                  rotationId: secretRotation.id,
+                                  type: secretRotation.type
+                                });
+                                createNotification({
+                                  type: "success",
+                                  title: "Credentials verified",
+                                  text: `Successfully authenticated to ${SECRET_ROTATION_MAP[secretRotation.type].name} with the current rotated credentials for ${secretRotation.name}`
+                                });
+                              }}
+                              activityId={getTableRowActivityId(
+                                "secret-rotation",
+                                secretRotationName
+                              )}
+                              onActivityChange={handleTableRowActivityChange}
+                            />
+                          ))}
+                          {honeyTokenNames.map((honeyTokenName) => (
+                            <HoneyTokenTableRow
+                              honeyTokenName={honeyTokenName}
+                              secretPath={secretPath}
+                              isHoneyTokenInEnv={isHoneyTokenPresentInEnv}
+                              environments={visibleEnvs}
+                              getHoneyTokenByName={getHoneyTokenByName}
+                              key={overviewRowKey("honey-token", honeyTokenName)}
+                              isExpanded={expandedResourceRows.has(
+                                overviewRowKey("honey-token", honeyTokenName)
+                              )}
+                              onExpandedChange={(isExpanded) =>
+                                setResourceRowExpanded(
+                                  overviewRowKey("honey-token", honeyTokenName),
+                                  isExpanded
+                                )
+                              }
+                              onEdit={(honeyToken) => handlePopUpOpen("editHoneyToken", honeyToken)}
+                              onRevoke={(honeyToken) =>
+                                handlePopUpOpen("revokeHoneyToken", honeyToken)
+                              }
+                              onDelete={(honeyToken) =>
+                                handlePopUpOpen("deleteHoneyToken", honeyToken)
+                              }
+                              onViewDetails={(honeyToken) =>
+                                setDetailsDrawerHoneyTokenId(honeyToken.id)
+                              }
+                            />
+                          ))}
+                          {proxiedServiceNames.map((proxiedServiceName) => (
+                            <ProxiedServiceTableRow
+                              key={overviewRowKey("proxied-service", proxiedServiceName)}
+                              isExpanded={expandedResourceRows.has(
+                                overviewRowKey("proxied-service", proxiedServiceName)
+                              )}
+                              onExpandedChange={(isExpanded) =>
+                                setResourceRowExpanded(
+                                  overviewRowKey("proxied-service", proxiedServiceName),
+                                  isExpanded
+                                )
+                              }
+                              proxiedServiceName={proxiedServiceName}
+                              environments={visibleEnvs}
+                              isProxiedServiceInEnv={isProxiedServicePresentInEnv}
+                              getProxiedServiceByName={getProxiedServiceByName}
+                              onEdit={(proxiedService) =>
+                                handlePopUpOpen("editProxiedService", proxiedService)
+                              }
+                              onDelete={(proxiedService) =>
+                                handlePopUpOpen("deleteProxiedService", proxiedService)
+                              }
+                            />
+                          ))}
+                          {sortedSecKeys.map((key) =>
+                            renderSecretRow(key, overviewRowKey("secret", key))
+                          )}
+                        </WindowedTableRows>
                         {tableView === "table" && (
                           <SecretNoAccessTableRow
                             environments={visibleEnvs}
@@ -5380,6 +5395,7 @@ const OverviewPageContent = () => {
                   count={totalCount}
                   page={page}
                   perPage={perPage}
+                  perPageList={PAGE_SIZES}
                   onChangePage={(newPage) => {
                     overviewTelemetry.interaction({ action: "pagination", source: "header" });
                     setPage(newPage);

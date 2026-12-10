@@ -2,8 +2,11 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TProjectEnvironments, TProjects, TSecretFolders, TSecretsV2 } from "@app/db/schemas";
-import { RemindersSchema } from "@app/db/schemas/reminders";
+import { RemindersSchema, TReminders } from "@app/db/schemas/reminders";
+import { chunkArray } from "@app/lib/fn";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
+
+const SECRET_ID_CHUNK_SIZE = 10_000;
 
 export type TReminderDALFactory = ReturnType<typeof reminderDALFactory>;
 
@@ -52,10 +55,18 @@ export const reminderDALFactory = (db: TDbClient) => {
   };
 
   const findSecretReminders = async (secretIds: string[], tx?: Knex) => {
-    const reminders = await (tx || db.replicaNode())(TableName.Reminder)
-      .whereIn(`${TableName.Reminder}.secretId`, secretIds)
-      .select(selectAllTableCols(TableName.Reminder));
-    return reminders.map((reminder) => RemindersSchema.parse(reminder));
+    // One bind parameter per ID: a dashboard page of 1,000 secrets across many environments would
+    // otherwise pass the 65,535 a single Postgres statement accepts. Sequential, so a large page
+    // holds one connection at a time.
+    const reminders: TReminders[] = [];
+    for (const ids of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
+      // eslint-disable-next-line no-await-in-loop
+      const rows = await (tx || db.replicaNode())(TableName.Reminder)
+        .whereIn(`${TableName.Reminder}.secretId`, ids)
+        .select(selectAllTableCols(TableName.Reminder));
+      rows.forEach((row) => reminders.push(RemindersSchema.parse(row)));
+    }
+    return reminders;
   };
 
   const findByProjectAndDateRange = async (
