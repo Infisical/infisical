@@ -10,47 +10,22 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field } from "@infisical/cipher/ui/field";
+import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
-import { Meta, Text } from "@infisical/cipher/ui/text";
+import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
+import { Text } from "@infisical/cipher/ui/text";
 
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { copyToClipboard } from "@app/helpers/clipboard";
 
 import { useProjectPermission } from "../../access/permissions";
-import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 
-import css from "./connect-app-card.module.css";
-
 // One page of proxies covers any real project; the list is filtered on the server.
 const MAX_PROXIES = 20;
-
-const CopyUrlButton = ({ url }: { url: string }) => {
-  const [isCopied, setIsCopied] = useState(false);
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      icon={isCopied ? "check" : "copy"}
-      onClick={async (event) => {
-        try {
-          await copyToClipboard(url, event.currentTarget);
-          saved("MCP URL copied");
-          setIsCopied(true);
-          setTimeout(() => setIsCopied(false), 2000);
-        } catch (error) {
-          failed("Couldn't copy the MCP URL. Copy it by hand.", error);
-        }
-      }}
-    >
-      {isCopied ? "Copied" : "Copy MCP URL"}
-    </Button>
-  );
-};
 
 /**
  * The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't
@@ -146,13 +121,11 @@ export const ConnectAppButton = ({
                 </Field>
               )}
               <Field label="MCP URL" wide>
-                <Inline gap={8} align="center" wrap={false}>
+                <Inline gap={8}>
                   <InlineGrow>
-                    <Meta mono className={css.url}>
-                      {selected.url}
-                    </Meta>
+                    <Input mono readOnly value={selected.url} aria-label="MCP URL" />
                   </InlineGrow>
-                  <CopyUrlButton url={selected.url} />
+                  <CopyButton value={selected.url} label="Copy MCP URL" iconOnly />
                 </Inline>
               </Field>
               <Text muted>

@@ -358,8 +358,8 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
             <FieldContent>
               <FieldLabel htmlFor="proxy-mcp-endpoint">MCP Endpoint</FieldLabel>
               <FieldDescription>
-                Lets apps such as Claude and ChatGPT use your members&apos; MCP services. Start the
-                proxy with <code className="font-mono text-xs">--mcp-port</code>.
+                Lets apps like Claude and ChatGPT use your MCP services. Start the proxy with{" "}
+                <code className="font-mono text-xs">--mcp-port</code>.
               </FieldDescription>
             </FieldContent>
             <Toggle
@@ -396,8 +396,8 @@ export const ProxyFormDialog = ({ isOpen, onOpenChange, proxy, onCreated }: Prop
                 />
                 <FieldDescription>
                   {isMcpEndpointEnabled
-                    ? "Apps send your members' sign-in tokens to this address. Use a domain your organization controls."
-                    : "Kept for when you turn the endpoint back on. Clear it to free the URL for another proxy."}
+                    ? "The address apps connect to, such as https://mcp.acme.com."
+                    : "Kept for when you turn it back on."}
                 </FieldDescription>
                 <FieldError>{fieldState.error?.message}</FieldError>
               </FieldContent>

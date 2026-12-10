@@ -41,7 +41,7 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Meta, Text } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
@@ -474,8 +474,8 @@ const ProxySettingsDialog = ({
               label="MCP endpoint"
               description={
                 <>
-                  Lets apps such as Claude and ChatGPT use your members&apos; MCP services. Start
-                  the proxy with <Code>--mcp-port</Code>.
+                  Lets apps like Claude and ChatGPT use your MCP services. Start the proxy with{" "}
+                  <Code>--mcp-port</Code>.
                 </>
               }
               checked={draft.mcpEndpointEnabled}
@@ -495,8 +495,8 @@ const ProxySettingsDialog = ({
                 label="Public URL"
                 description={
                   draft.mcpEndpointEnabled
-                    ? "Apps send your members' sign-in tokens to this address. Use a domain your organization controls."
-                    : "Kept for when you turn the endpoint back on. Clear it to free the URL for another proxy."
+                    ? "The address apps connect to, such as https://mcp.acme.com."
+                    : "Kept for when you turn it back on."
                 }
                 error={errors.mcpPublicUrl}
               >
@@ -770,11 +770,6 @@ const Proxies = ({ projectId }: { projectId: string }) => {
           <span title={proxy.name} className={css.name}>
             {proxy.name}
           </span>
-          {proxy.mcpEndpoint && (
-            <Badge tone="accent" size="sm" reason={proxy.mcpEndpoint.url}>
-              MCP
-            </Badge>
-          )}
           {proxy.description && (
             <Meta mono={false} title={proxy.description} className={css.description}>
               {proxy.description}
@@ -796,6 +791,19 @@ const Proxies = ({ projectId }: { projectId: string }) => {
             header: "Traffic policy",
             width: 200,
             render: (proxy: TAgentVaultProxy) => <TrafficPolicy proxy={proxy} />
+          } satisfies DataTableColumn<TAgentVaultProxy>,
+          {
+            id: "mcpEndpoint",
+            header: "MCP endpoint",
+            width: 136,
+            render: (proxy: TAgentVaultProxy) =>
+              proxy.mcpEndpoint ? (
+                <Tooltip content={proxy.mcpEndpoint.url}>
+                  <Text tabIndex={0}>On</Text>
+                </Tooltip>
+              ) : (
+                <Meta mono={false}>Off</Meta>
+              )
           } satisfies DataTableColumn<TAgentVaultProxy>
         ]
       : []),

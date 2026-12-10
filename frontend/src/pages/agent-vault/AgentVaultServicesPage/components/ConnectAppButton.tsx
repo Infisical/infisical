@@ -1,15 +1,20 @@
 import { ReactNode, useState } from "react";
-import { CheckIcon, CopyIcon, PlugIcon } from "lucide-react";
+import { PlugIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
 import {
   Button,
+  CopyButton,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   DocumentationLinkBadge,
+  Field,
+  FieldLabel,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Select,
   SelectContent,
   SelectItem,
@@ -22,7 +27,6 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
-import { copyToClipboard } from "@app/helpers/clipboard";
 import { useListAgentVaultProxies } from "@app/hooks/api/agentVault";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
@@ -32,33 +36,6 @@ const MAX_PROXIES = 20;
 const Mono = ({ children }: { children: ReactNode }) => (
   <code className="font-mono text-xs text-foreground">{children}</code>
 );
-
-const CopyUrlButton = ({ url }: { url: string }) => {
-  const [isCopied, setIsCopied] = useState(false);
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="shrink-0"
-      onClick={async (event) => {
-        try {
-          await copyToClipboard(url, event.currentTarget);
-          createNotification({ text: "MCP URL copied to clipboard", type: "success" });
-          setIsCopied(true);
-          setTimeout(() => setIsCopied(false), 2000);
-        } catch {
-          createNotification({
-            type: "error",
-            text: "Couldn't copy the MCP URL. Copy it by hand."
-          });
-        }
-      }}
-    >
-      {isCopied ? <CheckIcon /> : <CopyIcon />}
-      {isCopied ? "Copied" : "Copy MCP URL"}
-    </Button>
-  );
-};
 
 // The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't answer
 // yet, so its URL isn't offered.
@@ -139,10 +116,10 @@ export const ConnectAppButton = ({
           {selected ? (
             <div className="flex flex-col gap-4">
               {endpoints.length > 1 && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-sm text-label">Proxy</span>
+                <Field>
+                  <FieldLabel htmlFor="connect-app-proxy">Proxy</FieldLabel>
                   <Select value={selected.id} onValueChange={setSelectedId}>
-                    <SelectTrigger aria-label="Proxy" className="w-full">
+                    <SelectTrigger id="connect-app-proxy" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent position="popper">
@@ -153,17 +130,17 @@ export const ConnectAppButton = ({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               )}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm text-label">MCP URL</span>
-                <div className="flex items-center gap-2 rounded-md border border-border bg-container px-3 py-2">
-                  <span className="min-w-0 flex-1 font-mono text-sm break-all text-foreground">
-                    {selected.url}
-                  </span>
-                  <CopyUrlButton url={selected.url} />
-                </div>
-              </div>
+              <Field>
+                <FieldLabel htmlFor="connect-app-mcp-url">MCP URL</FieldLabel>
+                <InputGroup>
+                  <InputGroupInput id="connect-app-mcp-url" value={selected.url} readOnly />
+                  <InputGroupAddon align="inline-end">
+                    <CopyButton key={selected.url} value={selected.url} ariaLabel="Copy MCP URL" />
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
               <p className="text-sm text-label">
                 Add this URL to Claude, ChatGPT or another app as a custom MCP server, then sign in
                 to Infisical.

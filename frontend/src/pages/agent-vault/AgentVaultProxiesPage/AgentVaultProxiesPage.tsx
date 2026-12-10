@@ -28,7 +28,6 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
-  Badge,
   Button,
   Card,
   CardAction,
@@ -326,6 +325,7 @@ export const AgentVaultProxiesPage = () => {
                     </HeadWithHint>
                   </TableHead>
                 )}
+                {showsSettings && <TableHead>MCP Endpoint</TableHead>}
                 <TableHead>
                   <HeadWithHint hint="Pass it to infisical agent-vault run --ca-fingerprint so the agent refuses any proxy but this one.">
                     Certificate Authority
@@ -348,7 +348,7 @@ export const AgentVaultProxiesPage = () => {
                 Array.from({ length: 3 }).map((_, index) => (
                   // eslint-disable-next-line react/no-array-index-key
                   <TableRow key={`proxy-skeleton-${index}`}>
-                    {Array.from({ length: showsSettings ? 6 : 4 }).map((__, cell) => (
+                    {Array.from({ length: showsSettings ? 7 : 4 }).map((__, cell) => (
                       // eslint-disable-next-line react/no-array-index-key
                       <TableCell key={`proxy-skeleton-${index}-${cell}`}>
                         <Skeleton className="h-4 w-full" />
@@ -364,16 +364,6 @@ export const AgentVaultProxiesPage = () => {
                         <span className="truncate" title={proxy.name}>
                           {proxy.name}
                         </span>
-                        {proxy.mcpEndpoint && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Badge variant="av">MCP</Badge>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-sm break-all">
-                              {proxy.mcpEndpoint.url}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
                         {proxy.description && (
                           <span
                             className="min-w-0 flex-1 truncate text-sm text-muted"
@@ -390,6 +380,22 @@ export const AgentVaultProxiesPage = () => {
                     {showsSettings && (
                       <TableCell>
                         <TrafficPolicyCell proxy={proxy} />
+                      </TableCell>
+                    )}
+                    {showsSettings && (
+                      <TableCell>
+                        {proxy.mcpEndpoint ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span>On</span>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm break-all">
+                              {proxy.mcpEndpoint.url}
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <span className="text-muted">Off</span>
+                        )}
                       </TableCell>
                     )}
                     <TableCell>

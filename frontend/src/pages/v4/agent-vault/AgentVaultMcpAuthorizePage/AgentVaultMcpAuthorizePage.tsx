@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { hueScope } from "@infisical/cipher/lib/hue";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -27,6 +28,7 @@ import type {
   TAgentVaultMcpOrgRef,
   TGetAgentVaultMcpAuthorizationRequestDTO
 } from "@app/hooks/api/agentVault/types";
+import { ProjectType } from "@app/hooks/api/projects/types";
 import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 import { AuthPage } from "../../auth/components/AuthPage";
@@ -34,6 +36,7 @@ import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { liveQueryClient } from "../../data/live-query-client";
 import { orgHref, v4Path } from "../../links";
+import { productOf } from "../../shell/navigation";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
 import { ServiceGlyph } from "../resources/shared";
 
@@ -388,7 +391,7 @@ const McpAuthorize = () => {
       title={data ? data.app.name : "Connect an app"}
       description={data ? "wants to use your Agent Vault services on your behalf." : undefined}
     >
-      <Stack gap={24}>
+      <Stack gap={24} {...hueScope(productOf(ProjectType.AgentVault).hue, "pop")}>
         {data && isSelfReportedMcpApp(data.app) && <McpAppHost app={data.app} />}
         {data && isSelfReportedMcpApp(data.app) && (
           <Alert tone="warn">
