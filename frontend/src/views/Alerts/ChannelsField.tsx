@@ -34,6 +34,7 @@ const buildNewChannel = (channelType: AlertChannelType, name: string): TChannelF
   signingSecret: "",
   headers: [],
   integrationKey: "",
+  token: "",
   workflowIntegrationId: "",
   slackChannels: []
 });

@@ -148,7 +148,14 @@ export const toStoredChannel = (
     },
     [AlertChannelType.PagerDuty]: () => ({
       hasIntegrationKey: savedFlag(config.integrationKey, before.hasIntegrationKey)
-    })
+    }),
+    [AlertChannelType.IncidentIo]: () => {
+      const urlChanged = Boolean(before.url) && before.url !== config.url;
+      return {
+        url: config.url,
+        hasToken: urlChanged ? Boolean(config.token) : savedFlag(config.token, before.hasToken)
+      };
+    }
   };
   return {
     id: input.id ?? crypto.randomUUID(),

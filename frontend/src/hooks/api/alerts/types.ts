@@ -78,7 +78,8 @@ export enum AlertChannelType {
   SlackApp = "slack-app",
   Slack = "slack",
   Webhook = "webhook",
-  PagerDuty = "pagerduty"
+  PagerDuty = "pagerduty",
+  IncidentIo = "incident-io"
 }
 
 export enum WebhookAuthType {
@@ -245,7 +246,8 @@ export const ALERT_CHANNEL_TYPE_LABELS: Record<AlertChannelType, string> = {
   [AlertChannelType.SlackApp]: "Slack",
   [AlertChannelType.Slack]: "Slack",
   [AlertChannelType.Webhook]: "Webhook",
-  [AlertChannelType.PagerDuty]: "PagerDuty"
+  [AlertChannelType.PagerDuty]: "PagerDuty",
+  [AlertChannelType.IncidentIo]: "incident.io"
 };
 
 export const MAX_SLACK_APP_CHANNELS = 20;
@@ -396,6 +398,7 @@ export const channelFormSchema = z
       )
       .default([]),
     integrationKey: z.string().optional(),
+    token: z.string().optional(),
     workflowIntegrationId: z.string().optional(),
     slackChannels: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
     recipients: z
@@ -412,6 +415,7 @@ export const channelFormSchema = z
     hasBasicPassword: z.boolean().optional(),
     hasAuthHeaderValue: z.boolean().optional(),
     hasIntegrationKey: z.boolean().optional(),
+    hasToken: z.boolean().optional(),
     savedUrl: z.string().optional(),
     savedChannel: z
       .object({
@@ -490,6 +494,22 @@ export const channelFormSchema = z
             code: z.ZodIssueCode.custom,
             path: ["integrationKey"],
             message: "Integration key is required"
+          });
+        }
+        break;
+      case AlertChannelType.IncidentIo:
+        if (!channel.url) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["url"],
+            message: "URL is required"
+          });
+        }
+        if ((isNew || !channel.hasToken || isWebhookUrlChanged(channel)) && !channel.token) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["token"],
+            message: "Token is required"
           });
         }
         break;

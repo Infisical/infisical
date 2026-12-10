@@ -37,6 +37,7 @@ export const toChannelForm = (channel: TAlert["channels"][number]): TChannelForm
   authHeaderValue: "",
   headers: (channel.config.headers as TChannelForm["headers"]) ?? [],
   integrationKey: "",
+  token: "",
   ...toSlackAppForm(channel.config),
   hasWebhookUrl: Boolean(channel.config.hasWebhookUrl),
   hasSigningSecret: Boolean(channel.config.hasSigningSecret),
@@ -44,6 +45,7 @@ export const toChannelForm = (channel: TAlert["channels"][number]): TChannelForm
   hasBasicPassword: Boolean(channel.config.hasBasicPassword),
   hasAuthHeaderValue: Boolean(channel.config.hasAuthHeaderValue),
   hasIntegrationKey: Boolean(channel.config.hasIntegrationKey),
+  hasToken: Boolean(channel.config.hasToken),
   savedUrl: channel.config.url as string | undefined,
   savedChannel: {
     id: channel.id,
@@ -105,6 +107,14 @@ export const toChannelInput = (channel: TChannelForm): TAlertChannelInput => {
       return {
         ...base,
         config: channel.integrationKey ? { integrationKey: channel.integrationKey } : {}
+      };
+    case AlertChannelType.IncidentIo:
+      return {
+        ...base,
+        config: {
+          ...(channel.url ? { url: channel.url } : {}),
+          ...(channel.token ? { token: channel.token } : {})
+        }
       };
     default:
       return { ...base, config: {} };

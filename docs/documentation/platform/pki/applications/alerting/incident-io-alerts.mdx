@@ -1,0 +1,140 @@
+---
+title: "Certificate alerts in incident.io"
+sidebarTitle: "incident.io"
+description: "Send certificate alerts to an incident.io HTTP alert source."
+---
+
+import AlertApiFields from "/snippets/documentation/platform/pki/applications/alerting/alert-api-fields.mdx";
+import StartAlert from "/snippets/documentation/platform/pki/applications/alerting/start-alert.mdx";
+
+An incident.io channel on a certificate [alert](/documentation/platform/pki/applications/alerting/overview) posts each certificate to an [HTTP alert source](https://docs.incident.io/alerts/http-sources) in incident.io, so your on-call team gets an alert when certificates are about to expire or are revoked.
+
+<Info>
+  incident.io channels are available under Infisical's [Enterprise](https://infisical.com/pricing) plan. If you're self-hosting Infisical, contact sales@infisical.com to purchase an enterprise license.
+</Info>
+
+## Prerequisites
+
+- The Certificate Management **Admin** role to create an organization-wide alert, or the **Admin** [application role](/documentation/platform/pki/applications/overview#application-roles) to create an application alert
+- An incident.io account that can create alert sources
+
+## Step 1: Create an HTTP alert source
+
+<Steps>
+  <Step>
+    In incident.io, [create an HTTP alert source](https://docs.incident.io/alerts/http-sources).
+  </Step>
+  <Step>
+    On the source's setup page, copy the URL and the secret token.
+
+    <Note>
+      The URL looks like `https://api.incident.io/v2/alert_events/http/<source-id>`. Anyone with the token can send alerts to that source, so store the token like a secret. Paste the token into **Token** in Infisical, not into the URL.
+    </Note>
+  </Step>
+</Steps>
+
+## Step 2: Create the alert
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <StartAlert />
+
+    On the **Channels** step, add the incident.io channel:
+
+    <Steps>
+      <Step>
+        Select **Add Channel** > **incident.io**. Paste the URL from [step 1](#step-1-create-an-http-alert-source) into **URL**, and paste the token into **Token**.
+      </Step>
+      <Step>
+        Optionally, select **Send test** to send a test alert to the incident.io source.
+      </Step>
+      <Step>
+        Select **Continue**, check the **Review** step, and select **Create Alert**.
+      </Step>
+    </Steps>
+
+    <Note>
+      If you edit the channel and change the URL, enter the token again. Infisical only sends a saved token to the URL it was saved with.
+    </Note>
+  </Tab>
+  <Tab title="API">
+    Send a request to the create alert endpoint with an [access token](/api-reference/overview/authentication) and an `incident-io` channel. Set `url` and `token` in the channel's `config` to the values from [step 1](#step-1-create-an-http-alert-source).
+
+    <AlertApiFields />
+
+    <CodeGroup>
+    ```bash Organization-wide
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/alerts \
+      --header 'Authorization: Bearer <access-token>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "certificates-expiring-this-month",
+        "resourceType": "cert-manager",
+        "eventType": "cert-manager.certificate.expiry",
+        "condition": { "alertBefore": "30d", "dailyReminder": true },
+        "channels": [
+          {
+            "name": "pki-on-call",
+            "channelType": "incident-io",
+            "config": {
+              "url": "https://api.incident.io/v2/alert_events/http/<source-id>",
+              "token": "<source-token>"
+            }
+          }
+        ]
+      }'
+    ```
+
+    ```bash Application
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/alerts \
+      --header 'Authorization: Bearer <access-token>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "payments-api-revocations",
+        "resourceType": "cert-manager.application",
+        "resourceId": "<application-id>",
+        "eventType": "cert-manager.application.certificate.revocation",
+        "channels": [
+          {
+            "name": "payments-on-call",
+            "channelType": "incident-io",
+            "config": {
+              "url": "https://api.incident.io/v2/alert_events/http/<source-id>",
+              "token": "<source-token>"
+            }
+          }
+        ]
+      }'
+    ```
+    </CodeGroup>
+
+    When you read the alert back, Infisical returns the URL and `hasToken: true`. It doesn't return the token.
+  </Tab>
+</Tabs>
+
+<Check>
+  Your alert is set up. Infisical sends an incident.io alert whenever the certificate alert fires.
+</Check>
+
+## Alert contents
+
+Each certificate gets its own alert in incident.io:
+
+- The title is the notification summary, such as which certificate is expiring
+- The description includes the alert's description, when the alert has one, and then the certificate name
+- The alert links back to Infisical
+- Metadata includes the alert name, the event, and the certificate's details, such as its expiry date
+
+If you route alerts in incident.io by team or service, map those metadata keys to alert attributes on the HTTP alert source.
+
+## Repeated alerts
+
+If the same alert fires again for the same certificate, incident.io updates the open alert instead of creating a new one.
+
+Infisical always sends the alert with status `firing`. It doesn't resolve the alert in incident.io, so resolve it there when the certificate no longer needs attention.
+
+## Alerts per run
+
+Each incident.io channel sends at most 10 alerts per run. If more than 10 certificates are due for an expiration alert, the ones closest to expiry go first and the rest go on the next daily run.
