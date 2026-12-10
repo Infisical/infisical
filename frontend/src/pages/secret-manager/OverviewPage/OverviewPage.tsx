@@ -232,6 +232,7 @@ import {
 } from "@app/hooks/api/types";
 import { useNavigationBlocker } from "@app/hooks/useNavigationBlocker";
 import { usePathAccessPolicies } from "@app/hooks/usePathAccessPolicies";
+import { ROW_WINDOW_THRESHOLD } from "@app/hooks/useRowWindow";
 import {
   useDynamicSecretOverview,
   useFolderOverview,
@@ -4947,7 +4948,9 @@ const OverviewPageContent = () => {
                       />
                     )}
                     {showOverviewSkeleton ? (
-                      Array.from({ length: prevPageSize.current || perPage }).map((_, index) => (
+                      Array.from({
+                        length: Math.min(prevPageSize.current || perPage, ROW_WINDOW_THRESHOLD)
+                      }).map((_, index) => (
                         <TableRow className="group" key={`loading-row-${index + 1}`}>
                           <TableCell
                             className={twMerge(

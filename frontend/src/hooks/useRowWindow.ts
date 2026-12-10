@@ -62,13 +62,35 @@ export const useRowWindow = ({
     () => new Map(signature ? signature.split("\n").map((key, index) => [key, index]) : []),
     [signature]
   );
+  // Rows touched while the page was short enough to render in full. They stay mounted when a
+  // later row pushes the page over the threshold.
+  const earlier = useRef(new Set<string>());
   const held = useMemo(
     () =>
-      [...touched, ...heldSignature.split("\n")]
-        .flatMap((key) => indexByKey.get(key) ?? [])
-        .sort((first, second) => first - second),
-    [touched, heldSignature, indexByKey]
+      windowed
+        ? [...new Set([...earlier.current, ...touched, ...heldSignature.split("\n")])]
+            .flatMap((key) => indexByKey.get(key) ?? [])
+            .sort((first, second) => first - second)
+        : [],
+    [windowed, touched, heldSignature, indexByKey]
   );
+  useEffect(() => {
+    if (windowed || !indexByKey.size) return undefined;
+    const touch = (event: Event) => {
+      let row = event.target instanceof Element ? event.target.closest<HTMLElement>("tr") : null;
+      while (row) {
+        const key = rowKeyOf(row, row.parentElement as HTMLElement);
+        if (key !== undefined && indexByKey.has(key)) earlier.current.add(key);
+        row = row.parentElement?.closest<HTMLElement>("tr") ?? null;
+      }
+    };
+    document.addEventListener("focusin", touch);
+    document.addEventListener("pointerdown", touch, true);
+    return () => {
+      document.removeEventListener("focusin", touch);
+      document.removeEventListener("pointerdown", touch, true);
+    };
+  }, [windowed, indexByKey]);
   const scroller = useMemo(() => scrollParent(anchor), [anchor]);
 
   const virtualizer = useVirtualizer({
@@ -186,7 +208,16 @@ export const useRowWindow = ({
 
   const items: RowWindowItem[] = [];
   let cursor = margin;
-  virtualizer.getVirtualItems().forEach((item, position) => {
+  const ranged = virtualizer.getVirtualItems();
+  // Before the scroller is known there is no range yet. Held rows stay mounted through that
+  // render, or the state they hold would be lost as windowing begins.
+  const virtual = ranged.length
+    ? ranged
+    : held.map((index) => {
+        const start = margin + index * ESTIMATED_ROW_HEIGHT;
+        return { index, start, end: start + ESTIMATED_ROW_HEIGHT };
+      });
+  virtual.forEach((item, position) => {
     if (position === 0 || item.start - cursor >= 1)
       items.push({
         type: "gap",
