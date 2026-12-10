@@ -1241,8 +1241,9 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
 is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
 needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
-If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
-in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+If a method's stored credentials are sent to the gateway itself (SSH, WinRM and ADCS send their password or key to
+the gateway that runs the call, Kubernetes `service-account-token` sends its token in the scan request), add it to
+`GATEWAY_HELD_CREDENTIAL_METHODS` in the same file, which `requiresCredentialsOnGatewayChange` reads: an update that moves the
 connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
 attach a gateway they control could read credentials the API never returns.
 

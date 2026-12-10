@@ -1353,10 +1353,18 @@ export const getAppConnectionGatewayPoolFilter = (
 export const isGatewayAuthenticatedConnectionMethod = (app: string, method: string) =>
   app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.GatewayServiceAccount;
 
-// Methods whose stored credentials are handed to the gateway itself, such as the token a scan sends to it. Moving
-// such a connection to another gateway would hand that gateway the stored credentials, so the move needs them again.
+// Methods whose stored credentials are handed to the gateway itself: the gateway runs the SSH, WinRM and ADCS calls,
+// so it receives their password or key, and a Kubernetes scan sends it the service account token. Moving such a
+// connection to another gateway would hand that gateway the stored credentials, so the move needs them again.
+const GATEWAY_HELD_CREDENTIAL_METHODS: Partial<Record<AppConnection, readonly string[]>> = {
+  [AppConnection.SSH]: Object.values(SshConnectionMethod),
+  [AppConnection.WinRM]: Object.values(WinRMConnectionMethod),
+  [AppConnection.ADCS]: Object.values(ADCSConnectionMethod),
+  [AppConnection.Kubernetes]: [KubernetesConnectionMethod.ServiceAccountToken]
+};
+
 export const requiresCredentialsOnGatewayChange = (app: string, method: string) =>
-  app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.ServiceAccountToken;
+  GATEWAY_HELD_CREDENTIAL_METHODS[app as AppConnection]?.includes(method) ?? false;
 
 type TGatewayRoute = { gatewayId?: string | null; gatewayPoolId?: string | null };
 

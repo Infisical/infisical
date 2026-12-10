@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ADCSConnectionMethod } from "./adcs";
 import { AppConnection } from "./app-connection-enums";
 import {
   isGatewayAuthenticatedConnectionMethod,
@@ -8,6 +9,8 @@ import {
   requiresGateway
 } from "./app-connection-fns";
 import { KubernetesConnectionMethod } from "./kubernetes";
+import { SshConnectionMethod } from "./ssh";
+import { WinRMConnectionMethod } from "./winrm";
 
 describe("isGatewayAuthenticatedConnectionMethod", () => {
   it("is true only for the Kubernetes Gateway Service Account method", () => {
@@ -32,13 +35,22 @@ describe("requiresGateway", () => {
 });
 
 describe("requiresCredentialsOnGatewayChange", () => {
-  it("is true only for the Kubernetes Service Account Token method", () => {
-    expect(
-      requiresCredentialsOnGatewayChange(AppConnection.Kubernetes, KubernetesConnectionMethod.ServiceAccountToken)
-    ).toBe(true);
+  it.each([
+    [AppConnection.SSH, SshConnectionMethod.Password],
+    [AppConnection.SSH, SshConnectionMethod.SshKey],
+    [AppConnection.WinRM, WinRMConnectionMethod.UsernamePassword],
+    [AppConnection.ADCS, ADCSConnectionMethod.UsernamePassword],
+    [AppConnection.ADCS, ADCSConnectionMethod.Kerberos],
+    [AppConnection.Kubernetes, KubernetesConnectionMethod.ServiceAccountToken]
+  ])("is true for %s with the %s method, whose credentials go to the gateway", (app, method) => {
+    expect(requiresCredentialsOnGatewayChange(app, method)).toBe(true);
+  });
+
+  it("is false for methods whose credentials never reach the gateway", () => {
     expect(
       requiresCredentialsOnGatewayChange(AppConnection.Kubernetes, KubernetesConnectionMethod.GatewayServiceAccount)
     ).toBe(false);
+    expect(requiresCredentialsOnGatewayChange(AppConnection.AWS, "access-key")).toBe(false);
     expect(requiresCredentialsOnGatewayChange(AppConnection.SSH, KubernetesConnectionMethod.ServiceAccountToken)).toBe(
       false
     );

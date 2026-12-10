@@ -6,6 +6,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import {
   OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionAppConnectionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -17,17 +18,23 @@ import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, ADCSConnectionMethod } from "./adcs"
 import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
 import { KubernetesConnectionMethod } from "./kubernetes";
+import { SshConnectionMethod } from "./ssh";
+import { WinRMConnectionMethod } from "./winrm";
 
-const validationOverride = vi.hoisted(() => ({ result: undefined as unknown }));
+const validationOverride = vi.hoisted(() => ({
+  result: undefined as unknown,
+  gatewayIds: [] as (string | null | undefined)[]
+}));
 
 vi.mock("./app-connection-fns", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./app-connection-fns")>();
   return {
     ...actual,
-    validateAppConnectionCredentials: (...args: Parameters<typeof actual.validateAppConnectionCredentials>) =>
-      validationOverride.result !== undefined
-        ? Promise.resolve(validationOverride.result)
-        : actual.validateAppConnectionCredentials(...args)
+    validateAppConnectionCredentials: (...args: Parameters<typeof actual.validateAppConnectionCredentials>) => {
+      if (validationOverride.result === undefined) return actual.validateAppConnectionCredentials(...args);
+      validationOverride.gatewayIds.push((args[0] as { gatewayId?: string | null }).gatewayId);
+      return Promise.resolve(validationOverride.result);
+    }
   };
 });
 
@@ -681,5 +688,147 @@ describe("a connection whose credentials go to its gateway", () => {
       "Kubernetes Connection 'staging-cluster' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it."
     );
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+});
+
+describe("SSH, WinRM and ADCS connections hand their credentials to their gateway", () => {
+  const canEditAndAttach = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway },
+      { action: OrgPermissionGatewayPoolActions.AttachGatewayPools, subject: OrgPermissionSubjects.GatewayPool }
+    ]
+  });
+
+  const METHODS = [
+    [AppConnection.SSH, SshConnectionMethod.Password, "SSH"],
+    [AppConnection.SSH, SshConnectionMethod.SshKey, "SSH"],
+    [AppConnection.WinRM, WinRMConnectionMethod.UsernamePassword, "Windows (WinRM)"],
+    [AppConnection.ADCS, ADCSConnectionMethod.UsernamePassword, "Microsoft ADCS"],
+    [AppConnection.ADCS, ADCSConnectionMethod.Kerberos, "Microsoft ADCS"]
+  ] as const;
+
+  const buildConnectionService = (
+    app: AppConnection,
+    method: string,
+    scope: { projectId: string | null; abilities: Parameters<typeof buildService>[1] } = {
+      projectId: null,
+      abilities: { org: canEditAndAttach }
+    }
+  ) =>
+    buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: scope.projectId,
+        app,
+        method,
+        name: "fleet",
+        gatewayId: "gw-1",
+        gatewayPoolId: null
+      } as Parameters<typeof buildService>[0],
+      scope.abilities,
+      {
+        licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
+        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
+        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) }
+      }
+    );
+
+  const messageOf = (promise: Promise<unknown>) =>
+    promise.then(
+      () => "",
+      (error: Error) => error.message
+    );
+
+  test.each(METHODS)("%s %s needs the credentials again to move to another gateway", async (app, method, name) => {
+    const { service, appConnectionDAL } = buildConnectionService(app, method);
+
+    const result = service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayId: "gw-2" }, actor);
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      `${name} Connection 'fleet' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again. Send the credentials in the same request.`
+    );
+    expect(appConnectionDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test.each(METHODS)("%s %s needs the credentials again to move to a gateway pool", async (app, method) => {
+    const { service, appConnectionDAL } = buildConnectionService(app, method);
+
+    const result = service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayPoolId: "pool-1" }, actor);
+    await expect(result).rejects.toThrow("hands its credentials to its gateway");
+    expect(appConnectionDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("a project admin cannot move a project connection to a gateway they enrolled", async () => {
+    const { service, appConnectionDAL } = buildConnectionService(AppConnection.ADCS, ADCSConnectionMethod.Kerberos, {
+      projectId: "proj-1",
+      abilities: {
+        project: Permission.fromRules({
+          rules: [{ action: ProjectPermissionAppConnectionActions.Edit, subject: ProjectPermissionSub.AppConnections }]
+        }),
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway }]
+        })
+      }
+    });
+
+    const result = service.updateAppConnection(
+      AppConnection.ADCS,
+      { connectionId: CONNECTION_ID, gatewayId: "gw-2" },
+      actor
+    );
+    await expect(result).rejects.toThrow("hands its credentials to its gateway");
+    expect(appConnectionDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test.each(METHODS)(
+    "%s %s does not ask for the credentials for an update that keeps the gateway",
+    async (app, method) => {
+      const { service, appConnectionDAL } = buildConnectionService(app, method);
+
+      const message = await messageOf(
+        service.updateAppConnection(
+          app,
+          { connectionId: CONNECTION_ID, gatewayId: "gw-1", description: "fleet" },
+          actor
+        )
+      );
+      expect(message).not.toContain("hands its credentials");
+      expect(appConnectionDAL.transaction).toHaveBeenCalled();
+    }
+  );
+
+  test.each(METHODS)("%s %s does not ask for the credentials to remove the gateway", async (app, method) => {
+    const { service, appConnectionDAL } = buildConnectionService(app, method);
+
+    const message = await messageOf(
+      service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayId: null }, actor)
+    );
+    expect(message).not.toContain("hands its credentials");
+    expect(appConnectionDAL.transaction).toHaveBeenCalled();
+  });
+
+  test("moves when the credentials come with the request, validating them through the new gateway", async () => {
+    const { service, appConnectionDAL } = buildConnectionService(AppConnection.SSH, SshConnectionMethod.Password);
+    const credentials = { host: "10.0.0.5", port: 22, username: "scanner", password: "new-password" };
+    validationOverride.result = credentials;
+    validationOverride.gatewayIds = [];
+
+    try {
+      const message = await messageOf(
+        service.updateAppConnection(
+          AppConnection.SSH,
+          { connectionId: CONNECTION_ID, gatewayId: "gw-2", credentials } as Parameters<
+            typeof service.updateAppConnection
+          >[1],
+          actor
+        )
+      );
+      expect(message).not.toContain("hands its credentials");
+      expect(validationOverride.gatewayIds).toEqual(["gw-2"]);
+      expect(appConnectionDAL.transaction).toHaveBeenCalled();
+    } finally {
+      validationOverride.result = undefined;
+    }
   });
 });
