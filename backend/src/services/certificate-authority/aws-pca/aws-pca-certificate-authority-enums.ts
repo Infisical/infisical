@@ -15,7 +15,10 @@ export const CA_KEY_ALGORITHM_TO_SIGNING_ALGORITHM_MAP: Record<string, SigningAl
   RSA_4096: SigningAlgorithm.SHA512WITHRSA,
   EC_prime256v1: SigningAlgorithm.SHA256WITHECDSA,
   EC_secp384r1: SigningAlgorithm.SHA384WITHECDSA,
-  EC_secp521r1: SigningAlgorithm.SHA512WITHECDSA
+  EC_secp521r1: SigningAlgorithm.SHA512WITHECDSA,
+  ML_DSA_44: SigningAlgorithm.ML_DSA_44,
+  ML_DSA_65: SigningAlgorithm.ML_DSA_65,
+  ML_DSA_87: SigningAlgorithm.ML_DSA_87
 };
 
 /**
