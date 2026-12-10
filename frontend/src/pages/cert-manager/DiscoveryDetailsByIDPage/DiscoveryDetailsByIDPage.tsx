@@ -25,6 +25,7 @@ import {
 import {
   isPkiDiscoveryScanInFlight,
   pkiDiscoveryKeys,
+  PkiDiscoveryType,
   pkiInstallationKeys,
   TPkiDiscovery,
   useDeletePkiDiscovery,
@@ -181,6 +182,7 @@ const Page = () => {
               isTriggerDisabled={!discovery.isActive || isScanRunning}
               isTriggerPending={triggerScan.isPending}
               isScanRunning={isScanRunning}
+              showRemovedInstallations={discovery.discoveryType === PkiDiscoveryType.Kubernetes}
             />
             <DiscoveryInstallationsSection
               discoveryId={discoveryId}

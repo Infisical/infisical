@@ -136,7 +136,7 @@ export const InstallationsTab = ({ projectId }: Props) => {
         <CardTitle>Installations</CardTitle>
         <CardDescription>
           Every place a certificate was found during a scan, identified by its host and its port,
-          file path or certificate store.
+          file path or certificate store, or by its cluster, namespace and secret.
         </CardDescription>
       </CardHeader>
       <CardContent>

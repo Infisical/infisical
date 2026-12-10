@@ -13,6 +13,7 @@ import { F5BigIpConnectionMethod } from "@app/hooks/api/appConnections/types/f5-
 import { GoDaddyConnectionMethod } from "@app/hooks/api/appConnections/types/godaddy-connection";
 import { ImpervaConnectionMethod } from "@app/hooks/api/appConnections/types/imperva-connection";
 import { KempLoadMasterConnectionMethod } from "@app/hooks/api/appConnections/types/kemp-loadmaster-connection";
+import { KubernetesConnectionMethod } from "@app/hooks/api/appConnections/types/kubernetes-connection";
 import { NetScalerConnectionMethod } from "@app/hooks/api/appConnections/types/netscaler-connection";
 import { NutanixPrismCentralConnectionMethod } from "@app/hooks/api/appConnections/types/nutanix-prism-central-connection";
 import { OktaConnectionMethod } from "@app/hooks/api/appConnections/types/okta-connection";
@@ -41,6 +42,8 @@ import {
   redfishConnectionFormSchema,
   impervaConnectionFormSchema,
   kempLoadMasterConnectionFormSchema,
+  KUBERNETES_CLUSTER_URL_EXAMPLE,
+  kubernetesConnectionBaseFormSchema,
   netScalerConnectionFormSchema,
   nutanixPrismCentralConnectionFormSchema,
   oktaConnectionFormSchema,
@@ -85,6 +88,55 @@ const portField: AppConnectionFieldPreset = {
 };
 
 export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> = {
+  [AppConnection.Kubernetes]: {
+    app: AppConnection.Kubernetes,
+    name: APP_CONNECTION_MAP[AppConnection.Kubernetes].name,
+    schema: kubernetesConnectionBaseFormSchema,
+    values: gatewayValues,
+    methods: [
+      {
+        value: KubernetesConnectionMethod.GatewayServiceAccount,
+        label: methodLabel(KubernetesConnectionMethod.GatewayServiceAccount),
+        description:
+          "Infisical authenticates as the service account of a gateway that runs inside the cluster. No credentials are stored.",
+        credentials: {},
+        fields: []
+      },
+      {
+        value: KubernetesConnectionMethod.ServiceAccountToken,
+        label: methodLabel(KubernetesConnectionMethod.ServiceAccountToken),
+        description:
+          "Infisical authenticates with the cluster URL and the token of a service account.",
+        credentials: { url: "", token: "", sslRejectUnauthorized: true, sslCertificate: "" },
+        fields: [
+          {
+            name: "credentials.url",
+            label: "Cluster URL",
+            mono: true,
+            placeholder: KUBERNETES_CLUSTER_URL_EXAMPLE,
+            description: "The address of the cluster's API server."
+          },
+          { name: "credentials.token", label: "Service account token", kind: "secret" },
+          {
+            name: "credentials.sslRejectUnauthorized",
+            label: "Verify TLS certificate",
+            kind: "switch",
+            description:
+              "Infisical only connects when the API server presents a valid, trusted certificate."
+          },
+          {
+            name: "credentials.sslCertificate",
+            label: "CA certificate",
+            kind: "textarea",
+            optional: true,
+            placeholder: "-----BEGIN CERTIFICATE-----",
+            description:
+              "The cluster's CA certificate, if a private CA issued the API server's certificate. Leave empty to use the system trust store."
+          }
+        ]
+      }
+    ]
+  },
   [AppConnection.F5BigIp]: {
     app: AppConnection.F5BigIp,
     name: APP_CONNECTION_MAP[AppConnection.F5BigIp].name,

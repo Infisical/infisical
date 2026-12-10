@@ -181,6 +181,10 @@ import {
   SanitizedKempLoadMasterConnectionSchema
 } from "@app/services/app-connection/kemp-loadmaster";
 import {
+  KubernetesConnectionListItemSchema,
+  SanitizedKubernetesConnectionSchema
+} from "@app/services/app-connection/kubernetes";
+import {
   LaravelForgeConnectionListItemSchema,
   SanitizedLaravelForgeConnectionSchema
 } from "@app/services/app-connection/laravel-forge";
@@ -438,7 +442,8 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedIncidentIoConnectionSchema.options,
   ...SanitizedSentinelOneConnectionSchema.options,
   ...SanitizedLinearConnectionSchema.options,
-  ...SanitizedRfc2136ConnectionSchema.options
+  ...SanitizedRfc2136ConnectionSchema.options,
+  ...SanitizedKubernetesConnectionSchema.options
 ]);
 
 const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
@@ -545,7 +550,8 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   IncidentIoConnectionListItemSchema,
   SentinelOneConnectionListItemSchema,
   LinearConnectionListItemSchema,
-  Rfc2136ConnectionListItemSchema
+  Rfc2136ConnectionListItemSchema,
+  KubernetesConnectionListItemSchema
 ]);
 
 export const registerAppConnectionRouter = async (server: FastifyZodProvider) => {

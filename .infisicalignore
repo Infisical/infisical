@@ -120,3 +120,16 @@ backend/src/services/certificate-authority/certificate-issuance-queue.test.ts:ge
 frontend/src/pages/v4/secret-manager/OverviewPage/secrets/flows/dynamic-secret-flow.tsx:generic-password:512
 frontend/src/pages/v4/data/secret-sharing/demo.ts:generic-credential-uri:196
 frontend/src/pages/v4/data/secrets/fixtures.ts:generic-password:275
+backend/src/server/routes/mcp/mcp-server.test.ts:generic-password:701
+docs/self-hosting/configuration/envars.mdx:generic-password:686
+docs/self-hosting/configuration/envars.mdx:generic-password:710
+docs/self-hosting/configuration/envars.mdx:generic-password:766
+docs/self-hosting/configuration/envars.mdx:generic-password:802
+docs/self-hosting/configuration/envars.mdx:generic-password:826
+docs/self-hosting/configuration/envars.mdx:generic-password:883
+docs/self-hosting/configuration/envars.mdx:generic-password:902
+docs/self-hosting/configuration/envars.mdx:generic-password:925
+docs/self-hosting/guides/automated-bootstrapping.mdx:jwt:153
+docs/self-hosting/guides/mongo-to-postgres.mdx:generic-password:56
+docs/self-hosting/guides/mongo-to-postgres.mdx:mongodb-connection-string:92
+docs/self-hosting/guides/monitoring-telemetry.mdx:generic-password:160

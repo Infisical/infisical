@@ -6,7 +6,8 @@ import {
   DEFAULT_MAX_FOLDER_DEPTH,
   DEFAULT_WINDOWS_CERTIFICATE_STORES,
   MAX_FILE_SIZE_KB,
-  MAX_FOLDER_DEPTH
+  MAX_FOLDER_DEPTH,
+  MAX_KUBERNETES_NAMESPACES
 } from "@app/helpers/pkiDiscovery";
 import {
   PkiDiscoveryType,
@@ -104,6 +105,15 @@ export const validateLinuxFolder = (value: string) => {
   return undefined;
 };
 
+const KUBERNETES_NAMESPACE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+
+export const validateKubernetesNamespace = (value: string) => {
+  if (value.length > 63) return "Namespace names can be at most 63 characters";
+  if (!KUBERNETES_NAMESPACE.test(value))
+    return "Namespace names use lowercase letters, numbers and hyphens, for example ingress-nginx";
+  return undefined;
+};
+
 const boundedInt = (max: number, requiredMessage: string, rangeMessage: string) =>
   z
     .number({ required_error: requiredMessage, invalid_type_error: requiredMessage })
@@ -176,10 +186,24 @@ const WindowsServerSchema = BaseSchema.extend({
   importStandaloneCaCertificates: z.boolean()
 });
 
+const KubernetesSchema = BaseSchema.extend({
+  discoveryType: z.literal(PkiDiscoveryType.Kubernetes),
+  connections: hostConnectionsSchema("Kubernetes"),
+  namespaces: z
+    .array(z.string())
+    .max(MAX_KUBERNETES_NAMESPACES, `Add up to ${MAX_KUBERNETES_NAMESPACES} namespaces`),
+  // Text left in the namespaces field that was not added. Continuing would drop it, and with no namespaces listed
+  // the job would scan every namespace instead of the one the user typed.
+  namespaceDraft: z
+    .string()
+    .refine((draft) => !draft.trim(), "Press Enter to add this namespace, or clear the field")
+});
+
 const JobSchema = z.discriminatedUnion("discoveryType", [
   NetworkSchema,
   LinuxServerSchema,
-  WindowsServerSchema
+  WindowsServerSchema,
+  KubernetesSchema
 ]);
 
 type TJob = z.infer<typeof JobSchema>;
@@ -201,6 +225,8 @@ export type JobDraft = {
   maxFileSizeKb: number;
   certificateStores: WindowsCertificateStore[];
   importStandaloneCaCertificates: boolean;
+  namespaces: string[];
+  namespaceDraft: string;
 };
 
 export type JobErrors = Partial<Record<keyof JobDraft, string>>;
@@ -228,7 +254,9 @@ export const jobDraft = (type: PkiDiscoveryType, discovery?: TPkiDiscovery): Job
     certificateStores: Object.values(WindowsCertificateStore).filter(
       (store) => stores.has(store) && (importStandaloneCaCertificates || !caStores.has(store))
     ),
-    importStandaloneCaCertificates
+    importStandaloneCaCertificates,
+    namespaces: config?.namespaces ?? [],
+    namespaceDraft: ""
   };
 };
 
@@ -247,6 +275,11 @@ export const jobErrors = (draft: JobDraft, fields: readonly (keyof JobDraft)[]):
 const parsed = (draft: JobDraft) => JobSchema.parse(draft);
 
 const targetConfigOf = (job: TJob): TPkiDiscoveryTargetConfig => {
+  if (job.discoveryType === PkiDiscoveryType.Kubernetes)
+    return {
+      connectionIds: job.connections.map((c) => c.id),
+      namespaces: job.namespaces
+    };
   if (job.discoveryType === PkiDiscoveryType.WindowsServer)
     return {
       connectionIds: job.connections.map((c) => c.id),
