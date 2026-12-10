@@ -14,6 +14,16 @@ describe("maskingPatternError", () => {
     expect(maskingPatternError("SN-\\d{1,6}", [])).toBeNull();
   });
 
+  it("accepts RE2 syntax JavaScript doesn't, leaving it to the API", () => {
+    expect(maskingPatternError("(?i)secret", [])).toBeNull();
+    expect(maskingPatternError("(?i:sn)-\\d+", [])).toBeNull();
+    expect(maskingPatternError("\\Atoken\\z", [])).toBeNull();
+  });
+
+  it("still finds an RE2 flag group that matches empty text", () => {
+    expect(maskingPatternError("(?i)a*", [])).toMatch(/empty text/);
+  });
+
   it("refuses lookarounds and backreferences, which RE2 has no syntax for", () => {
     expect(maskingPatternError("(?<=id:)\\d+", [])).toMatch(/Lookarounds/);
     expect(maskingPatternError("(a)\\1", [])).toMatch(/backreferences/);
@@ -23,8 +33,7 @@ describe("maskingPatternError", () => {
     expect(maskingPatternError("\\d*", [])).toMatch(/empty text/);
   });
 
-  it("refuses an invalid pattern and a duplicate", () => {
-    expect(maskingPatternError("(", [])).toMatch(/valid regular expression/);
+  it("refuses a duplicate", () => {
     expect(maskingPatternError("x+", ["x+"])).toMatch(/already/);
   });
 });

@@ -260,7 +260,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               memberProvided: z.boolean(),
               // Presets arrive expanded into patterns. Null masks nothing.
               responseMasking: z.object({ patterns: z.string().array(), jsonKeys: z.string().array() }).nullable(),
-              // The stored rules couldn't be read. Always with personalValuesMissing, which older proxies refuse on.
+              // The stored rules couldn't be read, and the proxy refuses the service. Sent only to a proxy that announced
+              // masking; any other proxy gets a masked service with no allowed methods.
               responseMaskingUnavailable: z.boolean().optional(),
               // The bundle the service came from. Null for a service sent with the session.
               accessBundleId: z.string().uuid().nullable(),

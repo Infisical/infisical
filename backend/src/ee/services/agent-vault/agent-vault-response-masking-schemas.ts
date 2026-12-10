@@ -22,13 +22,20 @@ export const AGENT_VAULT_RESPONSE_MASKING_PRESET_PATTERNS: Record<AgentVaultResp
     String.raw`(?i)\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b)?|::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}\b`
   ],
   [AgentVaultResponseMaskingPreset.PhoneNumber]: [
-    String.raw`(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)|\b\d{2,4})[ .-]\d{3,4}[ .-]\d{3,4}\b`,
+    String.raw`(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\b\d{2,4}[ .-])\d{3,4}[ .-]\d{3,4}\b`,
     String.raw`\+\d{10,15}\b`
   ],
   [AgentVaultResponseMaskingPreset.CreditCard]: [
-    String.raw`\b(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))(?:[ -]?\d{4}){2}[ -]?\d{1,4}\b`
+    String.raw`\b(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))(?:[ -]?\d{4}){2}[ -]?\d{1,4}\b`,
+    // American Express groups its 15 digits 4-6-5.
+    String.raw`\b3[47]\d{2}[ -]?\d{6}[ -]?\d{5}\b`
   ],
-  [AgentVaultResponseMaskingPreset.Jwt]: [String.raw`\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`]
+  // A JWT's header is JSON, so it encodes to "ey" ({") or "ew" ({ and a line break), whatever its spacing, and the
+  // shortest one ({"alg":"none"}) to 19 characters, which keeps names like eyewitness.example.com out. The rest isn't
+  // matched by content, since a JWE's second part is random and can be empty. A JWE has five parts, a JWS three.
+  [AgentVaultResponseMaskingPreset.Jwt]: [
+    String.raw`\be[wy][A-Za-z0-9_-]{17,}\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+){0,2}`
+  ]
 };
 
 export const AGENT_VAULT_MAX_MASKING_PATTERNS = 20;

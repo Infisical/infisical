@@ -20,6 +20,11 @@ export const MAX_MASKING_JSON_KEY_LENGTH = 128;
 // so they are refused here by name; anything else RE2 rejects the API refuses on save.
 const UNSUPPORTED_PATTERN_SYNTAX_RE = /\(\?<?[=!]|\\[1-9]|\\k</;
 
+// RE2's flag groups, (?i) and (?i:…), which JavaScript doesn't accept. They change what matches, not whether the
+// pattern matches empty text, so they are dropped for the checks made here.
+const RE2_FLAG_GROUP_RE = /\(\?[imsU-]+\)/g;
+const RE2_SCOPED_FLAG_GROUP_RE = /\(\?[imsU-]+:/g;
+
 export const maskingPatternError = (pattern: string, existing: string[]): string | null => {
   if (pattern.length > MAX_MASKING_PATTERN_LENGTH) {
     return `Use at most ${MAX_MASKING_PATTERN_LENGTH} characters.`;
@@ -33,9 +38,12 @@ export const maskingPatternError = (pattern: string, existing: string[]): string
   }
   let compiled: RegExp;
   try {
-    compiled = new RegExp(pattern);
+    compiled = new RegExp(
+      pattern.replace(RE2_FLAG_GROUP_RE, "").replace(RE2_SCOPED_FLAG_GROUP_RE, "(?:")
+    );
   } catch {
-    return "This isn't a valid regular expression.";
+    // RE2 also accepts syntax JavaScript doesn't, such as \A, \z and \pL, so the API makes the final call on save.
+    return null;
   }
   if (compiled.test("")) return "This pattern matches empty text, so it would mask nothing.";
   return null;

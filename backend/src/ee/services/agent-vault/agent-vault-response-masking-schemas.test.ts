@@ -57,7 +57,13 @@ describe("agent vault response masking presets", () => {
     [AgentVaultResponseMaskingPreset.IpAddress, "version 1.2.3", "version 1.2.3"],
     [AgentVaultResponseMaskingPreset.Email, "mail ana@example.fr now", "mail [MASKED] now"],
     [AgentVaultResponseMaskingPreset.CreditCard, "card 4111 1111 1111 1111.", "card [MASKED]."],
-    [AgentVaultResponseMaskingPreset.Jwt, "t=eyJhbGciOi.eyJzdWIiOi.sig end", "t=[MASKED] end"]
+    [AgentVaultResponseMaskingPreset.CreditCard, "amex 3782 822463 10005.", "amex [MASKED]."],
+    [AgentVaultResponseMaskingPreset.PhoneNumber, "call (202)555-0123 now", "call [MASKED] now"],
+    [AgentVaultResponseMaskingPreset.PhoneNumber, "call (202) 555-0123 now", "call [MASKED] now"],
+    [AgentVaultResponseMaskingPreset.Jwt, "t=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig end", "t=[MASKED] end"],
+    [AgentVaultResponseMaskingPreset.Jwt, "t=eyAiYWxnIjogIkhTMjU2IiB9.eyAic3ViIjogIjEiIH0.sig end", "t=[MASKED] end"],
+    [AgentVaultResponseMaskingPreset.Jwt, "t=ewogICJhbGciOiAiZGlyIgp9..aXY.Y3Q.dGFn end", "t=[MASKED] end"],
+    [AgentVaultResponseMaskingPreset.Jwt, "see eyewitness.example.com", "see eyewitness.example.com"]
   ])("%s masks %j", (preset, text, expected) => {
     expect(maskWith(preset, text)).toBe(expected);
   });
