@@ -4,14 +4,25 @@ import { MeterProvider, PeriodicExportingMetricReader, type PushMetricExporter }
 import { DEFAULT_DIAG_LOG_LEVEL, parseDiagLogLevel } from "./telemetry-attributes";
 
 describe("parseDiagLogLevel", () => {
-  test("defaults to WARN when unset or blank", () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  test("defaults to WARN without a warning when unset or blank", () => {
     expect(DEFAULT_DIAG_LOG_LEVEL).toBe(DiagLogLevel.WARN);
     expect(parseDiagLogLevel(undefined)).toBe(DiagLogLevel.WARN);
     expect(parseDiagLogLevel("")).toBe(DiagLogLevel.WARN);
     expect(parseDiagLogLevel("  ")).toBe(DiagLogLevel.WARN);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  test("accepts every OTel level name, case-insensitively", () => {
+  test("accepts every OTel level name, case-insensitively, without a warning", () => {
     expect(parseDiagLogLevel("NONE")).toBe(DiagLogLevel.NONE);
     expect(parseDiagLogLevel("error")).toBe(DiagLogLevel.ERROR);
     expect(parseDiagLogLevel("Warn")).toBe(DiagLogLevel.WARN);
@@ -19,12 +30,15 @@ describe("parseDiagLogLevel", () => {
     expect(parseDiagLogLevel(" debug ")).toBe(DiagLogLevel.DEBUG);
     expect(parseDiagLogLevel("verbose")).toBe(DiagLogLevel.VERBOSE);
     expect(parseDiagLogLevel("all")).toBe(DiagLogLevel.ALL);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  test("returns undefined for anything else", () => {
-    expect(parseDiagLogLevel("warning")).toBeUndefined();
-    expect(parseDiagLogLevel("trace")).toBeUndefined();
-    expect(parseDiagLogLevel("50")).toBeUndefined();
+  test.each(["warning", "trace", "50"])("falls back to WARN and warns once for %j", (value) => {
+    expect(parseDiagLogLevel(value)).toBe(DiagLogLevel.WARN);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [message] = warn.mock.calls[0] as [string];
+    expect(message).toContain(`OTEL_DIAG_LOG_LEVEL "${value}"`);
+    expect(message).toContain("Using WARN");
   });
 });
 

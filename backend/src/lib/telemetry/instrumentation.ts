@@ -18,7 +18,6 @@ import dotenv from "dotenv";
 import { getTelemetryConfig } from "../config/env";
 import { createNodeInstrumentations } from "./node-instrumentations";
 import {
-  DEFAULT_DIAG_LOG_LEVEL,
   HIGH_CARDINALITY_METER_NAMES,
   HTTP_INSTRUMENTATION_METER_ATTRIBUTES,
   HTTP_INSTRUMENTATION_METER_NAME,
@@ -49,13 +48,7 @@ const initTelemetryInstrumentation = ({
   dropHighCardinalityMeters?: boolean;
   httpInstrumentationEnabled: boolean;
 }) => {
-  const diagLogLevel = parseDiagLogLevel(logLevel);
-  diag.setLogger(new DiagConsoleLogger(), diagLogLevel ?? DEFAULT_DIAG_LOG_LEVEL);
-  if (diagLogLevel === undefined) {
-    diag.warn(
-      `Telemetry: ignoring OTEL_DIAG_LOG_LEVEL "${logLevel}", expected one of NONE, ERROR, WARN, INFO, DEBUG, VERBOSE or ALL. Using WARN.`
-    );
-  }
+  diag.setLogger(new DiagConsoleLogger(), parseDiagLogLevel(logLevel));
 
   const serviceVersion = process.env.INFISICAL_PLATFORM_VERSION || "unknown";
 

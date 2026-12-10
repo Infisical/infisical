@@ -105,12 +105,20 @@ const DIAG_LOG_LEVELS = new Map<string, DiagLogLevel>([
   ["ALL", DiagLogLevel.ALL]
 ]);
 
-// Accepts OTel's level names in any case. Returns undefined for anything else, so the caller can warn and
-// fall back instead of refusing to boot.
-export const parseDiagLogLevel = (value?: string): DiagLogLevel | undefined => {
+// Accepts OTel's level names in any case. Anything else falls back with a warning instead of refusing to boot.
+// console, not diag: diag prints nothing until setLogger, which needs this result, and the app logger isn't loaded yet.
+export const parseDiagLogLevel = (value?: string): DiagLogLevel => {
   const name = value?.trim().toUpperCase();
   if (!name) return DEFAULT_DIAG_LOG_LEVEL;
-  return DIAG_LOG_LEVELS.get(name);
+  const level = DIAG_LOG_LEVELS.get(name);
+  if (level === undefined) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `Telemetry: ignoring OTEL_DIAG_LOG_LEVEL "${value}", expected one of NONE, ERROR, WARN, INFO, DEBUG, VERBOSE or ALL. Using WARN.`
+    );
+    return DEFAULT_DIAG_LOG_LEVEL;
+  }
+  return level;
 };
 
 // Allowlist for http.server.duration: bounded labels only; drops unbounded host/peer attrs an upgrade might reintroduce.
