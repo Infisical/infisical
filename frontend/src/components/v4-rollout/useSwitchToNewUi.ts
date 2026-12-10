@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { useLocation, useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 
 import { createNotification } from "@app/components/notifications";
 import { setV4Preference } from "@app/helpers/v4AppFlag";
@@ -8,10 +8,13 @@ import type { V4SwitchSource } from "@app/lib/analytics";
 export const useSwitchToNewUi = (source: V4SwitchSource) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const orgId = useRouteContext({
+  const sessionOrgId = useRouteContext({
     from: "/_authenticate",
     select: (context) => context.organizationId
   });
+  // On an org page the token can still name the previous org until the page switches it.
+  const pageOrgId = useParams({ strict: false, select: (params) => params.orgId });
+  const orgId = pageOrgId ?? sessionOrgId;
 
   return () => {
     if (!setV4Preference(true, { source, orgId })) {
