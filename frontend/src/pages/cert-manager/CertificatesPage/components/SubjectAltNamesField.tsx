@@ -186,19 +186,23 @@ export const SubjectAltNamesField = ({
                       allowedSanTypes.length > 0
                         ? allowedSanTypes[0]
                         : CertSubjectAlternativeNameType.DNS_NAME;
-                    const commonNameRows = currentValues.filter((row) => row.isFromCommonName);
-                    if (isAtSanLimit && !commonNameRows.length) {
+                    const droppable = currentValues.filter(
+                      (row, index) => row.isFromCommonName && !policyRows?.[index]?.isLocked
+                    );
+                    if (
+                      isAtSanLimit &&
+                      currentValues.length - droppable.length >= (maxSansPerCertificate ?? 0)
+                    ) {
                       openUpgradeGate({
                         intent: CertificateIssuanceLimitsUpgradeIntent,
                         paywallKey: "cert-manager.certificate-san-limit"
                       });
                       return;
                     }
-                    if (isAtSanLimit) {
-                      commonNameRows.forEach((row) => onDismissCommonNameSan?.(row.type));
-                    }
+                    const dropped = new Set(isAtSanLimit ? droppable : []);
+                    dropped.forEach((row) => onDismissCommonNameSan?.(row.type));
                     onChange([
-                      ...currentValues.filter((row) => !isAtSanLimit || !row.isFromCommonName),
+                      ...currentValues.filter((row) => !dropped.has(row)),
                       { type: defaultType, value: "" }
                     ]);
                   }}
