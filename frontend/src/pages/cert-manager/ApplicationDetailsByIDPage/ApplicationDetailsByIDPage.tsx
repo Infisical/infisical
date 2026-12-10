@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { AxiosError } from "axios";
 import {
   CheckIcon,
@@ -27,10 +27,7 @@ import {
   Tabs,
   TabsContent,
   TabsList,
-  TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  TabsTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { usePopUp, useToggle } from "@app/hooks";
@@ -53,32 +50,6 @@ import { ApplicationMembersTab } from "./components/ApplicationMembersTab";
 import { ApplicationRequestsTab } from "./components/ApplicationRequestsTab";
 import { ApplicationSettingsTab } from "./components/ApplicationSettingsTab";
 import { ApplicationSyncsTab } from "./components/ApplicationSyncsTab";
-
-type PermissionedTabProps = {
-  value: string;
-  label: string;
-  isBlocked: boolean;
-  blockedReason: string;
-};
-
-const PermissionedTab = ({ value, label, isBlocked, blockedReason }: PermissionedTabProps) => {
-  if (!isBlocked) {
-    return <TabsTrigger value={value}>{label}</TabsTrigger>;
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex">
-          <TabsTrigger value={value} disabled>
-            {label}
-          </TabsTrigger>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{blockedReason}</TooltipContent>
-    </Tooltip>
-  );
-};
 
 export const ApplicationDetailsByIDPage = () => {
   const params = useParams({ strict: false }) as {
@@ -130,14 +101,7 @@ export const ApplicationDetailsByIDPage = () => {
   const canDeleteApplication = Boolean(
     ability?.can(PkiApplicationResourceActions.Delete, PkiApplicationResourceSub.Application)
   );
-  const isNonMemberAdmin = Boolean(permissionData && permissionData.memberships.length === 0);
-
-  const requestedTab = search.selectedTab ?? "";
-  const defaultTab = isNonMemberAdmin ? "members" : "certificates";
-  const selectedTab =
-    isNonMemberAdmin && requestedTab !== "members" && requestedTab !== "settings"
-      ? defaultTab
-      : requestedTab || defaultTab;
+  const selectedTab = search.selectedTab || "certificates";
 
   const handleCopyId = () => {
     if (!application) return;
@@ -206,6 +170,17 @@ export const ApplicationDetailsByIDPage = () => {
         <PageTitle title="Application" />
         <PageLoader />
       </>
+    );
+  }
+
+  if (permissionData?.memberships.length === 0) {
+    return (
+      <Navigate
+        to="/organizations/$orgId/cert-manager/applications"
+        params={{ orgId: orgId ?? "" }}
+        search={{ search: application.name }}
+        replace
+      />
     );
   }
 
@@ -286,30 +261,13 @@ export const ApplicationDetailsByIDPage = () => {
               }
             >
               <TabsList variant="project" aria-label="Application sections">
-                {(canViewCertificates || isNonMemberAdmin) && (
-                  <PermissionedTab
-                    value="certificates"
-                    label="Certificate Inventory"
-                    isBlocked={isNonMemberAdmin}
-                    blockedReason="You do not have permission to view certificates"
-                  />
+                {canViewCertificates && (
+                  <TabsTrigger value="certificates">Certificate Inventory</TabsTrigger>
                 )}
-                {(canViewRequests || isNonMemberAdmin) && (
-                  <PermissionedTab
-                    value="requests"
-                    label="Certificate Requests"
-                    isBlocked={isNonMemberAdmin}
-                    blockedReason="You do not have permission to view certificate requests"
-                  />
+                {canViewRequests && (
+                  <TabsTrigger value="requests">Certificate Requests</TabsTrigger>
                 )}
-                {(canViewSyncs || isNonMemberAdmin) && (
-                  <PermissionedTab
-                    value="syncs"
-                    label="Certificate Syncs"
-                    isBlocked={isNonMemberAdmin}
-                    blockedReason="You do not have permission to view certificate syncs"
-                  />
-                )}
+                {canViewSyncs && <TabsTrigger value="syncs">Certificate Syncs</TabsTrigger>}
                 <TabsTrigger value="members">Members</TabsTrigger>
                 <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>

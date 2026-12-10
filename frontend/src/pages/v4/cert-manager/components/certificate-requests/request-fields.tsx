@@ -83,17 +83,27 @@ export const PolicyNotices = ({ notices }: { notices: PolicyNotice[] }) =>
     </Stack>
   ) : null;
 
-const RemoveButton = ({ locked, onRemove }: { locked?: boolean; onRemove: () => void }) => (
+const RemoveButton = ({
+  locked,
+  disabledReason,
+  onRemove
+}: {
+  locked?: boolean;
+  disabledReason?: string;
+  onRemove: () => void;
+}) => (
   <Button
     variant="ghost"
     icon="trash"
     iconOnly
-    disabledReason={locked ? "The certificate policy requires this entry" : undefined}
+    disabledReason={locked ? "The certificate policy requires this entry" : disabledReason}
     onClick={onRemove}
   >
     Remove entry
   </Button>
 );
+
+const COMMON_NAME_SAN_REASON = "Same as common name, added by the profile";
 
 type SectionGuidance = { rows: PolicyRowGuidance[]; notices: PolicyNotice[] };
 
@@ -194,7 +204,9 @@ export const SubjectAltNamesField = ({
   error,
   rowErrors,
   guidance,
-  revealPolicy
+  revealPolicy,
+  allowsWildcards = true,
+  onDismissCommonNameSan
 }: {
   rows: SanRow[];
   onChange: (rows: SanRow[]) => void;
@@ -203,6 +215,8 @@ export const SubjectAltNamesField = ({
   rowErrors?: Record<string, string>;
   guidance?: SectionGuidance;
   revealPolicy?: boolean;
+  allowsWildcards?: boolean;
+  onDismissCommonNameSan?: (types: CertSubjectAlternativeNameType[]) => void;
 }) => {
   const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -220,15 +234,21 @@ export const SubjectAltNamesField = ({
           size="sm"
           icon="plus"
           onClick={() => {
-            if (isAtLimit) {
+            const droppable = rows.filter(
+              (row, index) => row.isFromCommonName && !guidance?.rows[index]?.isLocked
+            );
+            if (isAtLimit && rows.length - droppable.length >= (maxSans ?? 0)) {
               openUpgradeGate({
                 intent: CertificateIssuanceLimitsUpgradeIntent,
                 paywallKey: "cert-manager.certificate-san-limit"
               });
               return;
             }
+            const dropped = new Set(droppable);
+            const kept = isAtLimit ? rows.filter((row) => !dropped.has(row)) : rows;
+            if (isAtLimit) onDismissCommonNameSan?.(droppable.map((row) => row.type));
             onChange([
-              ...rows,
+              ...kept,
               {
                 key: ruleKey(),
                 type: allowedTypes[0] ?? CertSubjectAlternativeNameType.DNS_NAME,
@@ -259,7 +279,9 @@ export const SubjectAltNamesField = ({
                     label="SAN type"
                     width="xs"
                     disabledReason={
-                      policy?.isLocked ? "The certificate policy sets this name" : undefined
+                      (policy?.isLocked && "The certificate policy sets this name") ||
+                      (row.isFromCommonName && COMMON_NAME_SAN_REASON) ||
+                      undefined
                     }
                     options={[...new Set([row.type, ...allowedTypes])].map((type) =>
                       ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
@@ -276,10 +298,11 @@ export const SubjectAltNamesField = ({
                     >
                       <Input
                         aria-label={`${SAN_LABELS[row.type]} value`}
-                        placeholder={getSanPlaceholder(row.type)}
+                        placeholder={getSanPlaceholder(row.type, allowsWildcards && !noWildcards)}
                         value={row.value}
                         invalid={Boolean(rowError)}
                         autoComplete="off"
+                        disabledReason={row.isFromCommonName ? COMMON_NAME_SAN_REASON : undefined}
                         onChange={(event) => {
                           const next = event.target.value;
                           if (noWildcards && next.includes("*") && !row.value.includes("*")) {
@@ -298,7 +321,16 @@ export const SubjectAltNamesField = ({
               </InlineGrow>
               <RemoveButton
                 locked={policy?.isLocked}
-                onRemove={() => onChange(rows.filter((item) => item.key !== row.key))}
+                disabledReason={
+                  row.isFromCommonName && rows.filter((item) => item.value.trim()).length === 1
+                    ? "Add another subject alternative name before removing this one"
+                    : undefined
+                }
+                onRemove={() =>
+                  row.isFromCommonName
+                    ? onDismissCommonNameSan?.([row.type])
+                    : onChange(rows.filter((item) => item.key !== row.key))
+                }
               />
             </Inline>
           );

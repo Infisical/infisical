@@ -32,7 +32,7 @@ import {
   type TPamFieldDescriptor
 } from "@app/hooks/api/pam";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useOrgId } from "../../access/permissions";
 import { errorMessage, failed, saved } from "../../access/toast";
@@ -485,7 +485,7 @@ export const AccountSheet = ({
         <SheetContent size="xl" pending={update.isPending}>
           <SheetAside
             mainLabel="Account"
-            media={metadata && <ProviderIcon icon={metadata.icon} alt={metadata.name} size="md" />}
+            media={metadata && <ProviderLogo icon={metadata.icon} alt={metadata.name} />}
             title={account?.name ?? "Account"}
             description={account?.folderName}
             badges={

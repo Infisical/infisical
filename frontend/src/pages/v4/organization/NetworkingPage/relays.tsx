@@ -36,7 +36,7 @@ import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
-import { RelayHealth } from "../../networking/health";
+import { RelayHealthCell } from "../../networking/health";
 
 const relayNameSchema = slugSchema({ min: 1, max: 32, field: "Name" });
 
@@ -253,7 +253,7 @@ export const RelaysPanel = ({
       id: "health",
       header: "Health check",
       width: 160,
-      render: (relay) => <RelayHealth heartbeat={relay.heartbeat} />
+      render: (relay) => <RelayHealthCell relay={relay} />
     }
   ];
 

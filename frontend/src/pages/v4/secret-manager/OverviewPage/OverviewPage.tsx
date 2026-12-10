@@ -80,6 +80,7 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { useLocalStorageState } from "@app/hooks";
 import { DashboardSecretsOrderBy } from "@app/hooks/api/dashboard/types";
 import type { TCreateDynamicSecretDTO } from "@app/hooks/api/dynamicSecret/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
@@ -291,6 +292,7 @@ const parseList = (value?: string) =>
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
+const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
@@ -393,9 +395,34 @@ export const OverviewPage = () => {
       : setRowAction(next);
   const viewCommits = (environment: { value: string; label: string }) =>
     planGates.guard("commits", () => setCommitEnvironment(environment));
-  const environmentIds = search.environments.filter((slug) =>
-    projectEnvironments.some((environment) => environment.value === slug)
+  const [storedEnvironmentIds, setStoredEnvironmentIds] = useLocalStorageState(
+    `v4-overview-environments-${projectId}`,
+    ALL_ENVIRONMENTS,
+    { tabLocal: true }
   );
+  const isProjectEnvironment = (slug: string) =>
+    projectEnvironments.some((environment) => environment.value === slug);
+  const linkedEnvironmentIds = search.environments.filter(isProjectEnvironment);
+  const linkedEnvironments = linkedEnvironmentIds.join(",");
+  useEffect(() => {
+    if (linkedEnvironments) setStoredEnvironmentIds(linkedEnvironments.split(","));
+  }, [linkedEnvironments, setStoredEnvironmentIds]);
+  const savedEnvironments = storedEnvironmentIds.filter(isProjectEnvironment).join(",");
+  const restoredEnvironmentsFor = useRef<string | undefined>(undefined);
+  const restoringEnvironments = restoredEnvironmentsFor.current !== projectId;
+  useEffect(() => {
+    if (!projectQuery.data || restoredEnvironmentsFor.current === projectId) return;
+    restoredEnvironmentsFor.current = projectId;
+    if (linkedEnvironments || !savedEnvironments) return;
+    routerNavigate({
+      replace: true,
+      search: (previous) => ({ ...previous, environments: savedEnvironments.split(",") })
+    });
+  }, [linkedEnvironments, projectId, projectQuery.data, routerNavigate, savedEnvironments]);
+  const environmentIds =
+    linkedEnvironmentIds.length || !restoringEnvironments
+      ? linkedEnvironmentIds
+      : parseList(savedEnvironments);
   const visibleEnvironments = projectEnvironments.filter(
     (environment) => !environmentIds.length || environmentIds.includes(environment.value)
   );
@@ -527,12 +554,22 @@ export const OverviewPage = () => {
           .filter(
             (entry) =>
               !entry.isReserved &&
-              Boolean(entry.importEnv.projectId) &&
-              entry.importEnv.projectId !== projectId
+              (Boolean(entry.isReplication) ||
+                (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
           )
           .map((entry) => entry.environment ?? "")
       )
     ]
+  });
+  const runningReplications = (overview.data?.imports ?? [])
+    .filter((entry) => entry.isReplicationRunning)
+    .map((entry) => ({ id: entry.id, environment: entry.environment ?? "" }));
+  const runningReplicationsRef = useRef(runningReplications);
+  useEffect(() => {
+    runningReplicationsRef.current
+      .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
+      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+    runningReplicationsRef.current = runningReplications;
   });
   const resourcesRef = useRef<Resource[]>([]);
   const resources = replaceEqualDeep(
@@ -835,10 +872,11 @@ export const OverviewPage = () => {
           { secretPath: "/", search: "", environments: [] }
         )
     });
-  const setEnvironmentIds = (value: string[] | ((current: string[]) => string[])) =>
-    updateSearch({
-      environments: typeof value === "function" ? value(environmentIds) : value
-    });
+  const setEnvironmentIds = (value: string[] | ((current: string[]) => string[])) => {
+    const next = typeof value === "function" ? value(environmentIds) : value;
+    setStoredEnvironmentIds(next);
+    updateSearch({ environments: next });
+  };
   const setTypes = (value: ResourceKind[]) =>
     updateSearch({ filterBy: value.map((kind) => filterRowTypes[kind]).join(",") || undefined });
   const setTags = (value: string[]) => updateSearch({ tags: value.join(",") || undefined });
@@ -1337,26 +1375,12 @@ export const OverviewPage = () => {
     selectionDisabled: pendingHere.length > 0,
     ...rowEvents
   };
-  const importedFrom = (environment: string, key: string) =>
-    resources
-      .filter(
-        (resource): resource is Of<"import"> =>
-          resource.kind === "import" &&
-          !resource.revoked &&
-          resource.project === project &&
-          resource.path === path &&
-          resource.environment === environment
-      )
-      .find((entry) =>
-        resources.some(
-          (resource) =>
-            resource.kind === "secret" &&
-            resource.name === key &&
-            scopeMatches(resource, entry.source)
-        )
-      )?.source.environment;
+  // A replication import's secrets live in its reserved folder and only arrive there once the change request that
+  // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
+  const readsSourceScope = (entry: Of<"import">) =>
+    entry.source.project === projectId && !entry.replicated;
   const sourceSecrets = (entry: Of<"import">) => {
-    if (entry.source.project === projectId)
+    if (readsSourceScope(entry))
       return resources.filter(
         (resource): resource is Secret =>
           resource.kind === "secret" && scopeMatches(resource, entry.source)
@@ -1366,6 +1390,7 @@ export const OverviewPage = () => {
       imported.find((candidate) => candidate.importId === entry.id) ??
       imported.find(
         (candidate) =>
+          !entry.replicated &&
           !candidate.importId &&
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
@@ -1378,7 +1403,7 @@ export const OverviewPage = () => {
             (resource.kind === "secret" && scopeMatches(resource, destination)) ||
             (resource.kind === "import" &&
               resource.id !== entry.id &&
-              resource.source.project === projectId &&
+              readsSourceScope(resource) &&
               scopeMatches(resource, destination))
         )
         .flatMap((resource) =>
@@ -1416,10 +1441,29 @@ export const OverviewPage = () => {
   };
 
   const sourceState = (entry: Of<"import">): ScopeState => {
-    if (entry.source.project !== projectId)
-      return foreignImports[entry.environment]?.status ?? "loading";
+    if (!readsSourceScope(entry)) return foreignImports[entry.environment]?.status ?? "loading";
     return breadth.state(entry.source);
   };
+  const importedFrom = (environment: string, key: string) =>
+    resources
+      .filter(
+        (resource): resource is Of<"import"> =>
+          resource.kind === "import" &&
+          !resource.revoked &&
+          resource.project === project &&
+          resource.path === path &&
+          resource.environment === environment
+      )
+      .find((entry) =>
+        entry.replicated
+          ? sourceSecrets(entry).some((secret) => secret.name === key)
+          : resources.some(
+              (resource) =>
+                resource.kind === "secret" &&
+                resource.name === key &&
+                scopeMatches(resource, entry.source)
+            )
+      )?.source.environment;
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,

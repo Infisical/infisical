@@ -1,6 +1,7 @@
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertificateRevocationSource,
   CertStatus,
@@ -199,7 +200,8 @@ describe("Intune SCEP revocation sync", () => {
 
     expect(revokeCertAsPlatform).toHaveBeenCalledWith({
       certificateId: "cert-1",
-      revocationReason: CrlReason.UNSPECIFIED
+      revocationReason: CrlReason.UNSPECIFIED,
+      via: CertificateChangeVia.MicrosoftIntune
     });
     expect(certificateService.rebuildCrlsAfterPlatformRevocations).toHaveBeenCalledWith(["ca-1"]);
     expect(uploadedResults()).toEqual([

@@ -34,7 +34,7 @@ If you self-host Infisical, check that:
 
 - [`SITE_URL`](/self-hosting/configuration/envars) is set to the URL your MCP clients use to reach the instance
 - Your MCP client can reach the instance (Claude on the web connects from Anthropic's servers, so the instance has to be reachable from the internet)
-- If a proxy serves the MCP server at its own URL, such as `https://mcp.example.com/mcp`, `MCP_SERVER_URL` is set to that URL and the proxy forwards requests for it to `/api/mcp` on Infisical
+- If a proxy serves the MCP server at its own URL, such as `https://mcp.example.com/mcp`, `MCP_SERVER_URL` is set to that URL, and the proxy forwards requests for that URL to `/api/mcp` on Infisical with the request's original `Host` header
 
 ## Connect a client
 

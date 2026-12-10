@@ -7,6 +7,7 @@ import type { ProjectType } from "@app/hooks/api/projects/types";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import type { ShellLocation } from "./location";
 import {
+  ORG_HUE,
   orgSections,
   productNavItems,
   productOf,
@@ -80,6 +81,11 @@ export const productCurrentId = (type: ProjectType, itemId: string) => {
     : `org:${product.slug}`;
 };
 
+const orgScoped = (section: SidebarSection): SidebarSection => ({
+  ...section,
+  items: section.items.map((item) => ({ ...item, scopeHue: ORG_HUE }))
+});
+
 const withProducts = (
   level: V4ShellLevel,
   linkTo: LinkTo,
@@ -87,7 +93,7 @@ const withProducts = (
 ): V4ShellLevel => ({
   ...level,
   sections: [
-    level.sections[0],
+    orgScoped(level.sections[0]),
     {
       label: "Products",
       items: productNavItems(blocked).map((product) => ({
@@ -111,7 +117,7 @@ const withProducts = (
           : { link: navLink(linkTo, { id: product.id, path: product.path }) })
       }))
     },
-    ...level.sections.slice(1)
+    ...level.sections.slice(1).map(orgScoped)
   ]
 });
 

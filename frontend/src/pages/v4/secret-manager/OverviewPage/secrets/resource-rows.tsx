@@ -932,8 +932,9 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
     const state = source.state(entry);
     const total =
       state === "loaded" && !entry.hasNestedImports ? source.secrets(entry).length : undefined;
+    // The backend counts a replication import from its source folder, which includes secrets still waiting on approval.
+    if (entry.replicated) return replicationOf(entry, total);
     const count = entry.importedCount ?? total;
-    if (entry.replicated) return replicationOf(entry, count);
     if (state === "failed")
       return {
         tone: "bad" as const,

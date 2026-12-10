@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 
 import { AppConnection } from "../app-connection-enums";
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
+import { AdcsNoAnswerError } from "./adcs-connection-errors";
 import {
   ADCS_KERBEROS_GATEWAY_POOL_FILTER,
   AdcsSignInError,
@@ -22,15 +23,21 @@ import { TADCSConnection, TADCSConnectionConfig, TADCSKerberosCredentials } from
 
 const state = vi.hoisted(() => ({
   requests: [] as { path: string; payload: Record<string, unknown> }[],
-  response: { status: 200, text: JSON.stringify({ result: { ok: true } }) }
+  response: { status: 200, text: JSON.stringify({ result: { ok: true } }) },
+  rpcError: undefined as Error | undefined,
+  proxyError: undefined as Error | undefined
 }));
 
 vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>) => callback(54321)
+  withGatewayV2Proxy: async (callback: (port: number) => Promise<unknown>) => {
+    if (state.proxyError) throw state.proxyError;
+    return callback(54321);
+  }
 }));
 vi.mock("@app/lib/gateway-v2/gateway-rpc", () => ({
   postGatewayRpc: async ({ path, payload }: { path: string; payload: string }) => {
     state.requests.push({ path, payload: JSON.parse(payload) as Record<string, unknown> });
+    if (state.rpcError) throw state.rpcError;
     return state.response;
   }
 }));
@@ -73,6 +80,8 @@ const respondWithError = (error: Record<string, unknown>) => {
 beforeEach(() => {
   state.requests = [];
   state.response = { status: 200, text: JSON.stringify({ result: { ok: true } }) };
+  state.rpcError = undefined;
+  state.proxyError = undefined;
 });
 
 describe("Kerberos gateway capability gate", () => {
@@ -432,6 +441,40 @@ describe("gateway Kerberos error codes", () => {
         { ensureReachable: true }
       )
     ).rejects.toThrow(/^Could not reach certificate authority "corp-CA01-CA" through the gateway/);
+  });
+});
+
+describe("gateway requests without an answer", () => {
+  const enroll = () =>
+    executeAdcsGatewayOperation(
+      {
+        gatewayId: GATEWAY_ID,
+        method: ADCSConnectionMethod.UsernamePassword,
+        credentials: NTLM_CREDENTIALS,
+        endpoint: "/v1/enroll"
+      },
+      buildDeps().deps
+    );
+
+  test("a request sent through the gateway that got no answer is marked unanswered", async () => {
+    state.rpcError = new Error("ADCS RPC timed out after 90000ms");
+    const error = await enroll().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AdcsNoAnswerError);
+    expect((error as Error).message).toBe("ADCS RPC timed out after 90000ms");
+  });
+
+  test("a gateway that was never reached stays a transport error", async () => {
+    state.proxyError = new GatewayTransportError({ message: "relay unreachable" });
+    const error = await enroll().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(GatewayTransportError);
+    expect(error).not.toBeInstanceOf(AdcsNoAnswerError);
+  });
+
+  test("an error the gateway answered with is not marked unanswered", async () => {
+    respondWithError({ message: "Denied by policy" });
+    const error = await enroll().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error).not.toBeInstanceOf(AdcsNoAnswerError);
   });
 });
 

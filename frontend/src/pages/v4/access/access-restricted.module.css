@@ -1,3 +1,38 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: max(calc(12 * var(--cipher-size-row)), calc(100dvh - 22rem));
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.content {
+  display: flex;
+  width: min(100%, calc(var(--cipher-size-measure-field) + 2 * var(--cipher-space-32)));
+}
+.halo {
+  position: absolute;
+  top: calc(50% - 9rem);
+  left: 50%;
+  z-index: -1;
+  display: flex;
+  width: min(100%, 28rem);
+  height: 12rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, var(--cipher-ink) 45%, transparent 100%);
+}
+.page[data-framed] {
+  display: contents;
+}
+.page[data-framed] .halo {
+  display: none;
+}
+.page[data-framed] .content {
+  display: contents;
+}
 .block {
   display: flex;
   width: 100%;
@@ -44,4 +79,7 @@
   .row:not(:last-child) dd {
     margin-bottom: var(--cipher-space-6);
   }
+}
+.page[data-framed] .halo {
+  display: none;
 }

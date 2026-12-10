@@ -125,6 +125,11 @@ actions:
   - target: $.paths['/api/v2/folders'].get.parameters[?(@.name == 'recursive')].schema
     update:
       type: boolean
+  - target: $.paths['/api/v1/cert-manager/applications'].get.parameters[?(@.name == 'isMember')].schema.anyOf
+    remove: true
+  - target: $.paths['/api/v1/cert-manager/applications'].get.parameters[?(@.name == 'isMember')].schema
+    update:
+      type: boolean
   # Each access request permission is [action, subject, conditions]; the spec types every
   # element as a string, so the conditions object could not be sent.
   - target: $.paths['/api/v1/access-approvals/requests'].post.requestBody.content['application/json'].schema.properties.permissions.items.items

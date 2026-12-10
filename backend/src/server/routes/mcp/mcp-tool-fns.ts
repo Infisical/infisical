@@ -80,7 +80,7 @@ export const createMcpToolContext = (
   // Analytics must never turn a tool call that already succeeded into an error.
   const sendEvent = async (event: TPostHogEvent) => {
     try {
-      await server.services.telemetry.sendPostHogEvents(event);
+      await server.services.telemetry.sendPostHogEvents({ ...event, channel: UserAgentType.REMOTE_MCP });
     } catch (error) {
       logger.error(error, `Failed to send MCP analytics event [event=${event.event}] [actorId=${req.actor.id}]`);
     }
