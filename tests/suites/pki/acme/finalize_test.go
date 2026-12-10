@@ -2,6 +2,7 @@ package acme_test
 
 import (
 	"crypto"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"testing"
@@ -34,6 +35,26 @@ func TestAcmeOrder_Finalize(t *testing.T) {
 		// Assert
 		require.Empty(t, cert.Subject.CommonName)
 		require.Equal(t, []string{name}, cert.DNSNames)
+	})
+
+	t.Run("should sign a CSR on an ECDSA key with RSA-SHA256 when the CA's key is RSA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		c := newAcmeProfile(t, tn).registered(t)
+		site := newSite(t, tn)
+		name := site.Name("www")
+		o := c.NewOrder(t, name)
+		passHTTP01(t, c, site, o.Authorizations)
+		waitOrder(t, c, o.URL, "ready")
+
+		// Action
+		cert := issue(t, c, o, buildCSR(t, csrSpec{keyType: "ECDSA-P256", hash: crypto.SHA256, commonName: name, dnsNames: []string{name}}))
+
+		// Assert
+		require.Equal(t, x509.ECDSA, cert.PublicKeyAlgorithm)
+		require.Equal(t, x509.SHA256WithRSA, cert.SignatureAlgorithm)
 	})
 
 	t.Run("should refuse and leave the order ready when the CSR names differ from the order", func(t *testing.T) {

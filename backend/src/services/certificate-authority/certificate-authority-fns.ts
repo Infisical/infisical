@@ -27,8 +27,13 @@ import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cer
 
 import { CERT_CLOCK_SKEW_MS } from "../certificate-common/certificate-constants";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
-import { parsePemCertificateChain, toMinimalSerialNumber } from "../certificate/certificate-fns";
-import { CertKeyAlgorithm, CertStatus } from "../certificate/certificate-types";
+import {
+  ECDSA_SIGNATURE_ALGORITHMS,
+  parsePemCertificateChain,
+  RSA_SIGNATURE_ALGORITHMS,
+  toMinimalSerialNumber
+} from "../certificate/certificate-fns";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "../certificate/certificate-types";
 import { isExternalCaKeySource } from "./ca-key-source/ca-key-source-fns";
 import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-service";
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
@@ -314,6 +319,14 @@ export const keyAlgorithmToAlgCfg = (keyAlgorithm: CertKeyAlgorithm) => {
       };
     }
   }
+};
+
+export const keyAlgorithmToDefaultSignatureAlgorithm = (keyAlgorithm: CertKeyAlgorithm): CertSignatureAlgorithm => {
+  const { name, hash } = keyAlgorithmToAlgCfg(keyAlgorithm);
+  if (name === "RSASSA-PKCS1-v1_5") return RSA_SIGNATURE_ALGORITHMS[hash];
+  if (name === "ECDSA") return ECDSA_SIGNATURE_ALGORITHMS[hash];
+  // A PQC key signs with its own algorithm, which both enums name the same way.
+  return name as CertSignatureAlgorithm;
 };
 
 export const importKeyPairFromPrivateKeyPem = async (

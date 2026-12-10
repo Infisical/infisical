@@ -12,7 +12,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto as appCrypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { ExecutionError, ResourceLockedError } from "@app/lib/red-lock";
-import { CertKeyAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { buildExternalCaSigner, buildLocalCaSigner } from "./ca-signer";
@@ -28,6 +28,8 @@ import {
   extractDnParts,
   getActiveCaCertificate,
   getCrlNumber,
+  keyAlgorithmToAlgCfg,
+  keyAlgorithmToDefaultSignatureAlgorithm,
   rebuildCaCrl,
   rebuildCaCrlAfterChange,
   signatureAlgorithmToAlgCfg
@@ -235,6 +237,15 @@ describe("signatureAlgorithmToAlgCfg", () => {
       const result = signatureAlgorithmToAlgCfg("ML-DSA-87", CertKeyAlgorithm.RSA_2048);
       expect(result.name).toBe("ML-DSA-87");
     });
+  });
+});
+
+describe("keyAlgorithmToDefaultSignatureAlgorithm", () => {
+  it.each(Object.values(CertKeyAlgorithm))("names the algorithm a %s CA signs with by default", (keyAlgorithm) => {
+    const signatureAlgorithm = keyAlgorithmToDefaultSignatureAlgorithm(keyAlgorithm);
+
+    expect(Object.values(CertSignatureAlgorithm)).toContain(signatureAlgorithm);
+    expect(signatureAlgorithmToAlgCfg(signatureAlgorithm, keyAlgorithm)).toEqual(keyAlgorithmToAlgCfg(keyAlgorithm));
   });
 });
 
