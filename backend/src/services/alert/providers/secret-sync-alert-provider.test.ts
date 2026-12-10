@@ -303,6 +303,12 @@ describe("secret sync alert provider", () => {
     ).rejects.toThrow("Secret sync alerts must be managed within a project");
   });
 
+  test("accepts project admins and plain email addresses as recipients", () => {
+    const { recipientPolicy } = buildProvider().provider;
+    expect(recipientPolicy?.allowProjectAdmins).toBe(true);
+    expect(recipientPolicy?.allowEmailAddresses).toBe(true);
+  });
+
   test("resolves the project from the sync, and only within the caller's org", async () => {
     const { provider } = buildProvider();
     expect(await provider.resolveProjectId?.({ orgId: "org-1", resourceId: "sync-1" })).toBe("proj-1");
