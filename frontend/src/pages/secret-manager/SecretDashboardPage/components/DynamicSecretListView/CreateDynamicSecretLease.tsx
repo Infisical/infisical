@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import axios from "axios";
 import FileSaver from "file-saver";
 import { CheckIcon, Clock3Icon, CopyIcon, DownloadIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import ms from "ms";
@@ -29,6 +30,12 @@ import {
 import { useTimedReset, useToggle } from "@app/hooks";
 import { useCreateDynamicSecretLease } from "@app/hooks/api";
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import { DynamicSecretOAuthLeaseError } from "@app/hooks/api/dynamicSecretOAuthConnection/types";
+
+import {
+  DynamicSecretOAuthConnectStep,
+  TOAuthConnectPrompt
+} from "./DynamicSecretOAuthConnectStep";
 
 const OutputDisplay = ({
   value,
@@ -635,6 +642,16 @@ export const CreateSshDynamicSecretLease = ({
   );
 };
 
+const getOAuthConnectPrompt = (error: unknown): TOAuthConnectPrompt | null => {
+  if (!axios.isAxiosError<{ error?: string; message?: string }>(error)) return null;
+  const { error: code, message } = error.response?.data ?? {};
+  if (code === DynamicSecretOAuthLeaseError.ConnectionRequired) return { reason: "connect" };
+  if (code === DynamicSecretOAuthLeaseError.ReauthorizationRequired) {
+    return { reason: "reauthorize", message: typeof message === "string" ? message : undefined };
+  }
+  return null;
+};
+
 const formSchema = z.object({
   ttl: z
     .string()
@@ -673,19 +690,27 @@ export const CreateDynamicSecretLease = ({
     }
   });
   const [isPreloading, setIsPreloading] = useToggle(Boolean(leaseCapabilities.autoGenerate));
+  const [oauthConnectPrompt, setOAuthConnectPrompt] = useState<TOAuthConnectPrompt | null>(null);
 
   const createDynamicSecretLease = useCreateDynamicSecretLease();
 
   const handleDynamicSecretLeaseCreate = async ({ ttl }: TForm) => {
     if (createDynamicSecretLease.isPending) return;
-    await createDynamicSecretLease.mutateAsync({
-      environmentSlug: environment,
-      projectSlug,
-      path: secretPath,
-      ttl,
-      dynamicSecretName,
-      provider
-    });
+    try {
+      await createDynamicSecretLease.mutateAsync({
+        environmentSlug: environment,
+        projectSlug,
+        path: secretPath,
+        ttl,
+        dynamicSecretName,
+        provider
+      });
+    } catch (error) {
+      const prompt = getOAuthConnectPrompt(error);
+      if (!prompt) throw error;
+      setOAuthConnectPrompt(prompt);
+      return;
+    }
 
     createNotification({
       type: "success",
@@ -736,6 +761,19 @@ export const CreateDynamicSecretLease = ({
 
   if (isPreloading) {
     return <Spinner className="mx-auto my-12" label="Provisioning lease" />;
+  }
+
+  if (oauthConnectPrompt) {
+    return (
+      <DynamicSecretOAuthConnectStep
+        prompt={oauthConnectPrompt}
+        dynamicSecretName={dynamicSecretName}
+        projectSlug={projectSlug}
+        environment={environment}
+        secretPath={secretPath}
+        onClose={onClose}
+      />
+    );
   }
 
   const { fixedTtl, ttlDescription } = leaseCapabilities;

@@ -1915,6 +1915,12 @@ export const DYNAMIC_SECRETS = {
     path: "The path to list folders from.",
     name: "The name of the dynamic secret."
   },
+  GET_BY_NAME_RESPONSE: {
+    inputs:
+      "The dynamic secret's provider inputs, without secret values. Only returned to those who can edit the root credential.",
+    grantType:
+      "For an OAuth 2.0 dynamic secret, its grant type. With 'authorization-code', each user connects their own account and leases tokens that act as them."
+  },
   CREATE: {
     projectSlug: "The slug of the project to create dynamic secret in.",
     environmentSlug: "The slug of the environment to create the dynamic secret in.",
@@ -1981,6 +1987,28 @@ export const DYNAMIC_SECRET_LEASES = {
       }
     }
   }
+} as const;
+
+export const DYNAMIC_SECRET_OAUTH_CONNECTIONS = {
+  name: "The name of the OAuth 2.0 dynamic secret.",
+  projectSlug: "The slug of the project the dynamic secret is in.",
+  environmentSlug: "The slug of the environment the dynamic secret is in.",
+  path: "The path of the folder the dynamic secret is in.",
+  authorizationUrl:
+    "The provider's consent URL. Open it in a browser where you are signed in to Infisical; it is valid for 10 minutes.",
+  state: "The state parameter from the provider's redirect.",
+  code: "The authorization code from the provider's redirect.",
+  error: "The error code from the provider's redirect, when the user didn't grant access.",
+  errorDescription: "The error description from the provider's redirect.",
+  connectionId: "The ID of the user's connection.",
+  search: "Filter connections by the user's username or email, or the identity's name.",
+  offset: "The number of connections to skip.",
+  limit: "The maximum number of connections to return.",
+  ownerName: "The username of the user who connected, or the name of the machine identity.",
+  activeLeaseCount: "How many leases from this connection are active.",
+  isRefreshTokenRevoked: "Whether the authorization server confirmed it revoked the user's refresh token.",
+  isAccessTokenRevoked: "Whether the authorization server confirmed it revoked the user's current access token.",
+  endedLeaseCount: "How many of the user's leases were ended with the connection."
 } as const;
 
 export const PROXIED_SERVICES = {

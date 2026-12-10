@@ -56,7 +56,14 @@ export type TDynamicSecretSshLeaseConfig = {
   principals?: string[];
 };
 
-export type TDynamicSecretLeaseConfig = TDynamicSecretKubernetesLeaseConfig & TDynamicSecretSshLeaseConfig;
+export type TDynamicSecretOAuth2LeaseConfig = {
+  // set by the provider for a lease from a user's OAuth connection, never by the caller
+  connectionId?: string;
+};
+
+export type TDynamicSecretLeaseConfig = TDynamicSecretKubernetesLeaseConfig &
+  TDynamicSecretSshLeaseConfig &
+  TDynamicSecretOAuth2LeaseConfig;
 
 export type TDynamicSecretLeaseServiceFactory = {
   create: (arg: TCreateDynamicSecretLeaseDTO) => Promise<{

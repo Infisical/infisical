@@ -43,7 +43,15 @@ const dynamicSecretCfg = {
   metadata: []
 };
 
-const createService = ({ revocationFailing = false } = {}) => {
+const ALL_PERMISSIONS = [{ action: "manage", subject: "all" }];
+
+const createService = ({
+  revocationFailing = false,
+  leaseConfig = {} as Record<string, unknown>,
+  rules = ALL_PERMISSIONS as { action: string | string[]; subject: string }[],
+  ownConnection = undefined as { id: string } | undefined,
+  leases = [] as { id: string; config: unknown }[]
+} = {}) => {
   const cfg = { ...dynamicSecretCfg, revocationFailing };
   const provider = {
     create: vi.fn(async () => ({ entityId: "entity-1", data: {} })),
@@ -56,13 +64,15 @@ const createService = ({ revocationFailing = false } = {}) => {
       id: "lease-1",
       dynamicSecretId: dynamicSecretCfg.id,
       externalEntityId: "entity-1",
-      config: {},
+      config: leaseConfig,
       encryptedLeaseData: null,
       dynamicSecret: cfg
     })),
     updateById: vi.fn(async () => ({})),
-    deleteById: vi.fn(async () => ({}))
+    deleteById: vi.fn(async () => ({})),
+    find: vi.fn(async () => leases)
   };
+  const dynamicSecretOAuthConnectionDAL = { findOne: vi.fn(async () => ownConnection) };
 
   const service = dynamicSecretLeaseServiceFactory({
     dynamicSecretLeaseDAL: dynamicSecretLeaseDAL as never,
@@ -83,7 +93,7 @@ const createService = ({ revocationFailing = false } = {}) => {
     folderDAL: { findBySecretPath: vi.fn(async () => ({ id: "folder-1", envId: "env-1" })) } as never,
     secretsPermissionService: {
       getSecretsPermission: vi.fn(async () => ({
-        permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }),
+        permission: Permission.fromRules({ rules: rules as never }),
         folderGrants: FolderGrants.none()
       }))
     } as never,
@@ -96,10 +106,11 @@ const createService = ({ revocationFailing = false } = {}) => {
     } as never,
     userDAL: { findById: vi.fn(async () => undefined) } as never,
     identityDAL: { findById: vi.fn(async () => undefined) } as never,
-    secretValidationRuleService: { findConstraintsForGeneratedSecret: vi.fn(async () => ({ ruleNames: [] })) } as never
+    secretValidationRuleService: { findConstraintsForGeneratedSecret: vi.fn(async () => ({ ruleNames: [] })) } as never,
+    dynamicSecretOAuthConnectionDAL: dynamicSecretOAuthConnectionDAL as never
   });
 
-  return { service, provider, dynamicSecretLeaseDAL, cfg };
+  return { service, provider, dynamicSecretLeaseDAL, dynamicSecretOAuthConnectionDAL, cfg };
 };
 
 const actor = {
@@ -201,5 +212,89 @@ describe("dynamic secret lease service metrics", () => {
 
       expect(vi.mocked(recordDynamicSecretUnrecordedCredentialMetric)).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("leases that hold a user's OAuth token", () => {
+  const LEASE_ONLY = [{ action: ["read-root-credential", "lease"], subject: "dynamic-secrets" }];
+  const leases = [
+    { id: "own-lease", config: { connectionId: "own-connection" } },
+    { id: "other-lease", config: { connectionId: "other-connection" } }
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("someone who can't manage user credentials lists only the leases from their own connection", async () => {
+    const { service } = createService({
+      rules: LEASE_ONLY,
+      ownConnection: { id: "own-connection" },
+      leases
+    });
+
+    const { leases: listed } = await service.listLeases({ ...actor, name: "db" });
+
+    expect(listed.map(({ id }) => id)).toEqual(["own-lease"]);
+  });
+
+  test("someone without a connection lists no leases", async () => {
+    const { service } = createService({ rules: LEASE_ONLY, leases });
+
+    const { leases: listed } = await service.listLeases({ ...actor, name: "db" });
+
+    expect(listed).toEqual([]);
+  });
+
+  test("someone who manages user credentials lists every lease", async () => {
+    const { service, dynamicSecretOAuthConnectionDAL } = createService({ leases });
+
+    const { leases: listed } = await service.listLeases({ ...actor, name: "db" });
+
+    expect(listed.map(({ id }) => id)).toEqual(["own-lease", "other-lease"]);
+    expect(dynamicSecretOAuthConnectionDAL.findOne).not.toHaveBeenCalled();
+  });
+
+  test("someone who can't manage user credentials can't read, renew or revoke another user's lease", async () => {
+    const { service, provider } = createService({
+      rules: LEASE_ONLY,
+      ownConnection: { id: "own-connection" },
+      leaseConfig: { connectionId: "other-connection" }
+    });
+    const request = { ...actor, leaseId: "lease-1" };
+
+    await expect(service.getLeaseDetails(request)).rejects.toThrow("Dynamic secret lease with ID 'lease-1' not found");
+    await expect(service.renewLease({ ...request, ttl: "1h" })).rejects.toThrow(
+      "Dynamic secret lease with ID 'lease-1' not found"
+    );
+    await expect(service.revokeLease(request)).rejects.toThrow("Dynamic secret lease with ID 'lease-1' not found");
+    expect(provider.revoke).not.toHaveBeenCalled();
+  });
+
+  test("someone who can't manage user credentials can revoke their own lease", async () => {
+    const { service, provider } = createService({
+      rules: LEASE_ONLY,
+      ownConnection: { id: "own-connection" },
+      leaseConfig: { connectionId: "own-connection" }
+    });
+
+    await service.revokeLease({ ...actor, leaseId: "lease-1" });
+
+    expect(provider.revoke).toHaveBeenCalled();
+  });
+
+  test("anyone who can lease keeps seeing every lease that holds no user's token", async () => {
+    const { service, dynamicSecretOAuthConnectionDAL } = createService({
+      rules: LEASE_ONLY,
+      leases: [
+        { id: "lease-a", config: null },
+        { id: "lease-b", config: {} }
+      ]
+    });
+
+    const { leases: listed } = await service.listLeases({ ...actor, name: "db" });
+
+    expect(listed).toHaveLength(2);
+    expect(dynamicSecretOAuthConnectionDAL.findOne).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,10 @@
 import RE2 from "re2";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionDynamicSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
-import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TSecretsPermission, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -23,6 +24,7 @@ import { convertDynamicSecretProviderToValidationRuleProvider } from "@app/servi
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { TDynamicSecretOAuthConnectionDALFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-dal";
 import { TDynamicSecretDALFactory } from "../dynamic-secret/dynamic-secret-dal";
 import { DynamicSecretProviders, TDynamicProviderFns } from "../dynamic-secret/providers/models";
 import { toSafeUsername } from "../dynamic-secret/providers/templateUtils";
@@ -52,6 +54,7 @@ type TDynamicSecretLeaseServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: TIdentityDALFactory;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "findConstraintsForGeneratedSecret">;
+  dynamicSecretOAuthConnectionDAL: Pick<TDynamicSecretOAuthConnectionDALFactory, "findOne">;
 };
 
 export const dynamicSecretLeaseServiceFactory = ({
@@ -66,12 +69,66 @@ export const dynamicSecretLeaseServiceFactory = ({
   kmsDataKeyService,
   userDAL,
   identityDAL,
-  secretValidationRuleService
+  secretValidationRuleService,
+  dynamicSecretOAuthConnectionDAL
 }: TDynamicSecretLeaseServiceFactoryDep): TDynamicSecretLeaseServiceFactory => {
   const extractEmailUsername = (email: string) => {
     const regex = new RE2(/^([^@]+)/);
     const match = email.match(regex);
     return match ? match[1] : email;
+  };
+
+  const connectionIdOf = (lease: { config?: unknown }) =>
+    (lease.config as TDynamicSecretLeaseConfig | null)?.connectionId;
+
+  // A lease with a connection holds one user's OAuth token, so only those who can manage user credentials see or act
+  // on every such lease; anyone else only on the ones from their own connection. Other leases are visible to anyone
+  // who can lease.
+  const $leaseVisibility = async (
+    leases: { config?: unknown }[],
+    {
+      dynamicSecret,
+      permission,
+      actor,
+      environment,
+      secretPath
+    }: {
+      dynamicSecret: { id: string; metadata?: { key: string; value: string }[] };
+      permission: TSecretsPermission["permission"];
+      actor: TActorContext;
+      environment: string;
+      secretPath: string;
+    }
+  ): Promise<(lease: { config?: unknown }) => boolean> => {
+    if (
+      !leases.some(connectionIdOf) ||
+      permission.can({
+        action: ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+        subject: ProjectPermissionSub.DynamicSecrets,
+        fields: { environment, secretPath, metadata: dynamicSecret.metadata }
+      })
+    )
+      return () => true;
+
+    const ownConnection =
+      actor.principal.type === ActorType.USER
+        ? await dynamicSecretOAuthConnectionDAL.findOne({
+            dynamicSecretId: dynamicSecret.id,
+            userId: actor.principal.id
+          })
+        : undefined;
+    return (lease) => {
+      const connectionId = connectionIdOf(lease);
+      return !connectionId || connectionId === ownConnection?.id;
+    };
+  };
+
+  const $assertLeaseVisible = async (
+    lease: { id: string; config?: unknown },
+    context: Parameters<typeof $leaseVisibility>[1]
+  ) => {
+    const isVisible = await $leaseVisibility([lease], context);
+    if (!isVisible(lease)) throw new NotFoundError({ message: `Dynamic secret lease with ID '${lease.id}' not found` });
   };
 
   const create: TDynamicSecretLeaseServiceFactory["create"] = async ({
@@ -185,7 +242,11 @@ export const dynamicSecretLeaseServiceFactory = ({
         usernameTemplate: dynamicSecretCfg.usernameTemplate,
         identity,
         dynamicSecret: dynamicSecretCfg,
-        metadata: { projectId, passwordValidation },
+        metadata: {
+          projectId,
+          passwordValidation,
+          actor: { type: actor.principal.type, id: actor.principal.id }
+        },
         config
       });
     } catch (error: unknown) {
@@ -195,6 +256,7 @@ export const dynamicSecretLeaseServiceFactory = ({
       throw error;
     }
     const { entityId, data } = result;
+    const leaseConfig = result.config ?? config;
 
     const leaseData = selectedProvider.persistedLeaseFields?.length
       ? pickPersistedLeaseData(data, selectedProvider.persistedLeaseFields)
@@ -210,13 +272,13 @@ export const dynamicSecretLeaseServiceFactory = ({
         version: 1,
         dynamicSecretId: dynamicSecretCfg.id,
         externalEntityId: entityId,
-        config,
+        config: leaseConfig,
         encryptedLeaseData
       });
     } catch (error) {
       // the credential already exists upstream; without a lease row nothing would ever revoke it
       await selectedProvider
-        .revoke(decryptedStoredInput, entityId, { projectId, leaseData }, config)
+        .revoke(decryptedStoredInput, entityId, { projectId, leaseData }, leaseConfig)
         .catch((revokeError: Error) => {
           recordDynamicSecretUnrecordedCredentialMetric({ provider: dynamicSecretCfg.type });
           logger.error(
@@ -293,6 +355,13 @@ export const dynamicSecretLeaseServiceFactory = ({
         secretPath: path,
         metadata: dynamicSecretCfg.metadata
       }
+    });
+    await $assertLeaseVisible(dynamicSecretLease, {
+      dynamicSecret: dynamicSecretCfg,
+      permission,
+      actor,
+      environment: environmentSlug,
+      secretPath: path
     });
 
     const selectedProvider = dynamicSecretProviders[dynamicSecretCfg.type as DynamicSecretProviders];
@@ -381,6 +450,13 @@ export const dynamicSecretLeaseServiceFactory = ({
         secretPath: path,
         metadata: dynamicSecretCfg.metadata
       }
+    });
+    await $assertLeaseVisible(dynamicSecretLease, {
+      dynamicSecret: dynamicSecretCfg,
+      permission,
+      actor,
+      environment: environmentSlug,
+      secretPath: path
     });
 
     const selectedProvider = dynamicSecretProviders[dynamicSecretCfg.type as DynamicSecretProviders];
@@ -485,10 +561,16 @@ export const dynamicSecretLeaseServiceFactory = ({
         metadata: dynamicSecretCfg.metadata
       }
     });
-
     const dynamicSecretLeases = await dynamicSecretLeaseDAL.find({ dynamicSecretId: dynamicSecretCfg.id });
+    const isLeaseVisible = await $leaseVisibility(dynamicSecretLeases, {
+      dynamicSecret: dynamicSecretCfg,
+      permission,
+      actor,
+      environment: environmentSlug,
+      secretPath: path
+    });
     return {
-      leases: dynamicSecretLeases,
+      leases: dynamicSecretLeases.filter(isLeaseVisible),
       dynamicSecret: dynamicSecretCfg,
       projectId,
       environment: environmentSlug,
@@ -534,6 +616,13 @@ export const dynamicSecretLeaseServiceFactory = ({
         secretPath: path,
         metadata: dynamicSecretCfg.metadata
       }
+    });
+    await $assertLeaseVisible(dynamicSecretLease, {
+      dynamicSecret: dynamicSecretCfg,
+      permission,
+      actor,
+      environment: environmentSlug,
+      secretPath: path
     });
 
     return {

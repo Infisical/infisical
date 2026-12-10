@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CertificateAuthoritiesSchema,
   DynamicSecretLeasesSchema,
+  DynamicSecretOauthConnectionsSchema,
   DynamicSecretsSchema,
   HoneyTokensSchema,
   IdentityProjectAdditionalPrivilegeSchema,
@@ -292,6 +293,11 @@ export const SanitizedDynamicSecretSchema = DynamicSecretsSchema.omit({
 
 export const SanitizedDynamicSecretLeaseSchema = DynamicSecretLeasesSchema.omit({
   encryptedLeaseData: true
+});
+
+export const SanitizedDynamicSecretOAuthConnectionSchema = DynamicSecretOauthConnectionsSchema.omit({
+  encryptedCredentials: true,
+  version: true
 });
 
 export const SanitizedHoneyTokenSchema = HoneyTokensSchema.pick({

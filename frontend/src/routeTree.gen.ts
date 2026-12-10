@@ -78,6 +78,7 @@ import { Route as v4OrganizationBillingPageRouteImport } from './pages/v4/organi
 import { Route as v4OrganizationAuditLogsPageRouteImport } from './pages/v4/organization/AuditLogsPage/route'
 import { Route as v4OrganizationAccessManagementPageRouteImport } from './pages/v4/organization/AccessManagementPage/route'
 import { Route as v4OrganizationNotPortedPageRouteImport } from './pages/v4/organization/NotPortedPage/route'
+import { Route as v4SecretManagerDynamicSecretOAuthCallbackPageRouteImport } from './pages/v4/secret-manager/DynamicSecretOAuthCallbackPage/route'
 import { Route as v4AgentVaultAgentVaultOAuthCallbackPageRouteImport } from './pages/v4/agent-vault/AgentVaultOAuthCallbackPage/route'
 import { Route as v4AdminIntegrationsPageRouteImport } from './pages/v4/admin/IntegrationsPage/route'
 import { Route as v4AdminEnvironmentPageRouteImport } from './pages/v4/admin/EnvironmentPage/route'
@@ -94,6 +95,7 @@ import { Route as v4AuthLdapLoginPageRouteImport } from './pages/v4/auth/LdapLog
 import { Route as v4AuthLoginPageAdminRouteImport } from './pages/v4/auth/LoginPage/admin/route'
 import { Route as v4AuthAdminSignUpPageRouteImport } from './pages/v4/auth/AdminSignUpPage/route'
 import { Route as authProviderErrorPageRouteImport } from './pages/auth/ProviderErrorPage/route'
+import { Route as secretManagerDynamicSecretOAuthCallbackPageRouteImport } from './pages/secret-manager/DynamicSecretOAuthCallbackPage/route'
 import { Route as agentVaultAgentVaultOAuthCallbackPageRouteImport } from './pages/agent-vault/AgentVaultOAuthCallbackPage/route'
 import { Route as adminWelcomePageRouteImport } from './pages/admin/WelcomePage/route'
 import { Route as adminSetupPageRouteImport } from './pages/admin/SetupPage/route'
@@ -1109,6 +1111,13 @@ const v4OrganizationNotPortedPageRouteRoute =
     getParentRoute: () => v4OrganizationRouteRoute,
   } as any)
 
+const v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute =
+  v4SecretManagerDynamicSecretOAuthCallbackPageRouteImport.update({
+    id: '/dynamic-secrets/oauth/callback',
+    path: '/dynamic-secrets/oauth/callback',
+    getParentRoute: () => v4RouteRoute,
+  } as any)
+
 const v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute =
   v4AgentVaultAgentVaultOAuthCallbackPageRouteImport.update({
     id: '/agent-vault/oauth/callback',
@@ -1218,6 +1227,13 @@ const authProviderErrorPageRouteRoute = authProviderErrorPageRouteImport.update(
     getParentRoute: () => RestrictLoginSignupLoginRoute,
   } as any,
 )
+
+const secretManagerDynamicSecretOAuthCallbackPageRouteRoute =
+  secretManagerDynamicSecretOAuthCallbackPageRouteImport.update({
+    id: '/dynamic-secrets/oauth/callback',
+    path: '/dynamic-secrets/oauth/callback',
+    getParentRoute: () => middlewaresAuthenticateRoute,
+  } as any)
 
 const agentVaultAgentVaultOAuthCallbackPageRouteRoute =
   agentVaultAgentVaultOAuthCallbackPageRouteImport.update({
@@ -4834,6 +4850,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof agentVaultAgentVaultOAuthCallbackPageRouteImport
       parentRoute: typeof middlewaresAuthenticateImport
     }
+    '/_authenticate/dynamic-secrets/oauth/callback': {
+      id: '/_authenticate/dynamic-secrets/oauth/callback'
+      path: '/dynamic-secrets/oauth/callback'
+      fullPath: '/dynamic-secrets/oauth/callback'
+      preLoaderRoute: typeof secretManagerDynamicSecretOAuthCallbackPageRouteImport
+      parentRoute: typeof middlewaresAuthenticateImport
+    }
     '/_restrict-login-signup/login/provider/error': {
       id: '/_restrict-login-signup/login/provider/error'
       path: '/provider/error'
@@ -4944,6 +4967,13 @@ declare module '@tanstack/react-router' {
       path: '/agent-vault/oauth/callback'
       fullPath: '/v4/agent-vault/oauth/callback'
       preLoaderRoute: typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteImport
+      parentRoute: typeof v4RouteImport
+    }
+    '/v4/dynamic-secrets/oauth/callback': {
+      id: '/v4/dynamic-secrets/oauth/callback'
+      path: '/dynamic-secrets/oauth/callback'
+      fullPath: '/v4/dynamic-secrets/oauth/callback'
+      preLoaderRoute: typeof v4SecretManagerDynamicSecretOAuthCallbackPageRouteImport
       parentRoute: typeof v4RouteImport
     }
     '/v4/organizations/$orgId/$': {
@@ -8546,6 +8576,7 @@ interface v4RouteRouteChildren {
   v4AuthOrgOnboardingPageRouteRoute: typeof v4AuthOrgOnboardingPageRouteRoute
   v4RedirectsLegacyPamAccessRedirectRouteRoute: typeof v4RedirectsLegacyPamAccessRedirectRouteRoute
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute: typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute: typeof v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute
   v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute: typeof v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute
   v4RedirectsLegacyGitHubManifestCallbackRedirectRouteRoute: typeof v4RedirectsLegacyGitHubManifestCallbackRedirectRouteRoute
@@ -8568,6 +8599,8 @@ const v4RouteRouteChildren: v4RouteRouteChildren = {
     v4RedirectsLegacyPamAccessRedirectRouteRoute,
   v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute:
     v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute,
+  v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute:
+    v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute,
   v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute:
     v4RedirectsLegacySettingsOauthCallbackRedirectRouteRoute,
   v4RedirectsLegacyAppConnectionOauthCallbackRedirectRouteRoute:
@@ -9874,6 +9907,7 @@ interface middlewaresAuthenticateRouteChildren {
   organizationNoOrgPageRouteRoute: typeof organizationNoOrgPageRouteRoute
   organizationSignupOnboardingPageRouteRoute: typeof organizationSignupOnboardingPageRouteRoute
   agentVaultAgentVaultOAuthCallbackPageRouteRoute: typeof agentVaultAgentVaultOAuthCallbackPageRouteRoute
+  secretManagerDynamicSecretOAuthCallbackPageRouteRoute: typeof secretManagerDynamicSecretOAuthCallbackPageRouteRoute
 }
 
 const middlewaresAuthenticateRouteChildren: middlewaresAuthenticateRouteChildren =
@@ -9891,6 +9925,8 @@ const middlewaresAuthenticateRouteChildren: middlewaresAuthenticateRouteChildren
       organizationSignupOnboardingPageRouteRoute,
     agentVaultAgentVaultOAuthCallbackPageRouteRoute:
       agentVaultAgentVaultOAuthCallbackPageRouteRoute,
+    secretManagerDynamicSecretOAuthCallbackPageRouteRoute:
+      secretManagerDynamicSecretOAuthCallbackPageRouteRoute,
   }
 
 const middlewaresAuthenticateRouteWithChildren =
@@ -10031,6 +10067,7 @@ export interface FileRoutesByFullPath {
   '/admin/setup': typeof adminSetupPageRouteRoute
   '/admin/welcome': typeof adminWelcomePageRouteRoute
   '/agent-vault/oauth/callback': typeof agentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/dynamic-secrets/oauth/callback': typeof secretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/login/provider/error': typeof authProviderErrorPageRouteRoute
   '/v4/admin/signup': typeof v4AuthAdminSignUpPageRouteRoute
   '/v4/login/admin': typeof v4AuthLoginPageAdminRouteRoute
@@ -10047,6 +10084,7 @@ export interface FileRoutesByFullPath {
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/v4/dynamic-secrets/oauth/callback': typeof v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/v4/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
@@ -10523,6 +10561,7 @@ export interface FileRoutesByTo {
   '/admin/setup': typeof adminSetupPageRouteRoute
   '/admin/welcome': typeof adminWelcomePageRouteRoute
   '/agent-vault/oauth/callback': typeof agentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/dynamic-secrets/oauth/callback': typeof secretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/login/provider/error': typeof authProviderErrorPageRouteRoute
   '/v4/admin/signup': typeof v4AuthAdminSignUpPageRouteRoute
   '/v4/login/admin': typeof v4AuthLoginPageAdminRouteRoute
@@ -10539,6 +10578,7 @@ export interface FileRoutesByTo {
   '/v4/admin/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/v4/dynamic-secrets/oauth/callback': typeof v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/v4/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
@@ -11003,6 +11043,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/admin/setup': typeof adminSetupPageRouteRoute
   '/_authenticate/_inject-org-details/admin/welcome': typeof adminWelcomePageRouteRoute
   '/_authenticate/agent-vault/oauth/callback': typeof agentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/_authenticate/dynamic-secrets/oauth/callback': typeof secretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/_restrict-login-signup/login/provider/error': typeof authProviderErrorPageRouteRoute
   '/v4/_v4-auth/admin/signup': typeof v4AuthAdminSignUpPageRouteRoute
   '/v4/_v4-auth/login/admin': typeof v4AuthLoginPageAdminRouteRoute
@@ -11019,6 +11060,7 @@ export interface FileRoutesById {
   '/v4/admin/_v4-admin-shell/environment': typeof v4AdminEnvironmentPageRouteRoute
   '/v4/admin/_v4-admin-shell/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/v4/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/v4/dynamic-secrets/oauth/callback': typeof v4SecretManagerDynamicSecretOAuthCallbackPageRouteRoute
   '/v4/organizations/$orgId/$': typeof v4OrganizationNotPortedPageRouteRoute
   '/v4/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/v4/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
@@ -11511,6 +11553,7 @@ export interface FileRouteTypes {
     | '/admin/setup'
     | '/admin/welcome'
     | '/agent-vault/oauth/callback'
+    | '/dynamic-secrets/oauth/callback'
     | '/login/provider/error'
     | '/v4/admin/signup'
     | '/v4/login/admin'
@@ -11527,6 +11570,7 @@ export interface FileRouteTypes {
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
     | '/v4/agent-vault/oauth/callback'
+    | '/v4/dynamic-secrets/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
     | '/v4/organizations/$orgId/audit-logs'
@@ -12002,6 +12046,7 @@ export interface FileRouteTypes {
     | '/admin/setup'
     | '/admin/welcome'
     | '/agent-vault/oauth/callback'
+    | '/dynamic-secrets/oauth/callback'
     | '/login/provider/error'
     | '/v4/admin/signup'
     | '/v4/login/admin'
@@ -12018,6 +12063,7 @@ export interface FileRouteTypes {
     | '/v4/admin/environment'
     | '/v4/admin/integrations'
     | '/v4/agent-vault/oauth/callback'
+    | '/v4/dynamic-secrets/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
     | '/v4/organizations/$orgId/audit-logs'
@@ -12480,6 +12526,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/admin/setup'
     | '/_authenticate/_inject-org-details/admin/welcome'
     | '/_authenticate/agent-vault/oauth/callback'
+    | '/_authenticate/dynamic-secrets/oauth/callback'
     | '/_restrict-login-signup/login/provider/error'
     | '/v4/_v4-auth/admin/signup'
     | '/v4/_v4-auth/login/admin'
@@ -12496,6 +12543,7 @@ export interface FileRouteTypes {
     | '/v4/admin/_v4-admin-shell/environment'
     | '/v4/admin/_v4-admin-shell/integrations'
     | '/v4/agent-vault/oauth/callback'
+    | '/v4/dynamic-secrets/oauth/callback'
     | '/v4/organizations/$orgId/$'
     | '/v4/organizations/$orgId/access-management'
     | '/v4/organizations/$orgId/audit-logs'
@@ -13002,6 +13050,7 @@ export const routeTree = rootRoute
         "/v4/organizations/onboarding",
         "/v4/pam/access",
         "/v4/agent-vault/oauth/callback",
+        "/v4/dynamic-secrets/oauth/callback",
         "/v4/organization/settings/oauth/callback",
         "/v4/organization/app-connections/$appConnection/oauth/callback",
         "/v4/organization/app-connections/github/manifest/callback"
@@ -13017,7 +13066,8 @@ export const routeTree = rootRoute
         "/_authenticate/organization/oauth-consent",
         "/_authenticate/organizations/none",
         "/_authenticate/organizations/onboarding",
-        "/_authenticate/agent-vault/oauth/callback"
+        "/_authenticate/agent-vault/oauth/callback",
+        "/_authenticate/dynamic-secrets/oauth/callback"
       ]
     },
     "/_restrict-login-signup": {
@@ -13445,6 +13495,10 @@ export const routeTree = rootRoute
       "filePath": "agent-vault/AgentVaultOAuthCallbackPage/route.tsx",
       "parent": "/_authenticate"
     },
+    "/_authenticate/dynamic-secrets/oauth/callback": {
+      "filePath": "secret-manager/DynamicSecretOAuthCallbackPage/route.tsx",
+      "parent": "/_authenticate"
+    },
     "/_restrict-login-signup/login/provider/error": {
       "filePath": "auth/ProviderErrorPage/route.tsx",
       "parent": "/_restrict-login-signup/login"
@@ -13507,6 +13561,10 @@ export const routeTree = rootRoute
     },
     "/v4/agent-vault/oauth/callback": {
       "filePath": "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx",
+      "parent": "/v4"
+    },
+    "/v4/dynamic-secrets/oauth/callback": {
+      "filePath": "v4/secret-manager/DynamicSecretOAuthCallbackPage/route.tsx",
       "parent": "/v4"
     },
     "/v4/organizations/$orgId/$": {

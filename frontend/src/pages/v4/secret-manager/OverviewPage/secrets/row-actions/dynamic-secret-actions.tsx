@@ -15,12 +15,13 @@ import {
   ProjectPermissionDynamicSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import { DynamicSecretProviders, OAuth2GrantType } from "@app/hooks/api/dynamicSecret/types";
 import { DynamicSecretLeaseStatus } from "@app/hooks/api/dynamicSecretLease/types";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
 
 import { errorMessage } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
+import { useGo } from "../../../../links";
 import {
   dynamicSecretDefinitionFor,
   DynamicSecretEditSheet,
@@ -30,7 +31,9 @@ import { environmentLabel, Gate } from "../flows/shared";
 import { useLastDefined } from "../use-last-defined";
 import type { LeaseRequest } from "./dynamic-secret-lease-provision";
 import type { DynamicSecretLease } from "./dynamic-secret-leases";
-import { DynamicSecretLeasesSheet } from "./dynamic-secret-leases-sheet";
+import { DynamicSecretLeasesSheet, type ProvisionOutcome } from "./dynamic-secret-leases-sheet";
+import { oauthConnectPromptOf } from "./dynamic-secret-oauth-connect";
+import { DynamicSecretOAuthConnections } from "./dynamic-secret-oauth-connections";
 import { useManagedBlock } from "./permissions";
 import type { RowActionHostProps } from "./types";
 
@@ -68,9 +71,40 @@ export function DynamicSecretActions({
     path: item?.path ?? "",
     name: item?.name ?? ""
   });
-  const details = adapter.useDynamicSecretDetails(
-    target(kind === "edit" && !listed?.config ? listed : undefined)
-  ).data;
+  const blockFor = useManagedBlock(scope.project);
+  const dynamicBlock = (
+    item: DynamicSecretResource | undefined,
+    permissionAction: string,
+    verb: string
+  ) =>
+    item
+      ? blockFor(
+          ProjectPermissionSub.DynamicSecrets,
+          permissionAction,
+          { environment: item.environment, secretPath: item.path },
+          verb
+        )
+      : undefined;
+  const oauthCandidate =
+    kind === "leases" && listed && providerOf(listed) === DynamicSecretProviders.OAuth2
+      ? listed
+      : undefined;
+  const canReadOAuthDetails =
+    Boolean(oauthCandidate) &&
+    !dynamicBlock(
+      oauthCandidate,
+      ProjectPermissionDynamicSecretActions.ReadRootCredential,
+      "read it"
+    );
+  const needsDetails = (kind === "edit" && !listed?.config) || canReadOAuthDetails;
+  const detailsQuery = adapter.useDynamicSecretDetails(target(needsDetails ? listed : undefined));
+  const details = detailsQuery.data;
+  const grantType =
+    (oauthCandidate?.config?.inputs as { grantType?: OAuth2GrantType } | undefined)?.grantType ??
+    (canReadOAuthDetails ? details?.grantType : undefined);
+  const isAuthorizationCode = grantType === OAuth2GrantType.AuthorizationCode;
+  const isResolvingGrantType =
+    canReadOAuthDetails && !oauthCandidate?.config && detailsQuery.isPending;
   const entry: DynamicSecretResource | undefined =
     listed && kind === "edit" && !listed.config && details
       ? {
@@ -89,20 +123,6 @@ export function DynamicSecretActions({
       : undefined
   );
 
-  const blockFor = useManagedBlock(scope.project);
-  const dynamicBlock = (
-    item: DynamicSecretResource | undefined,
-    permissionAction: string,
-    verb: string
-  ) =>
-    item
-      ? blockFor(
-          ProjectPermissionSub.DynamicSecrets,
-          permissionAction,
-          { environment: item.environment, secretPath: item.path },
-          verb
-        )
-      : undefined;
   const leaseBlock = dynamicBlock(
     kind === "leases" ? entry : undefined,
     ProjectPermissionDynamicSecretActions.Lease,
@@ -112,7 +132,7 @@ export function DynamicSecretActions({
   const leaseQuery = adapter.useDynamicSecretLeases({
     ...leaseScope,
     dynamicSecretName,
-    enabled: kind === "leases" && !leaseBlock
+    enabled: kind === "leases" && !leaseBlock && !isResolvingGrantType && !isAuthorizationCode
   });
   const leases: DynamicSecretLease[] = (leaseQuery.data ?? []).map((lease) => ({
     id: lease.id,
@@ -138,7 +158,7 @@ export function DynamicSecretActions({
     ? providerOf(lastLeaseTarget)
     : DynamicSecretProviders.SqlDatabase;
 
-  const provision = async (request: LeaseRequest) => {
+  const provision = async (request: LeaseRequest): Promise<ProvisionOutcome | undefined> => {
     const item = lastLeaseTarget;
     if (!item) return undefined;
     const { fixedTtl } = getDynamicSecretProviderRuntimeMetadata(leaseProvider).leaseCapabilities;
@@ -157,10 +177,44 @@ export function DynamicSecretActions({
         data: (result.data ?? {}) as Record<string, unknown>
       };
     } catch (error) {
+      const connectPrompt = oauthConnectPromptOf(error);
+      if (connectPrompt) return { connect: connectPrompt };
       failed("Failed to lease dynamic secret")(error);
       return undefined;
     }
   };
+
+  const go = useGo();
+  const authorizeConnection = adapter.useAuthorizeDynamicSecretOAuthConnection();
+  const connectAccount = async () => {
+    const item = lastLeaseTarget;
+    if (!item) return;
+    const { name, ...rest } = target(item);
+    try {
+      const { authorizationUrl } = await authorizeConnection.mutateAsync({
+        ...rest,
+        dynamicSecretName: name
+      });
+      if (authorizationUrl.startsWith("/")) go(authorizationUrl);
+      else window.location.assign(authorizationUrl);
+    } catch (error) {
+      failed("Couldn't start connecting your account")(error);
+      throw error;
+    }
+  };
+  const oauthConnections = useLastDefined(
+    leaseTarget
+      ? {
+          isAuthorizationCode,
+          location: { ...leaseScope, dynamicSecretName },
+          manageBlock: dynamicBlock(
+            leaseTarget,
+            ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+            "view or delete users' connections"
+          )
+        }
+      : undefined
+  );
 
   const deleteBlock = dynamicBlock(
     deleted?.entry,
@@ -175,7 +229,7 @@ export function DynamicSecretActions({
         entry={leaseTarget}
         provider={leaseProvider}
         leases={leases}
-        loading={leaseQuery.isPending}
+        loading={isResolvingGrantType || leaseQuery.isPending}
         onClose={onClose}
         onProvision={provision}
         onRenew={(leaseId, ttl) => {
@@ -189,6 +243,16 @@ export function DynamicSecretActions({
             );
         }}
         leaseBlock={leaseBlock}
+        onConnect={connectAccount}
+        userConnections={
+          oauthConnections?.isAuthorizationCode ? (
+            <DynamicSecretOAuthConnections
+              location={oauthConnections.location}
+              manageBlock={oauthConnections.manageBlock}
+              leaseBlock={leaseBlock}
+            />
+          ) : undefined
+        }
         onRevoke={(leaseId, isForced) => {
           if (!entry) return;
           const { name, ...rest } = target(entry);

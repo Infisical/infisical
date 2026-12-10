@@ -802,6 +802,10 @@ export const PROJECT_SUBJECTS: PermissionSubject[] = [
       {
         value: "lease",
         label: "Manage leases"
+      },
+      {
+        value: "manage-user-credentials",
+        label: "Manage user tokens"
       }
     ]
   },

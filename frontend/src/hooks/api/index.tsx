@@ -21,6 +21,7 @@ export * from "./certManagerAccess";
 export * from "./certManagerInstance";
 export * from "./dynamicSecret";
 export * from "./dynamicSecretLease";
+export * from "./dynamicSecretOAuthConnection";
 export * from "./emailDomains";
 export * from "./folderAccess";
 export * from "./gateway-pools";

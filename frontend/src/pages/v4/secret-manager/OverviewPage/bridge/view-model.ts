@@ -246,6 +246,7 @@ export const buildResources = ({
       id: entry.id,
       name: entry.name,
       provider: providerLabel(entry.type),
+      providerType: entry.type,
       defaultTTL: entry.defaultTTL,
       maxTTL: entry.maxTTL,
       status: dynamicStatusOf(entry.status),

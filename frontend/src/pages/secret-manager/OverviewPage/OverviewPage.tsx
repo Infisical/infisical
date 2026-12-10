@@ -256,7 +256,10 @@ import {
 } from "../SecretDashboardPage/components/ActionBar/VaultSecretImportModal";
 import { CommitForm } from "../SecretDashboardPage/components/CommitForm";
 import { CreateDynamicSecretLease } from "../SecretDashboardPage/components/DynamicSecretListView/CreateDynamicSecretLease";
-import { DynamicSecretLease } from "../SecretDashboardPage/components/DynamicSecretListView/DynamicSecretLease";
+import {
+  DynamicSecretLease,
+  DynamicSecretLeaseDescription
+} from "../SecretDashboardPage/components/DynamicSecretListView/DynamicSecretLease";
 import {
   PendingChanges,
   PendingFolderUpdate,
@@ -5483,7 +5486,16 @@ const OverviewPageContent = () => {
                 </Badge>
               )}
             </DialogTitle>
-            <DialogDescription>Revoke or renew active leases.</DialogDescription>
+            {dynamicSecretLeaseData ? (
+              <DynamicSecretLeaseDescription
+                dynamicSecret={dynamicSecretLeaseData}
+                projectSlug={projectSlug}
+                environment={dynamicSecretLeaseData.environment}
+                secretPath={secretPath}
+              />
+            ) : (
+              <DialogDescription>Revoke or renew active leases.</DialogDescription>
+            )}
           </DialogHeader>
           {dynamicSecretLeaseData && (
             <DynamicSecretLease

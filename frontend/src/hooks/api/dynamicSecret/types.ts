@@ -18,6 +18,12 @@ export type TDynamicSecret = {
   tags?: { key: string; value: string }[];
 };
 
+export type TDynamicSecretDetails = TDynamicSecret & {
+  // null for those who can read the dynamic secret but not edit it
+  inputs: unknown;
+  grantType: OAuth2GrantType | null;
+};
+
 export enum DynamicSecretProviders {
   SqlDatabase = "sql-database",
   Cassandra = "cassandra",
@@ -108,7 +114,8 @@ export enum KafkaAclPermissionType {
 }
 
 export enum OAuth2GrantType {
-  ClientCredentials = "client-credentials"
+  ClientCredentials = "client-credentials",
+  AuthorizationCode = "authorization-code"
 }
 
 export enum OAuth2ClientAuthMethod {
@@ -658,7 +665,8 @@ export type TDynamicSecretProvider =
   | {
       type: DynamicSecretProviders.OAuth2;
       inputs: {
-        grantType: OAuth2GrantType.ClientCredentials;
+        grantType: OAuth2GrantType;
+        authorizationUrl?: string;
         tokenUrl: string;
         revocationUrl: string;
         clientId: string;

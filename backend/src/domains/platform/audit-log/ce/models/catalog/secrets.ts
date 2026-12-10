@@ -510,6 +510,75 @@ export interface CreateDynamicSecretLeaseEvent {
   };
 }
 
+export interface CreateDynamicSecretOAuthConnectionEvent {
+  type: EventType.CREATE_DYNAMIC_SECRET_OAUTH_CONNECTION;
+  metadata: {
+    dynamicSecretName: string;
+    dynamicSecretId: string;
+    dynamicSecretType: string;
+
+    oauthConnectionId: string;
+    isReconnected: boolean;
+    grantedScope?: string;
+
+    environment: string;
+    secretPath: string;
+    projectId: string;
+  };
+}
+
+export interface DeleteDynamicSecretOAuthConnectionEvent {
+  type: EventType.DELETE_DYNAMIC_SECRET_OAUTH_CONNECTION;
+  metadata: {
+    dynamicSecretName: string;
+    dynamicSecretId: string;
+    dynamicSecretType: string;
+
+    oauthConnectionId: string;
+    connectionUserId?: string;
+    connectionIdentityId?: string;
+    isRefreshTokenRevoked: boolean;
+    isAccessTokenRevoked: boolean;
+    endedLeaseCount: number;
+
+    environment: string;
+    secretPath: string;
+    projectId: string;
+  };
+}
+
+export interface GetDynamicSecretOAuthConnectionEvent {
+  type: EventType.GET_DYNAMIC_SECRET_OAUTH_CONNECTION;
+  metadata: {
+    dynamicSecretName: string;
+    dynamicSecretId: string;
+    dynamicSecretType: string;
+
+    oauthConnectionId: string;
+    connectionUserId?: string;
+    connectionIdentityId?: string;
+
+    environment: string;
+    secretPath: string;
+    projectId: string;
+  };
+}
+
+export interface ListDynamicSecretOAuthConnectionsEvent {
+  type: EventType.LIST_DYNAMIC_SECRET_OAUTH_CONNECTIONS;
+  metadata: {
+    dynamicSecretName: string;
+    dynamicSecretId: string;
+    dynamicSecretType: string;
+
+    oauthConnectionCount: number;
+
+    environment: string;
+    secretPath: string;
+    projectId: string;
+  };
+}
+
 export interface DeleteDynamicSecretLeaseEvent {
   type: EventType.DELETE_DYNAMIC_SECRET_LEASE;
   metadata: {
@@ -853,6 +922,10 @@ export type TSecretsAuditLogEvent =
   | GetDynamicSecretLeaseEvent
   | RenewDynamicSecretLeaseEvent
   | CreateDynamicSecretLeaseEvent
+  | CreateDynamicSecretOAuthConnectionEvent
+  | DeleteDynamicSecretOAuthConnectionEvent
+  | GetDynamicSecretOAuthConnectionEvent
+  | ListDynamicSecretOAuthConnectionsEvent
   | DeleteDynamicSecretLeaseEvent
   | CreateDynamicSecretEvent
   | UpdateDynamicSecretEvent

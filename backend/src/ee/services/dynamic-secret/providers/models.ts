@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { SSH_CERT_KEY_ALGORITHMS, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
 import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
@@ -1021,7 +1022,8 @@ export const DynamicSecretTailscaleSchema = z
   });
 
 export enum OAuth2GrantType {
-  ClientCredentials = "client-credentials"
+  ClientCredentials = "client-credentials",
+  AuthorizationCode = "authorization-code"
 }
 
 export const OAUTH2_MAX_EXTRA_PARAMS = 20;
@@ -1073,75 +1075,104 @@ export const OAuth2ClientAuthSchema = z.discriminatedUnion("method", [
   })
 ]);
 
+const OAuth2ScopeSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .superRefine((scope, ctx) => {
+    const invalidTokens = scope
+      .split(WHITESPACE_REGEX)
+      .filter((token) => token && !OAUTH2_SCOPE_TOKEN_REGEX.test(token));
+    if (invalidTokens.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Scope contains invalid characters: ${invalidTokens.map((token) => `'${token}'`).join(", ")}`
+      });
+    }
+  })
+  .transform((scope) => normalizeOAuth2Scope(scope) || undefined);
+
+const OAuth2ExtraParamsSchema = z
+  .array(
+    z.object({
+      key: z
+        .string()
+        .trim()
+        .min(1, "Parameter name is required")
+        .max(128)
+        .refine((key) => OAUTH2_PARAM_KEY_REGEX.test(key), "Parameter name contains invalid characters")
+        .refine(
+          (key) => !OAUTH2_RESERVED_PARAMS.has(key.toLowerCase()),
+          (key) => ({ message: `'${key}' is set by Infisical and can't be used as an extra parameter` })
+        ),
+      value: z.string().trim().min(1, "Parameter value is required").max(2048)
+    })
+  )
+  .max(OAUTH2_MAX_EXTRA_PARAMS, `At most ${OAUTH2_MAX_EXTRA_PARAMS} extra parameters are allowed`)
+  .superRefine((params, ctx) => {
+    const seen = new Set<string>();
+    params.forEach(({ key }, index) => {
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index, "key"],
+          message: `Extra parameter '${key}' is set more than once`
+        });
+      }
+      seen.add(key);
+    });
+  })
+  .default([]);
+
+const OAuth2AuthorizationServerFields = {
+  tokenUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .url("Token URL must be a valid URL")
+    .describe("The authorization server's token endpoint."),
+  revocationUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .url("Revocation URL must be a valid URL")
+    .describe("The authorization server's RFC 7009 token revocation endpoint."),
+  clientId: z.string().trim().min(1, "Client ID is required").max(1024).describe("The OAuth 2.0 client ID."),
+  clientAuth: OAuth2ClientAuthSchema.describe(
+    "How Infisical authenticates the client to the token and revocation endpoints."
+  )
+};
+
 export const DynamicSecretOAuth2Schema = z.discriminatedUnion("grantType", [
   z.object({
     grantType: z.literal(OAuth2GrantType.ClientCredentials),
-    tokenUrl: z
-      .string()
-      .trim()
-      .max(2048)
-      .url("Token URL must be a valid URL")
-      .describe("The authorization server's token endpoint."),
-    revocationUrl: z
-      .string()
-      .trim()
-      .max(2048)
-      .url("Revocation URL must be a valid URL")
-      .describe("The authorization server's RFC 7009 token revocation endpoint."),
-    clientId: z.string().trim().min(1, "Client ID is required").max(1024).describe("The OAuth 2.0 client ID."),
-    clientAuth: OAuth2ClientAuthSchema.describe(
-      "How Infisical authenticates the client to the token and revocation endpoints."
+    ...OAuth2AuthorizationServerFields,
+    scope: OAuth2ScopeSchema.optional().describe(
+      "Space-separated scopes to request. Leave empty to use the client's default scopes."
     ),
-    scope: z
+    extraParams: OAuth2ExtraParamsSchema.describe(
+      "Additional form parameters sent with the token request, such as audience or resource."
+    )
+  }),
+  z.object({
+    grantType: z
+      .literal(OAuth2GrantType.AuthorizationCode)
+      .describe(
+        "Issue access tokens that act as a user. Each user connects their own account once through the provider's consent screen, and their leases return tokens that act as them. Infisical refreshes the tokens."
+      ),
+    authorizationUrl: z
       .string()
       .trim()
       .max(2048)
-      .superRefine((scope, ctx) => {
-        const invalidTokens = scope
-          .split(WHITESPACE_REGEX)
-          .filter((token) => token && !OAUTH2_SCOPE_TOKEN_REGEX.test(token));
-        if (invalidTokens.length) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `Scope contains invalid characters: ${invalidTokens.map((token) => `'${token}'`).join(", ")}`
-          });
-        }
-      })
-      .transform((scope) => normalizeOAuth2Scope(scope) || undefined)
-      .optional()
-      .describe("Space-separated scopes to request. Leave empty to use the client's default scopes."),
-    extraParams: z
-      .array(
-        z.object({
-          key: z
-            .string()
-            .trim()
-            .min(1, "Parameter name is required")
-            .max(128)
-            .refine((key) => OAUTH2_PARAM_KEY_REGEX.test(key), "Parameter name contains invalid characters")
-            .refine(
-              (key) => !OAUTH2_RESERVED_PARAMS.has(key.toLowerCase()),
-              (key) => ({ message: `'${key}' is set by Infisical and can't be used as an extra parameter` })
-            ),
-          value: z.string().trim().min(1, "Parameter value is required").max(2048)
-        })
-      )
-      .max(OAUTH2_MAX_EXTRA_PARAMS, `At most ${OAUTH2_MAX_EXTRA_PARAMS} extra parameters are allowed`)
-      .superRefine((params, ctx) => {
-        const seen = new Set<string>();
-        params.forEach(({ key }, index) => {
-          if (seen.has(key)) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: [index, "key"],
-              message: `Extra parameter '${key}' is set more than once`
-            });
-          }
-          seen.add(key);
-        });
-      })
-      .default([])
-      .describe("Additional form parameters sent with the token request, such as audience or resource.")
+      .url("Authorization URL must be a valid URL")
+      .describe("The authorization server's authorization endpoint, where users approve access."),
+    ...OAuth2AuthorizationServerFields,
+    scope: OAuth2ScopeSchema.optional().describe(
+      "Space-separated scopes users approve when they connect. Changing them asks every user to connect again. Leave empty to use the client's default scopes."
+    ),
+    extraParams: OAuth2ExtraParamsSchema.describe(
+      "Additional form parameters sent with each token request, such as audience or resource."
+    )
   })
 ]);
 
@@ -1363,6 +1394,8 @@ export const DynamicSecretProviderSchema = z.discriminatedUnion("type", [
 // user-configured passwordRequirements.
 export type TDynamicProviderCreateMetadata = {
   projectId: string;
+  // who the lease is for; providers that issue credentials acting as the caller read it
+  actor?: { type: ActorType; id: string };
   passwordValidation?: {
     constraints: TConstraints;
     ruleNames: string[];
@@ -1375,11 +1408,13 @@ export type TDynamicProviderValidateMetadata = {
   defaultTTL?: string;
   maxTTL?: string | null;
   hasActiveLeases?: boolean;
+  hasOAuthConnections?: boolean;
 };
 
 export type TDynamicProviderFns = {
   // keys of create()'s `data` that revoke() needs; stored encrypted on the lease and passed back as metadata.leaseData
   persistedLeaseFields?: string[];
+  // a `config` in the result is stored on the lease in place of the one the caller sent
   create: (arg: {
     inputs: unknown;
     expireAt: number;
@@ -1388,7 +1423,7 @@ export type TDynamicProviderFns = {
     dynamicSecret: TDynamicSecrets;
     metadata: TDynamicProviderCreateMetadata;
     config?: TDynamicSecretLeaseConfig;
-  }) => Promise<{ entityId: string; data: unknown }>;
+  }) => Promise<{ entityId: string; data: unknown; config?: TDynamicSecretLeaseConfig }>;
   validateConnection: (
     inputs: unknown,
     metadata: { projectId: string; defaultTTL?: string; maxTTL?: string | null }

@@ -27,6 +27,7 @@ import {
   TimerIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  UsersIcon,
   XIcon
 } from "lucide-react";
 import ms from "ms";
@@ -203,6 +204,12 @@ const RESOURCE_CONFIGS: TResourceConfig[] = [
         label: "Lease",
         description: "Create and revoke dynamic secret leases",
         Icon: TimerIcon
+      },
+      {
+        value: ProjectPermissionDynamicSecretActions.ManageUserCredentials,
+        label: "Manage User Tokens",
+        description: "View and delete the accounts users connected to OAuth 2.0 dynamic secrets",
+        Icon: UsersIcon
       }
     ]
   },

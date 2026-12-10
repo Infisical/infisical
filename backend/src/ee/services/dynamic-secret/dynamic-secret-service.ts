@@ -21,6 +21,8 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 
 import { TDynamicSecretLeaseDALFactory } from "../dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TDynamicSecretLeaseQueueServiceFactory } from "../dynamic-secret-lease/dynamic-secret-lease-queue";
+import { TDynamicSecretOAuthConnectionDALFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-dal";
+import type { TDynamicSecretOAuthConnectionServiceFactory } from "../dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-service";
 import { TGatewayPoolServiceFactory } from "../gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "../gateway-v2/gateway-v2-dal";
 import { TDynamicSecretDALFactory } from "./dynamic-secret-dal";
@@ -28,12 +30,17 @@ import { DynamicSecretStatus, TDynamicSecretServiceFactory } from "./dynamic-sec
 import { AzureEntraIDProvider } from "./providers/azure-entra-id";
 import { GcpIamServiceAccountSuffixError } from "./providers/gcp-iam";
 import { IbmApiConnectProvider } from "./providers/ibm-api-connect";
-import { DynamicSecretProviders, SshStoredSchema, TDynamicProviderFns } from "./providers/models";
+import { DynamicSecretProviders, OAuth2GrantType, SshStoredSchema, TDynamicProviderFns } from "./providers/models";
 import { redactStoredInputs, restoreOmittedSecretFields } from "./providers/redact";
 
 type TDynamicSecretServiceFactoryDep = {
   dynamicSecretDAL: TDynamicSecretDALFactory;
   dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "find" | "countLeasesForDynamicSecret">;
+  dynamicSecretOAuthConnectionDAL: Pick<TDynamicSecretOAuthConnectionDALFactory, "findOne">;
+  dynamicSecretOAuthConnectionService: Pick<
+    TDynamicSecretOAuthConnectionServiceFactory,
+    "revokeConnectionsOfDynamicSecret"
+  >;
   dynamicSecretProviders: Record<DynamicSecretProviders, TDynamicProviderFns>;
   dynamicSecretQueueService: Pick<
     TDynamicSecretLeaseQueueServiceFactory,
@@ -85,6 +92,8 @@ const getUpdatedFieldPaths = (
 export const dynamicSecretServiceFactory = ({
   dynamicSecretDAL,
   dynamicSecretLeaseDAL,
+  dynamicSecretOAuthConnectionDAL,
+  dynamicSecretOAuthConnectionService,
   licenseService,
   folderDAL,
   dynamicSecretProviders,
@@ -349,12 +358,16 @@ export const dynamicSecretServiceFactory = ({
       }
     }
     const activeLeaseCount = await dynamicSecretLeaseDAL.countLeasesForDynamicSecret(dynamicSecretCfg.id);
+    const hasOAuthConnections =
+      dynamicSecretCfg.type === DynamicSecretProviders.OAuth2 &&
+      Boolean(await dynamicSecretOAuthConnectionDAL.findOne({ dynamicSecretId: dynamicSecretCfg.id }));
     const updatedInput = await selectedProvider.validateProviderInputs(newInput, {
       projectId,
       previousInputs: decryptedStoredInput,
       defaultTTL,
       maxTTL,
-      hasActiveLeases: activeLeaseCount > 0
+      hasActiveLeases: activeLeaseCount > 0,
+      hasOAuthConnections
     });
 
     const updatedFields = getUpdatedFieldPaths(
@@ -535,6 +548,23 @@ export const dynamicSecretServiceFactory = ({
       }
     });
 
+    if (!isForced && dynamicSecretCfg.type === DynamicSecretProviders.OAuth2) {
+      // Marked first: from then on no connect or refresh can store new tokens, so the revoke reads every user's latest
+      await dynamicSecretDAL.updateById(dynamicSecretCfg.id, { status: DynamicSecretStatus.Deleting });
+      try {
+        await dynamicSecretOAuthConnectionService.revokeConnectionsOfDynamicSecret({
+          dynamicSecret: dynamicSecretCfg,
+          projectId
+        });
+      } catch (error) {
+        await dynamicSecretDAL.updateById(dynamicSecretCfg.id, {
+          status: dynamicSecretCfg.status,
+          statusDetails: dynamicSecretCfg.statusDetails
+        });
+        throw error;
+      }
+    }
+
     const leases = await dynamicSecretLeaseDAL.find({ dynamicSecretId: dynamicSecretCfg.id });
     // when not forced we check with the external system to first remove the things
     // we introduce a forced concept because consider the external lease got deleted by some other external like a human or another system
@@ -607,7 +637,9 @@ export const dynamicSecretServiceFactory = ({
       }
     });
 
-    permission.assert({
+    // The inputs go only to those who can also edit them. The grant type is not secret, and anyone who can lease needs
+    // it to see whether each user signs in with their own account.
+    const canEditRootCredential = permission.can({
       action: ProjectPermissionDynamicSecretActions.EditRootCredential,
       subject: ProjectPermissionSub.DynamicSecrets,
       fields: {
@@ -625,6 +657,21 @@ export const dynamicSecretServiceFactory = ({
     const decryptedStoredInput = JSON.parse(
       secretManagerDecryptor({ cipherTextBlob: dynamicSecretCfg.encryptedInput }).toString()
     ) as object;
+    const grantType =
+      dynamicSecretCfg.type === DynamicSecretProviders.OAuth2
+        ? ((decryptedStoredInput as { grantType?: OAuth2GrantType }).grantType ?? null)
+        : null;
+    if (!canEditRootCredential) {
+      return {
+        ...dynamicSecretCfg,
+        inputs: null,
+        grantType,
+        projectId: project.id,
+        environment: environmentSlug,
+        secretPath: path
+      };
+    }
+
     const selectedProvider = dynamicSecretProviders[dynamicSecretCfg.type as DynamicSecretProviders];
     let providerInputs: object;
     try {
@@ -642,6 +689,7 @@ export const dynamicSecretServiceFactory = ({
     return {
       ...dynamicSecretCfg,
       inputs: redactStoredInputs(dynamicSecretCfg.type as DynamicSecretProviders, providerInputs),
+      grantType,
       projectId: project.id,
       environment: environmentSlug,
       secretPath: path

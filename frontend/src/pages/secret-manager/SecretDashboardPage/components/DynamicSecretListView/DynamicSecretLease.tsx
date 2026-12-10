@@ -51,7 +51,9 @@ import { useGetDynamicSecretLeases, useRevokeDynamicSecretLease } from "@app/hoo
 import { TDynamicSecret } from "@app/hooks/api/dynamicSecret/types";
 import { DynamicSecretLeaseStatus } from "@app/hooks/api/dynamicSecretLease/types";
 
+import { DynamicSecretOAuthConnections } from "./DynamicSecretOAuthConnections";
 import { RenewDynamicSecretLease } from "./RenewDynamicSecretLease";
+import { useIsOAuth2AuthorizationCode } from "./useIsOAuth2AuthorizationCode";
 
 type Props = {
   dynamicSecret: TDynamicSecret;
@@ -76,6 +78,12 @@ export const DynamicSecretLease = ({
     "deleteSecret",
     "renewSecret"
   ] as const);
+  const { isAuthorizationCode, isResolving: isResolvingGrantType } = useIsOAuth2AuthorizationCode({
+    dynamicSecret,
+    projectSlug,
+    environment,
+    secretPath
+  });
   const {
     data: leases,
     isPending: isLeaseLoading,
@@ -85,7 +93,8 @@ export const DynamicSecretLease = ({
     projectSlug,
     environmentSlug: environment,
     path: secretPath,
-    dynamicSecretName
+    dynamicSecretName,
+    enabled: !isResolvingGrantType && !isAuthorizationCode
   });
 
   const deleteDynamicSecretLease = useRevokeDynamicSecretLease();
@@ -127,6 +136,19 @@ export const DynamicSecretLease = ({
     secretPath,
     metadata: dynamicSecret.metadata
   });
+
+  if (isAuthorizationCode) {
+    return (
+      <DynamicSecretOAuthConnections
+        dynamicSecret={dynamicSecret}
+        projectSlug={projectSlug}
+        environment={environment}
+        secretPath={secretPath}
+        onClickNewLease={onClickNewLease}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <>
@@ -390,5 +412,22 @@ export const DynamicSecretLease = ({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+};
+
+type TDescriptionProps = Pick<
+  Props,
+  "dynamicSecret" | "projectSlug" | "environment" | "secretPath"
+>;
+
+export const DynamicSecretLeaseDescription = (props: TDescriptionProps) => {
+  const { isAuthorizationCode } = useIsOAuth2AuthorizationCode(props);
+
+  return (
+    <DialogDescription>
+      {isAuthorizationCode
+        ? "Users who connected their account, and their active leases. Deleting a user's tokens revokes them at the provider and ends their leases."
+        : "Revoke or renew active leases."}
+    </DialogDescription>
   );
 };
