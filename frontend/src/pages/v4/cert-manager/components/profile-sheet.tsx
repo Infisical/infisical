@@ -92,7 +92,8 @@ const EntryList = <T extends string>({
   addReason,
   onAdd,
   onChange,
-  allowsCommonName
+  allowsCommonName,
+  rowErrors
 }: {
   legend: string;
   emptyText: string;
@@ -106,6 +107,7 @@ const EntryList = <T extends string>({
   onAdd: () => void;
   onChange: (entries: DefaultEntry<T>[]) => void;
   allowsCommonName?: boolean;
+  rowErrors?: Record<string, string>;
 }) => {
   const setValue = (key: string, value: string) =>
     onChange(entries.map((item) => (item.key === key ? { ...item, value } : item)));
@@ -140,21 +142,24 @@ const EntryList = <T extends string>({
                   }
                 />
                 <InlineGrow>
-                  {allowsCommonName ? (
-                    <SanValueCombobox
-                      type={entry.type as SanType}
-                      value={entry.value}
-                      onChange={(value) => setValue(entry.key, value)}
-                    />
-                  ) : (
-                    <Input
-                      aria-label={`${typeLabels[entry.type]} value`}
-                      placeholder={placeholder(entry.type)}
-                      value={entry.value}
-                      autoComplete="off"
-                      onChange={(event) => setValue(entry.key, event.target.value)}
-                    />
-                  )}
+                  <Field error={rowErrors?.[entry.key]}>
+                    {allowsCommonName ? (
+                      <SanValueCombobox
+                        type={entry.type as SanType}
+                        value={entry.value}
+                        onChange={(value) => setValue(entry.key, value)}
+                      />
+                    ) : (
+                      <Input
+                        aria-label={`${typeLabels[entry.type]} value`}
+                        placeholder={placeholder(entry.type)}
+                        value={entry.value}
+                        invalid={Boolean(rowErrors?.[entry.key])}
+                        autoComplete="off"
+                        onChange={(event) => setValue(entry.key, event.target.value)}
+                      />
+                    )}
+                  </Field>
                 </InlineGrow>
               </Inline>
             </InlineGrow>
@@ -700,6 +705,7 @@ const BasicConstraintsDefaults = ({
 const DefaultsFields = ({
   draft,
   errors,
+  sanErrors,
   setDefaults,
   clearTtlError,
   constraints,
@@ -711,6 +717,7 @@ const DefaultsFields = ({
 }: {
   draft: ProfileDraft;
   errors: ProfileErrors;
+  sanErrors: Record<string, string>;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
   clearTtlError: () => void;
   constraints?: PolicyConstraints;
@@ -805,6 +812,7 @@ const DefaultsFields = ({
         }
         onChange={(sans) => setDefaults({ sans })}
         allowsCommonName
+        rowErrors={sanErrors}
       />
       <Separator />
       <AlgorithmDefaults
@@ -886,6 +894,7 @@ export const CertificateProfileSheet = ({
   );
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<ProfileErrors>({});
+  const [sanErrors, setSanErrors] = useState<Record<string, string>>({});
   const [creatingPolicy, setCreatingPolicy] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
@@ -915,8 +924,10 @@ export const CertificateProfileSheet = ({
     setCreatedAuthorities((current) => [...current, ca]);
     set({ caId: ca.id, template: "" }, "caId");
   });
-  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) =>
+  const setDefaults = (patch: Partial<ProfileDefaultsDraft>) => {
     setDraft((current) => ({ ...current, defaults: { ...current.defaults, ...patch } }));
+    if (patch.sans) setSanErrors({});
+  };
   const report = (next: ProfileErrors) => {
     setErrors(next);
     return !Object.values(next).some(Boolean);
@@ -964,12 +975,19 @@ export const CertificateProfileSheet = ({
     });
   const validateDefaults = () => {
     const ttl = draft.defaults.ttlDays.trim();
-    return report({
+    const emptySans = Object.fromEntries(
+      draft.defaults.sans
+        .filter((san) => !san.value.trim())
+        .map((san) => [san.key, "Enter a value, or remove this SAN."])
+    );
+    setSanErrors(emptySans);
+    const isValid = report({
       ttlDays:
         ttl && !isAwsAcmPublic && !(Number.parseInt(ttl, 10) >= 1)
           ? "Enter at least 1 day, or leave it empty."
           : undefined
     });
+    return isValid && !Object.keys(emptySans).length;
   };
 
   const save = async () => {
@@ -1078,6 +1096,7 @@ export const CertificateProfileSheet = ({
       <DefaultsFields
         draft={draft}
         errors={errors}
+        sanErrors={sanErrors}
         setDefaults={setDefaults}
         clearTtlError={() => setErrors((current) => ({ ...current, ttlDays: undefined }))}
         constraints={constraints}
