@@ -92,6 +92,29 @@ func TestScimUser_Create(t *testing.T) {
 		s.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool { return e.Recipient == p.email })
 	})
 
+	t.Run("should link the existing member and send no invite when the person was already invited to this org", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		s := setup(t)
+		p := s.person()
+		invited, err := s.tn.Admin.API.InviteUsersToOrganizationWithResponse(t.Context(), api.InviteUsersToOrganizationJSONRequestBody{
+			OrganizationId: s.tn.OrgID.String(),
+			InviteeEmails:  []openapi_types.Email{openapi_types.Email(p.email)},
+		})
+		require.NoError(t, err)
+		requireOK(t, reply{invited.StatusCode(), invited.Body}, "inviting the person to this org")
+		s.tn.Mail(t).Expect(t, p.email, smtp.Subject("Infisical organization invitation"))
+		before := fixture.MembershipOf(t, s.tn, p.email)
+
+		// Action
+		user := s.provision(t, p)
+
+		// Assert
+		require.Equal(t, before.ID.String(), user.ID)
+		s.tn.Mail(t).ExpectNoEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool { return e.Recipient == p.email })
+	})
+
 	t.Run("should refuse and add nobody when the email is not on a verified domain of the org", func(t *testing.T) {
 		t.Parallel()
 
