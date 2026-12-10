@@ -6,7 +6,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError, NotFoundError } from "@app/lib/errors";
 import {
   ADCS_DISPOSITION_ISSUED,
   AdcsEnrollResult,
@@ -16,7 +16,7 @@ import {
 } from "@app/lib/gateway-v2/adcs-rpc";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
+import { AdcsNoAnswerError, executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
@@ -28,7 +28,11 @@ import {
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
 import { calculateFinalRenewBeforeDays } from "@app/services/certificate-common/certificate-issuance-utils";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  CertificateRequestCancelledError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -421,7 +425,7 @@ export const ADCSCertificateAuthorityFns = ({
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
-    validity: { ttl: string };
+    validity: { ttl?: string };
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;
@@ -531,7 +535,15 @@ export const ADCSCertificateAuthorityFns = ({
         params: { template: templateInput, csr: csrDerBase64 }
       },
       { gatewayV2Service, gatewayPoolService }
-    );
+    ).catch((error: unknown) => {
+      if (error instanceof GatewayTransportError) throw new RetryableCaError(error.message);
+      if (error instanceof AdcsNoAnswerError) {
+        throw new CaOrderOutcomeUnknownError(
+          `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate for '${commonName}' may have been issued by CA '${adcsCa.configuration.caName}': check there before requesting it again.`
+        );
+      }
+      throw error;
+    });
 
     if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {
       throw new BadRequestError({

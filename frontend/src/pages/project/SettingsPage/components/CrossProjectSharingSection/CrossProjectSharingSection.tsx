@@ -274,7 +274,17 @@ export const CrossProjectSharingSection = () => {
 
   let grantsContent: JSX.Element;
   if (!canReadGrants) {
-    grantsContent = <PermissionDeniedBanner />;
+    grantsContent = (
+      <PermissionDeniedBanner
+        missing={[
+          {
+            action: ProjectPermissionProjectFolderGrantActions.ReadGrant,
+            subject: ProjectPermissionSub.ProjectFolderGrant,
+            scope: "project"
+          }
+        ]}
+      />
+    );
   } else if (isGrantsLoading) {
     grantsContent = (
       <div className="space-y-3" aria-label="Loading shared projects">

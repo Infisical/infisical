@@ -51,9 +51,9 @@ import {
   formatAlertBefore,
   formatRunTimestamp,
   fromApiEventType,
+  getAllFiltersLabel,
   getFilterKinds,
   getFilterName,
-  isSignerEventType,
   LAST_RUN_BADGES,
   toConditionNames,
   toMemberEmails
@@ -72,10 +72,7 @@ const FiltersSummary = ({ alert }: { alert: TAlert }) => {
     const ids: string[] = alert.condition?.[kind] ?? [];
     return ids.length ? [{ kind, ids }] : [];
   });
-  if (!active.length)
-    return (
-      <Meta mono={false}>{isSignerEventType(eventType) ? "All signers" : "All certificates"}</Meta>
-    );
+  if (!active.length) return <Meta mono={false}>{getAllFiltersLabel(eventType)}</Meta>;
   const detail = active
     .map(
       ({ kind, ids }) =>
@@ -114,6 +111,10 @@ export const AlertsTab = () => {
     resourceType: CertificateAlertResourceType.Signer,
     projectId
   });
+  const caAlerts = settings.useAlerts({
+    resourceType: CertificateAlertResourceType.CertificateAuthority,
+    projectId
+  });
   const updateAlert = settings.useUpdateAlert();
   const deleteAlert = settings.useDeleteAlert();
   const hasEnterprise = settings.useHasEnterpriseAlerting(orgId).data ?? false;
@@ -142,12 +143,16 @@ export const AlertsTab = () => {
     isAdmin && permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.PkiAlerts);
   const canDelete = permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.PkiAlerts);
 
-  const alerts = [...(certificateAlerts.data ?? []), ...(signerAlerts.data ?? [])].map((alert) => ({
+  const alerts = [
+    ...(certificateAlerts.data ?? []),
+    ...(signerAlerts.data ?? []),
+    ...(caAlerts.data ?? [])
+  ].map((alert) => ({
     ...alert,
     eventType: fromApiEventType(alert.eventType)
   }));
-  const isLoading = certificateAlerts.isPending || signerAlerts.isPending;
-  const isError = Boolean(certificateAlerts.error || signerAlerts.error);
+  const isLoading = certificateAlerts.isPending || signerAlerts.isPending || caAlerts.isPending;
+  const isError = Boolean(certificateAlerts.error || signerAlerts.error || caAlerts.error);
 
   const openWizard = (alert?: TAlert) => {
     setOpened((current) => ({ alert, session: current.session + 1, mode: "edit" }));

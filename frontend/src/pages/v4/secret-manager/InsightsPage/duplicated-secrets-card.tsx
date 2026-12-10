@@ -20,7 +20,7 @@ import type {
   TDuplicatedSecretGroup
 } from "@app/hooks/api/secretInsights/types";
 
-import { failed } from "../../access/toast";
+import { errorMessage, failed } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { overviewLink, plural, updatesIn } from "./insights.utils";
 
@@ -158,7 +158,7 @@ export const DuplicatedSecretsCard = ({
   const [triggered, setTriggered] = useState(false);
   const enableBlindIndex = insights.useEnableBlindIndex();
   const refreshDuplication = insights.useRefreshSecretsDuplication();
-  const { data, isPending } = insights.useSecretsDuplication(projectId);
+  const { data, isPending, error } = insights.useSecretsDuplication(projectId);
   const groups = data?.groups ?? [];
   const blindIndexEnabled = data?.secretBlindIndexEnabled ?? true;
   const { data: status } = insights.useBlindIndexStatus(projectId, {
@@ -174,14 +174,23 @@ export const DuplicatedSecretsCard = ({
     setTriggered(true);
     try {
       await enableBlindIndex.mutateAsync({ projectId });
-    } catch (error) {
+    } catch (enableError) {
       setTriggered(false);
-      failed("Couldn't enable duplicate detection", error);
+      failed("Couldn't enable duplicate detection", enableError);
     }
   };
 
   let body;
   if (isPending) body = <Skeleton height={280} />;
+  else if (error)
+    body = (
+      <EmptyState
+        size="sm"
+        icon="alert-c"
+        title="Couldn't load duplicated secrets"
+        description={errorMessage(error) ?? "Try again in a moment."}
+      />
+    );
   else if (!blindIndexEnabled)
     body = (
       <DetectionStatus

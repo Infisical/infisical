@@ -26,6 +26,7 @@ import { Link } from "@tanstack/react-router";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
@@ -396,6 +397,7 @@ const SessionStrip = ({
                     "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
                   )}
                   params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
+                  search={allResourcesSearch}
                 >
                   <span className="truncate">{session.accessBundle.name}</span>
                 </Link>

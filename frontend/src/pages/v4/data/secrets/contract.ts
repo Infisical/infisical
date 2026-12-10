@@ -50,7 +50,11 @@ export type ImportedSecretGroup = {
 
 export type ScopeState = "loading" | "loaded" | "failed";
 
-export type ImportedSecretsAt = { status: ScopeState; groups: ImportedSecretGroup[] };
+export type ImportedSecretsAt = {
+  status: ScopeState;
+  groups: ImportedSecretGroup[];
+  refetch?: () => unknown;
+};
 
 export type SecretsAdapter = SecretsFlowsAdapter &
   SecretsChangeRequestsAdapter &

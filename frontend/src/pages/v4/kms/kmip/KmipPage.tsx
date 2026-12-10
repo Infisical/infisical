@@ -39,7 +39,7 @@ import {
 import { useDebounced } from "../../access/org/use-debounced";
 import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
@@ -247,7 +247,11 @@ export const KmipPage = () => {
             />
           </>
         ) : (
-          <AccessRestricted requirement="read KMIP clients" />
+          <AccessRestricted
+            missing={[
+              projectPermission(ProjectPermissionKmipActions.ReadClients, ProjectPermissionSub.Kmip)
+            ]}
+          />
         )}
       </Stack>
       <UpgradeGate

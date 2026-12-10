@@ -29,6 +29,7 @@ import {
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
@@ -171,7 +172,8 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   onSetUp,
-  marksAppAvailability = false
+  marksAppAvailability = false,
+  fromAllView = false
 }: {
   orgId: string;
   projectId: string;
@@ -187,6 +189,7 @@ export const ServicesTable = ({
   onSetUp: (service: TAgentVaultService) => void;
   /** Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
+  fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -258,6 +261,7 @@ export const ServicesTable = ({
                       <Link
                         to={detailRoute}
                         params={{ orgId, projectId, accessBundleId: bundle.id }}
+                        search={fromAllView ? allResourcesSearch : undefined}
                         onClick={(event) => event.stopPropagation()}
                       >
                         {bundle.name}

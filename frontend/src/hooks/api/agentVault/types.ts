@@ -376,6 +376,7 @@ export type TAgentVaultAccessBundleListItem = TAgentVaultAccessBundle & {
 };
 
 export type TAgentVaultAccessBundleDetails = TAgentVaultAccessBundle & {
+  projectId: string;
   services: TAgentVaultService[];
 };
 
@@ -1212,6 +1213,8 @@ export type TListAgentVaultSkillsDTO = {
   search?: string;
   /** Exact name. */
   name?: string;
+  /** Only skills in bundles granted to the caller, leaving out the ones an admin reaches by role. */
+  granted?: boolean;
   limit?: number;
   offset?: number;
 };

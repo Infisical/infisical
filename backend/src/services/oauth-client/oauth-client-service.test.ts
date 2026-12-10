@@ -11,14 +11,14 @@ import { OauthTokenError, OauthTokenErrorCode } from "./oauth-token-error";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({
-    SITE_URL: "https://app.example.com",
-    AUTH_SECRET: "test-auth-secret",
-    JWT_AUTH_LIFETIME: "1d",
-    JWT_REFRESH_LIFETIME: "90d"
-  })
+const config = vi.hoisted(() => ({
+  SITE_URL: "https://app.example.com",
+  MCP_SERVER_URL: undefined as string | undefined,
+  AUTH_SECRET: "test-auth-secret",
+  JWT_AUTH_LIFETIME: "1d",
+  JWT_REFRESH_LIFETIME: "90d"
 }));
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => config }));
 
 const MCP_RESOURCE = "https://app.example.com/api/mcp";
 const REDIRECT_URI = "https://client.example.com/callback";
@@ -110,6 +110,32 @@ const consent = (resource?: string) => ({
   userId: "user-id",
   authMethod: AuthMethod.EMAIL,
   ip: "203.0.113.1"
+});
+
+describe("MCP server served at MCP_SERVER_URL as well", () => {
+  beforeEach(() => {
+    config.MCP_SERVER_URL = "https://mcp.example.com/mcp";
+  });
+  afterEach(() => {
+    config.MCP_SERVER_URL = undefined;
+  });
+
+  test.each([MCP_RESOURCE, "https://mcp.example.com/mcp"])(
+    "consent for %s binds the code to that address",
+    async (resource) => {
+      const { service } = createService({ mcpEnabled: true });
+
+      await expect(service.authorizeConsent(consent(`${resource}/`))).resolves.toMatchObject({ resource });
+    }
+  );
+
+  test("consent for any other address is refused", async () => {
+    const { service } = createService({ mcpEnabled: true });
+
+    await expect(service.authorizeConsent(consent("https://other.example.com/mcp"))).rejects.toThrow(
+      "Unsupported resource 'https://other.example.com/mcp'. Tokens can only be issued for the Infisical MCP server, 'https://mcp.example.com/mcp'."
+    );
+  });
 });
 
 describe("MCP access turned off for the organization", () => {
@@ -505,7 +531,7 @@ describe("Resources a product serves (Agent Vault MCP endpoint)", () => {
       })
     ).rejects.toThrow(
       new BadRequestError({
-        message: `Unsupported resource '${AV_RESOURCE}'. The only resource tokens can be issued for is '${MCP_RESOURCE}'.`
+        message: `Unsupported resource '${AV_RESOURCE}'. Tokens can only be issued for the Infisical MCP server, '${MCP_RESOURCE}'.`
       })
     );
   });

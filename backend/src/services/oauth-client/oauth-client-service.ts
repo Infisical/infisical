@@ -45,6 +45,7 @@ import {
   hasClientAuthorityChanged,
   hasWithdrawnTokenExchangeTrust,
   isClientMetadataDocumentUrl,
+  isMcpResource,
   isRegisteredRedirectUri,
   OauthClientMetadataDocumentSchema,
   PKCE_CODE_VERIFIER_REGEX
@@ -627,14 +628,14 @@ export const oauthClientServiceFactory = ({
       return undefined;
     }
 
-    const { mcpResource } = getMcpOauthUrls();
-    if (removeTrailingSlash(resource) !== mcpResource) {
+    if (!isMcpResource(resource)) {
       throw new BadRequestError({
-        message: `Unsupported resource '${resource}'. The only resource tokens can be issued for is '${mcpResource}'.`
+        message: `Unsupported resource '${resource}'. Tokens can only be issued for the Infisical MCP server, '${getMcpOauthUrls().mcpResource}'.`
       });
     }
 
-    return mcpResource;
+    // The token is bound to the address the client connected to, since both are accepted.
+    return removeTrailingSlash(resource);
   };
 
   // Rejects any scope we don't recognize (RFC 6749 invalid_scope) rather than silently dropping it and issuing a token
@@ -831,16 +832,17 @@ export const oauthClientServiceFactory = ({
   };
 
   const $isMcpServerResource = (resource: string) => {
-    let mcpResource: string;
+    let addresses: string[];
     try {
-      ({ mcpResource } = getMcpOauthUrls());
+      const { mcpResource, siteMcpResource } = getMcpOauthUrls();
+      addresses = [mcpResource, siteMcpResource];
     } catch {
       // Without SITE_URL nothing can be told apart, so the caller treats the token as possibly a product's.
       return false;
     }
-    if (removeTrailingSlash(resource) === mcpResource) return true;
+    if (isMcpResource(resource)) return true;
     const canonical = canonicalizeOauthResourceUrl(resource);
-    return Boolean(canonical) && canonical === canonicalizeOauthResourceUrl(mcpResource);
+    return Boolean(canonical) && addresses.some((address) => canonical === canonicalizeOauthResourceUrl(address));
   };
 
   // The checks that make a redirect safe to send at all: a known client, the code grant, a registered redirect URI.

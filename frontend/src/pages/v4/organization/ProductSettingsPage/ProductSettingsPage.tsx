@@ -12,7 +12,7 @@ import { urlSlugToProjectType } from "@app/helpers/project";
 import { type ProjectType } from "@app/hooks/api/projects/types";
 
 import { useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { orgHref } from "../../links";
 import { ProjectTemplatesSection } from "./components/templates-section";
 import { useProductSettingsRedirect } from "./redirect";
@@ -38,7 +38,11 @@ export const ProductSettingsPage = () => {
             }
           />
         ) : (
-          <AccessRestricted requirement="read Project Templates" />
+          <AccessRestricted
+            missing={[
+              orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)
+            ]}
+          />
         )}
       </Stack>
     </TooltipProvider>

@@ -35,7 +35,7 @@ import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 import { useProjectPermission } from "../../../access/permissions";
 import { useProjectScope } from "../../../access/project/scope";
 import { saved } from "../../../access/toast";
-import { AccessRestricted, Muted, RESTRICTED } from "../../../access/ui";
+import { AccessRestricted, Muted, projectPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { PLATFORM_LABELS, platformOf, SheetForm } from "./shared";
 import { SlackIntegrationForm } from "./slack-form";
@@ -152,7 +152,11 @@ export const WorkflowIntegrationsSettings = () => {
 
   if (permissionPending) return <Card title="Workflow integrations" />;
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings))
-    return <AccessRestricted requirement="read Settings" />;
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Settings)]}
+      />
+    );
 
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
   const canDelete = permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.Settings);

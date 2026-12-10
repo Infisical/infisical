@@ -19,6 +19,7 @@ import {
   CodeSigningOrderStatus,
   DigiCertRevocationRequestStatus
 } from "../certificate-authority/digicert/digicert-certificate-authority-enums";
+import { CertificateChangeVia } from "../certificate-common/certificate-change-attribution";
 import { getCertificateCredentials } from "../certificate/certificate-fns";
 import { CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TSignerWithCertificate } from "./signer-dal";
@@ -67,7 +68,8 @@ const tx = { isTransaction: true } as unknown as Knex;
 const actorFields = {
   actor: {
     principal: { type: ActorType.USER, id: "user-1", authMethod: AuthMethod.EMAIL },
-    org: { id: ORG_ID }
+    org: { id: ORG_ID },
+    audit: { origin: () => ({}) }
   } as unknown as TActorContext
 };
 
@@ -283,7 +285,11 @@ const buildService = ({
       ),
       findActorsWithActiveOrgAccess: vi.fn().mockResolvedValue({ userIds: [], identityIds: [] })
     },
-    userDAL: { find: vi.fn().mockResolvedValue([]) },
+    userDAL: {
+      find: vi.fn().mockResolvedValue([]),
+      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace" })
+    },
+    identityDAL: { findById: vi.fn() },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) }
   };
   Object.assign(signerIssuanceService, {
@@ -291,7 +297,8 @@ const buildService = ({
       async (
         revokedCertificate: { id: string; caId: string; serialNumber: string },
         revocationReason: CrlReason,
-        orgId: string
+        orgId: string,
+        revokedBy: unknown
       ) => {
         const certificateCa = (await deps.certificateAuthorityDAL.findByIdWithAssociatedCa(
           revokedCertificate.caId
@@ -307,13 +314,14 @@ const buildService = ({
           await (certificateService.completeOwnedCertificateRevocation as (...args: unknown[]) => Promise<unknown>)({
             certificateId: revokedCertificate.id,
             revocationReason,
-            orgId
+            orgId,
+            revokedBy
           });
           return {};
         }
         const { crlWarning } = (await (
           certificateService.revokeOwnedCertificate as (...args: unknown[]) => Promise<unknown>
-        )({ certificateId: revokedCertificate.id, revocationReason, orgId })) as { crlWarning?: string };
+        )({ certificateId: revokedCertificate.id, revocationReason, orgId, revokedBy })) as { crlWarning?: string };
         return { crlWarning };
       }
     )
@@ -553,7 +561,11 @@ describe("signerService.revokeCertificate", () => {
       tx
     );
     expect(deps.certificateService.revokeOwnedCertificate).toHaveBeenCalledWith(
-      expect.objectContaining({ certificateId: OLD_CERT_ID, revocationReason: CrlReason.KEY_COMPROMISE })
+      expect.objectContaining({
+        certificateId: OLD_CERT_ID,
+        revocationReason: CrlReason.KEY_COMPROMISE,
+        revokedBy: { actorType: ActorType.USER, actorId: "user-1", via: CertificateChangeVia.Api }
+      })
     );
     expect(signer().status).toBe(SignerStatus.Revoked);
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);
@@ -715,18 +727,51 @@ describe("signerService DigiCert revoke", () => {
     const result = await revoke(service);
 
     expect(result.pendingRevocationRequestId).toBe(41);
-    expect(revocation()).toMatchObject({ status: SignerRevocationStatus.AwaitingApproval, caRequestId: 41 });
+    expect(revocation()).toMatchObject({
+      status: SignerRevocationStatus.AwaitingApproval,
+      caRequestId: 41,
+      requestedByActorType: ActorType.USER,
+      requestedByActorId: "user-1",
+      requestedByActorName: "Ada Lovelace",
+      requestedVia: CertificateChangeVia.Api
+    });
     expect(signer().status).toBe(SignerStatus.RevocationPending);
     await expect(revoke(service)).rejects.toThrow("request #41");
 
     deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(DigiCertRevocationRequestStatus.Approved);
     await service.syncPendingRevocations();
 
+    // Approved later, the certificate still names who asked for the revocation, as an immediate approval does.
     expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
-      expect.objectContaining({ certificateId: OLD_CERT_ID, orgId: ORG_ID })
+      expect.objectContaining({
+        certificateId: OLD_CERT_ID,
+        orgId: ORG_ID,
+        revokedBy: {
+          actorType: ActorType.USER,
+          actorId: "user-1",
+          actorName: "Ada Lovelace",
+          via: CertificateChangeVia.Api
+        }
+      })
     );
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);
     expect(signer().status).toBe(SignerStatus.Revoked);
+  });
+
+  it("names no revoker for a revocation DigiCert approves that was opened before requesters were recorded", async () => {
+    const { service, deps } = buildService({
+      ca: digicertCa,
+      certificate: digicertCertificate(),
+      signer: buildSigner({ status: SignerStatus.RevocationPending }),
+      revocations: [buildRevocation({ status: SignerRevocationStatus.AwaitingApproval, caRequestId: 41 })]
+    });
+    deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(DigiCertRevocationRequestStatus.Approved);
+
+    await service.syncPendingRevocations();
+
+    expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: OLD_CERT_ID, revokedBy: null })
+    );
   });
 
   it("restores the signer and notifies its admins when DigiCert rejects the pending request", async () => {
@@ -1063,6 +1108,41 @@ describe("signerService revoking again after an unknown outcome", () => {
   });
 });
 
+describe("signerService retrying a revocation that is already at DigiCert", () => {
+  it("keeps the original requester, since the retry only resumes their request", async () => {
+    const { service, deps, revocation } = buildService({
+      ca: digicertCa,
+      certificate: digicertCertificate(),
+      signer: buildSigner({ status: SignerStatus.RevocationPending, caType: CaType.DIGICERT }),
+      revocations: [
+        buildRevocation({
+          status: SignerRevocationStatus.Failed,
+          caRequestId: 41,
+          revocationReason: CrlReason.SUPERSEDED,
+          requestedByActorType: ActorType.USER,
+          requestedByActorId: "user-original",
+          requestedByActorName: "Grace Hopper",
+          requestedVia: CertificateChangeVia.Ui
+        })
+      ]
+    });
+    deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(DigiCertRevocationRequestStatus.Approved);
+
+    await revoke(service).catch(() => undefined);
+
+    expect(revocation()).toMatchObject({
+      requestedByActorId: "user-original",
+      requestedByActorName: "Grace Hopper",
+      revocationReason: CrlReason.SUPERSEDED
+    });
+    expect(deps.certificateService.completeOwnedCertificateRevocation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        revokedBy: expect.objectContaining({ actorId: "user-original", via: CertificateChangeVia.Ui }) as object
+      })
+    );
+  });
+});
+
 describe("signerService resumed DigiCert revocation audit", () => {
   it.each([DigiCertRevocationRequestStatus.Approved, DigiCertRevocationRequestStatus.Rejected])(
     "writes the decision audit event when a retry finds the request %s",
@@ -1102,6 +1182,34 @@ describe("signerService revoking again when DigiCert no longer knows the request
     expect(deps.digicertFns.revokeCertificate).toHaveBeenCalled();
     expect(revocation().status).toBe(SignerRevocationStatus.Completed);
     expect(signer().status).toBe(SignerStatus.Revoked);
+  });
+
+  it("records the retrying admin and their reason with the new request", async () => {
+    const { service, deps, revocation } = buildService({
+      ca: digicertCa,
+      certificate: digicertCertificate(),
+      signer: buildSigner({ status: SignerStatus.RevocationPending, caType: CaType.DIGICERT }),
+      revocations: [
+        buildRevocation({
+          status: SignerRevocationStatus.Failed,
+          caRequestId: 41,
+          revocationReason: CrlReason.SUPERSEDED,
+          requestedByActorType: ActorType.USER,
+          requestedByActorId: "user-original",
+          requestedByActorName: "Grace Hopper",
+          requestedVia: CertificateChangeVia.Ui
+        })
+      ]
+    });
+    deps.digicertFns.getRevocationRequestStatus.mockResolvedValue(null);
+
+    await revoke(service);
+
+    expect(deps.digicertFns.revokeCertificate).toHaveBeenCalled();
+    expect(revocation()).toMatchObject({
+      requestedByActorId: "user-1",
+      revocationReason: CrlReason.KEY_COMPROMISE
+    });
   });
 
   it("keeps the tracked request and submits nothing when the lookup is refused", async () => {
@@ -1159,7 +1267,7 @@ describe("signerService revokeWithCertificate", () => {
       const result = await service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate);
 
       expect(deps.signerDAL.transaction).toHaveBeenCalledTimes(2);
-      expect(revokeCertificate).toHaveBeenCalledWith(tx);
+      expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
       expect(deps.signerDAL.updateById).toHaveBeenCalledWith(SIGNER_ID, expect.anything(), tx);
       expect(deps.signerIssuanceService.cancelOpenRequests).toHaveBeenCalledWith(
         SIGNER_ID,
@@ -1221,7 +1329,7 @@ describe("signerService revokeWithCertificate", () => {
 
     await expect(service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate)).resolves.toBeNull();
 
-    expect(revokeCertificate).toHaveBeenCalledWith(tx);
+    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
     await expect(deps.signerDAL.transaction.mock.results[1].value).rejects.toThrow();
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
   });
@@ -1261,6 +1369,36 @@ describe("signerService revokeWithCertificate", () => {
     expect(deps.signerIssuanceService.cancelOpenRequests).not.toHaveBeenCalled();
   });
 
+  it("hands the revocation the requester of a signer revocation still waiting at DigiCert", async () => {
+    const { service } = buildWithSignerOnCertificate({
+      signer: buildSigner({ status: SignerStatus.RevocationPending }),
+      revocations: [
+        buildRevocation({
+          status: SignerRevocationStatus.AwaitingApproval,
+          caRequestId: 41,
+          requestedByActorType: ActorType.USER,
+          requestedByActorId: "user-1",
+          requestedByActorName: "Ada Lovelace",
+          requestedVia: CertificateChangeVia.Ui
+        })
+      ]
+    });
+
+    await service.revokeWithCertificate(OLD_CERT_ID, revokeCertificate);
+
+    expect(revokeCertificate).toHaveBeenCalledWith(tx, {
+      pendingRevocation: {
+        requester: {
+          actorType: ActorType.USER,
+          actorId: "user-1",
+          actorName: "Ada Lovelace",
+          via: CertificateChangeVia.Ui
+        },
+        revocationReason: CrlReason.KEY_COMPROMISE
+      }
+    });
+  });
+
   it("revokes a certificate no signer uses without taking a signer lock", async () => {
     const { service, deps } = buildService();
 
@@ -1269,7 +1407,7 @@ describe("signerService revokeWithCertificate", () => {
       revokedSigners: []
     });
 
-    expect(revokeCertificate).toHaveBeenCalledWith(tx);
+    expect(revokeCertificate).toHaveBeenCalledWith(tx, { pendingRevocation: null });
     expect(deps.keyStore.acquireLock).not.toHaveBeenCalled();
   });
 

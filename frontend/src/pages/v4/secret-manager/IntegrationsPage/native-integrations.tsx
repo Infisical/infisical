@@ -25,7 +25,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useProjectPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED, type Sort } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
@@ -180,7 +180,13 @@ export const NativeIntegrationsTab = ({
     !permissionPending &&
     !permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
   )
-    return <AccessRestricted requirement="read integrations" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
+        ]}
+      />
+    );
 
   const canDelete = permission.can(
     ProjectPermissionActions.Delete,

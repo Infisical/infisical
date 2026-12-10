@@ -20,7 +20,8 @@ import {
   ScimClientActor,
   ServiceActor,
   UnknownUserActor,
-  UserActor
+  UserActor,
+  UserAgentType
 } from "@app/ee/services/audit-log/audit-log-types";
 import { PamSessionEndReason } from "@app/ee/services/pam/pam-enums";
 import { TSettableAuthMethod } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
@@ -2519,6 +2520,11 @@ export type TPostHogEvent = {
     key: string;
     ttlSeconds: number;
   };
+  /**
+   * Where the action came from, copied into the event's properties as `channel`. A sender whose events all come
+   * from one surface sets it once here, so each event's property type doesn't have to declare it.
+   */
+  channel?: UserAgentType;
 } & (
   | TSecretModifiedEvent
   | TAdminInitEvent

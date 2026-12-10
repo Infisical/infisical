@@ -1008,6 +1008,20 @@ describe("Agent Vault V1 Router", async () => {
   });
 
   describe("access bundles", async () => {
+    test("reading a bundle by ID names its project, which the URL doesn't carry", async () => {
+      const projectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-bundle-project-${Date.now()}` });
+      try {
+        const created = await injectRaw("POST", "/api/v1/agent-vault/access-bundles", { projectId, name: "elsewhere" });
+        expect(created.statusCode, created.payload).toBe(200);
+        const bundleId = created.json().accessBundle.id as string;
+        const read = await injectRaw("GET", `/api/v1/agent-vault/access-bundles/${bundleId}`);
+        expect(read.statusCode, read.payload).toBe(200);
+        expect(read.json().accessBundle.projectId).toBe(projectId);
+      } finally {
+        await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
+      }
+    });
+
     test("the creator is granted the access bundle they just made", async () => {
       const bundle = await createAccessBundle("creator-grant");
 
@@ -9817,6 +9831,40 @@ describe("Agent Vault V1 Router", async () => {
         { name: "bundles-single", accessBundles: [{ id: zeta.id, name: zeta.name }] },
         { name: "bundles-unused", accessBundles: [] }
       ]);
+    });
+
+    test("granted leaves out the skills an admin reaches only by role, but not the bundles a listed skill is in", async () => {
+      const { skill: mine } = await createSkill("granted-mine");
+      const { skill: roleOnly } = await createSkill("granted-role-only");
+      await createSkill("granted-unused");
+      const granted = await createAccessBundle("skills-granted-mine");
+      const ungranted = await createAccessBundle("skills-granted-role-only");
+      expect((await inject("POST", bundleSkillsUrl(granted.id), { skillIds: [mine.id] })).statusCode).toBe(200);
+      expect(
+        (await inject("POST", bundleSkillsUrl(ungranted.id), { skillIds: [mine.id, roleOnly.id] })).statusCode
+      ).toBe(200);
+      const revoke = await inject("DELETE", `/api/v1/agent-vault/access-bundles/${ungranted.id}/members`, {
+        userIds: [seedData1.id]
+      });
+      expect(revoke.statusCode).toBe(200);
+
+      const listOf = async (query: string) => {
+        const res = await inject("GET", `${skillsUrl}?search=granted-${query}`);
+        expect(res.statusCode).toBe(200);
+        const { skills, totalCount } = JSON.parse(res.payload) as { skills: TListedSkill[]; totalCount: number };
+        return {
+          skills: skills.map(({ name, accessBundles }) => ({ name, bundleIds: accessBundles.map(({ id }) => id) })),
+          totalCount
+        };
+      };
+
+      expect((await listOf("")).totalCount).toBe(3);
+      const grantedOnly = await listOf("&granted=true");
+      expect(grantedOnly).toEqual({ skills: [{ name: "granted-mine", bundleIds: expect.any(Array) }], totalCount: 1 });
+      expect(grantedOnly.skills[0].bundleIds.sort()).toEqual([granted.id, ungranted.id].sort());
+
+      expect((await inject("GET", `${skillsUrl}?granted=false`)).statusCode).toBe(422);
+      expect((await inject("GET", `${skillsUrl}?granted=true&onBehalfOfUserId=${seedData1.id}`)).statusCode).toBe(422);
     });
 
     test("a member reads only the latest version of skills on bundles it holds, and is refused every write", async () => {

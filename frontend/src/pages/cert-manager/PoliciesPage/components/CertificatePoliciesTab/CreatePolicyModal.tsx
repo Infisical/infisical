@@ -2,7 +2,7 @@
 import { forwardRef, ReactNode, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Info, PencilIcon, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Info, PencilIcon, Plus, ShieldCheck, Trash2, TriangleAlertIcon } from "lucide-react";
 
 import {
   PostQuantumCertificatesUpgradeIntent,
@@ -10,6 +10,8 @@ import {
 } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Button,
   Checkbox,
@@ -270,7 +272,7 @@ const STEPS = [
       "Control the subject attributes and alternative names allowed on issued certificates.",
     rightLabel: "SUBJECT",
     rightDescription:
-      'By default, issued certificates may carry any subject attributes and subject alternative names. Enable a restriction to define exactly which values are allowed, required, or denied. A SAN value of "Same as common name" is compared with the common name of each request. Requests that fall outside those rules are rejected at issuance.'
+      'By default, issued certificates may carry any subject attributes and subject alternative names. Enable a restriction to define exactly which values are allowed, required, or denied. A SAN value of "Same as common name" is compared with the common name of each request. Wildcard names are allowed unless you turn them off. Requests that fall outside those rules are rejected at issuance.'
   },
   {
     name: "Algorithms",
@@ -477,7 +479,7 @@ const SectionToggle = ({
         <p className="text-sm font-medium text-foreground">{title}</p>
         <p className="mt-0.5 text-xs text-muted">{description}</p>
       </div>
-      <Toggle checked={enabled} onCheckedChange={onChange} variant="project" />
+      <Toggle checked={enabled} onCheckedChange={onChange} variant="project" aria-label={title} />
     </div>
     {enabled && children && <div className="mt-4">{children}</div>}
     {error && <p className="mt-2 text-xs text-danger">{error}</p>}
@@ -668,6 +670,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         signatureAlgorithm,
         keyAlgorithm,
         basicConstraints,
+        allowWildcardCertificates: policyData.allowWildcardCertificates,
         customExtensions
       };
     };
@@ -681,6 +684,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
           isCA: CertPolicyState.DENIED,
           maxPathLength: undefined
         },
+        allowWildcardCertificates: true,
         attributes: [],
         keyUsages: { requiredUsages: [], optionalUsages: [] },
         extendedKeyUsages: { requiredUsages: [], optionalUsages: [] },
@@ -743,6 +747,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
     const watchedSignatureAlgs = watch("signatureAlgorithm")?.allowedAlgorithms || [];
     const watchedKeyAlgs = watch("keyAlgorithm")?.allowedKeyTypes || [];
     const watchedIsCAPolicy = watch("basicConstraints.isCA") || CertPolicyState.DENIED;
+    const watchedAllowWildcards = watch("allowWildcardCertificates");
     const watchedCustomExtensions = watch("customExtensions") || [];
 
     const markCustomPreset = () => {
@@ -942,6 +947,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         algorithms: algorithms.signature || algorithms.keyAlgorithm ? algorithms : null,
         validity: validity.max ? validity : null,
         basicConstraints,
+        allowWildcardCertificates: data.allowWildcardCertificates,
         customExtensions
       };
     };
@@ -1370,7 +1376,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 {watchedAttributes.length === 0 && (
                   <p className="text-xs text-muted">
                     No attributes configured. Certificates issued under this policy cannot include
-                    any subject attributes. Turn this off to allow any subject attribute.
+                    any subject attributes. Turn this off to remove this restriction.
                   </p>
                 )}
                 {watchedAttributes.map((attr, index) => (
@@ -1481,7 +1487,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 {watchedSans.length === 0 && (
                   <p className="text-xs text-muted">
                     No SANs configured. Certificates issued under this policy cannot include any
-                    subject alternative names. Turn this off to allow any SAN.
+                    subject alternative names. Turn this off to remove this restriction.
                   </p>
                 )}
                 {watchedSans.map((san, index) => (
@@ -1560,6 +1566,30 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 </Button>
               </div>
             </SectionToggle>
+
+            <div>
+              <SectionToggle
+                title="Allow wildcards in the common name and DNS SANs"
+                description="When off, a common name or DNS SAN containing *, such as *.example.com, is refused, even when a rule allows it."
+                enabled={watchedAllowWildcards}
+                onChange={(enabled) => {
+                  setValue("allowWildcardCertificates", enabled);
+                  markCustomPreset();
+                }}
+              />
+              {isEdit && policy.allowWildcardCertificates && !watchedAllowWildcards && (
+                <Alert variant="warning" className="mt-3">
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    Once saved, this policy refuses requests that rely on a wildcard default common
+                    name or DNS SAN, renewals that keep a wildcard name, and wildcard requests still
+                    waiting for approval. A wildcard certificate whose renewal is refused stops
+                    renewing automatically, even if you turn this back on, until you renew it
+                    manually.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
           </div>
         )}
 

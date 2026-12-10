@@ -31,7 +31,7 @@ import { ProjectMembersTab } from "../../access/project/members";
 import { ProjectRolesTab } from "../../access/project/roles";
 import { ORG_SCOPED_ACCESS_PRODUCTS, useProjectScope } from "../../access/project/scope";
 import { ServiceTokensTab } from "../../access/project/service-tokens";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, type MissingPermission, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { productOf } from "../../shell/navigation";
 import { PageLoader } from "../../shell/project-gate";
@@ -39,7 +39,7 @@ import { PageLoader } from "../../shell/project-gate";
 type AccessTab = {
   value: ProjectAccessControlTabs;
   label: string;
-  requirement: string;
+  missing: MissingPermission;
   Body: () => ReactNode;
 };
 
@@ -47,31 +47,34 @@ const tabs: AccessTab[] = [
   {
     value: ProjectAccessControlTabs.Member,
     label: "Users",
-    requirement: "read Member",
+    missing: projectPermission(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member),
     Body: ProjectMembersTab
   },
   {
     value: ProjectAccessControlTabs.Identities,
     label: "Machine identities",
-    requirement: "read Identity",
+    missing: projectPermission(
+      ProjectPermissionIdentityActions.Read,
+      ProjectPermissionSub.Identity
+    ),
     Body: ProjectIdentitiesTab
   },
   {
     value: ProjectAccessControlTabs.Groups,
     label: "Groups",
-    requirement: "read Groups",
+    missing: projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Groups),
     Body: ProjectGroupsTab
   },
   {
     value: ProjectAccessControlTabs.ServiceTokens,
     label: "Service tokens",
-    requirement: "read Service Tokens",
+    missing: projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.ServiceTokens),
     Body: ServiceTokensTab
   },
   {
     value: ProjectAccessControlTabs.Roles,
     label: "Roles",
-    requirement: "read Role",
+    missing: projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Role),
     Body: ProjectRolesTab
   }
 ];
@@ -213,9 +216,11 @@ export const AccessControlPage = () => {
         />
         {restricted ? (
           <AccessRestricted
-            requirement={
-              projectType === ProjectType.AgentVault ? "read Member" : active.requirement
-            }
+            missing={[
+              projectType === ProjectType.AgentVault
+                ? tabFor(ProjectAccessControlTabs.Member).missing
+                : active.missing
+            ]}
           />
         ) : (
           <active.Body />

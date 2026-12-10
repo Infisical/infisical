@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 
 import {
@@ -105,7 +105,7 @@ const SlackEditor = ({
     >
       {hasIntegrations ? (
         <Field wide label="Slack integration" error={integrationError}>
-          <Select
+          <Combobox
             label="Slack integration"
             placeholder="Select an integration"
             value={draft.integrationId}

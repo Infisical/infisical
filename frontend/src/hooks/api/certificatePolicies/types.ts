@@ -97,6 +97,7 @@ export type TCertificatePolicy = {
   createdAt: string;
   updatedAt: string;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
@@ -111,6 +112,7 @@ export type TCreateCertificatePolicyDTO = {
   algorithms?: TCertificatePolicyRule["algorithms"] | null;
   validity?: TCertificatePolicyRule["validity"] | null;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates?: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 
@@ -125,6 +127,7 @@ export type TUpdateCertificatePolicyDTO = {
   algorithms?: TCertificatePolicyRule["algorithms"] | null;
   validity?: TCertificatePolicyRule["validity"] | null;
   basicConstraints?: TBasicConstraints | null;
+  allowWildcardCertificates?: boolean;
   customExtensions?: TCustomExtensionRule[] | null;
 };
 

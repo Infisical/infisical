@@ -3,7 +3,7 @@ import RE2 from "re2";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, GatewayTransportError } from "@app/lib/errors";
 import {
   AdcsErrorCode,
   AdcsRpcAuthMethod,
@@ -18,6 +18,7 @@ import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
+import { AdcsNoAnswerError } from "./adcs-connection-errors";
 import { ValidateADCSConnectionCredentialsSchema } from "./adcs-connection-schemas";
 import {
   TADCSConnectionAuth,
@@ -196,6 +197,7 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
   }
 
+  let isRequestUnanswered = false;
   const response = await withGatewayV2Proxy(
     async (port) =>
       callAdcsEndpoint<T>({
@@ -206,12 +208,20 @@ export const executeAdcsGatewayOperation = async <T>(
           caName: args.caName,
           params: args.params
         }
+      }).catch((error: unknown) => {
+        isRequestUnanswered = true;
+        throw error;
       }),
     {
       protocol: GatewayProxyProtocol.Adcs,
       ...connectionDetails
     }
-  );
+  ).catch((error: unknown) => {
+    if (isRequestUnanswered && !(error instanceof GatewayTransportError) && error instanceof Error) {
+      throw new AdcsNoAnswerError({ message: error.message });
+    }
+    throw error;
+  });
 
   if (!response.ok) {
     if (args.method === ADCSConnectionMethod.Kerberos && response.errorCode) {

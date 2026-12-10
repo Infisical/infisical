@@ -30,14 +30,15 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { format } from "date-fns";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultSessionActions,
-  ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -59,6 +60,7 @@ import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent"
 import { useDebounce } from "@app/hooks/useDebounce";
 
 import { useProjectPermission } from "../../access/permissions";
+import { AccessRestricted } from "../../access/ui";
 import { NoExpiry } from "../../components/no-expiry";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -67,7 +69,11 @@ import { AgentVaultIntro } from "../intro";
 import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
 import { ServiceIcon } from "../resources/shared";
 import { AppSessionAccess, AppSessionExpiry } from "./app-session";
-import { CreateSessionSheet } from "./create-session-sheet";
+import {
+  CreateSessionButton,
+  CreateSessionSheet,
+  useCanStartSession
+} from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
@@ -285,6 +291,7 @@ const AccessBadge = ({
             "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
           )}
           params={{ orgId, projectId, accessBundleId: item.bundle.id }}
+          search={allResourcesSearch}
         >
           <Icon name="package" className="shrink-0" />
           <span className="truncate">{item.bundle.name}</span>
@@ -508,36 +515,13 @@ const SessionsEmpty = ({
           <Link
             to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services")}
             params={{ orgId, projectId }}
+            search={allResourcesSearch}
           >
             Go to services
           </Link>
         </Button>
       }
     />
-  );
-};
-
-const useCanStartSession = (orgId: string, projectId: string) => {
-  const { permission } = useProjectPermission(projectId);
-  const resources = useV4Adapter("agentVaultResources");
-  const { data: accessBundles } = useV4Adapter("agentVault").useAccessBundles(orgId, projectId, {
-    limit: 1
-  });
-  const { data: nameableServices } = resources.useServices(projectId, { limit: 1 });
-  const { data: nameableSkills } = resources.useSkills(
-    projectId,
-    { limit: 1 },
-    {
-      enabled: permission.can(
-        ProjectPermissionAgentVaultSkillActions.Read,
-        ProjectPermissionSub.AgentVaultSkills
-      )
-    }
-  );
-  return (
-    (accessBundles?.totalCount ?? 0) > 0 ||
-    (nameableServices?.totalCount ?? 0) > 0 ||
-    (nameableSkills?.totalCount ?? 0) > 0
   );
 };
 
@@ -722,18 +706,11 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
           title="Sessions"
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
           actions={
-            <Button
-              variant="accent"
-              icon="plus"
-              disabledReason={
-                canStartSession
-                  ? undefined
-                  : "Sessions need an access bundle, a service, or a skill you can use"
-              }
+            <CreateSessionButton
+              orgId={orgId}
+              projectId={projectId}
               onClick={() => setIsCreateOpen(true)}
-            >
-              Create session
-            </Button>
+            />
           }
         />
         <AgentVaultIntro />
@@ -847,7 +824,20 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   );
 };
 
+// Sessions are an admin page: members start theirs from My services and My access bundles.
 export const AgentVaultSessionsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
+  const { permission, isPending } = useProjectPermission(projectId);
+  const canReadAnySession = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
+  if (!isPending && !canReadAnySession)
+    return (
+      <>
+        <PageTitle title="Sessions" />
+        <AccessRestricted />
+      </>
+    );
   return <Sessions key={projectId} orgId={orgId} projectId={projectId} />;
 };

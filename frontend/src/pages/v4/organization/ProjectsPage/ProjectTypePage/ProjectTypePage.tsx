@@ -19,6 +19,7 @@ import {
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -43,7 +44,6 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -111,7 +111,7 @@ const homeRoute = (type: ProjectType) => {
   if (type === ProjectType.KMS)
     return v4Path("/organizations/$orgId/projects/kms/$projectId/overview");
   if (type === ProjectType.AgentVault)
-    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
+    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId");
   return v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 };
 
@@ -953,14 +953,12 @@ const TemplateField = ({
   return (
     <Field
       label="Project template"
-      description={
-        disabledReason || "Provisions the project with the template's environments and roles."
-      }
+      description="Provisions the project with the template's environments and roles."
       wide
     >
-      <Select
+      <Combobox
         label="Project template"
-        disabled={Boolean(disabledReason)}
+        disabledReason={disabledReason}
         options={
           ofType.length
             ? ofType.map((template) => ({ value: template.name, label: template.name }))

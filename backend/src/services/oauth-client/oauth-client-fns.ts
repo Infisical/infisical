@@ -5,6 +5,7 @@ import { z } from "zod";
 import { TOauthClients, TOrganizations } from "@app/db/schemas";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { removeTrailingSlash } from "@app/lib/fn";
 
 import { OauthGrantType } from "./oauth-client-types";
 
@@ -203,23 +204,58 @@ export const OauthClientMetadataDocumentSchema = z
 
 export const MCP_ENDPOINT_PATH = "/api/mcp";
 
-// The MCP endpoint is the only resource (RFC 8707) a token can be bound to. A bound token carries it as `aud`, and
-// is accepted there and nowhere else. Its address is MCP_SERVER_URL when a proxy serves it under another name; the
-// metadata stays on SITE_URL, because clients find it through the WWW-Authenticate header the endpoint sends.
-export const getMcpOauthUrls = () => {
-  const { SITE_URL, MCP_SERVER_URL } = getConfig();
+export const MCP_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
+
+// Where the metadata for MCP_SERVER_URL is served, under MCP_RESOURCE_METADATA_PATH, beside the one for SITE_URL/api/mcp.
+export const MCP_SERVER_URL_METADATA_PATH = "/mcp";
+
+const $getSiteUrl = () => {
+  const { SITE_URL } = getConfig();
   if (!SITE_URL) {
     throw new BadRequestError({
       message:
         "The Infisical MCP server is unavailable because SITE_URL is not set. Set it to this instance's public URL."
     });
   }
+  return SITE_URL;
+};
+
+// The MCP endpoint is the only resource (RFC 8707) a token can be bound to. A bound token carries it as `aud`, and
+// is accepted there and nowhere else. It has two addresses when a proxy also serves it under another name
+// (MCP_SERVER_URL): that one, which new clients are given, and SITE_URL/api/mcp, which stays valid so that clients
+// connected before MCP_SERVER_URL was set keep working.
+export const getMcpOauthUrls = () => {
+  const siteUrl = $getSiteUrl();
+  const siteMcpResource = `${siteUrl}${MCP_ENDPOINT_PATH}`;
 
   return {
-    issuer: `${SITE_URL}/api/v1/oauth`,
-    mcpResource: MCP_SERVER_URL ?? `${SITE_URL}${MCP_ENDPOINT_PATH}`,
-    mcpResourceMetadata: `${SITE_URL}/.well-known/oauth-protected-resource${MCP_ENDPOINT_PATH}`
+    issuer: `${siteUrl}/api/v1/oauth`,
+    mcpResource: getConfig().MCP_SERVER_URL ?? siteMcpResource,
+    siteMcpResource
   };
+};
+
+export const isMcpResource = (resource: string) => {
+  const { mcpResource, siteMcpResource } = getMcpOauthUrls();
+  const normalized = removeTrailingSlash(resource);
+  return normalized === mcpResource || normalized === siteMcpResource;
+};
+
+// The metadata the endpoint's 401 points to. A client refuses metadata naming a host other than the one it connected
+// to, so a request on SITE_URL's host is pointed to the metadata for SITE_URL/api/mcp, and one on any other host to the
+// metadata for MCP_SERVER_URL. When MCP_SERVER_URL is on SITE_URL's host too, its proxy already rewrote the path to
+// /api/mcp, so the two addresses look the same here and MCP_SERVER_URL is always chosen. The Host header only chooses
+// between two addresses of this one server, so a forged one gains nothing. Both documents stay on SITE_URL, because
+// clients find them through this header.
+export const getMcpResourceMetadataUrl = (requestHost: string) => {
+  const siteUrl = $getSiteUrl();
+  const { MCP_SERVER_URL } = getConfig();
+  const siteHost = new URL(siteUrl).host;
+  const isServerUrlRequest = MCP_SERVER_URL
+    ? requestHost !== siteHost || new URL(MCP_SERVER_URL).host === siteHost
+    : false;
+
+  return `${siteUrl}${MCP_RESOURCE_METADATA_PATH}${isServerUrlRequest ? MCP_SERVER_URL_METADATA_PATH : MCP_ENDPOINT_PATH}`;
 };
 
 export const assertOrgAllowsMcp = (

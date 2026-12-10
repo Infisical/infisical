@@ -37,7 +37,7 @@ import type { TAuditLogStream } from "@app/hooks/api/auditLogStreams/types";
 
 import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, type Sort } from "../../../access/ui";
 import { providerMedia } from "../../../components/provider-label";
 import { ResourceAlertAction } from "../../../components/resource-alerts";
 import { usePageSize } from "../../../components/use-page-size";
@@ -143,7 +143,13 @@ export const AuditLogStreamsTab = () => {
     OrgPermissionSubjects.AuditLogStreams
   );
   if (!permissionPending && !canRead)
-    return <AccessRestricted requirement="read audit log streams" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogStreams)
+        ]}
+      />
+    );
 
   const canEdit = permission.can(
     OrgPermissionAuditLogsActions.Edit,

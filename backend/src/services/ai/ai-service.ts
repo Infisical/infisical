@@ -1,4 +1,5 @@
 import { isAxiosError } from "axios";
+import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -22,10 +23,12 @@ import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-c
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { runAiJudge } from "./ai-judge-fns";
+import { runAiStructuredOutput, TAiStructuredOutputTool } from "./ai-structured-output-fns";
 import { TAiJudgeResult, TAiRequestContext, TAiTool } from "./ai-types";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
 const AI_MESSAGE_TIMEOUT_MS = 30_000;
+const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 
 type TAiServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "updateById">;
@@ -179,10 +182,75 @@ export const aiServiceFactory = ({
     }
   };
 
+  // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user can
+  // act on when the org has no model or the model can't answer.
+  const generateStructuredOutput = async <T extends z.AnyZodObject>({
+    actor,
+    system,
+    prompt,
+    tool
+  }: {
+    actor: TActorContext;
+    system: string;
+    prompt: string;
+    tool: TAiStructuredOutputTool<T>;
+  }): Promise<z.infer<T>> => {
+    const orgId = actor.org.id;
+    const configured = await getOrgAiModel(orgId);
+    if (!configured) {
+      throw new BadRequestError({
+        message:
+          "Your organization has no AI model set up. An admin can choose one under Organization Settings > General."
+      });
+    }
+
+    // The request spends the connection's key for this actor, so they need the Connect permission on it
+    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
+      AppConnection.Anthropic,
+      configured.connectionId,
+      actor
+    );
+    const { model } = configured;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), AI_STRUCTURED_OUTPUT_TIMEOUT_MS);
+    try {
+      const { data, error } = await runAiStructuredOutput({
+        sendMessage: (body) =>
+          createAnthropicMessage(connection, body, {
+            signal: controller.signal,
+            timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS
+          }),
+        describeError: (err) => {
+          if (controller.signal.aborted) {
+            return `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`;
+          }
+          logger.warn(
+            {
+              message: getAnthropicErrorMessage(err),
+              code: isAxiosError(err) ? err.code : undefined,
+              status: isAxiosError(err) ? err.response?.status : undefined
+            },
+            `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`
+          );
+          return `The AI model request failed: ${getAnthropicErrorMessage(err)}`;
+        },
+        model,
+        system,
+        prompt,
+        tool
+      });
+      if (error !== null) throw new BadRequestError({ message: error });
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   return {
     getOrgAiModel,
     getOrgAiConfig,
     updateOrgAiConfig,
-    runJudge
+    runJudge,
+    generateStructuredOutput
   };
 };

@@ -17,7 +17,7 @@ import { isInfisicalCloud } from "@app/helpers/platform";
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved as savedToast } from "../../access/toast";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import type { TAuditLogPlan } from "../../data/audit-logs/contract";
 import { useV4Session } from "../../data/session/contract";
@@ -154,7 +154,13 @@ export const AuditLogSettings = (scope: Scope) => {
   const { permission, isPending } = useProjectPermission(scope.projectId);
   if (isPending) return <PageLoader label="Loading audit log settings" />;
   if (!permission.can(ProjectPermissionAuditLogsActions.Read, ProjectPermissionSub.AuditLogs))
-    return <AccessRestricted requirement="read Audit Logs" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionAuditLogsActions.Read, ProjectPermissionSub.AuditLogs)
+        ]}
+      />
+    );
   const canEdit = permission.can(
     ProjectPermissionAuditLogsActions.Edit,
     ProjectPermissionSub.AuditLogs

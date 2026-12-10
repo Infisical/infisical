@@ -40,6 +40,8 @@ type SubjectAltNamesFieldProps = {
   shouldUnregister?: boolean;
   namePrefix?: string;
   onDismissCommonNameSan?: (type: CertSubjectAlternativeNameType) => void;
+  /** False when the profile's policy refuses wildcard common names and DNS SANs. */
+  allowsWildcards?: boolean;
 };
 
 export const SubjectAltNamesField = ({
@@ -52,7 +54,8 @@ export const SubjectAltNamesField = ({
   revealPolicyErrors,
   shouldUnregister,
   namePrefix = "subjectAltNames",
-  onDismissCommonNameSan
+  onDismissCommonNameSan,
+  allowsWildcards = true
 }: SubjectAltNamesFieldProps) => {
   const sanTypeLabels = getSanTypeLabels();
   const { subscription } = useSubscription();
@@ -135,7 +138,10 @@ export const SubjectAltNamesField = ({
                             newValue[index] = { ...san, value: nextSanValue };
                             onChange(newValue);
                           }}
-                          placeholder={getSanPlaceholder(san.type)}
+                          placeholder={getSanPlaceholder(
+                            san.type,
+                            allowsWildcards && !areWildcardsUnavailable
+                          )}
                           isError={Boolean(rowError)}
                           readOnly={san.isFromCommonName}
                           className="w-full"
@@ -180,19 +186,23 @@ export const SubjectAltNamesField = ({
                       allowedSanTypes.length > 0
                         ? allowedSanTypes[0]
                         : CertSubjectAlternativeNameType.DNS_NAME;
-                    const commonNameRows = currentValues.filter((row) => row.isFromCommonName);
-                    if (isAtSanLimit && !commonNameRows.length) {
+                    const droppable = currentValues.filter(
+                      (row, index) => row.isFromCommonName && !policyRows?.[index]?.isLocked
+                    );
+                    if (
+                      isAtSanLimit &&
+                      currentValues.length - droppable.length >= (maxSansPerCertificate ?? 0)
+                    ) {
                       openUpgradeGate({
                         intent: CertificateIssuanceLimitsUpgradeIntent,
                         paywallKey: "cert-manager.certificate-san-limit"
                       });
                       return;
                     }
-                    if (isAtSanLimit) {
-                      commonNameRows.forEach((row) => onDismissCommonNameSan?.(row.type));
-                    }
+                    const dropped = new Set(isAtSanLimit ? droppable : []);
+                    dropped.forEach((row) => onDismissCommonNameSan?.(row.type));
                     onChange([
-                      ...currentValues.filter((row) => !isAtSanLimit || !row.isFromCommonName),
+                      ...currentValues.filter((row) => !dropped.has(row)),
                       { type: defaultType, value: "" }
                     ]);
                   }}

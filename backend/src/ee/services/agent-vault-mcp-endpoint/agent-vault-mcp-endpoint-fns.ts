@@ -2,7 +2,11 @@ import { isIP } from "node:net";
 
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
-import { canonicalizeOauthResourceUrl, getMcpOauthUrls } from "@app/services/oauth-client/oauth-client-fns";
+import {
+  canonicalizeOauthResourceUrl,
+  getMcpOauthUrls,
+  isMcpResource
+} from "@app/services/oauth-client/oauth-client-fns";
 
 export const AGENT_VAULT_MCP_ENDPOINT_PATH = "/mcp";
 
@@ -85,7 +89,7 @@ export const parseMcpPublicUrl = (raw: string) => {
 
   const { SITE_URL, MCP_SERVER_URL } = getConfig();
   const ownOrigins = [originOf(SITE_URL), originOf(MCP_SERVER_URL)].filter(Boolean);
-  const isInfisicalMcp = SITE_URL ? toMcpResource(canonical) === getMcpOauthUrls().mcpResource : false;
+  const isInfisicalMcp = SITE_URL ? isMcpResource(toMcpResource(canonical)) : false;
   if (isInfisicalMcp || ownOrigins.includes(new URL(canonical).origin)) {
     throw new BadRequestError({
       message: `The MCP public URL '${canonical}' is Infisical's own address. Use the address your proxy is reachable at.`

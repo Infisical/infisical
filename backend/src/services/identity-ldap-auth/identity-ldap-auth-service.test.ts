@@ -120,7 +120,7 @@ const createService = ({ identityAuthMethods = [] as string[] }: { identityAuthM
     eventEmitter: { emit: vi.fn() }
   } as unknown as Parameters<typeof identityLdapAuthServiceFactory>[0]);
 
-  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow };
+  return { service, identityLdapAuthDAL, identityAuthTemplateDAL, templateRow, storedAuthRow };
 };
 
 const baseActor = {
@@ -216,5 +216,52 @@ describe("identityLdapAuthServiceFactory template lock", () => {
     } as unknown as Parameters<typeof service.updateLdapAuth>[0]);
 
     expect(identityAuthTemplateDAL.findByIdForShare).not.toHaveBeenCalled();
+  });
+});
+
+describe("identityLdapAuthServiceFactory access token TTL on update", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const update = (service: ReturnType<typeof createService>["service"], ttls: Record<string, number>) =>
+    service.updateLdapAuth({
+      ...baseActor,
+      identityId: IDENTITY_ID,
+      ...ttls
+    } as unknown as Parameters<typeof service.updateLdapAuth>[0]);
+
+  it("keeps an explicit max TTL of 0 instead of checking against the stored max", async () => {
+    const { service, identityLdapAuthDAL } = createService({ identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH] });
+
+    await update(service, { accessTokenTTL: 86400, accessTokenMaxTTL: 0 });
+
+    expect(identityLdapAuthDAL.updateById).toHaveBeenCalledWith(
+      "ldap-auth-id",
+      expect.objectContaining({ accessTokenTTL: 86400, accessTokenMaxTTL: 0 }),
+      expect.anything()
+    );
+  });
+
+  it("still rejects a TTL above the stored max TTL when the max TTL is omitted", async () => {
+    const { service, identityLdapAuthDAL } = createService({ identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH] });
+
+    await expect(update(service, { accessTokenTTL: 86400 })).rejects.toThrow(
+      "Access token TTL cannot be greater than max TTL"
+    );
+    expect(identityLdapAuthDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  it("skips the TTL check when the update sends no TTL values", async () => {
+    const { service, identityLdapAuthDAL, storedAuthRow } = createService({
+      identityAuthMethods: [IdentityAuthMethod.LDAP_AUTH]
+    });
+    identityLdapAuthDAL.findOne.mockResolvedValueOnce({
+      ...storedAuthRow,
+      accessTokenTTL: 86400,
+      accessTokenMaxTTL: 3600
+    });
+
+    await update(service, { accessTokenNumUsesLimit: 5 });
+
+    expect(identityLdapAuthDAL.updateById).toHaveBeenCalled();
   });
 });
