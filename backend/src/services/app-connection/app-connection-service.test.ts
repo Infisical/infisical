@@ -88,14 +88,21 @@ const buildService = (
   };
 
   const connectionRowLock = vi.fn();
-  const connectionRowTx = { raw: vi.fn() };
+  // sealKnexTransaction only accepts an object that looks like a Knex transaction.
+  const connectionRowTx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+
+  const storedRow = {
+    id: CONNECTION_ID,
+    app: AppConnection.AWS,
+    encryptedCredentials: Buffer.from("{}"),
+    ...connection
+  };
 
   const appConnectionDAL = {
-    findById: vi.fn(async () => ({
-      id: CONNECTION_ID,
-      app: AppConnection.AWS,
-      encryptedCredentials: Buffer.from("{}"),
-      ...connection
+    findById: vi.fn(async () => storedRow),
+    updateById: vi.fn(async (_id: string, changes: Record<string, unknown>) => ({
+      ...storedRow,
+      ...Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined))
     })),
     deleteById: vi.fn(),
     lockByIdForUpdate: vi.fn(async () => {
@@ -105,14 +112,19 @@ const buildService = (
     transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(connectionRowTx))
   };
 
+  // Stores credentials as plain JSON, so a test can read back what an update saved.
+  const kmsDataKeyService = {
+    createCipherPairWithDataKey: vi.fn(async () => ({
+      encryptor: ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }),
+      decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
+    })),
+    within: () => kmsDataKeyService
+  };
+
   const overrides: Record<string, unknown> = {
     appConnectionDAL,
     projectDAL: { findProjectById: vi.fn(async (id: string) => ({ id, type: "cert-manager" })) },
-    kmsDataKeyService: {
-      createCipherPairWithDataKey: vi.fn(async () => ({
-        decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
-      }))
-    },
+    kmsDataKeyService,
     orgPermissionService,
     projectPermissionService,
     licenseService: new FakeLicenseService(),
@@ -734,12 +746,6 @@ describe("SSH, WinRM and ADCS connections hand their credentials to their gatewa
       }
     );
 
-  const messageOf = (promise: Promise<unknown>) =>
-    promise.then(
-      () => "",
-      (error: Error) => error.message
-    );
-
   test.each(METHODS)("%s %s needs the credentials again to move to another gateway", async (app, method, name) => {
     const { service, appConnectionDAL } = buildConnectionService(app, method);
 
@@ -781,42 +787,41 @@ describe("SSH, WinRM and ADCS connections hand their credentials to their gatewa
     expect(appConnectionDAL.transaction).not.toHaveBeenCalled();
   });
 
-  test.each(METHODS)(
-    "%s %s does not ask for the credentials for an update that keeps the gateway",
-    async (app, method) => {
-      const { service, appConnectionDAL } = buildConnectionService(app, method);
-
-      const message = await messageOf(
-        service.updateAppConnection(
-          app,
-          { connectionId: CONNECTION_ID, gatewayId: "gw-1", description: "fleet" },
-          actor
-        )
-      );
-      expect(message).not.toContain("hands its credentials");
-      expect(appConnectionDAL.transaction).toHaveBeenCalled();
-    }
-  );
-
-  test.each(METHODS)("%s %s does not ask for the credentials to remove the gateway", async (app, method) => {
+  test.each(METHODS)("%s %s saves an update that keeps the gateway without the credentials", async (app, method) => {
     const { service, appConnectionDAL } = buildConnectionService(app, method);
 
-    const message = await messageOf(
-      service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayId: null }, actor)
+    await expect(
+      service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayId: "gw-1", description: "fleet" }, actor)
+    ).resolves.toMatchObject({ gatewayId: "gw-1", description: "fleet" });
+    expect(appConnectionDAL.updateById).toHaveBeenCalledWith(
+      CONNECTION_ID,
+      expect.objectContaining({ gatewayId: "gw-1", description: "fleet", encryptedCredentials: undefined }),
+      expect.anything()
     );
-    expect(message).not.toContain("hands its credentials");
-    expect(appConnectionDAL.transaction).toHaveBeenCalled();
+  });
+
+  test.each(METHODS)("%s %s removes the gateway without the credentials", async (app, method) => {
+    const { service, appConnectionDAL } = buildConnectionService(app, method);
+
+    await expect(
+      service.updateAppConnection(app, { connectionId: CONNECTION_ID, gatewayId: null }, actor)
+    ).resolves.toMatchObject({ gatewayId: null });
+    expect(appConnectionDAL.updateById).toHaveBeenCalledWith(
+      CONNECTION_ID,
+      expect.objectContaining({ gatewayId: null, encryptedCredentials: undefined }),
+      expect.anything()
+    );
   });
 
   test("moves when the credentials come with the request, validating them through the new gateway", async () => {
-    const { service, appConnectionDAL } = buildConnectionService(AppConnection.SSH, SshConnectionMethod.Password);
+    const { service } = buildConnectionService(AppConnection.SSH, SshConnectionMethod.Password);
     const sentCred = "sent-with-the-move";
     const credentials = { host: "10.0.0.5", port: 22, username: "scanner", password: sentCred };
     validationOverride.result = credentials;
     validationOverride.gatewayIds = [];
 
     try {
-      const message = await messageOf(
+      await expect(
         service.updateAppConnection(
           AppConnection.SSH,
           { connectionId: CONNECTION_ID, gatewayId: "gw-2", credentials } as Parameters<
@@ -824,10 +829,8 @@ describe("SSH, WinRM and ADCS connections hand their credentials to their gatewa
           >[1],
           actor
         )
-      );
-      expect(message).not.toContain("hands its credentials");
+      ).resolves.toMatchObject({ gatewayId: "gw-2", gatewayPoolId: null, credentials });
       expect(validationOverride.gatewayIds).toEqual(["gw-2"]);
-      expect(appConnectionDAL.transaction).toHaveBeenCalled();
     } finally {
       validationOverride.result = undefined;
     }
