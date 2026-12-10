@@ -533,7 +533,9 @@ const setup = ({
       getAccessBundlePermission: async () => ({
         permission: permissionOf(),
         reachesEveryBundle: isAdmin,
-        accessBundleIds: isAdmin ? null : grantedBundleIds
+        accessBundleIds: isAdmin ? null : grantedBundleIds,
+        grantedServiceIds: isAdmin ? null : [],
+        grantedSkillIds: isAdmin ? null : []
       })
     }
   });

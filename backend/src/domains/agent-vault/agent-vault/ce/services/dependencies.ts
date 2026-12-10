@@ -62,17 +62,30 @@ export type TAgentVaultPermission = {
   permission: ProjectPermission;
 };
 
-export type TAgentVaultReachability = TAgentVaultPermission & {
-  // The built-in admin reaches every bundle without a grant.
-  reachesEveryBundle: boolean;
+// What an actor reaches: bundles, plus services and skills granted on themselves rather than through a bundle. All
+// three are null together, for a role that reaches every bundle and with it every service and skill.
+export type TAgentVaultReach = {
   // null means every bundle.
   accessBundleIds: string[] | null;
+  // Granted on the service or skill itself, directly or via a group. Services and skills in a reached bundle aren't
+  // listed here.
+  grantedServiceIds: string[] | null;
+  grantedSkillIds: string[] | null;
 };
+
+export type TAgentVaultReachability = TAgentVaultPermission &
+  TAgentVaultReach & {
+    // The built-in admin reaches every bundle without a grant.
+    reachesEveryBundle: boolean;
+  };
 
 export type TAgentVaultGrantedReachability = TAgentVaultReachability & {
   // Granted directly or via a group, regardless of role. This is what "mine" means for an actor that reaches
   // every bundle.
   grantedAccessBundleIds: string[];
+  // The service and skill grants themselves, regardless of role, for the same reason.
+  heldServiceIds: string[];
+  heldSkillIds: string[];
 };
 
 // Bundle reach is a filter the services apply, not a CASL condition (conditions only interpolate identity.id,
@@ -89,6 +102,10 @@ export type TAccessBundlePermissionService = {
     actor: TPrincipalActor;
     groupIds: string[];
   }): Promise<string[]>;
-  // null means every bundle, so a null side just returns the other one.
+  // null means every one, so a null side just returns the other one. Works on any ids: bundles, services or skills.
   intersectAccessBundleIds(a: string[] | null, b: string[] | null): string[] | null;
+  // What a session on a user's behalf reaches: each kind intersected on its own, so a service needs a grant on the
+  // service for both, or a bundle both reach. A service each reaches another way doesn't count, because a bundle's
+  // overrides apply only through that bundle.
+  intersectReach(a: TAgentVaultReach, b: TAgentVaultReach): TAgentVaultReach;
 };

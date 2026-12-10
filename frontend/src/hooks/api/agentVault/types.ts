@@ -1,6 +1,7 @@
 import {
   AgentVaultCredentialType,
   AgentVaultDelegationScope,
+  AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
@@ -252,6 +253,8 @@ export type TAgentVaultSkippedBundleItem = { id: string; name: string };
 // A service read from the project, with the access bundles it is in. A member gets only the ones they reach.
 export type TAgentVaultProjectService = TAgentVaultService & {
   accessBundles: TAgentVaultBundleRef[];
+  // Whether the caller holds a grant on the service itself, rather than only through a bundle.
+  isGranted?: boolean;
 };
 
 export type TAgentVaultActor =
@@ -289,6 +292,19 @@ export type TAgentVaultProductMember = TAgentVaultProductActor & {
   role: string;
   isActive: boolean;
   addedAt: string;
+};
+
+// How a member can use a service or skill apart from a direct grant of their own. Only the service and skill grant
+// lists return it.
+export type TAgentVaultOtherAccess = {
+  accessBundles: { id: string; name: string }[];
+  groups: { id: string; name: string }[];
+};
+
+export type TAgentVaultGrantMember = TAgentVaultMember & { otherAccess?: TAgentVaultOtherAccess };
+
+export type TAgentVaultGrantCandidate = TAgentVaultProductMember & {
+  otherAccess?: TAgentVaultOtherAccess;
 };
 
 export type TAgentVaultProductMemberOf<T extends AgentVaultMemberType> = Extract<
@@ -544,17 +560,19 @@ export type TAgentVaultDelegation = {
 
 export type TAgentVaultMissingAccessBundle = { id: string; name: string };
 
-// Reading or writing one delegation also says which bundles its machine identity can't act on: the ones each user and
-// group can use and the identity can't.
-export type TAgentVaultDelegationDetail = Omit<TAgentVaultDelegation, "users" | "groups"> & {
-  users: (TAgentVaultDelegation["users"][number] & {
-    missingAccessBundles: TAgentVaultMissingAccessBundle[];
-  })[];
-  groups: (TAgentVaultDelegation["groups"][number] & {
-    missingAccessBundles: TAgentVaultMissingAccessBundle[];
-  })[];
+// What a machine identity can't act on for someone: the bundles they can use and the identity can't, and the services
+// and skills granted to them on their own that a session on their behalf still couldn't use.
+export type TAgentVaultMissingAccess = {
   missingAccessBundles: TAgentVaultMissingAccessBundle[];
+  missingServices: { id: string; name: string }[];
+  missingSkills: { id: string; name: string }[];
 };
+
+// Reading or writing one delegation also says what its machine identity can't act on, per user and group and in total.
+export type TAgentVaultDelegationDetail = Omit<TAgentVaultDelegation, "users" | "groups"> & {
+  users: (TAgentVaultDelegation["users"][number] & TAgentVaultMissingAccess)[];
+  groups: (TAgentVaultDelegation["groups"][number] & TAgentVaultMissingAccess)[];
+} & TAgentVaultMissingAccess;
 
 export type TChangeAgentVaultDelegationSubjectsDTO = {
   machineIdentityId: string;
@@ -756,6 +774,13 @@ export type TCompleteAgentVaultOauthAuthorizationDTO = {
 
 export type TAddAgentVaultMembersDTO = TAgentVaultActorIdsDTO & {
   accessBundleId: string;
+};
+
+// What a grant names: an access bundle, or a service or skill granted on its own.
+export type TAgentVaultGrantTarget = { type: AgentVaultGrantTargetType; id: string };
+
+export type TChangeAgentVaultGrantsDTO = TAgentVaultActorIdsDTO & {
+  target: TAgentVaultGrantTarget;
 };
 
 // Needs an access bundle, or at least one service or skill. Each is named rather than referenced by ID. The API also
@@ -1157,6 +1182,8 @@ export type TAgentVaultSkillSummary = {
 export type TAgentVaultSkill = TAgentVaultSkillSummary & {
   /** Sorted by name. */
   accessBundles: { id: string; name: string }[];
+  /** Whether the caller holds a grant on the skill itself, rather than only through a bundle. */
+  isGranted: boolean;
 };
 
 export type TAgentVaultSkillDetail = TAgentVaultSkill & {

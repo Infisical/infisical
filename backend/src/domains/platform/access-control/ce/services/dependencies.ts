@@ -42,9 +42,9 @@ export type TGrantStore = {
   findFolderGrants(input: { actor: TPrincipalActor; projectId: string }, options?: TReadOptions): Promise<Privilege[]>;
   // Every user's and identity's folder grants, active or not.
   findProjectFolderGrants(input: { projectId: string }, options?: TReadOptions): Promise<Privilege[]>;
-  // Direct or via groups, active or not.
+  // Direct or via groups, active or not, on any of the resource types.
   findResourceMembershipsForActor(
-    input: { actor: TPrincipalActor; projectId: string; resourceType: string },
+    input: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] },
     options?: TReadOptions
   ): Promise<Membership[]>;
   // Fixed number of queries. A group's membership comes back once per requested actor in that group.

@@ -44,6 +44,13 @@ export const canManageAgentVaultHooks = (permission: MongoAbility<ProjectPermiss
     ProjectPermissionAgentVaultHookActions.Delete
   ].some((action) => permission.can(action, ProjectPermissionSub.AgentVaultHooks));
 
+// Granting a service or skill on its own takes the same permission as granting an access bundle.
+export const canManageAgentVaultGrants = (permission: MongoAbility<ProjectPermissionSet>) =>
+  permission.can(
+    ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+    ProjectPermissionSub.AgentVaultAccessBundles
+  );
+
 // Services are written with Edit on access bundles, the check the API makes before any service change.
 export const canManageAgentVaultServices = (permission: MongoAbility<ProjectPermissionSet>) =>
   permission.can(

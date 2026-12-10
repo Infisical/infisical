@@ -22,7 +22,8 @@ import { formatDate } from "../../roles";
 import {
   ALL_MEMBERS,
   DELEGATION_DOCS_URL,
-  MissingAccessBundlesHint,
+  hasMissingAccess,
+  MissingAccessHint,
   SubjectName,
   delegationSubjects,
   subjectOnBehalfOf,
@@ -66,7 +67,9 @@ export const AgentVaultIdentityDelegationSection = ({
           name: "All project members",
           subtitle: "Every user in this project, including users added later",
           addedAt: delegation.updatedAt,
-          missingAccessBundles: delegation.missingAccessBundles
+          missingAccessBundles: delegation.missingAccessBundles,
+          missingServices: delegation.missingServices,
+          missingSkills: delegation.missingSkills
         }
       ]
     : delegationSubjects(delegation);
@@ -92,11 +95,11 @@ export const AgentVaultIdentityDelegationSection = ({
     },
     {
       id: "excluded",
-      header: "Excluded bundles",
+      header: "Excluded access",
       render: (subject) =>
-        subject.missingAccessBundles.length ? (
-          <MissingAccessBundlesHint
-            bundles={subject.missingAccessBundles}
+        hasMissingAccess(subject) ? (
+          <MissingAccessHint
+            access={subject}
             machineIdentityName={machineIdentityName}
             onBehalfOf={
               subject.key === ALL_MEMBERS ? "project members" : subjectOnBehalfOf(subject)

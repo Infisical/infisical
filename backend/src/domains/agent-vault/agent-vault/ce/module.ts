@@ -5,6 +5,7 @@ export type {
   TAgentVaultAccessDecision,
   TAgentVaultGrantedReachability,
   TAgentVaultPermission,
+  TAgentVaultReach,
   TAgentVaultReachability,
   TAgentVaultAccessService,
   TAgentVaultFreeUsageCrossing,

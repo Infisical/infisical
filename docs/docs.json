@@ -5013,7 +5013,11 @@
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
-                      "api-reference/endpoints/agent-vault-services/delete-personal-values"
+                      "api-reference/endpoints/agent-vault-services/delete-personal-values",
+                      "api-reference/endpoints/agent-vault-services/list-members",
+                      "api-reference/endpoints/agent-vault-services/list-available-members",
+                      "api-reference/endpoints/agent-vault-services/add-members",
+                      "api-reference/endpoints/agent-vault-services/revoke-members"
                     ]
                   },
                   {
@@ -5040,7 +5044,11 @@
                       "api-reference/endpoints/agent-vault-skills/get-version",
                       "api-reference/endpoints/agent-vault-skills/update",
                       "api-reference/endpoints/agent-vault-skills/restore-version",
-                      "api-reference/endpoints/agent-vault-skills/list-session-skills"
+                      "api-reference/endpoints/agent-vault-skills/list-session-skills",
+                      "api-reference/endpoints/agent-vault-skills/list-members",
+                      "api-reference/endpoints/agent-vault-skills/list-available-members",
+                      "api-reference/endpoints/agent-vault-skills/add-members",
+                      "api-reference/endpoints/agent-vault-skills/revoke-members"
                     ]
                   },
                   {

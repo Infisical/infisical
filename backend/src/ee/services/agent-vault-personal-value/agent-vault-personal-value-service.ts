@@ -160,6 +160,7 @@ export const agentVaultPersonalValueServiceFactory = ({
       projectId: string;
       owner: TAgentVaultOwner;
       accessBundleIds: string[] | null;
+      grantedServiceIds?: string[];
       serviceId?: string;
       includeUnlinked?: boolean;
       withVariableReferences?: boolean;
@@ -181,20 +182,25 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   /**
-   * The caller's status for every service in these bundles that takes values from members. No permission check: the
-   * access bundle service calls it for bundles it has already resolved the caller's reach to. Without variable
-   * references, each field's list is empty. `includeUnlinked` adds the services no bundle holds, for a caller who
-   * reaches every service (null `accessBundleIds`).
+   * The caller's status for every service in these bundles, and each of `grantedServiceIds`, that takes values from
+   * members. No permission check: the access bundle service calls it for a reach it has already resolved for the caller.
+   * Without variable references, each field's list is empty. `includeUnlinked` adds the services no bundle holds, for a
+   * caller who reaches every service (null `accessBundleIds`).
    */
-  const findStatusesForOwner = (args: {
+  const findStatusesForOwner = ({
+    grantedServiceIds,
+    ...args
+  }: {
     projectId: string;
     owner: TAgentVaultOwner;
     accessBundleIds: string[] | null;
+    grantedServiceIds?: string[] | null;
     includeUnlinked?: boolean;
     withVariableReferences?: boolean;
-  }) => loadServices(args);
+  }) => loadServices({ ...args, grantedServiceIds: grantedServiceIds ?? [] });
 
-  // A service outside the caller's reach, through every bundle it is in, reads exactly like one that does not exist.
+  // A service the caller is granted neither directly nor through any bundle it is in reads exactly like one that does
+  // not exist.
   const findReachableService = async (dto: TPersonalValuesByServiceDTO) => {
     const caller = await resolveCaller(dto);
     const service = await agentVaultServiceDAL.findByIdInProject({ id: dto.serviceId, projectId: dto.projectId });
@@ -206,28 +212,31 @@ export const agentVaultPersonalValueServiceFactory = ({
     const reachingBundleIds = caller.accessBundleIds
       ? bundleIds.filter((id) => caller.accessBundleIds!.includes(id))
       : bundleIds;
-    if (!service || (caller.accessBundleIds && !reachingBundleIds.length)) {
+    const isGranted = Boolean(service && caller.grantedServiceIds?.includes(service.id));
+    if (!service || (caller.accessBundleIds && !reachingBundleIds.length && !isGranted)) {
       throw new NotFoundError({ message: `Service with ID '${dto.serviceId}' not found` });
     }
     return { ...caller, service, reachingBundleIds };
   };
 
-  // Under the service lock, after the reach check: the caller's grants on the bundles the service is in, or for a
-  // caller without one whose role reaches every bundle, those role rows. A revoke, a removal, a demotion or taking the
-  // service out of a bundle clears what the caller saved for services they lose, so none of those can land between the
-  // reach check and the write and leave values behind. The bundles are read again here, under the lock that taking the
-  // service out of a bundle also takes: the list read before the transaction can still name a bundle that has since let
-  // it go.
+  // Under the service lock, after the reach check: the caller's grants on the service and on the bundles it is in, or
+  // for a caller without one whose role reaches every bundle, those role rows. A revoke, a removal, a demotion or taking
+  // the service out of a bundle clears what the caller saved for services they lose, so none of those can land between
+  // the reach check and the write and leave values behind. The bundles are read again here, under the lock that taking
+  // the service out of a bundle also takes: the list read before the transaction can still name a bundle that has since
+  // let it go.
   const lockReach = async (
     {
       projectId,
       callerAccessBundleIds,
+      callerGrantedServiceIds,
       owner,
       reachesEveryBundle,
       serviceId
     }: {
       projectId: string;
       callerAccessBundleIds: string[] | null;
+      callerGrantedServiceIds: string[] | null;
       owner: TAgentVaultOwner;
       reachesEveryBundle: boolean;
       serviceId: string;
@@ -238,9 +247,11 @@ export const agentVaultPersonalValueServiceFactory = ({
       (await agentVaultServiceDAL.findBundlesForServices([serviceId], null, tx)).get(serviceId) ?? []
     ).map((bundle) => bundle.id);
     const accessBundleIds = callerAccessBundleIds ? linked.filter((id) => callerAccessBundleIds.includes(id)) : linked;
-    const grants = accessBundleIds.length
-      ? await agentVaultPersonalValueDAL.lockGrantsForOwner({ projectId, accessBundleIds, owner }, tx)
-      : [];
+    const serviceIds = !callerGrantedServiceIds || callerGrantedServiceIds.includes(serviceId) ? [serviceId] : [];
+    const grants = await agentVaultPersonalValueDAL.lockGrantsForOwner(
+      { projectId, accessBundleIds, serviceIds, owner },
+      tx
+    );
     const reachingRoles =
       !grants.length && reachesEveryBundle
         ? await agentVaultPersonalValueDAL.lockRolesReachingEveryBundleForOwner({ projectId, owner }, tx)
@@ -256,7 +267,7 @@ export const agentVaultPersonalValueServiceFactory = ({
    * is single use and only its creator can do it, so a link sent to someone else can't attach their account.
    */
   const connectOauth = async ({ authorizationId, credentialType, ...dto }: TConnectPersonalOauthDTO) => {
-    const { owner, service, reachesEveryBundle, accessBundleIds } = await findReachableService(dto);
+    const { owner, service, reachesEveryBundle, accessBundleIds, grantedServiceIds } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
     }
@@ -301,6 +312,7 @@ export const agentVaultPersonalValueServiceFactory = ({
           {
             projectId: dto.projectId,
             callerAccessBundleIds: accessBundleIds,
+            callerGrantedServiceIds: grantedServiceIds,
             owner,
             reachesEveryBundle,
             serviceId: dto.serviceId
@@ -358,7 +370,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   const setPersonalValues = async (input: TSetPersonalValuesDTO) => {
     const { values, credentialType, ...dto } = input;
 
-    const { owner, service, reachesEveryBundle, accessBundleIds } = await findReachableService(dto);
+    const { owner, service, reachesEveryBundle, accessBundleIds, grantedServiceIds } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
     }
@@ -437,6 +449,7 @@ export const agentVaultPersonalValueServiceFactory = ({
           {
             projectId: dto.projectId,
             callerAccessBundleIds: accessBundleIds,
+            callerGrantedServiceIds: grantedServiceIds,
             owner,
             reachesEveryBundle,
             serviceId: dto.serviceId

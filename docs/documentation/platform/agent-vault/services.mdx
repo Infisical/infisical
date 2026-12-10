@@ -5,9 +5,9 @@ description: "Anything an AI agent talks to during a session, such as an API, an
 
 A service is something your agent talks to during a [session](/documentation/platform/agent-vault/sessions), such as an API, an MCP server, a database, or an SSH server, that Agent Vault brokers credentials for. You store the real credential on the service, and the [proxy](/documentation/platform/agent-vault/proxies) adds it to the agent's requests to that service, or logs in with it. The agent can authenticate to the service without ever holding the credential.
 
-Each service belongs to an [Agent Vault project](/documentation/platform/agent-vault/projects). You define a service once, then add it to any number of [access bundles](/documentation/platform/agent-vault/access-bundles), and a session can use the services in its access bundle. For example, the **code-review** and **on-call** access bundles can both hold the same Slack service. You can also [pick services for a session](/documentation/platform/agent-vault/create-a-session#create-a-session-in-the-dashboard) one by one. An admin can send [inline services](/documentation/platform/agent-vault/inline-services) with a session.
+Each service belongs to an [Agent Vault project](/documentation/platform/agent-vault/projects). You define a service once, then add it to any number of [access bundles](/documentation/platform/agent-vault/access-bundles), and a session can use the services in its access bundle. For example, the **code-review** and **on-call** access bundles can both hold the same Slack service. You can also [pick services for a session](/documentation/platform/agent-vault/create-a-session#create-a-session-in-the-dashboard) one by one, from your access bundles or from the services [granted to you directly](#direct-grants). An admin can send [inline services](/documentation/platform/agent-vault/inline-services) with a session.
 
-Every project member can open the **Services** page. A member sees the services that their access bundles give them, and [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin sees every service in the project.
+Every project member can open the **Services** page. A member sees the services that their access bundles and direct grants give them, and [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the services that need them. An admin sees every service in the project.
 
 <Frame>
   <img src="/images/platform/agent-vault/services.png" alt="The Services page of the Engineering Agents project. The table lists each service with its type, target, and the access bundles that hold it, such as github in engineering, on-call, and release, with github and notion marked Requires Setup." />
@@ -15,7 +15,7 @@ Every project member can open the **Services** page. A member sees the services 
 
 ## Prerequisites
 
-- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, to add, edit, and delete services, and to add them to access bundles
+- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, to add, edit, and delete services, to add them to access bundles, and to grant them directly
 
 ## Service types
 
@@ -46,7 +46,7 @@ You choose a service's type when you pick its template:
     Optionally, on the **Hook** step, pick the [hook](/documentation/platform/agent-vault/hooks#attach-a-hook-to-a-service) that checks this service's requests.
   </Step>
   <Step>
-    On the **Review** step, select **Add Service**. The service appears in the list, and agents can use it once you [add it to an access bundle](#add-a-service-to-an-access-bundle).
+    On the **Review** step, select **Add Service**. The service appears in the list, and agents can use it once you [add it to an access bundle](#add-a-service-to-an-access-bundle) or [grant it to someone directly](#grant-a-service-directly).
   </Step>
 </Steps>
 
@@ -74,6 +74,48 @@ An access bundle can't hold two services that cover the same host with the same 
 
 To add services through the API, call the [Add services to access bundle](/api-reference/endpoints/agent-vault-access-bundles/add-services) endpoint with up to 25 service IDs.
 
+## Direct grants
+
+A direct grant lets a user, group, or machine identity use one service without an access bundle. With a direct grant, they can pick the service for a session when they [create the session](/documentation/platform/agent-vault/create-a-session), in the dashboard or through the API. A direct grant doesn't add the service to any access bundle, so sessions created with only an access bundle don't get the service.
+
+<Note>
+You can grant and revoke a service directly only in the new UI. To switch, go to **Personal Settings** > **General** and select **Switch to new UI**. If you stay on the classic UI, use the API.
+</Note>
+
+### Grant a service directly
+
+<Steps>
+  <Step>
+    Make sure the user, group, or machine identity is a member of the Agent Vault project. If not, [add them to the project](/documentation/platform/agent-vault/access-control#adding-members).
+  </Step>
+  <Step>
+    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+  </Step>
+  <Step>
+    Under **Not granted**, find the user, group, or machine identity, and select **Grant access** next to it. The change saves right away. A badge on a row shows when that member can already use the service through an access bundle, a group, or the **Admin** role.
+  </Step>
+</Steps>
+
+To grant a service through the API, call the [Grant service](/api-reference/endpoints/agent-vault-services/add-members) endpoint with the IDs of the users, groups, and machine identities in `userIds`, `groupIds`, and `machineIdentityIds`.
+
+### Revoke a direct grant
+
+Revoking a direct grant doesn't change access through an access bundle. If the direct grant was someone's only access to the service, their sessions stop getting the service's credential within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval), and Infisical deletes their [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for it.
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **All resources** > **Services**, open the service's actions menu, and select **Manage access**.
+  </Step>
+  <Step>
+    Under **Granted**, open the actions menu next to the user, group, or machine identity, and select **Revoke access**.
+  </Step>
+  <Step>
+    Select **Revoke access** again to confirm.
+  </Step>
+</Steps>
+
+To revoke direct grants through the API, call the [Revoke service members](/api-reference/endpoints/agent-vault-services/revoke-members) endpoint.
+
 ## Edit a service
 
 To edit a service, go to **Services**, open the service's actions menu, and select **Edit**. A change to a service applies in every access bundle that holds it. To let your own server allow or refuse the agent's requests or connections to the service, pick a [hook](/documentation/platform/agent-vault/hooks#attach-a-hook-to-a-service) on the **Hook** step. The hook checks the service in every session that uses it.
@@ -83,9 +125,9 @@ To edit a service, go to **Services**, open the service's actions menu, and sele
 Open the service's actions menu and select one of these:
 
 - **Remove From Bundle**, on an access bundle's page, takes the service out of that access bundle only (the service stays in the project)
-- **Delete**, on the **Services** page, deletes the service from the project and from every access bundle that holds it
+- **Delete**, on the **Services** page, deletes the service from the project and from every access bundle that holds it, and revokes its direct grants
 
-Sessions stop getting the service's credential within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval). If a member can no longer reach the service through any access bundle, Infisical also deletes their [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for it.
+Sessions stop getting the service's credential within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval). If a member can no longer reach the service through an access bundle or a direct grant, Infisical also deletes their [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for it.
 
 ## Service names
 

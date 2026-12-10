@@ -8,6 +8,7 @@ import {
   TAccessBundlePermissionService,
   TAgentVaultGrantedReachability,
   TAgentVaultPermission,
+  TAgentVaultReach,
   TAgentVaultReachability,
   TGetAccessBundlePermissionInput
 } from "../../../ce/services/dependencies";
@@ -16,6 +17,16 @@ import {
 // AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE in ee/services/agent-vault, which the queries that lock or keep those role
 // rows read.
 const ROLES_REACHING_EVERY_BUNDLE: readonly string[] = [ProjectMembershipRole.Admin];
+
+const GRANTABLE_RESOURCE_TYPES = [
+  ResourceType.AgentVaultAccessBundle,
+  ResourceType.AgentVaultService,
+  ResourceType.AgentVaultSkill
+];
+
+type TResourceGrants = { accessBundleIds: string[]; serviceIds: string[]; skillIds: string[] };
+
+const NO_GRANTS: TResourceGrants = { accessBundleIds: [], serviceIds: [], skillIds: [] };
 
 export class AccessBundlePermissionService implements TAccessBundlePermissionService {
   constructor(
@@ -33,19 +44,18 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     projectId
   }: TGetAccessBundlePermissionInput): Promise<TAgentVaultReachability> {
     const { permission, reachesEveryBundle } = await this.load({ actor, projectId });
-    if (reachesEveryBundle) return { reachesEveryBundle, accessBundleIds: null, permission };
-
-    const { principal } = actor;
-    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) {
-      return { reachesEveryBundle: false, accessBundleIds: [], permission };
+    if (reachesEveryBundle) {
+      return { reachesEveryBundle, accessBundleIds: null, grantedServiceIds: null, grantedSkillIds: null, permission };
     }
 
-    const accessBundleIds = await this.findReachableAccessBundleIds({
-      projectId,
-      actor: Actor.restore({ type: principal.type, id: principal.id }),
-      groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
-    });
-    return { reachesEveryBundle: false, accessBundleIds, permission };
+    const grants = await this.findGrants({ actor, projectId, permission });
+    return {
+      reachesEveryBundle: false,
+      accessBundleIds: grants.accessBundleIds,
+      grantedServiceIds: grants.serviceIds,
+      grantedSkillIds: grants.skillIds,
+      permission
+    };
   }
 
   async getGrantedAccessBundlePermission({
@@ -53,50 +63,25 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     projectId
   }: TGetAccessBundlePermissionInput): Promise<TAgentVaultGrantedReachability> {
     const { permission, reachesEveryBundle } = await this.load({ actor, projectId });
-    const { principal } = actor;
-    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) {
-      return {
-        reachesEveryBundle,
-        accessBundleIds: reachesEveryBundle ? null : [],
-        grantedAccessBundleIds: [],
-        permission
-      };
-    }
-
-    const grantedAccessBundleIds = await this.findReachableAccessBundleIds({
-      projectId,
-      actor: Actor.restore({ type: principal.type, id: principal.id }),
-      groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
-    });
+    const grants = await this.findGrants({ actor, projectId, permission });
     return {
       reachesEveryBundle,
-      accessBundleIds: reachesEveryBundle ? null : grantedAccessBundleIds,
-      grantedAccessBundleIds,
+      accessBundleIds: reachesEveryBundle ? null : grants.accessBundleIds,
+      grantedServiceIds: reachesEveryBundle ? null : grants.serviceIds,
+      grantedSkillIds: reachesEveryBundle ? null : grants.skillIds,
+      grantedAccessBundleIds: grants.accessBundleIds,
+      heldServiceIds: grants.serviceIds,
+      heldSkillIds: grants.skillIds,
       permission
     };
   }
 
-  async findReachableAccessBundleIds({
-    projectId,
-    actor,
-    groupIds
-  }: {
+  async findReachableAccessBundleIds(input: {
     projectId: string;
     actor: TPrincipalActor;
     groupIds: string[];
   }): Promise<string[]> {
-    const memberships = await this.actorGrantsService.listResourceMemberships({
-      actor,
-      projectId,
-      resourceType: ResourceType.AgentVaultAccessBundle
-    });
-    const liveGroups = new Set(groupIds);
-    const reachable = memberships.filter((membership) => {
-      if (!membership.isActive) return false;
-      if (membership.viaGroupId) return liveGroups.has(membership.viaGroupId);
-      return true;
-    });
-    return [...new Set(reachable.map((membership) => membership.resourceId as string))];
+    return (await this.findLiveGrants(input)).accessBundleIds;
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -105,6 +90,64 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     if (b === null) return a;
     const inB = new Set(b);
     return a.filter((id) => inB.has(id));
+  }
+
+  intersectReach(a: TAgentVaultReach, b: TAgentVaultReach): TAgentVaultReach {
+    return {
+      accessBundleIds: this.intersectAccessBundleIds(a.accessBundleIds, b.accessBundleIds),
+      grantedServiceIds: this.intersectAccessBundleIds(a.grantedServiceIds, b.grantedServiceIds),
+      grantedSkillIds: this.intersectAccessBundleIds(a.grantedSkillIds, b.grantedSkillIds)
+    };
+  }
+
+  // Actors that aren't a user or identity hold no grants.
+  private async findGrants({
+    actor,
+    projectId,
+    permission
+  }: TGetAccessBundlePermissionInput & { permission: ProjectPermission }): Promise<TResourceGrants> {
+    const { principal } = actor;
+    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) return NO_GRANTS;
+    return this.findLiveGrants({
+      projectId,
+      actor: Actor.restore({ type: principal.type, id: principal.id }),
+      groupIds: AccessBundlePermissionService.liveGroupIdsFrom(permission.memberships)
+    });
+  }
+
+  // One read for bundle, service and skill grants, since resolve runs this on every poll.
+  private async findLiveGrants({
+    projectId,
+    actor,
+    groupIds
+  }: {
+    projectId: string;
+    actor: TPrincipalActor;
+    groupIds: string[];
+  }): Promise<TResourceGrants> {
+    const memberships = await this.actorGrantsService.listResourceMemberships({
+      actor,
+      projectId,
+      resourceTypes: GRANTABLE_RESOURCE_TYPES
+    });
+    const liveGroups = new Set(groupIds);
+    const live = memberships.filter((membership) => {
+      if (!membership.isActive) return false;
+      if (membership.viaGroupId) return liveGroups.has(membership.viaGroupId);
+      return true;
+    });
+    const idsOf = (resourceType: ResourceType) => [
+      ...new Set(
+        live
+          .filter((membership) => membership.resourceType === resourceType)
+          .map((membership) => membership.resourceId as string)
+      )
+    ];
+    return {
+      accessBundleIds: idsOf(ResourceType.AgentVaultAccessBundle),
+      serviceIds: idsOf(ResourceType.AgentVaultService),
+      skillIds: idsOf(ResourceType.AgentVaultSkill)
+    };
   }
 
   private async load({ actor, projectId }: TGetAccessBundlePermissionInput) {

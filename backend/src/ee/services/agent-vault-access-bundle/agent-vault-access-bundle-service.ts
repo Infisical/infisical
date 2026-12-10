@@ -2,13 +2,11 @@ import { Knex } from "knex";
 
 import {
   AccessScope,
-  RESOURCE_SCOPE,
   ResourceType,
   TAgentVaultServiceCustomHeaders,
   TAgentVaultServices,
   TAgentVaultServiceSubstitutions,
-  TAgentVaultServiceVariableReferencesInsert,
-  TMemberships
+  TAgentVaultServiceVariableReferencesInsert
 } from "@app/db/schemas";
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -33,6 +31,13 @@ import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
 import { findOnBehalfOfListScope, TOnBehalfOfDeps } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
+import {
+  AGENT_VAULT_GRANTEE_ACTOR_TYPES,
+  agentVaultGrantFnsFactory,
+  agentVaultGrantScope,
+  revokedActorIdsOf,
+  TAgentVaultGrantTarget
+} from "../agent-vault-grant/agent-vault-grant-fns";
 import { TAgentVaultHookDALFactory } from "../agent-vault-hook/agent-vault-hook-dal";
 import {
   assertAgentVaultHooksOnPlan,
@@ -81,20 +86,14 @@ import {
   TAgentVaultVariableDALFactory
 } from "../agent-vault-variable/agent-vault-variable-dal";
 import { TAgentVaultOauthVariableConfig } from "../agent-vault-variable/agent-vault-variable-types";
-import {
-  agentVaultActorKey,
-  resolveAgentVaultActorNames,
-  TAgentVaultActorName,
-  TAgentVaultActorNameDALs
-} from "../agent-vault/agent-vault-actor-name-fns";
+import { TAgentVaultActorNameDALs } from "../agent-vault/agent-vault-actor-name-fns";
 import { describeConflict, findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
 import { TAgentVaultCredentialConfig } from "../agent-vault/agent-vault-credential-schemas";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import {
   AgentVaultCredentialType,
-  AgentVaultMemberType,
   AgentVaultOauthStatus,
-  AgentVaultResourceRole,
+  TAgentVaultActorColumn,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField,
@@ -107,7 +106,7 @@ import {
   toNativeTlsConfigInput
 } from "../agent-vault/agent-vault-native-config-schemas";
 import { ownerOrNullOf } from "../agent-vault/agent-vault-owner-fns";
-import { serviceIdsReachedThrough } from "../agent-vault/agent-vault-permission";
+import { heldReachOf, serviceIdsReachedThrough, TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import {
   assertCredentialTypeSupported,
   assertServiceFieldsSupported,
@@ -129,11 +128,7 @@ import {
   toStoredVariableReferences,
   toVariableReference
 } from "../agent-vault/agent-vault-variable-fns";
-import {
-  TAgentVaultAccessBundleActorRef,
-  TAgentVaultAccessBundleDALFactory,
-  TAgentVaultAccessBundleListRow
-} from "./agent-vault-access-bundle-dal";
+import { TAgentVaultAccessBundleDALFactory, TAgentVaultAccessBundleListRow } from "./agent-vault-access-bundle-dal";
 import {
   TAddMembersDTO,
   TAddBundleServicesDTO,
@@ -242,11 +237,8 @@ type TOauthVariablesById = ReadonlyMap<string, TAgentVaultOauthVariableRow>;
 // The old shape capped the array at 100 entries; the cap moves here now that the body is three lists.
 export const AGENT_VAULT_MAX_GRANTEES = 100;
 
-const ALL_GRANTEE_ACTOR_TYPES = [
-  AgentVaultMemberType.User,
-  AgentVaultMemberType.Group,
-  AgentVaultMemberType.MachineIdentity
-];
+// Every service and bundle, for a response that lists a service with all the bundles it is in.
+const EVERY_SERVICE: TAgentVaultServiceReach = { accessBundleIds: null, grantedServiceIds: null };
 
 export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBundleServiceFactoryDep) => {
   const {
@@ -264,178 +256,28 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     licenseService,
     agentVaultHookDAL,
     membershipDAL,
-    membershipRoleDAL,
     agentVaultMemberDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     agentVaultOauthService,
     userDAL,
-    groupDAL,
-    identityDAL,
     agentVaultDelegationDAL,
     orgDAL
   } = deps;
 
-  const bundleScope = (projectId: string, accessBundleId: string) => ({
-    scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
-    scopeProjectId: projectId,
-    scopeResourceType: ResourceType.AgentVaultAccessBundle,
-    scopeResourceId: accessBundleId
-  });
+  const bundleScope = (projectId: string, accessBundleId: string) =>
+    agentVaultGrantScope(projectId, ResourceType.AgentVaultAccessBundle, accessBundleId);
 
-  const toActorRef = (row: TMemberships): TAgentVaultAccessBundleActorRef => {
-    if (row.actorIdentityId) return { type: AgentVaultMemberType.MachineIdentity, id: row.actorIdentityId };
-    if (row.actorGroupId) return { type: AgentVaultMemberType.Group, id: row.actorGroupId };
-    return { type: AgentVaultMemberType.User, id: row.actorUserId ?? "" };
-  };
-
-  const toMember = (row: TMemberships) => ({
-    ...toActorRef(row),
-    grantedAt: row.createdAt
-  });
-
-  // actorName is for the audit body; the response schemas do not select it.
-  const withActorNames = <T extends TAgentVaultAccessBundleActorRef>(
-    members: T[],
-    nameByKey: Map<string, TAgentVaultActorName>
-  ) => members.map((member) => ({ ...member, actorName: nameByKey.get(agentVaultActorKey(member)) }));
-
-  type TGrantActorColumn = "actorUserId" | "actorIdentityId" | "actorGroupId";
-
-  type TGrantActor = { actorColumn: TGrantActorColumn; actorId: string };
-
-  const actorKey = ({ actorColumn, actorId }: TGrantActor) => `${actorColumn}:${actorId}`;
-
-  const ACTOR_TYPE_OF: Record<TGrantActorColumn, AgentVaultMemberType> = {
-    actorUserId: AgentVaultMemberType.User,
-    actorIdentityId: AgentVaultMemberType.MachineIdentity,
-    actorGroupId: AgentVaultMemberType.Group
-  };
-
-  const toActorRefFromGrant = ({ actorColumn, actorId }: TGrantActor): TAgentVaultAccessBundleActorRef => ({
-    type: ACTOR_TYPE_OF[actorColumn],
-    id: actorId
-  });
-
-  // Called before the write: a lookup that failed after commit would fail the request with the change made,
-  // and the retry finds the actor skipped, so that change would never be audited.
-  const resolveActorNames = (actors: TGrantActor[]) =>
-    resolveAgentVaultActorNames({ userDAL, groupDAL, identityDAL }, actors.map(toActorRefFromGrant));
-
-  const ACTOR_FIELD_OF: Record<TGrantActorColumn, "userId" | "identityId" | "groupId"> = {
-    actorUserId: "userId",
-    actorIdentityId: "identityId",
-    actorGroupId: "groupId"
-  };
-
-  const writeGrants = async (
-    {
-      projectId,
-      orgId,
-      accessBundleId,
-      actors
-    }: { projectId: string; orgId: string; accessBundleId: string; actors: TGrantActor[] },
-    tx: Knex
-  ) => {
-    const memberships = await membershipDAL.insertMany(
-      actors.map(({ actorColumn, actorId }) => ({
-        ...bundleScope(projectId, accessBundleId),
-        scopeOrgId: orgId,
-        [actorColumn]: actorId,
-        isActive: true
-      })),
-      tx
-    );
-    await membershipRoleDAL.insertMany(
-      memberships.map((membership) => ({ membershipId: membership.id, role: AgentVaultResourceRole.Consumer })),
-      tx
-    );
-    return memberships;
-  };
-
-  const isInProjectThroughGroup = async ({
+  const bundleGrantTarget = (projectId: string, bundleId: string, requestedId: string): TAgentVaultGrantTarget => ({
     projectId,
-    userId,
-    identityId
-  }: {
-    projectId: string;
-    userId?: string;
-    identityId?: string;
-  }) => {
-    const groups = userId
-      ? await userGroupMembershipDAL.find({ userId })
-      : await identityGroupMembershipDAL.find({ identityId: identityId! });
-    if (!groups.length) return false;
+    resourceType: ResourceType.AgentVaultAccessBundle,
+    resourceId: bundleId,
+    resourceNoun: "access bundle",
+    lockResource: (tx) => agentVaultAccessBundleDAL.lockByIdInProject({ id: bundleId, projectId }, tx),
+    notFoundMessage: `Access bundle with ID '${requestedId}' not found`
+  });
 
-    const viaGroup = await membershipDAL.find({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      $in: { actorGroupId: groups.map((group) => group.groupId) }
-    });
-    return viaGroup.length > 0;
-  };
-
-  const assertActorInProject = async ({
-    projectId,
-    userId,
-    identityId,
-    groupId
-  }: {
-    projectId: string;
-    userId?: string;
-    identityId?: string;
-    groupId?: string;
-  }) => {
-    const membership = await membershipDAL.findOne({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      ...(userId ? { actorUserId: userId } : {}),
-      ...(identityId ? { actorIdentityId: identityId } : {}),
-      ...(groupId ? { actorGroupId: groupId } : {})
-    });
-
-    if (membership) return;
-
-    // Named, because a batch grant rejects on the first offender and the caller would otherwise have to bisect.
-    let actor = `group '${groupId}'`;
-    if (userId) actor = `user '${userId}'`;
-    else if (identityId) actor = `machine identity '${identityId}'`;
-
-    if (!groupId && (await isInProjectThroughGroup({ projectId, userId, identityId }))) {
-      throw new BadRequestError({
-        message: `The ${actor} is in this Agent Vault project through a group. Grant the access bundle to the group, or add them directly under Access Control first.`
-      });
-    }
-
-    throw new BadRequestError({
-      message: `The ${actor} is not a member of this Agent Vault project. Add them under Access Control first.`
-    });
-  };
-
-  const assertActorsInProject = async ({ projectId, actors }: { projectId: string; actors: TGrantActor[] }) => {
-    const idsByColumn = new Map<TGrantActorColumn, string[]>();
-    actors.forEach((actor) => {
-      idsByColumn.set(actor.actorColumn, [...(idsByColumn.get(actor.actorColumn) ?? []), actor.actorId]);
-    });
-
-    const found = new Set<string>();
-    await Promise.all(
-      [...idsByColumn].map(async ([actorColumn, actorIds]) => {
-        const rows = await membershipDAL.find({
-          scope: AccessScope.Project,
-          scopeProjectId: projectId,
-          $in: { [actorColumn]: actorIds }
-        });
-        rows.forEach((row) => found.add(actorKey({ actorColumn, actorId: row[actorColumn]! })));
-      })
-    );
-
-    // The single-actor check re-queries the first offender so the caller gets the specific reason, not just a count.
-    const missing = actors.find((actor) => !found.has(actorKey(actor)));
-    if (missing) {
-      await assertActorInProject({ projectId, [ACTOR_FIELD_OF[missing.actorColumn]]: missing.actorId });
-    }
-  };
+  const { writeGrants, addGrants, revokeGrants } = agentVaultGrantFnsFactory(deps);
 
   const getProjectCipher = (projectId: string) =>
     kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
@@ -1030,15 +872,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     onBehalfOf,
     ...page
   }: TListAccessBundlesDTO) => {
-    const { permission, accessBundleIds, grantedAccessBundleIds } =
-      await accessBundlePermissionService.getGrantedAccessBundlePermission({ actor: ctx, projectId });
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: ctx,
+      projectId
+    });
+    const { permission, accessBundleIds, grantedAccessBundleIds } = reachability;
     permission.assert({
       action: ProjectPermissionAgentVaultAccessBundleActions.Read,
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
     const { scopeIds, excludeIds, owner } = onBehalfOf
-      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerAccessBundleIds: accessBundleIds })
+      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerReach: reachability }).then((scope) => ({
+          ...scope,
+          scopeIds: scope.reach.accessBundleIds
+        }))
       : {
           // null is every bundle in the project, which only an admin reaches.
           scopeIds: granted ? grantedAccessBundleIds : accessBundleIds,
@@ -1148,7 +996,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       throw new BadRequestError({ message: `An access bundle named '${name}' already exists` });
     }
 
-    let creatorColumn: TGrantActorColumn | null = null;
+    let creatorColumn: TAgentVaultActorColumn | null = null;
     if (ctx.principal.type === ActorType.USER) creatorColumn = "actorUserId";
     else if (ctx.principal.type === ActorType.IDENTITY) creatorColumn = "actorIdentityId";
 
@@ -1166,7 +1014,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
               {
                 projectId,
                 orgId: ctx.org.id,
-                accessBundleId: bundle.id,
+                resourceType: ResourceType.AgentVaultAccessBundle,
+                resourceId: bundle.id,
                 actors: [{ actorColumn: creatorColumn, actorId: ctx.principal.id }]
               },
               tx
@@ -2635,7 +2484,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     }
   };
 
-  // Deleting a service takes its links, its members' values and its child rows with it, through the cascade.
+  // Deleting a service takes its links, its members' values and its child rows with it, through the cascade. Its grants
+  // have no foreign key, so they are deleted with it, under the service's row lock that granting it takes.
   const deleteService = async ({ serviceId, ...rest }: TDeleteServiceDTO) => {
     await requireServiceWrite(rest);
 
@@ -2647,7 +2497,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       loadTransformations([service]),
       agentVaultServiceDAL.findBundlesForServices([service.id], null)
     ]);
-    const deleted = await agentVaultServiceDAL.deleteById(service.id);
+    const deleted = await agentVaultServiceDAL.transaction(async (tx) => {
+      const locked = await agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId: rest.projectId }, tx);
+      if (!locked) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
+      await membershipDAL.delete(agentVaultGrantScope(rest.projectId, ResourceType.AgentVaultService, service.id), tx);
+      return agentVaultServiceDAL.deleteById(service.id, tx);
+    });
     return {
       service: {
         ...projectService(
@@ -2662,8 +2517,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     };
   };
 
-  // The services the caller can see, each with the bundles they reach it through and their own setup status. A member
-  // sees a service only while a bundle they reach holds it.
+  // The services the caller can see, each with the bundles they reach it through, whether they hold a grant on it, and
+  // their own setup status. A member sees a service only while they hold a grant on it or a bundle that holds it.
   // personalValues describe the owner's values: the caller's, or the user a session on their behalf would be for.
   const $viewServices = async (
     {
@@ -2678,18 +2533,20 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       isOnBehalfOf?: boolean;
     },
     services: TAgentVaultCatalogService[],
-    accessBundleIds: string[] | null,
+    // grantedIds marks the services the reader holds a grant on; a response without the reader's reach leaves it out.
+    { reach, grantedIds }: { reach: TAgentVaultServiceReach; grantedIds?: string[] },
     visibility: ReturnType<typeof serviceVisibilityOf>
   ) => {
     const serviceIds = services.map((service) => service.id);
     const [transformations, bundlesByService, statuses] = await Promise.all([
       loadTransformations(services, undefined, { withVariableReferences: visibility.canReadVariables }),
-      agentVaultServiceDAL.findBundlesForServices(serviceIds, accessBundleIds),
+      agentVaultServiceDAL.findBundlesForServices(serviceIds, reach.accessBundleIds),
       owner && serviceIds.length
         ? agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
             owner,
-            accessBundleIds,
+            accessBundleIds: reach.accessBundleIds,
+            grantedServiceIds: reach.grantedServiceIds,
             includeUnlinked: true,
             withVariableReferences: !isOnBehalfOf
           })
@@ -2700,33 +2557,37 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ...visibility,
         status: statuses.find((entry) => entry.serviceId === service.id)
       }),
-      accessBundles: bundlesByService.get(service.id) ?? []
+      accessBundles: bundlesByService.get(service.id) ?? [],
+      ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));
   };
 
   const $readServicesAccess = async (dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) => {
-    const { permission, accessBundleIds, grantedAccessBundleIds } =
-      await accessBundlePermissionService.getGrantedAccessBundlePermission({
-        actor: dto.ctx,
-        projectId: dto.projectId
-      });
-    permission.assert({
+    const reachability = await accessBundlePermissionService.getGrantedAccessBundlePermission({
+      actor: dto.ctx,
+      projectId: dto.projectId
+    });
+    reachability.permission.assert({
       action: ProjectPermissionAgentVaultAccessBundleActions.Read,
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
-    return { accessBundleIds, grantedAccessBundleIds, visibility: serviceVisibilityOf(permission) };
+    return { reachability, visibility: serviceVisibilityOf(reachability.permission) };
   };
 
   // The list a member sets up their personal values from, so it can be narrowed to what still needs them. Setup is
-  // counted over the same bundles the list is scoped to, the way the bundle list counts it. On a user's behalf it lists
+  // counted over the same reach the list is scoped to, the way the bundle list counts it. On a user's behalf it lists
   // the services a session for them could name, scoped like the bundle list's on-behalf-of mode and set up with the
-  // user's personal values.
+  // user's personal values. `granted` keeps to what the caller holds a grant on, the service or a bundle with it, so an
+  // admin sees what they were given rather than everything they reach.
   const listServices = async ({ projectId, ctx, requiresSetup, granted, onBehalfOf, ...page }: TListServicesDTO) => {
-    const { accessBundleIds, grantedAccessBundleIds, visibility } = await $readServicesAccess({ projectId, ctx });
-    const { scopeIds: scopeBundleIds, owner } = onBehalfOf
-      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerAccessBundleIds: accessBundleIds })
-      : { scopeIds: granted ? grantedAccessBundleIds : accessBundleIds, owner: ownerOrNullOf(ctx) };
-    let serviceIds = await serviceIdsReachedThrough(agentVaultServiceDAL, scopeBundleIds);
+    const { reachability, visibility } = await $readServicesAccess({ projectId, ctx });
+    const { reach: scopeReach, owner } = onBehalfOf
+      ? await $onBehalfOfListScope({ projectId, ctx, onBehalfOf, callerReach: reachability })
+      : {
+          reach: granted ? heldReachOf(reachability) : reachability,
+          owner: ownerOrNullOf(ctx)
+        };
+    let serviceIds = await serviceIdsReachedThrough(agentVaultServiceDAL, scopeReach);
     let excludeServiceIds: string[] = [];
 
     if (requiresSetup !== undefined) {
@@ -2734,7 +2595,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         ? await agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
             owner,
-            accessBundleIds: scopeBundleIds,
+            accessBundleIds: scopeReach.accessBundleIds,
+            grantedServiceIds: scopeReach.grantedServiceIds,
             includeUnlinked: true,
             withVariableReferences: false
           })
@@ -2755,7 +2617,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const views = await $viewServices(
       { projectId, ctx, owner, isOnBehalfOf: Boolean(onBehalfOf) },
       services,
-      onBehalfOf ? scopeBundleIds : accessBundleIds,
+      onBehalfOf
+        ? { reach: scopeReach, grantedIds: scopeReach.grantedServiceIds ?? [] }
+        : { reach: reachability, grantedIds: reachability.heldServiceIds },
       visibility
     );
     return {
@@ -2774,11 +2638,18 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   };
 
   const getService = async ({ projectId, ctx, serviceId }: TServiceByIdDTO) => {
-    const { accessBundleIds, visibility } = await $readServicesAccess({ projectId, ctx });
+    const { reachability, visibility } = await $readServicesAccess({ projectId, ctx });
     const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
-    const [view] = service ? await $viewServices({ projectId, ctx }, [service], accessBundleIds, visibility) : [];
-    // A service no bundle the caller reaches holds reads like one that doesn't exist.
-    if (!view || (accessBundleIds && !view.accessBundles.length)) {
+    const [view] = service
+      ? await $viewServices(
+          { projectId, ctx },
+          [service],
+          { reach: reachability, grantedIds: reachability.heldServiceIds },
+          visibility
+        )
+      : [];
+    // A service the caller is granted neither directly nor through a bundle reads like one that doesn't exist.
+    if (!view || (reachability.accessBundleIds && !view.accessBundles.length && !view.isGranted)) {
       throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
     }
     return { service: view };
@@ -2851,7 +2722,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       throw err;
     }
     const services = result.added.length
-      ? await $viewServices(rest, result.added, null, serviceVisibilityOf(permission))
+      ? await $viewServices(rest, result.added, { reach: EVERY_SERVICE }, serviceVisibilityOf(permission))
       : [];
     return { services, skipped: result.skipped, accessBundle: { id: bundle.id, name: bundle.name } };
   };
@@ -2891,7 +2762,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       return row;
     });
 
-    const [view] = await $viewServices(rest, [service], null, serviceVisibilityOf(permission));
+    const [view] = await $viewServices(rest, [service], { reach: EVERY_SERVICE }, serviceVisibilityOf(permission));
     return { service: view, accessBundle: { id: bundle.id, name: bundle.name } };
   };
 
@@ -2904,7 +2775,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     return agentVaultAccessBundleDAL.findMembers({
       projectId: rest.projectId,
       orgId: rest.ctx.org.id,
-      accessBundleId: bundle.id,
+      resourceType: ResourceType.AgentVaultAccessBundle,
+      resourceId: bundle.id,
       actorType,
       search,
       limit,
@@ -2931,11 +2803,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     return agentVaultMemberDAL.findProductMembers({
       projectId: rest.projectId,
       orgId: rest.ctx.org.id,
-      actorTypes: actorType ? [actorType] : ALL_GRANTEE_ACTOR_TYPES,
+      actorTypes: actorType ? [actorType] : AGENT_VAULT_GRANTEE_ACTOR_TYPES,
       search,
       limit,
       offset,
-      excludeAccessBundleId: bundle.id
+      excludeGrantOn: { resourceType: ResourceType.AgentVaultAccessBundle, resourceId: bundle.id }
     });
   };
 
@@ -2946,71 +2818,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
-    const requested = new Map<string, TGrantActor>();
-    const byColumn: [TGrantActorColumn, string[]][] = [
-      ["actorUserId", userIds],
-      ["actorGroupId", groupIds],
-      ["actorIdentityId", machineIdentityIds]
-    ];
-    byColumn.forEach(([actorColumn, ids]) => {
-      ids.forEach((actorId) => {
-        const actor = { actorColumn, actorId };
-        requested.set(actorKey(actor), actor);
-      });
+    const outcome = await addGrants({
+      ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
+      orgId: rest.ctx.org.id,
+      actorIds: { userIds, groupIds, machineIdentityIds }
     });
-
-    const actors = [...requested.values()];
-    await assertActorsInProject({ projectId: rest.projectId, actors });
-    const nameByKey = await resolveActorNames(actors);
-
-    // The bundle row lock serializes grants for this bundle, so reading the existing ones inside it is
-    // enough to dedupe. The unique index per actor per bundle stays as the backstop, and its violation
-    // has to be caught outside the transaction.
-    const grant = () =>
-      membershipDAL.transaction(async (tx) => {
-        const locked = await agentVaultAccessBundleDAL.lockByIdInProject(
-          { id: bundle.id, projectId: rest.projectId },
-          tx
-        );
-        if (!locked) throw new NotFoundError({ message: `Access bundle with ID '${accessBundleId}' not found` });
-
-        const existing = await membershipDAL.find(bundleScope(rest.projectId, bundle.id), { tx });
-        const alreadyGranted = new Set(
-          existing.flatMap((row) => {
-            if (row.actorUserId) return [actorKey({ actorColumn: "actorUserId", actorId: row.actorUserId })];
-            if (row.actorIdentityId)
-              return [actorKey({ actorColumn: "actorIdentityId", actorId: row.actorIdentityId })];
-            if (row.actorGroupId) return [actorKey({ actorColumn: "actorGroupId", actorId: row.actorGroupId })];
-            return [];
-          })
-        );
-
-        const skipped = actors.filter((actor) => alreadyGranted.has(actorKey(actor))).map(toActorRefFromGrant);
-        const toGrant = actors.filter((actor) => !alreadyGranted.has(actorKey(actor)));
-        if (!toGrant.length) return { created: [] as TMemberships[], skipped };
-
-        const created = await writeGrants(
-          { projectId: rest.projectId, orgId: rest.ctx.org.id, accessBundleId: bundle.id, actors: toGrant },
-          tx
-        );
-        return { created, skipped };
-      });
-
-    let outcome: { created: TMemberships[]; skipped: TAgentVaultAccessBundleActorRef[] };
-    try {
-      outcome = await grant();
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: "That user, machine identity, or group already has this access bundle" });
-      }
-      throw err;
-    }
-
-    return {
-      members: withActorNames(outcome.created.map(toMember), nameByKey),
-      skipped: outcome.skipped,
-      accessBundleName: bundle.name
-    };
+    return { ...outcome, accessBundleName: bundle.name };
   };
 
   const revokeMembers = async ({
@@ -3026,66 +2839,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       subject: ProjectPermissionSub.AgentVaultAccessBundles
     });
 
-    const requested = new Map<string, TGrantActor>();
-    const byColumn: [TGrantActorColumn, string[]][] = [
-      ["actorUserId", userIds],
-      ["actorGroupId", groupIds],
-      ["actorIdentityId", machineIdentityIds]
-    ];
-    byColumn.forEach(([actorColumn, ids]) => {
-      ids.forEach((actorId) => requested.set(actorKey({ actorColumn, actorId }), { actorColumn, actorId }));
+    const outcome = await revokeGrants({
+      ...bundleGrantTarget(rest.projectId, bundle.id, accessBundleId),
+      actorIds: { userIds, groupIds, machineIdentityIds },
+      afterRevoke: (rows, tx) =>
+        clearPersonalValuesAfterRevoke(
+          { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+          { projectId: rest.projectId, accessBundleId: bundle.id, ...revokedActorIdsOf(rows) },
+          tx
+        )
     });
-    const actors = [...requested.values()];
-    const nameByKey = await resolveActorNames(actors);
-
-    // The same row lock the grant path takes, so a revoke cannot race a grant or a bundle delete.
-    const outcome = await membershipDAL.transaction(async (tx) => {
-      const locked = await agentVaultAccessBundleDAL.lockByIdInProject(
-        { id: bundle.id, projectId: rest.projectId },
-        tx
-      );
-      if (!locked) throw new NotFoundError({ message: `Access bundle with ID '${accessBundleId}' not found` });
-
-      const heldByKey = new Map<string, TMemberships>();
-      await Promise.all(
-        byColumn.map(async ([actorColumn, ids]) => {
-          if (!ids.length) return;
-          const rows = await membershipDAL.find(
-            { ...bundleScope(rest.projectId, bundle.id), $in: { [actorColumn]: ids } },
-            { tx }
-          );
-          rows.forEach((row) => {
-            const actorId = row[actorColumn];
-            if (actorId) heldByKey.set(actorKey({ actorColumn, actorId }), row);
-          });
-        })
-      );
-
-      const skipped = actors.filter((actor) => !heldByKey.has(actorKey(actor))).map(toActorRefFromGrant);
-      const held = actors.filter((actor) => heldByKey.has(actorKey(actor)));
-      if (!held.length) return { removed: [] as TMemberships[], skipped };
-
-      const rows = held.map((actor) => heldByKey.get(actorKey(actor))!);
-      await membershipDAL.delete({ $in: { id: rows.map((row) => row.id) } }, tx);
-      await clearPersonalValuesAfterRevoke(
-        { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
-        {
-          projectId: rest.projectId,
-          accessBundleId: bundle.id,
-          userIds: rows.flatMap((row) => (row.actorUserId ? [row.actorUserId] : [])),
-          identityIds: rows.flatMap((row) => (row.actorIdentityId ? [row.actorIdentityId] : [])),
-          groupIds: rows.flatMap((row) => (row.actorGroupId ? [row.actorGroupId] : []))
-        },
-        tx
-      );
-      return { removed: rows, skipped };
-    });
-
-    return {
-      members: withActorNames(outcome.removed.map(toActorRef), nameByKey),
-      skipped: outcome.skipped,
-      accessBundleName: bundle.name
-    };
+    return { ...outcome, accessBundleName: bundle.name };
   };
 
   return {

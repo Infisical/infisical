@@ -3,7 +3,7 @@ title: "Skills"
 description: "Instructions you keep in an Agent Vault project or send with a session, and install to your agents."
 ---
 
-A skill is a folder containing a `SKILL.md` file with metadata and instructions that tell an agent how to perform a specific task. If you add a skill to an [access bundle](/documentation/platform/agent-vault/access-bundles), the CLI installs the skill any time you run [`infisical agent-vault run`](/cli/reference#agent-vault-run) with that access bundle. You can also [give a session skills from the project one by one, or send skills with the session](#sessions).
+A skill is a folder containing a `SKILL.md` file with metadata and instructions that tell an agent how to perform a specific task. If you add a skill to an [access bundle](/documentation/platform/agent-vault/access-bundles), the CLI installs the skill any time you run [`infisical agent-vault run`](/cli/reference#agent-vault-run) with that access bundle. You can also [give a session skills from the project one by one, or send skills with the session](#sessions). To let someone give their sessions a skill that isn't in their access bundles, [grant them the skill directly](#direct-grants).
 
 <Tip>
 Skills follow the [Agent Skills](https://agentskills.io) format, so the same folder works in Claude Code, Codex, and any other agents that support it.
@@ -11,7 +11,7 @@ Skills follow the [Agent Skills](https://agentskills.io) format, so the same fol
 
 ## Prerequisites
 
-- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, to add, change, and delete skills, and to add them to access bundles
+- The [Admin role](/documentation/platform/agent-vault/access-control#product-membership) in your Agent Vault project, to add, change, and delete skills, to add them to access bundles, and to grant them directly
 - The [Infisical CLI](/cli/install) on each host where you start agents
 
 ## Skill format
@@ -105,7 +105,7 @@ If you self-host Infisical behind a reverse proxy or load balancer, set its requ
 
 To open a skill, go to **Skills** in your Agent Vault project and select the skill. You can also open it from an access bundle: in the **Skills** section, open the skill's actions menu and select **View Skill**.
 
-If you're a member of the project rather than an admin, open the skill from an access bundle that's granted to you. The **Skills** page is only for admins. With the CLI, run [`infisical agent-vault skills get`](/cli/reference#agent-vault-skills-get) to list the skills you can see, or pass a skill's name to see its files.
+If you're a member of the project rather than an admin, open the skill from an access bundle that's granted to you. In the classic UI, the **Skills** page is only for admins. To see a skill [granted to you directly](#direct-grants), go to **Skills** in the new UI. With the CLI, run [`infisical agent-vault skills get`](/cli/reference#agent-vault-skills-get) to list the skills you can see, or pass a skill's name to see its files.
 
 The skill opens in a side panel that shows the latest version of its files. To get a copy of the files, select **Options** in the panel, then select **Download**. Infisical downloads the files as a zip file, and scripts that are executable in Infisical stay executable. To download the files to a folder with the CLI instead, run [`infisical agent-vault skills pull`](/cli/reference#agent-vault-skills-pull).
 
@@ -242,7 +242,7 @@ To delete a skill and every version of it:
   </Tab>
 </Tabs>
 
-Infisical removes the skill from every access bundle and every session that has it.
+Infisical removes the skill from every access bundle and every session that has it, and revokes its direct grants.
 
 <Note>
 The CLI doesn't delete copies of the skill that were already installed. To stop agents from using the skill, delete the installed copies from each device.
@@ -276,13 +276,55 @@ To add skills through the API, call the [Add skills to access bundle](/api-refer
 
 In the access bundle's **Skills** section, open the skill's actions menu and select **Remove From Bundle**, then type the skill's name and select **Remove**. The CLI doesn't delete copies of the skill that it already installed, so to stop agents from using the skill, delete the installed copies.
 
+## Direct grants
+
+A direct grant lets a user, group, or machine identity use one skill without an access bundle. With a direct grant, they can [pick the skill for a session](#pick-skills-from-the-project). A direct grant doesn't add the skill to any access bundle, so sessions created with only an access bundle don't get the skill.
+
+<Note>
+You can grant and revoke a skill directly only in the new UI. To switch, go to **Personal Settings** > **General** and select **Switch to new UI**. If you stay on the classic UI, use the API.
+</Note>
+
+### Grant a skill directly
+
+<Steps>
+  <Step>
+    Make sure the user, group, or machine identity is a member of the Agent Vault project. If not, [add them to the project](/documentation/platform/agent-vault/access-control#adding-members).
+  </Step>
+  <Step>
+    In your Agent Vault project, go to **All resources** > **Skills**, open the skill's actions menu, and select **Manage access**.
+  </Step>
+  <Step>
+    Under **Not granted**, find the user, group, or machine identity, and select **Grant access** next to it. The change saves right away. A badge on a row shows when that member can already use the skill through an access bundle, a group, or the **Admin** role.
+  </Step>
+</Steps>
+
+To grant a skill through the API, call the [Grant skill](/api-reference/endpoints/agent-vault-skills/add-members) endpoint with the IDs of the users, groups, and machine identities in `userIds`, `groupIds`, and `machineIdentityIds`.
+
+### Revoke a direct grant
+
+Revoking a direct grant doesn't change access through an access bundle. If the direct grant was someone's only access to the skill, agents that start with their sessions afterwards don't get the skill.
+
+<Steps>
+  <Step>
+    In your Agent Vault project, go to **All resources** > **Skills**, open the skill's actions menu, and select **Manage access**.
+  </Step>
+  <Step>
+    Under **Granted**, open the actions menu next to the user, group, or machine identity, and select **Revoke access**.
+  </Step>
+  <Step>
+    Select **Revoke access** again to confirm.
+  </Step>
+</Steps>
+
+To revoke direct grants through the API, call the [Revoke skill members](/api-reference/endpoints/agent-vault-skills/revoke-members) endpoint.
+
 ## Sessions
 
 Instead of an access bundle, or alongside it, you can give a session skills from the project and send skills with the session. An agent that you start with the session gets these skills along with the access bundle's. Infisical shows skills sent with a session as inline skills, both in the sessions table and under **Inline Skills** in the session's details.
 
 ### Pick skills from the project
 
-When you [create a session](/documentation/platform/agent-vault/create-a-session), pick skills under **Skills**, or list their names in `skills` through the API. Admins of the project can pick any of its skills. Anyone else can pick only the skills in the access bundles granted to them, directly or through a group.
+When you [create a session](/documentation/platform/agent-vault/create-a-session), pick skills under **Skills**, or list their names in `skills` through the API. Admins of the project can pick any of its skills. Anyone else can pick only the skills granted to them or to a group they're in, either [directly](#direct-grants) or through an access bundle.
 
 Each time an agent starts with the session, it gets the latest version of each skill you picked. If the user or machine identity that created the session loses access to a skill, or someone deletes the skill, agents that start afterwards don't get it.
 
@@ -352,6 +394,7 @@ Infisical writes an audit event when someone:
 
 - Creates, edits, renames, rolls back, or deletes a skill
 - Adds a skill to an access bundle or removes it from one
+- Grants a skill directly or revokes a direct grant on it
 - Opens a version of a skill
 
 When the CLI gets a session's skills, Infisical writes one event for the session that lists the version and SHA-256 checksum of each skill, and the access bundle each one came from (none for a skill picked from the project or sent with the session), so you can see which version each agent got. If the CLI got the skills through the proxy, the event shows the proxy's IP address.
@@ -360,6 +403,6 @@ To review these events, open **Audit Logs** in your Agent Vault project, or scop
 
 ## Limitations
 
-- **Installed skills stay on the host:** The CLI doesn't delete the skills it installs, so agents on the host can keep using a skill after the agent exits, or after you remove the skill from the access bundle, delete it, or rename it
+- **Installed skills stay on the host:** The CLI doesn't delete the skills it installs, so agents on the host can keep using a skill after the agent exits, or after you remove the skill from the access bundle, revoke a direct grant on it, delete it, or rename it
 - **Folders the CLI didn't install:** If a folder with the same name as a skill already exists and the CLI didn't install it, the CLI leaves the folder alone and warns you
 - **Proxies on an older Infisical CLI:** If the proxy can't pass skills on, the CLI downloads them from Infisical directly, so the agent's host needs to reach your Infisical instance until you update the CLI that runs the proxy (if you use EU Cloud or self-host Infisical, also pass your instance's URL with [`--domain`](/cli/reference#global-flags--flag-domain) when you start the agent with a session token)

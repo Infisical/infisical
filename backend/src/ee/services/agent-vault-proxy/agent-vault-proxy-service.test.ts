@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import type { TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { RuleViolationError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -32,11 +33,17 @@ const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
 const SERVER_URL = "https://mcp.linear.app/mcp";
 
-const intersectAccessBundleIds = (a: string[] | null, b: string[] | null) => {
+const intersectIds = (a: string[] | null, b: string[] | null) => {
   if (a === null) return b;
   if (b === null) return a;
   return a.filter((id) => b.includes(id));
 };
+
+const intersectReach = (a: TAgentVaultReach, b: TAgentVaultReach): TAgentVaultReach => ({
+  accessBundleIds: intersectIds(a.accessBundleIds, b.accessBundleIds),
+  grantedServiceIds: intersectIds(a.grantedServiceIds, b.grantedServiceIds),
+  grantedSkillIds: intersectIds(a.grantedSkillIds, b.grantedSkillIds)
+});
 
 const serviceRow = (overrides: Partial<TResolveServiceRow> = {}): TResolveServiceRow => ({
   id: SERVICE_ID,
@@ -225,9 +232,11 @@ const setup = (
           ]
         }) as never,
         reachesEveryBundle: isOwnerAdmin,
-        accessBundleIds: isOwnerAdmin ? null : []
+        accessBundleIds: isOwnerAdmin ? null : [],
+        grantedServiceIds: isOwnerAdmin ? null : [],
+        grantedSkillIds: isOwnerAdmin ? null : []
       }),
-      intersectAccessBundleIds
+      intersectReach
     },
     actorContextService: {
       forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
@@ -604,6 +613,7 @@ describe("resolve for a session on a user's behalf", () => {
   type TActorSetup = {
     isAdmin?: boolean;
     grants?: string[];
+    serviceGrants?: string[];
     isActive?: boolean;
     canRead?: boolean;
     isMember?: boolean;
@@ -674,7 +684,7 @@ describe("resolve for a session on a user's behalf", () => {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
       },
       accessBundlePermissionService: {
-        intersectAccessBundleIds,
+        intersectReach,
         getAccessBundlePermission: async ({ actor: actorCtx }) => {
           const subject = actor(actorCtx.principal.id);
           if (subject.isMember === false) {
@@ -699,7 +709,8 @@ describe("resolve for a session on a user's behalf", () => {
             }) as never,
             reachesEveryBundle: isAdmin,
             accessBundleIds: isAdmin ? null : granted,
-            grantedAccessBundleIds: granted
+            grantedServiceIds: isAdmin ? null : (subject.serviceGrants ?? []),
+            grantedSkillIds: isAdmin ? null : []
           };
         }
       },
@@ -719,9 +730,15 @@ describe("resolve for a session on a user's behalf", () => {
     });
     const resolve = () =>
       service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false });
-    const reachedBundles = () =>
-      (findResolvableServices.mock.calls[0] as unknown as [{ accessBundleIds: string[] | null }])[0].accessBundleIds;
-    return { service, resolve, reachedBundles, findPersonalValues };
+    const reachedScope = () =>
+      (
+        findResolvableServices.mock.calls[0] as unknown as [
+          { accessBundleIds: string[] | null; grantedServiceIds: string[] | null }
+        ]
+      )[0];
+    const reachedBundles = () => reachedScope().accessBundleIds;
+    const reachedServiceGrants = () => reachedScope().grantedServiceIds;
+    return { service, resolve, reachedBundles, reachedServiceGrants, findPersonalValues };
   };
 
   test("the services list names the user the session is for, whose personal values it uses", async () => {
@@ -760,10 +777,24 @@ describe("resolve for a session on a user's behalf", () => {
     expect(reachedBundles()).toEqual(["bundle-b"]);
   });
 
+  test("a service granted directly is reached only when both hold that grant, not through a bundle on one side", async () => {
+    const { resolve, reachedBundles, reachedServiceGrants } = setupOnBehalfOf({
+      user: { grants: ["bundle-a"], serviceGrants: ["service-shared", "service-user-only"] },
+      identity: { grants: ["bundle-b"], serviceGrants: ["service-shared", "service-identity-only"] }
+    });
+    await resolve();
+    expect(reachedBundles()).toEqual([]);
+    expect(reachedServiceGrants()).toEqual(["service-shared"]);
+  });
+
   test("an admin on either side leaves the other side's reach", async () => {
-    const adminIdentity = setupOnBehalfOf({ user: { grants: ["bundle-a"] }, identity: { isAdmin: true } });
+    const adminIdentity = setupOnBehalfOf({
+      user: { grants: ["bundle-a"], serviceGrants: ["service-user"] },
+      identity: { isAdmin: true }
+    });
     await adminIdentity.resolve();
     expect(adminIdentity.reachedBundles()).toEqual(["bundle-a"]);
+    expect(adminIdentity.reachedServiceGrants()).toEqual(["service-user"]);
 
     const adminUser = setupOnBehalfOf({ user: { isAdmin: true }, identity: { grants: ["bundle-c"] } });
     await adminUser.resolve();

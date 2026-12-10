@@ -91,13 +91,13 @@ type TFindProductMembersDTO = {
   search?: string;
   limit: number;
   offset: number;
-  // Set to list the members who could still be granted that bundle.
-  excludeAccessBundleId?: string;
+  // Set to list the members who could still be granted this bundle, service or skill.
+  excludeGrantOn?: { resourceType: ResourceType; resourceId: string };
   // Set to list the members who could still be added to that delegation.
   excludeDelegationId?: string;
 };
 
-type TFindAvailableActorsDTO = Omit<TFindProductMembersDTO, "excludeAccessBundleId" | "excludeDelegationId">;
+type TFindAvailableActorsDTO = Omit<TFindProductMembersDTO, "excludeGrantOn" | "excludeDelegationId">;
 
 export const agentVaultMemberDALFactory = (db: TDbClient) => {
   const findProductMembers = async (
@@ -108,7 +108,7 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
       search,
       limit,
       offset,
-      excludeAccessBundleId,
+      excludeGrantOn,
       excludeDelegationId
     }: TFindProductMembersDTO,
     tx?: Knex
@@ -122,8 +122,8 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
         conn(TableName.Membership)
           .where(`${TableName.Membership}.scope`, RESOURCE_SCOPE)
           .where(`${TableName.Membership}.scopeProjectId`, projectId)
-          .where(`${TableName.Membership}.scopeResourceType`, ResourceType.AgentVaultAccessBundle)
-          .where(`${TableName.Membership}.scopeResourceId`, excludeAccessBundleId!)
+          .where(`${TableName.Membership}.scopeResourceType`, excludeGrantOn!.resourceType)
+          .where(`${TableName.Membership}.scopeResourceId`, excludeGrantOn!.resourceId)
           .whereNotNull(`${TableName.Membership}.${column}`)
           .select(column);
 
@@ -144,7 +144,7 @@ export const agentVaultMemberDALFactory = (db: TDbClient) => {
               void typeQb.whereNotNull(`${TableName.Membership}.${column}`);
               // Inside the block, where the column is known non-null: a bare whereNotIn would read
               // NULL NOT IN (...) as NULL for the other two types and drop every one of their rows.
-              if (excludeAccessBundleId) {
+              if (excludeGrantOn) {
                 void typeQb.whereNotIn(`${TableName.Membership}.${column}`, alreadyGranted(column));
               }
             });

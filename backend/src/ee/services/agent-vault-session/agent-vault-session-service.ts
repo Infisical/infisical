@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAccessBundlePermissionService, TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -41,7 +41,13 @@ import { TAgentVaultVariableDALFactory } from "../agent-vault-variable/agent-vau
 import { findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
 import { isForeignKeyViolation } from "../agent-vault/agent-vault-db-error-fns";
 import { AgentVaultMemberType, AgentVaultServiceType, AgentVaultSessionScope } from "../agent-vault/agent-vault-enums";
-import { serviceIdsReachedThrough, skillIdsReachedThrough } from "../agent-vault/agent-vault-permission";
+import {
+  reachesNothing,
+  serviceIdsReachedThrough,
+  skillIdsReachedThrough,
+  TAgentVaultServiceReach,
+  TAgentVaultSkillReach
+} from "../agent-vault/agent-vault-permission";
 import { TAgentVaultSessionAccessBundleDALFactory } from "./agent-vault-session-access-bundle-dal";
 import { TAgentVaultSessionDALFactory, TAgentVaultSessionListRow } from "./agent-vault-session-dal";
 import {
@@ -270,11 +276,7 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   // An inline service's OAuth variable key is a variable read, as on a bundle's services.
-  const findSessionServices = (
-    sessionIds: string[],
-    readerAccessBundleIds: string[] | null,
-    permission: ProjectPermission
-  ) => {
+  const findSessionServices = (sessionIds: string[], readerReach: TAgentVaultReach, permission: ProjectPermission) => {
     const canReadVariables = permission.can({
       action: ProjectPermissionAgentVaultVariableActions.Read,
       subject: ProjectPermissionSub.AgentVaultVariables
@@ -297,7 +299,7 @@ export const agentVaultSessionServiceFactory = ({
         return rows;
       },
       loadListed: (ids) => agentVaultSessionServiceDAL.findSummariesBySessionIds(ids),
-      loadReachableIds: () => serviceIdsReachedThrough(agentVaultServiceDAL, readerAccessBundleIds),
+      loadReachableIds: () => serviceIdsReachedThrough(agentVaultServiceDAL, readerReach),
       fromInline: (row): TAgentVaultSessionServiceSummary => ({
         ...toInlineServiceSummary(row, oauthVariables, hookNames),
         isInline: true
@@ -313,12 +315,12 @@ export const agentVaultSessionServiceFactory = ({
     });
   };
 
-  const findSessionSkills = (sessionIds: string[], readerAccessBundleIds: string[] | null) =>
+  const findSessionSkills = (sessionIds: string[], readerReach: TAgentVaultReach) =>
     findSessionEntries({
       sessionIds,
       loadInline: (ids) => agentVaultSessionInlineSkillDAL.findSummariesBySessionIds(ids),
       loadListed: (ids) => agentVaultSessionSkillDAL.findSummariesBySessionIds(ids),
-      loadReachableIds: () => skillIdsReachedThrough(agentVaultSkillBundleDAL, readerAccessBundleIds),
+      loadReachableIds: () => skillIdsReachedThrough(agentVaultSkillBundleDAL, readerReach),
       fromInline: (row): TAgentVaultSessionSkillSummary => toInlineSkillSummary(row),
       fromListed: ({ id, name, description }): TAgentVaultSessionSkillSummary => ({
         id,
@@ -330,13 +332,13 @@ export const agentVaultSessionServiceFactory = ({
 
   const withSessionServicesAndSkills = async <T extends { id: string }>(
     sessions: T[],
-    readerAccessBundleIds: string[] | null,
+    readerReach: TAgentVaultReach,
     permission: ProjectPermission
   ) => {
     const sessionIds = sessions.map((session) => session.id);
     const [servicesOf, skillsOf] = await Promise.all([
-      findSessionServices(sessionIds, readerAccessBundleIds, permission),
-      findSessionSkills(sessionIds, readerAccessBundleIds)
+      findSessionServices(sessionIds, readerReach, permission),
+      findSessionSkills(sessionIds, readerReach)
     ]);
     return sessions.map((session) => ({ ...session, services: servicesOf(session.id), skills: skillsOf(session.id) }));
   };
@@ -360,12 +362,12 @@ export const agentVaultSessionServiceFactory = ({
 
   const withServicesSkillsAndMetadata = async <T extends { id: string }>(
     sessions: T[],
-    readerAccessBundleIds: string[] | null,
+    readerReach: TAgentVaultReach,
     permission: ProjectPermission
   ) => {
     const sessionIds = sessions.map((session) => session.id);
     const [withServices, metadataBySession, llmUsageOf] = await Promise.all([
-      withSessionServicesAndSkills(sessions, readerAccessBundleIds, permission),
+      withSessionServicesAndSkills(sessions, readerReach, permission),
       findSessionMetadata(sessionIds),
       findLlmUsage(sessionIds)
     ]);
@@ -502,11 +504,11 @@ export const agentVaultSessionServiceFactory = ({
       ? await agentVaultServiceDAL.findCatalogByNames({ projectId, names: serviceEntries.map(({ name }) => name) })
       : [];
     const servicesByName = new Map(listedServices.map((service) => [service.name, service]));
-    // A service is listed through the bundles it is in, the same reach a session's bundle needs. An unknown name reads
-    // like one out of reach, so the error never confirms that a service exists.
-    const firstUnreachableService = async (reachableBundleIds: string[] | null) => {
+    // A service is listed through a grant on it or a bundle it is in, the bundle being the same reach a session's bundle
+    // needs. An unknown name reads like one out of reach, so the error never confirms that a service exists.
+    const firstUnreachableService = async (reach: TAgentVaultServiceReach) => {
       if (!serviceEntries.length) return undefined;
-      const reachableIds = await serviceIdsReachedThrough(agentVaultServiceDAL, reachableBundleIds);
+      const reachableIds = await serviceIdsReachedThrough(agentVaultServiceDAL, reach);
       const reachable = reachableIds === null ? null : new Set(reachableIds);
       return serviceEntries.find(({ name }) => {
         const service = servicesByName.get(name);
@@ -519,9 +521,9 @@ export const agentVaultSessionServiceFactory = ({
       : [];
     const skillsByName = new Map(listedSkills.map((skill) => [skill.name, skill]));
     // The same reach as a listed service.
-    const firstUnreachableSkill = async (reachableBundleIds: string[] | null) => {
+    const firstUnreachableSkill = async (reach: TAgentVaultSkillReach) => {
       if (!skillEntries.length) return undefined;
-      const reachableIds = await skillIdsReachedThrough(agentVaultSkillBundleDAL, reachableBundleIds);
+      const reachableIds = await skillIdsReachedThrough(agentVaultSkillBundleDAL, reach);
       const reachable = reachableIds === null ? null : new Set(reachableIds);
       return skillEntries.find(({ name }) => {
         const skill = skillsByName.get(name);
@@ -530,18 +532,15 @@ export const agentVaultSessionServiceFactory = ({
     };
 
     let onBehalfOfUser: Awaited<ReturnType<typeof resolveOnBehalfOfUser>> | null = null;
-    // The bundles resolve will reach for this session's owner: the caller's, or on a user's behalf the ones both reach.
-    let ownerReach: string[] | null;
+    // What resolve will reach for this session's owner: the caller's, or on a user's behalf what both reach the same way.
+    let ownerReach: TAgentVaultReach;
     if (onBehalfOf) {
-      // A session on a user's behalf can use only the bundles both the user and the identity reach. The delegation is
-      // checked first and the identity's own bundles next, so an identity learns nothing about who is in the org until
-      // an admin has delegated it and granted it the bundle it asks for.
+      // A session on a user's behalf can use only what both the user and the identity reach. The delegation is checked
+      // first and the identity's own grants next, so an identity learns nothing about who is in the org until an admin
+      // has delegated it and granted it what it asks for.
       const delegation = await findCallerDelegation({ agentVaultDelegationDAL }, { projectId, ctx });
-      const { accessBundleIds: identityReach } = await accessBundlePermissionService.getAccessBundlePermission({
-        actor: ctx,
-        projectId
-      });
-      const notGrantedToIdentity = firstUnreachable(identityReach);
+      const identityReach = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+      const notGrantedToIdentity = firstUnreachable(identityReach.accessBundleIds);
       if (notGrantedToIdentity) {
         throw new BadRequestError({
           name: "AccessBundleNotGranted",
@@ -552,23 +551,23 @@ export const agentVaultSessionServiceFactory = ({
       if (serviceOutOfIdentityReach) {
         throw new BadRequestError({
           name: "ServiceNotGranted",
-          message: `This machine identity can't use a service called '${serviceOutOfIdentityReach}'. A session on behalf of a user can use only services in an access bundle granted to both the user and the machine identity, so check the name, or ask an Agent Vault admin to grant the machine identity a bundle that holds it.`
+          message: `This machine identity can't use a service called '${serviceOutOfIdentityReach}'. A session on behalf of a user can use only services granted to both the user and the machine identity, so check the name, or ask an Agent Vault admin to grant the machine identity the service or an access bundle that holds it.`
         });
       }
       const skillOutOfIdentityReach = await firstUnreachableSkill(identityReach);
       if (skillOutOfIdentityReach) {
         throw new BadRequestError({
           name: "SkillNotGranted",
-          message: `This machine identity can't use a skill called '${skillOutOfIdentityReach}'. A session on behalf of a user can use only skills in an access bundle granted to both the user and the machine identity, so check the name, or ask an Agent Vault admin to grant the machine identity a bundle that holds it.`
+          message: `This machine identity can't use a skill called '${skillOutOfIdentityReach}'. A session on behalf of a user can use only skills granted to both the user and the machine identity, so check the name, or ask an Agent Vault admin to grant the machine identity the skill or an access bundle that holds it.`
         });
       }
-      // A request with only inline skills names nothing the checks above refuse, so without this an identity granted no
-      // bundle would reach the user lookup, whose answers tell who is in the org. The lists hold back the same way.
-      if (identityReach?.length === 0) {
+      // A request with only inline skills names nothing the checks above refuse, so without this an identity granted
+      // nothing would reach the user lookup, whose answers tell who is in the org. The lists hold back the same way.
+      if (reachesNothing(identityReach)) {
         throw new BadRequestError({
           name: "AccessBundleNotGranted",
           message:
-            "No access bundle in this project is granted to this machine identity. A session on behalf of a user needs at least one, even when it sends its own services or skills, so ask an Agent Vault admin to grant the machine identity a bundle."
+            "Nothing in this project is granted to this machine identity. A session on behalf of a user needs at least one access bundle, service or skill granted to it, even when it sends its own services or skills, so ask an Agent Vault admin to grant the machine identity one."
         });
       }
 
@@ -580,72 +579,65 @@ export const agentVaultSessionServiceFactory = ({
       // caller's permission metadata. Running the caller's check again, memoized so it costs no query, puts it back.
       await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
-      const notGrantedToUser = firstUnreachable(onBehalfOfUser.accessBundleIds);
+      const notGrantedToUser = firstUnreachable(onBehalfOfUser.reach.accessBundleIds);
       if (notGrantedToUser) {
         throw new BadRequestError({
           name: "AccessBundleNotGranted",
           message: `No access bundle named '${notGrantedToUser}' is granted to '${onBehalfOfUser.identifier}'. Check the name, or ask an Agent Vault admin to grant it to them.`
         });
       }
-      const serviceOutOfUserReach = await firstUnreachableService(onBehalfOfUser.accessBundleIds);
+      const serviceOutOfUserReach = await firstUnreachableService(onBehalfOfUser.reach);
       if (serviceOutOfUserReach) {
         throw new BadRequestError({
           name: "ServiceNotGranted",
-          message: `'${onBehalfOfUser.identifier}' can't use a service called '${serviceOutOfUserReach}'. Check the name, or ask an Agent Vault admin to grant them an access bundle that holds it.`
+          message: `'${onBehalfOfUser.identifier}' can't use a service called '${serviceOutOfUserReach}'. Check the name, or ask an Agent Vault admin to grant them the service or an access bundle that holds it.`
         });
       }
-      const skillOutOfUserReach = await firstUnreachableSkill(onBehalfOfUser.accessBundleIds);
+      const skillOutOfUserReach = await firstUnreachableSkill(onBehalfOfUser.reach);
       if (skillOutOfUserReach) {
         throw new BadRequestError({
           name: "SkillNotGranted",
-          message: `'${onBehalfOfUser.identifier}' can't use a skill called '${skillOutOfUserReach}'. Check the name, or ask an Agent Vault admin to grant them an access bundle that holds it.`
+          message: `'${onBehalfOfUser.identifier}' can't use a skill called '${skillOutOfUserReach}'. Check the name, or ask an Agent Vault admin to grant them the skill or an access bundle that holds it.`
         });
       }
-      // Resolve reaches only the bundles both of them are granted, so a service each reaches through a different bundle
-      // would never arrive. The skills fetch reaches the same bundles.
-      ownerReach = accessBundlePermissionService.intersectAccessBundleIds(
-        identityReach,
-        onBehalfOfUser.accessBundleIds
-      );
+      // Resolve reaches a service only the way both of them do, through a bundle granted to both or a grant on the
+      // service held by both, so a service each reaches another way would never arrive. The skills fetch is the same.
+      ownerReach = accessBundlePermissionService.intersectReach(identityReach, onBehalfOfUser.reach);
       const serviceOutOfSharedReach = await firstUnreachableService(ownerReach);
       if (serviceOutOfSharedReach) {
         throw new BadRequestError({
           name: "ServiceNotGranted",
-          message: `The service '${serviceOutOfSharedReach}' isn't in an access bundle granted to both this machine identity and '${onBehalfOfUser.identifier}'. A session on behalf of a user can use only services in an access bundle granted to both.`
+          message: `The service '${serviceOutOfSharedReach}' isn't granted to both this machine identity and '${onBehalfOfUser.identifier}' the same way. A session on behalf of a user can use only services both are granted directly or through the same access bundle.`
         });
       }
       const skillOutOfSharedReach = await firstUnreachableSkill(ownerReach);
       if (skillOutOfSharedReach) {
         throw new BadRequestError({
           name: "SkillNotGranted",
-          message: `The skill '${skillOutOfSharedReach}' isn't in an access bundle granted to both this machine identity and '${onBehalfOfUser.identifier}'. A session on behalf of a user can use only skills in an access bundle granted to both.`
+          message: `The skill '${skillOutOfSharedReach}' isn't granted to both this machine identity and '${onBehalfOfUser.identifier}' the same way. A session on behalf of a user can use only skills both are granted directly or through the same access bundle.`
         });
       }
     } else {
-      const { accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-        actor: ctx,
-        projectId
-      });
-      ownerReach = accessBundleIds;
-      const notGranted = firstUnreachable(accessBundleIds);
+      ownerReach = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+      const notGranted = firstUnreachable(ownerReach.accessBundleIds);
       if (notGranted) {
         throw new BadRequestError({
           name: "AccessBundleNotGranted",
           message: `No access bundle named '${notGranted}' is granted to you. Check the name, or ask an Agent Vault admin to grant it.`
         });
       }
-      const serviceOutOfReach = await firstUnreachableService(accessBundleIds);
+      const serviceOutOfReach = await firstUnreachableService(ownerReach);
       if (serviceOutOfReach) {
         throw new BadRequestError({
           name: "ServiceNotGranted",
-          message: `You can't use a service called '${serviceOutOfReach}'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it.`
+          message: `You can't use a service called '${serviceOutOfReach}'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it.`
         });
       }
-      const skillOutOfReach = await firstUnreachableSkill(accessBundleIds);
+      const skillOutOfReach = await firstUnreachableSkill(ownerReach);
       if (skillOutOfReach) {
         throw new BadRequestError({
           name: "SkillNotGranted",
-          message: `You can't use a skill called '${skillOutOfReach}'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it.`
+          message: `You can't use a skill called '${skillOutOfReach}'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it.`
         });
       }
     }
@@ -690,7 +682,7 @@ export const agentVaultSessionServiceFactory = ({
         if (!fresh) {
           throw new BadRequestError({
             name: "ServiceNotGranted",
-            message: `You can't use a service called '${service.name}'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it.`
+            message: `You can't use a service called '${service.name}'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it.`
           });
         }
         return { ...service, hostPattern: fresh.hostPattern ?? null };
@@ -718,11 +710,11 @@ export const agentVaultSessionServiceFactory = ({
       // Resolve lets an override win over an inline service of its name, so one that takes the name is refused here
       // rather than left out of the session without a word. A listed service that the session's bundle also holds is sent as
       // the bundle's, whose services the bundle check below covers.
-      if (preparedInlineServices.length && ownerReach !== null) {
+      if (preparedInlineServices.length && ownerReach.accessBundleIds !== null) {
         const overrides = await agentVaultResolveDAL.findServiceOverrides(
           {
             projectId,
-            accessBundleIds: ownerReach,
+            accessBundleIds: ownerReach.accessBundleIds,
             services: freshServices
               .filter(({ id }) => !throughBundleIds.has(id))
               .map(({ id, hostPattern }) => ({ id, hostPattern: hostPattern ?? null }))
@@ -891,7 +883,7 @@ export const agentVaultSessionServiceFactory = ({
           if (gone) {
             throw new BadRequestError({
               name: "SkillNotGranted",
-              message: `You can't use a skill called '${gone.skill.name}'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it.`
+              message: `You can't use a skill called '${gone.skill.name}'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it.`
             });
           }
           try {
@@ -984,10 +976,8 @@ export const agentVaultSessionServiceFactory = ({
     limit,
     offset
   }: TListSessionsDTO) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: ctx,
-      projectId
-    });
+    const reachability = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+    const { permission } = reachability;
     permission.assert({
       action: ProjectPermissionAgentVaultSessionActions.Read,
       subject: ProjectPermissionSub.AgentVaultSessions
@@ -1012,7 +1002,7 @@ export const agentVaultSessionServiceFactory = ({
     });
 
     return {
-      sessions: await withServicesSkillsAndMetadata(sessions.map(toSessionView), accessBundleIds, permission),
+      sessions: await withServicesSkillsAndMetadata(sessions.map(toSessionView), reachability, permission),
       totalCount
     };
   };
@@ -1038,10 +1028,8 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   const getSessionById = async ({ projectId, ctx, sessionId }: TGetSessionByIdDTO) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: ctx,
-      projectId
-    });
+    const reachability = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+    const { permission } = reachability;
     permission.assert({
       action: ProjectPermissionAgentVaultSessionActions.Read,
       subject: ProjectPermissionSub.AgentVaultSessions
@@ -1053,7 +1041,7 @@ export const agentVaultSessionServiceFactory = ({
 
     const [session] = await withServicesSkillsAndMetadata(
       [toSessionView(await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession }))],
-      accessBundleIds,
+      reachability,
       permission
     );
     return { session };
@@ -1118,10 +1106,8 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   const updateSession = async ({ projectId, ctx, sessionId, label, metadata }: TUpdateSessionDTO) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: ctx,
-      projectId
-    });
+    const reachability = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+    const { permission } = reachability;
     permission.assert({
       action: ProjectPermissionAgentVaultSessionActions.Edit,
       subject: ProjectPermissionSub.AgentVaultSessions
@@ -1169,7 +1155,7 @@ export const agentVaultSessionServiceFactory = ({
     const { previousLabel } = result.written;
     const currentLabel = label === undefined ? previousLabel : label;
     const [[view], llmUsageOf] = await Promise.all([
-      withSessionServicesAndSkills([toSessionView({ ...session, label: currentLabel })], accessBundleIds, permission),
+      withSessionServicesAndSkills([toSessionView({ ...session, label: currentLabel })], reachability, permission),
       findLlmUsage([session.id])
     ]);
     return {
