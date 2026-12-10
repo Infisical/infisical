@@ -323,9 +323,9 @@ The `v1beta1` CRDs split connection and authentication into two reusable objects
 
     Field notes:
 
-    - `identityIdRef` names the Secret (`name`, `namespace`) and the data key (`key`) holding the Identity ID. There is no inline `identityId` field in `v1beta1`.
-    - `serviceAccountRef` must name the `infisical-service-account` you created. The operator mints a fresh 10-minute token for it via the TokenRequest API on every login.
-    - `method` selects the authentication method; this guide uses `kubernetes`. See the [`InfisicalAuth` reference](/integrations/platforms/kubernetes/infisical-auth-crd) for the other methods.
+    - `identityIdRef` names the Secret (`name`, `namespace`) and the data key (`key`) that hold the Identity ID (`v1beta1` has no inline `identityId` field)
+    - `serviceAccountRef` must name the `infisical-service-account` you created
+    - `method` is the authentication method, `kubernetes` in this guide (the [`InfisicalAuth` reference](/integrations/platforms/kubernetes/infisical-auth-crd) lists the other methods)
 
     Apply the resource:
 
@@ -392,9 +392,12 @@ The [`InfisicalStaticSecret`](/integrations/platforms/kubernetes/infisical-stati
 
     Field notes:
 
-    - Each source sets exactly one of `projectSlug` or `projectId`, plus a required `environmentSlug` and `secretPath`. Setting both or neither project field makes the reconcile fail; the error surfaces in the resource's status conditions.
-    - `syncOptions.refreshInterval` is required. It takes the form `<number><unit>` with units `s`, `m`, `h`, `d`, or `w`, and must be at least 5 seconds. Set `instantUpdates: true` to also receive near-real-time updates over server-sent events; availability is plan-gated server-side.
-    - Each target requires `name`, `namespace`, `kind` (`Secret` or `ConfigMap`), and `creationPolicy`. `Owner` marks the managed object as owned by the CRD, so it is deleted with it; `Orphan` leaves the object behind. Targets can also apply templates to transform the data.
+    - Each source needs `environmentSlug`, `secretPath`, and exactly one of `projectSlug` or `projectId` (if you set both or neither, the sync fails and the resource's status conditions show the error)
+    - `syncOptions.refreshInterval` is required and takes a number followed by `s`, `m`, `h`, `d`, or `w`, with a minimum of 5 seconds
+    - `syncOptions.instantUpdates: true` adds near-real-time updates on top of the refresh interval (not available on every Infisical plan)
+    - Each target requires `name`, `namespace`, `kind` (`Secret` or `ConfigMap`), and `creationPolicy`
+    - `creationPolicy: Owner` makes the operator delete the managed object when you delete the resource, and `Orphan` leaves the object in place
+    - A target can also apply a [template](/integrations/platforms/kubernetes/infisical-static-secret-crd#templating) to transform the data
 
     Apply the resource:
 
@@ -541,13 +544,13 @@ The [`InfisicalStaticSecretPush`](/integrations/platforms/kubernetes/infisical-s
 
     Note the differences from the pull flow you built with `InfisicalStaticSecret`:
 
-    - The direction reverses: `sources.secrets` names the Kubernetes Secrets to read from, and each entry in `targets` names the Infisical project, environment, and path to push to.
-    - Each target sets exactly one of `projectSlug` or `projectId`. Setting both, or neither, makes the reconcile fail: `kubectl apply` still succeeds, and the error surfaces in the resource's status conditions.
-    - `syncOptions.refreshInterval` is optional. Without it, the operator pushes when you apply the resource and again whenever it or the source Secret changes.
-    - `updatePolicy: Replace` makes the operator overwrite values that already exist in Infisical. Set it to `None` to leave pre-existing Infisical secrets untouched.
-    - `deletionPolicy: Delete` makes the operator remove the pushed secrets from Infisical when you delete this CRD. This matters during cleanup.
-    - `Replace` and `Delete` are the defaults, so you can leave both out. They're set here to show what the cleanup step relies on.
-    - `sources.secrets[].name` must match the source secret you created (`push-secret-demo`).
+    - The direction reverses: `sources.secrets` names the Kubernetes Secrets to read from, and each entry in `targets` names the Infisical project, environment, and path to push to
+    - Each target sets exactly one of `projectSlug` or `projectId` (if you set both or neither, `kubectl apply` still succeeds, but the sync fails and the resource's status conditions show the error)
+    - `syncOptions.refreshInterval` is optional (without it, the operator pushes when you apply the resource and again whenever the resource or the source Secret changes)
+    - `updatePolicy: Replace` makes the operator overwrite secrets that already exist in Infisical (`None` leaves them unchanged)
+    - `deletionPolicy: Delete` makes the operator remove the pushed secrets from Infisical when you delete the resource
+    - `Replace` and `Delete` are the defaults (this example sets them to show what the cleanup step relies on)
+    - `sources.secrets[].name` must match the source secret you created (`push-secret-demo`)
 
     Apply the resource:
 
@@ -631,11 +634,11 @@ The [`InfisicalDynamicSecretLease`](/integrations/platforms/kubernetes/infisical
 
     Note for this CRD:
 
-    - `infisicalAuthRef` points at the `InfisicalAuth` you created earlier.
-    - `projectSlug`, `environmentSlug`, `secretPath`, and `name` live under `spec.dynamicSecret`.
-    - `revocationPolicy: Revoke` revokes the lease when you delete the resource, which matters for cleanup. It's the default.
-    - `ttl` is optional. When omitted, the operator sends no TTL and the lease uses the dynamic secret's own default TTL configured in Infisical.
-    - `creationPolicy: Owner` deletes the Kubernetes Secret along with the resource.
+    - `infisicalAuthRef` points at the `InfisicalAuth` you created earlier
+    - `projectSlug`, `environmentSlug`, `secretPath`, and `name` live under `spec.dynamicSecret`
+    - `revocationPolicy: Revoke` makes the operator revoke the lease when you delete the resource (`Revoke` is the default)
+    - `ttl` is optional (without it, the lease uses the default TTL set on the dynamic secret in Infisical)
+    - `creationPolicy: Owner` makes the operator delete the Kubernetes Secret when you delete the resource
 
     Apply the resource:
 
