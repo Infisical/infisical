@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { analytics } from "@app/lib/analytics";
+import { resolveFeatureFlagVariant } from "@app/lib/analytics/experiments/resolveFeatureFlagVariant";
 
 import { canPreviewV4States, readV4Flags, V4_FLAGS_CACHE_KEY, type V4Flags } from "./v4AppFlag";
 
@@ -26,15 +27,31 @@ let watching = false;
 const watchV4Flags = () => {
   if (watching) return;
   watching = true;
+  const client = analytics.getFeatureFlagClient();
   // Without PostHog no flag can be on. Dev and preview deploys keep a hand-set cache to preview the states.
-  if (!analytics.isFeedbackAvailable()) {
+  if (!client) {
     if (!canPreviewV4States()) writeV4Flags(null);
     return;
   }
-  analytics.onFeatureFlags((getFlag) =>
-    writeV4Flags({
-      prominentSwitch: getFlag(V4_FLAG_KEYS.prominentSwitch) === true,
-      defaultCohort: getFlag(V4_FLAG_KEYS.defaultCohort) === true
+  // A timeout or load error leaves the cached values in place rather than moving people between UIs.
+  const resolved: Partial<V4Flags> = {};
+  (Object.keys(V4_FLAG_KEYS) as (keyof V4Flags)[]).forEach((name) =>
+    resolveFeatureFlagVariant<boolean | undefined>({
+      client,
+      fallback: undefined,
+      featureFlag: V4_FLAG_KEYS[name],
+      resolve: (value) => value === true,
+      sendExposureEvent: false,
+      timeoutMs: 5000,
+      onResolved: (value) => {
+        if (value === undefined) return;
+        resolved[name] = value;
+        if (resolved.prominentSwitch !== undefined && resolved.defaultCohort !== undefined)
+          writeV4Flags({
+            prominentSwitch: resolved.prominentSwitch,
+            defaultCohort: resolved.defaultCohort
+          });
+      }
     })
   );
 };

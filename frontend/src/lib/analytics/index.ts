@@ -49,15 +49,11 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
-  onFeatureFlags(listener: (getFlag: (key: string) => unknown) => void) {
+  getFeatureFlagClient() {
     try {
-      const { api } = new Telemetry().getInstance();
-      api?.onFeatureFlags((_flags, _variants, context) => {
-        if (context?.errorsLoading) return;
-        listener((key) => api.getFeatureFlag(key, { send_event: false }));
-      });
-    } catch (error) {
-      console.error("PostHog", error);
+      return new Telemetry().getInstance().api ?? undefined;
+    } catch {
+      return undefined;
     }
   },
   captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
