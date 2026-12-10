@@ -371,6 +371,52 @@ describe("Imperva deployment mismatch", () => {
     expect(result.partialFailureMessage).toContain("does not cover every managed domain");
     expect(updateById.mock.calls[0][1]).toMatchObject({ syncStatus: "failed" });
   });
+
+  test("keeps the slot on the record of the certificate Imperva still serves", async () => {
+    const { impervaPkiSyncFactory } = await import("./imperva-pki-sync-fns");
+
+    impervaRequest.mockReset();
+    impervaRequest.mockImplementation((args: unknown) => {
+      const { method } = args as TRecordedRequest;
+      if (method === "GET") {
+        return Promise.resolve({
+          data: [{ authType: ImpervaCertificateAuthType.Ecc, customCertificateDetails: { hasMismatchSite: true } }]
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    const updateById = vi.fn();
+    const factory = impervaPkiSyncFactory({
+      certificateSyncDAL: {
+        findByPkiSyncId: vi
+          .fn()
+          .mockResolvedValue([{ id: "row-0", certificateId: "cert-old", externalIdentifier: "111:ECC" }]),
+        removeCertificates: vi.fn(),
+        addCertificates: vi.fn(),
+        findByPkiSyncAndCertificate: vi.fn().mockResolvedValue({ id: "row-1" }),
+        updateById,
+        updateSyncStatus: vi.fn(),
+        findExternalIdentifiersInUse: vi.fn().mockResolvedValue(new Set<string>()),
+        claimExternalIdentifier: vi.fn()
+      } as never,
+      certificateDAL: { findById: vi.fn().mockResolvedValue(undefined) } as never
+    });
+
+    await factory.syncCertificates(
+      {
+        id: "sync-1",
+        destination: "imperva",
+        projectId: "project-1",
+        destinationConfig: { siteId: "111", siteName: "waf.example.com" },
+        syncOptions: { canRemoveCertificates: true },
+        connection: { credentials: { apiId: "id", apiKey: "key" }, gatewayId: null, gatewayPoolId: null }
+      } as never,
+      { leaf: { cert: EC_CERT_PEM, privateKey: "key", certificateId: "cert-1" } } as never
+    );
+
+    expect(updateById).not.toHaveBeenCalledWith("row-0", { externalIdentifier: null });
+  });
 });
 
 describe("Imperva retry decisions", () => {

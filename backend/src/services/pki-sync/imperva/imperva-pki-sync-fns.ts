@@ -464,6 +464,7 @@ export const impervaPkiSyncFactory = ({
 
               for (const record of existingSyncRecords) {
                 if (
+                  !deploymentWarning &&
                   record.externalIdentifier === externalIdentifier &&
                   record.certificateId !== certificate.certificateId
                 ) {
