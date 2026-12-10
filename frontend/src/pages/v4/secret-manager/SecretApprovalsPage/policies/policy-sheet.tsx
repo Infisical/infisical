@@ -1047,6 +1047,24 @@ const PolicyForm = ({
     return parsed.success && submit(parsed.data);
   };
 
+  // Edit opens every step without validating it, so the primary button saves only on the last step and this one
+  // saves from the others; save checks every step and goes to the first that fails.
+  const saveFromAnyStep = isEdit && section < wizardSteps.length - 1 && (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      loading={saving}
+      onClick={async () => {
+        setSaving(true);
+        await save();
+        setSaving(false);
+      }}
+    >
+      Save changes
+    </Button>
+  );
+
   return (
     <FormProvider {...form}>
       <MultiStep
@@ -1063,25 +1081,7 @@ const PolicyForm = ({
         title={isEdit ? "Edit policy" : "Add policy"}
         completeLabel={isEdit ? "Save changes" : "Add policy"}
         onComplete={save}
-        // MultiStep's own primary button saves only on the last step, so edit offers Save changes on the others here.
-        footerStart={
-          isEdit && section < wizardSteps.length - 1 ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              loading={saving}
-              onClick={async () => {
-                setSaving(true);
-                await save();
-                setSaving(false);
-              }}
-            >
-              Save changes
-            </Button>
-          ) : undefined
-        }
-        // Edit opens every step freely; save checks them all and goes to the first that fails.
+        footerStart={saveFromAnyStep}
         steps={isEdit ? wizardSteps.map((step) => ({ ...step, validate: undefined })) : wizardSteps}
       />
     </FormProvider>
