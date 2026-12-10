@@ -288,7 +288,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         });
 
         await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toThrow(
-          /requires both to be the same key type/
+          "requires both to be the same key type"
         );
         expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).not.toHaveBeenCalled();
       }
@@ -1047,7 +1047,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       const result = await get();
 
       expect(result.microsoftAutoenrollmentUnsupportedReason).toMatch(
-        /Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority has an ECDSA P256 key, and Microsoft Autoenrollment requires both to be the same key type/
+        "Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority has an ECDSA P256 key, and Microsoft Autoenrollment requires both to be the same key type"
       );
     });
 
