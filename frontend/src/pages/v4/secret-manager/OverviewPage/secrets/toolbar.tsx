@@ -356,8 +356,6 @@ export function AddNewMenu({
           <Icon name="upload" />
           Upload secrets
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         <EnvironmentMenuItem
           label="Import secrets"
           icon={<ResourceKindIcon kind="import" />}
@@ -366,6 +364,8 @@ export function AddNewMenu({
           blockOf={(environment) => environmentBlockOf("import", environment)}
           onSelect={(environment) => onAdd("import", environment.value)}
         />
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         {item("dynamic", "Add dynamic secret", <ResourceKindIcon kind="dynamic" />)}
         {item("rotation", "Add secret rotation", <ResourceKindIcon kind="rotation" />)}
         <DropdownMenuItem onSelect={onAddProxiedService}>
