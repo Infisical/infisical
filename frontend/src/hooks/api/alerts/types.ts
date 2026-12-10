@@ -63,7 +63,8 @@ export const ALERT_RESOURCE_EVENT_TYPES: Record<AlertResourceType, AlertEventTyp
 export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [
   AlertResourceType.PamFolder,
   AlertResourceType.SecretSync,
-  AlertResourceType.SecretRotation
+  AlertResourceType.SecretRotation,
+  AlertResourceType.HoneyToken
 ];
 
 // Only secrets and secret scanning have a project-wide audience, so other resource types don't offer project
