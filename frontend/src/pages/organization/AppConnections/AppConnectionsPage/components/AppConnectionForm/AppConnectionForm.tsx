@@ -67,6 +67,7 @@ import { JenkinsConnectionForm } from "./JenkinsConnectionForm";
 import { JiraConnectionForm } from "./JiraConnectionForm";
 import { KeeperConnectionForm } from "./KeeperConnectionForm";
 import { KempLoadMasterConnectionForm } from "./KempLoadMasterConnectionForm";
+import { KubernetesConnectionForm } from "./KubernetesConnectionForm";
 import { LaravelForgeConnectionForm } from "./LaravelForgeConnectionForm";
 import { LdapConnectionForm } from "./LdapConnectionForm";
 import { LinearConnectionForm } from "./LinearConnectionForm";
@@ -437,6 +438,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <PowerDnsConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} />;
       default:
         throw new Error(`Unhandled App ${app}`);
     }
@@ -775,6 +778,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <PowerDnsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Venafi:
         return <VenafiConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.VenafiTpp:

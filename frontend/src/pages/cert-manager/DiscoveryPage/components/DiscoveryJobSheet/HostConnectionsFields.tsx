@@ -30,12 +30,18 @@ type TConnectionOption = Pick<TAvailableAppConnection, "id" | "name"> &
   Partial<TAvailableAppConnection>;
 
 type Props = {
-  app: AppConnection.SSH | AppConnection.WinRM;
+  app: AppConnection.SSH | AppConnection.WinRM | AppConnection.Kubernetes;
   connectionLabel: string;
-  capability: GatewayCapability.CertificateScan | GatewayCapability.WindowsCertificateScan;
+  capability: GatewayCapability;
+  targetNoun?: "server" | "cluster";
 };
 
-export const HostConnectionsFields = ({ app, connectionLabel, capability }: Props) => {
+export const HostConnectionsFields = ({
+  app,
+  connectionLabel,
+  capability,
+  targetNoun = "server"
+}: Props) => {
   const { currentProject } = useProject();
   const { control, getValues, setValue, setError } = useFormContext<THostDiscoveryJobForm>();
 
@@ -72,7 +78,7 @@ export const HostConnectionsFields = ({ app, connectionLabel, capability }: Prop
   const creation = useConnectionCreation(app, (connection) => {
     if (hasNoGateway(connection)) {
       setError("connections", {
-        message: `${connectionLabel} connection '${connection.name}' has no gateway. Add one to the connection to scan this server.`
+        message: `${connectionLabel} connection '${connection.name}' has no gateway. Add one to the connection to scan this ${targetNoun}.`
       });
       return;
     }
@@ -116,7 +122,7 @@ export const HostConnectionsFields = ({ app, connectionLabel, capability }: Prop
                   let unusableHint: string | null = null;
                   if (isMissingGateway(option)) {
                     unusableLabel = "No gateway";
-                    unusableHint = `This ${connectionLabel} connection has no gateway. Add one to the connection to scan this server.`;
+                    unusableHint = `This ${connectionLabel} connection has no gateway. Add one to the connection to scan this ${targetNoun}.`;
                   } else if (isGatewayOutdated(option)) {
                     unusableLabel = "Update gateway";
                     unusableHint =
@@ -145,7 +151,8 @@ export const HostConnectionsFields = ({ app, connectionLabel, capability }: Prop
               />
               {!error?.message && (
                 <FieldDescription>
-                  One connection per server. Only connections that use a gateway can be selected
+                  One connection per {targetNoun}. Only connections that use a gateway can be
+                  selected
                 </FieldDescription>
               )}
               <FieldError errors={[error]} />
