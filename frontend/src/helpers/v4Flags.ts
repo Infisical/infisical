@@ -11,6 +11,8 @@ export const V4_FLAG_KEYS = {
 } as const;
 
 const CHANGED_EVENT = "v4-flags-changed";
+const RETRY_LIMIT = 5;
+const RETRY_DELAY_MS = 30_000;
 
 const writeV4Flags = (flags: V4Flags | null) => {
   try {
@@ -33,27 +35,39 @@ const watchV4Flags = () => {
     if (!canPreviewV4States()) writeV4Flags(null);
     return;
   }
-  // A timeout or load error leaves the cached values in place rather than moving people between UIs.
-  const resolved: Partial<V4Flags> = {};
-  (Object.keys(V4_FLAG_KEYS) as (keyof V4Flags)[]).forEach((name) =>
-    resolveFeatureFlagVariant<boolean | undefined>({
-      client,
-      fallback: undefined,
-      featureFlag: V4_FLAG_KEYS[name],
-      resolve: (value) => value === true,
-      sendExposureEvent: false,
-      timeoutMs: 5000,
-      onResolved: (value) => {
-        if (value === undefined) return;
-        resolved[name] = value;
-        if (resolved.prominentSwitch !== undefined && resolved.defaultCohort !== undefined)
+  // A timeout or load error keeps the cached values and tries again later, rather than moving
+  // people between UIs on a failed read.
+  const resolveAll = (attempt: number) => {
+    const resolved: Partial<Record<keyof V4Flags, boolean | undefined>> = {};
+    const names = Object.keys(V4_FLAG_KEYS) as (keyof V4Flags)[];
+    names.forEach((name) =>
+      resolveFeatureFlagVariant<boolean | undefined>({
+        client,
+        fallback: undefined,
+        featureFlag: V4_FLAG_KEYS[name],
+        resolve: (value) => value === true,
+        sendExposureEvent: false,
+        timeoutMs: 5000,
+        onResolved: (value) => {
+          resolved[name] = value;
+          if (names.some((key) => !(key in resolved))) return;
+          if (resolved.prominentSwitch === undefined || resolved.defaultCohort === undefined) {
+            if (attempt < RETRY_LIMIT)
+              setTimeout(() => {
+                client.reloadFeatureFlags();
+                resolveAll(attempt + 1);
+              }, RETRY_DELAY_MS);
+            return;
+          }
           writeV4Flags({
             prominentSwitch: resolved.prominentSwitch,
             defaultCohort: resolved.defaultCohort
           });
-      }
-    })
-  );
+        }
+      })
+    );
+  };
+  resolveAll(1);
 };
 
 const subscribe = (onChange: () => void) => {
