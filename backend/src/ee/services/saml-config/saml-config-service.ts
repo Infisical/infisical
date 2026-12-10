@@ -567,10 +567,6 @@ export const samlConfigServiceFactory = ({
     if (enableGroupSync !== undefined) {
       updateQuery.enableGroupSync = enableGroupSync;
     }
-    // The toggle is hidden for other providers, and a login without a "groups" attribute removes the user from every group.
-    if (!isGroupSyncSupported) {
-      updateQuery.enableGroupSync = false;
-    }
     if (mfaSignalAttribute !== undefined) {
       updateQuery.mfaSignalAttribute = mfaSignalAttribute;
     }
@@ -594,7 +590,10 @@ export const samlConfigServiceFactory = ({
     }
 
     const ssoConfig = await samlConfigDAL.transaction(async (tx) => {
-      const [cfg] = await samlConfigDAL.update({ orgId }, updateQuery, tx);
+      let [cfg] = await samlConfigDAL.update({ orgId }, updateQuery, tx);
+      if (cfg.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(cfg.authProvider as SamlProviders)) {
+        [cfg] = await samlConfigDAL.update({ orgId }, { enableGroupSync: false }, tx);
+      }
       if (shouldDisableEnforcement) {
         await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
       }
