@@ -28,8 +28,8 @@ import {
 } from "@app/helpers/certManagerActiveProject";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { ApprovalRequestStatus } from "@app/hooks/api/approvalRequests/types";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability, type CaType } from "@app/hooks/api/ca/enums";
+import { caCanRevoke } from "@app/hooks/api/ca/constants";
+import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import { crlReasons } from "@app/hooks/api/certificates/constants";
 import { CertSource, CertStatus, CrlReason } from "@app/hooks/api/certificates/enums";
 import {
@@ -189,14 +189,14 @@ const syncBlock = (cert: TCertificate, isInventoryView: boolean) => {
 const revokeBlock = (
   cert: TCertificate,
   isInventoryView: boolean,
-  caType?: CaType,
+  ca?: TUnifiedCertificateAuthority,
   revocation?: CertificateRevocation
 ) => {
   if (cert.status === CertStatus.REVOKED) return "Already revoked";
   if (revocation?.revokeBlockedReason) return revocation.revokeBlockedReason;
-  if (!cert.caId || (caType && !caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES)))
+  if (!cert.caId || (ca && !caCanRevoke(ca)))
     return "Its certificate authority cannot revoke certificates";
-  if (cert.deletedAt && !canRevokeAfterDeletion(cert, caType))
+  if (cert.deletedAt && !canRevokeAfterDeletion(cert, ca?.type))
     return "This certificate can't be revoked after deletion";
   if (isInventoryView && cert.applicationId) return "Revoke it from its application";
   return undefined;
@@ -212,15 +212,19 @@ export const certificateBlocks = (
   cert: TCertificate,
   {
     isInventoryView,
-    caType,
+    ca,
     revocation
-  }: { isInventoryView: boolean; caType?: CaType; revocation?: CertificateRevocation }
+  }: {
+    isInventoryView: boolean;
+    ca?: TUnifiedCertificateAuthority;
+    revocation?: CertificateRevocation;
+  }
 ) => ({
   export: cert.deletedAt ? DELETED_CERTIFICATE_NO_ACTIONS : undefined,
   renew: renewBlock(cert, isInventoryView),
   autoRenew: autoRenewBlock(cert, isInventoryView),
   sync: syncBlock(cert, isInventoryView),
-  revoke: revokeBlock(cert, isInventoryView, caType, revocation),
+  revoke: revokeBlock(cert, isInventoryView, ca, revocation),
   delete: deleteBlock(cert, isInventoryView)
 });
 
@@ -376,13 +380,13 @@ export const RevokeCertificateDialog = ({
 
 export const DeleteCertificateDialog = ({
   cert,
-  caType,
+  ca,
   projectId,
   onClose,
   onDeleted
 }: {
   cert?: TCertificate;
-  caType?: CaType;
+  ca?: TUnifiedCertificateAuthority;
   projectId: string;
   onClose: () => void;
   onDeleted?: () => void;
@@ -394,9 +398,7 @@ export const DeleteCertificateDialog = ({
     applicationId: cert?.applicationId,
     isEnabled: Boolean(cert)
   });
-  const canRevoke = Boolean(
-    cert?.caId && (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES))
-  );
+  const canRevoke = Boolean(cert?.caId && (!ca || caCanRevoke(ca)));
   return (
     <AlertDialog open={Boolean(cert)} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent tone="danger" confirmText="delete">
@@ -406,7 +408,7 @@ export const DeleteCertificateDialog = ({
             {getCertificateDeletionWarning(
               cert,
               canRevoke,
-              cert ? canRevokeAfterDeletion(cert, caType) : true
+              cert ? canRevokeAfterDeletion(cert, ca?.type) : true
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>

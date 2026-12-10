@@ -41,8 +41,7 @@ import {
 } from "@app/hooks/api";
 import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
 import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability } from "@app/hooks/api/ca/enums";
+import { caCanRevoke } from "@app/hooks/api/ca/constants";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
 import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
@@ -207,10 +206,10 @@ const Page = () => {
   );
 
   // CA capability check for revocation
-  const caType = caData?.find((ca) => ca.id === certificate?.caId)?.type;
+  const certificateCa = caData?.find((ca) => ca.id === certificate?.caId);
+  const caType = certificateCa?.type;
   const supportsRevocation =
-    Boolean(certificate?.caId) &&
-    (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES));
+    Boolean(certificate?.caId) && (!certificateCa || caCanRevoke(certificateCa));
 
   const isDeleted = Boolean(certificate?.deletedAt);
   const isRevocableAfterDeletion = certificate ? canRevokeAfterDeletion(certificate, caType) : true;

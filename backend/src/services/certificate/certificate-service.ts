@@ -75,6 +75,10 @@ import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate
 import { TCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/certificate-authority-service";
 import { DigiCertCertificateAuthorityFns } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-fns";
 import {
+  GCP_CAS_DEVOPS_REVOCATION_REFUSED_MESSAGE,
+  isGcpCasDevOpsConfiguration
+} from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-validators";
+import {
   attributeChangeToActor,
   attributeChangeToApprovalRequester,
   attributeChangeToPlatform,
@@ -1186,6 +1190,10 @@ export const certificateServiceFactory = ({
       } as const;
     }
 
+    if (caType === CaType.GCP_CAS && isGcpCasDevOpsConfiguration(ca.externalCa?.configuration)) {
+      return { notRevocableReason: GCP_CAS_DEVOPS_REVOCATION_REFUSED_MESSAGE } as const;
+    }
+
     return { ca } as const;
   };
 
@@ -1342,7 +1350,8 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.GODADDY ||
       ca.externalCa?.type === CaType.ZEROSSL ||
       ca.externalCa?.type === CaType.ADCS ||
-      ca.externalCa?.type === CaType.ACME
+      ca.externalCa?.type === CaType.ACME ||
+      ca.externalCa?.type === CaType.GCP_CAS
     ) {
       const { alreadyRevoked } = await certificateAuthorityService.revokeCertificate({
         caId: ca.id,

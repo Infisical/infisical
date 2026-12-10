@@ -1,0 +1,434 @@
+package externalca_test
+
+import (
+	"crypto/x509"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/oauth"
+	"github.com/Infisical/infisical/tests/fixture/pki"
+	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
+	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
+	"github.com/stretchr/testify/require"
+)
+
+// issuingCA is the pool's issuing CA certificate, the first of the chain Google returns.
+func (r gcpCasRig) issuingCA(t *testing.T) *x509.Certificate {
+	t.Helper()
+	return pki.ParseLeaf(t, r.GCP.CAService.State(t).Pools[r.Pool].CACertificates[0])
+}
+
+func TestGcpCasCA_Issue(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should issue the certificate the pool's CA signed, asking once in config mode", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		name := id.Short() + ".cas.test"
+
+		// Action
+		certID, got := r.o.issue(t, pki.ServerCertificate(name))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		create := state.Creates[0]
+		require.Equal(t, "config", create.Mode)
+		require.Equal(t, r.Pool, create.Parent)
+		require.NotEmpty(t, create.CertificateID)
+		require.NotEmpty(t, create.RequestID)
+		require.Equal(t, "2592000s", create.Lifetime)
+		require.Equal(t, http.StatusOK, create.Status)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[create.Certificate].PemCertificate).Raw, leaf.Raw)
+		require.Equal(t, name, leaf.Subject.CommonName)
+		require.Equal(t, []string{name}, leaf.DNSNames)
+		require.Equal(t, 30*24*time.Hour, leaf.NotAfter.Sub(leaf.NotBefore)+time.Second)
+		require.NoError(t, leaf.CheckSignatureFrom(r.issuingCA(t)))
+		record := pki.ReadCertificate(t, r.o.Operator, certID).JSON200.Certificate
+		require.True(t, record.NotAfter.Equal(leaf.NotAfter), "Infisical recorded notAfter %s for a certificate valid until %s", record.NotAfter, leaf.NotAfter)
+		r.GCP.CAService.ExpectEvent[oauth.GCPCASCertificateIssued](t, func(e oauth.GCPCASCertificateIssued) bool {
+			return e.Name == create.Certificate && e.Serial == leaf.SerialNumber.Text(16)
+		})
+	})
+
+	t.Run("should keep the shorter lifetime the pool's policy gave the certificate", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google shortens a lifetime past the pool's maximum without saying so, so the
+			validity Infisical records has to come from the certificate rather than the TTL it asked for.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, &oauth.GCPIssuancePolicy{MaximumLifetime: "604800s"})
+
+		// Action
+		certID, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		require.Equal(t, 7*24*time.Hour, leaf.NotAfter.Sub(leaf.NotBefore)+time.Second)
+		require.Equal(t, "2592000s", r.GCP.CAService.State(t).Creates[0].Lifetime)
+		record := pki.ReadCertificate(t, r.o.Operator, certID).JSON200.Certificate
+		require.True(t, record.NotAfter.Equal(leaf.NotAfter), "Infisical recorded notAfter %s for a certificate valid until %s", record.NotAfter, leaf.NotAfter)
+	})
+
+	t.Run("should retry a create Google answered 503 with the same certificate id and request id, and keep one certificate", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `The fake signs and stores the certificate before answering 503, as when Google's
+			answer is lost on the way back. Only a retry with the same request id gets that
+			certificate back; any other id would leave a second certificate at Google or a 409.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		r.GCP.CAService.Seed(t, oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 1, Code: http.StatusServiceUnavailable, AfterIssue: true}))
+
+		// Action
+		_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Assert
+		state := r.GCP.CAService.State(t)
+		require.GreaterOrEqual(t, len(state.Creates), 2)
+		first, last := state.Creates[0], state.Creates[len(state.Creates)-1]
+		require.Equal(t, http.StatusServiceUnavailable, first.Status)
+		require.Equal(t, http.StatusOK, last.Status)
+		for _, c := range state.Creates {
+			require.Equal(t, first.CertificateID, c.CertificateID)
+			require.Equal(t, first.RequestID, c.RequestID)
+		}
+		require.Len(t, state.Certificates, 1)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[last.Certificate].PemCertificate).Raw, pki.ParseLeaf(t, *got.JSON200.Certificate).Raw)
+	})
+
+	t.Run("should fail the request with Google's reason, without retrying, when the pool has no enabled CA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: r.Pool, CAState: "DISABLED"})
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Contains(t, *got.JSON200.ErrorMessage, "no enabled CAs")
+		require.NotContains(t, *got.JSON200.ErrorMessage, "Request failed with status code")
+		require.Nil(t, got.JSON200.Certificate)
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		require.Empty(t, state.Certificates)
+	})
+}
+
+func TestGcpCasCA_Lifecycle(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should renew with a second certificate under a new certificate id", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		certID, first := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Action
+		got := r.o.Settled(t, r.o.renew(t, certID, map[string]any{}))
+
+		// Assert
+		require.Equalf(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		require.NotEqual(t, pki.ParseLeaf(t, *first.JSON200.Certificate).SerialNumber, leaf.SerialNumber)
+		require.NoError(t, leaf.CheckSignatureFrom(r.issuingCA(t)))
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 2)
+		require.NotEqual(t, state.Creates[0].CertificateID, state.Creates[1].CertificateID)
+		require.NotEqual(t, state.Creates[0].RequestID, state.Creates[1].RequestID)
+		require.Len(t, state.Certificates, 2)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[1].Certificate].PemCertificate).Raw, leaf.Raw)
+	})
+
+	for _, reason := range []struct {
+		infisical api.RevokeCertificateJSONBodyRevocationReason
+		google    string
+	}{
+		{api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE, "KEY_COMPROMISE"},
+		{api.RevokeCertificateJSONBodyRevocationReasonCACOMPROMISE, "CERTIFICATE_AUTHORITY_COMPROMISE"},
+	} {
+		t.Run("should revoke the certificate at Google with "+reason.google+" for "+string(reason.infisical), func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tn := h.NewTenant(t)
+			r := newGcpCasRig(t, tn, nil)
+			certID, _ := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+			name := r.GCP.CAService.State(t).Creates[0].Certificate
+
+			// Action
+			res := pki.RevokeRequest(t, tn.Admin, certID, reason.infisical)
+
+			// Assert
+			require.Equalf(t, http.StatusOK, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+			r.GCP.CAService.ExpectEvent[oauth.GCPCASCertificateRevoked](t, func(e oauth.GCPCASCertificateRevoked) bool {
+				return e.Name == name && e.Reason == reason.google
+			})
+			require.Equal(t, reason.google, r.GCP.CAService.State(t).Certificates[name].RevocationDetails.RevocationState)
+			require.Equal(t, "revoked", r.o.certificateStatus(t, certID))
+		})
+	}
+
+	t.Run("should leave the certificate active when Google refuses to revoke it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		certID, _ := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+		name := r.GCP.CAService.State(t).Creates[0].Certificate
+		r.GCP.CAService.Seed(t, oauth.DenyGCPPermissions(oauth.GCPPermCertificatesUpdate))
+
+		// Action
+		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+		require.NotContains(t, apierr.Message(res.Body), "Request failed with status code")
+		require.Equal(t, "active", r.o.certificateStatus(t, certID))
+		state := r.GCP.CAService.State(t)
+		require.Nil(t, state.Certificates[name].RevocationDetails)
+		require.Len(t, state.Revokes, 1)
+		require.Equal(t, name, state.Revokes[0].Certificate)
+		require.Equal(t, "KEY_COMPROMISE", state.Revokes[0].Reason)
+		require.Equal(t, http.StatusForbidden, state.Revokes[0].Status)
+	})
+}
+
+// certificateReads counts the CA's reads of a single certificate at Google.
+func (r gcpCasRig) certificateReads(t *testing.T) int {
+	t.Helper()
+	n := 0
+	for _, c := range r.GCP.CAService.Calls(t) {
+		if c.Method == http.MethodGet && strings.Contains(c.Path, "/certificates/") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestGcpCasCA_DevOps(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+	devops := oauth.GCPCaPool{Tier: oauth.GCPTierDevOps}
+
+	t.Run("should issue from a DevOps pool without reading the certificate back", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		name := id.Short() + ".cas.test"
+
+		// Action
+		certID, got := r.o.issue(t, pki.ServerCertificate(name))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		require.Equal(t, name, leaf.Subject.CommonName)
+		require.NoError(t, leaf.CheckSignatureFrom(r.issuingCA(t)))
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		require.Equal(t, http.StatusOK, state.Creates[0].Status)
+		require.Empty(t, state.Certificates)
+		require.Zero(t, r.certificateReads(t))
+		r.GCP.CAService.ExpectEvent[oauth.GCPCASCertificateIssued](t, func(e oauth.GCPCASCertificateIssued) bool {
+			return e.Name == state.Creates[0].Certificate && e.Serial == leaf.SerialNumber.Text(16)
+		})
+		record := pki.ReadCertificate(t, r.o.Operator, certID).JSON200.Certificate
+		require.True(t, record.NotAfter.Equal(leaf.NotAfter), "Infisical recorded notAfter %s for a certificate valid until %s", record.NotAfter, leaf.NotAfter)
+	})
+
+	t.Run("should renew a DevOps pool's certificate with a second certificate", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		certID, first := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Action
+		got := r.o.Settled(t, r.o.renew(t, certID, map[string]any{}))
+
+		// Assert
+		require.Equalf(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		require.NotEqual(t, pki.ParseLeaf(t, *first.JSON200.Certificate).SerialNumber, leaf.SerialNumber)
+		require.NoError(t, leaf.CheckSignatureFrom(r.issuingCA(t)))
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 2)
+		require.NotEqual(t, state.Creates[0].RequestID, state.Creates[1].RequestID)
+		require.Empty(t, state.Certificates)
+		require.Zero(t, r.certificateReads(t))
+	})
+
+	t.Run("should refuse to revoke a DevOps pool's certificate before asking Google", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google Cloud CA Service revokes only in Enterprise tier pools, so Infisical refuses
+			rather than send a revocation Google can't carry out, and the certificate stays active.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		certID, _ := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Action
+		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools.", apierr.Message(res.Body))
+		require.Equal(t, "active", r.o.certificateStatus(t, certID))
+		require.Empty(t, r.GCP.CAService.State(t).Revokes)
+	})
+
+	t.Run("should keep the certificate Google signed before its answer was lost, by retrying with the same request id", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `A DevOps pool keeps no certificate to read back, so a retry with the same request
+			id is the only way to get back the certificate Google already signed.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		r.GCP.CAService.Seed(t, oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 1, Code: http.StatusServiceUnavailable, AfterIssue: true}))
+
+		// Action
+		_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Assert
+		state := r.GCP.CAService.State(t)
+		require.GreaterOrEqual(t, len(state.Creates), 2)
+		first, last := state.Creates[0], state.Creates[len(state.Creates)-1]
+		require.Equal(t, http.StatusServiceUnavailable, first.Status)
+		require.Equal(t, http.StatusOK, last.Status)
+		require.True(t, last.Replayed)
+		for _, c := range state.Creates {
+			require.Equal(t, first.RequestID, c.RequestID)
+		}
+		require.Empty(t, state.Certificates)
+		require.Zero(t, r.certificateReads(t))
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		r.GCP.CAService.ExpectEvent[oauth.GCPCASCertificateIssued](t, func(e oauth.GCPCASCertificateIssued) bool {
+			return e.RequestID == first.RequestID && e.Serial == leaf.SerialNumber.Text(16)
+		})
+	})
+
+	t.Run("should fail the request, without reading anything back, when Google answers ALREADY_EXISTS", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `On an Enterprise pool Infisical reads the certificate back by its id. A DevOps pool
+			keeps nothing to read, so the request fails and says to request the certificate again.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		create := "/v1/" + r.Pool + "/certificates"
+		r.GCP.CAService.Fail(t, http.MethodPost, create, http.StatusConflict,
+			fakenet.Body(`{"error":{"code":409,"message":"Requested entity already exists","status":"ALREADY_EXISTS"}}`))
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Equal(t, "Certificate issuance failed: Google Cloud CA Service may already have issued this certificate from CA pool '"+r.Pool+"', but a DevOps tier pool keeps no copy Infisical can read back. Request the certificate again.", *got.JSON200.ErrorMessage)
+		require.Nil(t, got.JSON200.Certificate)
+		require.GreaterOrEqual(t, r.GCP.CAService.Received(t, http.MethodPost, create), 1)
+		require.Zero(t, r.certificateReads(t))
+	})
+}
+
+func TestGcpCasCA_Refuse(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should refuse a CA certificate before asking Google", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		body := pki.ServerCertificate(id.Short() + ".cas.test")
+		body.Attributes.BasicConstraints = &struct {
+			IsCA       bool `json:"isCA"`
+			PathLength *int `json:"pathLength,omitempty"`
+		}{IsCA: true}
+
+		// Action
+		res := pki.Request(t, r.o.Operator, r.o.App, r.o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "CA certificate issuance is not supported for this external certificate authority.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, pki.CertManager(t, tn), r.o.Profile))
+		require.Empty(t, r.GCP.CAService.State(t).Creates)
+	})
+
+	t.Run("should refuse a request carrying a custom extension before asking Google", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		body := pki.ServerCertificate(id.Short() + ".cas.test")
+		body.Attributes.CustomExtensions = &[]struct {
+			Critical *bool   `json:"critical,omitempty"`
+			Oid      string  `json:"oid"`
+			Value    *string `json:"value,omitempty"`
+		}{{Oid: "1.3.6.1.4.1.311.20.2", Value: new("WebServer")}}
+
+		// Action
+		res := pki.Request(t, r.o.Operator, r.o.App, r.o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Google Cloud CA Service certificate authorities cannot carry custom extensions, but this request resolved 1 of them. Update the certificate profile.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, pki.CertManager(t, tn), r.o.Profile))
+		require.Empty(t, r.GCP.CAService.State(t).Creates)
+	})
+
+	t.Run("should refuse a code signing signer on the CA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+
+		// Action
+		res, err := tn.Admin.API.CreateSignerWithResponse(t.Context(), api.CreateSignerJSONRequestBody{
+			ProjectId:          new(pki.CertManager(t, tn).ID.String()),
+			Name:               "signer-" + id.Short(),
+			CaId:               &r.ID,
+			CommonName:         new("Harness Code Signing"),
+			CertificateTtlDays: new(30),
+			KeyAlgorithm:       new(api.CreateSignerJSONBodyKeyAlgorithmRSA2048),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Code signing is only supported on Internal CAs, AWS Private CA, Azure AD CS, ADCS, and DigiCert. Pick a different certificate authority.", apierr.Message(res.Body))
+		require.Empty(t, r.GCP.CAService.State(t).Creates)
+	})
+}

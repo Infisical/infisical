@@ -7,6 +7,7 @@ export {
   CaSigningConfigType,
   CaStatus,
   CaType,
+  GcpCasTier,
   GoDaddyProductType,
   InternalCaType
 } from "./enums";

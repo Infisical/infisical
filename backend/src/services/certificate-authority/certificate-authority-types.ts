@@ -18,6 +18,10 @@ import {
   TDigiCertCertificateAuthority
 } from "./digicert/digicert-certificate-authority-types";
 import {
+  TCreateGcpCasCertificateAuthorityDTO,
+  TGcpCasCertificateAuthority
+} from "./gcp-cas/gcp-cas-certificate-authority-types";
+import {
   TCreateGoDaddyCertificateAuthorityDTO,
   TGoDaddyCertificateAuthority
 } from "./godaddy/godaddy-certificate-authority-types";
@@ -44,7 +48,8 @@ export type TCertificateAuthority =
   | TGoDaddyCertificateAuthority
   | TZeroSslCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority
-  | TVenafiTppCertificateAuthority;
+  | TVenafiTppCertificateAuthority
+  | TGcpCasCertificateAuthority;
 
 export type TCertificateAuthorityInput =
   | TInternalCertificateAuthorityInput
@@ -56,7 +61,8 @@ export type TCertificateAuthorityInput =
   | TCreateGoDaddyCertificateAuthorityDTO
   | TCreateZeroSslCertificateAuthorityDTO
   | TCreateAwsAcmPublicCaCertificateAuthorityDTO
-  | TCreateVenafiTppCertificateAuthorityDTO;
+  | TCreateVenafiTppCertificateAuthorityDTO
+  | TCreateGcpCasCertificateAuthorityDTO;
 
 export type TCreateCertificateAuthorityDTO = Omit<
   TCertificateAuthority,
