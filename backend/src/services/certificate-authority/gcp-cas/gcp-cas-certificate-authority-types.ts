@@ -18,3 +18,5 @@ export type TGcpCasCertificate = {
   pemCertificateChain?: string[];
   revocationDetails?: { revocationState?: string; revocationTime?: string };
 };
+
+export type TGcpCasCertificateOrderResume = { certificateName?: string; privateKey?: string; createSent?: boolean };

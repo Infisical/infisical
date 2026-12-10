@@ -33,6 +33,9 @@ rules:
   message to check the CA. A TLS verification failure was never sent but won't pass on a retry, so return
   `caTlsVerificationError` as a plain error. Pass a hint only for something the user can fix (the AD CS connection's
   SSL Certificate, a self-hosted CA server's own certificate) and none for hosted CAs such as DigiCert and GoDaddy.
+- When an order goes through the shared `request` client, set its `axios-retry` `retryCondition` from the same table
+  that decides `RetryableCaError` (as `gcpCasCreateRetryCondition` does); the default resends a POST after any 5xx or
+  missing answer, TLS failures included.
 - Recheck what a later run depends on (request still pending, original certificate unchanged) right before each
   irreversible call, not only at the start of the run.
 - The `CA_ORDER_STATE_METADATA_KEYS` in `certificate_requests.metadata` are written only by the issuance job

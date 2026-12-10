@@ -195,7 +195,7 @@ describe("CertificateRequestService", () => {
       expect(mockCertificateRequestDAL.create).toHaveBeenCalledTimes(2);
     });
 
-    it.each(["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"])(
+    it.each(["venafiTpp", "awsPca", "azureAdCs", "gcpCas", "digicert", "digicertDcv", "godaddy"])(
       "refuses metadata carrying %s order state, which only the issuance queue may write",
       async (key) => {
         const { actor: _actor, ...requestData } = mockCreateData;

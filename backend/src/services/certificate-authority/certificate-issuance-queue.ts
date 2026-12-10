@@ -114,6 +114,8 @@ import {
 } from "./digicert/digicert-domain-validation";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
 import { GcpCasCertificateAuthorityFns } from "./gcp-cas/gcp-cas-certificate-authority-fns";
+import { GcpCasCertificateRequestMetadataSchema } from "./gcp-cas/gcp-cas-certificate-authority-schemas";
+import { TGcpCasCertificateOrderResume } from "./gcp-cas/gcp-cas-certificate-authority-types";
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
 import { VenafiTppCertificateRequestMetadataSchema } from "./venafi-tpp/venafi-tpp-certificate-authority-schemas";
@@ -581,12 +583,16 @@ export const certificateIssuanceQueueFactory = ({
       const venafiTppResume = VenafiTppCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.venafiTpp;
       const awsPcaResume = AwsPcaCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.awsPca;
       const azureAdCsResume = AzureAdCsCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.azureAdCs;
-      const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume;
+      const gcpCasResume = GcpCasCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.gcpCas;
+      const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume ?? gcpCasResume;
       const digicertDcvResume = DigiCertDcvRecheckMetadataSchema.safeParse(requestMetadata).data?.digicertDcv;
       if (externalCaResume) externalCaWaitStartedAt = new Date(externalCaResume.waitStartedAt);
 
       const resumesSubmittedOrder = Boolean(
-        venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
+        venafiTppResume?.certificateDN ??
+        awsPcaResume?.certificateArn ??
+        azureAdCsResume?.requestId ??
+        gcpCasResume?.certificateName
       );
       const isAcmValidationRetry = Boolean(data.acmOrderAccepted);
       const assertOriginalUnchangedSinceRequest = async (originalCertificate: TCertificates) => {
@@ -1130,7 +1136,7 @@ export const certificateIssuanceQueueFactory = ({
           }
         }
       } else if (ca.externalCa?.type === CaType.GCP_CAS) {
-        await setPending("Submitting the request to Google Cloud CA Service");
+        if (!externalCaResume) await setPending("Submitting the request to Google Cloud CA Service");
         const gcpCasParams = {
           caId,
           profileId,
@@ -1151,7 +1157,31 @@ export const certificateIssuanceQueueFactory = ({
           state,
           locality,
           basicConstraints,
-          isCancelled
+          isCancelled,
+          ...(gcpCasResume && {
+            resume: {
+              ...(gcpCasResume.certificateName && { certificateName: gcpCasResume.certificateName }),
+              ...(gcpCasResume.createSent && { createSent: true }),
+              ...(resumePrivateKey && { privateKey: resumePrivateKey })
+            }
+          }),
+          onSubmitted: async ({ certificateName, privateKey, createSent }: TGcpCasCertificateOrderResume) => {
+            if (!certificateName) {
+              const originalCertificate = await findOriginalCertificate();
+              if (originalCertificate) {
+                failureStage = CaOperationFailureStage.Infisical;
+                await assertOriginalUnchangedSinceRequest(originalCertificate);
+                failureStage = CaOperationFailureStage.Ca;
+              }
+            }
+            await saveExternalCaResumeState(
+              (waitStartedAt) => ({
+                gcpCas: { certificateName, ...(createSent && { createSent }), waitStartedAt, ...renewalLink }
+              }),
+              privateKey,
+              certificateName
+            );
+          }
         };
 
         if (await isCancelled()) {

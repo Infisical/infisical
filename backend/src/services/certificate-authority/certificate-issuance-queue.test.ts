@@ -546,6 +546,7 @@ describe("certificate issuance queue, a request approved just before the job run
 
 const WAIT_LIMIT_MS = 60_000;
 const ARN = "arn:pca/certificate/1";
+const GCP_CERTIFICATE_NAME = `projects/p/locations/l/caPools/pool/certificates/infisical-${CERTIFICATE_REQUEST_ID}`;
 
 type TSubmit = (submission: object) => Promise<void>;
 
@@ -567,6 +568,12 @@ const EXTERNAL_CA_CASES = [
     key: "azureAdCs",
     submissions: [{ privateKey: "PEM" }, { requestId: "42" }],
     saved: { requestId: "42" }
+  },
+  {
+    caType: CaType.GCP_CAS,
+    key: "gcpCas",
+    submissions: [{ privateKey: "PEM" }, { certificateName: GCP_CERTIFICATE_NAME }],
+    saved: { certificateName: GCP_CERTIFICATE_NAME }
   }
 ];
 
@@ -706,6 +713,21 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
       expect.objectContaining({ status: CertificateRequestStatus.FAILED })
     );
+  });
+
+  test("ends the job without failing the request when the save right before the Google Cloud CA Service create finds it cancelled", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateRequestDAL.saveExternalCaResumeState.mockResolvedValue(null);
+    const created = vi.fn();
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ privateKey: "PEM" });
+      created();
+    });
+
+    await expect(run("lock-token")).rejects.toBeInstanceOf(UnrecoverableError);
+
+    expect(created).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
   });
 
   test("ends the job without failing the request when the save finds the request cancelled meanwhile", async () => {
@@ -1114,6 +1136,86 @@ describe("certificate issuance queue, a renewal retried after its original was d
 
     expect(mayWrite).toBe(false);
     expect(pollOnly, "ACM is told never to send RenewCertificate again").toBe(true);
+  });
+
+  test("checks the original again right before Google Cloud CA Service would be asked to issue, and fails without saving", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    const created = vi.fn();
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, deletedAt: new Date() });
+      await onSubmitted({ privateKey: "PEM" });
+      created();
+    });
+
+    await expect(run()).rejects.toThrow("was deleted");
+
+    expect(created).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.saveExternalCaResumeState).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  test("saves the certificate Google Cloud CA Service issued even after the original was deleted meanwhile", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ privateKey: "PEM" });
+      runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, deletedAt: new Date() });
+      await onSubmitted({ certificateName: GCP_CERTIFICATE_NAME });
+      throw new RetryableCaError("Google Cloud CA Service is unavailable");
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+      string,
+      { metadataPatch: Record<string, object> }
+    ][];
+    expect(saves.at(-1)![1].metadataPatch.gcpCas).toMatchObject({ certificateName: GCP_CERTIFICATE_NAME });
+  });
+
+  test("keeps reading back a certificate Google Cloud CA Service already issued after the original was deleted", async () => {
+    const { order, run } = setup(CaType.GCP_CAS, resumeRow("gcpCas", { certificateName: GCP_CERTIFICATE_NAME }));
+    order.mockRejectedValue(new RetryableCaError("Google Cloud CA Service is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalledWith(
+      expect.objectContaining({ resume: { certificateName: GCP_CERTIFICATE_NAME, privateKey: "PEM" } })
+    );
+  });
+
+  test("tells Google Cloud CA Service that an earlier run sent a create it never recorded an answer for", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS, resumeRow("gcpCas", { createSent: true }));
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockRejectedValue(new RetryableCaError("Google Cloud CA Service is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalledWith(expect.objectContaining({ resume: { createSent: true, privateKey: "PEM" } }));
+  });
+
+  test("saves the mark that a Google Cloud CA Service create is about to be sent, and drops it on the next save", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ privateKey: "PEM", createSent: true });
+      await onSubmitted({});
+      throw new RetryableCaError("Google Cloud CA Service is unavailable");
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+      string,
+      { metadataPatch: Record<string, object> }
+    ][];
+    expect(saves.map(([, { metadataPatch }]) => "createSent" in metadataPatch.gcpCas)).toEqual([true, false]);
   });
 
   test("keeps checking an order the CA already accepted", async () => {

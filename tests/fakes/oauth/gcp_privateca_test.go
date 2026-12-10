@@ -281,6 +281,21 @@ func TestGCPFake_CAServiceCreate(t *testing.T) {
 		require.True(t, state.Creates[1].Replayed)
 	})
 
+	t.Run("should sign a second certificate for a requestId a DevOps pool already answered", func(t *testing.T) {
+		// Setup
+		call, cp := newCAService(t, GCPCaPool{Tier: GCPTierDevOps})
+		requestID := uuid.NewString()
+		_, first := call("POST", casCreate("cert-1", requestID), casJSON(t, casConfig(t, "3600s", "a.test")))
+
+		// Action
+		code, again := call("POST", casCreate("cert-1", requestID), casJSON(t, casConfig(t, "3600s", "a.test")))
+
+		// Assert
+		require.Equal(t, http.StatusOK, code)
+		require.NotEqual(t, first["pemCertificate"], again["pemCertificate"])
+		require.False(t, cp.CAService.State(t).Creates[1].Replayed)
+	})
+
 	t.Run("should shorten a lifetime past the pool's maximum to the maximum", func(t *testing.T) {
 		// Setup
 		call, _ := newCAService(t, GCPCaPool{IssuancePolicy: &GCPIssuancePolicy{MaximumLifetime: "86400s"}})
