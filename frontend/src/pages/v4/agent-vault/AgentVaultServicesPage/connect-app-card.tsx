@@ -1,14 +1,18 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
-import { Card } from "@infisical/cipher/ui/card";
-import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { Icon } from "@infisical/cipher/ui/icon";
+import { Field } from "@infisical/cipher/ui/field";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { Meta, Text } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -19,7 +23,6 @@ import { copyToClipboard } from "@app/helpers/clipboard";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
@@ -30,142 +33,6 @@ const proxiesRoute = v4Path("/organizations/$orgId/projects/agent-vault/$project
 
 // One page of proxies covers any real project; the list is filtered on the server.
 const MAX_PROXIES = 20;
-
-const SERVER_NAME = "agent-vault";
-
-const TITLE = "Use from Claude, ChatGPT and more";
-
-const Mono = ({ children }: { children: ReactNode }) => <Meta mono>{children}</Meta>;
-
-const Ui = ({ children }: { children: ReactNode }) => <strong>{children}</strong>;
-
-type TSetup = {
-  key: string;
-  label: string;
-  // Step 2: how this app takes the URL. Step 3, allowing it on Infisical's page, is the same for every app.
-  add: (mcpUrl: string) => ReactNode;
-};
-
-const SETUPS: TSetup[] = [
-  {
-    key: "claude",
-    label: "Claude",
-    add: () => (
-      <Text muted>
-        Open <Ui>Customize &gt; Connectors</Ui>, select +, then <Ui>Add custom connector</Ui>. Name
-        it <Mono>{SERVER_NAME}</Mono>, paste the URL, keep{" "}
-        <Ui>Use Claude&apos;s published identity</Ui>, then select Add and Connect.
-      </Text>
-    )
-  },
-  {
-    key: "claude-code",
-    label: "Claude Code",
-    add: (mcpUrl) => (
-      <Stack gap={8}>
-        <CodeBlock
-          label="Run in your terminal"
-          copyLabel="Copy command"
-          code={`claude mcp add --transport http ${SERVER_NAME} ${mcpUrl}`}
-        />
-        <Text muted>
-          Then run <Mono>/mcp</Mono> in Claude Code, select <Mono>{SERVER_NAME}</Mono> and sign in.
-        </Text>
-      </Stack>
-    )
-  },
-  {
-    key: "chatgpt",
-    label: "ChatGPT",
-    add: () => (
-      <Text muted>
-        Open <Ui>Plugins</Ui>, select <Ui>Add</Ui>, then <Ui>Add custom MCP server</Ui>. Name it{" "}
-        <Mono>{SERVER_NAME}</Mono>, paste the URL as the Server URL, select OAuth, then{" "}
-        <Ui>Create as a plugin</Ui>.
-      </Text>
-    )
-  },
-  {
-    key: "vscode",
-    label: "VS Code",
-    add: (mcpUrl) => (
-      <Stack gap={8}>
-        <Text muted>
-          Add it to <Mono>.vscode/mcp.json</Mono>, or run <Ui>MCP: Add Server</Ui> from the Command
-          Palette, then start the server and sign in when VS Code asks.
-        </Text>
-        <CodeBlock
-          label=".vscode/mcp.json"
-          copyLabel="Copy configuration"
-          language="json"
-          code={JSON.stringify(
-            { servers: { [SERVER_NAME]: { type: "http", url: mcpUrl } } },
-            null,
-            2
-          )}
-        />
-      </Stack>
-    )
-  },
-  {
-    key: "codex",
-    label: "Codex",
-    add: (mcpUrl) => (
-      <CodeBlock
-        label="Run in your terminal"
-        copyLabel="Copy commands"
-        code={`codex mcp add ${SERVER_NAME} --url ${mcpUrl}\ncodex mcp login ${SERVER_NAME}`}
-      />
-    )
-  },
-  {
-    key: "other",
-    label: "Other app",
-    add: () => (
-      <Text muted>
-        Add the URL as a remote MCP server in the app&apos;s settings, with OAuth sign-in, then
-        connect it.
-      </Text>
-    )
-  }
-];
-
-const setupMedia = (setup: TSetup) =>
-  setup.key === "other" ? <Icon name="apps" /> : providerMedia("mcp-app", setup.key);
-
-const APP_OPTIONS = SETUPS.map((setup) => ({
-  value: setup.key,
-  label: setup.label,
-  media: setupMedia(setup)
-}));
-
-// Claude and Claude Code share an icon, so the hint shows one of them.
-const HINT_APPS = ["claude", "chatgpt", "vscode"];
-
-const Step = ({
-  number,
-  title,
-  action,
-  children
-}: {
-  number: number;
-  title: string;
-  action?: ReactNode;
-  children?: ReactNode;
-}) => (
-  <li className={css.step}>
-    <span aria-hidden="true" className={css.marker}>
-      {number}
-    </span>
-    <Stack gap={8} className={css.stepBody}>
-      <Inline gap={16} align="center" justify="between">
-        <Text>{title}</Text>
-        {action}
-      </Inline>
-      {children}
-    </Stack>
-  </li>
-);
 
 const CopyUrlButton = ({ url }: { url: string }) => {
   const [isCopied, setIsCopied] = useState(false);
@@ -230,37 +97,13 @@ export const useAgentVaultMcpEndpoints = (projectId: string) => {
 
 type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 
-// Storage can be blocked, e.g. in a private window; the hint then just comes back on the next visit.
-const hintDismissedKey = (projectId: string) =>
-  `agent-vault-mcp-endpoint-hint-dismissed:${projectId}`;
+const notConnectedText = (names: string[]) =>
+  `${names.length === 1 ? `${names[0]} hasn't` : `${names.join(", ")} haven't`} connected yet. Start ${
+    names.length === 1 ? "it" : "them"
+  } with --mcp-port so members can connect apps.`;
 
-const readHintDismissed = (projectId: string) => {
-  try {
-    return localStorage.getItem(hintDismissedKey(projectId)) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const storeHintDismissed = (projectId: string) => {
-  try {
-    localStorage.setItem(hintDismissedKey(projectId), "true");
-  } catch {
-    // See readHintDismissed
-  }
-};
-
-const neverConnectedText = (names: string[]) => (
-  <>
-    {names.length === 1
-      ? `${names[0]} hasn't connected yet.`
-      : `${names.join(", ")} haven't connected yet.`}{" "}
-    Start {names.length === 1 ? "it" : "them"} with <Mono>--mcp-port</Mono> so members can sign in
-    from their apps.
-  </>
-);
-
-export const ConnectAppCard = ({
+// Members see it once a proxy can take app sign-ins. Admins always do, so they can find out how to turn it on.
+export const ConnectAppButton = ({
   orgId,
   projectId,
   endpoints,
@@ -269,112 +112,79 @@ export const ConnectAppCard = ({
   isLoadFailed,
   canEditProxies
 }: TMcpEndpoints & { orgId: string; projectId: string }) => {
+  const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [setupKey, setSetupKey] = useState(SETUPS[0].key);
-  const [isHintDismissed, setIsHintDismissed] = useState(() => readHintDismissed(projectId));
 
   if (!isLoaded || isLoadFailed) return null;
-
-  const proxiesButton = (label: string) => (
-    <Button variant="outline" size="sm" asChild>
-      <Link to={proxiesRoute} params={{ orgId, projectId }}>
-        {label}
-      </Link>
-    </Button>
-  );
-
-  if (!endpoints.length) {
-    if (!canEditProxies || isHintDismissed) return null;
-    return (
-      <Card size="sm">
-        <Inline gap={16} align="center" wrap={false}>
-          <Inline gap={4} align="center" wrap={false} aria-hidden="true">
-            {HINT_APPS.map((key) => (
-              <span key={key}>{providerMedia("mcp-app", key, "md")}</span>
-            ))}
-          </Inline>
-          <InlineGrow>
-            <Stack gap={2}>
-              <Text>{TITLE}</Text>
-              <Text muted>
-                {neverConnectedNames.length
-                  ? neverConnectedText(neverConnectedNames)
-                  : "Turn on a proxy's MCP endpoint so members can sign in from their apps."}
-              </Text>
-            </Stack>
-          </InlineGrow>
-          {proxiesButton("Set up")}
-          <Tooltip content="Dismiss">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              iconOnly
-              icon="x"
-              onClick={() => {
-                storeHintDismissed(projectId);
-                setIsHintDismissed(true);
-              }}
-            >
-              Dismiss
-            </Button>
-          </Tooltip>
-        </Inline>
-      </Card>
-    );
-  }
+  if (!endpoints.length && !canEditProxies) return null;
 
   const selected = endpoints.find((endpoint) => endpoint.id === selectedId) ?? endpoints[0];
-  const setup = SETUPS.find((option) => option.key === setupKey) ?? SETUPS[0];
 
   return (
-    <Card
-      title={TITLE}
-      badges={<DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />}
-      description="Use your MCP services from Claude, ChatGPT or another app. You sign in once; credentials stay on the proxy."
-      action={canEditProxies ? proxiesButton("Manage proxies") : undefined}
-    >
-      <Stack gap={20}>
-        <Inline gap={8} align="center">
-          <Text muted>Set up Agent Vault in</Text>
-          <Select
-            aria-label="App"
-            size="sm"
-            width="md"
-            options={APP_OPTIONS}
-            value={setup.key}
-            onValueChange={setSetupKey}
-          />
-          {endpoints.length > 1 && (
-            <>
-              <Text muted>through</Text>
-              <Combobox
-                label="Proxy"
-                width="md"
-                options={endpoints.map((endpoint) => ({
-                  value: endpoint.id,
-                  label: endpoint.name
-                }))}
-                value={selected.id}
-                onValueChange={setSelectedId}
-              />
-            </>
+    <>
+      <Button variant="outline" onClick={() => setIsOpen(true)}>
+        Connect an app
+      </Button>
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <Inline gap={8} align="center">
+              <DialogTitle>Connect an app</DialogTitle>
+              <DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />
+            </Inline>
+            <DialogDescription>
+              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the
+              proxy.
+            </DialogDescription>
+          </DialogHeader>
+          {selected ? (
+            <Stack gap={16}>
+              {endpoints.length > 1 && (
+                <Field label="Proxy" wide>
+                  <Combobox
+                    label="Proxy"
+                    options={endpoints.map((endpoint) => ({
+                      value: endpoint.id,
+                      label: endpoint.name
+                    }))}
+                    value={selected.id}
+                    onValueChange={setSelectedId}
+                  />
+                </Field>
+              )}
+              <Field label="MCP URL" wide>
+                <Inline gap={8} align="center" wrap={false}>
+                  <InlineGrow>
+                    <Meta mono className={css.url}>
+                      {selected.url}
+                    </Meta>
+                  </InlineGrow>
+                  <CopyUrlButton url={selected.url} />
+                </Inline>
+              </Field>
+              <Text muted>
+                Add this URL to Claude, ChatGPT or another app as a custom MCP server, then sign in
+                to Infisical.
+              </Text>
+            </Stack>
+          ) : (
+            <Text muted>
+              {neverConnectedNames.length
+                ? notConnectedText(neverConnectedNames)
+                : "Turn on a proxy's MCP endpoint so members can connect apps."}
+            </Text>
           )}
-        </Inline>
-        <ol className={css.steps}>
-          <Step number={1} title="Copy the MCP URL" action={<CopyUrlButton url={selected.url} />}>
-            <Meta mono className={css.url}>
-              {selected.url}
-            </Meta>
-          </Step>
-          <Step
-            number={2}
-            title={setup.key === "other" ? "Add it to your app" : `Add it to ${setup.label}`}
-          >
-            {setup.add(selected.url)}
-          </Step>
-          <Step number={3} title="Allow it on the Infisical page that opens" />
-        </ol>
-      </Stack>
-    </Card>
+          {canEditProxies && (
+            <DialogFooter>
+              <Button variant="outline" asChild>
+                <Link to={proxiesRoute} params={{ orgId, projectId }}>
+                  Go to proxies
+                </Link>
+              </Button>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };

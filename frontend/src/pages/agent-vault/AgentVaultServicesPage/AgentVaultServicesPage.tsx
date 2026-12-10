@@ -34,7 +34,7 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { ConnectAppCard, useAgentVaultMcpEndpoints } from "./components/ConnectAppCard";
+import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./components/ConnectAppButton";
 
 const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
   [ServiceSortColumn.Name]: "name",
@@ -107,7 +107,9 @@ export const AgentVaultServicesPage = () => {
             ? "Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it."
             : "The services your access bundles give you, and the personal values each one needs from you."
         }
-      />
+      >
+        <ConnectAppButton {...mcpEndpoints} />
+      </PageHeader>
 
       {requiringSetupCount > 0 && firstRequiringSetup && (
         <Alert variant="warning" className="mb-6">
@@ -130,8 +132,6 @@ export const AgentVaultServicesPage = () => {
           </AlertDescription>
         </Alert>
       )}
-
-      <ConnectAppCard {...mcpEndpoints} />
 
       <ServicesCard
         services={data?.services ?? []}
