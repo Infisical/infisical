@@ -34,7 +34,8 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  TableRows
 } from "@infisical/cipher/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { Textarea } from "@infisical/cipher/ui/textarea";
@@ -78,7 +79,6 @@ import {
   type SecretMatrixMap
 } from "./csv-column-map";
 import { type CsvData, parseSecretFile } from "./parse-secret-file";
-import { ReviewRows } from "./review-rows";
 
 import flowStyles from "../flows/flows.module.css";
 import styles from "./import-secrets.module.css";
@@ -837,7 +837,7 @@ function ImportSecretsContent({
             </Alert>
           )}
           <ScrollArea className={styles.tableFrame}>
-            <Table className={styles.reviewTable} aria-rowcount={reviewRows.length + 1}>
+            <Table className={styles.reviewTable} stickyHeader>
               <TableHeader>
                 <TableRow>
                   <TableHead className={styles.halfColumn}>
@@ -893,16 +893,16 @@ function ImportSecretsContent({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                <ReviewRows
-                  rows={reviewRows}
-                  renderRow={(row, rowProps) => {
+                <TableRows
+                  count={reviewRows.length}
+                  getKey={(index) => reviewRows[index].id}
+                  renderRow={(index) => {
+                    const row = reviewRows[index];
                     if (row.type === "folder") {
                       const { node } = row;
                       const isExpanded = !collapsedFolders.has(node.path);
                       return (
                         <TableRow
-                          key={row.id}
-                          {...rowProps}
                           className={styles.folderRow}
                           aria-expanded={isExpanded}
                         >
@@ -965,7 +965,7 @@ function ImportSecretsContent({
                     const isVisible = visibleSecretKeys.has(id);
                     const editedKey = keyOverrides[key] ?? key;
                     return (
-                      <TableRow key={id} {...rowProps}>
+                      <TableRow>
                         <TableCell>
                           <div
                             className={styles.keyCell}
