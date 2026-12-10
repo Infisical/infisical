@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AppConnection } from "./app-connection-enums";
 import {
   isGatewayAuthenticatedConnectionMethod,
+  isGatewayRouteDifferent,
   requiresCredentialsOnGatewayChange,
   requiresGateway
 } from "./app-connection-fns";
@@ -41,5 +42,17 @@ describe("requiresCredentialsOnGatewayChange", () => {
     expect(requiresCredentialsOnGatewayChange(AppConnection.SSH, KubernetesConnectionMethod.ServiceAccountToken)).toBe(
       false
     );
+  });
+});
+
+describe("isGatewayRouteDifferent", () => {
+  it("treats a missing gateway and a null one as the same route", () => {
+    expect(isGatewayRouteDifferent({ gatewayId: "gw-1" }, { gatewayId: "gw-1", gatewayPoolId: null })).toBe(false);
+    expect(isGatewayRouteDifferent({}, { gatewayId: null, gatewayPoolId: undefined })).toBe(false);
+  });
+
+  it("notices a move to another gateway or to a pool", () => {
+    expect(isGatewayRouteDifferent({ gatewayId: "gw-1" }, { gatewayId: "gw-2" })).toBe(true);
+    expect(isGatewayRouteDifferent({ gatewayId: "gw-1" }, { gatewayPoolId: "pool-1" })).toBe(true);
   });
 });

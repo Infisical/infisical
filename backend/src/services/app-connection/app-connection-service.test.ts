@@ -18,6 +18,19 @@ import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
 import { KubernetesConnectionMethod } from "./kubernetes";
 
+const validationOverride = vi.hoisted(() => ({ result: undefined as unknown }));
+
+vi.mock("./app-connection-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./app-connection-fns")>();
+  return {
+    ...actual,
+    validateAppConnectionCredentials: (...args: Parameters<typeof actual.validateAppConnectionCredentials>) =>
+      validationOverride.result !== undefined
+        ? Promise.resolve(validationOverride.result)
+        : actual.validateAppConnectionCredentials(...args)
+  };
+});
+
 const ACTOR_ORG_ID = "org-1";
 const CONNECTION_ID = "conn-1";
 
@@ -576,6 +589,65 @@ describe("a connection whose credentials go to its gateway", () => {
         (error: Error) => error
       );
     expect(outcome?.message ?? "").not.toContain("hands its credentials");
+  });
+
+  test("refuses new credentials when the gateway moved while they were being validated", async () => {
+    const { service, appConnectionDAL } = buildTokenService();
+    const snapshot = await appConnectionDAL.findById();
+    const movedConnection = { ...snapshot, gatewayId: "gw-2" } as typeof snapshot;
+    appConnectionDAL.findById.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(movedConnection);
+    validationOverride.result = { url: "https://k8s.example.com:6443", token: "new-token" };
+
+    try {
+      const result = service.updateAppConnection(
+        AppConnection.Kubernetes,
+        { connectionId: CONNECTION_ID, credentials: { url: "https://k8s.example.com:6443", token: "new-token" } },
+        actor
+      );
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow(
+        "Kubernetes Connection 'staging-cluster' moved to another gateway or gateway pool while this update was being saved"
+      );
+    } finally {
+      validationOverride.result = undefined;
+    }
+  });
+
+  test("refuses an update that resends the old gateway after the connection moved", async () => {
+    const { service, appConnectionDAL } = buildTokenService();
+    const snapshot = await appConnectionDAL.findById();
+    const movedConnection = { ...snapshot, gatewayId: "gw-2" } as typeof snapshot;
+    appConnectionDAL.findById.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(movedConnection);
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: "gw-1", description: "staging" },
+      actor
+    );
+    await expect(result).rejects.toThrow("moved to another gateway or gateway pool while this update was being saved");
+  });
+
+  test("keeps new credentials when the gateway stayed the same", async () => {
+    const { service, appConnectionDAL, connectionRowLock } = buildTokenService();
+    validationOverride.result = { url: "https://k8s.example.com:6443", token: "new-token" };
+
+    try {
+      const outcome = await service
+        .updateAppConnection(
+          AppConnection.Kubernetes,
+          { connectionId: CONNECTION_ID, credentials: { url: "https://k8s.example.com:6443", token: "new-token" } },
+          actor
+        )
+        .then(
+          () => null,
+          (error: Error) => error
+        );
+      expect(connectionRowLock).toHaveBeenCalledTimes(1);
+      expect(appConnectionDAL.findById).toHaveBeenCalledTimes(2);
+      expect(outcome?.message ?? "").not.toContain("moved to another gateway");
+    } finally {
+      validationOverride.result = undefined;
+    }
   });
 
   test("cannot be created without a gateway", async () => {

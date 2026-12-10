@@ -46,6 +46,7 @@ import {
   isGatewayAuthenticatedConnectionMethod,
   listAppConnectionOptions,
   PROJECT_TYPES_ENFORCING_APP_CONNECTION_TYPES,
+  isGatewayRouteDifferent,
   requiresCredentialsOnGatewayChange,
   requiresGateway,
   TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM,
@@ -947,9 +948,10 @@ export const appConnectionServiceFactory = ({
     const { method } = appConnection as DiscriminativePick<TAppConnectionConfig, "app" | "method">;
     let validationGatewayIdForUpdate: string | null | undefined = effectiveGatewayIdForUpdate;
 
-    const isGatewayChanging =
-      (effectiveGatewayIdForUpdate ?? null) !== (appConnection.gatewayId ?? null) ||
-      (effectiveGatewayPoolIdForUpdate ?? null) !== (appConnection.gatewayPoolId ?? null);
+    const isGatewayChanging = isGatewayRouteDifferent(appConnection, {
+      gatewayId: effectiveGatewayIdForUpdate,
+      gatewayPoolId: effectiveGatewayPoolIdForUpdate
+    });
 
     let credentialsInput = credentials;
     if (requiresGateway(app, method) && !effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
@@ -1149,6 +1151,18 @@ export const appConnectionServiceFactory = ({
       }
 
       const updatedConnection = await appConnectionDAL.transaction(async (tx) => {
+        if (requiresCredentialsOnGatewayChange(app, method)) {
+          await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+          const currentConnection = await appConnectionDAL.findById(connectionId, tx);
+          if (!currentConnection) {
+            throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
+          }
+          if (isGatewayRouteDifferent(appConnection, currentConnection)) {
+            throw new BadRequestError({
+              message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' moved to another gateway or gateway pool while this update was being saved. Send the update again.`
+            });
+          }
+        }
         if (credentials && existingRotation) {
           // Credential change with active rotation: tear down old rotation first
           await appConnectionCredentialRotationService.updateRotation(
