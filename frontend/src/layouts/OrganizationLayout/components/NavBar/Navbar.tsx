@@ -66,7 +66,7 @@ import {
 } from "@app/components/v3";
 import { SidebarTrigger } from "@app/components/v3/generic/Sidebar";
 import { type Theme, useTheme } from "@app/components/v3/platform/ThemeProvider";
-import { useSwitchToNewUi } from "@app/components/v4-rollout";
+import { useSwitchToNewUi, useV4Rollout } from "@app/components/v4-rollout";
 import { envConfig } from "@app/config/env";
 import {
   OrgPermissionMemberActions,
@@ -151,6 +151,8 @@ export const Navbar = () => {
   const { permission } = useOrgPermission();
   const { config: serverConfig } = useServerConfig();
   const switchToNewUi = useSwitchToNewUi("account-menu");
+  const switchToNewUiFromTopBar = useSwitchToNewUi("top-bar");
+  const { isProminent: isV4SwitchProminent } = useV4Rollout();
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
@@ -548,6 +550,16 @@ export const Navbar = () => {
       </div>
 
       <VersionBadge />
+      {isV4SwitchProminent && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mr-2 hidden md:inline-flex"
+          onClick={switchToNewUiFromTopBar}
+        >
+          Switch to New UI
+        </Button>
+      )}
       {!location.pathname.startsWith("/admin") && user.superAdmin && (
         <Button variant="outline" size="xs" className="mt-px mr-2" asChild>
           <Link to="/admin" onClick={handleNavigateToAdminConsole}>

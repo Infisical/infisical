@@ -11,7 +11,7 @@ import { CreateOrgModal } from "@app/components/organization/CreateOrgModal";
 import { Banner } from "@app/components/page-frames/Banner";
 import { PageBannerStack } from "@app/components/page-frames/PageBannerStack";
 import { SidebarInset, SidebarProvider } from "@app/components/v3";
-import { V4RolloutShout } from "@app/components/v4-rollout";
+import { useV4DefaultCohortHandoff, V4RolloutShout } from "@app/components/v4-rollout";
 import { useOrganization, useServerConfig, useSubscription } from "@app/context";
 import { usePopUp } from "@app/hooks";
 import { useFetchServerStatus } from "@app/hooks/api";
@@ -52,6 +52,7 @@ export const OrganizationLayout = () => {
   });
 
   const { popUp, handlePopUpToggle } = usePopUp(["createOrg"] as const);
+  useV4DefaultCohortHandoff();
 
   const containerHeight = config.pageFrameContent ? "h-[94dvh]" : "h-dvh";
 

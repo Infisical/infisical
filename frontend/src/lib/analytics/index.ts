@@ -49,6 +49,17 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
+  onFeatureFlags(listener: (getFlag: (key: string) => unknown) => void) {
+    try {
+      const { api } = new Telemetry().getInstance();
+      api?.onFeatureFlags((_flags, _variants, context) => {
+        if (context?.errorsLoading) return;
+        listener((key) => api.getFeatureFlag(key, { send_event: false }));
+      });
+    } catch (error) {
+      console.error("PostHog", error);
+    }
+  },
   captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
     analytics.captureForOrganization(
       enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff,
@@ -101,5 +112,6 @@ export type {
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
   SecretsAddResourceMenuSource,
+  V4ExposureReason,
   V4SwitchSource
 } from "./events";

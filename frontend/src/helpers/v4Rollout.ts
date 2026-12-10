@@ -1,3 +1,5 @@
+import type { V4ExposureReason } from "@app/lib/analytics";
+
 const SHOUT_DISMISSED_KEY = "v4-rollout-shout-dismissed";
 
 const HASH_MODULUS = 1_000_000_007;
@@ -9,6 +11,17 @@ export const v4RolloutBucket = (orgId: string) => {
     hash = (hash * 131 + orgId.charCodeAt(i)) % HASH_MODULUS;
   }
   return hash % 100;
+};
+
+// The prominent switch (top-bar button and first-load popup) shows when the org is in the
+// percentage rollout or the PostHog flag is on for this user.
+export const v4ExposureOf = (
+  isInRollout: boolean,
+  isFlagOn: boolean
+): V4ExposureReason | undefined => {
+  if (isInRollout && isFlagOn) return "rollout-and-flag";
+  if (isInRollout) return "rollout";
+  return isFlagOn ? "flag" : undefined;
 };
 
 export const isOrgInV4Rollout = (orgId: string, percentage: number | undefined) =>

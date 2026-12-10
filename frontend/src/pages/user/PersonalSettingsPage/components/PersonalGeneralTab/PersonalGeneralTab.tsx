@@ -6,14 +6,14 @@ import { SessionsSection } from "../SessionsSection";
 import { UserNameSection } from "../UserNameSection";
 
 export const PersonalGeneralTab = () => {
-  const { isInRollout } = useSessionV4Rollout();
+  const { isProminent } = useSessionV4Rollout();
 
   return (
     <div className="flex flex-col gap-6">
-      {isInRollout && <NewUiSection />}
+      {isProminent && <NewUiSection />}
       <UserNameSection />
       <SessionsSection />
-      {!isInRollout && <NewUiSection />}
+      {!isProminent && <NewUiSection />}
       <DeleteAccountSection />
     </div>
   );
