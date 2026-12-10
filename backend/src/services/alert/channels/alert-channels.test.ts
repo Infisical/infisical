@@ -10,6 +10,7 @@ import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotifi
 import {
   AlertChannelType,
   DIRECTED_ALERT_CHANNEL_TYPES,
+  IncidentIoChannelConfigSchema,
   SlackChannelConfigSchema,
   TAlertPayload,
   WEBHOOK_MAX_HEADERS_LENGTH,
@@ -17,6 +18,11 @@ import {
   WebhookChannelConfigSchema
 } from "../alert-channel-types";
 import { sendEmailNotification } from "./alert-channel-email-fns";
+import {
+  assertIncidentIoUrlUnchangedForKeptToken,
+  buildIncidentIoEvent,
+  sendIncidentIoNotification
+} from "./alert-channel-incident-io-fns";
 import { buildPagerDutyEvent } from "./alert-channel-pagerduty-fns";
 import { ALERT_CHANNEL_REGISTRY } from "./alert-channel-registry";
 import { buildSlackPayload } from "./alert-channel-slack-fns";
@@ -247,6 +253,8 @@ describe("alert channel registry", () => {
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.SLACK].directed).toBe(false);
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.WEBHOOK].directed).toBe(false);
     expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.PAGERDUTY].directed).toBe(false);
+    expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.INCIDENT_IO].directed).toBe(false);
+    expect(ALERT_CHANNEL_REGISTRY[AlertChannelType.INCIDENT_IO].secretFields).toEqual(["token"]);
   });
 
   test("each entry is keyed by its own type", () => {
@@ -805,5 +813,124 @@ describe("sendEmailNotification (directed)", () => {
     expect(attempts).toBe(1);
     expect(result.success).toBe(false);
     expect(result.error).toBe("connection timeout");
+  });
+});
+
+const INCIDENT_IO_SOURCE_URL = "https://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66";
+const INCIDENT_IO_OTHER_URL = "https://api.incident.io/v2/alert_events/http/01HZXK4N8Q2M7V6C5B4A3D2E1F";
+
+describe("incident.io channel", () => {
+  const sourceConfig = { url: INCIDENT_IO_SOURCE_URL, token: "source-token" };
+
+  test("builds one firing event per item, and leaves the alert description out when there is none", () => {
+    const payload = samplePayload();
+    const event = buildIncidentIoEvent(payload, payload.items[0]);
+
+    expect(event).toEqual({
+      title: "2 certificates expiring within 30d — api.prod.example.com",
+      description: "api.prod.example.com (4B:3E:2F:A1)",
+      deduplication_key: "alert-1:cert-a",
+      status: "firing",
+      source_url: "https://app.infisical.com/inventory",
+      metadata: {
+        Expires: "2025-11-12",
+        "Days Until Expiry": "7",
+        alert_name: "prod-cert-expiry",
+        event: "pki.certificate.expiration"
+      }
+    });
+    expect(event.description).not.toContain("Page the on-call.");
+  });
+
+  test("puts the alert description ahead of the item, and links the item when it has its own url", () => {
+    const payload = samplePayload();
+    payload.alert.description = "Page the on-call.";
+    payload.items[0].url = CERT_A_URL;
+
+    const event = buildIncidentIoEvent(payload, payload.items[0]);
+    expect(event.description).toBe("Page the on-call.\n\napi.prod.example.com (4B:3E:2F:A1)");
+    expect(event.source_url).toBe(CERT_A_URL);
+  });
+
+  test("posts each item with the source token as a bearer header, and not in the body", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+
+    const result = await sendIncidentIoNotification({ ...baseCtx(), config: sourceConfig });
+
+    expect(result).toEqual({
+      success: true,
+      targetResults: [
+        { targetId: "cert-a", success: true },
+        { targetId: "cert-b", success: true }
+      ]
+    });
+    expect(post).toHaveBeenCalledTimes(2);
+    const [url, body, options] = post.mock.calls[0];
+    expect(url).toBe(INCIDENT_IO_SOURCE_URL);
+    expect(body).toEqual(buildIncidentIoEvent(samplePayload(), samplePayload().items[0]));
+    expect(options?.headers).toMatchObject({
+      Authorization: "Bearer source-token",
+      "Content-Type": "application/json"
+    });
+    expect(JSON.stringify(body)).not.toContain("source-token");
+  });
+
+  test("reports a failed item and still sends the rest", async () => {
+    const post = vi.mocked(safeRequest.post);
+    post.mockClear();
+    post.mockRejectedValueOnce(new Error("incident.io rejected the alert"));
+
+    const result = await sendIncidentIoNotification({ ...baseCtx(), config: sourceConfig });
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(result.success).toBe(false);
+    expect(result.targetResults).toEqual([
+      { targetId: "cert-a", success: false, error: "incident.io rejected the alert" },
+      { targetId: "cert-b", success: true }
+    ]);
+  });
+
+  test("refuses a source URL that is not an incident.io HTTP alert source", () => {
+    const message = (url: string) =>
+      IncidentIoChannelConfigSchema.safeParse({ url, token: "source-token" }).error?.issues[0].message;
+
+    expect(message("http://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66")).toBe(
+      "Enter the HTTPS URL of an incident.io HTTP alert source, like https://api.incident.io/v2/alert_events/http/<source-id>"
+    );
+    expect(message("https://api.incident.io.evil.com/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66")).toBe(
+      "Enter the HTTPS URL of an incident.io HTTP alert source, like https://api.incident.io/v2/alert_events/http/<source-id>"
+    );
+    expect(message("https://api.incident.io/v2/alert_events/http/")).toBe(
+      "Enter the HTTPS URL of an incident.io HTTP alert source, like https://api.incident.io/v2/alert_events/http/<source-id>"
+    );
+    expect(message(`${INCIDENT_IO_SOURCE_URL}?token=source-token`)).toBe(
+      "Enter the alert source token in the Token field. Don't put it in the URL, because the URL is shown when the channel is read"
+    );
+    expect(IncidentIoChannelConfigSchema.safeParse(sourceConfig).success).toBe(true);
+  });
+
+  test("refuses a token that cannot be sent in an HTTP header", () => {
+    expect(IncidentIoChannelConfigSchema.safeParse({ url: INCIDENT_IO_SOURCE_URL, token: "tok🙂en" }).success).toBe(
+      false
+    );
+    expect(
+      IncidentIoChannelConfigSchema.safeParse({ url: INCIDENT_IO_SOURCE_URL, token: "" }).error?.issues[0].message
+    ).toBe("Enter the alert source token");
+  });
+
+  test("refuses to keep the saved token when the source URL changed", () => {
+    expect(() => assertIncidentIoUrlUnchangedForKeptToken({ url: INCIDENT_IO_OTHER_URL }, sourceConfig)).toThrow(
+      "Enter the alert source token again because the incident.io URL changed. The saved token is only sent to the URL it was saved with"
+    );
+    expect(() =>
+      assertIncidentIoUrlUnchangedForKeptToken({ url: INCIDENT_IO_OTHER_URL, token: "new-token" }, sourceConfig)
+    ).not.toThrow();
+    expect(() =>
+      assertIncidentIoUrlUnchangedForKeptToken(
+        { url: "https://API.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66" },
+        sourceConfig
+      )
+    ).not.toThrow();
   });
 });

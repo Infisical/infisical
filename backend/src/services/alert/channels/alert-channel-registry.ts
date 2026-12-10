@@ -1,6 +1,7 @@
 import {
   AlertChannelType,
   EmailChannelConfigSchema,
+  IncidentIoChannelConfigSchema,
   PagerDutyChannelConfigSchema,
   SlackAppChannelConfigSchema,
   SlackChannelConfigSchema,
@@ -9,6 +10,11 @@ import {
   WebhookChannelConfigSchema
 } from "../alert-channel-types";
 import { sendEmailNotification } from "./alert-channel-email-fns";
+import {
+  assertIncidentIoUrlUnchangedForKeptToken,
+  INCIDENT_IO_MAX_ALERTS_PER_RUN,
+  sendIncidentIoNotification
+} from "./alert-channel-incident-io-fns";
 import { PAGERDUTY_MAX_INCIDENTS_PER_RUN, sendPagerDutyNotification } from "./alert-channel-pagerduty-fns";
 import {
   assertSlackAppConfigInScope,
@@ -59,5 +65,14 @@ export const ALERT_CHANNEL_REGISTRY: Record<AlertChannelType, TAlertChannelDefin
     configSchema: PagerDutyChannelConfigSchema,
     maxTargetsPerRun: PAGERDUTY_MAX_INCIDENTS_PER_RUN,
     send: sendPagerDutyNotification
+  },
+  [AlertChannelType.INCIDENT_IO]: {
+    type: AlertChannelType.INCIDENT_IO,
+    directed: false,
+    secretFields: ["token"],
+    configSchema: IncidentIoChannelConfigSchema,
+    assertStoredSecretsReusable: assertIncidentIoUrlUnchangedForKeptToken,
+    maxTargetsPerRun: INCIDENT_IO_MAX_ALERTS_PER_RUN,
+    send: sendIncidentIoNotification
   }
 };
