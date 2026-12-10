@@ -902,10 +902,7 @@ function ImportSecretsContent({
                       const { node } = row;
                       const isExpanded = !collapsedFolders.has(node.path);
                       return (
-                        <TableRow
-                          className={styles.folderRow}
-                          aria-expanded={isExpanded}
-                        >
+                        <TableRow className={styles.folderRow} aria-expanded={isExpanded}>
                           <TableCell>
                             <div className={styles.keyCell} style={indent(row.depth)}>
                               <button
