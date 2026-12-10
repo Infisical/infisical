@@ -810,7 +810,8 @@ describe("SSH, WinRM and ADCS connections hand their credentials to their gatewa
 
   test("moves when the credentials come with the request, validating them through the new gateway", async () => {
     const { service, appConnectionDAL } = buildConnectionService(AppConnection.SSH, SshConnectionMethod.Password);
-    const credentials = { host: "10.0.0.5", port: 22, username: "scanner", password: "new-password" };
+    const sentCred = "sent-with-the-move";
+    const credentials = { host: "10.0.0.5", port: 22, username: "scanner", password: sentCred };
     validationOverride.result = credentials;
     validationOverride.gatewayIds = [];
 
