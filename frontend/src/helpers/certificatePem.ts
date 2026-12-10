@@ -2,7 +2,8 @@ import * as x509 from "@peculiar/x509";
 
 import {
   certKeyAlgorithmToNameMap,
-  compositeAlgorithmOidMap
+  compositeAlgorithmOidMap,
+  isCompositeAlgorithm
 } from "@app/hooks/api/certificates/constants";
 
 const MAX_SUBJECT_LENGTH = 512;
@@ -46,6 +47,39 @@ export const hasCompositeCertificateInPem = (...pemTexts: (string | null | undef
         return false;
       }
     });
+
+export const COMPOSITE_PKCS12_BLOCK =
+  "Certificates with a composite certificate anywhere in their chain export only as PEM.";
+
+type TCertificateAlgorithms = {
+  keyAlgorithm?: string | null;
+  signatureAlgorithm?: string | null;
+};
+
+type TCertificatePemBody = {
+  certificate?: string | null;
+  certificateChain?: string | null;
+};
+
+export const isCompositeCertificate = ({
+  keyAlgorithm,
+  signatureAlgorithm
+}: TCertificateAlgorithms) =>
+  [keyAlgorithm, signatureAlgorithm].some(
+    (algorithm) => algorithm && isCompositeAlgorithm(algorithm)
+  );
+
+export const getCompositeExportEligibility = (
+  cert: TCertificateAlgorithms,
+  body?: TCertificatePemBody
+) => {
+  const isComposite = isCompositeCertificate(cert);
+  return {
+    isComposite,
+    hasCompositeInChain:
+      isComposite || hasCompositeCertificateInPem(body?.certificate, body?.certificateChain)
+  };
+};
 
 const readAltNames = (cert: x509.X509Certificate) => {
   const extension = cert.extensions.find((ext) => ext.type === "2.5.29.17");

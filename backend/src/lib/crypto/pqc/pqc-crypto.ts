@@ -13,7 +13,8 @@ import {
   createCompositeSoftwareSigners,
   deriveCompositePublicKey,
   generateCompositeKeyPair,
-  isCompositeAlgorithm
+  isCompositeAlgorithm,
+  ML_DSA_PROFILES
 } from "./composite";
 import { opensslDerivePublicKey, opensslGenpkey, opensslSign, opensslVerify } from "./pqc-openssl";
 import {
@@ -120,11 +121,9 @@ const detectPqcVariantFromDer = (der: Buffer): string | null => {
   }
 };
 
-const ML_DSA_PUBLIC_KEY_SIZES: Record<number, string> = {
-  1312: CertKeyAlgorithm.ML_DSA_44,
-  1952: CertKeyAlgorithm.ML_DSA_65,
-  2592: CertKeyAlgorithm.ML_DSA_87
-};
+const ML_DSA_PUBLIC_KEY_SIZES: Record<number, string> = Object.fromEntries(
+  ML_DSA_PROFILES.map(({ publicKeyLength, algorithm }) => [publicKeyLength, algorithm])
+);
 
 const ML_DSA_PRIVATE_KEY_SIZES: Record<number, string> = {
   2560: CertKeyAlgorithm.ML_DSA_44,

@@ -11,6 +11,7 @@ import {
   assertSignatureAlgorithmsMatch,
   constructPemChainFromCerts,
   extractCertificateAlgorithms,
+  findNonCompositeCertificate,
   parsePemCertificateChain
 } from "@app/services/certificate/certificate-fns";
 
@@ -157,14 +158,12 @@ export const validateCrossSignedCertificate = async ({
   assertSignatureAlgorithmsMatch([crossSignedCertObj, ...chainCertObjs]);
 
   const [issuerCertObj] = chainCertObjs;
-  const classicalChainCertObj = isCompositeAlgorithm(extractCertificateAlgorithms(caCertObj).keyAlgorithm)
-    ? chainCertObjs.find(
-        (chainCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(chainCertObj).keyAlgorithm)
-      )
+  const classicalChainCert = isCompositeAlgorithm(extractCertificateAlgorithms(caCertObj).keyAlgorithm)
+    ? findNonCompositeCertificate(chainCertObjs)
     : undefined;
-  if (classicalChainCertObj) {
+  if (classicalChainCert) {
     throw new BadRequestError({
-      message: `A composite certificate authority can't use this cross-signed certificate, because '${getCertificateLabel(classicalChainCertObj)}' in its chain uses ${extractCertificateAlgorithms(classicalChainCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued with it would only have classical protection. Use a chain where every certificate authority, up to the root, has a composite key.`
+      message: `A composite certificate authority can't use this cross-signed certificate, because '${getCertificateLabel(classicalChainCert.certObj)}' in its chain uses ${classicalChainCert.keyAlgorithm ?? "a classical key"}. Certificates issued with it would only have classical protection. Use a chain where every certificate authority, up to the root, has a composite key.`
     });
   }
   const isSignedByIssuer =

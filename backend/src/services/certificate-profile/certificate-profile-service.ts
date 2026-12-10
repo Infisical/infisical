@@ -61,6 +61,7 @@ import {
 } from "../certificate-common/certificate-extension-fns";
 import {
   assertSelfSignedSignatureMatchesKey,
+  isSelfSignedSignatureAllowed,
   isSignatureAlgorithmCompatibleWithCaKey
 } from "../certificate-common/certificate-issuance-utils";
 import { assertKeyIssuable } from "../certificate-common/certificate-utils";
@@ -175,6 +176,15 @@ const validateDefaultsAgainstCa = async (
   const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
   if (!caId) {
     assertKeyIssuable({ keyAlgorithm, keyUsages: explicitKeyUsages, isSelfSigned: true });
+    if (
+      signatureAlgorithm &&
+      !keyAlgorithm &&
+      !isSelfSignedSignatureAllowed(signatureAlgorithm, CertKeyAlgorithm.RSA_2048)
+    ) {
+      throw new BadRequestError({
+        message: `Requests without a key algorithm get an ${CertKeyAlgorithm.RSA_2048} key, which can't produce the default ${signatureAlgorithm} signature. Set the default key algorithm to ${signatureAlgorithm}, or remove the default signature algorithm.`
+      });
+    }
     assertSelfSignedSignatureMatchesKey(signatureAlgorithm, keyAlgorithm);
     return;
   }

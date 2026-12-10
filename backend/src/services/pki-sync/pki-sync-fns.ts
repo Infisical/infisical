@@ -13,7 +13,6 @@ import { TAppConnectionDALFactory } from "@app/services/app-connection/app-conne
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { containsCompositeCertificate } from "@app/services/certificate/certificate-fns";
-import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { AWS_CERTIFICATE_MANAGER_PKI_SYNC_LIST_OPTION } from "./aws-certificate-manager/aws-certificate-manager-pki-sync-constants";
@@ -68,6 +67,12 @@ import {
   SHORT_UUID_NAME_REGEX_FRAGMENT,
   UUID_NAME_REGEX_FRAGMENT
 } from "./pki-sync-certificate-name-fns";
+import {
+  getOwnDeliveredFiles,
+  hasOwnDeliveredFiles,
+  isCertificateRetired,
+  MAX_RENEWAL_HOPS_CHECKED
+} from "./pki-sync-delivered-files-fns";
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
 import { isExportFormatBlockedByFips, isKeystoreExportFormat, PkiSyncExportFormat } from "./pki-sync-export-fns";
@@ -236,8 +241,15 @@ const checkPkiSyncDestination = (pkiSync: TPkiSyncWithCredentials, destination: 
   }
 };
 
+const PKI_SYNC_DEFAULT_EXPORT_FORMAT_MAP: Partial<Record<PkiSync, PkiSyncExportFormat>> = {
+  [PkiSync.LinuxServer]: PkiSyncExportFormat.Pem,
+  [PkiSync.WindowsServer]: PkiSyncExportFormat.Pkcs12
+};
+
 const excludeUnsupportedCompositeCertificates = (pkiSync: TPkiSyncWithCredentials, certificateMap: TCertificateMap) => {
-  const isKeystoreExport = isKeystoreExportFormat(pkiSync.syncOptions?.exportFormat);
+  const isKeystoreExport = isKeystoreExportFormat(
+    pkiSync.syncOptions?.exportFormat ?? PKI_SYNC_DEFAULT_EXPORT_FORMAT_MAP[pkiSync.destination]
+  );
   if (PKI_SYNC_COMPOSITE_KEY_SUPPORT_MAP[pkiSync.destination] && !isKeystoreExport) {
     return {
       syncableCertificateMap: certificateMap,
@@ -247,7 +259,7 @@ const excludeUnsupportedCompositeCertificates = (pkiSync: TPkiSyncWithCredential
   }
 
   const reason = isKeystoreExport
-    ? "PKCS#12 and JKS exports can't hold composite ML-DSA certificates. Use the PEM export format instead."
+    ? "Infisical delivers composite certificates only in PEM format. Use the PEM export format instead."
     : `${PKI_SYNC_NAME_MAP[pkiSync.destination]} doesn't support composite ML-DSA certificates.`;
   const syncableCertificateMap: TCertificateMap = {};
   const skippedCertificates: { name: string; reason: string }[] = [];
@@ -263,34 +275,36 @@ const excludeUnsupportedCompositeCertificates = (pkiSync: TPkiSyncWithCredential
   return { syncableCertificateMap, skippedCertificates, skippedCertificateIds };
 };
 
-const MAX_RENEWAL_ANCESTORS_CHECKED = 10;
-
-const hasOwnDeliveredFiles = (syncMetadata: unknown) =>
-  Boolean((syncMetadata as { files?: string[] } | null)?.files?.length);
-
-const isDeliveredPredecessorGone = async (
+const findDeliveredPredecessor = async (
   certificateId: string,
   certificateDAL: Pick<TCertificateDALFactory, "findById">,
   syncRecordsByCertificateId: Map<string, { syncMetadata?: unknown }>
 ) => {
+  const ancestorIds: string[] = [];
   let current = await certificateDAL.findById(certificateId);
-  let immediateCompositePredecessor: { status: string; deletedAt?: Date | null } | undefined;
-  for (let hop = 0; current?.renewedFromCertificateId && hop < MAX_RENEWAL_ANCESTORS_CHECKED; hop += 1) {
+  let immediateCompositePredecessor: Parameters<typeof isCertificateRetired>[0] | undefined;
+  for (let hop = 0; current?.renewedFromCertificateId && hop < MAX_RENEWAL_HOPS_CHECKED; hop += 1) {
     // eslint-disable-next-line no-await-in-loop
     const predecessor = await certificateDAL.findById(current.renewedFromCertificateId);
-    if (!predecessor) return true;
+    if (!predecessor) return { isGone: true, ancestorIds };
+    ancestorIds.push(predecessor.id);
     if (
       !isCompositeAlgorithm(predecessor.keyAlgorithm) ||
       hasOwnDeliveredFiles(syncRecordsByCertificateId.get(predecessor.id)?.syncMetadata)
     ) {
-      return predecessor.status === CertStatus.REVOKED || Boolean(predecessor.deletedAt);
+      return { isGone: isCertificateRetired(predecessor), ancestorIds };
     }
     if (!immediateCompositePredecessor) immediateCompositePredecessor = predecessor;
     current = predecessor;
   }
-  return immediateCompositePredecessor && !current?.renewedFromCertificateId
-    ? immediateCompositePredecessor.status === CertStatus.REVOKED || Boolean(immediateCompositePredecessor.deletedAt)
-    : false;
+  return {
+    isGone:
+      immediateCompositePredecessor && !current?.renewedFromCertificateId
+        ? isCertificateRetired(immediateCompositePredecessor)
+        : false,
+    ancestorIds,
+    isWalkIncomplete: Boolean(current?.renewedFromCertificateId)
+  };
 };
 
 export const PkiSyncFns = {
@@ -405,38 +419,48 @@ export const PkiSyncFns = {
       const skippedRecords = syncRecords.filter(
         (record) => record.certificateId && skippedCertificateIds.has(record.certificateId)
       );
-      const isReplacedCertificateGone: boolean[] = [];
+      const deliveredPredecessors: { isGone: boolean; ancestorIds: string[]; isWalkIncomplete?: boolean }[] = [];
       for (const record of skippedRecords) {
-        isReplacedCertificateGone.push(
+        deliveredPredecessors.push(
           record.externalIdentifier && !hasOwnDeliveredFiles(record.syncMetadata)
             ? // eslint-disable-next-line no-await-in-loop
-              await isDeliveredPredecessorGone(
+              await findDeliveredPredecessor(
                 record.certificateId as string,
                 dependencies.certificateDAL,
                 syncRecordsByCertificateId
               )
-            : false
+            : { isGone: false, ancestorIds: [] }
         );
       }
       const retainedDestinationIdentifiers = new Set<string>();
+      const retainedCertificateIds = new Set<string>();
       const unretainedSkippedCertificateIds = new Set<string>();
       skippedRecords.forEach((record, index) => {
-        if (isReplacedCertificateGone[index]) {
+        if (deliveredPredecessors[index].isGone) {
           if (record.certificateId) unretainedSkippedCertificateIds.add(record.certificateId);
           return;
         }
         if (record.externalIdentifier) {
           retainedDestinationIdentifiers.add(record.externalIdentifier);
+          if (record.certificateId) retainedCertificateIds.add(record.certificateId);
+          deliveredPredecessors[index].ancestorIds.forEach((id) => retainedCertificateIds.add(id));
+          if (deliveredPredecessors[index].isWalkIncomplete) {
+            syncRecords
+              .filter((slotRecord) => slotRecord.externalIdentifier === record.externalIdentifier)
+              .forEach(
+                (slotRecord) => slotRecord.certificateId && retainedCertificateIds.add(slotRecord.certificateId)
+              );
+          }
         }
-        (record.syncMetadata as { files?: string[] } | null)?.files?.forEach((file) =>
-          retainedDestinationIdentifiers.add(file)
-        );
+        getOwnDeliveredFiles(record.syncMetadata).forEach((file) => retainedDestinationIdentifiers.add(file));
       });
       const result = await PkiSyncFns.syncCertificates(
         retainedDestinationIdentifiers.size || unretainedSkippedCertificateIds.size
           ? {
               ...pkiSync,
-              ...(retainedDestinationIdentifiers.size ? { retainedDestinationIdentifiers } : {}),
+              ...(retainedDestinationIdentifiers.size
+                ? { retainedDestinationIdentifiers, retainedCertificateIds }
+                : {}),
               ...(unretainedSkippedCertificateIds.size ? { unretainedSkippedCertificateIds } : {})
             }
           : pkiSync,
@@ -623,7 +647,7 @@ export const PkiSyncFns = {
     certificateMap: TCertificateMap,
     dependencies: {
       certificateSyncDAL: TCertificateSyncDALFactory;
-      certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+      certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
       gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
       gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
       keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;

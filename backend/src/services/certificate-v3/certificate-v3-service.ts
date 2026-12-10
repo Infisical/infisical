@@ -20,7 +20,6 @@ import { AuditLogInfo, TAuditLogServiceFactory } from "@app/ee/services/audit-lo
 import { TPkiAcmeAccountDALFactory } from "@app/ee/services/pki-acme/pki-acme-account-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, PROTOCOL_ENROLLMENT_ACTORS } from "@app/lib/auth/actor-types";
-import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -109,6 +108,7 @@ import {
 } from "../certificate-common/certificate-csr-utils";
 import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certificate-extension-fns";
 import {
+  assertCaKeyCanSignWithAlgorithm,
   assertSelfSignedSignatureMatchesKey,
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
@@ -131,6 +131,7 @@ import {
   buildSubjectAlternativeNamesFromTemplate,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
+  findCompositeCaSignatureAlgorithm,
   mapEnumsForValidation,
   normalizeDateForApi,
   removeRootCaFromChain,
@@ -703,12 +704,10 @@ export const certificateV3ServiceFactory = ({
       isSelfSigned: !profile.caId
     });
     if (!profile.caId) {
-      if (
-        !certificateRequestWithDefaults.signatureAlgorithm &&
-        isCompositeAlgorithm(certificateRequestWithDefaults.keyAlgorithm)
-      ) {
-        certificateRequestWithDefaults.signatureAlgorithm =
-          certificateRequestWithDefaults.keyAlgorithm as unknown as CertSignatureAlgorithm;
+      if (!certificateRequestWithDefaults.signatureAlgorithm) {
+        certificateRequestWithDefaults.signatureAlgorithm = findCompositeCaSignatureAlgorithm(
+          certificateRequestWithDefaults.keyAlgorithm
+        );
       }
       assertSelfSignedSignatureMatchesKey(
         certificateRequestWithDefaults.signatureAlgorithm,
@@ -717,6 +716,11 @@ export const certificateV3ServiceFactory = ({
     }
 
     if (approvalPolicy) {
+      const profileCaKeyAlgorithm = profileCa?.internalCa?.keyAlgorithm;
+      if (certificateRequestWithDefaults.signatureAlgorithm && profileCaKeyAlgorithm) {
+        assertCaKeyCanSignWithAlgorithm(profileCaKeyAlgorithm, certificateRequestWithDefaults.signatureAlgorithm);
+      }
+
       const mappedCertificateRequestForValidation = mapEnumsForValidation({
         ...certificateRequestWithDefaults,
         subjectAlternativeNames: certificateRequestWithDefaults.altNames

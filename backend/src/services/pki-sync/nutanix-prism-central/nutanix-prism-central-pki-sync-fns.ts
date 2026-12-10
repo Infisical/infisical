@@ -16,6 +16,7 @@ import { CertificateSyncStatus } from "@app/services/certificate-sync/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TCertificateMap } from "@app/services/pki-sync/pki-sync-types";
 
+import { isSlotHeldByRetainedCertificate } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
 import { TNutanixPrismCentralPkiSyncConfig } from "./nutanix-prism-central-pki-sync-types";
@@ -25,7 +26,12 @@ type TNutanixCredentials = TNutanixPrismCentralConnection["credentials"];
 type TNutanixPrismCentralPkiSyncFactoryDeps = {
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
-    "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "updateSyncStatus" | "removeCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "findByPkiSyncId"
+    | "updateById"
+    | "addCertificates"
+    | "updateSyncStatus"
+    | "removeCertificates"
   >;
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
   gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
@@ -89,6 +95,9 @@ export const inferPrivateKeyAlgorithm = (certPem: string): NutanixKeyAlgorithm =
 
 const pemToNutanixFormat = (pem: string): string => Buffer.from(pem.trim()).toString("base64");
 
+const NUTANIX_RETAINED_SLOT_REASON =
+  "The cluster certificate slot keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which Nutanix Prism Central doesn't support. Revoke the current certificate to sync this one now.";
+
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_ATTEMPTS = 20;
 
@@ -119,6 +128,21 @@ export const nutanixPrismCentralPkiSyncFactory = ({
     const certEntries = Object.entries(certificateMap);
     if (certEntries.length === 0) {
       return { uploaded: 0, skipped: 0 };
+    }
+
+    const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
+    if (isSlotHeldByRetainedCertificate(pkiSync, existingSyncRecords, clusterId)) {
+      logger.info(
+        { syncId: pkiSync.id, clusterId },
+        `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: kept the retained certificate in the cluster certificate slot [clusterId=${clusterId}]`
+      );
+      return {
+        uploaded: 0,
+        skipped: certEntries.length,
+        details: {
+          skippedCertificates: certEntries.map(([name]) => ({ name, reason: NUTANIX_RETAINED_SLOT_REASON }))
+        }
+      };
     }
 
     const sortedEntries = [...certEntries].sort(([, a], [, b]) => {
@@ -317,6 +341,12 @@ export const nutanixPrismCentralPkiSyncFactory = ({
           });
         } else {
           await certificateSyncDAL.addCertificates(pkiSync.id, [{ certificateId, externalIdentifier: clusterId }]);
+        }
+
+        for (const record of existingSyncRecords) {
+          if (record.externalIdentifier === clusterId && record.certificateId !== certificateId) {
+            await certificateSyncDAL.updateById(record.id, { externalIdentifier: null });
+          }
         }
 
         const currentCertificate = await certificateDAL.findById(certificateId);

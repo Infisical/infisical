@@ -485,6 +485,119 @@ describe("composite key algorithm guards", () => {
       expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
     });
 
+    test("refuses a chain whose topmost certificate is not self-issued and has a classical signature", async ({
+      skip
+    }) => {
+      if (!isOpensslAvailable) skip();
+      const { parent, child } = await buildCompositeUnderClassicalRoot();
+
+      const { result, internalCertificateAuthorityDAL } = importComposite(
+        child.toString("pem"),
+        parent.toString("pem")
+      );
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow(
+        "The certificate chain ends at 'CN=composite-parent', which is signed with ECDSA-SHA256"
+      );
+      expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
+
+    test("refuses a chain whose topmost certificate has the same subject and issuer but an RSA signature", async ({
+      skip
+    }) => {
+      if (!isOpensslAvailable) skip();
+      const compositeAlg = { name: COMPOSITE_CA_ALGORITHM };
+      const generateCompositeKeys = async () =>
+        (await getPqcCrypto().subtle.generateKey(compositeAlg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const exportSpki = async (keys: CryptoKeyPair) => getPqcCrypto().subtle.exportKey("spki", keys.publicKey);
+      const linkKeys = await generateCompositeKeys();
+      const childKeys = await generateCompositeKeys();
+
+      x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+      const oldRootKeys = (await webcrypto.subtle.generateKey(
+        { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+        true,
+        ["sign", "verify"]
+      )) as CryptoKeyPair;
+      const linkCert = await x509.X509CertificateGenerator.create({
+        serialNumber: "0a",
+        subject: subject("rollover-root"),
+        issuer: subject("rollover-root"),
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: oldRootKeys.privateKey,
+        publicKey: await exportSpki(linkKeys),
+        signingAlgorithm: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        extensions: caExtensions
+      });
+      x509.cryptoProvider.set(getPqcCrypto());
+      const child = await x509.X509CertificateGenerator.create({
+        serialNumber: "0b",
+        subject: subject("composite-intermediate"),
+        issuer: linkCert.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: linkKeys.privateKey,
+        publicKey: await exportSpki(childKeys),
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+
+      const { result, internalCertificateAuthorityDAL } = importComposite(
+        child.toString("pem"),
+        linkCert.toString("pem")
+      );
+
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow(
+        "The certificate chain ends at 'CN=rollover-root', which is signed with RSA-SHA256"
+      );
+      expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
+
+    test("accepts a chain without the root when its topmost certificate has a composite signature", async ({
+      skip
+    }) => {
+      if (!isOpensslAvailable) skip();
+      const compositeAlg = { name: COMPOSITE_CA_ALGORITHM };
+      const generateCompositeKeys = async () =>
+        (await getPqcCrypto().subtle.generateKey(compositeAlg, true, ["sign", "verify"])) as CryptoKeyPair;
+      const exportSpki = async (keys: CryptoKeyPair) => getPqcCrypto().subtle.exportKey("spki", keys.publicKey);
+      const rootKeys = await generateCompositeKeys();
+      const parentKeys = await generateCompositeKeys();
+      const childKeys = await generateCompositeKeys();
+
+      x509.cryptoProvider.set(getPqcCrypto());
+      const parent = await x509.X509CertificateGenerator.create({
+        serialNumber: "08",
+        subject: subject("composite-parent"),
+        issuer: subject("composite-root"),
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: rootKeys.privateKey,
+        publicKey: await exportSpki(parentKeys),
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+      const child = await x509.X509CertificateGenerator.create({
+        serialNumber: "09",
+        subject: subject("composite-intermediate"),
+        issuer: parent.subject,
+        notBefore: startOfYesterday,
+        notAfter: nextYear,
+        signingKey: parentKeys.privateKey,
+        publicKey: await exportSpki(childKeys),
+        signingAlgorithm: compositeAlg,
+        extensions: caExtensions
+      });
+
+      const { result } = importComposite(child.toString("pem"), parent.toString("pem"));
+      const error = (await result.catch((err: unknown) => err)) as Error | undefined;
+
+      expect(error?.message ?? "").not.toContain("The certificate chain ends at");
+    });
+
     test("does not bind parentCaId when an external composite issuer shares a serial number with a managed RSA CA", async ({
       skip
     }) => {
@@ -730,6 +843,117 @@ describe("composite key algorithm guards", () => {
         })
       ).rejects.toThrow("Only a composite certificate authority can issue");
       expect(internalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("renewing an intermediate CA", () => {
+    test("renews an intermediate CA whose parent is a root with an empty chain", async () => {
+      const parentEc = await issueEcCaCertificate("root-parent");
+      const childKeys = (await webcrypto.subtle.generateKey(ecdsa, true, ["sign", "verify"])) as CryptoKeyPair;
+      const childNotAfter = new Date(nextYear.getTime() - 48 * 60 * 60 * 1000);
+      const childCert = await x509.X509CertificateGenerator.create({
+        serialNumber: "07",
+        subject: subject("classical-intermediate"),
+        issuer: parentEc.cert.subject,
+        notBefore: startOfYesterday,
+        notAfter: childNotAfter,
+        signingKey: parentEc.key,
+        publicKey: childKeys.publicKey,
+        signingAlgorithm: signing,
+        extensions: caExtensions
+      });
+
+      const childPkcs8 = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", childKeys.privateKey));
+      const parentPkcs8 = Buffer.from(await webcrypto.subtle.exportKey("pkcs8", parentEc.key));
+      const intermediateRow = {
+        id: CA_ID,
+        name: "classical-intermediate",
+        projectId: PROJECT_ID,
+        status: CaStatus.ACTIVE,
+        internalCa: {
+          id: "internal-1",
+          type: InternalCaType.INTERMEDIATE,
+          keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+          dn: subject("classical-intermediate"),
+          parentCaId: "root-parent-id",
+          activeCaCertId: "child-cert-1",
+          crlValidityDays: STORED_CRL_VALIDITY_DAYS,
+          crlDistributionPointUrls: []
+        }
+      };
+      const parentRow = {
+        id: "root-parent-id",
+        name: "root-parent",
+        projectId: PROJECT_ID,
+        status: CaStatus.ACTIVE,
+        internalCa: {
+          id: "internal-parent-1",
+          type: InternalCaType.ROOT,
+          keyAlgorithm: CertKeyAlgorithm.ECDSA_P256,
+          dn: subject("root-parent"),
+          activeCaCertId: "parent-cert-1"
+        }
+      };
+      const renewedCaUpdate = vi.fn(async () => []);
+      const createCaCert = vi.fn(async () => ({ id: "renewed-cert-2" }));
+
+      const { service } = buildService({
+        extraDeps: {
+          certificateAuthorityDAL: {
+            findByIdWithAssociatedCa: vi.fn(async (id: string) => (id === CA_ID ? intermediateRow : parentRow)),
+            findById: vi.fn(async (id: string) => (id === CA_ID ? intermediateRow : parentRow))
+          },
+          internalCertificateAuthorityDAL: {
+            transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({})),
+            update: renewedCaUpdate
+          },
+          certificateAuthorityCertDAL: {
+            findById: vi.fn(async (id: string) =>
+              id === "child-cert-1"
+                ? { id, caId: CA_ID, version: 1, encryptedCertificate: Buffer.from(childCert.rawData) }
+                : {
+                    id,
+                    caId: "root-parent-id",
+                    version: 1,
+                    encryptedCertificate: Buffer.from(parentEc.cert.rawData),
+                    encryptedCertificateChain: Buffer.alloc(0)
+                  }
+            ),
+            create: createCaCert
+          },
+          certificateAuthoritySecretDAL: {
+            findOne: vi.fn(async ({ caId: targetCaId }: { caId: string }) => ({
+              id: `ca-secret-${targetCaId}`,
+              encryptedPrivateKey: targetCaId === CA_ID ? childPkcs8 : parentPkcs8
+            }))
+          },
+          kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn(async () => "kms-1") },
+          kmsKeyService: {
+            encryptWithKmsKey: vi.fn(async () => async ({ plainText }: { plainText: Buffer }) => ({
+              cipherTextBlob: plainText
+            })),
+            decryptWithKmsKey: vi.fn(
+              async () =>
+                async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) =>
+                  cipherTextBlob
+            )
+          }
+        }
+      });
+
+      const result = await service.renewCaCert({
+        isInternal: true,
+        caId: CA_ID,
+        notAfter: new Date(nextYear.getTime() - 24 * 60 * 60 * 1000).toISOString()
+      });
+
+      expect(result.certificateChain).toBe(parentEc.cert.toString("pem"));
+      expect(createCaCert).toHaveBeenCalledTimes(1);
+      expect(renewedCaUpdate).toHaveBeenCalledWith(
+        { caId: CA_ID },
+        expect.objectContaining({ activeCaCertId: "renewed-cert-2" }),
+        expect.anything()
+      );
     });
   });
 

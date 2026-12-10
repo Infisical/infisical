@@ -36,7 +36,7 @@ export const PKI_SYNC_COMPOSITE_KEY_SUPPORT_MAP: Record<PkiSync, boolean> = {
   [PkiSync.KempLoadMaster]: false,
   [PkiSync.Imperva]: false,
   [PkiSync.LinuxServer]: true,
-  [PkiSync.WindowsServer]: false,
+  [PkiSync.WindowsServer]: true,
   [PkiSync.NutanixPrismCentral]: false
 };
 

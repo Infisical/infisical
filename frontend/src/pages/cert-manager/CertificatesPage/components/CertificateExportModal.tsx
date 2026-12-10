@@ -27,9 +27,8 @@ import {
   SelectValue
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
-import { hasCompositeCertificateInPem } from "@app/helpers/certificatePem";
+import { COMPOSITE_PKCS12_BLOCK, getCompositeExportEligibility } from "@app/helpers/certificatePem";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
-import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 import { useGetCertBody } from "@app/hooks/api/certificates/queries";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -109,9 +108,6 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
       keyAlgorithm?: string | null;
       signatureAlgorithm?: string | null;
     }) || {};
-  const isCompositeCertificate = [keyAlgorithm, signatureAlgorithm].some(
-    (algorithm) => algorithm && isCompositeAlgorithm(algorithm)
-  );
 
   const { config } = useServerConfig();
   const exportFormSchema = useMemo(
@@ -143,9 +139,8 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
   } = useGetCertBody(
     popUp?.certificateExport?.isOpen && selectedFormat === "pkcs12" ? serialNumber : ""
   );
-  const hasCompositeInChain =
-    isCompositeCertificate ||
-    hasCompositeCertificateInPem(certificateBody?.certificate, certificateBody?.certificateChain);
+  const { isComposite: isCompositeCertificate, hasCompositeInChain } =
+    getCompositeExportEligibility({ keyAlgorithm, signatureAlgorithm }, certificateBody);
   const isPkcs12Blocked =
     selectedFormat === "pkcs12" &&
     (hasCompositeInChain || isChainCheckPending || isChainCheckError);
@@ -225,10 +220,7 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                     : "PKCS12 format - Binary keystore format compatible with Java applications"}
                 </FieldDescription>
                 {hasCompositeInChain && (
-                  <FieldDescription>
-                    Certificates with a composite certificate anywhere in their chain export only as
-                    PEM.
-                  </FieldDescription>
+                  <FieldDescription>{COMPOSITE_PKCS12_BLOCK}</FieldDescription>
                 )}
                 {field.value === "pkcs12" && isChainCheckError && (
                   <FieldError>

@@ -55,6 +55,8 @@ const ML_DSA_87: TCompositeMlDsa = {
   signatureLength: 4627
 };
 
+export const ML_DSA_PROFILES = [ML_DSA_44, ML_DSA_65, ML_DSA_87];
+
 const combination = (
   algorithm: TCompositeAlgorithm,
   signatureAlgorithm: CertSignatureAlgorithm,

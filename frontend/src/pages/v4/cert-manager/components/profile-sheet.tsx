@@ -32,11 +32,11 @@ import {
   getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityGroup,
   getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedDefaultSignatureReason,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips,
-  isCompositeAlgorithm,
-  KEY_USAGES_OPTIONS,
-  NON_SIGNING_KEY_USAGES
+  isKeyUsageAllowedForKey,
+  KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
@@ -83,7 +83,10 @@ const NO_DEFAULT = "__none__";
 const AWS_ACM_PUBLIC_TTL_DAYS = 198;
 
 type ProfileErrors = Partial<
-  Record<"slug" | "description" | "caId" | "policyId" | "template" | "ttlDays", string>
+  Record<
+    "slug" | "description" | "caId" | "policyId" | "template" | "ttlDays" | "signatureAlgorithm",
+    string
+  >
 >;
 
 const EntryList = <T extends string>({
@@ -627,6 +630,7 @@ const AlgorithmDefaults = ({
   caKeyAlgorithm,
   signatureAlgorithm,
   keyAlgorithm,
+  signatureError,
   setDefaults
 }: {
   externalAdcs: boolean;
@@ -636,6 +640,7 @@ const AlgorithmDefaults = ({
   caKeyAlgorithm?: string | null;
   signatureAlgorithm: string;
   keyAlgorithm: string;
+  signatureError?: string;
   setDefaults: (patch: Partial<ProfileDefaultsDraft>) => void;
 }) => {
   const fipsReasonOf = (algorithm: string) =>
@@ -646,7 +651,7 @@ const AlgorithmDefaults = ({
     <FieldSet legend="Algorithms">
       <Inline gap={12} align="start">
         {!externalAdcs && (
-          <Field label="Signature algorithm">
+          <Field label="Signature algorithm" error={signatureError}>
             <Select
               aria-label="Signature algorithm"
               width="md"
@@ -782,21 +787,15 @@ const DefaultsFields = ({
   const { usedSubjectTypes, availableSubjectTypes, keyUsageOptions, extendedKeyUsageOptions } =
     defaultOptionsOf(constraints, defaults.subjectAttributes);
   const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
-  const blockedKeyUsages =
-    keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
-      ? keyUsageOptions
-          .map(({ value }) => value)
-          .filter(
-            (value) => NON_SIGNING_KEY_USAGES.includes(value) && !requiredKeyUsages.includes(value)
-          )
-      : [];
+  const blockedKeyUsages = keyUsageOptions
+    .map(({ value }) => value)
+    .filter((value) => !isKeyUsageAllowedForKey(keyAlgorithm, value, requiredKeyUsages));
   const selectedKeyUsages = new Set(defaults.keyUsages ?? []);
   const needsClassicalKeyHint =
     !keyAlgorithm &&
-    Boolean(caKeyAlgorithm && isCompositeAlgorithm(caKeyAlgorithm)) &&
     keyUsageOptions.some(
       ({ value }) =>
-        NON_SIGNING_KEY_USAGES.includes(value) &&
+        !isKeyUsageAllowedForKey(caKeyAlgorithm, value) &&
         (selectedKeyUsages.has(value) || requiredKeyUsages.includes(value))
     );
   return !draft.policyId ? (
@@ -872,6 +871,11 @@ const DefaultsFields = ({
         caKeyAlgorithm={caKeyAlgorithm}
         signatureAlgorithm={signatureAlgorithm}
         keyAlgorithm={keyAlgorithm}
+        signatureError={
+          draft.issuerType === IssuerType.SELF_SIGNED
+            ? getSelfSignedDefaultSignatureReason(signatureAlgorithm, keyAlgorithm)
+            : undefined
+        }
         setDefaults={setDefaults}
       />
       {!externalAdcs && keyUsageOptions.length > 0 && (
@@ -1056,6 +1060,10 @@ export const CertificateProfileSheet = ({
       ttlDays:
         ttl && !isAwsAcmPublic && !(Number.parseInt(ttl, 10) >= 1)
           ? "Enter at least 1 day, or leave it empty."
+          : undefined,
+      signatureAlgorithm:
+        draft.issuerType === IssuerType.SELF_SIGNED
+          ? getSelfSignedDefaultSignatureReason(signatureAlgorithm, keyAlgorithm)
           : undefined
     });
   };

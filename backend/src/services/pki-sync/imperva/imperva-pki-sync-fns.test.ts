@@ -476,3 +476,92 @@ describe("Imperva retry decisions", () => {
     expect(claimExternalIdentifier).toHaveBeenCalledWith("sync-1", "cert-1", "111:RSA");
   });
 });
+
+describe("Imperva retained website certificate", () => {
+  const servingRecord = { id: "rec-serving", certificateId: "serving-cert", externalIdentifier: "222:RSA" };
+  const compositeRenewalRecord = {
+    id: "rec-composite",
+    certificateId: "composite-renewal",
+    externalIdentifier: "222:RSA"
+  };
+  const retainedSync = {
+    retainedDestinationIdentifiers: new Set(["222:RSA"]),
+    retainedCertificateIds: new Set(["serving-cert", "composite-renewal"])
+  };
+
+  const runSync = async (retention: object, syncRecords: object[], cert = RSA_CERT_PEM) => {
+    const { impervaPkiSyncFactory } = await import("./imperva-pki-sync-fns");
+    impervaRequest.mockReset();
+    impervaRequest.mockResolvedValue({});
+    const updateById = vi.fn();
+    const factory = impervaPkiSyncFactory({
+      certificateSyncDAL: {
+        findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords),
+        removeCertificates: vi.fn(),
+        addCertificates: vi.fn(),
+        findByPkiSyncAndCertificate: vi.fn().mockResolvedValue({ id: "row-1" }),
+        updateById,
+        updateSyncStatus: vi.fn(),
+        findExternalIdentifiersInUse: vi.fn().mockResolvedValue(new Set<string>()),
+        claimExternalIdentifier: vi.fn()
+      } as never,
+      certificateDAL: { findById: vi.fn().mockResolvedValue(undefined) } as never
+    });
+
+    const result = await factory.syncCertificates(
+      {
+        id: "sync-1",
+        destination: "imperva",
+        destinationConfig: { siteId: "222", siteName: "current.example.com" },
+        syncOptions: { canRemoveCertificates: false },
+        connection: { credentials: { apiId: "id", apiKey: "key" }, gatewayId: null, gatewayPoolId: null },
+        ...retention
+      } as never,
+      { classical: { cert, privateKey: "key", certificateId: "classical-cert" } } as never
+    );
+    const uploads = impervaRequest.mock.calls
+      .map((call) => call[0] as TRecordedRequest & { data?: { auth_type?: string } })
+      .filter((req) => req.method === "PUT");
+    return { result, uploads, updateById };
+  };
+
+  test("keeps the serving certificate when it is retained for a skipped composite renewal", async () => {
+    const { result, uploads } = await runSync(retainedSync, [servingRecord, compositeRenewalRecord]);
+
+    expect(uploads).toHaveLength(0);
+    expect(result.uploaded).toBe(0);
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["classical"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/until that certificate expires or is revoked/);
+  });
+
+  test("replaces the slot when the retained certificate is not the one serving it", async () => {
+    const { uploads } = await runSync(retainedSync, [
+      servingRecord,
+      compositeRenewalRecord,
+      { id: "rec-newer", certificateId: "newer-classical", externalIdentifier: "222:RSA" }
+    ]);
+
+    expect(uploads).toHaveLength(1);
+  });
+
+  test("uploads to the other key type slot, which does not hold the retained certificate", async () => {
+    const { uploads } = await runSync(retainedSync, [servingRecord, compositeRenewalRecord], EC_CERT_PEM);
+
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].data?.auth_type).toBe(ImpervaCertificateAuthType.Ecc);
+  });
+
+  test("replaces the serving certificate when nothing is retained", async () => {
+    const { result, uploads } = await runSync({}, [servingRecord]);
+
+    expect(uploads).toHaveLength(1);
+    expect(result.uploaded).toBe(1);
+  });
+
+  test("leaves the slot only on the record of the certificate it just uploaded", async () => {
+    const { updateById } = await runSync({}, [servingRecord, compositeRenewalRecord]);
+
+    expect(updateById).toHaveBeenCalledWith("rec-serving", { externalIdentifier: null });
+    expect(updateById).toHaveBeenCalledWith("rec-composite", { externalIdentifier: null });
+  });
+});

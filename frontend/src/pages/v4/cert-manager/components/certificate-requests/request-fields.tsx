@@ -34,9 +34,8 @@ import {
   getRequiredKeyUsageIncompatibilityReason,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips,
-  isCompositeAlgorithm,
-  isPqcAlgorithm,
-  NON_SIGNING_KEY_USAGES
+  isKeyUsageAllowedForKey,
+  isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import type { TIssuerModifiedField } from "@app/hooks/api/certificates/types";
@@ -529,12 +528,9 @@ export const UsageChecks = ({
 }) => {
   if (options.length === 0) return null;
   const requiredSet = new Set(required);
-  const blockedUsages =
-    keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
-      ? options
-          .map(({ value: usage }) => usage)
-          .filter((usage) => NON_SIGNING_KEY_USAGES.includes(usage) && !requiredSet.has(usage))
-      : [];
+  const blockedUsages = options
+    .map(({ value: usage }) => usage)
+    .filter((usage) => !isKeyUsageAllowedForKey(keyAlgorithm, usage, required));
   const blockedSet = new Set(blockedUsages);
   return (
     <FieldSet legend={legend}>

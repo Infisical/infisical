@@ -530,6 +530,14 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   return { keyAlgorithm, signatureAlgorithm };
 };
 
+export const findNonCompositeCertificate = (certObjs: x509.X509Certificate[]) => {
+  for (const certObj of certObjs) {
+    const { keyAlgorithm } = extractCertificateAlgorithms(certObj);
+    if (!isCompositeAlgorithm(keyAlgorithm)) return { certObj, keyAlgorithm };
+  }
+  return undefined;
+};
+
 export const containsCompositeCertificate = (...pemTexts: (string | null | undefined)[]) =>
   pemTexts
     .flatMap((pemText) => (pemText ? splitPemChain(pemText) : []))

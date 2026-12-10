@@ -25,6 +25,7 @@ import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certi
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 
+import { findProtectedDeliveredCertificates, getSyncRecordDeliveredPaths } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import {
   buildFileCollisionMessage,
@@ -60,7 +61,7 @@ type TLinuxServerPkiSyncFactoryDeps = {
     TCertificateSyncDALFactory,
     "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
   >;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
   gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
@@ -274,7 +275,7 @@ export const reconcileLinuxServerRemovals = async (args: {
   certificateMap: TCertificateMap;
   deliveredPaths: Set<string>;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { sftp, pkiSync, certificateMap, deliveredPaths, certificateSyncDAL, certificateDAL } = args;
   const failedRemovals: Array<{ name: string; error: string }> = [];
@@ -287,19 +288,12 @@ export const reconcileLinuxServerRemovals = async (args: {
   );
   const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
 
-  const untrackCandidateIds = existingSyncRecords
-    .map((record) => record.certificateId)
-    .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
-  const ownDeliveredIds = new Set(
-    existingSyncRecords
-      .filter((record) => record.certificateId && (record.syncMetadata as TSyncMetadata)?.files?.length)
-      .map((record) => record.certificateId as string)
-  );
-  const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds))
-      .map((cert) => cert.id)
-      .filter((id) => ownDeliveredIds.has(id) || !pkiSync.unretainedSkippedCertificateIds?.has(id))
-  );
+  const { protectedCertificateIds: stillActiveIds, protectedPaths } = await findProtectedDeliveredCertificates({
+    pkiSync,
+    syncRecords: existingSyncRecords,
+    activeCertificateIds,
+    certificateDAL
+  });
 
   for (const record of existingSyncRecords) {
     if (
@@ -311,12 +305,11 @@ export const reconcileLinuxServerRemovals = async (args: {
       // eslint-disable-next-line no-continue
       continue;
     }
-    const metadataFiles = (record.syncMetadata as TSyncMetadata)?.files;
-    const files = metadataFiles?.length
-      ? metadataFiles
-      : [record.externalIdentifier].filter((p): p is string => Boolean(p));
-    const filesToDelete = files.filter(
-      (filePath) => !deliveredPaths.has(filePath) && !pkiSync.retainedDestinationIdentifiers?.has(filePath)
+    const filesToDelete = getSyncRecordDeliveredPaths(record).filter(
+      (filePath) =>
+        !deliveredPaths.has(filePath) &&
+        !protectedPaths.has(filePath) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(filePath)
     );
     try {
       for (const filePath of filesToDelete) {

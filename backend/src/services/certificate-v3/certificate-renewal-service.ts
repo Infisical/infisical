@@ -109,6 +109,7 @@ import {
   assertKeyIssuable,
   convertExtendedKeyUsageArrayToLegacy,
   convertKeyUsageArrayToLegacy,
+  findCompositeCaSignatureAlgorithm,
   normalizeDateForApi,
   removeRootCaFromChain,
   validateCertificateRequestLicense,
@@ -248,6 +249,8 @@ const isEveryRenewalHeldForApproval = (certificate: TCertificates, policyOperati
   policyOperation === CertRequestPolicyOperation.Renewal || isSourcedOutsideInfisical(certificate);
 
 const getSelfSignedSignatureForKey = (keyAlgorithm: CertKeyAlgorithm) => {
+  const compositeSignatureAlgorithm = findCompositeCaSignatureAlgorithm(keyAlgorithm);
+  if (compositeSignatureAlgorithm) return compositeSignatureAlgorithm;
   if (isPqcAlgorithm(keyAlgorithm)) return keyAlgorithm as unknown as CertSignatureAlgorithm;
   if ([CertKeyAlgorithm.ECDSA_P256, CertKeyAlgorithm.ECDSA_P384, CertKeyAlgorithm.ECDSA_P521].includes(keyAlgorithm)) {
     return CertSignatureAlgorithm.ECDSA_SHA256;

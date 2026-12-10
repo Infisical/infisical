@@ -1,5 +1,10 @@
 export type { TCompositeCombination } from "./composite-algorithms";
-export { COMPOSITE_COMBINATIONS, CompositeClassicalAlgorithm, isCompositeAlgorithm } from "./composite-algorithms";
+export {
+  COMPOSITE_COMBINATIONS,
+  CompositeClassicalAlgorithm,
+  isCompositeAlgorithm,
+  ML_DSA_PROFILES
+} from "./composite-algorithms";
 export type { TCompositeComponentSigners } from "./composite-fns";
 export {
   buildCompositePublicKeySpki,

@@ -38,11 +38,11 @@ import {
   FIPS_UNAVAILABLE_ALGORITHM_REASON,
   getCaKeyIncompatibilityReason,
   getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedDefaultSignatureReason,
   getSignatureIncompatibilityReason,
   isAlgorithmUnavailableInFips,
-  isCompositeAlgorithm,
-  KEY_USAGES_OPTIONS,
-  NON_SIGNING_KEY_USAGES
+  isKeyUsageAllowedForKey,
+  KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { RequestReferenceCombobox } from "@app/pages/cert-manager/components/RequestReferenceCombobox";
 
@@ -285,6 +285,7 @@ type Props = {
   caSupportsCustomExtensions: boolean;
   caKeyAlgorithm?: string | null;
   isExternalCa: boolean;
+  isSelfSigned: boolean;
 };
 
 const EXTERNAL_ADCS_HINT =
@@ -299,7 +300,8 @@ export const ProfileDefaultsStep = ({
   isExternalAdcsCa,
   caSupportsCustomExtensions,
   caKeyAlgorithm,
-  isExternalCa
+  isExternalCa,
+  isSelfSigned
 }: Props) => {
   const { config } = useServerConfig();
   const getFipsReason = (algorithm: string) =>
@@ -341,24 +343,28 @@ export const ProfileDefaultsStep = ({
 
   const blockedKeyUsages = useMemo(
     () =>
-      watchedDefaultKeyAlg && isCompositeAlgorithm(watchedDefaultKeyAlg)
-        ? filteredKeyUsages
-            .map(({ value }) => value as string)
-            .filter(
-              (value) =>
-                NON_SIGNING_KEY_USAGES.includes(value) &&
-                !policyConstraints.requiredKeyUsages.includes(value)
+      filteredKeyUsages
+        .map(({ value }) => value as string)
+        .filter(
+          (value) =>
+            !isKeyUsageAllowedForKey(
+              watchedDefaultKeyAlg,
+              value,
+              policyConstraints.requiredKeyUsages
             )
-        : [],
+        ),
     [watchedDefaultKeyAlg, filteredKeyUsages, policyConstraints.requiredKeyUsages]
   );
 
+  const selfSignedSignatureReason = isSelfSigned
+    ? getSelfSignedDefaultSignatureReason(watchedDefaultSigAlg, watchedDefaultKeyAlg)
+    : undefined;
+
   const needsClassicalKeyHint =
     !watchedDefaultKeyAlg &&
-    Boolean(caKeyAlgorithm && isCompositeAlgorithm(caKeyAlgorithm)) &&
     filteredKeyUsages.some(
       ({ value }) =>
-        NON_SIGNING_KEY_USAGES.includes(value) &&
+        !isKeyUsageAllowedForKey(caKeyAlgorithm, value) &&
         (watchedDefaultKeyUsages[value] || policyConstraints.requiredKeyUsages.includes(value))
     );
 
@@ -546,6 +552,9 @@ export const ProfileDefaultsStep = ({
                       })}
                     </SelectContent>
                   </Select>
+                  {selfSignedSignatureReason && (
+                    <FieldError>{selfSignedSignatureReason}</FieldError>
+                  )}
                 </FieldContent>
               </Field>
             )}

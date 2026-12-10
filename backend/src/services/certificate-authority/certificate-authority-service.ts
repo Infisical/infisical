@@ -789,7 +789,8 @@ export const certificateAuthorityServiceFactory = ({
             configuration: {
               ...ca.internalCa,
               keySource: caSecret?.keySource,
-              externalKeyId: caSecret?.externalKeyId ?? undefined
+              externalKeyId: caSecret?.externalKeyId ?? undefined,
+              postQuantumExternalKeyId: caSecret?.postQuantumExternalKeyId ?? undefined
             },
             status: ca.status
           };

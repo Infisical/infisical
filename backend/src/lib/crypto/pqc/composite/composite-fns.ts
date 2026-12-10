@@ -1,14 +1,13 @@
 import { ECPrivateKey } from "@peculiar/asn1-ecc";
 import { PrivateKeyInfo } from "@peculiar/asn1-pkcs8";
 import { AsnConvert } from "@peculiar/asn1-schema";
-import { SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import type { KeyObject } from "crypto";
 import { promisify } from "util";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { opensslDerivePublicKey, opensslSign, opensslVerify } from "../pqc-openssl";
-import { encodePkcs8, encodeSpki, extractRawKeyFromSpki, pqcOidToName } from "../pqc-utils";
+import { encodePkcs8, encodeSpki, extractRawKeyFromSpki, resolveSpkiPqcAlgorithm } from "../pqc-utils";
 import {
   COMPOSITE_COMBINATIONS,
   CompositeClassicalAlgorithm,
@@ -266,7 +265,7 @@ export const splitCompositePublicKeySpki = (combination: TCompositeCombination, 
 };
 
 export const findCompositeCombinationForSpki = (publicKeySpki: Buffer) => {
-  const algorithmName = pqcOidToName(AsnConvert.parse(publicKeySpki, SubjectPublicKeyInfo).algorithm.algorithm);
+  const algorithmName = resolveSpkiPqcAlgorithm(new Uint8Array(publicKeySpki));
   return isCompositeAlgorithm(algorithmName) ? COMPOSITE_COMBINATIONS[algorithmName] : undefined;
 };
 

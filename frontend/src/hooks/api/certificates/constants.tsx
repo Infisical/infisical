@@ -178,6 +178,16 @@ export const NON_SIGNING_KEY_USAGES: readonly string[] = [
   CertKeyUsage.DECIPHER_ONLY
 ];
 
+export const isKeyUsageAllowedForKey = (
+  keyAlgorithm: string | null | undefined,
+  usage: string,
+  requiredUsages: readonly string[] = []
+) =>
+  !keyAlgorithm ||
+  !isCompositeAlgorithm(keyAlgorithm) ||
+  !NON_SIGNING_KEY_USAGES.includes(usage) ||
+  requiredUsages.includes(usage);
+
 export const dropNonSigningKeyUsages = <T,>(
   keyAlgorithm: string | null | undefined,
   keyUsages: Record<string, T>,
@@ -185,8 +195,8 @@ export const dropNonSigningKeyUsages = <T,>(
 ): Record<string, T> =>
   keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
     ? Object.fromEntries(
-        Object.entries(keyUsages).filter(
-          ([usage]) => !NON_SIGNING_KEY_USAGES.includes(usage) || requiredUsages.includes(usage)
+        Object.entries(keyUsages).filter(([usage]) =>
+          isKeyUsageAllowedForKey(keyAlgorithm, usage, requiredUsages)
         )
       )
     : keyUsages;
@@ -249,6 +259,22 @@ export const getCaSignatureIncompatibilityReason = (
   if (getSignatureAlgorithmFamily(signatureAlgorithm) === caFamily) return undefined;
 
   return `Incompatible with the profile's CA. Its ${caKeyName} key can only sign ${caFamily} signature algorithms.`;
+};
+
+export const getSelfSignedDefaultSignatureReason = (
+  signatureAlgorithm: string | null | undefined,
+  keyAlgorithm: string | null | undefined
+): string | undefined => {
+  if (
+    !signatureAlgorithm ||
+    keyAlgorithm ||
+    ["RSA", "ECDSA"].includes(getSignatureAlgorithmFamily(signatureAlgorithm))
+  )
+    return undefined;
+  const signatureName =
+    (certKeyAlgorithmToNameMap as Record<string, string | undefined>)[signatureAlgorithm] ??
+    signatureAlgorithm;
+  return `Requests without a key algorithm get an RSA 2048 key, which can't sign with ${signatureName}. Set the default key algorithm to ${signatureName}, or remove the default signature algorithm.`;
 };
 
 export const getSignatureIncompatibilityReason = (
@@ -325,3 +351,15 @@ export const SIGNATURE_ALGORITHMS_OPTIONS = [
     label: compositeKeyAlgorithmToNameMap[value]
   }))
 ] as const;
+
+export const toAlgorithmOptions = (
+  policyAlgorithms: string[] | undefined,
+  mapToApi: (algorithm: string) => string,
+  options: readonly { value: string; label: string }[]
+) =>
+  policyAlgorithms?.length
+    ? [...new Set(policyAlgorithms.map(mapToApi))].map((value) => ({
+        value,
+        label: options.find((option) => option.value === value)?.label ?? value
+      }))
+    : options.map((option) => ({ value: option.value as string, label: option.label }));

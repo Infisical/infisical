@@ -48,7 +48,7 @@ describe("composite CSR validation without PQC OpenSSL", () => {
         caKeyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512,
         csr
       })
-    ).rejects.toThrow("signature is invalid");
+    ).rejects.toThrow("signature doesn't verify against its public key");
 
     expect(extractAlgorithmsFromCSR(csr.toString("pem"))).toEqual({
       keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
@@ -234,7 +234,9 @@ describe("assertCsrMatchesCertificate", () => {
     tampered[tampered.length - 1] = 255 - tampered[tampered.length - 1];
     const tamperedPem = new x509.Pkcs10CertificateRequest(tampered.buffer).toString("pem");
 
-    await expect(assertCsrMatchesCertificate(tamperedPem, certificate)).rejects.toThrow(/signature is invalid/);
+    await expect(assertCsrMatchesCertificate(tamperedPem, certificate)).rejects.toThrow(
+      /signature doesn't verify against its public key/
+    );
   });
 
   it("refuses a CSR naming something the certificate doesn't", async () => {
@@ -351,7 +353,7 @@ describe("composite CSRs", () => {
     await expect(assertCsrKeyIssuable({ ...compositeCa, csr })).resolves.toBeUndefined();
     await expect(
       assertCsrKeyIssuable({ ...compositeCa, csr: new x509.Pkcs10CertificateRequest(damaged.buffer) })
-    ).rejects.toThrow("signature is invalid");
+    ).rejects.toThrow("signature doesn't verify against its public key");
     await expect(
       assertCsrKeyIssuable({ caName: "ec-ca", caKeyAlgorithm: CertKeyAlgorithm.ECDSA_P384, csr })
     ).rejects.toThrow("Only a composite certificate authority");

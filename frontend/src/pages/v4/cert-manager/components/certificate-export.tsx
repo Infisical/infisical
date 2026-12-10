@@ -15,8 +15,11 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { hasCompositeCertificateInPem } from "@app/helpers/certificatePem";
-import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  COMPOSITE_PKCS12_BLOCK,
+  getCompositeExportEligibility,
+  isCompositeCertificate
+} from "@app/helpers/certificatePem";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import {
   PkiApplicationResourceActions,
@@ -37,15 +40,8 @@ import { exportFormatLabel } from "./certificate-export-format";
 
 const NO_PRIVATE_KEY = "No private key is stored for this certificate";
 const NO_KEY_ACCESS = "You need permission to read this certificate's private key";
-export const COMPOSITE_PKCS12_BLOCK =
-  "Certificates with a composite certificate anywhere in their chain export only as PEM.";
 const CHAIN_CHECK_ERROR =
   "Couldn't check this certificate's chain for PKCS12 export. Close and try again, or export as PEM.";
-
-export const isCompositeCertificate = (cert: TCertificate) =>
-  [cert.keyAlgorithm, cert.signatureAlgorithm].some(
-    (algorithm) => algorithm && isCompositeAlgorithm(algorithm)
-  );
 
 export const usePkcs12Block = (cert: TCertificate, projectId: string) => {
   const { permission } = useProjectPermission(projectId);
@@ -114,9 +110,8 @@ const ExportCertificateForm = ({
   const policy = config?.pkcs12PasswordPolicy;
   const exporter = certificates.useExportCertificate();
   const name = certificateName(cert);
-  const isComposite = isCompositeCertificate(cert);
   const [format, setFormat] = useState<TCertificateExportFormat>(() =>
-    isComposite && initialFormat === "pkcs12" ? "pem" : initialFormat
+    isCompositeCertificate(cert) && initialFormat === "pkcs12" ? "pem" : initialFormat
   );
   const [password, setPassword] = useState("");
   const [alias, setAlias] = useState(() => name.slice(0, 255));
@@ -128,8 +123,7 @@ const ExportCertificateForm = ({
     isPending: isChainCheckPending,
     error: chainCheckError
   } = certificates.useCertificateBody(format === "pkcs12" ? cert.serialNumber : "");
-  const hasCompositeInChain =
-    isComposite || hasCompositeCertificateInPem(certBody?.certificate, certBody?.certificateChain);
+  const { isComposite, hasCompositeInChain } = getCompositeExportEligibility(cert, certBody);
   const pkcs12SelectBlock = noKey ?? (isComposite ? COMPOSITE_PKCS12_BLOCK : undefined);
   const pkcs12SubmitBlock =
     pkcs12SelectBlock ??

@@ -3185,7 +3185,7 @@ export const certificateServiceFactory = ({
     if (containsCompositeCertificate(certificate, certificateChain)) {
       throw new BadRequestError({
         message:
-          "PKCS#12 can't hold composite ML-DSA certificates, and this certificate or its chain has one. Use PEM format instead."
+          "Infisical exports certificates with a composite certificate anywhere in their chain as PEM only, and this certificate or its chain has one. Use PEM format instead."
       });
     }
 

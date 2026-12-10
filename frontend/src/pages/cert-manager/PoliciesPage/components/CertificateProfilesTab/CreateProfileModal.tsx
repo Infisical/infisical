@@ -81,8 +81,10 @@ import {
   certKeyAlgorithms,
   dropNonSigningKeyUsages,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getSelfSignedDefaultSignatureReason,
   KEY_USAGES_OPTIONS,
-  SIGNATURE_ALGORITHMS_OPTIONS
+  SIGNATURE_ALGORITHMS_OPTIONS,
+  toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
@@ -233,6 +235,27 @@ const applyIssuerRefinements = <T extends z.ZodTypeAny>(schema: T) =>
       {
         message: "Self-signed issuer type cannot have a certificate authority",
         path: ["certificateAuthorityId"]
+      }
+    )
+    .superRefine(
+      (
+        data: {
+          issuerType: IssuerType;
+          defaults?: { signatureAlgorithm?: string | null; keyAlgorithm?: string | null } | null;
+        },
+        ctx
+      ) => {
+        if (data.issuerType !== IssuerType.SELF_SIGNED) return;
+        const message = getSelfSignedDefaultSignatureReason(
+          data.defaults?.signatureAlgorithm,
+          data.defaults?.keyAlgorithm
+        );
+        if (message)
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message,
+            path: ["defaults", "signatureAlgorithm"]
+          });
       }
     );
 
@@ -697,17 +720,6 @@ export const CreateProfileForm = ({
         ]
       : EXTENDED_KEY_USAGES_OPTIONS.map((option) => option.value);
 
-    const toAlgorithmOptions = (
-      policyAlgorithms: string[] | undefined,
-      mapToApi: (algorithm: string) => string,
-      options: readonly { value: string; label: string }[]
-    ) =>
-      policyAlgorithms?.length
-        ? [...new Set(policyAlgorithms.map(mapToApi))].map((value) => ({
-            value,
-            label: options.find((option) => option.value === value)?.label ?? value
-          }))
-        : options.map((option) => ({ value: option.value as string, label: option.label }));
     const allowedSignatureAlgorithms = toAlgorithmOptions(
       selectedPolicyData.algorithms?.signature,
       mapPolicySignatureAlgorithmToApi,
@@ -1408,6 +1420,7 @@ export const CreateProfileForm = ({
                   caSupportsCustomExtensions={caSupportsCustomExtensions}
                   caKeyAlgorithm={caKeyAlgorithm}
                   isExternalCa={isExternalCa}
+                  isSelfSigned={watchedIssuerType === IssuerType.SELF_SIGNED}
                 />
               )}
             </div>

@@ -19,6 +19,7 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { COMPOSITE_PKCS12_BLOCK, isCompositeCertificate } from "@app/helpers/certificatePem";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -53,9 +54,7 @@ import {
   useRevocationApprovals
 } from "../components/certificate";
 import {
-  COMPOSITE_PKCS12_BLOCK,
   ExportCertificateDialog,
-  isCompositeCertificate,
   useExportCertificate,
   usePkcs12Block
 } from "../components/certificate-export";

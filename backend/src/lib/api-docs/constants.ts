@@ -3115,7 +3115,7 @@ export const PKI_APPLICATIONS = {
   },
   ENROLLMENT_STATE: {
     scepUnsupportedReason:
-      "Why this profile cannot use SCEP, such as a composite certificate authority, or one with a composite certificate in its chain, that SCEP clients cannot use. Null when the certificate authority does not block SCEP."
+      "A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when SCEP is available."
   }
 };
 

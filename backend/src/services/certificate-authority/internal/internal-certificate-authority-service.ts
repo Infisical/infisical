@@ -56,6 +56,7 @@ import {
 } from "../../certificate-common/certificate-csr-utils";
 import { invalidCsrAltNameError } from "../../certificate-common/certificate-errors";
 import { appendCustomExtensions } from "../../certificate-common/certificate-extension-fns";
+import { assertCaKeyCanSignWithAlgorithm } from "../../certificate-common/certificate-issuance-utils";
 import {
   assertCaCanIssueKeyAlgorithm,
   assertCompositeAlgorithmAvailable,
@@ -70,7 +71,8 @@ import { validateCertificateDetailsAgainstTemplate } from "../../certificate-tem
 import {
   assertSignatureAlgorithmsMatch,
   extractCertificateAlgorithms,
-  extractCertificateFields
+  extractCertificateFields,
+  findNonCompositeCertificate
 } from "../../certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "../../certificate/certificate-secret-dal";
 import {
@@ -214,12 +216,10 @@ const assertCompositeChainHasNoClassicalAncestors = (
   ancestorCertObjs: x509.X509Certificate[]
 ) => {
   if (!isCompositeAlgorithm(keyAlgorithm)) return;
-  const classicalAncestorCertObj = ancestorCertObjs.find(
-    (ancestorCertObj) => !isCompositeAlgorithm(extractCertificateAlgorithms(ancestorCertObj).keyAlgorithm)
-  );
-  if (classicalAncestorCertObj) {
+  const classicalAncestor = findNonCompositeCertificate(ancestorCertObjs);
+  if (classicalAncestor) {
     throw new BadRequestError({
-      message: `A composite certificate authority can't use this chain, because '${classicalAncestorCertObj.subject}' in it uses ${extractCertificateAlgorithms(classicalAncestorCertObj).keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
+      message: `A composite certificate authority can't use this chain, because '${classicalAncestor.certObj.subject}' in it uses ${classicalAncestor.keyAlgorithm ?? "a classical key"}. Certificates issued under it would only have classical protection. Use a chain where every certificate authority has a composite key.`
     });
   }
 };
@@ -301,40 +301,6 @@ export const internalCertificateAuthorityServiceFactory = ({
   // PQC root CAs also need digitalSignature per FIPS 204/205
   const PQC_ROOT_CA_KEY_USAGES = ROOT_CA_KEY_USAGES | x509.KeyUsageFlags.digitalSignature;
   const INTERMEDIATE_CA_KEY_USAGES = ROOT_CA_KEY_USAGES | x509.KeyUsageFlags.digitalSignature;
-
-  const $getSignatureKeyFamily = (sigAlg: string): string => {
-    if (sigAlg.startsWith("ML-DSA")) return "ML-DSA";
-    if (sigAlg.startsWith("SLH-DSA")) return "SLH-DSA";
-    return sigAlg.split("-")[0];
-  };
-
-  const $checkSignature = (caKeyAlg: string, requestedKeyType: string, signatureAlgorithm?: string) => {
-    const isRsaCa = caKeyAlg.startsWith("RSA");
-    const isEcdsaCa = caKeyAlg.startsWith("EC") || caKeyAlg.startsWith("ECDSA");
-    const isPqcCa = isPqcAlgorithm(caKeyAlg);
-
-    let caSupports = "unknown";
-    if (isRsaCa) caSupports = "RSA";
-    else if (isEcdsaCa) caSupports = "ECDSA";
-
-    // PQC: exact variant match required (ML-DSA-44 CA can only sign with ML-DSA-44)
-    if (isPqcCa && signatureAlgorithm) {
-      if (signatureAlgorithm !== caKeyAlg) {
-        throw new BadRequestError({
-          message: `Requested signature algorithm ${signatureAlgorithm} does not match CA key algorithm ${caKeyAlg}. PQC CAs require an exact algorithm match.`
-        });
-      }
-      return;
-    }
-
-    const isRequestValid = (requestedKeyType === "RSA" && isRsaCa) || (requestedKeyType === "ECDSA" && isEcdsaCa);
-
-    if (!isRequestValid) {
-      throw new BadRequestError({
-        message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
-      });
-    }
-  };
 
   /**
    * Validates CA path length constraints and creates the BasicConstraints extension.
@@ -1130,9 +1096,9 @@ export const internalCertificateAuthorityServiceFactory = ({
           kmsKeyService
         });
 
-        const parentChainCertObjs = (extractX509CertFromChain(parentCaCertChain) ?? []).map(
-          (certPem) => new x509.X509Certificate(certPem)
-        );
+        const parentChainCertObjs = parentCaCertChain.trim()
+          ? extractX509CertFromChain(parentCaCertChain).map((certPem) => new x509.X509Certificate(certPem))
+          : [];
         assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, [
           parentCaCertObj,
           ...parentChainCertObjs
@@ -1765,6 +1731,16 @@ export const internalCertificateAuthorityServiceFactory = ({
     });
     assertCompositeChainHasNoClassicalAncestors(ca.internalCa.keyAlgorithm, chainItems.slice(2));
 
+    const topChainCertObj = chainItems[chainItems.length - 1];
+    if (isCompositeAlgorithm(ca.internalCa.keyAlgorithm)) {
+      const { signatureAlgorithm: topSignatureAlgorithm } = extractCertificateAlgorithms(topChainCertObj);
+      if (!isCompositeAlgorithm(topSignatureAlgorithm)) {
+        throw new BadRequestError({
+          message: `The certificate chain ends at '${topChainCertObj.subject}', which is signed with ${topSignatureAlgorithm ?? "a classical algorithm"} rather than a composite algorithm, so the certificate authority above it may only have classical protection. Add the composite certificate authority certificates that issued it, or the composite root, to the chain.`
+        });
+      }
+    }
+
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
     let matchedParentCaId: string | undefined;
     if (!parentCaId) {
@@ -2211,7 +2187,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     ]);
 
     if (signatureAlgorithm && ca.internalCa.keyAlgorithm) {
-      $checkSignature(ca.internalCa.keyAlgorithm, $getSignatureKeyFamily(signatureAlgorithm), signatureAlgorithm);
+      assertCaKeyCanSignWithAlgorithm(ca.internalCa.keyAlgorithm, signatureAlgorithm);
     }
 
     // For PQC CAs, the signing algorithm is always the CA's own key algorithm
@@ -2607,7 +2583,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);
 
     if (signatureAlgorithm && ca.internalCa.keyAlgorithm) {
-      $checkSignature(ca.internalCa.keyAlgorithm, $getSignatureKeyFamily(signatureAlgorithm), signatureAlgorithm);
+      assertCaKeyCanSignWithAlgorithm(ca.internalCa.keyAlgorithm, signatureAlgorithm);
     }
 
     const caKeyAlgorithm = ca.internalCa.keyAlgorithm as CertKeyAlgorithm;

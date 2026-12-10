@@ -33,23 +33,23 @@ import { TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { InternalCaType } from "@app/hooks/api/ca/enums";
 import {
-  isAlgorithmUnavailableInFips,
-  isPqcAlgorithm
-} from "@app/hooks/api/certificates/constants";
-import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
-import { CertKeySource } from "@app/hooks/api/signers";
-import { CreateHsmConnectorWizard } from "@app/pages/cert-manager/SettingsPage/components/HsmConnectorsTab/CreateHsmConnectorWizard";
-
-import { CaWizardForm } from "./schemas";
-import {
   CA_KEY_TYPE_DESCRIPTIONS,
   CA_KEY_TYPE_LABELS,
   CaKeyType,
   getCaKeyAlgorithmOptions,
   getCaKeyType,
-  HsmConnectorOption,
+  getPreferredCaKeyAlgorithm,
   isKeyAlgorithmSupportedByKeySource
-} from "./types";
+} from "@app/hooks/api/ca/keyAlgorithms";
+import {
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm
+} from "@app/hooks/api/certificates/constants";
+import { CertKeySource } from "@app/hooks/api/signers";
+import { CreateHsmConnectorWizard } from "@app/pages/cert-manager/SettingsPage/components/HsmConnectorsTab/CreateHsmConnectorWizard";
+
+import { CaWizardForm } from "./schemas";
+import { HsmConnectorOption } from "./types";
 
 const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
   [CertKeySource.Infisical]: "Infisical generates and manages the CA keypair for you.",
@@ -57,13 +57,6 @@ const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
     "The CA keypair is generated on a Hardware Security Module and every signature is performed there.",
   [CertKeySource.AwsKms]:
     "The CA keypair is generated in AWS KMS and every signature is performed there."
-};
-
-const getPreferredCaKeyAlgorithm = (keySource: CertKeySource, keyType: CaKeyType) => {
-  const options = getCaKeyAlgorithmOptions(keySource, keyType);
-  return (
-    options.find(({ value }) => value === CertKeyAlgorithm.ECDSA_P384)?.value ?? options[0].value
-  );
 };
 
 type Props = {
@@ -135,7 +128,11 @@ export const KeyValidityStep = ({
                   ) {
                     form.setValue(
                       "keyAlgorithm",
-                      getPreferredCaKeyAlgorithm(value as CertKeySource, keyType),
+                      getPreferredCaKeyAlgorithm(
+                        value as CertKeySource,
+                        keyType,
+                        config.fipsEnabled
+                      ),
                       { shouldValidate: true }
                     );
                   }
@@ -312,10 +309,14 @@ export const KeyValidityStep = ({
                 });
                 return;
               }
-              form.setValue("keyAlgorithm", getPreferredCaKeyAlgorithm(keySource, nextKeyType), {
-                shouldDirty: true,
-                shouldValidate: true
-              });
+              form.setValue(
+                "keyAlgorithm",
+                getPreferredCaKeyAlgorithm(keySource, nextKeyType, config.fipsEnabled),
+                {
+                  shouldDirty: true,
+                  shouldValidate: true
+                }
+              );
             }}
           >
             <SelectTrigger className="w-full">

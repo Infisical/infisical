@@ -3297,7 +3297,7 @@ describe("certificateService composite ML-DSA certificates", () => {
 
       await expect(
         service.getCertPkcs12({ ...actor, id: "cert-1", password: "Str0ng-Passw0rd-123!", alias: "web" })
-      ).rejects.toThrow(/PKCS#12 can't hold composite ML-DSA certificates/);
+      ).rejects.toThrow(/exports certificates with a composite certificate anywhere in their chain as PEM only/);
     });
   });
 });

@@ -26,7 +26,7 @@ import type { TCertificatePolicyDALFactory } from "../certificate-policy/certifi
 import { describeTtlExceedsMax, RequestReference } from "../certificate-policy/certificate-policy-fns";
 import type { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import type { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
-import { CertKeyAlgorithm, CertStatus } from "../certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "../certificate/certificate-types";
 import { TAcmeEnrollmentConfigDALFactory } from "../enrollment-config/acme-enrollment-config-dal";
 import type { TApiEnrollmentConfigDALFactory } from "../enrollment-config/api-enrollment-config-dal";
 import type { TEstEnrollmentConfigDALFactory } from "../enrollment-config/est-enrollment-config-dal";
@@ -495,7 +495,9 @@ describe("CertificateProfileService", () => {
           createWithDefaults({
             defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512, keyUsages: ["key_encipherment"] }
           })
-        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        ).rejects.toThrow(
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+        );
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
 
@@ -509,7 +511,9 @@ describe("CertificateProfileService", () => {
 
         await expect(
           createWithDefaults({ defaults: { keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512 } })
-        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        ).rejects.toThrow(
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+        );
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
       });
 
@@ -525,6 +529,36 @@ describe("CertificateProfileService", () => {
 
         await expect(createWithDefaults({ enrollmentType: EnrollmentType.SCEP })).rejects.toThrow(/composite/);
         expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("refuses a self-signed composite default signature with no default key algorithm", async () => {
+        await expect(
+          createWithDefaults({
+            issuerType: IssuerType.SELF_SIGNED,
+            caId: undefined,
+            defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
+          })
+        ).rejects.toThrow(
+          `Set the default key algorithm to ${CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512}, or remove the default signature algorithm.`
+        );
+        expect(mockCertificateProfileDAL.create).not.toHaveBeenCalled();
+      });
+
+      it("saves a self-signed profile with no default signature or key algorithm", async () => {
+        await createWithDefaults({ issuerType: IssuerType.SELF_SIGNED, caId: undefined, defaults: {} });
+        expect(mockCertificateProfileDAL.create).toHaveBeenCalled();
+      });
+
+      it("saves a self-signed composite default signature with its matching default key algorithm", async () => {
+        await createWithDefaults({
+          issuerType: IssuerType.SELF_SIGNED,
+          caId: undefined,
+          defaults: {
+            signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+            keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512
+          }
+        });
+        expect(mockCertificateProfileDAL.create).toHaveBeenCalled();
       });
 
       it("refuses an Ed25519 composite default key in FIPS mode, with or without a CA", async () => {
@@ -898,7 +932,9 @@ describe("CertificateProfileService", () => {
 
         await expect(
           service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-        ).rejects.toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+        ).rejects.toThrow(
+          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+        );
         expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
       });
 

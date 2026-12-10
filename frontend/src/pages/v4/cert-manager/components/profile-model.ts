@@ -12,10 +12,10 @@ import {
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
-  isCompositeAlgorithm,
+  isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS,
-  NON_SIGNING_KEY_USAGES,
-  SIGNATURE_ALGORITHMS_OPTIONS
+  SIGNATURE_ALGORITHMS_OPTIONS,
+  toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
 
 import {
@@ -166,18 +166,6 @@ export type PolicyConstraints = {
 
 const unique = <T>(values: T[]) => [...new Set(values)];
 
-const toAlgorithmOptions = (
-  policyAlgorithms: string[] | undefined,
-  mapToApi: (algorithm: string) => string,
-  options: readonly { value: string; label: string }[]
-) =>
-  policyAlgorithms?.length
-    ? unique(policyAlgorithms.map(mapToApi)).map((value) => ({
-        value,
-        label: options.find((option) => option.value === value)?.label ?? value
-      }))
-    : options.map((option) => ({ value: option.value as string, label: option.label }));
-
 export const policyConstraintsOf = (policy: TCertificatePolicy): PolicyConstraints => {
   const isCA = policy.basicConstraints?.isCA ?? "denied";
   return {
@@ -238,12 +226,9 @@ export const defaultsToApi = (
   if (!externalAdcs) {
     const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
     const requiredExtended = constraints?.requiredExtendedKeyUsages ?? [];
-    const filteredKeyUsages =
-      defaults.keyUsages && keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
-        ? defaults.keyUsages.filter(
-            (usage) => !NON_SIGNING_KEY_USAGES.includes(usage) || requiredKeyUsages.includes(usage)
-          )
-        : defaults.keyUsages;
+    const filteredKeyUsages = defaults.keyUsages?.filter((usage) =>
+      isKeyUsageAllowedForKey(keyAlgorithm, usage, requiredKeyUsages)
+    );
     if (filteredKeyUsages?.length || requiredKeyUsages.length)
       result.keyUsages = unique([...(filteredKeyUsages ?? []), ...requiredKeyUsages]);
     if (defaults.extendedKeyUsages || requiredExtended.length)

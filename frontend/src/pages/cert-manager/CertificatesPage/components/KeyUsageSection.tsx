@@ -1,10 +1,7 @@
 import { Control, Controller, ControllerRenderProps } from "react-hook-form";
 
 import { Checkbox, Field, FieldDescription, FieldLabel } from "@app/components/v3";
-import {
-  isCompositeAlgorithm,
-  NON_SIGNING_KEY_USAGES
-} from "@app/hooks/api/certificates/constants";
+import { isKeyUsageAllowedForKey } from "@app/hooks/api/certificates/constants";
 
 type KeyUsageOption = {
   label: string;
@@ -58,14 +55,9 @@ export const KeyUsageSection = ({
 }: KeyUsageSectionProps) => {
   if (options.length === 0) return null;
 
-  const blockedUsages =
-    keyAlgorithm && isCompositeAlgorithm(keyAlgorithm)
-      ? options
-          .map(({ value }) => value)
-          .filter(
-            (value) => NON_SIGNING_KEY_USAGES.includes(value) && !requiredUsages.includes(value)
-          )
-      : [];
+  const blockedUsages = options
+    .map(({ value }) => value)
+    .filter((value) => !isKeyUsageAllowedForKey(keyAlgorithm, value, requiredUsages));
 
   return (
     <Field className="mb-4">

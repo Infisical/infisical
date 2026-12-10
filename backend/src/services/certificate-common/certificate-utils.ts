@@ -65,7 +65,7 @@ export const assertSignatureOnlyKeyUsages = (
   );
   if (requested.length > 0) {
     throw new BadRequestError({
-      message: `Key usages ${requested.join(", ")} are not valid for PQC signature-only algorithms`
+      message: `Key usages ${requested.join(", ")} aren't valid for a ${keyAlgorithm} key, because post-quantum and composite keys can only sign. Request an RSA or ECDSA key, or remove those key usages.`
     });
   }
 };

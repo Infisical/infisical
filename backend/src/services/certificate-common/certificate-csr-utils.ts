@@ -114,7 +114,7 @@ export const assertCompositeCsrSignature = async (csr: x509.Pkcs10CertificateReq
     }
     if (!(await csr.verify().catch(() => false))) {
       throw new BadRequestError({
-        message: `The certificate signing request's ${csrKeyAlgorithm} signature is invalid, so it can't be shown to come from the private key of its public key. Supply the CSR exactly as it was generated.`
+        message: `The certificate signing request's ${csrKeyAlgorithm} signature doesn't verify against its public key. Supply the CSR exactly as it was generated.`
       });
     }
     return true;
@@ -132,7 +132,7 @@ export const assertCsrMatchesCertificate = async (csrPem: string, certificate: x
   if (!isSignatureValid) {
     throw new BadRequestError({
       message:
-        "The certificate signing request's signature is invalid, so it can't be shown to come from the certificate's private key. Supply the CSR exactly as it was generated."
+        "The certificate signing request's signature doesn't verify against its public key. Supply the CSR exactly as it was generated."
     });
   }
 

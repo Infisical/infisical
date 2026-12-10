@@ -82,7 +82,9 @@ describe("assertKeyIssuable", () => {
         keyAlgorithm: undefined,
         keyUsages: keyEncipherment
       })
-    ).toThrow("Key usages key_encipherment are not valid for PQC signature-only algorithms");
+    ).toThrow(
+      /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA or ECDSA key, or remove those key usages\./
+    );
     expect(() =>
       assertKeyIssuable({
         caName: "issuing-ca",

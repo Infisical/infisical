@@ -19,6 +19,15 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { InternalCaType } from "@app/hooks/api/ca/enums";
+import {
+  CA_KEY_TYPE_DESCRIPTIONS,
+  CA_KEY_TYPE_LABELS,
+  CaKeyType,
+  getCaKeyAlgorithmOptions,
+  getCaKeyType,
+  getPreferredCaKeyAlgorithm,
+  isKeyAlgorithmSupportedByKeySource
+} from "@app/hooks/api/ca/keyAlgorithms";
 import type {
   TCreateCertificateAuthorityDTO,
   TUnifiedCertificateAuthority
@@ -44,18 +53,11 @@ import { hsmKeySourceReason, keySourceOptions } from "../components/key-source";
 import { stepAside } from "../components/step-aside";
 import { AddHsmConnectorSheet } from "../SettingsPage/hsm-connector-wizard";
 import {
-  CA_KEY_TYPE_DESCRIPTIONS,
-  CA_KEY_TYPE_LABELS,
   type CaDraft,
-  CaKeyType,
-  getCaKeyAlgorithmOptions,
-  getCaKeyType,
-  getPreferredCaKeyAlgorithm,
   initialDraft,
   KEY_SOURCE_DESCRIPTIONS,
   PATH_LENGTHS,
   SUBJECT_FIELDS,
-  supports,
   toCreateCaDto,
   validateBasics,
   validateDistribution,
@@ -156,7 +158,7 @@ const KeySourceField = ({
           const keyType = getCaKeyType(draft.keyAlgorithm);
           patch({
             keySource: source,
-            keyAlgorithm: supports(source, draft.keyAlgorithm)
+            keyAlgorithm: isKeyAlgorithmSupportedByKeySource(source, draft.keyAlgorithm)
               ? draft.keyAlgorithm
               : getPreferredCaKeyAlgorithm(source, keyType, fipsEnabled)
           });
@@ -562,7 +564,7 @@ export const CreateCaSheet = ({
             title: "Key and validity",
             summary: certKeyAlgorithms.find(({ value }) => value === draft.keyAlgorithm)?.label,
             aside: stepAside(
-              "The key type picks classical, post-quantum (ML-DSA) or composite keys. A composite key pairs ML-DSA with a classical key, and its signatures only count if both halves verify. HSM offers only the ECDSA combinations.",
+              "With an HSM key source, only the ECDSA composite combinations are available.",
               ...(draft.type === InternalCaType.ROOT
                 ? [
                     "A root CA is self-signed when it's created, so its validity and path length are set here."
