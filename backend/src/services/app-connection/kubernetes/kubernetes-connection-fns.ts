@@ -113,7 +113,7 @@ export const describeKubernetesValidationError = (error: unknown, config: TKuber
   const { status, code, responseMessage } = toRequestFailure(error);
   const proxyMessage = usesGatewayServiceAccount ? responseMessage : "";
   if (proxyMessage.startsWith(GATEWAY_WITHOUT_SERVICE_ACCOUNT_PREFIX)) {
-    return "The gateway is not running inside a Kubernetes cluster, so it has no service account to authenticate with. Select a gateway that is deployed in the cluster, or use the Service Account Token method.";
+    return "The gateway couldn't read a Kubernetes service account. If it runs outside the cluster, select a gateway that is deployed in the cluster, or use the Service Account Token method. If it runs in the cluster, check that automountServiceAccountToken isn't turned off for its pod or service account.";
   }
   if (proxyMessage.startsWith(GATEWAY_PROXY_ERROR_PREFIX)) {
     return "The gateway could not reach its cluster's Kubernetes API server. Check the gateway's logs.";

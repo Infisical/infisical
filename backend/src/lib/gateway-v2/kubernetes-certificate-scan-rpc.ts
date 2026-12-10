@@ -11,6 +11,7 @@ export enum KubernetesScanFailureKind {
   Auth = "auth",
   Transport = "transport",
   NotInCluster = "notInCluster",
+  ServiceAccount = "serviceAccount",
   ClusterIdentity = "clusterIdentity",
   Unknown = "unknown"
 }

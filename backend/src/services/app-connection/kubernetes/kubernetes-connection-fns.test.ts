@@ -59,9 +59,11 @@ describe("getKubernetesClusterTarget", () => {
 });
 
 describe("describeKubernetesValidationError", () => {
-  it("names a gateway that runs outside a cluster", () => {
-    const error = httpError(500, { message: "gateway: failed to read k8s sa ca cert" });
-    expect(describeKubernetesValidationError(error, gatewayConfig)).toMatch(/not running inside a Kubernetes cluster/);
+  it("covers a gateway outside the cluster and one in the cluster without its token", () => {
+    const error = httpError(500, { message: "gateway: failed to read k8s sa auth token" });
+    const message = describeKubernetesValidationError(error, gatewayConfig);
+    expect(message).toMatch(/deployed in the cluster/);
+    expect(message).toMatch(/automountServiceAccountToken/);
   });
 
   it("tells a gateway that cannot reach its API server apart from the API server's own errors", () => {
@@ -114,9 +116,7 @@ describe("describeKubernetesValidationError", () => {
 describe("a response read from the gateway's HTTP proxy", () => {
   it("is described the same way as a response axios rejected", () => {
     const outsideCluster = new KubernetesResponseError(500, "gateway: failed to read k8s sa ca cert");
-    expect(describeKubernetesValidationError(outsideCluster, gatewayConfig)).toMatch(
-      /not running inside a Kubernetes cluster/
-    );
+    expect(describeKubernetesValidationError(outsideCluster, gatewayConfig)).toMatch(/deployed in the cluster/);
     expect(describeKubernetesValidationError(new KubernetesResponseError(401, "Unauthorized"), gatewayConfig)).toMatch(
       /gateway's service account token/
     );

@@ -194,6 +194,8 @@ export const describeKubernetesScanFailure = (
   switch (failure.kind) {
     case KubernetesScanFailureKind.NotInCluster:
       return `Gateway '${cluster.gatewayName}' is not running inside a Kubernetes cluster, so it has no service account to scan with. Select a gateway that is deployed in the cluster on the connection.`;
+    case KubernetesScanFailureKind.ServiceAccount:
+      return `Gateway '${cluster.gatewayName}' runs in a Kubernetes cluster but can't read its service account token or CA certificate. Check that automountServiceAccountToken isn't turned off for its pod or service account.`;
     case KubernetesScanFailureKind.ClusterIdentity:
       return "The service account can't read the kube-system namespace, which identifies the cluster. Grant it get on that namespace.";
     case KubernetesScanFailureKind.Auth:

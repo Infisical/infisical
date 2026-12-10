@@ -635,6 +635,7 @@ describe("describeKubernetesScanFailure", () => {
     const describe = (kind: KubernetesScanFailureKind, cluster = gatewayCluster) =>
       describeKubernetesScanFailure(failure(HttpStatusCode.BadGateway, kind), cluster);
     expect(describe(KubernetesScanFailureKind.NotInCluster)).toMatch(/not running inside a Kubernetes cluster/);
+    expect(describe(KubernetesScanFailureKind.ServiceAccount)).toMatch(/automountServiceAccountToken/);
     expect(describe(KubernetesScanFailureKind.ClusterIdentity)).toMatch(/kube-system namespace/);
     expect(describe(KubernetesScanFailureKind.Auth)).toMatch(/Restart the gateway/);
     expect(describe(KubernetesScanFailureKind.Auth, tokenCluster)).toMatch(/Update the token on the connection/);
