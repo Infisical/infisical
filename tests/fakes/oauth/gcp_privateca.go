@@ -84,7 +84,8 @@ type CAService struct {
 	events  fakenet.Emitter
 	signers map[string]*casSigner
 	// created and revoked are what a call with a requestId answered, so a retry with the
-	// same id gets the first answer rather than a second certificate or revocation.
+	// same id gets the first answer rather than a second certificate or revocation. A
+	// DevOps pool's creates are the exception.
 	created map[string]*GCPCASCertificate
 	revoked map[string]*GCPCASCertificate
 }
@@ -657,7 +658,9 @@ func (c *CAService) createLocked(r *http.Request, call *GCPCASCreateCall, in cas
 		if id, err := uuid.Parse(call.RequestID); err != nil || id == uuid.Nil {
 			return nil, nil, casInvalid("Invalid request_id %q: it must be a non-zero UUID.", call.RequestID)
 		}
-		if first, ok := c.created[call.RequestID]; ok && !c.RequestIDsExpire {
+		// A DevOps pool ignores requestId: the same id twice signs two certificates.
+		devOps := c.Pools[p.poolName()] != nil && c.Pools[p.poolName()].Tier == GCPTierDevOps
+		if first, ok := c.created[call.RequestID]; ok && !c.RequestIDsExpire && !devOps {
 			call.Replayed = true
 			if lost != nil {
 				return nil, nil, lost

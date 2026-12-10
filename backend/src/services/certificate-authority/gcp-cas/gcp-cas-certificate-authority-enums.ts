@@ -81,3 +81,5 @@ export const GCP_CAS_EXTENDED_KEY_USAGE_OPTION: Partial<
 export const GCP_CAS_REQUEST_ID_NAMESPACE = "1fdd4333-3e91-4a9b-a9e6-0a75fe0ac2de";
 
 export const GCP_CAS_REQUEST_TIMEOUT_MS = 30_000;
+
+export const GCP_CAS_READ_BACK_WAIT_LIMIT_MS = 15 * 60_000;

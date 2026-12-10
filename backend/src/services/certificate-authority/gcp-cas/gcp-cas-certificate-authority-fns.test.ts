@@ -1,3 +1,5 @@
+import { createPublicKey, generateKeyPairSync } from "node:crypto";
+
 import * as x509 from "@peculiar/x509";
 import { AxiosError, AxiosResponse } from "axios";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +8,12 @@ import { BadRequestError, DatabaseError, GatewayTimeoutError, InternalServerErro
 import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+import {
+  CaOrderOutcomeUnknownError,
+  CertificateRequestCancelledError,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm, CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaCapability, CaStatus, CaType } from "../certificate-authority-enums";
@@ -38,7 +45,10 @@ const { getMock, postMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/lib/config/request", () => ({ request: { get: getMock, post: postMock } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { get: getMock, post: postMock }
+}));
 vi.mock("@app/services/app-connection/app-connection-fns", () => ({
   decryptAppConnection: vi.fn().mockResolvedValue({ id: "connection-1", app: "gcp" })
 }));
@@ -298,22 +308,22 @@ describe("toGcpCasError", () => {
     ["a 500", googleError(500, { status: "INTERNAL" })],
     ["a 503", googleError(503, { status: "UNAVAILABLE" })],
     ["an ABORTED conflict", googleError(409, { status: "ABORTED" })]
-  ])("treats %s as a temporary problem on Google's side", (_label, axiosError) => {
-    const error = toGcpCasError(axiosError, "issue", POOL);
+  ])("treats %s on a read as a temporary problem on Google's side", (_label, axiosError) => {
+    const error = toGcpCasError(axiosError, "checkPool", POOL);
 
     expect(error).toBeInstanceOf(InternalServerError);
     expect(error.message).toContain("temporary problem on Google's side");
   });
 
-  it("says Infisical could not reach Google on a network error", () => {
-    const error = toGcpCasError(networkError("ECONNRESET"), "issue", POOL);
+  it("says Infisical could not reach Google on a network error during a read", () => {
+    const error = toGcpCasError(networkError("ECONNRESET"), "checkPool", POOL);
 
     expect(error).toBeInstanceOf(InternalServerError);
     expect(error.message).toContain("could not reach Google Cloud CA Service (privateca.googleapis.com, ECONNRESET)");
   });
 
-  it("reports a timeout as a gateway timeout", () => {
-    expect(toGcpCasError(networkError(AxiosError.ECONNABORTED), "issue", POOL)).toBeInstanceOf(GatewayTimeoutError);
+  it("reports a timeout on a read as a gateway timeout", () => {
+    expect(toGcpCasError(networkError(AxiosError.ECONNABORTED), "checkPool", POOL)).toBeInstanceOf(GatewayTimeoutError);
   });
 
   it("passes an Infisical error through unchanged", () => {
@@ -765,7 +775,8 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
     await order(fns).catch(() => undefined);
     await order(fns).catch(() => undefined);
 
-    expect(postMock.mock.calls[0][2]).toEqual(postMock.mock.calls[1][2]);
+    const sentParams = postMock.mock.calls.map(([, , config]) => (config as { params: unknown }).params);
+    expect(sentParams[0]).toEqual(sentParams[1]);
   });
 
   it("reads back the certificate Google already issued for this request and uses it when the key matches", async () => {
@@ -838,6 +849,353 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 
+  type TSubmission = { certificateName?: string; privateKey?: string; createSent?: boolean };
+
+  const { ENTERPRISE, DEVOPS } = GcpCasPoolTier;
+
+  const buildTierFns = (tier: GcpCasPoolTier) => {
+    const built = buildFns();
+    built.deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue(storedCa({ tier }));
+    return built;
+  };
+
+  const notConfirmed = (reason: string) =>
+    `Google Cloud CA Service didn't confirm the certificate request for CA pool '${POOL}' (${reason}).`;
+  const enterpriseNotConfirmed = (reason: string) =>
+    `${notConfirmed(reason)} If it issued the certificate, it's '${certificateName}'.`;
+  const devOpsNotConfirmed = (reason: string) =>
+    `${notConfirmed(reason)} It may have issued the certificate, but a DevOps tier pool keeps no copy Infisical can read back, so Infisical didn't ask again in case that issued a second one. Request the certificate again if you still need it.`;
+  const unreachable = `Infisical could not reach Google Cloud CA Service (ECONNREFUSED) to issue a certificate from CA pool '${POOL}'.`;
+  const turnedAway = (reason: string) =>
+    `Google Cloud CA Service turned the certificate request for CA pool '${POOL}' away for now (${reason}).`;
+  const tlsMessage =
+    "Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (CERT_HAS_EXPIRED), so the certificate request wasn't sent.";
+
+  type TOutcome = "retryable" | "outcomeUnknown" | "failed";
+  const CREATE_FAILURES: [string, GcpCasPoolTier, () => Error, TOutcome, string, boolean][] = [
+    ["a connection refused", ENTERPRISE, () => networkError("ECONNREFUSED"), "retryable", unreachable, true],
+    ["a connection refused", DEVOPS, () => networkError("ECONNREFUSED"), "retryable", unreachable, true],
+    [
+      "a 429",
+      ENTERPRISE,
+      () => googleError(429, { status: "RESOURCE_EXHAUSTED" }),
+      "retryable",
+      turnedAway("HTTP 429 RESOURCE_EXHAUSTED"),
+      true
+    ],
+    [
+      "a 429",
+      DEVOPS,
+      () => googleError(429, { status: "RESOURCE_EXHAUSTED" }),
+      "retryable",
+      turnedAway("HTTP 429 RESOURCE_EXHAUSTED"),
+      true
+    ],
+    [
+      "an ABORTED conflict",
+      ENTERPRISE,
+      () => googleError(409, { status: "ABORTED" }),
+      "retryable",
+      turnedAway("HTTP 409 ABORTED"),
+      false
+    ],
+    [
+      "an ABORTED conflict",
+      DEVOPS,
+      () => googleError(409, { status: "ABORTED" }),
+      "retryable",
+      turnedAway("HTTP 409 ABORTED"),
+      false
+    ],
+    ["a TLS verification failure", ENTERPRISE, () => networkError("CERT_HAS_EXPIRED"), "failed", tlsMessage, false],
+    ["a TLS verification failure", DEVOPS, () => networkError("CERT_HAS_EXPIRED"), "failed", tlsMessage, false],
+    [
+      "a timeout",
+      ENTERPRISE,
+      () => networkError(AxiosError.ECONNABORTED),
+      "retryable",
+      enterpriseNotConfirmed("no answer within 30 seconds"),
+      false
+    ],
+    [
+      "a timeout",
+      DEVOPS,
+      () => networkError(AxiosError.ECONNABORTED),
+      "outcomeUnknown",
+      devOpsNotConfirmed("no answer within 30 seconds"),
+      false
+    ],
+    [
+      "a connection reset",
+      ENTERPRISE,
+      () => networkError("ECONNRESET"),
+      "retryable",
+      enterpriseNotConfirmed("ECONNRESET"),
+      true
+    ],
+    [
+      "a connection reset",
+      DEVOPS,
+      () => networkError("ECONNRESET"),
+      "outcomeUnknown",
+      devOpsNotConfirmed("ECONNRESET"),
+      false
+    ],
+    [
+      "a 500",
+      ENTERPRISE,
+      () => googleError(500, { status: "INTERNAL" }),
+      "retryable",
+      enterpriseNotConfirmed("HTTP 500 INTERNAL"),
+      true
+    ],
+    [
+      "a 500",
+      DEVOPS,
+      () => googleError(500, { status: "INTERNAL" }),
+      "outcomeUnknown",
+      devOpsNotConfirmed("HTTP 500 INTERNAL"),
+      false
+    ],
+    [
+      "a 503",
+      ENTERPRISE,
+      () => googleError(503, { status: "UNAVAILABLE" }),
+      "retryable",
+      enterpriseNotConfirmed("HTTP 503 UNAVAILABLE"),
+      true
+    ],
+    [
+      "a 503",
+      DEVOPS,
+      () => googleError(503, { status: "UNAVAILABLE" }),
+      "outcomeUnknown",
+      devOpsNotConfirmed("HTTP 503 UNAVAILABLE"),
+      false
+    ],
+    [
+      "an INVALID_ARGUMENT refusal",
+      ENTERPRISE,
+      () => googleError(400, { status: "INVALID_ARGUMENT", message: "bad lifetime" }),
+      "failed",
+      `Google Cloud CA Service refused to issue a certificate from CA pool '${POOL}' (INVALID_ARGUMENT): bad lifetime.`,
+      false
+    ],
+    [
+      "an INVALID_ARGUMENT refusal",
+      DEVOPS,
+      () => googleError(400, { status: "INVALID_ARGUMENT", message: "bad lifetime" }),
+      "failed",
+      `Google Cloud CA Service refused to issue a certificate from CA pool '${POOL}' (INVALID_ARGUMENT): bad lifetime.`,
+      false
+    ]
+  ];
+
+  it.each(CREATE_FAILURES)(
+    "classifies %s from the create call on the %s tier",
+    async (_label, tier, makeError, outcome, message, resendsInCall) => {
+      const failure = makeError();
+      postMock.mockRejectedValue(failure);
+      const { fns, deps } = buildTierFns(tier);
+
+      const error = await order(fns).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(BadRequestError);
+      expect((error as Error).message).toBe(message);
+      expect(error instanceof RetryableCaError).toBe(outcome === "retryable");
+      expect(error instanceof CaOrderOutcomeUnknownError).toBe(outcome === "outcomeUnknown");
+      expect(postMock).toHaveBeenCalledTimes(1);
+      expect(getMock).not.toHaveBeenCalled();
+      expect(deps.certificateDAL.create).not.toHaveBeenCalled();
+
+      const { "axios-retry": inCallRetry } = postMock.mock.calls[0][2] as {
+        "axios-retry": { retryCondition: (axiosError: AxiosError) => boolean };
+      };
+      expect(inCallRetry.retryCondition(failure as AxiosError), "whether the request client resends the create").toBe(
+        resendsInCall
+      );
+    }
+  );
+
+  it("saves the generated key right before the create and the certificate name right after it, before reading or storing anything", async () => {
+    postMock.mockImplementation(async (_url, body) => ({
+      data: await issueFor(body as { config: { publicKey: { key: string } } }, certificateName)
+    }));
+    const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+    const { fns, deps } = buildFns();
+
+    const result = await order(fns, { onSubmitted });
+
+    expect(onSubmitted.mock.calls).toEqual([[{ privateKey: result.privateKey }], [{ certificateName }]]);
+    const [keySaved, nameSaved] = onSubmitted.mock.invocationCallOrder;
+    expect(keySaved).toBeLessThan(postMock.mock.invocationCallOrder[0]);
+    expect(nameSaved).toBeGreaterThan(postMock.mock.invocationCallOrder[0]);
+    expect(nameSaved).toBeLessThan(deps.certificateDAL.create.mock.invocationCallOrder[0]);
+  });
+
+  it("saves the certificate name before reading back a certificate Google already issued", async () => {
+    postMock.mockRejectedValue(googleError(409, { status: "ALREADY_EXISTS" }));
+    getMock.mockRejectedValue(googleError(503, { status: "UNAVAILABLE" }));
+    const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+    const { fns } = buildFns();
+
+    await expect(order(fns, { onSubmitted })).rejects.toBeInstanceOf(ExternalCaPendingError);
+
+    expect(onSubmitted).toHaveBeenLastCalledWith({ certificateName });
+    expect(onSubmitted.mock.invocationCallOrder.at(-1)).toBeLessThan(getMock.mock.invocationCallOrder[0]);
+  });
+
+  it("checks the request is still pending right before the create, and asks Google for nothing when it isn't", async () => {
+    const onSubmitted = vi
+      .fn<(submission: TSubmission) => Promise<void>>()
+      .mockRejectedValue(new CertificateRequestCancelledError());
+    const { fns, deps } = buildFns();
+
+    await expect(order(fns, { onSubmitted })).rejects.toBeInstanceOf(CertificateRequestCancelledError);
+
+    expect(onSubmitted).toHaveBeenCalledTimes(1);
+    expect(postMock).not.toHaveBeenCalled();
+    expect(deps.certificateDAL.create).not.toHaveBeenCalled();
+  });
+
+  it("checks a CSR request is still pending right before the create, with no key to save", async () => {
+    const keys = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name: "CN=web.example.com",
+      keys,
+      signingAlgorithm: ALG
+    });
+    postMock.mockImplementation(async (_url, body) => ({
+      data: await issueFor(body as { config: { publicKey: { key: string } } }, certificateName)
+    }));
+    const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+    const { fns } = buildFns();
+
+    await order(fns, { csr: csr.toString("pem"), onSubmitted });
+
+    expect(onSubmitted.mock.calls).toEqual([[{}], [{ certificateName }]]);
+    expect(onSubmitted.mock.invocationCallOrder[0]).toBeLessThan(postMock.mock.invocationCallOrder[0]);
+  });
+
+  it("issues the certificate with the key the first run saved when the first run lost Google's answer", async () => {
+    let issuedOnFirstRun: Awaited<ReturnType<typeof issueFor>> | undefined;
+    postMock.mockImplementationOnce(async (_url, body) => {
+      issuedOnFirstRun = await issueFor(body as { config: { publicKey: { key: string } } }, certificateName);
+      throw googleError(503, { status: "UNAVAILABLE" });
+    });
+    postMock.mockRejectedValueOnce(googleError(409, { status: "ALREADY_EXISTS" }));
+    getMock.mockImplementation(async () => ({ data: issuedOnFirstRun }));
+    const { fns, deps } = buildFns();
+    const firstRun: TSubmission[] = [];
+    const secondRun: TSubmission[] = [];
+
+    await expect(
+      order(fns, {
+        onSubmitted: async (submission: TSubmission) => {
+          firstRun.push(submission);
+        }
+      })
+    ).rejects.toBeInstanceOf(RetryableCaError);
+    const savedKey = firstRun[0].privateKey!;
+    const result = await order(fns, {
+      resume: { privateKey: savedKey },
+      onSubmitted: async (submission: TSubmission) => {
+        secondRun.push(submission);
+      }
+    });
+
+    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(result.privateKey).toBe(savedKey);
+    expect(Buffer.from(new x509.X509Certificate(result.certificate).publicKey.rawData)).toEqual(
+      createPublicKey(savedKey).export({ format: "der", type: "spki" })
+    );
+    expect(secondRun, "the second run saves no new key").toEqual([{}, { certificateName }]);
+    expect(deps.certificateDAL.create).toHaveBeenCalledTimes(1);
+  });
+
+  const savedKeyPair = () => {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const publicKeyPem = publicKey.export({ format: "pem", type: "spki" }) as string;
+    return {
+      privateKeyPem: privateKey.export({ format: "pem", type: "pkcs8" }) as string,
+      body: { config: { publicKey: { key: Buffer.from(publicKeyPem).toString("base64") } } }
+    };
+  };
+
+  it("reads back the certificate a saved name points to with the saved key, without asking Google to issue again", async () => {
+    const { privateKeyPem, body } = savedKeyPair();
+    getMock.mockResolvedValue({ data: await issueFor(body, certificateName) });
+    const onSubmitted = vi.fn();
+    const { fns, deps } = buildFns();
+
+    const result = await order(fns, { resume: { certificateName, privateKey: privateKeyPem }, onSubmitted });
+
+    expect(postMock).not.toHaveBeenCalled();
+    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${certificateName}`, expect.anything());
+    expect(result.privateKey).toBe(privateKeyPem);
+    expect(deps.certificateDAL.create).toHaveBeenCalledWith(
+      expect.objectContaining({ externalMetadata: { type: CaType.GCP_CAS, certificateName } }),
+      "tx"
+    );
+  });
+
+  it("refuses a saved certificate name from a pool the CA no longer points to, without calling Google", async () => {
+    const savedName = `projects/my-project/locations/us-east1/caPools/old-pool/certificates/infisical-${REQUEST_SEED}`;
+    const { fns } = buildFns();
+
+    await expect(order(fns, { resume: { certificateName: savedName } })).rejects.toThrow(
+      `This certificate authority now points to a different CA pool than the one certificate '${savedName}' was issued from. Revoke it there if you won't use it, then request the certificate again.`
+    );
+    expect(getMock).not.toHaveBeenCalled();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a 503", () => googleError(503, { status: "UNAVAILABLE" }), "HTTP 503 UNAVAILABLE"],
+    ["a 429", () => googleError(429, { status: "RESOURCE_EXHAUSTED" }), "HTTP 429 RESOURCE_EXHAUSTED"],
+    ["a timeout", () => networkError(AxiosError.ECONNABORTED), "no answer within 30 seconds"],
+    ["a connection refused", () => networkError("ECONNREFUSED"), "ECONNREFUSED"]
+  ])("waits instead of failing when reading back an issued certificate hits %s", async (_label, makeError, reason) => {
+    getMock.mockRejectedValue(makeError());
+    const { fns, deps } = buildFns();
+
+    const error = await order(fns, { resume: { certificateName } }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ExternalCaPendingError);
+    expect((error as ExternalCaPendingError).message).toBe(
+      `Waiting to read certificate '${certificateName}' back from Google Cloud CA Service (${reason})`
+    );
+    expect((error as ExternalCaPendingError).timeoutMessage).toBe(
+      `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't read it back within 15 minutes (${reason}). Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`
+    );
+    expect(postMock).not.toHaveBeenCalled();
+    expect(deps.certificateDAL.create).not.toHaveBeenCalled();
+  });
+
+  it("fails, naming the certificate, when reading back an issued certificate fails TLS verification", async () => {
+    getMock.mockRejectedValue(networkError("CERT_HAS_EXPIRED"));
+    const { fns } = buildFns();
+
+    await expect(order(fns, { resume: { certificateName } })).rejects.toThrow(
+      new BadRequestError({
+        message: `Google Cloud CA Service issued certificate '${certificateName}', but Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (CERT_HAS_EXPIRED) to read it back. Revoke it in Google Cloud CA Service if you won't use it, then request the certificate again.`
+      })
+    );
+  });
+
+  it("fails when Google refuses to read back an issued certificate", async () => {
+    getMock.mockRejectedValue(googleError(404, { status: "NOT_FOUND" }));
+    const { fns } = buildFns();
+
+    const error = await order(fns, { resume: { certificateName } }).catch((caught: unknown) => caught);
+
+    expect(error).not.toBeInstanceOf(ExternalCaPendingError);
+    expect((error as Error).message).toBe(
+      `Google Cloud CA Service has no certificate '${certificateName}'. It may have been deleted along with its CA pool.`
+    );
+  });
+
   describe("from a DevOps tier pool", () => {
     const buildDevOpsFns = () => {
       const built = buildFns();
@@ -859,10 +1217,15 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
         return { data: { ...(hasName && { name }), pemCertificate, pemCertificateChain } };
       });
       const { fns, deps } = buildDevOpsFns();
+      const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
 
-      const result = await order(fns);
+      const result = await order(fns, { onSubmitted });
 
       expect(result.serialNumber).toBe("0a1b");
+      expect(
+        onSubmitted.mock.calls,
+        "Google keeps nothing to read back, so the key is saved with a mark that the create is about to be sent"
+      ).toEqual([[{ privateKey: result.privateKey, createSent: true }]]);
       expect(postMock.mock.calls[0][2]).toMatchObject({ params: { certificateId: `infisical-${REQUEST_SEED}` } });
       expect(getMock).not.toHaveBeenCalled();
       const [created] = deps.certificateDAL.create.mock.calls[0] as [Record<string, unknown>];
@@ -883,6 +1246,45 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
       );
       expect(getMock).not.toHaveBeenCalled();
       expect(deps.certificateDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("asks Google for nothing when an earlier run sent the create and never recorded an answer", async () => {
+      const { fns, deps } = buildDevOpsFns();
+      const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+
+      const error = await order(fns, { onSubmitted, resume: { createSent: true } }).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(CaOrderOutcomeUnknownError);
+      expect((error as Error).message).toBe(
+        `An earlier attempt sent the certificate request to Google Cloud CA Service for CA pool '${POOL}' and didn't finish. It may have issued the certificate, but a DevOps tier pool keeps no copy Infisical can read back, so Infisical didn't ask again in case that issued a second one. Request the certificate again if you still need it.`
+      );
+      expect(postMock).not.toHaveBeenCalled();
+      expect(onSubmitted).not.toHaveBeenCalled();
+      expect(deps.certificateDAL.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["never reached Google", () => networkError("ECONNREFUSED")],
+      ["was turned away with a 429", () => googleError(429, { status: "RESOURCE_EXHAUSTED" })]
+    ])("clears the mark when the create %s, so the next run asks again", async (_label, makeError) => {
+      postMock.mockRejectedValue(makeError());
+      const { fns } = buildDevOpsFns();
+      const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+
+      await expect(order(fns, { onSubmitted })).rejects.toBeInstanceOf(RetryableCaError);
+
+      expect(onSubmitted.mock.calls.map(([submission]) => submission.createSent)).toEqual([true, undefined]);
+      expect(onSubmitted.mock.invocationCallOrder[1]).toBeGreaterThan(postMock.mock.invocationCallOrder[0]);
+    });
+
+    it("keeps the mark when Google may have issued the certificate", async () => {
+      postMock.mockRejectedValue(googleError(503, { status: "UNAVAILABLE" }));
+      const { fns } = buildDevOpsFns();
+      const onSubmitted = vi.fn<(submission: TSubmission) => Promise<void>>().mockResolvedValue(undefined);
+
+      await expect(order(fns, { onSubmitted })).rejects.toBeInstanceOf(CaOrderOutcomeUnknownError);
+
+      expect(onSubmitted.mock.calls.map(([submission]) => submission.createSent)).toEqual([true]);
     });
   });
 });

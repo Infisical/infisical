@@ -110,6 +110,103 @@ func TestGcpCasCA_Issue(t *testing.T) {
 		require.Equal(t, pki.ParseLeaf(t, state.Certificates[last.Certificate].PemCertificate).Raw, pki.ParseLeaf(t, *got.JSON200.Certificate).Raw)
 	})
 
+	t.Run("should read back the certificate Google issued before its 503 once the request id has expired, and keep one certificate", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `An Enterprise pool keeps each certificate under the certificate id Infisical derives
+			from the request, so a resend Google no longer matches by request id gets ALREADY_EXISTS and
+			Infisical reads that certificate back instead of leaving it at Google.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		r.GCP.CAService.Seed(t,
+			oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 1, Code: http.StatusServiceUnavailable, AfterIssue: true}),
+			oauth.ExpireGCPRequestIDs())
+
+		// Action
+		_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Assert
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 2)
+		require.Equal(t, http.StatusServiceUnavailable, state.Creates[0].Status)
+		require.Equal(t, http.StatusConflict, state.Creates[1].Status)
+		require.Equal(t, state.Creates[0].CertificateID, state.Creates[1].CertificateID)
+		require.Len(t, state.Certificates, 1)
+		require.Positive(t, r.certificateReads(t))
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		for _, stored := range state.Certificates {
+			require.Equal(t, pki.ParseLeaf(t, stored.PemCertificate).Raw, leaf.Raw)
+		}
+	})
+
+	t.Run("should issue with the key the first run generated when Google's answers to that run's creates were lost", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google signs the first create, and that answer and the three resends inside the call are
+			lost, so the job runs again and gets the certificate Google issued for the first run's key.
+			The second run must send the key the first run saved, or that certificate would not match
+			the key Infisical returns.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		r.GCP.CAService.Seed(t, oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 4, Code: http.StatusServiceUnavailable, AfterIssue: true}))
+
+		// Action
+		_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+		// Assert
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 5)
+		for _, c := range state.Creates[:4] {
+			require.Equal(t, http.StatusServiceUnavailable, c.Status)
+		}
+		require.Equal(t, http.StatusOK, state.Creates[4].Status)
+		require.True(t, state.Creates[4].Replayed)
+		require.Len(t, state.Certificates, 1)
+		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+		require.Equal(t, pki.ParseLeaf(t, state.Certificates[state.Creates[4].Certificate].PemCertificate).Raw, leaf.Raw)
+		require.NotNil(t, got.JSON200.PrivateKey)
+		require.Equal(t, leaf.PublicKey, pki.ParsePrivateKey(t, *got.JSON200.PrivateKey).Public(), "the returned key is not the certificate's")
+	})
+
+	for _, tier := range []string{oauth.GCPTierEnterprise, oauth.GCPTierDevOps} {
+		t.Run("should issue from a "+tier+" pool once Google stops answering 429, resending the same request", func(t *testing.T) {
+			t.Parallel()
+			spec.Why(t, `A 429 means Google turned the create away without issuing, so Infisical asks again
+				on both tiers: first inside the call, then by running the job again with the key it saved.`)
+
+			// Setup
+			tn := h.NewTenant(t)
+			r := newGcpCasRigOn(t, tn, oauth.GCPCaPool{Tier: tier})
+			r.GCP.CAService.Seed(t, oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 4, Code: http.StatusTooManyRequests}))
+
+			// Action
+			_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+
+			// Assert
+			state := r.GCP.CAService.State(t)
+			require.Len(t, state.Creates, 5)
+			for _, c := range state.Creates[:4] {
+				require.Equal(t, http.StatusTooManyRequests, c.Status)
+			}
+			last := state.Creates[4]
+			require.Equal(t, http.StatusOK, last.Status)
+			for _, c := range state.Creates {
+				require.Equal(t, last.CertificateID, c.CertificateID)
+				require.Equal(t, last.RequestID, c.RequestID)
+			}
+			leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
+			require.NotNil(t, got.JSON200.PrivateKey)
+			require.Equal(t, leaf.PublicKey, pki.ParsePrivateKey(t, *got.JSON200.PrivateKey).Public(), "the returned key is not the certificate's")
+			if tier == oauth.GCPTierEnterprise {
+				require.Len(t, state.Certificates, 1)
+			} else {
+				require.Empty(t, state.Certificates)
+			}
+		})
+	}
+
 	t.Run("should fail the request with Google's reason, without retrying, when the pool has no enabled CA", func(t *testing.T) {
 		t.Parallel()
 
@@ -303,10 +400,11 @@ func TestGcpCasCA_DevOps(t *testing.T) {
 		require.Empty(t, r.GCP.CAService.State(t).Revokes)
 	})
 
-	t.Run("should keep the certificate Google signed before its answer was lost, by retrying with the same request id", func(t *testing.T) {
+	t.Run("should fail the request, without asking Google again, when Google's answer to the create was lost", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `A DevOps pool keeps no certificate to read back, so a retry with the same request
-			id is the only way to get back the certificate Google already signed.`)
+		spec.Why(t, `A DevOps pool ignores the certificate id and keeps nothing to read back, so only the
+			request id could stop a resend from issuing a second certificate, and Infisical doesn't rely
+			on it. The fake signs the certificate before answering 503.`)
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -314,24 +412,44 @@ func TestGcpCasCA_DevOps(t *testing.T) {
 		r.GCP.CAService.Seed(t, oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 1, Code: http.StatusServiceUnavailable, AfterIssue: true}))
 
 		// Action
-		_, got := r.o.issue(t, pki.ServerCertificate(id.Short()+".cas.test"))
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
 
 		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Equal(t, "Certificate issuance failed: Google Cloud CA Service didn't confirm the certificate request for CA pool '"+r.Pool+"' (HTTP 503 UNAVAILABLE). It may have issued the certificate, but a DevOps tier pool keeps no copy Infisical can read back, so Infisical didn't ask again in case that issued a second one. Request the certificate again if you still need it.", *got.JSON200.ErrorMessage)
+		require.Nil(t, got.JSON200.Certificate)
 		state := r.GCP.CAService.State(t)
-		require.GreaterOrEqual(t, len(state.Creates), 2)
-		first, last := state.Creates[0], state.Creates[len(state.Creates)-1]
-		require.Equal(t, http.StatusServiceUnavailable, first.Status)
-		require.Equal(t, http.StatusOK, last.Status)
-		require.True(t, last.Replayed)
-		for _, c := range state.Creates {
-			require.Equal(t, first.RequestID, c.RequestID)
-		}
-		require.Empty(t, state.Certificates)
+		require.Len(t, state.Creates, 1)
+		require.Equal(t, http.StatusServiceUnavailable, state.Creates[0].Status)
 		require.Zero(t, r.certificateReads(t))
-		leaf := pki.ParseLeaf(t, *got.JSON200.Certificate)
 		r.GCP.CAService.ExpectEvent[oauth.GCPCASCertificateIssued](t, func(e oauth.GCPCASCertificateIssued) bool {
-			return e.RequestID == first.RequestID && e.Serial == leaf.SerialNumber.Text(16)
+			return e.RequestID == state.Creates[0].RequestID
 		})
+	})
+
+	t.Run("should fail the request, without asking Google again, when the connection drops after the create was sent", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `A dropped connection doesn't say whether Google issued, and a DevOps pool keeps nothing
+			to read back, so Infisical stops rather than risk a second certificate.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRigOn(t, tn, devops)
+		create := "/v1/" + r.Pool + "/certificates"
+		r.GCP.CAService.Fail(t, http.MethodPost, create, 0, fakenet.Times(1), fakenet.Hangup())
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Contains(t, *got.JSON200.ErrorMessage, "Certificate issuance failed: Google Cloud CA Service didn't confirm the certificate request for CA pool '"+r.Pool+"'")
+		require.Contains(t, *got.JSON200.ErrorMessage, "so Infisical didn't ask again in case that issued a second one.")
+		require.Nil(t, got.JSON200.Certificate)
+		require.Equal(t, 1, r.GCP.CAService.Received(t, http.MethodPost, create))
+		require.Empty(t, r.GCP.CAService.State(t).Creates)
 	})
 
 	t.Run("should fail the request, without reading anything back, when Google answers ALREADY_EXISTS", func(t *testing.T) {
