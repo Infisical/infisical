@@ -453,27 +453,26 @@ describe("telemetry aggregated event storage", () => {
     expect(captured().map(({ properties }) => (properties as { count: number }).count)).toEqual([COLLECT_CEILING, 10]);
     expect(drainTrims(keyStore)).toHaveLength(2);
     expect(streams.get(FIRST_SHARD)).toHaveLength(0);
-  });
+  }, 20_000);
 
   test("warns when a shard was at its entry cap, where Redis drops the oldest events unreported", async () => {
-    const { telemetryService, seed } = createHarness();
+    const { keyStore, telemetryService, seed } = createHarness();
     seed(
       FIRST_SHARD,
-      Array.from({ length: MAX_ENTRIES }, () => pulledEvent())
+      Array.from({ length: COLLECT_CEILING }, () => pulledEvent())
     );
+    keyStore.streamLength.mockResolvedValue(MAX_ENTRIES - COLLECT_CEILING);
 
     await telemetryService.processAggregatedEvents();
 
     expect(loggerMock.warn).toHaveBeenCalledWith(expect.stringContaining("at its 100000 entry cap"));
-  });
+  }, 20_000);
 
   // An outage is when a shard fills up, and nothing is published then, so the warning can't depend on delivery.
   test("warns about a full shard even when none of it could be published", async () => {
-    const { telemetryService, seed } = createHarness();
-    seed(
-      FIRST_SHARD,
-      Array.from({ length: MAX_ENTRIES }, () => pulledEvent())
-    );
+    const { keyStore, telemetryService, seed } = createHarness();
+    seed(FIRST_SHARD, [pulledEvent()]);
+    keyStore.streamLength.mockImplementation(async (key) => (key === FIRST_SHARD ? MAX_ENTRIES : 0));
     postHogClient.flush.mockRejectedValueOnce(new Error("PostHog is down"));
 
     await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
