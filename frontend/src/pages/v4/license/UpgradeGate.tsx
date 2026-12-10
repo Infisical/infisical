@@ -16,7 +16,6 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useRouterState } from "@tanstack/react-router";
 
-import { isHomelabLicense } from "@app/components/license/product-plan-summary";
 import {
   getSelfHostedLicenseState,
   SELF_HOSTED_LICENSE_COPY
@@ -25,7 +24,6 @@ import type {
   CapabilityUpgradeAlternative,
   CapabilityUpgradeIntent
 } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
-import { getHomelabExclusion } from "@app/components/license/UpgradeGate/homelab";
 import {
   annualSavingsPercent,
   getEffectiveCadence,
@@ -57,7 +55,6 @@ import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
 import { useResolveV4Href } from "../resolveV4Href";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
-import { HomelabUnavailableDialog } from "./HomelabUnavailableDialog";
 import { productHue, productLabel } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { ProductUpgradeDialog } from "./ProductUpgradeDialog";
@@ -800,24 +797,6 @@ const ProductUpgradeGate = ({
 };
 
 export const UpgradeGate = ({ intent, ...props }: Props | CapabilityProps) => {
-  const orgId = useOrgId();
-  const { data: subscription } = useV4Adapter("billing").useSubscription(orgId);
-  const homelabExclusion =
-    subscription && isHomelabLicense(subscription.productPlans)
-      ? getHomelabExclusion(intent, subscription.maxInternalCas)
-      : null;
-  if (homelabExclusion) {
-    if (!props.isOpen) return null;
-    return (
-      <HomelabUnavailableDialog
-        exclusion={homelabExclusion}
-        seed={intent.featureKey}
-        onOpenChange={props.onOpenChange}
-        onOpenAutoFocus={"onOpenAutoFocus" in props ? props.onOpenAutoFocus : undefined}
-        onCloseAutoFocus={"onCloseAutoFocus" in props ? props.onCloseAutoFocus : undefined}
-      />
-    );
-  }
   if ("scope" in intent) {
     return <CapabilityUpgradeGate {...props} intent={intent} />;
   }
