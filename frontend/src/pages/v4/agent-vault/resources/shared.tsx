@@ -135,6 +135,11 @@ export const ServiceGlyphList = ({
   const glyphs = [...new Map(rows.map((row) => [glyphKey(row.icon), row.icon])).values()].sort(
     (a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image))
   );
+  // The list follows the collapsed glyphs, so each glyph's services sit together in the same order.
+  const glyphOrder = new Map(glyphs.map((icon, index) => [glyphKey(icon), index]));
+  const ordered = [...rows].sort(
+    (a, b) => (glyphOrder.get(glyphKey(a.icon)) ?? 0) - (glyphOrder.get(glyphKey(b.icon)) ?? 0)
+  );
   const shown = glyphs.slice(0, GLYPHS_SHOWN);
   const more = services.length - shown.length;
   const count = `${services.length} ${services.length === 1 ? "service" : "services"}`;
@@ -148,7 +153,7 @@ export const ServiceGlyphList = ({
           wrap={false}
           tabIndex={0}
           role="group"
-          aria-label={`${label}: ${services.map((service) => service.name).join(", ")}`}
+          aria-label={`${label}: ${ordered.map((service) => service.name).join(", ")}`}
           style={{ width: "fit-content" }}
           data-service-glyphs
           data-row-interactive
@@ -163,7 +168,7 @@ export const ServiceGlyphList = ({
         <Stack gap={8}>
           <SmallText muted>{count}</SmallText>
           <List label={label} variant="bare" size="sm">
-            {rows.map((row) => (
+            {ordered.map((row) => (
               <ListRow
                 key={row.key}
                 value={row.key}
