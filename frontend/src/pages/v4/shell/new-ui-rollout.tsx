@@ -87,7 +87,7 @@ export function V4WelcomeCard() {
         }
       >
         We&apos;re testing the new interface. Leave feedback from the help menu at the bottom left,
-        or switch back to the classic UI from the top bar.
+        or go back to Classic from the top bar.
       </Card>
     </div>
   );

@@ -286,7 +286,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
             size="sm"
             onClick={() => toClassic(classicHrefOf(router.state.location.href), "top-bar")}
           >
-            Switch to classic UI
+            Back to Classic
           </Button>
         )}
         {version.badge}
