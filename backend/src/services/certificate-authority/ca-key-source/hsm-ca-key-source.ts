@@ -57,6 +57,8 @@ const requireHsmConnectorId = (input: TExternalCaKeyInput) => {
   return input.hsmConnectorId;
 };
 
+const POST_QUANTUM_KEY_LABEL_SUFFIX = "-pq";
+
 export const hsmCaKeySourceFactory = ({
   hsmConnectorService,
   hsmConnectorDAL
@@ -128,7 +130,7 @@ export const hsmCaKeySourceFactory = ({
         const mlDsaKey = await $generateKeyPair({
           hsmConnectorId,
           projectId,
-          keyLabel: `${keyLabel}-pq`,
+          keyLabel: `${keyLabel}${POST_QUANTUM_KEY_LABEL_SUFFIX}`,
           caKeyAlgorithm: keyAlgorithm,
           keyAlgorithm: combination.mlDsa.algorithm,
           requiresMlDsaContext: true
@@ -144,7 +146,8 @@ export const hsmCaKeySourceFactory = ({
           logger.warn(
             `Composite CA key generation failed after its ML-DSA key was created on the HSM; remove the orphaned key [hsmConnectorId=${hsmConnectorId}] [keyLabel=${mlDsaKey.keyLabel}] [keyId=${mlDsaKey.keyId}]`
           );
-          const cleanup = `The ML-DSA half of the composite key was already created on the HSM with the label '${mlDsaKey.keyLabel}'. Delete that key on the HSM, and also any key with the label '${keyLabel}' if the HSM created it, then try again.`;
+          const classicalKeyLabel = mlDsaKey.keyLabel.slice(0, -POST_QUANTUM_KEY_LABEL_SUFFIX.length);
+          const cleanup = `The ML-DSA half of the composite key was already created on the HSM with the label '${mlDsaKey.keyLabel}'. Delete that key on the HSM, and also any key with the label '${classicalKeyLabel}' if the HSM created it, then try again.`;
           if (err instanceof NotFoundError) throw new NotFoundError({ message: `${err.message} ${cleanup}` });
           if (err instanceof BadRequestError)
             throw new BadRequestError({ message: `${err.message} ${cleanup}`, error: err });

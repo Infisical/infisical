@@ -146,6 +146,31 @@ describe("HSM CA key source", () => {
     );
   });
 
+  test("names the classical key with the HSM Connector's key name prefix in the cleanup instruction", async () => {
+    const provider = hsmCaKeySourceFactory({
+      hsmConnectorService: {
+        generateKeyPair: vi.fn(async (args: TGenerateArgs) => {
+          if (args.keyAlgorithm.startsWith("ML_DSA")) {
+            return { keyLabel: `team-a-${args.keyLabel}`, keyId: "0a", publicKeySpkiDer: Buffer.alloc(0) };
+          }
+          throw new BadRequestError({ message: "The HSM refused the ECDSA key." });
+        })
+      } as never,
+      hsmConnectorDAL: { findById: vi.fn() } as never
+    });
+
+    await expect(
+      provider.createKey({
+        projectId: "project",
+        caName: "root",
+        keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+        input: { hsmConnectorId: "connector" }
+      })
+    ).rejects.toThrow(
+      /label 'team-a-ca-root-\w+-pq'\. Delete that key on the HSM, and also any key with the label 'team-a-ca-root-\w+' if/
+    );
+  });
+
   test("keeps a missing connector a not-found error with the cleanup instruction", async () => {
     const provider = hsmCaKeySourceFactory({
       hsmConnectorService: {
