@@ -1,16 +1,16 @@
 import fastify from "fastify";
 
+import { buildOauthServer } from "@app/domains/platform/oauth-server/ce/testing/build-oauth-server";
+import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/lib/auth/oauth";
 import { fastifyErrHandler } from "@app/server/plugins/error-handler";
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from "@app/server/plugins/fastify-zod";
-import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH } from "@app/services/oauth-client/oauth-client-fns";
 
 import { registerMcpResourceMetadataRouter, registerMcpRouter } from "./mcp-router";
 
-const config = vi.hoisted(() => ({
-  SITE_URL: "https://app.example.com",
-  MCP_SERVER_URL: undefined as string | undefined
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ SITE_URL: "https://app.example.com" }),
+  getOriginalConfig: () => ({})
 }));
-vi.mock("@app/lib/config/env", () => ({ getConfig: () => config, getOriginalConfig: () => ({}) }));
 
 // Does what an MCP client does: connects without a token, follows the 401 to the metadata, and reads the resource.
 const discoverResource = async (app: Awaited<ReturnType<typeof buildServer>>, host: string) => {
@@ -24,46 +24,60 @@ const discoverResource = async (app: Awaited<ReturnType<typeof buildServer>>, ho
   return metadata.json<{ resource: string }>().resource;
 };
 
-const buildServer = async () => {
+const buildServer = async (mcpServerUrl?: string) => {
+  const { oauthAuthorizationService, mcpAccessService } = buildOauthServer({
+    config: { siteUrl: "https://app.example.com", mcpServerUrl, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" }
+  });
   const app = fastify({ logger: false }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   await app.register(fastifyErrHandler);
-  await app.register(registerMcpResourceMetadataRouter, { prefix: MCP_RESOURCE_METADATA_PATH });
-  await app.register(registerMcpRouter, { prefix: MCP_ENDPOINT_PATH });
+  await app.register(registerMcpResourceMetadataRouter, {
+    prefix: MCP_RESOURCE_METADATA_PATH,
+    oauthAuthorizationService
+  });
+  await app.register(registerMcpRouter, {
+    prefix: MCP_ENDPOINT_PATH,
+    oauthAuthorizationService,
+    mcpAccessService,
+    sessionService: { markSessionUsed: vi.fn() }
+  });
   await app.ready();
   return app;
 };
 
 describe("MCP discovery over HTTP", () => {
-  let app: Awaited<ReturnType<typeof buildServer>>;
-
-  beforeAll(async () => {
-    app = await buildServer();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
-
-  afterEach(() => {
-    config.MCP_SERVER_URL = undefined;
-  });
-
-  test("without MCP_SERVER_URL, a client is given SITE_URL/api/mcp", async () => {
-    expect(await discoverResource(app, "app.example.com")).toBe("https://app.example.com/api/mcp");
-  });
-
-  test("with MCP_SERVER_URL on its own host, each client is given the address on the host it connected to", async () => {
-    config.MCP_SERVER_URL = "https://mcp.example.com/mcp";
-
-    expect(await discoverResource(app, "app.example.com")).toBe("https://app.example.com/api/mcp");
-    expect(await discoverResource(app, "mcp.example.com")).toBe("https://mcp.example.com/mcp");
-  });
-
-  test("with MCP_SERVER_URL on SITE_URL's host, a client is given MCP_SERVER_URL", async () => {
-    config.MCP_SERVER_URL = "https://app.example.com/mcp";
-
-    expect(await discoverResource(app, "app.example.com")).toBe("https://app.example.com/mcp");
+  test.each([
+    [
+      "without an MCP server URL, a client is given SITE_URL/api/mcp",
+      undefined,
+      "app.example.com",
+      "https://app.example.com/api/mcp"
+    ],
+    [
+      "with an MCP server URL on its own host, a client on SITE_URL's host is given SITE_URL/api/mcp",
+      "https://mcp.example.com/mcp",
+      "app.example.com",
+      "https://app.example.com/api/mcp"
+    ],
+    [
+      "with an MCP server URL on its own host, a client on that host is given it",
+      "https://mcp.example.com/mcp",
+      "mcp.example.com",
+      "https://mcp.example.com/mcp"
+    ],
+    [
+      "with an MCP server URL on SITE_URL's host, a client is given it",
+      "https://app.example.com/mcp",
+      "app.example.com",
+      "https://app.example.com/mcp"
+    ]
+  ])("%s", async (_case, mcpServerUrl, host, expected) => {
+    const app = await buildServer(mcpServerUrl);
+    try {
+      expect(await discoverResource(app, host)).toBe(expected);
+    } finally {
+      await app.close();
+    }
   });
 });

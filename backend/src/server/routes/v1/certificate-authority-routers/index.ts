@@ -10,6 +10,7 @@ import { registerGcpCasCertificateAuthorityRouter } from "./gcp-cas-certificate-
 import { registerGoDaddyCertificateAuthorityRouter } from "./godaddy-certificate-authority-router";
 import { registerInternalCertificateAuthorityRouter } from "./internal-certificate-authority-router";
 import { registerVenafiTppCertificateAuthorityRouter } from "./venafi-tpp-certificate-authority-router";
+import { registerZeroSslCertificateAuthorityRouter } from "./zerossl-certificate-authority-router";
 
 export * from "./internal-certificate-authority-router";
 
@@ -22,6 +23,7 @@ export const CERTIFICATE_AUTHORITY_REGISTER_ROUTER_MAP: Record<CaType, (server: 
     [CaType.AWS_PCA]: registerAwsPcaCertificateAuthorityRouter,
     [CaType.DIGICERT]: registerDigiCertCertificateAuthorityRouter,
     [CaType.GODADDY]: registerGoDaddyCertificateAuthorityRouter,
+    [CaType.ZEROSSL]: registerZeroSslCertificateAuthorityRouter,
     [CaType.AWS_ACM_PUBLIC_CA]: registerAwsAcmPublicCaCertificateAuthorityRouter,
     [CaType.VENAFI_TPP]: registerVenafiTppCertificateAuthorityRouter,
     [CaType.GCP_CAS]: registerGcpCasCertificateAuthorityRouter

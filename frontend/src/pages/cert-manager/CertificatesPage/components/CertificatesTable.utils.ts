@@ -18,6 +18,7 @@ import {
 } from "@app/hooks/api/certificates/enums";
 import {
   CertificateDeletionStatus,
+  TCertificateExternalMetadata,
   TCertificateSource,
   TDeleteCertResponse
 } from "@app/hooks/api/certificates/types";
@@ -510,4 +511,60 @@ export const getCertValidUntilBadgeDetails = (notAfter: string) => {
   }
 
   return { variant, label };
+};
+
+export const getProviderReference = (
+  metadata?: TCertificateExternalMetadata | null
+): {
+  caType: TCertificateExternalMetadata["type"];
+  provider: string;
+  references: { label: string; value: string; copyLabel?: string }[];
+} | null => {
+  if (!metadata) return null;
+
+  switch (metadata.type) {
+    case CaType.DIGICERT:
+      return {
+        caType: metadata.type,
+        provider: "DigiCert CertCentral",
+        references: [
+          { label: "DigiCert Order ID", value: String(metadata.orderId) },
+          ...(metadata.certificateId !== undefined
+            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
+            : [])
+        ]
+      };
+    case CaType.GODADDY:
+      return {
+        caType: metadata.type,
+        provider: "GoDaddy",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.ZEROSSL:
+      return {
+        caType: metadata.type,
+        provider: "ZeroSSL",
+        references: [{ label: "Certificate ID", value: metadata.certificateId }]
+      };
+    case CaType.AWS_ACM_PUBLIC_CA:
+      return {
+        caType: metadata.type,
+        provider: "AWS ACM Public CA",
+        references: [{ label: "Certificate ARN", value: metadata.arn }]
+      };
+    case CaType.GCP_CAS:
+      return {
+        caType: metadata.type,
+        provider: "Google Cloud CA Service",
+        references: [
+          {
+            label: "Certificate Resource Name",
+            value: metadata.certificateName,
+            copyLabel: "Copy certificate resource name"
+          }
+        ]
+      };
+    default:
+      return null;
+  }
 };

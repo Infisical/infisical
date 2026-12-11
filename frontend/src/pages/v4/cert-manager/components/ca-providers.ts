@@ -12,7 +12,8 @@ const EXTERNAL_CA_IMAGES: Partial<Record<string, string>> = {
   [CaType.GCP_CAS]: "Google Cloud Platform.png",
   [CaType.DIGICERT]: "DigiCert.png",
   [CaType.VENAFI_TPP]: "Venafi.png",
-  [CaType.GODADDY]: "GoDaddy.png"
+  [CaType.GODADDY]: "GoDaddy.png",
+  [CaType.ZEROSSL]: "ZeroSSL.png"
 };
 
 export const externalCaProvider = (type: string): Provider => ({

@@ -21,7 +21,6 @@ import {
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
 import { validateGcpCasIssuanceInputs } from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
@@ -108,7 +107,8 @@ import {
   applyProfileDefaults,
   buildIssuanceSubject,
   formatIssuerAltNames,
-  ttlFromValidityDates
+  ttlFromValidityDates,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import { TAltNameEntry, TCertificateIssuanceResponse, TIssuerNameOverride } from "./certificate-v3-types";
 
@@ -697,18 +697,13 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    if (caType === CaType.GODADDY) {
-      // Validate the CSR's actual contents when one is present, so an approved BYO CSR can't carry a
-      // non-RSA key or extra SANs the GoDaddy guard never saw.
-      const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certRequest.csr
-          ? extractAlgorithmsFromCSR(certRequest.csr).keyAlgorithm
-          : certRequest.keyAlgorithm || undefined,
-        altNames: csrDerived?.subjectAlternativeNames ?? altNames ?? undefined,
-        commonName: csrDerived?.commonName ?? certRequest.commonName ?? undefined
-      });
-    }
+    validateExternalCaIssuanceInputs(caType, {
+      csr: certRequest.csr,
+      keyAlgorithm: certRequest.keyAlgorithm || undefined,
+      altNames: altNames ?? undefined,
+      commonName: certRequest.commonName ?? undefined,
+      ttl
+    });
 
     if (caType === CaType.GCP_CAS) {
       const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;

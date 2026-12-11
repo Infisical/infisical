@@ -1,9 +1,5 @@
-import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
-import {
-  isCustomProjectRole,
-  ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
+import { AccessScope, AccessScopeData, OrgMembershipStatus } from "@app/db/schemas";
+import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { InternalServerError } from "@app/lib/errors";
@@ -15,7 +11,7 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TMembershipUserDALFactory } from "../membership-user-dal";
-import { TMembershipUserScopeReadFactory } from "../membership-user-types";
+import { TProjectMembershipUserScopeFactory } from "../membership-user-types";
 
 type TProjectMembershipUserScopeFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
@@ -33,25 +29,23 @@ export const newProjectMembershipUserFactory = ({
   membershipUserDAL,
   smtpService,
   projectAccessRequestDAL
-}: TProjectMembershipUserScopeFactoryDep): TMembershipUserScopeReadFactory => {
-  const getScopeField: TMembershipUserScopeReadFactory["getScopeField"] = (dto) => {
+}: TProjectMembershipUserScopeFactoryDep): TProjectMembershipUserScopeFactory => {
+  const getScopeField = (dto: AccessScopeData) => {
     if (dto.scope === AccessScope.Project) {
       return { key: "projectId" as const, value: dto.projectId };
     }
     throw new InternalServerError({ message: "Invalid scope provided for the project factory" });
   };
 
-  const getScopeDatabaseFields: TMembershipUserScopeReadFactory["getScopeDatabaseFields"] = (dto) => {
+  const getScopeDatabaseFields: TProjectMembershipUserScopeFactory["getScopeDatabaseFields"] = (dto) => {
     if (dto.scope === AccessScope.Project) {
       return { scopeOrgId: dto.orgId, scopeProjectId: dto.projectId };
     }
     throw new InternalServerError({ message: "Invalid scope provided for the project factory" });
   };
 
-  const isCustomRole: TMembershipUserScopeReadFactory["isCustomRole"] = (role) => isCustomProjectRole(role);
-
   // Only email users who can already sign in: accepted direct members and group-only members.
-  const onCreateMembershipComplete: TMembershipUserScopeReadFactory["onCreateMembershipComplete"] = async (
+  const onCreateMembershipComplete: TProjectMembershipUserScopeFactory["onCreateMembershipComplete"] = async (
     dto,
     newMembers
   ) => {
@@ -108,7 +102,7 @@ export const newProjectMembershipUserFactory = ({
     return { signUpTokens: [] };
   };
 
-  const onListMembershipUserGuard: TMembershipUserScopeReadFactory["onListMembershipUserGuard"] = async (dto) => {
+  const onListMembershipUserGuard: TProjectMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
     const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
       actor: dto.actor,
@@ -117,23 +111,20 @@ export const newProjectMembershipUserFactory = ({
     permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
   };
 
-  const onGetMembershipUserByUserIdGuard: TMembershipUserScopeReadFactory["onGetMembershipUserByUserIdGuard"] = async (
-    dto
-  ) => {
-    const scope = getScopeField(dto.scopeData);
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId: scope.value
-    });
-    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
-  };
+  const onGetMembershipUserByUserIdGuard: TProjectMembershipUserScopeFactory["onGetMembershipUserByUserIdGuard"] =
+    async (dto) => {
+      const scope = getScopeField(dto.scopeData);
+      const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+        actor: dto.actor,
+        projectId: scope.value
+      });
+      permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
+    };
 
   return {
     onCreateMembershipComplete,
     onListMembershipUserGuard,
     onGetMembershipUserByUserIdGuard,
-    getScopeField,
-    getScopeDatabaseFields,
-    isCustomRole
+    getScopeDatabaseFields
   };
 };

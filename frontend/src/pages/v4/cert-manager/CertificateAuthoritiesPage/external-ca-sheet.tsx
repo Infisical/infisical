@@ -4,7 +4,16 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
+import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
@@ -19,7 +28,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Heading } from "@infisical/cipher/ui/text";
+import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
 
@@ -44,6 +53,7 @@ import {
 import {
   DigiCertCaPurpose,
   type TCreateCertificateAuthorityDTO,
+  type TExternalCaDnsZone,
   type TUnifiedCertificateAuthority,
   type TUpdateCertificateAuthorityDTO
 } from "@app/hooks/api/ca/types";
@@ -56,6 +66,7 @@ import { RegionCombobox } from "../../components/region-combobox";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { ConnectionField } from "./install/forms";
+import { CA_DOCS } from "./scope";
 
 const UNCHANGED_CREDENTIAL = "__INFISICAL_UNCHANGED__";
 
@@ -135,10 +146,16 @@ const PROVIDERS: {
     name: "GoDaddy",
     description: "Domain validated SSL orders.",
     image: "GoDaddy.png"
+  },
+  {
+    type: CaType.ZEROSSL,
+    name: "ZeroSSL",
+    description: "Domain validated SSL orders through the ZeroSSL API.",
+    image: "ZeroSSL.png"
   }
 ];
 
-const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, AppConnection> = {
+export const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, AppConnection> = {
   [CaType.ADCS]: AppConnection.ADCS,
   [CaType.AZURE_AD_CS]: AppConnection.AzureADCS,
   [CaType.AWS_PCA]: AppConnection.AWS,
@@ -146,7 +163,8 @@ const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, AppConne
   [CaType.GCP_CAS]: AppConnection.GCP,
   [CaType.DIGICERT]: AppConnection.DigiCert,
   [CaType.VENAFI_TPP]: AppConnection.VenafiTpp,
-  [CaType.GODADDY]: AppConnection.GoDaddy
+  [CaType.GODADDY]: AppConnection.GoDaddy,
+  [CaType.ZEROSSL]: AppConnection.ZeroSSL
 };
 
 const CONNECTION_DESCRIPTIONS: Partial<Record<ExternalCaType, string>> = {
@@ -156,7 +174,8 @@ const CONNECTION_DESCRIPTIONS: Partial<Record<ExternalCaType, string>> = {
   [CaType.GCP_CAS]: "Used to communicate with Google Cloud Certificate Authority Service.",
   [CaType.DIGICERT]: "Provides the CertCentral API key used to place orders.",
   [CaType.VENAFI_TPP]: "Holds the credentials for your Venafi Trust Protection Platform instance.",
-  [CaType.GODADDY]: "Provides the API key and secret used to place certificate orders."
+  [CaType.GODADDY]: "Provides the API key and secret used to place certificate orders.",
+  [CaType.ZEROSSL]: "Provides the API access key used to place certificate orders."
 };
 
 const CONNECTION_LABELS: Partial<Record<ExternalCaType, string>> = {
@@ -174,6 +193,35 @@ const CONTACT_FIELDS = [
 ] as const;
 
 type ContactKey = (typeof CONTACT_FIELDS)[number]["key"];
+
+const ZEROSSL_MAX_DNS_ZONES = 20;
+
+const DNS_PROVIDERS = Object.values(AcmeDnsProvider).sort((a, b) =>
+  ACME_DNS_PROVIDER_NAME_MAP[a].localeCompare(ACME_DNS_PROVIDER_NAME_MAP[b])
+);
+
+type DraftDnsZone = {
+  key: string;
+  provider: AcmeDnsProvider;
+  appConnectionId: string;
+  hostedZoneId: string;
+  gcpProjectId: string;
+};
+
+type TDnsZoneInput = {
+  provider: AcmeDnsProvider;
+  appConnectionId: string;
+  hostedZoneId: string;
+};
+
+const areSameDnsZones = (savedZones: TDnsZoneInput[], submittedZones: TDnsZoneInput[]) =>
+  savedZones.length === submittedZones.length &&
+  savedZones.every(
+    (zone, index) =>
+      zone.provider === submittedZones[index].provider &&
+      zone.appConnectionId === submittedZones[index].appConnectionId &&
+      zone.hostedZoneId === submittedZones[index].hostedZoneId
+  );
 
 const blank = (type: ExternalCaType) => ({
   type,
@@ -202,7 +250,8 @@ const blank = (type: ExternalCaType) => ({
     string
   >,
   policyDN: "",
-  productType: GoDaddyProductType.DV_SSL
+  productType: GoDaddyProductType.DV_SSL,
+  dnsZones: [] as DraftDnsZone[]
 });
 
 type Draft = ReturnType<typeof blank>;
@@ -276,6 +325,21 @@ const fromCa = (ca: TUnifiedCertificateAuthority): Draft | undefined => {
         connectionId: ca.configuration.appConnectionId,
         productType: ca.configuration.productType
       };
+    case CaType.ZEROSSL:
+      return {
+        ...base,
+        connectionId: ca.configuration.appConnectionId,
+        dnsZones: (ca.configuration.dnsZones ?? []).map((zone, index) => ({
+          key: `${zone.provider}-${zone.hostedZoneId}-${index}`,
+          provider: zone.provider,
+          appConnectionId: zone.appConnectionId,
+          hostedZoneId: zone.hostedZoneId,
+          gcpProjectId:
+            zone.provider === AcmeDnsProvider.GcpCloudDns
+              ? (zone.hostedZoneId.split("/")[1] ?? "")
+              : ""
+        }))
+      };
     default:
       return undefined;
   }
@@ -283,7 +347,11 @@ const fromCa = (ca: TUnifiedCertificateAuthority): Draft | undefined => {
 
 const trimmedOrUndefined = (value: string) => value.trim() || undefined;
 
-const toConfiguration = (draft: Draft, csRequiresContact: boolean) => {
+const toConfiguration = (
+  draft: Draft,
+  csRequiresContact: boolean,
+  savedZeroSslDnsZones?: TExternalCaDnsZone[]
+) => {
   switch (draft.type) {
     case CaType.ACME:
       return {
@@ -332,6 +400,19 @@ const toConfiguration = (draft: Draft, csRequiresContact: boolean) => {
       };
     case CaType.VENAFI_TPP:
       return { appConnectionId: draft.connectionId, policyDN: draft.policyDN.trim() };
+    case CaType.ZEROSSL: {
+      const submittedDnsZones = draft.dnsZones.map((zone) => ({
+        provider: zone.provider,
+        appConnectionId: zone.appConnectionId,
+        hostedZoneId: zone.hostedZoneId.trim()
+      }));
+      return {
+        appConnectionId: draft.connectionId,
+        ...(!(savedZeroSslDnsZones && areSameDnsZones(savedZeroSslDnsZones, submittedDnsZones))
+          ? { dnsZones: submittedDnsZones }
+          : {})
+      };
+    }
     default:
       return { appConnectionId: draft.connectionId, productType: draft.productType };
   }
@@ -428,6 +509,37 @@ const validate = (draft: Draft, editing: boolean, csRequiresContact: boolean): E
         connectionId: required(draft.connectionId, "Pick a Venafi TPP connection"),
         policyDN: required(draft.policyDN, "Enter the policy DN")
       };
+    case CaType.ZEROSSL: {
+      const zoneErrors: Errors = {};
+      draft.dnsZones.forEach((zone, index) => {
+        const zoneId = zone.hostedZoneId.trim();
+        if (!zone.appConnectionId.trim()) {
+          zoneErrors[`dnsZones.${index}.appConnectionId`] = "Pick a DNS connection";
+        }
+        if (zone.provider === AcmeDnsProvider.GcpCloudDns && !zone.gcpProjectId.trim()) {
+          zoneErrors[`dnsZones.${index}.gcpProjectId`] = "Pick a GCP project";
+        }
+        if (!zoneId) {
+          zoneErrors[`dnsZones.${index}.hostedZoneId`] =
+            zone.provider === AcmeDnsProvider.ROUTE53
+              ? "Enter the hosted zone ID"
+              : "Select or enter a zone";
+        } else {
+          const firstIndex = draft.dnsZones.findIndex(
+            (other) => other.provider === zone.provider && other.hostedZoneId.trim() === zoneId
+          );
+          if (firstIndex !== index) {
+            zoneErrors[`dnsZones.${index}.hostedZoneId`] =
+              "This zone is already linked. Link each zone once.";
+          }
+        }
+      });
+      return {
+        ...errors,
+        ...zoneErrors,
+        connectionId: required(draft.connectionId, "Pick a ZeroSSL connection")
+      };
+    }
     default:
       return { ...errors, connectionId: required(draft.connectionId, "Pick a connection") };
   }
@@ -472,12 +584,14 @@ const ZoneCombobox = ({
   connectionId,
   value,
   error,
+  description = "Where Infisical creates the challenge TXT records. It must contain the domains you request certificates for.",
   onChange
 }: {
   provider: AcmeDnsProvider;
   connectionId: string;
   value: string;
   error?: string;
+  description?: string;
   onChange: (value: string) => void;
 }) => {
   const adapter = useV4Adapter("certificateAuthorities");
@@ -506,12 +620,7 @@ const ZoneCombobox = ({
   const options = zones.map((zone) => ({ value: zone.id, label: zone.name.replace(/\.$/, "") }));
   if (value && !zones.some((zone) => zone.id === value)) options.push({ value, label: value });
   return (
-    <Field
-      label="Zone"
-      description="Where Infisical creates the challenge TXT records. It must contain the domains you request certificates for."
-      error={error}
-      wide
-    >
+    <Field label="Zone" description={description} error={error} wide>
       <Combobox
         label="Zone"
         value={value}
@@ -532,6 +641,7 @@ const GcpZoneFields = ({
   projectValue,
   zoneValue,
   errors,
+  zoneDescription = "The public Cloud DNS zone where Infisical creates the challenge TXT records.",
   onProjectChange,
   onZoneChange
 }: {
@@ -539,6 +649,7 @@ const GcpZoneFields = ({
   projectValue: string;
   zoneValue: string;
   errors: Errors;
+  zoneDescription?: string;
   onProjectChange: (value: string) => void;
   onZoneChange: (value: string) => void;
 }) => {
@@ -591,7 +702,7 @@ const GcpZoneFields = ({
       </Field>
       <Field
         label="Zone"
-        description="The public Cloud DNS zone where Infisical creates the challenge TXT records."
+        description={zoneDescription}
         error={
           listFailure(zones.error, "Could not list Cloud DNS zones for this project.") ??
           errors.hostedZoneId
@@ -901,6 +1012,203 @@ const DigiCertContactFields = ({ draft, errors, patch }: FieldsProps) => (
   </Stack>
 );
 
+const AddZeroSslDnsZoneMenu = ({
+  onAdd,
+  disabledReason
+}: {
+  onAdd: (provider: AcmeDnsProvider) => void;
+  disabledReason?: string;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button variant="outline" size="sm" icon="plus" disabledReason={disabledReason}>
+        Add DNS zone
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {DNS_PROVIDERS.map((provider) => (
+        <DropdownMenuItem key={provider} onSelect={() => onAdd(provider)}>
+          <ProviderLabel
+            kind="app-connection"
+            value={ACME_DNS_PROVIDER_APP_CONNECTION_MAP[provider]}
+            size="sm"
+          >
+            {ACME_DNS_PROVIDER_NAME_MAP[provider]}
+          </ProviderLabel>
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const ZeroSslDnsZonesSection = ({ draft, errors, projectId, set }: FieldsProps) => {
+  const addZone = (provider: AcmeDnsProvider) => {
+    const nextZone: DraftDnsZone = {
+      key: `${provider}-${Date.now()}-${draft.dnsZones.length}`,
+      provider,
+      appConnectionId: "",
+      hostedZoneId: "",
+      gcpProjectId: ""
+    };
+    set("dnsZones", [...draft.dnsZones, nextZone]);
+  };
+
+  const updateZone = (index: number, patchZone: Partial<DraftDnsZone>) => {
+    set(
+      "dnsZones",
+      draft.dnsZones.map((zone, i) => (i === index ? { ...zone, ...patchZone } : zone))
+    );
+  };
+
+  const removeZone = (index: number) => {
+    set(
+      "dnsZones",
+      draft.dnsZones.filter((_, i) => i !== index)
+    );
+  };
+
+  const limitReason =
+    draft.dnsZones.length >= ZEROSSL_MAX_DNS_ZONES
+      ? `A CA can link up to ${ZEROSSL_MAX_DNS_ZONES} DNS zones`
+      : undefined;
+
+  return (
+    <Stack gap={12}>
+      <Inline gap={12} align="start" justify="between">
+        <Stack gap={4}>
+          <Inline gap={6} align="center">
+            <Heading level={4} size="subsection">
+              Domain validation
+            </Heading>
+            <DocumentationLink href={CA_DOCS.zerossl} subject="ZeroSSL domain validation" />
+          </Inline>
+          <SmallText muted>
+            Link DNS zones to automate CNAME domain validation for ZeroSSL orders. The temporary
+            records are removed when the order finishes. If any domain on an order is outside these
+            zones, the whole order waits for manual validation in ZeroSSL.
+          </SmallText>
+        </Stack>
+        {draft.dnsZones.length > 0 && (
+          <AddZeroSslDnsZoneMenu onAdd={addZone} disabledReason={limitReason} />
+        )}
+      </Inline>
+      {draft.dnsZones.length === 0 ? (
+        <Card size="sm">
+          <EmptyState
+            size="sm"
+            ghost={false}
+            title="No DNS zones linked"
+            actions={<AddZeroSslDnsZoneMenu onAdd={addZone} />}
+          />
+        </Card>
+      ) : (
+        draft.dnsZones.map((zone, index) => (
+          <Card
+            key={zone.key}
+            variant="framed"
+            size="sm"
+            title={
+              <ProviderLabel
+                kind="app-connection"
+                value={ACME_DNS_PROVIDER_APP_CONNECTION_MAP[zone.provider]}
+                size="sm"
+              >
+                {ACME_DNS_PROVIDER_NAME_MAP[zone.provider]}
+              </ProviderLabel>
+            }
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="trash"
+                aria-label="Remove DNS zone"
+                onClick={() => removeZone(index)}
+              />
+            }
+          >
+            <Stack gap={12}>
+              <ConnectionField
+                app={ACME_DNS_PROVIDER_APP_CONNECTION_MAP[zone.provider]}
+                projectId={projectId}
+                label="DNS connection"
+                value={zone.appConnectionId}
+                error={errors[`dnsZones.${index}.appConnectionId`]}
+                onChange={(id) =>
+                  updateZone(index, {
+                    appConnectionId: id,
+                    hostedZoneId: "",
+                    gcpProjectId: ""
+                  })
+                }
+              />
+              {zone.provider === AcmeDnsProvider.ROUTE53 && (
+                <Field
+                  label="Hosted zone ID"
+                  description="The public Route 53 hosted zone where temporary CNAME validation records are written."
+                  error={errors[`dnsZones.${index}.hostedZoneId`]}
+                  wide
+                >
+                  <Input
+                    value={zone.hostedZoneId}
+                    mono
+                    placeholder="Z040441124N1GOOMCQYX1"
+                    invalid={Boolean(errors[`dnsZones.${index}.hostedZoneId`])}
+                    onChange={(event) => updateZone(index, { hostedZoneId: event.target.value })}
+                  />
+                </Field>
+              )}
+              {zone.provider === AcmeDnsProvider.Rfc2136 && (
+                <Field
+                  label="Zone"
+                  description="The DNS zone on your server where temporary CNAME validation records are written."
+                  error={errors[`dnsZones.${index}.hostedZoneId`]}
+                  wide
+                >
+                  <Input
+                    value={zone.hostedZoneId}
+                    mono
+                    placeholder="example.com"
+                    invalid={Boolean(errors[`dnsZones.${index}.hostedZoneId`])}
+                    onChange={(event) => updateZone(index, { hostedZoneId: event.target.value })}
+                  />
+                </Field>
+              )}
+              {zone.provider === AcmeDnsProvider.GcpCloudDns && (
+                <GcpZoneFields
+                  connectionId={zone.appConnectionId}
+                  projectValue={zone.gcpProjectId}
+                  zoneValue={zone.hostedZoneId}
+                  zoneDescription="The public Cloud DNS zone where temporary CNAME validation records are written."
+                  errors={{
+                    gcpProjectId: errors[`dnsZones.${index}.gcpProjectId`],
+                    hostedZoneId: errors[`dnsZones.${index}.hostedZoneId`]
+                  }}
+                  onProjectChange={(value) =>
+                    updateZone(index, { gcpProjectId: value, hostedZoneId: "" })
+                  }
+                  onZoneChange={(value) => updateZone(index, { hostedZoneId: value })}
+                />
+              )}
+              {zone.provider !== AcmeDnsProvider.ROUTE53 &&
+                zone.provider !== AcmeDnsProvider.Rfc2136 &&
+                zone.provider !== AcmeDnsProvider.GcpCloudDns && (
+                  <ZoneCombobox
+                    provider={zone.provider}
+                    connectionId={zone.appConnectionId}
+                    value={zone.hostedZoneId}
+                    description="The DNS zone where temporary CNAME validation records are written."
+                    error={errors[`dnsZones.${index}.hostedZoneId`]}
+                    onChange={(value) => updateZone(index, { hostedZoneId: value })}
+                  />
+                )}
+            </Stack>
+          </Card>
+        ))
+      )}
+    </Stack>
+  );
+};
+
 const ProviderFields = (props: FieldsProps & { csRequiresContact: boolean }) => {
   const { draft, errors, projectId, set } = props;
   const connection =
@@ -1077,6 +1385,13 @@ const ProviderFields = (props: FieldsProps & { csRequiresContact: boolean }) => 
           </Field>
         </>
       );
+    case CaType.ZEROSSL:
+      return (
+        <>
+          {connection}
+          <ZeroSslDnsZonesSection {...props} />
+        </>
+      );
     default:
       return connection ?? null;
   }
@@ -1195,7 +1510,11 @@ const useExternalCaDraft = (base?: Draft) => {
     if (!draft) return;
     setEdits({ ...draft, ...next });
     setErrors((current) =>
-      Object.fromEntries(Object.entries(current).filter(([key]) => !(key in next)))
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([key]) => !(key in next) && !("dnsZones" in next && key.startsWith("dnsZones."))
+        )
+      )
     );
   };
 
@@ -1407,7 +1726,12 @@ export const ExternalCaSheet = ({
     const next = validate(draft, editing, codeSigning.requiresContact);
     form.setErrors(next);
     if (Object.values(next).some(Boolean)) return;
-    if (await save(draft, toConfiguration(draft, codeSigning.requiresContact))) close();
+    const savedZeroSslDnsZones =
+      fetched?.type === CaType.ZEROSSL ? fetched.configuration.dnsZones : undefined;
+    if (
+      await save(draft, toConfiguration(draft, codeSigning.requiresContact, savedZeroSslDnsZones))
+    )
+      close();
   };
 
   return (

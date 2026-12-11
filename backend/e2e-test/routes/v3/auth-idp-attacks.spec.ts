@@ -11,8 +11,9 @@ const ORG_A_ID = seedData1.organization.id;
 const ORG_A_DOMAIN = "org-a-domain.local";
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
+// Untyped: the sign-in cases pass loosely typed inputs.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getServices = () => (globalThis as any).testServices;
+const getUntypedDomains = () => (globalThis as any).testDomains;
 
 describe("Auth IdP Attack Vector Tests", () => {
   let orgBId: string;
@@ -53,7 +54,7 @@ describe("Auth IdP Attack Vector Tests", () => {
   describe("Cross-Org Domain Attacks", () => {
     test("SAML login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `cross-org-${crypto.randomUUID()}`,
           email: `attacker@${ORG_B_DOMAIN}`,
           firstName: "Attacker",
@@ -68,7 +69,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("SAML login with completely unverified domain email throws", async () => {
       await expect(
-        getServices().saml.samlLogin({
+        getUntypedDomains().userFederationEe.samlSignInService.signIn({
           externalId: `unverified-${crypto.randomUUID()}`,
           email: "user@no-such-domain.example",
           firstName: "Unverified",
@@ -83,7 +84,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("OIDC login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().oidc.oidcLogin({
+        getUntypedDomains().userFederationEe.oidcSignInService.signIn({
           externalId: `oidc-cross-org-${crypto.randomUUID()}`,
           email: `oidcattacker@${ORG_B_DOMAIN}`,
           firstName: "OIDC",
@@ -97,7 +98,7 @@ describe("Auth IdP Attack Vector Tests", () => {
 
     test("LDAP login to Org-A with Org-B's verified domain email throws", async () => {
       await expect(
-        getServices().ldap.ldapLogin({
+        getUntypedDomains().userFederationEe.ldapSignInService.signIn({
           ldapConfigId: "00000000-0000-0000-0000-000000000000",
           externalId: `ldap-cross-org-${crypto.randomUUID()}`,
           username: `ldapattacker@${ORG_B_DOMAIN}`,
@@ -117,7 +118,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       const externalId = `invite-check-${crypto.randomUUID()}`;
       const email = `invitecheck-${crypto.randomUUID()}@${ORG_A_DOMAIN}`;
 
-      const result = await getServices().saml.samlLogin({
+      const result = await getUntypedDomains().userFederationEe.samlSignInService.signIn({
         externalId,
         email,
         firstName: "Invite",
@@ -141,7 +142,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       expect(membership.status).toBe("invited");
     });
 
-    test("SCIM createScimUser with cross-org domain email throws", async () => {
+    test("SCIM createUser with cross-org domain email throws", async () => {
       const db = getDb();
       // SCIM requires an active SAML or OIDC config (orgAuthMethod is derived from the active SSO config)
       await db(TableName.SamlConfig)
@@ -159,12 +160,13 @@ describe("Auth IdP Attack Vector Tests", () => {
 
       try {
         await expect(
-          getServices().scim.createScimUser({
+          getUntypedDomains().userFederationEe.scimUserService.createUser({
             externalId: `scim-cross-${crypto.randomUUID()}`,
             email: `scimattacker@${ORG_B_DOMAIN}`,
             firstName: "SCIM",
             lastName: "Attacker",
-            orgId: ORG_A_ID
+            orgId: ORG_A_ID,
+            active: true
           })
         ).rejects.toThrow(/domain/i);
       } finally {
@@ -173,7 +175,7 @@ describe("Auth IdP Attack Vector Tests", () => {
       }
     });
 
-    test("SCIM createScimUser with unverified domain email throws", async () => {
+    test("SCIM createUser with unverified domain email throws", async () => {
       const db = getDb();
       await db(TableName.SamlConfig)
         .insert({
@@ -190,12 +192,13 @@ describe("Auth IdP Attack Vector Tests", () => {
 
       try {
         await expect(
-          getServices().scim.createScimUser({
+          getUntypedDomains().userFederationEe.scimUserService.createUser({
             externalId: `scim-unverified-${crypto.randomUUID()}`,
             email: "scimuser@totally-unverified.example",
             firstName: "SCIM",
             lastName: "Unverified",
-            orgId: ORG_A_ID
+            orgId: ORG_A_ID,
+            active: true
           })
         ).rejects.toThrow(/domain/i);
       } finally {

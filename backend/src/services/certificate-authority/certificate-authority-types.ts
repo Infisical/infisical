@@ -33,6 +33,10 @@ import {
   TCreateVenafiTppCertificateAuthorityDTO,
   TVenafiTppCertificateAuthority
 } from "./venafi-tpp/venafi-tpp-certificate-authority-types";
+import {
+  TCreateZeroSslCertificateAuthorityDTO,
+  TZeroSslCertificateAuthority
+} from "./zerossl/zerossl-certificate-authority-types";
 
 export type TCertificateAuthority =
   | TInternalCertificateAuthority
@@ -42,6 +46,7 @@ export type TCertificateAuthority =
   | TAwsPcaCertificateAuthority
   | TDigiCertCertificateAuthority
   | TGoDaddyCertificateAuthority
+  | TZeroSslCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority
   | TVenafiTppCertificateAuthority
   | TGcpCasCertificateAuthority;
@@ -54,6 +59,7 @@ export type TCertificateAuthorityInput =
   | TCreateAwsPcaCertificateAuthorityDTO
   | TCreateDigiCertCertificateAuthorityDTO
   | TCreateGoDaddyCertificateAuthorityDTO
+  | TCreateZeroSslCertificateAuthorityDTO
   | TCreateAwsAcmPublicCaCertificateAuthorityDTO
   | TCreateVenafiTppCertificateAuthorityDTO
   | TCreateGcpCasCertificateAuthorityDTO;

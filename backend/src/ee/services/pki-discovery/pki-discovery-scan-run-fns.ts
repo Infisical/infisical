@@ -69,6 +69,7 @@ export const finishScanRun = async (
     targetsScannedCount,
     certificatesFoundCount,
     installationsFoundCount,
+    installationsRemovedCount = 0,
     errorMessage
   }: {
     discoveryId: string;
@@ -78,6 +79,7 @@ export const finishScanRun = async (
     targetsScannedCount: number;
     certificatesFoundCount: number;
     installationsFoundCount: number;
+    installationsRemovedCount?: number;
     errorMessage: string | null;
   },
   deps: TScanRunDeps
@@ -85,7 +87,15 @@ export const finishScanRun = async (
   await deps.pkiDiscoveryConfigDAL.transaction(async (tx) => {
     await deps.pkiDiscoveryScanHistoryDAL.updateById(
       scanHistoryId,
-      { status, completedAt, targetsScannedCount, certificatesFoundCount, installationsFoundCount, errorMessage },
+      {
+        status,
+        completedAt,
+        targetsScannedCount,
+        certificatesFoundCount,
+        installationsFoundCount,
+        installationsRemovedCount,
+        errorMessage
+      },
       tx
     );
     await deps.pkiDiscoveryConfigDAL.updateById(

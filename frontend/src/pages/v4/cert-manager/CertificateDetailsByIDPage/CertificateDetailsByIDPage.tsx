@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import {
@@ -22,6 +23,7 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -39,13 +41,16 @@ import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
 import {
   getCertificateChangeSummary,
   getCertSourceLabel,
+  getProviderReference,
   getRevokedAtNote
 } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { failed, saved } from "../../access/toast";
+import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, orgHref, useGo } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
+import { PROVIDER_CONNECTION } from "../CertificateAuthoritiesPage/external-ca-sheet";
 import {
   altNamesOf,
   certificateBlocks,
@@ -117,6 +122,7 @@ const caMeta = (ca: TUnifiedCertificateAuthority) => {
 };
 
 const endpointOf = ({ locationDetails: details }: TPkiInstallation) => {
+  if (details.secretName) return `${details.namespace}/${details.secretName}`;
   const host = details.fqdn ?? details.ipAddress ?? details.hostname ?? details.filePath ?? "";
   return details.port ? `${host}:${details.port}` : host;
 };
@@ -395,23 +401,38 @@ const issuerOf = (cert: TCertificate, org: string) =>
     cert.discoveryMetadata?.issuerCommonName || "None"
   );
 
-const resourceNameOf = ({ externalMetadata }: TCertificate) =>
-  externalMetadata?.type === CaType.GCP_CAS ? externalMetadata.certificateName : undefined;
+const providerItems = (cert: TCertificate): DataListItem[] => {
+  const providerReference = getProviderReference(cert.externalMetadata);
+  if (!providerReference) return [];
+  return [
+    [
+      "Provider",
+      <ProviderLabel
+        key="provider"
+        kind="app-connection"
+        value={PROVIDER_CONNECTION[providerReference.caType]}
+      >
+        {providerReference.provider}
+      </ProviderLabel>
+    ],
+    ...providerReference.references.map((reference): DataListItem => [
+      reference.label,
+      <TruncatedValue
+        key={reference.label}
+        value={reference.value}
+        copyLabel={`Copy ${reference.label} to clipboard`}
+      />
+    ])
+  ];
+};
 
 const issuanceItems = (cert: TCertificate, org: string): DataListItem[] => [
   ["Certificate authority", issuerOf(cert, org)],
-  ...when(resourceNameOf(cert), [
-    "Resource name",
-    <TruncatedValue
-      key="resource-name"
-      value={resourceNameOf(cert) ?? ""}
-      copyLabel="Copy resource name to clipboard"
-    />
-  ]),
   ...when(!cert.caId && cert.discoveryMetadata?.issuerOrganization, [
     "Issuer organization",
     cert.discoveryMetadata?.issuerOrganization
   ]),
+  ...providerItems(cert),
   ["Profile", cert.profileName ? <code key="profile">{cert.profileName}</code> : "None"],
   ["Application", cert.applicationName ?? "None"],
   ["Auto renewal", cert.renewBeforeDays ? `${cert.renewBeforeDays} days before expiry` : "Off"]
@@ -581,6 +602,31 @@ const CertificateActionsMenu = ({
   );
 };
 
+const CustomExtensionsList = ({
+  extensions
+}: {
+  extensions: NonNullable<TCertificate["customExtensions"]>;
+}) =>
+  extensions.length ? (
+    <List label="Custom extensions" title="Custom extensions" size="sm">
+      {extensions.map((extension) => {
+        const label = customExtensionLabelFor(extension.oid);
+        const isNamed = label !== extension.oid;
+        return (
+          <ListRow
+            key={extension.oid}
+            value={extension.oid}
+            label={label}
+            title={isNamed ? label : <code>{extension.oid}</code>}
+            description={extension.displayValue ?? extension.value}
+            meta={isNamed ? <code>{extension.oid}</code> : undefined}
+            badge={extension.critical ? <Badge tone="warn">Critical</Badge> : undefined}
+          />
+        );
+      })}
+    </List>
+  ) : null;
+
 const CertificateDetail = ({
   cert,
   orgId,
@@ -707,6 +753,7 @@ const CertificateDetail = ({
             <ListRow key={san} value={san} label={san} title={<code>{san}</code>} meta="DNS name" />
           ))}
         </List>
+        <CustomExtensionsList extensions={cert.customExtensions ?? []} />
         <List label="Certificate chain" title="Certificate chain" size="sm">
           <ListRow
             value="leaf"

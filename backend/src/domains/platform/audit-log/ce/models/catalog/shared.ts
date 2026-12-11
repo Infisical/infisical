@@ -142,6 +142,7 @@ export type TAuditLogAppConnection =
   | "datadog"
   | "f5-big-ip"
   | "godaddy"
+  | "zerossl"
   | "convex"
   | "rundeck"
   | "portainer"
@@ -171,7 +172,8 @@ export type TAuditLogAppConnection =
   | "jenkins"
   | "coolify"
   | "buildkite"
-  | "rfc2136";
+  | "rfc2136"
+  | "kubernetes";
 
 export type TAuditLogCaCrlRegenerationTrigger =
   | "manual"

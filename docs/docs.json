@@ -384,11 +384,13 @@
                               "integrations/platforms/kubernetes/infisical-connection-crd",
                               "integrations/platforms/kubernetes/infisical-auth-crd",
                               "integrations/platforms/kubernetes/infisical-static-secret-crd",
-                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
+                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd",
+                              "integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd"
                             ]
                           },
                           {
                             "group": "V1",
+                            "tag": "DEPRECATED",
                             "pages": [
                               "integrations/platforms/kubernetes/infisical-secret-crd",
                               "integrations/platforms/kubernetes/infisical-push-secret-crd",
@@ -511,6 +513,7 @@
                       "documentation/platform/pki/ca/digicert",
                       "documentation/platform/pki/ca/digicert-direct",
                       "documentation/platform/pki/ca/godaddy",
+                      "documentation/platform/pki/ca/zerossl",
                       "documentation/platform/pki/ca/sectigo",
                       "documentation/platform/pki/ca/adcs",
                       "documentation/platform/pki/ca/azure-adcs",
@@ -611,7 +614,8 @@
                     "pages": [
                       "documentation/platform/pki/discovery/network",
                       "documentation/platform/pki/discovery/linux-server",
-                      "documentation/platform/pki/discovery/windows-server"
+                      "documentation/platform/pki/discovery/windows-server",
+                      "documentation/platform/pki/discovery/kubernetes"
                     ]
                   },
                   {
@@ -823,7 +827,8 @@
                       "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                       "documentation/platform/agent-vault/guides/modal",
                       "documentation/platform/agent-vault/guides/daytona",
-                      "documentation/platform/agent-vault/guides/e2b"
+                      "documentation/platform/agent-vault/guides/e2b",
+                      "documentation/platform/agent-vault/guides/vercel"
                     ]
                   },
                   {
@@ -1258,6 +1263,7 @@
                   "integrations/app-connections/jira",
                   "integrations/app-connections/keeper",
                   "integrations/app-connections/kemp-loadmaster",
+                  "integrations/app-connections/kubernetes",
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
@@ -1307,7 +1313,8 @@
                   "integrations/app-connections/windmill",
                   "integrations/app-connections/smb",
                   "integrations/app-connections/winrm",
-                  "integrations/app-connections/zabbix"
+                  "integrations/app-connections/zabbix",
+                  "integrations/app-connections/zerossl"
                 ]
               }
             ]
@@ -2454,6 +2461,18 @@
                         ]
                       },
                       {
+                        "group": "Kubernetes",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/kubernetes/list",
+                          "api-reference/endpoints/app-connections/kubernetes/available",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-id",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-name",
+                          "api-reference/endpoints/app-connections/kubernetes/create",
+                          "api-reference/endpoints/app-connections/kubernetes/update",
+                          "api-reference/endpoints/app-connections/kubernetes/delete"
+                        ]
+                      },
+                      {
                         "group": "Imperva",
                         "pages": [
                           "api-reference/endpoints/app-connections/imperva/create"
@@ -2980,6 +2999,12 @@
                           "api-reference/endpoints/app-connections/zabbix/create",
                           "api-reference/endpoints/app-connections/zabbix/update",
                           "api-reference/endpoints/app-connections/zabbix/delete"
+                        ]
+                      },
+                      {
+                        "group": "ZeroSSL",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/zerossl/create"
                         ]
                       }
                     ]
@@ -4888,6 +4913,16 @@
                               "api-reference/endpoints/certificate-authorities/gcp-cas/read",
                               "api-reference/endpoints/certificate-authorities/gcp-cas/update",
                               "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
+                            ]
+                          },
+                          {
+                            "group": "ZeroSSL",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/zerossl/list",
+                              "api-reference/endpoints/certificate-authorities/zerossl/create",
+                              "api-reference/endpoints/certificate-authorities/zerossl/read",
+                              "api-reference/endpoints/certificate-authorities/zerossl/update",
+                              "api-reference/endpoints/certificate-authorities/zerossl/delete"
                             ]
                           }
                         ]

@@ -43,6 +43,85 @@ func TestSession_Scope(t *testing.T) {
 	})
 }
 
+func TestSession_List(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should return the sessions one page at a time, most recently used first, with the total on every page", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alice := tn.NewUser(t)
+		laptop := signIn(t, tn, alice.Email)
+		signIn(t, tn, alice.Email)
+		signIn(t, tn, alice.Email)
+		all, err := laptop.API.ListUserSessionsWithResponse(t.Context(), &api.ListUserSessionsParams{Limit: new(100)})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, all.StatusCode(), "listing sessions: %s", apierr.Body(all.Body))
+		total := len(all.JSON200.Sessions)
+		require.GreaterOrEqual(t, total, 3)
+
+		// Action
+		var paged []string
+		for offset := 0; offset < total; offset += 2 {
+			res, err := laptop.API.ListUserSessionsWithResponse(t.Context(), &api.ListUserSessionsParams{
+				Offset: new(offset),
+				Limit:  new(2),
+			})
+			require.NoError(t, err)
+			require.Equalf(t, http.StatusOK, res.StatusCode(), "listing a page: %s", apierr.Body(res.Body))
+			require.LessOrEqual(t, len(res.JSON200.Sessions), 2)
+			require.Equal(t, float32(total), res.JSON200.TotalCount)
+			for _, s := range res.JSON200.Sessions {
+				paged = append(paged, s.Id.String())
+			}
+		}
+
+		// Assert
+		want := make([]string, 0, total)
+		for i, s := range all.JSON200.Sessions {
+			want = append(want, s.Id.String())
+			if i > 0 {
+				require.False(t, s.LastUsed.After(all.JSON200.Sessions[i-1].LastUsed), "sessions are not ordered by last use")
+			}
+		}
+		require.Equal(t, want, paged)
+	})
+
+	t.Run("should return no sessions and the real total for a page past the end", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alice := signIn(t, tn, tn.NewUser(t).Email)
+
+		// Action
+		res, err := alice.API.ListUserSessionsWithResponse(t.Context(), &api.ListUserSessionsParams{Offset: new(50)})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "listing sessions: %s", apierr.Body(res.Body))
+		require.Empty(t, res.JSON200.Sessions)
+		require.GreaterOrEqual(t, res.JSON200.TotalCount, float32(1))
+	})
+
+	t.Run("should refuse a page larger than 100 sessions", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alice := tn.NewUser(t)
+
+		// Action
+		res, err := alice.API.ListUserSessionsWithResponse(t.Context(), &api.ListUserSessionsParams{Limit: new(101)})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode())
+	})
+}
+
 func TestSession_Revoke(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
@@ -267,10 +346,10 @@ func TestSession_Refresh(t *testing.T) {
 // sessionAt is the id of the caller's session that was opened from ip.
 func sessionAt(t *testing.T, c *api.ClientWithResponses, ip string) string {
 	t.Helper()
-	res, err := c.ListUserSessionsWithResponse(t.Context())
+	res, err := c.ListUserSessionsWithResponse(t.Context(), &api.ListUserSessionsParams{Limit: new(100)})
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "listing sessions: %s", apierr.Body(res.Body))
-	for _, s := range *res.JSON200 {
+	for _, s := range res.JSON200.Sessions {
 		if s.Ip == ip {
 			return s.Id.String()
 		}

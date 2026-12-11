@@ -88,6 +88,11 @@ export const CA_TYPE_CAPABILITIES_MAP: Record<CaType, CaCapability[]> = {
     CaCapability.ISSUE_CERTIFICATES,
     CaCapability.REVOKE_CERTIFICATES,
     CaCapability.RENEW_CERTIFICATES
+  ],
+  [CaType.ZEROSSL]: [
+    CaCapability.ISSUE_CERTIFICATES,
+    CaCapability.REVOKE_CERTIFICATES,
+    CaCapability.RENEW_CERTIFICATES
   ]
 };
 
@@ -100,7 +105,8 @@ export const EXTERNAL_CA_TYPE_NAME_MAP: Record<string, string> = {
   [CaType.AWS_ACM_PUBLIC_CA]: "AWS ACM Public CA",
   [CaType.VENAFI_TPP]: "Venafi TPP",
   [CaType.GODADDY]: "GoDaddy",
-  [CaType.GCP_CAS]: "Google Cloud CA Service"
+  [CaType.GCP_CAS]: "Google Cloud CA Service",
+  [CaType.ZEROSSL]: "ZeroSSL"
 };
 
 export const GCP_CAS_TIER_NAME_MAP: Record<GcpCasTier, string> = {

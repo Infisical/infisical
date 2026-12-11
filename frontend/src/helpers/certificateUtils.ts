@@ -171,3 +171,7 @@ export const isExternalTemplateCa = (externalCaType?: CaType | string | null) =>
 
 export const EXTERNAL_CA_TEMPLATE_HINT =
   "Validity, key usages, extended key usages and basic constraints are controlled by the external CA's certificate template.";
+
+export const ZEROSSL_DEFAULT_TTL = "90d";
+
+export const ZEROSSL_TTL_HINT = "ZeroSSL only supports exact 90d or 200d validity periods.";

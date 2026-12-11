@@ -587,7 +587,7 @@ describe("DigiCert CA DNS zones", () => {
     const externalCertificateAuthorityDAL = {
       create: vi.fn(),
       update: vi.fn(),
-      findDigiCertConfigurationForUpdate: vi.fn(async (caId: string) => {
+      findExternalCaConfigurationForUpdate: vi.fn(async (caId: string) => {
         lockedRowCaId = caId;
         return { ...lockedAccountInTx, dnsZones: storedDnsZonesInTx };
       })

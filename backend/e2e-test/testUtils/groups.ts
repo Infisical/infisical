@@ -1,6 +1,19 @@
 import crypto from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { EventOutboxStatus } from "@app/domains/platform/events/ce/module";
+import {
+  GROUP_EXIT_AGENT_VAULT_CLEANUP_CONSUMER,
+  GROUP_EXIT_ALERT_RECIPIENT_CLEANUP_CONSUMER,
+  GROUP_EXIT_PAM_SESSION_CLEANUP_CONSUMER,
+  GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER,
+  GROUP_EXIT_PROJECT_KEY_CLEANUP_CONSUMER
+} from "@app/ee/services/group-membership-cleanup/group-exit-cleanup-consumers";
+import { GROUP_JOIN_PROJECT_KEY_SHARE_CONSUMER } from "@app/ee/services/group-membership-cleanup/group-join-project-key-consumer";
+
+import { eventOutbox } from "e2e-test/fakes/events-module";
+
+import { pollUntil } from "./poll";
 
 export const createProjectGroup = async (dto: { orgId: string; projectId: string; userIds: string[] }) => {
   const slug = `group-${crypto.randomUUID().slice(0, 8)}`;
@@ -119,4 +132,32 @@ export const removeIdentityFromGroup = async (dto: { groupId: string; identityId
     headers: { authorization: `Bearer ${dto.authToken}` }
   });
   expect(res.statusCode).toBe(200);
+};
+
+const GROUP_MEMBERSHIP_CONSUMERS = [
+  GROUP_EXIT_PRIVILEGE_CLEANUP_CONSUMER,
+  GROUP_EXIT_PROJECT_KEY_CLEANUP_CONSUMER,
+  GROUP_EXIT_AGENT_VAULT_CLEANUP_CONSUMER,
+  GROUP_EXIT_ALERT_RECIPIENT_CLEANUP_CONSUMER,
+  GROUP_EXIT_PAM_SESSION_CLEANUP_CONSUMER,
+  GROUP_JOIN_PROJECT_KEY_SHARE_CONSUMER
+];
+
+// A group add or removal is cleaned up by outbox consumers after it commits. Drain them, then wait out anything the
+// relay claimed first, so a spec asserts on the state after the consumers ran.
+export const settleGroupMembershipConsumers = async () => {
+  for (const consumer of GROUP_MEMBERSHIP_CONSUMERS) {
+    // eslint-disable-next-line no-await-in-loop
+    await eventOutbox.drain(consumer);
+  }
+  await pollUntil({
+    describe: "the group membership consumers to settle every pending event",
+    read: () =>
+      testDb(TableName.EventOutbox)
+        .whereIn("consumer", GROUP_MEMBERSHIP_CONSUMERS)
+        .whereIn("status", [EventOutboxStatus.Pending, EventOutboxStatus.Processing, EventOutboxStatus.Retry])
+        .count<{ count: string }[]>("id as count")
+        .then((rows) => Number(rows[0].count)),
+    done: (pending) => pending === 0
+  });
 };

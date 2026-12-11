@@ -37,10 +37,6 @@ import {
   CertKeyAlgorithm
 } from "../certificate-common/certificate-constants";
 import {
-  calculateFinalRenewBeforeDays,
-  resolveEffectiveApiConfig
-} from "../certificate-common/certificate-issuance-utils";
-import {
   CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
   EXTERNAL_CA_RECHECK_INTERVAL_MS,
@@ -56,7 +52,6 @@ import { TCertificateRequestDALFactory } from "../certificate-request/certificat
 import { TCertificateRequestServiceFactory } from "../certificate-request/certificate-request-service";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
-import { certificateSpanToTtl } from "../certificate-v3/certificate-renewal-fns";
 import { resolveEffectiveTtl } from "../certificate-v3/certificate-v3-fns";
 import { TRenewCertificateDTO } from "../certificate-v3/certificate-v3-types";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -68,11 +63,6 @@ import { TPkiApplicationProfileDALFactory } from "../pki-application/pki-applica
 import { TPkiSubscriberDALFactory } from "../pki-subscriber/pki-subscriber-dal";
 import { TPkiSyncDALFactory } from "../pki-sync/pki-sync-dal";
 import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
-import {
-  addRenewedCertificateToSyncs,
-  queueCertificateFilterReconcile,
-  syncRenewedCertificate
-} from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "../resource-metadata/resource-metadata-fns";
 import { runWithAcmeCancellation } from "./acme/acme-cancellation";
@@ -87,6 +77,7 @@ import {
 } from "./acme/acme-certificate-authority-errors";
 import { AcmeCertificateAuthorityFns } from "./acme/acme-certificate-authority-fns";
 import { ADCSCertificateAuthorityFns } from "./adcs/adcs-certificate-authority-fns";
+import { applyAsyncIssuedCertificateSettings } from "./async-issued-certificate-fns";
 import { AcmPendingError, AcmTerminalError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
 import { AwsAcmPublicCaCertificateAuthorityFns } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { AwsPcaCertificateAuthorityFns } from "./aws-pca/aws-pca-certificate-authority-fns";
@@ -119,6 +110,7 @@ import { TGcpCasCertificateOrderResume } from "./gcp-cas/gcp-cas-certificate-aut
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
 import { VenafiTppCertificateRequestMetadataSchema } from "./venafi-tpp/venafi-tpp-certificate-authority-schemas";
+import { buildZeroSslDcvOutcome, ZeroSslCertificateAuthorityFns } from "./zerossl/zerossl-certificate-authority-fns";
 
 const base64UrlToBase64 = (base64url: string): string => {
   let base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
@@ -215,7 +207,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
-    "create" | "update" | "findOne" | "findDigiCertConfigurationForUpdate"
+    "create" | "update" | "findOne" | "findExternalCaConfigurationForUpdate"
   >;
   certificateDAL: TCertificateDALFactory;
   projectDAL: Pick<TProjectDALFactory, "findProjectBySlug" | "findOne" | "findById">;
@@ -249,6 +241,7 @@ type TCertificateIssuanceQueueFactoryDep = {
     | "transitionToPendingValidation"
     | "saveExternalCaResumeState"
     | "attachCertificateIfUnlinked"
+    | "updateMetadataIfPending"
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
@@ -415,6 +408,24 @@ export const certificateIssuanceQueueFactory = ({
     certificateSecretDAL,
     kmsDataKeyService,
     kmsKeyService
+  });
+
+  const zerosslFns = ZeroSslCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService,
+    keyStore,
+    queueService
   });
 
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
@@ -645,6 +656,17 @@ export const certificateIssuanceQueueFactory = ({
       const requiredTtl = caIssuanceRequiresQueuedTtl(ca.externalCa?.type as CaType | undefined)
         ? resolveEffectiveTtl({ requestTtl: ttl, flowDefaultTtl: "" })
         : "";
+
+      if (
+        ca.externalCa?.type === CaType.ZEROSSL &&
+        requestAtStart?.status === CertificateRequestStatus.PENDING_VALIDATION
+      ) {
+        certificateExistsAfterThisJob = false;
+        logger.info(
+          `ZeroSSL order already transitioned to pending validation, skipping duplicate submission [certificateRequestId=${certificateRequestId}]`
+        );
+        return;
+      }
 
       failureStage = CaOperationFailureStage.Ca;
       if (!externalCaResume) await setPending("Starting certificate issuance");
@@ -1597,6 +1619,88 @@ export const certificateIssuanceQueueFactory = ({
         logger.info(
           `GoDaddy order placed, awaiting validation [certificateRequestId=${certificateRequestId}] [godaddyCertificateId=${godaddyResult.metadata.godaddy.certificateId}]`
         );
+      } else if (ca.externalCa?.type === CaType.ZEROSSL) {
+        if (!certificateRequestId || !certificateRequestDAL) {
+          throw new NotFoundError({
+            message: "ZeroSSL issuance requires a certificate request and request DAL"
+          });
+        }
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled before ZeroSSL order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        await setPending("Submitting the request to ZeroSSL");
+
+        const zerosslResult = await zerosslFns.orderCertificate({
+          caId,
+          commonName: commonName || "",
+          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
+          ttl: requiredTtl,
+          ...(csr && { csr })
+        });
+
+        const metadataWithRenewal = {
+          ...zerosslResult.metadata,
+          zerossl: {
+            ...zerosslResult.metadata.zerossl,
+            ...(isRenewal && originalCertificateId ? { isRenewal: true, originalCertificateId } : {})
+          }
+        };
+
+        try {
+          const transitioned = await certificateRequestDAL.transitionToPendingValidation(certificateRequestId, {
+            metadata: JSON.stringify(metadataWithRenewal),
+            ...(zerosslResult.encryptedPrivateKey && { encryptedPrivateKey: zerosslResult.encryptedPrivateKey })
+          });
+
+          if (!transitioned) {
+            logger.info(
+              `Skipping ZeroSSL validation transition because request is no longer pending, attempting upstream cancel [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}]`
+            );
+            await zerosslFns.cancelOrderBestEffort({ caId, certificateId: zerosslResult.certificateId });
+            return;
+          }
+        } catch (postOrderError) {
+          await zerosslFns.cancelOrderBestEffort({ caId, certificateId: zerosslResult.certificateId });
+          throw postOrderError;
+        }
+
+        certificateExistsAfterThisJob = false;
+
+        try {
+          if (zerosslResult.dcvRecords.length > 0) {
+            const dcvResult = await zerosslFns.provisionAndVerifyCnameDcv({
+              caId,
+              certificateId: zerosslResult.certificateId,
+              records: zerosslResult.dcvRecords,
+              onProgress: setPending,
+              isCancelled
+            });
+
+            const dcvOutcome = buildZeroSslDcvOutcome({
+              metadata: metadataWithRenewal,
+              dcvResult,
+              certificateId: zerosslResult.certificateId,
+              pendingMessage: zerosslResult.pendingMessage
+            });
+            await certificateRequestDAL.updateMetadataIfPending(certificateRequestId, dcvOutcome.metadata);
+            await setPending(dcvOutcome.pendingMessage);
+          } else {
+            await setPending(zerosslResult.pendingMessage);
+          }
+        } catch (postTransitionError) {
+          logger.warn(
+            `ZeroSSL post-transition validation setup failed; falling back to polling/manual validation [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}]: ${postTransitionError instanceof Error ? postTransitionError.message : String(postTransitionError)}`
+          );
+          await setPending(zerosslResult.pendingMessage).catch(() => undefined);
+        }
+
+        logger.info(
+          `ZeroSSL order placed, awaiting validation [certificateRequestId=${certificateRequestId}] [zerosslCertificateId=${zerosslResult.certificateId}] [autoDcvRecords=${zerosslResult.dcvRecords.length}]`
+        );
       } else if (ca.externalCa?.type === CaType.VENAFI_TPP) {
         if (!externalCaResume) await setPending("Submitting the request to Venafi TPP");
         const venafiTppParams = {
@@ -1687,96 +1791,29 @@ export const certificateIssuanceQueueFactory = ({
         `Successfully processed certificate issuance job with [certificateId=${certificateId}] [caId=${caId}]`
       );
 
-      let scopedApplicationId: string | null = data.applicationId ?? null;
-      try {
-        if (!scopedApplicationId && isRenewal && originalCertificateId && !isFinalizedByDigiCert) {
-          const orig = await certificateDAL.findById(originalCertificateId);
-          scopedApplicationId = orig?.applicationId ?? null;
+      const scopedApplicationId = await applyAsyncIssuedCertificateSettings(
+        {
+          certificateDAL,
+          certificateProfileDAL,
+          pkiApplicationProfileDAL,
+          apiEnrollmentConfigDAL,
+          certificateSyncDAL,
+          pkiSyncDAL,
+          pkiSyncQueue
+        },
+        {
+          issuedCertificateId,
+          applicationId: data.applicationId,
+          isRenewal,
+          originalCertificateId,
+          profileId,
+          ttl,
+          certificateRequestId,
+          caFinalizedRenewal: isFinalizedByDigiCert
+            ? { replacedCertificateId: digicertReplacedCertificateId }
+            : undefined
         }
-        if (scopedApplicationId && issuedCertificateId && !isFinalizedByDigiCert) {
-          await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
-        }
-      } catch (stampErr) {
-        logger.warn(
-          stampErr,
-          `Failed to stamp applicationId on async-issued certificate [certificateRequestId=${certificateRequestId}]`
-        );
-      }
-
-      try {
-        if (scopedApplicationId && profileId && certificateProfileDAL && issuedCertificateId) {
-          const profile = await certificateProfileDAL.findByIdWithConfigs(profileId);
-          if (profile) {
-            const effectiveApiConfig = await resolveEffectiveApiConfig({
-              applicationId: scopedApplicationId,
-              profileId,
-              profileApiConfig: profile.apiConfig,
-              pkiApplicationProfileDAL,
-              apiEnrollmentConfigDAL
-            });
-            const cert = await certificateDAL.findById(issuedCertificateId);
-            if (cert && !cert.renewBeforeDays) {
-              const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
-                { apiConfig: effectiveApiConfig },
-                ttl ?? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)),
-                new Date(cert.notAfter)
-              );
-              if (finalRenewBeforeDays !== undefined) {
-                await certificateDAL.updateById(issuedCertificateId, { renewBeforeDays: finalRenewBeforeDays });
-              }
-            }
-          }
-        }
-      } catch (renewErr) {
-        logger.warn(
-          renewErr,
-          `Failed to set renewBeforeDays on async-issued certificate [certificateRequestId=${certificateRequestId}]`
-        );
-      }
-
-      try {
-        let replacedCertificateId: string | null = null;
-        if (isFinalizedByDigiCert) {
-          replacedCertificateId = digicertReplacedCertificateId;
-        } else if (isRenewal) {
-          replacedCertificateId = originalCertificateId ?? null;
-        }
-
-        if (!isFinalizedByDigiCert && replacedCertificateId && issuedCertificateId) {
-          await addRenewedCertificateToSyncs(
-            replacedCertificateId,
-            issuedCertificateId,
-            { certificateSyncDAL },
-            certificateSyncDAL.primaryNode()
-          );
-        }
-
-        if (issuedCertificateId && scopedApplicationId) {
-          await queueCertificateFilterReconcile(issuedCertificateId, scopedApplicationId, pkiSyncQueue);
-        }
-
-        if (replacedCertificateId && issuedCertificateId) {
-          await syncRenewedCertificate(
-            {
-              renewedCertificateId: issuedCertificateId,
-              replacedCertificateId,
-              applicationId: scopedApplicationId
-            },
-            {
-              certificateSyncDAL,
-              pkiSyncDAL,
-              pkiSyncQueue
-            }
-          );
-        }
-      } catch (syncErr) {
-        logger.warn(
-          syncErr,
-          `Failed to link certificate to PKI syncs [isRenewal=${String(isRenewal)}] [originalCertificateId=${
-            originalCertificateId ?? "none"
-          }] [certificateRequestId=${certificateRequestId}]`
-        );
-      }
+      );
 
       try {
         // The job's certificateId is an order id minted before issuance, not a certificate row, so the

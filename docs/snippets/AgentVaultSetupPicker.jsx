@@ -61,7 +61,7 @@ export const AgentVaultSetupQuestions = () => {
       id: "platform",
       label: "A service that starts agents for tasks",
       example: "Your own code, such as a Slack bot or a backend service, that starts a new agent for each task.",
-      runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"],
+      runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"],
     },
     {
       id: "scheduled",
@@ -85,6 +85,7 @@ export const AgentVaultSetupQuestions = () => {
     { id: "modal", label: "Modal", example: "Each task runs in its own Modal sandbox." },
     { id: "daytona", label: "Daytona", example: "Each task runs in its own Daytona sandbox." },
     { id: "e2b", label: "E2B", example: "Each task runs in its own E2B sandbox." },
+    { id: "vercel", label: "Vercel", example: "Each task runs in its own Vercel sandbox." },
     { id: "ci", label: "A CI runner", example: "Such as a GitHub Actions job." },
     { id: "cursor", label: "Cursor Cloud Agents", example: "Cursor runs the agent, and its commands run on your Kubernetes cluster." },
   ];
@@ -96,6 +97,7 @@ export const AgentVaultSetupQuestions = () => {
     modal: [{ light: "agent-vault-agents/modal.svg" }],
     daytona: [{ light: "agent-vault-agents/daytona.svg", invertDark: true }],
     e2b: [{ light: "agent-vault-agents/e2b.svg" }],
+    vercel: [{ light: "agent-vault-agents/vercel.svg", dark: "agent-vault-agents/vercel.on-dark.svg" }],
     kubernetes: [{ light: "stack/kubernetes.png" }],
     nitro: [{ light: "agent-vault-agents/aws.png" }],
     container: [{ light: "agent-vault-agents/docker.svg" }],
@@ -304,7 +306,7 @@ export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
   const RULES = {
     personal: { model: "user", runs: ["container", "server"] },
     scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"] },
+    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"] },
   };
   const HOSTS = {
     server: "Server or VM",
@@ -314,11 +316,12 @@ export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
     modal: "Modal sandbox",
     daytona: "Daytona sandbox",
     e2b: "E2B sandbox",
+    vercel: "Vercel sandbox",
     ci: "CI runner",
     cursor: "Cursor worker pod",
   };
-  // The Docker, Modal, and Daytona guides start a proxy with each agent. Every other setup shares one proxy.
-  const PER_AGENT_PROXY_RUNS = ["container", "modal", "daytona"];
+  // The Docker, Modal, Daytona, and Vercel guides start a proxy with each agent. Every other setup shares one proxy.
+  const PER_AGENT_PROXY_RUNS = ["container", "modal", "daytona", "vercel"];
 
   const FOCUS = {
     building: { lanes: ["infisical", "creator"], messages: ["create", "token", "start", "revoke"] },
@@ -437,7 +440,7 @@ export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
   } else if (selection.model !== "user") {
     proxyLayout = "shared";
   }
-  const proxySub = {
+  const proxySub = selection.runs === "vercel" ? "Root, in the agent's sandbox" : {
     single: "Its own host",
     shared: "Shared by every agent",
     "per-agent": "Separate container per agent",
@@ -787,7 +790,7 @@ export const AgentVaultSetupSummary = () => {
   const RUNS = {
     personal: ["container", "server"],
     scheduled: ["container", "ci", "server"],
-    platform: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"],
+    platform: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"],
   };
   const PLACES = {
     server: "on a server or VM",
@@ -797,6 +800,7 @@ export const AgentVaultSetupSummary = () => {
     modal: "in Modal sandboxes",
     daytona: "in Daytona sandboxes",
     e2b: "in E2B sandboxes",
+    vercel: "in Vercel sandboxes",
     ci: "in a CI runner",
   };
   const AGENTS = {
@@ -871,7 +875,7 @@ export const AgentVaultSetupBranch = ({ building, runs, agent, model, children }
   const RULES = {
     personal: { model: "user", runs: ["container", "server"] },
     scheduled: { model: "job", runs: ["container", "ci", "server"] },
-    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "kubernetes", "nitro", "container", "cursor", "server"] },
+    platform: { model: "orchestrator", runs: ["modal", "daytona", "e2b", "vercel", "kubernetes", "nitro", "container", "cursor", "server"] },
   };
   const ALL_AGENTS = ["claude-code", "codex", "opencode", "hermes", "openclaw", "custom"];
 

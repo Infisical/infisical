@@ -398,6 +398,7 @@ output-options:
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
+    - enableEmailAuthForUser
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation

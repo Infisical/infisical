@@ -102,12 +102,14 @@ export type TDigiCertVerifiedContact = {
   telephone: string;
 };
 
-export type TDigiCertDnsZone = {
+export type TExternalCaDnsZone = {
   provider: AcmeDnsProvider;
   appConnectionId: string;
   hostedZoneId: string;
   zoneName: string;
 };
+
+export type TDigiCertDnsZone = TExternalCaDnsZone;
 
 export type TDigiCertCertificateAuthority = {
   id: string;
@@ -138,6 +140,20 @@ export type TGoDaddyCertificateAuthority = {
   configuration: {
     appConnectionId: string;
     productType: GoDaddyProductType;
+  };
+};
+
+export type TZeroSslCertificateAuthority = {
+  id: string;
+  projectId: string;
+  type: CaType.ZEROSSL;
+  status: CaStatus;
+  name: string;
+  enableDirectIssuance: boolean;
+  hasDeleteProtection: boolean;
+  configuration: {
+    appConnectionId: string;
+    dnsZones?: TExternalCaDnsZone[];
   };
 };
 
@@ -236,6 +252,7 @@ export type TUnifiedCertificateAuthority =
   | TGcpCasCertificateAuthority
   | TDigiCertCertificateAuthority
   | TGoDaddyCertificateAuthority
+  | TZeroSslCertificateAuthority
   | TAwsAcmPublicCaCertificateAuthority
   | TVenafiTppCertificateAuthority
   | TInternalCertificateAuthority;
