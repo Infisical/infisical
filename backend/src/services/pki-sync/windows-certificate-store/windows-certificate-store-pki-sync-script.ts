@@ -195,20 +195,7 @@ function Set-SslCertificate([string]$Key, [string]$CertThumb, [string]$CertStore
   $HxM::WriteInt32($o, $p, 20)
   $HxM::WriteIntPtr($o, $p + 8, $h)
   if (-not $Previous) { return $HxApi::Set(0, $d[0], $o, $n, 0) }
-  try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }
-  catch {
-    # Windows Server 2016 has no HttpUpdateServiceConfiguration. There the entry is deleted and set again from the
-    # record, and set back as it was if that fails.
-    if ($_.Exception.GetBaseException() -isnot [EntryPointNotFoundException]) { throw }
-    $c = $HxApi::Delete(0, $d[0], $o, $n, 0)
-    if (-not $c) {
-      $c = $HxApi::Set(0, $d[0], $o, $n, 0)
-      if ($c) {
-        $HxM::Copy($was, 0, $o, $n)
-        [void]$HxApi::Set(0, $d[0], $o, $n, 0)
-      }
-    }
-  }
+  $c = $HxApi::Update(0, $d[0], $o, $n, 0)
   $HxM::Copy($was, 0, $o, $n)
   $c
 }
@@ -362,6 +349,10 @@ function Get-ServedThumbprint($b) {
 
 # Step 1: preflight. Nothing on the server changes if any binding fails these checks.
 if ($Bindings.Count -gt 0) {
+  # An existing entry is switched with HttpUpdateServiceConfiguration, which an HTTP Server API without current updates
+  # lacks. A call to it would fail only once the switch had started.
+  try { [void]$HxM::Prelink($HxApi.GetMethod('Update')) }
+  catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync to change IIS bindings. Install the latest Windows updates on ' + $env:COMPUTERNAME + ', then sync again.') }
   try { Import-Module WebAdministration } catch { throw ('IIS is not installed on ' + $env:COMPUTERNAME + ', so the sync cannot bind the certificate to a site.') }
   foreach ($b in $Bindings) {
     $label = Get-Label $b

@@ -216,13 +216,11 @@ describe("Windows Server Certificate Store scripts", () => {
       ["rename", /\$(?!cert\b)\w+(\[\d+\])?\.FriendlyName\s*=/]
     ];
     expect(forbidden.filter(([, pattern]) => pattern.test(outside)).map(([name]) => name)).toEqual([]);
-    // HTTP.sys deletes an entry only in Remove-SslEntry, and in Set-SslCertificate where Windows Server 2016 sets it
-    // again straight after.
+    // HTTP.sys deletes an entry only in Remove-SslEntry.
     const deletes = [...install.matchAll(/\$HxApi::Delete\(/g)].map((match) => match.index ?? 0);
-    expect(deletes).toHaveLength(2);
-    expect(deletes[0]).toBeGreaterThan(install.indexOf("function Set-SslCertificate("));
-    expect(deletes[1]).toBeGreaterThan(install.indexOf("function Remove-SslEntry("));
-    expect(deletes[1]).toBeLessThan(install.indexOf("function Get-HttpsBindingsByEntry"));
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]).toBeGreaterThan(install.indexOf("function Remove-SslEntry("));
+    expect(deletes[0]).toBeLessThan(install.indexOf("function Get-HttpsBindingsByEntry"));
   });
 
   test("passes every input as one JSON literal, with quotes doubled", () => {
@@ -824,24 +822,19 @@ describe("Windows Server Certificate Store HTTP.sys settings", () => {
     // The record as read is copied before the first write and copied back after the update.
     expect(setFn.indexOf("$HxM::Copy($o, $was, 0, $n)")).toBeLessThan(setFn.indexOf("$HxM::Write"));
     expect(setFn.endsWith("$HxM::Copy($was, 0, $o, $n)\n$c\n}\n")).toBe(true);
-    expect(setFn).toContain("try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }");
+    expect(setFn).toContain("$c = $HxApi::Update(0, $d[0], $o, $n, 0)");
   });
 
-  test("where HttpUpdateServiceConfiguration is missing, as on Windows Server 2016, it deletes and sets the same record, and sets the original back if that fails", () => {
-    const order = [
-      "try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }",
-      "catch {",
-      "if ($_.Exception.GetBaseException() -isnot [EntryPointNotFoundException]) { throw }",
-      "$c = $HxApi::Delete(0, $d[0], $o, $n, 0)",
-      "if (-not $c) {",
-      "$c = $HxApi::Set(0, $d[0], $o, $n, 0)",
-      "if ($c) {",
-      "$HxM::Copy($was, 0, $o, $n)",
-      "[void]$HxApi::Set(0, $d[0], $o, $n, 0)"
-    ].map((step) => setFn.indexOf(step));
-    order.forEach((index) => expect(index).toBeGreaterThan(-1));
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // The update and the fallback both return their Win32 code, which the switch and the put-back check.
+  test("a server whose HTTP Server API has no HttpUpdateServiceConfiguration is refused before anything changes", () => {
+    const check = install.indexOf("try { [void]$HxM::Prelink($HxApi.GetMethod('Update')) }");
+    expect(check).toBeGreaterThan(install.indexOf("if ($Bindings.Count -gt 0) {"));
+    expect(check).toBeLessThan(install.indexOf("$store.Open('ReadWrite')"));
+    expect(install).toContain(
+      "catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync to change IIS bindings. Install the latest Windows updates on ' + $env:COMPUTERNAME + ', then sync again.') }"
+    );
+    // The entry is updated in place, never deleted and set again.
+    expect(setFn).not.toMatch(/Delete|EntryPointNotFoundException|catch/);
+    // The update returns its Win32 code, which the switch and the put-back check.
     expect(install).toContain("if ($r) { throw ('HTTP.sys did not accept the certificate for binding '");
     expect(install).toContain("if ($r -or (Get-SslEntry $s.Key).Thumb -ne $s.Previous.Thumb) { $restored = $false }");
   });
