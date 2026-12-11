@@ -492,14 +492,46 @@ describe("Windows Server Certificate Store scripts", () => {
     expect(read.match(/\breturn\b/g)).toHaveLength(1);
   });
 
-  test("an entry without a certificate hash reads as none, and every entry carries the fields the checks compare", () => {
+  test("an entry without a certificate hash reads as an entry with no thumbprint, and every entry carries the fields the checks compare", () => {
     const remove = buildStoreRemoveScript({ retire: [] });
     const read = remove.slice(remove.indexOf("function Read-HxEntry("), remove.indexOf("function Get-AllSslEntries"));
-    expect(read).toContain("$n = $HxM::ReadInt32($o, $p)\nif (-not $n) { return }");
+    expect(read).not.toMatch(/\breturn\b/);
+    expect(read).toContain("$n = $HxM::ReadInt32($o, $p)");
+    expect(read).toContain("if ($n) { $HxM::Copy($HxM::ReadIntPtr($o, $p + 8), $h, 0, $n) }");
     ["Key = ", "Thumb = ", "Store = $store", "AppId = ", "Raw = $o"].forEach((field) => expect(read).toContain(field));
     expect(read).toContain("if (-not $store) { $store = 'My' }");
-    // Only the two kinds of entry an IIS binding uses are read; a Centralized Certificate Store entry has no hash.
     expect(remove).toContain("foreach ($kind in 'ipport', 'hostnameport') {");
+  });
+
+  test("the preflight refuses a binding whose HTTP.sys entry holds no certificate, naming it, before anything changes", () => {
+    const install = buildStoreInstallScript(installInput);
+    const refusal = install.indexOf(
+      "if ($bound -and -not $bound.Thumb) { throw ('Binding ' + $label + ' has an SSL certificate entry in HTTP.sys with no certificate. Choose another binding.') }"
+    );
+    expect(refusal).toBeGreaterThan(install.indexOf("$bound = Get-SslEntry (Get-SslKey $b)"));
+    expect(refusal).toBeLessThan(install.indexOf("if ($bound -and $bound.AppId -ne $IisAppId) {"));
+    expect(refusal).toBeLessThan(install.indexOf("$store.Open('ReadWrite')"));
+  });
+
+  test("the put-back changes or deletes only an HTTP.sys entry this run switched", () => {
+    const install = buildStoreInstallScript(installInput);
+    expect(install).toContain(
+      "$entry = @{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created }\n[void]$swapped.Add($entry)"
+    );
+    const switched = install.indexOf("$entry.Switched = $true");
+    expect(switched).toBeGreaterThan(install.indexOf("if ($r) { throw ('HTTP.sys did not accept the certificate"));
+    expect(switched).toBeLessThan(install.indexOf("foreach ($b in $Bindings) {\n$served = $null"));
+    const putBack = install.slice(
+      install.indexOf("$failure = $_.Exception.Message"),
+      install.indexOf("Every binding was put back the way it was.")
+    );
+    const gated = putBack.slice(
+      putBack.indexOf("if ($s.Switched -and $s.Previous) {"),
+      putBack.indexOf("if ($restored -and $s.Created)")
+    );
+    expect(gated).toMatch(/^if \(\$s\.Switched -and \$s\.Previous\) \{\n\$r = Set-SslCertificate \$s\.Key /);
+    expect(gated).toContain("} elseif ($s.Switched) {\n$r = Remove-SslEntry $s.Key");
+    expect(putBack.replace(gated, "")).not.toMatch(/Set-SslCertificate|Remove-SslEntry/);
   });
 
   test("the install script reads every HTTP.sys entry only to check the bindings", () => {
@@ -830,7 +862,7 @@ describe("Windows Server Certificate Store HTTP.sys settings", () => {
     expect(check).toBeGreaterThan(install.indexOf("if ($Bindings.Count -gt 0) {"));
     expect(check).toBeLessThan(install.indexOf("$store.Open('ReadWrite')"));
     expect(install).toContain(
-      "catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync to change IIS bindings. Install the latest Windows updates on ' + $env:COMPUTERNAME + ', then sync again.') }"
+      "catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync. Install the latest Windows updates on it, then sync again.') }"
     );
     // The entry is updated in place, never deleted and set again.
     expect(setFn).not.toMatch(/Delete|EntryPointNotFoundException|catch/);
