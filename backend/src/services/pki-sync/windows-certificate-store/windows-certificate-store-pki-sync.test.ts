@@ -263,30 +263,37 @@ describe("Windows Server Certificate Store scripts", () => {
       script.split("if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }").length -
         1
     ).toBe(2);
-    expect(script).toContain("$created = $true\n$PutBackSeconds += 2\n");
+    expect(script).toContain("$created = $true\n$PutBackSeconds += 0.4\n");
     expect(script).toContain("if (-not $same) { $PutBackSeconds += 0.25 }\nif ($RunClock.Elapsed.TotalSeconds");
     expect(script).toContain("{ throw $OutOfTime }\nif ($same) { continue }");
     expect(script).not.toContain("$tcp.Connect(");
   });
 
-  test("stops switching and checking while putting back every binding it switched still ends inside the command's budget", () => {
-    // The slowest each step took on a Windows Server 2025 server with two vCPUs: an empty command through the Gateway,
-    // a switch (an HTTP Server API update), the steps before a switch's check (Get-WebBinding, New-WebBinding and an
-    // entry read, measured with netsh show in place of the read, which the API does in 0.04 s), one check (0.5 s
-    // pause, 3 s connect, 3 s read), and the put-back of an entry (an update and the read that checks it) and of a
-    // binding the run created (Remove-WebBinding). The netsh and IIS steps ran with one vCPU busy.
-    const measured = {
-      startup: 6.85,
-      report: 1,
-      switchEntry: 0.056,
-      beforeCheck: 1.11,
-      newBinding: 0.48,
-      check: 6.5,
-      putBackEntry: 0.097,
-      putBackBinding: 1.38
-    };
-    const limit = WINDOWS_STORE_COMMAND_TIMEOUT_MS / 1000;
+  test("reads the listening ports once, before the checks it makes for each binding", () => {
     const script = buildStoreInstallScript(installInput);
+    expect(script.split("Get-NetTCPConnection").length - 1).toBe(1);
+    expect(script.indexOf("Get-NetTCPConnection")).toBeLessThan(script.indexOf("foreach ($b in $Bindings) {"));
+  });
+
+  // Seconds each step took on a Windows Server 2025 server with two vCPUs. `idle` is the slowest of six runs that
+  // created 50 bindings on an idle server, per binding. `busy` is the slowest a step took with both vCPUs held by
+  // other processes: Get-WebBinding and an entry read, New-WebBinding, an HTTP Server API update, and an entry's
+  // put-back. A created binding's put-back is that run's average: 26 took 18.6 s, the slowest 5.2 s. Its command
+  // spent at least 10.8 s outside the script's clock, and a check is bounded at 6.5 s (0.5 s pause, 3 s connect, 3 s
+  // read).
+  const idle = { beforeSwitching: 10.94, beforeCheck: 0.184, switchEntry: 0.034, check: 0.03 };
+  const busy = {
+    startup: 10.8,
+    report: 1,
+    switchEntry: 0.511,
+    beforeCheck: 1.121,
+    newBinding: 0.993,
+    check: 6.5,
+    putBackEntry: 0.085,
+    putBackBinding: 0.715
+  };
+
+  const readDeadline = (script: string) => {
     const deadline = Number(/\$Deadline = (\d+)/.exec(script)?.[1]);
     const conditions = [...script.matchAll(/if \(([^\n]+?)\) \{ throw \$OutOfTime \}/g)].map((match) => match[1]);
     expect(new Set(conditions).size).toBe(1);
@@ -296,20 +303,45 @@ describe("Windows Server Certificate Store scripts", () => {
     terms.forEach((term) => expect(["$RunClock.Elapsed.TotalSeconds", "$PutBackSeconds"]).toContain(term));
     const stops = (elapsed: number, putBack: number) =>
       terms.reduce((sum, term) => sum + (term === "$PutBackSeconds" ? putBack : elapsed), 0) >= deadline;
+    return { deadline, stops };
+  };
+
+  test("an idle server creates, switches and checks as many bindings as the settings accept before the deadline", () => {
+    const { stops } = readDeadline(buildStoreInstallScript(installInput));
+    const allowance = WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS + WINDOWS_STORE_PUT_BACK_BINDING_SECONDS;
+    let elapsed = idle.beforeSwitching;
+    let putBack = 0;
+    const stopped: string[] = [];
+    for (let i = 1; i <= WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS; i += 1) {
+      elapsed += idle.beforeCheck;
+      putBack += allowance;
+      if (stops(elapsed, putBack)) stopped.push(`switch ${i} at ${elapsed.toFixed(1)} s`);
+      elapsed += idle.switchEntry;
+    }
+    for (let i = 1; i <= WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS; i += 1) {
+      if (stops(elapsed, putBack)) stopped.push(`check ${i} at ${elapsed.toFixed(1)} s`);
+      elapsed += idle.check;
+    }
+    expect(stopped).toEqual([]);
+  });
+
+  test("stops switching and checking while putting back every binding it switched still ends inside the command's budget", () => {
+    const limit = WINDOWS_STORE_COMMAND_TIMEOUT_MS / 1000;
+    const { deadline, stops } = readDeadline(buildStoreInstallScript(installInput));
 
     // The latest the put-back can end when the run fails after any step. At speed 1 every step takes its slowest
     // time. At speed 0 every step is instant except those since the last check that passed, which take their
     // slowest: a fast server whose put-back is still slow.
     const latestPutBackEnd = (count: number, created: boolean, speed: number, start: number) => {
-      const perBinding = measured.putBackEntry + (created ? measured.putBackBinding : 0);
+      const perBinding = busy.putBackEntry + (created ? busy.putBackBinding : 0);
       const allowance = WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS + (created ? WINDOWS_STORE_PUT_BACK_BINDING_SECONDS : 0);
       const steps = [
         ...Array.from({ length: count }, () => ({
-          before: measured.beforeCheck + (created ? measured.newBinding : 0),
+          before: busy.beforeCheck + (created ? busy.newBinding : 0),
           switches: 1,
-          after: measured.switchEntry
+          after: busy.switchEntry
         })),
-        ...Array.from({ length: count * 6 }, () => ({ before: 0, switches: 0, after: measured.check }))
+        ...Array.from({ length: count * 6 }, () => ({ before: 0, switches: 0, after: busy.check }))
       ];
       let elapsed = start;
       let sinceCheck = 0;
@@ -322,9 +354,9 @@ describe("Windows Server Certificate Store scripts", () => {
         if (stops(elapsed + sinceCheck, switched * allowance)) break;
         sinceCheck = (1 - speed) * after;
         elapsed += speed * after;
-        end = Math.max(end, measured.startup + elapsed + sinceCheck + switched * perBinding + measured.report);
+        end = Math.max(end, busy.startup + elapsed + sinceCheck + switched * perBinding + busy.report);
       }
-      return Math.max(end, measured.startup + elapsed + sinceCheck + switched * perBinding + measured.report);
+      return Math.max(end, busy.startup + elapsed + sinceCheck + switched * perBinding + busy.report);
     };
     const cases = Array.from({ length: WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS }, (_, i) => i + 1).flatMap((count) =>
       [false, true].flatMap((created) =>
@@ -341,12 +373,8 @@ describe("Windows Server Certificate Store scripts", () => {
   });
 
   test("the put-back allowance alone never stops a run with as many existing bindings as the settings accept", () => {
-    const script = buildStoreInstallScript(installInput);
-    const deadline = Number(/\$Deadline = (\d+)/.exec(script)?.[1]);
-    // Each allowance covers the measured put-back of an entry (an update and its read, 0.097 s) more than twice over.
-    expect(WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS).toBeGreaterThanOrEqual(2 * 0.097);
-    expect(WINDOWS_STORE_PUT_BACK_BINDING_SECONDS).toBeGreaterThanOrEqual(1.38);
-    // Every binding the settings accept, switched, leaves most of the deadline for switching and checking them.
+    const { deadline } = readDeadline(buildStoreInstallScript(installInput));
+    expect(WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS).toBeGreaterThanOrEqual(2 * busy.putBackEntry);
     expect(WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS * WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS).toBeLessThanOrEqual(
       deadline / 4
     );
@@ -450,9 +478,11 @@ describe("Windows Server Certificate Store scripts", () => {
   });
 
   test("another program listening on the port blocks the binding, whichever address it listens on", () => {
-    expect(buildStoreInstallScript(installInput)).toContain(
-      "-State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne 4 } | Select-Object -First 1"
+    const script = buildStoreInstallScript(installInput);
+    expect(script).toContain(
+      "$Listen = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -ne 4\n"
     );
+    expect(script).toContain("$owner = @($Listen | Where-Object LocalPort -eq $b.port)[0]\n");
   });
 
   test("a copy already in the store keeps its name, even when its unusable key makes the install import it again", () => {

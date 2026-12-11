@@ -30,21 +30,22 @@ export const IIS_APP_ID = "{4dc3e181-e14b-4a21-b022-59fc669b0914}";
 export const WINDOWS_RUN_COMMAND_MAX_CHARS = 32768;
 
 // The run-command timeout the backend asks the Gateway for, and the length the install's time budget is held to. The
-// Gateway doesn't stop a command at this time. Its own deadline for an operation, 120 s (see WINRM_RPC_TIMEOUT_MS), is
-// the limit, so the budget keeps 30 s in hand.
+// Gateway gives up on a command after 90 s whatever it is asked for (maxWinrmCommandTimeout in the CLI), and the sync
+// then fails without the script's report.
 export const WINDOWS_STORE_COMMAND_TIMEOUT_MS = 90_000;
 
 // Seconds into the install script, less the put-back allowances below for every binding switched so far, after which
 // it stops switching and checking bindings and puts them back. The rest of WINDOWS_STORE_COMMAND_TIMEOUT_MS covers the
-// command's start (up to 7 s measured), the step under way (a check takes up to 6.5 s) and the report. Counted from
-// the start of the script, not of the check.
+// command's start and report (at least 10.8 s with both vCPUs busy), the step under way (a check takes up to 6.5 s) and
+// a put-back slower than its allowance. Counted from the start of the script, not of the check.
 export const WINDOWS_STORE_SWITCH_DEADLINE_SECONDS = 60;
 
 // Time the put-back allows for each HTTP.sys entry it restores, and for each IIS binding the run created and removes.
-// On Windows Server 2025 with two vCPUs, an update through the HTTP Server API and the read that checks it took up to
-// 0.1 s, and Remove-WebBinding, with one vCPU busy, 1.38 s. Fifty entries then take 12.5 s of the deadline above.
+// On Windows Server 2025 with two vCPUs, restoring an entry took up to 0.09 s, and removing a binding up to 0.36 s
+// idle and 0.72 s on average with both vCPUs busy. The binding's allowance is held below that so 50 created bindings
+// fit in the deadline on an idle server; the time after the deadline covers the rest.
 export const WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS = 0.25;
-export const WINDOWS_STORE_PUT_BACK_BINDING_SECONDS = 2;
+export const WINDOWS_STORE_PUT_BACK_BINDING_SECONDS = 0.4;
 
 // The most the sealed .pfx and the intermediate CA certificates may take in the install script. The settings check
 // leaves exactly this much room and a run refuses a certificate that takes more, so settings the check accepts fit
