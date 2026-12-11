@@ -14,10 +14,17 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { buildManagedRequest } from "@app/helpers/buildManagedRequest";
 import {
   type CertSubjectAlternativeNameType,
-  CertSubjectAttributeType
+  CertSubjectAttributeType,
+  isRequestReference
 } from "@app/helpers/certificateConstants";
 import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePolicyGuidance";
-import { EXTERNAL_CA_TEMPLATE_HINT, isExternalTemplateCa } from "@app/helpers/certificateUtils";
+import {
+  EXTERNAL_CA_TEMPLATE_HINT,
+  getProfileReferenceSans,
+  isExternalTemplateCa,
+  ZEROSSL_DEFAULT_TTL,
+  ZEROSSL_TTL_HINT
+} from "@app/helpers/certificateUtils";
 import type { SubjectAltName } from "@app/helpers/certificateUtils";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
@@ -57,7 +64,9 @@ import {
   type RequestErrors,
   type SanRow,
   type SubjectRow,
-  usePolicyGuidance
+  resetSpentCommonNameDismissals,
+  usePolicyGuidance,
+  withCommonNameSans
 } from "./request-model";
 
 type Method = "managed" | "csr";
@@ -113,6 +122,7 @@ type Draft = {
   ttl: string;
   subjectAttributes: SubjectRow[];
   subjectAltNames: SanRow[];
+  dismissedCommonNameSanTypes: CertSubjectAlternativeNameType[];
   basicConstraints: { isCA: boolean; pathLength?: number | null };
   signatureAlgorithm: string;
   keyAlgorithm: string;
@@ -129,6 +139,7 @@ const emptyDraft = (profileId = ""): Draft => ({
   ttl: "30d",
   subjectAttributes: [],
   subjectAltNames: [],
+  dismissedCommonNameSanTypes: [],
   basicConstraints: { isCA: false },
   signatureAlgorithm: "",
   keyAlgorithm: "",
@@ -183,13 +194,16 @@ const seedFromProfile = ({
 }): Draft => {
   const defaults = profile.defaults ?? undefined;
   const maxValidity = policy?.validity?.max;
+  const isZeroSsl = profile.certificateAuthority?.externalType === CaType.ZEROSSL;
   let { ttl } = draft;
   if (defaults?.ttlDays && maxValidity)
     ttl = toCertificateTtl(
       defaults.ttlDays * 864e5 <= ttlMs(maxValidity) ? `${defaults.ttlDays}d` : maxValidity
     );
   else if (defaults?.ttlDays) ttl = `${defaults.ttlDays}d`;
+  else if (isZeroSsl) ttl = ZEROSSL_DEFAULT_TTL;
   else if (maxValidity) ttl = toCertificateTtl(maxValidity);
+  else ttl = "30d";
 
   const allowedSubjectTypes = new Set(constraints.allowedSubjectAttributeTypes);
   const allowedSanTypes = new Set(constraints.allowedSanTypes);
@@ -207,10 +221,17 @@ const seedFromProfile = ({
   let subject: { type: CertSubjectAttributeType; value: string }[] = [];
   if (defaultSubject.length) subject = defaultSubject;
   else if (firstType) subject = [{ type: firstType, value: "" }];
-  const sans = (defaults?.subjectAltNames ?? []).filter((san): san is SubjectAltName =>
-    allowedSanTypes.has(san.type as CertSubjectAlternativeNameType)
+  const sans = (defaults?.subjectAltNames ?? []).filter(
+    (san): san is SubjectAltName =>
+      allowedSanTypes.has(san.type as CertSubjectAlternativeNameType) &&
+      !isRequestReference(san.value)
   );
-  const seeded = withRequiredRows(buildPolicyRules(policy), subject, sans);
+  const seeded = withRequiredRows(
+    buildPolicyRules(policy),
+    subject,
+    sans,
+    getProfileReferenceSans(defaults)
+  );
 
   const usages = (base?: string[], required?: string[]) =>
     Object.fromEntries([...(base ?? []), ...(required ?? [])].map((usage) => [usage, true]));
@@ -230,6 +251,7 @@ const seedFromProfile = ({
     ttl,
     subjectAttributes: keyed(seeded.subjectAttributes),
     subjectAltNames: keyed(seeded.subjectAltNames),
+    dismissedCommonNameSanTypes: [],
     basicConstraints: {
       isCA: constraints.templateRequiresCA || Boolean(defaults?.basicConstraints?.isCA),
       pathLength: defaults?.basicConstraints?.pathLength ?? null
@@ -307,6 +329,7 @@ export const RequestCertificateSheet = ({
   const externalType = profile?.certificateAuthority?.externalType as CaType | undefined;
   const isAdcs = isExternalTemplateCa(externalType);
   const isAwsPca = externalType === CaType.AWS_PCA;
+  const isZeroSsl = externalType === CaType.ZEROSSL;
   const supportsExtensions = caSupportsCapability(
     externalType ?? CaType.INTERNAL,
     CaCapability.CUSTOM_EXTENSIONS
@@ -315,11 +338,19 @@ export const RequestCertificateSheet = ({
     externalType === CaType.DIGICERT ? profile?.certificateAuthority?.productNameId : undefined;
   const declarations = profile?.defaults?.customExtensions ?? [];
   const isManaged = draft.method === "managed";
+  const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(orgId);
+  const sanRows = withCommonNameSans({
+    rows: draft.subjectAltNames,
+    subjectAttributes: draft.subjectAttributes,
+    defaults: profile?.defaults,
+    dismissedTypes: draft.dismissedCommonNameSanTypes,
+    maxSans: subscription?.maxSansPerCertificate
+  });
 
   const guidance = usePolicyGuidance({
     policy,
     subjectAttributes: draft.subjectAttributes,
-    subjectAltNames: draft.subjectAltNames,
+    subjectAltNames: sanRows,
     ttl: draft.ttl,
     customExtensions: draft.customExtensions,
     customExtensionDeclarations: declarations,
@@ -331,7 +362,9 @@ export const RequestCertificateSheet = ({
   });
 
   const patch = (next: Partial<Draft>, touched: PolicyField[] = []) => {
-    setDraft((current) => ({ ...current, ...next }));
+    setDraft((current) =>
+      resetSpentCommonNameDismissals({ ...current, ...next }, profile?.defaults)
+    );
     setErrors({});
     if (touched.length) {
       guidance.hide(touched);
@@ -438,7 +471,7 @@ export const RequestCertificateSheet = ({
             profileId: draft.profileId,
             ttl: draft.ttl,
             subjectAttributes: draft.subjectAttributes,
-            subjectAltNames: draft.subjectAltNames,
+            subjectAltNames: sanRows,
             basicConstraints: {
               isCA: draft.basicConstraints.isCA,
               pathLength: draft.basicConstraints.pathLength
@@ -489,6 +522,7 @@ export const RequestCertificateSheet = ({
       label="Time to live (TTL)"
       value={draft.ttl}
       onChange={(ttl) => patch({ ttl }, ["ttl"])}
+      description={isZeroSsl ? ZEROSSL_TTL_HINT : undefined}
       error={errors.ttl}
       hint={guidance.ttlHint}
       policyError={guidance.ttlError}
@@ -584,9 +618,21 @@ export const RequestCertificateSheet = ({
         )}
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
-            rows={draft.subjectAltNames}
+            rows={sanRows}
             allowsWildcards={policy?.allowWildcardCertificates !== false}
-            onChange={(subjectAltNames) => patch({ subjectAltNames }, ["subjectAltNames"])}
+            onChange={(rows) =>
+              patch({ subjectAltNames: rows.filter((row) => !row.isFromCommonName) }, [
+                "subjectAltNames"
+              ])
+            }
+            onDismissCommonNameSan={(types) =>
+              patch(
+                {
+                  dismissedCommonNameSanTypes: [...draft.dismissedCommonNameSanTypes, ...types]
+                },
+                ["subjectAltNames"]
+              )
+            }
             allowedTypes={constraints.allowedSanTypes}
             rowErrors={rowErrors}
             guidance={guidance.sans}

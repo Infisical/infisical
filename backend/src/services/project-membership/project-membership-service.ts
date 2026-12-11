@@ -12,6 +12,7 @@ import {
   TProjectMembershipService
 } from "@app/domains/platform/project-management/ce/module";
 import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -36,8 +37,6 @@ import { TProjectKeyDALFactory } from "../project-key/project-key-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TSecretReminderRecipientsDALFactory } from "../secret-reminder-recipients/secret-reminder-recipients-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
-import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
-import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TProjectMembershipDALFactory } from "./project-membership-dal";
 import {
@@ -49,12 +48,12 @@ import {
 } from "./project-membership-types";
 
 type TProjectMembershipServiceFactoryDep = {
+  federatedAccountService: Pick<TFederatedAccountService, "queryOrgMemberAccounts">;
   secretsPermissionService: TSecretsPermissionService;
   smtpService: TSmtpService;
   projectMembershipDAL: TProjectMembershipDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
   userDAL: Pick<TUserDALFactory, "find">;
-  userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectGhostUser" | "transaction" | "findProjectById">;
@@ -77,6 +76,7 @@ type TProjectMembershipServiceFactoryDep = {
 export type TProjectMembershipServiceFactory = ReturnType<typeof projectMembershipServiceFactory>;
 
 export const projectMembershipServiceFactory = ({
+  federatedAccountService,
   secretsPermissionService,
   projectMembershipDAL,
   smtpService,
@@ -91,7 +91,6 @@ export const projectMembershipServiceFactory = ({
   approvalRequestDAL,
   membershipUserDAL,
   userDAL,
-  userAliasDAL,
   orgDAL,
   applicationMembershipCleanupService,
   usageMeteringService,
@@ -185,12 +184,10 @@ export const projectMembershipServiceFactory = ({
 
     const org = await requestMemoize(requestMemoKeys.orgFindById(project.orgId), () => orgDAL.findById(project.orgId));
 
-    const { resolved, ambiguousIdentifiers } = await resolveUsersBySsoExternalId({
+    const { resolved, ambiguousIdentifiers } = await federatedAccountService.queryOrgMemberAccounts({
       identifiers: unmatched,
       orgId: project.orgId,
-      rootOrgId: org?.rootOrgId,
-      userAliasDAL,
-      userDAL
+      rootOrgId: org?.rootOrgId
     });
 
     if (ambiguousIdentifiers.length) {

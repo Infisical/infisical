@@ -1,13 +1,21 @@
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
+import { Badge } from "@infisical/cipher/ui/badge";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { PageEndMarks } from "@infisical/cipher/ui/page-end-marks";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
-import { type LinkOptions, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import {
+  type LinkOptions,
+  useMatches,
+  useNavigate,
+  useParams,
+  useRouterState
+} from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -50,6 +58,19 @@ import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
 
 import styles from "./shell.module.css";
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    pageEndMarks?: false;
+  }
+}
+
+const RoutePageEndMarks = () => {
+  const shown = useMatches({
+    select: (matches) => matches.at(-1)?.staticData.pageEndMarks !== false
+  });
+  return shown ? <PageEndMarks /> : null;
+};
 
 const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
@@ -238,6 +259,11 @@ export const V4Shell = ({
     label: organization.name,
     media: <Icon name="building" {...hueScope(ORG_HUE)} />,
     href: resolve(`${base}/projects`),
+    badges: session.organization.isSubOrganization ? (
+      <Badge tone="soft" size="sm" collapse>
+        Sub
+      </Badge>
+    ) : undefined,
     switcher: {
       label: "Switch organization",
       searchable: true,
@@ -362,7 +388,7 @@ export const V4Shell = ({
               <TopBar
                 breadcrumb={breadcrumb}
                 notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
-                actions={chrome.versionBadge}
+                actions={chrome.topBarActions}
                 search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
                 account={chrome.account}
               />
@@ -402,6 +428,7 @@ export const V4Shell = ({
               })}
             />
             <PageGutter className={styles.content}>{content}</PageGutter>
+            <RoutePageEndMarks />
           </AppInset>
           {chrome.dialog}
           <CommandPalette

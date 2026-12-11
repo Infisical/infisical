@@ -77,6 +77,7 @@ export const APP_CONNECTION_NAME_MAP: Record<AppConnection, string> = {
   [AppConnection.Datadog]: "Datadog",
   [AppConnection.F5BigIp]: "F5 BIG-IP",
   [AppConnection.GoDaddy]: "GoDaddy",
+  [AppConnection.ZeroSSL]: "ZeroSSL",
   [AppConnection.Convex]: "Convex",
   [AppConnection.Rundeck]: "Rundeck",
   [AppConnection.Portainer]: "Portainer",
@@ -104,7 +105,8 @@ export const APP_CONNECTION_NAME_MAP: Record<AppConnection, string> = {
   [AppConnection.IncidentIo]: "incident.io",
   [AppConnection.SentinelOne]: "SentinelOne",
   [AppConnection.Linear]: "Linear",
-  [AppConnection.Rfc2136]: "DNS Server (RFC 2136)"
+  [AppConnection.Rfc2136]: "DNS Server (RFC 2136)",
+  [AppConnection.Kubernetes]: "Kubernetes"
 };
 
 export const APP_CONNECTION_PLAN_MAP: Record<AppConnection, AppConnectionPlanType> = {
@@ -184,6 +186,7 @@ export const APP_CONNECTION_PLAN_MAP: Record<AppConnection, AppConnectionPlanTyp
   [AppConnection.Datadog]: AppConnectionPlanType.Regular,
   [AppConnection.F5BigIp]: AppConnectionPlanType.Regular,
   [AppConnection.GoDaddy]: AppConnectionPlanType.Regular,
+  [AppConnection.ZeroSSL]: AppConnectionPlanType.Regular,
   [AppConnection.Convex]: AppConnectionPlanType.Regular,
   [AppConnection.Rundeck]: AppConnectionPlanType.Regular,
   [AppConnection.Portainer]: AppConnectionPlanType.Regular,
@@ -211,5 +214,6 @@ export const APP_CONNECTION_PLAN_MAP: Record<AppConnection, AppConnectionPlanTyp
   [AppConnection.IncidentIo]: AppConnectionPlanType.Regular,
   [AppConnection.SentinelOne]: AppConnectionPlanType.Regular,
   [AppConnection.Linear]: AppConnectionPlanType.Regular,
-  [AppConnection.Rfc2136]: AppConnectionPlanType.Regular
+  [AppConnection.Rfc2136]: AppConnectionPlanType.Regular,
+  [AppConnection.Kubernetes]: AppConnectionPlanType.Regular
 };

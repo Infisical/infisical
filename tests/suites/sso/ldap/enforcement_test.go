@@ -215,6 +215,29 @@ func TestLDAPOrgAuthMethod(t *testing.T) {
 		require.Equal(t, "ldap", *method)
 	})
 
+	t.Run("should report ldap as the org's auth method in the list with sub-orgs", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		configured(t, tn)
+
+		// Action
+		res, err := tn.Admin.API.ListAccessibleOrganizationsWithSubOrgsWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
+		var method *string
+		for _, org := range res.JSON200.Organizations {
+			if org.Id == tn.OrgID {
+				method = &org.OrgAuthMethod
+			}
+		}
+		require.NotNil(t, method, "the org list does not include the tenant's org")
+		require.Equal(t, "ldap", *method)
+	})
+
 	t.Run("should refuse SCIM when LDAP is the org's only active SSO method", func(t *testing.T) {
 		t.Parallel()
 

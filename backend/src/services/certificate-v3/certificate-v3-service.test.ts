@@ -91,6 +91,7 @@ const approvalRequester = {
 };
 
 describe("CertificateV3Service", () => {
+  const mockGetRequiredSignatureAlgorithm = vi.fn().mockResolvedValue(undefined);
   let service: TCertificateV3ServiceFactory;
   let licenseService: FakeLicenseService;
 
@@ -370,11 +371,7 @@ describe("CertificateV3Service", () => {
       certificatePolicyService: mockCertificatePolicyService,
       acmeAccountDAL: mockAcmeAccountDAL,
       internalCaService: mockInternalCaService,
-      caKeySourceService: {
-        resolveCsrSignatureAlgorithm: vi.fn(
-          async ({ csrSignatureAlgorithm }: { csrSignatureAlgorithm?: string }) => csrSignatureAlgorithm
-        )
-      },
+      caKeySourceService: { getRequiredSignatureAlgorithm: mockGetRequiredSignatureAlgorithm },
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockApplicationPermissionService as never,
       certificateSyncDAL: {
@@ -1370,60 +1367,85 @@ describe("CertificateV3Service", () => {
     const mockCSR = "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...";
     const mockValidity = { ttl: "30d" };
 
+    const apiProfile = {
+      id: "profile-123",
+      projectId: "project-123",
+      enrollmentType: EnrollmentType.API,
+      issuerType: IssuerType.CA,
+      caId: "ca-123",
+      certificatePolicyId: "policy-123",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      slug: "test-profile-sign",
+      description: "Test signing profile",
+      estConfigId: null,
+      apiConfigId: "api-config-legacy"
+    };
+
+    const apiProfileCa = {
+      id: "ca-123",
+      projectId: "project-123",
+      externalCa: undefined,
+      internalCa: {
+        id: "internal-ca-123",
+        parentCaId: null,
+        type: "ROOT",
+        friendlyName: "Test CA",
+        organization: "Test Org",
+        ou: "Test OU",
+        country: "US",
+        province: "CA",
+        locality: "SF",
+        commonName: "Test CA",
+        dn: "CN=Test CA",
+        serialNumber: "123",
+        maxPathLength: null,
+        keyAlgorithm: "RSA_2048",
+        notBefore: undefined,
+        notAfter: undefined,
+        activeCaCertId: "cert-123",
+        caId: "ca-123",
+        crlDistributionPointUrls: [],
+        disableManagedCrlDistributionPointUrl: false,
+        isOcspEnabled: false,
+        ocspGeneration: 0,
+        crlValidityDays: 7
+      },
+      name: "Test CA",
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      enableDirectIssuance: true,
+      hasDeleteProtection: false
+    };
+
+    const apiProfilePolicy = {
+      id: "policy-123",
+      name: "Test Signing Policy",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      allowWildcardCertificates: true,
+      projectId: "project-123",
+      description: "Test policy for signing certificates",
+      signatureAlgorithm: { defaultAlgorithm: "RSA-SHA256" },
+      keyAlgorithm: { defaultKeyType: "RSA_2048" },
+      attributes: [
+        {
+          type: CertSubjectAttributeType.COMMON_NAME,
+          include: CertIncludeType.OPTIONAL,
+          value: ["example.com"]
+        }
+      ],
+      subject: undefined,
+      sans: undefined,
+      keyUsages: undefined,
+      extendedKeyUsages: undefined,
+      algorithms: undefined,
+      validity: undefined
+    };
+
     it("should sign certificate successfully for API enrollment profile", async () => {
       const profileId = "profile-123";
-      const mockProfile = {
-        id: profileId,
-        projectId: "project-123",
-        enrollmentType: EnrollmentType.API,
-        issuerType: IssuerType.CA,
-        caId: "ca-123",
-        certificatePolicyId: "policy-123",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        slug: "test-profile-sign",
-        description: "Test signing profile",
-        estConfigId: null,
-        apiConfigId: "api-config-legacy"
-      };
-
-      const mockCA = {
-        id: "ca-123",
-        projectId: "project-123",
-        externalCa: undefined,
-        internalCa: {
-          id: "internal-ca-123",
-          parentCaId: null,
-          type: "ROOT",
-          friendlyName: "Test CA",
-          organization: "Test Org",
-          ou: "Test OU",
-          country: "US",
-          province: "CA",
-          locality: "SF",
-          commonName: "Test CA",
-          dn: "CN=Test CA",
-          serialNumber: "123",
-          maxPathLength: null,
-          keyAlgorithm: "RSA_2048",
-          notBefore: undefined,
-          notAfter: undefined,
-          activeCaCertId: "cert-123",
-          caId: "ca-123",
-          crlDistributionPointUrls: [],
-          disableManagedCrlDistributionPointUrl: false,
-          isOcspEnabled: false,
-          ocspGeneration: 0,
-          crlValidityDays: 7
-        },
-        name: "Test CA",
-        status: "ACTIVE",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        enableDirectIssuance: true,
-        hasDeleteProtection: false
-      };
-
       const mockSignResult = {
         certificate: "signed-cert",
         certificateChain: "chain",
@@ -1498,34 +1520,9 @@ describe("CertificateV3Service", () => {
         orderId: "00000000-0000-0000-0000-000000000000"
       };
 
-      const mockPolicy = {
-        id: "policy-123",
-        name: "Test Signing Policy",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        allowWildcardCertificates: true,
-        projectId: "project-123",
-        description: "Test policy for signing certificates",
-        signatureAlgorithm: { defaultAlgorithm: "RSA-SHA256" },
-        keyAlgorithm: { defaultKeyType: "RSA_2048" },
-        attributes: [
-          {
-            type: CertSubjectAttributeType.COMMON_NAME,
-            include: CertIncludeType.OPTIONAL,
-            value: ["example.com"]
-          }
-        ],
-        subject: undefined,
-        sans: undefined,
-        keyUsages: undefined,
-        extendedKeyUsages: undefined,
-        algorithms: undefined,
-        validity: undefined
-      };
-
-      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(mockProfile);
-      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue(mockCA);
-      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue(mockPolicy);
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(apiProfile);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue(apiProfileCa);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue(apiProfilePolicy);
       vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
         isValid: true,
         errors: [],
@@ -1606,6 +1603,41 @@ describe("CertificateV3Service", () => {
       ).rejects.toThrow(
         "This certificate profile's enrollment method is EST, not API. Use a profile whose enrollment method is API, or request the certificate through EST."
       );
+    });
+
+    it("policy-checks the algorithm resolved from the profile default, not the CSR's own", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        ...apiProfile,
+        defaults: { signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA512 }
+      });
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue(apiProfileCa);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue(apiProfilePolicy);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: false,
+        errors: ["Signature algorithm 'RSA-SHA512' is not allowed by the policy"],
+        warnings: []
+      });
+
+      await expect(
+        service.signCertificateFromProfile({
+          profileId: apiProfile.id,
+          csr: mockCSR,
+          validity: mockValidity,
+          enrollmentType: EnrollmentType.API,
+          ...mockActorContext
+        })
+      ).rejects.toThrow(BadRequestError);
+
+      expect(mockGetRequiredSignatureAlgorithm).toHaveBeenCalledWith({
+        caId: apiProfileCa.id,
+        keyAlgorithm: apiProfileCa.internalCa.keyAlgorithm
+      });
+      expect(mockCertificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+        apiProfilePolicy.id,
+        expect.objectContaining({ signatureAlgorithm: CertSignatureAlgorithm.RSA_SHA512 }),
+        expect.anything()
+      );
+      expect(mockInternalCaService.signCertFromCa).not.toHaveBeenCalled();
     });
 
     // Enrollment clients have no project permissions; they're checked against the profile instead.
@@ -4672,7 +4704,7 @@ describe("CertificateV3Service", () => {
         async (caType) => {
           setupKeylessRenewal({ caType, importedCsr: STORED_CSR });
 
-          await reuse().catch(() => undefined);
+          await reuse(caType === CaType.ZEROSSL ? { ttl: "90d" } : undefined).catch(() => undefined);
 
           expect(extractCertificateRequestFromCSR).toHaveBeenCalledWith(STORED_CSR);
           expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(

@@ -369,65 +369,6 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
 
   server.route({
     method: "POST",
-    url: "/:id/users/:username",
-    config: {
-      rateLimit: writeLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    schema: {
-      hide: false,
-      operationId: "addUserToGroup",
-      tags: [ApiDocsTags.Groups],
-      params: z.object({
-        id: z.string().trim().uuid().describe(GROUPS.ADD_USER.id),
-        username: z.string().trim().describe(GROUPS.ADD_USER.username)
-      }),
-      response: {
-        200: SanitizedUserSchema.pick({
-          email: true,
-          username: true,
-          firstName: true,
-          lastName: true,
-          id: true
-        })
-      }
-    },
-    handler: async (req) => {
-      const { user, group } = await server.services.group.addUserToGroup({
-        id: req.params.id,
-        username: req.params.username,
-        actor: req.actor
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.ADD_USER_TO_GROUP,
-          metadata: {
-            groupId: group.id,
-            groupName: group.name,
-            userId: user.id,
-            username: user.username
-          }
-        }
-      });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupMemberAdded,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: { groupId: group.id, memberType: "user" }
-        })
-        .catch(() => {});
-
-      return user;
-    }
-  });
-
-  server.route({
-    method: "POST",
     url: "/:id/machine-identities/:machineIdentityId",
     config: {
       rateLimit: writeLimit
@@ -477,68 +418,6 @@ export const registerGroupRouter = async (server: FastifyZodProvider) => {
         .catch(() => {});
 
       return identity;
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/:id/users/:username",
-    config: {
-      rateLimit: writeLimit
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    schema: {
-      hide: false,
-      operationId: "removeUserFromGroup",
-      tags: [ApiDocsTags.Groups],
-      params: z.object({
-        id: z.string().trim().uuid().describe(GROUPS.DELETE_USER.id),
-        username: z.string().trim().describe(GROUPS.DELETE_USER.username)
-      }),
-      response: {
-        200: SanitizedUserSchema.pick({
-          email: true,
-          username: true,
-          firstName: true,
-          lastName: true,
-          id: true
-        })
-      }
-    },
-    handler: async (req) => {
-      const { user, group } = await server.services.group.removeUserFromGroup({
-        id: req.params.id,
-        username: req.params.username,
-        actor: req.actor
-      });
-
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.REMOVE_USER_FROM_GROUP,
-          metadata: {
-            groupId: group.id,
-            groupName: group.name,
-            userId: user.id,
-            username: user.username
-          }
-        }
-      });
-
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.GroupMemberRemoved,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            groupId: group.id,
-            memberType: "user"
-          }
-        })
-        .catch(() => {});
-
-      return user;
     }
   });
 

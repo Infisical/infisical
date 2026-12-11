@@ -26,6 +26,7 @@ import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatRequestReferenceValue, isRequestReference } from "@app/helpers/certificateConstants";
 import {
   IssuerType,
   type TCertificateProfileDefaults,
@@ -119,7 +120,11 @@ const Defaults = ({ defaults }: { defaults?: TCertificateProfileDefaults | null 
     (san) =>
       [
         SAN_LABELS[san.type as SanType] ?? san.type,
-        <code key={`${san.type}-${san.value}`}>{san.value}</code>
+        isRequestReference(san.value) ? (
+          formatRequestReferenceValue(san.value)
+        ) : (
+          <code key={`${san.type}-${san.value}`}>{san.value}</code>
+        )
       ] as const
   );
   const extensions: DataListItem[] = (defaults?.customExtensions ?? []).map(

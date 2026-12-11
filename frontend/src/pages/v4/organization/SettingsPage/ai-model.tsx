@@ -205,7 +205,7 @@ const AiModelCard = ({ config, canEdit }: { config: TOrgAiConfig | null; canEdit
   return (
     <>
       <SettingsCard
-        title="AI features"
+        title="Model selection"
         description="Used by AI checks in auto-approval rules."
         saveStatus={autosave.status}
         actions={
@@ -248,13 +248,13 @@ const AiModelCard = ({ config, canEdit }: { config: TOrgAiConfig | null; canEdit
 export const OrgAiModel = () => {
   const { permission } = useOrgPermission();
   const { data: config, isPending, error, refetch } = useV4Adapter("orgSettings").useAiConfig();
-  if (isPending) return <SettingsCard title="AI features" loading />;
+  if (isPending) return <SettingsCard title="Model selection" loading />;
   if (error)
     return (
-      <SettingsCard title="AI features">
+      <SettingsCard title="Model selection">
         <Alert
           tone="bad"
-          title="Couldn't load AI features"
+          title="Couldn't load model selection"
           actions={
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               Retry

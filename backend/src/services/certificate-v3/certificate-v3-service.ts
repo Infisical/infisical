@@ -39,7 +39,6 @@ import {
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
@@ -108,6 +107,7 @@ import {
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
+  resolveCsrSigningAlgorithm,
   resolveEffectiveApiConfig,
   validateAlgorithmCompatibility,
   validateCaSupport
@@ -164,7 +164,8 @@ import {
   formatIssuerAltNames,
   getFixedDefaultSubjectAltNames,
   resolveEffectiveTtl,
-  toCommonNameDefaults
+  toCommonNameDefaults,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import {
   TCertificateIssuanceResponse,
@@ -204,7 +205,7 @@ type TCertificateV3ServiceFactoryDep = {
     "validateCertificateRequest" | "validateRequestAgainstPolicy" | "getPolicyById"
   >;
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
-  caKeySourceService: Pick<TCaKeySourceServiceFactory, "resolveCsrSignatureAlgorithm">;
+  caKeySourceService: Pick<TCaKeySourceServiceFactory, "getRequiredSignatureAlgorithm">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   certificateSyncDAL: Pick<
@@ -1414,18 +1415,20 @@ export const certificateV3ServiceFactory = ({
 
     const { keyAlgorithm: extractedKeyAlgorithm, signatureAlgorithm: csrSignatureAlgorithm } =
       extractAlgorithmsFromCSR(csr);
-    const extractedSignatureAlgorithm = (
-      ca.internalCa
-        ? await caKeySourceService.resolveCsrSignatureAlgorithm({
+    const effectiveSignatureAlgorithm = ca.internalCa
+      ? resolveCsrSigningAlgorithm({
+          caKeyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
+          requiredSignatureAlgorithm: await caKeySourceService.getRequiredSignatureAlgorithm({
             caId: ca.id,
-            keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
-            csrSignatureAlgorithm
-          })
-        : csrSignatureAlgorithm
-    ) as typeof csrSignatureAlgorithm;
+            keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm
+          }),
+          profileDefaultSignatureAlgorithm: profile.defaults?.signatureAlgorithm,
+          csrSignatureAlgorithm
+        })
+      : csrSignatureAlgorithm;
 
     mappedCertificateRequest.keyAlgorithm = extractedKeyAlgorithm;
-    mappedCertificateRequest.signatureAlgorithm = extractedSignatureAlgorithm;
+    mappedCertificateRequest.signatureAlgorithm = effectiveSignatureAlgorithm;
 
     // Also the gate for the ACME and SCEP internal-CA branches, which sign through here. Their
     // external-CA branches queue issuance instead and are gated in their own services.
@@ -1571,7 +1574,7 @@ export const certificateV3ServiceFactory = ({
                   notBefore: notBefore || null,
                   notAfter: notAfter || null,
                   keyAlgorithm: extractedKeyAlgorithm || null,
-                  signatureAlgorithm: extractedSignatureAlgorithm || null,
+                  signatureAlgorithm: effectiveSignatureAlgorithm || null,
                   ttl: notAfter ? null : effectiveTtl,
                   enrollmentType,
                   status: CertificateRequestStatus.PENDING_APPROVAL,
@@ -1614,7 +1617,7 @@ export const certificateV3ServiceFactory = ({
                 validity: notAfter ? validity : { ttl: effectiveTtl },
                 notBefore: notBefore?.toISOString(),
                 notAfter: notAfter?.toISOString(),
-                signatureAlgorithm: extractedSignatureAlgorithm,
+                signatureAlgorithm: effectiveSignatureAlgorithm,
                 keyAlgorithm: extractedKeyAlgorithm,
                 basicConstraints: resolvedBasicConstraints,
                 customExtensions: resolvedCustomExtensions
@@ -1656,7 +1659,6 @@ export const certificateV3ServiceFactory = ({
       };
     }
 
-    const effectiveSignatureAlgorithm = extractedSignatureAlgorithm;
     const effectiveKeyAlgorithm = extractedKeyAlgorithm;
 
     // Transform policy basicConstraints to the format expected by the CA service
@@ -2068,19 +2070,13 @@ export const certificateV3ServiceFactory = ({
       });
     }
 
-    if (preflightCa?.externalCa?.type === CaType.GODADDY) {
-      // When a CSR is supplied, validate what it actually contains (key algorithm + SANs + CN)
-      // rather than the declared request fields, so a BYO CSR can't smuggle a non-RSA key or
-      // extra SANs past the guard and on to GoDaddy.
-      const csrDerived = certificateOrder.csr ? extractCertificateRequestFromCSR(certificateOrder.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certificateOrder.csr
-          ? extractAlgorithmsFromCSR(certificateOrder.csr).keyAlgorithm
-          : certificateOrder.keyAlgorithm,
-        altNames: csrDerived?.subjectAlternativeNames ?? certificateRequest.subjectAlternativeNames,
-        commonName: csrDerived?.commonName ?? certificateRequest.commonName
-      });
-    }
+    validateExternalCaIssuanceInputs(preflightCa?.externalCa?.type as CaType | undefined, {
+      csr: certificateOrder.csr,
+      keyAlgorithm: certificateRequest.keyAlgorithm,
+      altNames: certificateRequest.subjectAlternativeNames,
+      commonName: certificateRequest.commonName,
+      ttl: orderEffectiveTtl
+    });
 
     if (preflightCa?.externalCa?.type === CaType.AWS_PCA) {
       validateAwsPcaCaIssuanceInputs({ basicConstraints: certificateRequest.basicConstraints });

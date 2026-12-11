@@ -88,6 +88,7 @@ describe("CertificateRequestService", () => {
   const mockCertificateAuthorityDAL = { findById: vi.fn(), findByIdWithAssociatedCa: vi.fn() };
   const mockAuditLogService = { createCollapsedAuditLog: vi.fn(), createAuditLog: vi.fn() };
   const mockDigicertFns = { cancelPendingRequest: vi.fn() };
+  const mockZerosslFns = { cancelPendingRequest: vi.fn() };
   const mockPkiApplicationDAL = { findById: vi.fn() };
   const mockApprovalRequestDAL = { findById: vi.fn() };
   const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
@@ -115,6 +116,7 @@ describe("CertificateRequestService", () => {
       certificateAuthorityDAL: mockCertificateAuthorityDAL as any,
       auditLogService: mockAuditLogService,
       digicertFns: mockDigicertFns,
+      zerosslFns: mockZerosslFns,
       approvalRequestDAL: mockApprovalRequestDAL as never,
       approvalPolicyDAL: mockApprovalPolicyDAL as never,
       approvalPolicyService: mockApprovalPolicyService
@@ -193,6 +195,39 @@ describe("CertificateRequestService", () => {
 
       expect(mockProjectPermissionService.getProjectPermission).not.toHaveBeenCalled();
       expect(mockCertificateRequestDAL.create).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"])(
+      "refuses metadata carrying %s order state, which only the issuance queue may write",
+      async (key) => {
+        const { actor: _actor, ...requestData } = mockCreateData;
+
+        await expect(
+          service.createCertificateRequest({
+            ...requestData,
+            internal: true,
+            metadata: JSON.stringify({ [key]: { waitStartedAt: "9999-12-31T23:59:59.999Z" } })
+          })
+        ).rejects.toThrow("metadata can't hold certificate authority order state");
+
+        expect(mockCertificateRequestDAL.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it("keeps a plain-text note in metadata", async () => {
+      (mockCertificateRequestDAL.create as any).mockResolvedValue({ id: "550e8400-e29b-41d4-a716-446655440005" });
+      const { actor: _actor, ...requestData } = mockCreateData;
+
+      await service.createCertificateRequest({
+        ...requestData,
+        internal: true,
+        metadata: "Renewed from certificate ID: 550e8400-e29b-41d4-a716-446655440006"
+      });
+
+      expect(mockCertificateRequestDAL.create).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: "Renewed from certificate ID: 550e8400-e29b-41d4-a716-446655440006" }),
+        undefined
+      );
     });
 
     it("records who asked for the certificate when the caller says", async () => {
@@ -1467,6 +1502,7 @@ describe("CertificateRequestService", () => {
         await cancelValidationRow(CaType.ACME);
 
         expect(mockDigicertFns.cancelPendingRequest).not.toHaveBeenCalled();
+        expect(mockZerosslFns.cancelPendingRequest).not.toHaveBeenCalled();
       });
 
       it("keeps the request open when DigiCert does not cancel the reissue", async () => {
@@ -1477,6 +1513,73 @@ describe("CertificateRequestService", () => {
         await expect(cancelValidationRow(CaType.DIGICERT)).rejects.toThrow("so the request is still open");
         expect(mockCertificateRequestDAL.transitionFromPending).not.toHaveBeenCalled();
       });
+
+      it("hands the request to ZeroSSL so a pending order is cancelled there", async () => {
+        await cancelValidationRow(CaType.ZEROSSL);
+
+        expect(mockZerosslFns.cancelPendingRequest).toHaveBeenCalledWith({ caId, metadata });
+        expect(mockDigicertFns.cancelPendingRequest).not.toHaveBeenCalled();
+      });
+
+      it("keeps the request open when ZeroSSL rejects cancellation", async () => {
+        mockZerosslFns.cancelPendingRequest.mockRejectedValueOnce(
+          new Error("ZeroSSL is currently issuing certificate z-1, so it cannot be cancelled right now.")
+        );
+
+        await expect(cancelValidationRow(CaType.ZEROSSL)).rejects.toThrow("cannot be cancelled right now");
+        expect(mockCertificateRequestDAL.transitionFromPending).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        [CaType.ZEROSSL, mockZerosslFns],
+        [CaType.DIGICERT, mockDigicertFns]
+      ])(
+        "cancels upstream %s order if worker transitions PENDING to PENDING_VALIDATION during cancel",
+        async (externalCaType, upstreamFns) => {
+          const pendingRow = {
+            ...validationRow,
+            status: CertificateRequestStatus.PENDING,
+            metadata: null
+          };
+          const failedRow = {
+            ...validationRow,
+            status: CertificateRequestStatus.FAILED
+          };
+          (mockCertificateRequestDAL.findById as any)
+            .mockResolvedValueOnce(pendingRow)
+            .mockResolvedValueOnce(validationRow);
+          (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(
+            asPermission(projectPermissionWithEdit)
+          );
+          (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+            id: caId,
+            externalCa: { type: externalCaType }
+          });
+          (mockCertificateRequestDAL.transitionFromPending as any)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(failedRow);
+          (mockUserDAL.findById as any).mockResolvedValue({ username: "john.smith" });
+
+          const result = await service.cancelCertificateRequest(cancelInput);
+
+          expect(upstreamFns.cancelPendingRequest).toHaveBeenCalledWith({ caId, metadata });
+          expect(mockCertificateRequestDAL.transitionFromPending).toHaveBeenCalledWith(
+            requestId,
+            CertificateRequestStatus.FAILED,
+            "Cancelled by user john.smith",
+            undefined,
+            { fromStatuses: [CertificateRequestStatus.PENDING] }
+          );
+          expect(mockCertificateRequestDAL.transitionFromPending).toHaveBeenCalledWith(
+            requestId,
+            CertificateRequestStatus.FAILED,
+            "Cancelled by user john.smith",
+            undefined,
+            { fromStatuses: [CertificateRequestStatus.PENDING_VALIDATION] }
+          );
+          expect(result.cancelled).toBe(true);
+        }
+      );
     });
 
     it("returns cancelled:false when the worker races to a terminal status", async () => {

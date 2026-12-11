@@ -10,6 +10,9 @@ const REQUEST_TIMEOUT_MS = 3000;
 // The web app matches on this name.
 export const BREACHED_PASSWORD_ERROR_NAME = "BREACHED_PASSWORD";
 
+export const BREACHED_PASSWORD_MESSAGE =
+  "This password has appeared in a known data breach. Choose a different password.";
+
 // Only the first five hex characters of the SHA-1 are sent; the suffix is compared here.
 export const isPasswordBreached = async (password: string): Promise<boolean> => {
   const appCfg = getConfig();
@@ -49,7 +52,7 @@ export const isPasswordBreached = async (password: string): Promise<boolean> => 
 export const createBreachedPasswordError = () =>
   new BadRequestError({
     name: BREACHED_PASSWORD_ERROR_NAME,
-    message: "This password has appeared in a known data breach. Choose a different password."
+    message: BREACHED_PASSWORD_MESSAGE
   });
 
 export const assertPasswordNotBreached = async (password: string) => {

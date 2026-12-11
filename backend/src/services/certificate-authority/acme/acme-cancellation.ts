@@ -22,6 +22,8 @@ const installInterceptor = () => {
   logger.info("ACME axios cancellation interceptor installed");
 };
 
+export const getAcmeCancellationSignal = () => acmeCancellationStorage.getStore()?.signal;
+
 export const runWithAcmeCancellation = <T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> => {
   if (!signal) return fn();
   installInterceptor();

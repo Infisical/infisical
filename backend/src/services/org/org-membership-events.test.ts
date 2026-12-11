@@ -1,9 +1,9 @@
+import { buildGroupMembershipRemovedEvents } from "@app/domains/platform/access-control/ce/module";
 import { MAX_OUTBOX_PAYLOAD_BYTES, TEventInput } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import {
   emitGroupLinkRemoved,
-  emitGroupMembershipRemoved,
   emitGroupRemoved,
   emitOrgMembershipRemoved,
   GROUP_LINK_REMOVED_EVENT,
@@ -45,13 +45,12 @@ describe("org membership events", () => {
 
   test("group membership removed carries the group's orgs and the members who left", async () => {
     const { emitted, eventEmitter } = buildEmitter();
-    await emitGroupMembershipRemoved(
-      eventEmitter,
-      {
+    await eventEmitter.emit(
+      buildGroupMembershipRemovedEvents({
         groupId: GROUP,
         orgIds: [ORG, ORG],
         actors: toOrgMembershipActors({ userIds: [USER], identityIds: [IDENTITY] })
-      },
+      }),
       TX
     );
 
@@ -73,9 +72,7 @@ describe("org membership events", () => {
       }
     ]);
 
-    const { emitted: none, eventEmitter: noneEmitter } = buildEmitter();
-    await emitGroupMembershipRemoved(noneEmitter, { groupId: GROUP, orgIds: [ORG], actors: [] }, TX);
-    expect(none).toEqual([]);
+    expect(buildGroupMembershipRemovedEvents({ groupId: GROUP, orgIds: [ORG], actors: [] })).toEqual([]);
   });
 
   test("group link removed carries its members, paged, and still emits with no members", async () => {
@@ -132,7 +129,7 @@ describe("org membership events", () => {
       if (eventType === GROUP_REMOVED_EVENT) {
         await emitGroupRemoved(eventEmitter, { groupId: GROUP, orgIds, members }, TX);
       } else {
-        await emitGroupMembershipRemoved(eventEmitter, { groupId: GROUP, orgIds, actors: members }, TX);
+        await eventEmitter.emit(buildGroupMembershipRemovedEvents({ groupId: GROUP, orgIds, actors: members }), TX);
       }
 
       expect(emitted).toHaveLength(5 * 3);

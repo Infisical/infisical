@@ -41,8 +41,7 @@ import {
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import { TOrgProjectInsightWarnings, TOrgProjectsInsights } from "@app/hooks/api";
-
-const COLLAPSED_ROW_COUNT = 4;
+import { COLLAPSED_ROW_COUNT } from "@app/hooks/useCollapsedRows";
 
 type EmptyState = {
   icon: ReactNode;

@@ -508,3 +508,34 @@ describe("LicenseService.refreshInstanceEntitlements", () => {
     expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
   });
 });
+
+describe("LicenseService.bindInstanceLicense", () => {
+  test("should exchange the key again and serve the refreshed license", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.instance = { ...licenseServer.instance, features: { ...enterprisePlan(), slug: "pro" } };
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
+    expect(licenseServer.renewedTokens).toBe(1);
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("pro");
+  });
+
+  test("should not throw and keep the current license when the License Server fails", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.refreshFailure = new Error("License Server unreachable");
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
+  });
+});
