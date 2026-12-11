@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { AxiosError } from "axios";
-import { addSeconds, formatISO } from "date-fns";
 
 import { AuthPageBackground } from "@app/components/auth/AuthPageBackground";
 import { AuthPageFooter } from "@app/components/auth/AuthPageFooter";
@@ -16,8 +15,8 @@ import {
   CardTitle,
   PageLoader
 } from "@app/components/v3";
-import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { TBrandingConfig, useGetSecretRequestById } from "@app/hooks/api/secretSharing";
 
 import {
@@ -69,13 +68,7 @@ export const ViewSecretRequestByIDPage = () => {
 
   useEffect(() => {
     if (isUnauthorized && !isInvalidCredential) {
-      sessionStorage.setItem(
-        SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-        JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 60)),
-          data: window.location.href
-        })
-      );
+      saveLoginRedirectUrl();
 
       createNotification({
         type: "info",

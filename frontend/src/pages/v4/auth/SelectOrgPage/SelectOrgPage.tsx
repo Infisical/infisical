@@ -11,6 +11,7 @@ import { addSeconds, format, formatISO } from "date-fns";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
@@ -308,6 +309,12 @@ const LiveSelectOrg = () => {
     }
     if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
       navigate({ href: toV4Href(redirectTo) });
+      return;
+    }
+    const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: targetOrgId });
+    if (loginRedirectUrl) {
+      localStorage.setItem("orgData.id", targetOrgId);
+      window.location.assign(loginRedirectUrl);
       return;
     }
     localStorage.setItem("orgData.id", targetOrgId);

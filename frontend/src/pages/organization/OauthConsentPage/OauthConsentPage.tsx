@@ -1,6 +1,5 @@
 import { ReactNode, useState } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
-import { addSeconds, formatISO } from "date-fns";
 import {
   ArrowLeftRightIcon,
   CheckCircle2,
@@ -13,6 +12,7 @@ import {
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
+import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   Accordion,
   AccordionContent,
@@ -38,11 +38,9 @@ import {
   OrgIcon,
   RadioGroup,
   RadioGroupItem,
-  ScrollableContent,
   Skeleton
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
-import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
 import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
@@ -69,7 +67,6 @@ const PRODUCT_ACCESS = [
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },
-      { label: "List dynamic secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
@@ -79,16 +76,6 @@ const PRODUCT_ACCESS = [
         isSensitive: true
       },
       { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
-      {
-        label: "Create, change and delete dynamic secrets, and attach gateways to them",
-        anyOf: ["secrets:write"],
-        isSensitive: true
-      },
-      {
-        label: "Create, renew and revoke dynamic secret leases",
-        anyOf: ["secrets:write"],
-        isSensitive: true
-      },
       { label: "Create folders and projects", anyOf: ["secrets:write"] }
     ]
   } as const
@@ -96,9 +83,6 @@ const PRODUCT_ACCESS = [
 
 // Preselected when offered, least access first: reading secret values and writes are opted into.
 const DEFAULT_LEVEL_ORDER = ["describe", "read", "full"];
-
-// Long enough to pick an organization and pass its MFA or SSO before returning here.
-const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
 
 const ConsentDetailRow = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex min-h-10 items-center justify-between gap-4 px-3.5 py-2">
@@ -222,13 +206,7 @@ export const OauthConsentPage = () => {
       return;
     }
 
-    sessionStorage.setItem(
-      SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-      JSON.stringify({
-        expiry: formatISO(addSeconds(new Date(), ORG_SWITCH_RETURN_TTL_SECONDS)),
-        data: window.location.href
-      })
-    );
+    saveLoginRedirectUrl();
     navigate({ to: "/login/select-organization", search: { org_id: targetOrganization.id } });
   };
 
@@ -452,33 +430,26 @@ export const OauthConsentPage = () => {
                 </span>
               </AccordionTrigger>
               <AccordionContent className="px-3.5 group-data-[variant=ghost]/accordion:pb-2">
-                <ScrollableContent
-                  aria-label={`What ${clientName} can do`}
-                  size="sm"
-                  edgeBehavior="fade"
-                  outline={false}
-                >
-                  <ul>
-                    {capabilities.map(({ label, isGranted, isSensitive }) => (
-                      <li
-                        key={label}
-                        className={cn(
-                          "flex min-h-7.5 items-center gap-2.5 text-sm",
-                          isGranted ? "text-foreground" : "text-muted"
-                        )}
-                      >
-                        {isGranted ? (
-                          <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
-                        ) : (
-                          <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
-                        )}
-                        <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
-                        <span className="min-w-0 flex-1">{label}</span>
-                        {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                </ScrollableContent>
+                <ul>
+                  {capabilities.map(({ label, isGranted, isSensitive }) => (
+                    <li
+                      key={label}
+                      className={cn(
+                        "flex min-h-7.5 items-center gap-2.5 text-sm",
+                        isGranted ? "text-foreground" : "text-muted"
+                      )}
+                    >
+                      {isGranted ? (
+                        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+                      ) : (
+                        <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
+                      )}
+                      <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
+                      <span className="min-w-0 flex-1">{label}</span>
+                      {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
+                    </li>
+                  ))}
+                </ul>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
