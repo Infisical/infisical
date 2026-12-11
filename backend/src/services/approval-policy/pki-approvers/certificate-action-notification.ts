@@ -3,21 +3,24 @@ import { getConfig } from "@app/lib/config/env";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
+import { isDecision } from "../approval-notification-fns";
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
 import { TApprovalResource } from "../approval-policy-types";
+import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate-action-policy-fns";
+import { buildPkiDecisionNotification } from "./pki-decision-notification";
 
 type TNamedCertificate = Parameters<typeof getCertificateDisplayName>[0];
 
 export const buildCertificateActionNotification =
   (policyType: TCertificateActionPolicyType): NonNullable<TApprovalResource["buildNotification"]> =>
-  async ({ event, request, failureReason }) => {
+  async ({ event, request, decidedBy, comment, failureReason }) => {
     const { label, noun, verb } = CERTIFICATE_ACTIONS[policyType];
     const certificateName = getCertificateDisplayName(
       (request.requestData as { requestData: TNamedCertificate }).requestData
     );
     const cfg = getConfig();
-    const approvalUrl = `${cfg.SITE_URL}/organizations/${request.organizationId}/cert-manager/approvals/${request.id}?policyType=${encodeURIComponent(request.type)}&from=root-requests`;
+    const approvalUrl = buildCertManagerApprovalUrl(request);
 
     if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
       return {
@@ -28,6 +31,18 @@ export const buildCertificateActionNotification =
           link: approvalUrl
         }
       };
+    }
+
+    if (isDecision(event)) {
+      return buildPkiDecisionNotification({
+        event,
+        request,
+        decidedBy,
+        comment,
+        title: `Certificate ${label} Request`,
+        requestType: `certificate ${noun} request`,
+        describeRequest: (quote) => `request to ${verb} the certificate ${quote(certificateName)}`
+      });
     }
 
     if (event !== ApprovalNotificationEvent.Requested) return null;

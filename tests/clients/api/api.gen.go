@@ -21727,6 +21727,7 @@ type UpdateAdminConfigJSONBody struct {
 		INFAPPCONNECTIONSTRIPEOAUTHAUTHORIZEURL           string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL"`
 		INFAPPCONNECTIONSTRIPEOAUTHCLIENTID               string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID"`
 		INFAPPCONNECTIONSTRIPESECRETKEY                   string `json:"INF_APP_CONNECTION_STRIPE_SECRET_KEY"`
+		V4ROLLOUTPERCENTAGE                               string `json:"V4_ROLLOUT_PERCENTAGE"`
 	} `json:"envOverrides,omitempty"`
 	GitHubAppConnectionClientId     *string `json:"gitHubAppConnectionClientId,omitempty"`
 	GitHubAppConnectionClientSecret *string `json:"gitHubAppConnectionClientSecret,omitempty"`
@@ -43989,7 +43990,7 @@ type CreateCertificateJSONBody struct {
 		Ttl *string `json:"ttl,omitempty"`
 	} `json:"attributes,omitempty"`
 
-	// Csr A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.
+	// Csr A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An internal certificate authority signs the certificate with the profile's default signature algorithm when one is set. Without a default, it uses the csr's own signature algorithm when its key can produce it, and otherwise the default for its key, such as RSA-SHA256 for an RSA key. The certificate policy must allow the algorithm used; when it refuses it, set a default signature algorithm on the profile that the policy allows. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.
 	Csr *string `json:"csr,omitempty"`
 
 	// Metadata Key-value pairs to attach to the issued certificate.
@@ -62121,7 +62122,7 @@ type UpdateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert *string `json:"cert,omitempty"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -62154,7 +62155,7 @@ type CreateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert string `json:"cert"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -106632,7 +106633,8 @@ type GetAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }
@@ -106700,7 +106702,8 @@ type UpdateAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }

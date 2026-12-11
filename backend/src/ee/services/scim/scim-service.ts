@@ -484,11 +484,13 @@ export const scimServiceFactory = ({
     const {
       user: createdUser,
       orgMembership: createdOrgMembership,
-      isNewUser
+      isNewUser,
+      isNewMembership
     } = await userDAL.transaction(async (tx) => {
       let user: TUsers | undefined;
       let orgMembership: TMemberships;
       let newUserCreated = false;
+      let membershipCreated = false;
       if (userAlias) {
         user = await userDAL.findById(userAlias.userId, tx);
         const effectiveMembership = await membershipUserDAL.findOne(
@@ -501,6 +503,7 @@ export const scimServiceFactory = ({
         );
 
         if (!effectiveMembership) {
+          membershipCreated = true;
           const { role, roleId } = await getDefaultOrgMembershipRole(org.defaultMembershipRole);
 
           orgMembership = await membershipUserDAL.create(
@@ -565,6 +568,7 @@ export const scimServiceFactory = ({
         );
 
         if (!effectiveMembership) {
+          membershipCreated = true;
           const { role, roleId } = await getDefaultOrgMembershipRole(org.defaultMembershipRole);
 
           orgMembership = await membershipUserDAL.create(
@@ -604,7 +608,7 @@ export const scimServiceFactory = ({
         },
         tx
       );
-      return { user, orgMembership, isNewUser: newUserCreated };
+      return { user, orgMembership, isNewUser: newUserCreated, isNewMembership: membershipCreated };
     });
 
     // After the commit: seat sync calls the License Server.
@@ -623,7 +627,7 @@ export const scimServiceFactory = ({
       });
     }
 
-    if (email && createdOrgMembership.isActive) {
+    if (email && isNewMembership && createdOrgMembership.isActive) {
       await smtpService.sendMail({
         template: SmtpTemplates.ScimUserProvisioned,
         subjectLine: "Infisical organization invitation",

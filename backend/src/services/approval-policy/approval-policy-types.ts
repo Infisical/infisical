@@ -326,6 +326,8 @@ export type TApprovalResource<
   buildNotification?: (args: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequests;
+    // The name of the user who approved or rejected the request; set on those two events only.
+    decidedBy?: string;
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
