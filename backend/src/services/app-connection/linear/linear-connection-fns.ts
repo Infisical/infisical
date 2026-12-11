@@ -1,7 +1,7 @@
 import { isAxiosError } from "axios";
 import RE2 from "re2";
 
-import { request } from "@app/lib/config/request";
+import { isResponseTooLargeError, request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -122,7 +122,7 @@ export const getLinearErrorMessage = (error: unknown) => {
 
   if (isAxiosError(error)) {
     if (error.code === "ERR_CANCELED") return "The check ran out of time before Linear answered";
-    if (error.message.includes("maxContentLength")) return "Linear's response was too large to read";
+    if (isResponseTooLargeError(error)) return "Linear's response was too large to read";
     if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
       return `Linear did not respond within ${LINEAR_REQUEST_TIMEOUT_MS / 1000} seconds`;
     }

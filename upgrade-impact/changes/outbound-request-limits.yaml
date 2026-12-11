@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Responses to outbound requests are limited to 10 MB
+description: Requests Infisical makes to external services (app connections, secret syncs, webhooks, dynamic secrets) now fail when the response is larger than 10 MB, unless that integration sets its own limit.
+action: No action required. If an integration starts failing with "Response exceeded the 10 MB size limit", report it so its limit can be raised.

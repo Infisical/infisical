@@ -16,7 +16,10 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 const { post } = vi.hoisted(() => ({
   post: vi.fn<(url: string, body: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>>()
 }));
-vi.mock("@app/lib/config/request", () => ({ request: { post } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { post }
+}));
 const config = { credentials: { apiKey: "lin_api_x" } } as TLinearConnectionConfig;
 
 const axiosError = (status: number | null, data?: unknown, code?: string) => {
