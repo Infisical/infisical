@@ -51,7 +51,7 @@ export const SsoMfaTrustField = () => {
       <Field orientation="horizontal">
         <FieldContent>
           <FieldTitle>
-            Trust IdP MFA
+            <span id="trust-idp-mfa-title">Trust IdP MFA</span>
             {!currentOrg?.enforceMfa && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -72,6 +72,7 @@ export const SsoMfaTrustField = () => {
           {(isAllowed) => (
             <Toggle
               id="trust-idp-mfa"
+              aria-labelledby="trust-idp-mfa-title"
               variant="org"
               checked={isTrustOn}
               onCheckedChange={handleToggle}
