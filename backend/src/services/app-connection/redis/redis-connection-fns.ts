@@ -2,6 +2,7 @@ import Redis from "ioredis";
 
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { BadRequestError } from "@app/lib/errors";
+import { getTlsServerNameOptions } from "@app/lib/tls";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { RedisConnectionMethod } from "./redis-connection-enums";
@@ -29,7 +30,8 @@ export const validateRedisConnectionCredentials = async (config: TRedisConnectio
       ...(config.credentials.sslEnabled && {
         tls: {
           rejectUnauthorized: config.credentials.sslRejectUnauthorized,
-          ca: config.credentials.sslCertificate
+          ca: config.credentials.sslCertificate,
+          ...getTlsServerNameOptions(config.credentials.host)
         }
       })
     });
