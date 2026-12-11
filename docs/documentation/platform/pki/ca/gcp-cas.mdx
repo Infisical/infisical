@@ -1,0 +1,173 @@
+---
+title: "Google Cloud CA Service"
+description: "Issue certificates from a CA pool in Google Cloud Certificate Authority Service."
+---
+
+If you run private CAs in [Google Cloud Certificate Authority Service](https://cloud.google.com/certificate-authority-service/docs) (CA Service), you can connect a CA pool to Infisical and issue certificates from it through [applications](/documentation/platform/pki/applications/overview). Google signs each certificate with a CA in the pool, so Infisical never holds the CAs' private keys.
+
+## Prerequisites
+
+- A Google Cloud project with the Certificate Authority Service API (`privateca.googleapis.com`) enabled
+- An [Enterprise or DevOps tier](https://cloud.google.com/certificate-authority-service/docs/tiers) CA pool in that project, with at least one enabled CA
+- A [GCP connection](/integrations/app-connections/gcp) that has the [CA Service permissions](#permissions) on the CA pool
+
+### Permissions
+
+The GCP connection needs these permissions on the CA pool:
+
+| Permission | Needed to |
+| --- | --- |
+| `privateca.caPools.get` | Create the CA, or change its CA pool or GCP connection |
+| `privateca.certificates.create` | Issue and renew certificates |
+| `privateca.certificates.get` | Enterprise tier pools: read a certificate back if Google issued it but didn't confirm the request, or if Google refused to revoke it |
+| `privateca.certificates.update` | Enterprise tier pools: revoke certificates |
+
+Grant the permissions to the IAM member that the connection uses:
+
+- If the connection uses a service account, the member is `serviceAccount:<SERVICE_ACCOUNT_EMAIL>`
+- Otherwise, the member is the `principal://` or `principalSet://` member that you chose in [Step 3](/integrations/app-connections/gcp#step-3-configure-gcp) of the GCP connection setup
+
+<Steps>
+  <Step>
+    Grant the CA Service Certificate Manager role (`roles/privateca.certificateManager`) on the CA pool, replacing `<MEMBER>` with the connection's member:
+
+    ```bash
+    gcloud privateca pools add-iam-policy-binding <POOL_ID> \
+      --project <GCP_PROJECT_ID> \
+      --location <LOCATION> \
+      --member "<MEMBER>" \
+      --role roles/privateca.certificateManager
+    ```
+
+    This role includes every permission that Infisical needs except `privateca.certificates.update`.
+  </Step>
+  <Step>
+    To revoke certificates from an Enterprise tier pool, create a custom role with `privateca.certificates.update` and grant it on the CA pool as well:
+
+    ```bash
+    gcloud iam roles create infisicalCaServiceRevoke \
+      --project <GCP_PROJECT_ID> \
+      --title "Infisical CA Service revoke" \
+      --permissions privateca.certificates.update
+
+    gcloud privateca pools add-iam-policy-binding <POOL_ID> \
+      --project <GCP_PROJECT_ID> \
+      --location <LOCATION> \
+      --member "<MEMBER>" \
+      --role projects/<GCP_PROJECT_ID>/roles/infisicalCaServiceRevoke
+    ```
+  </Step>
+</Steps>
+
+## CA pool tiers
+
+Each CA pool is in the [Enterprise or DevOps tier](https://cloud.google.com/certificate-authority-service/docs/tiers). Infisical supports different actions for each tier:
+
+| Action | Enterprise tier | DevOps tier |
+| --- | --- | --- |
+| Issue and renew certificates | Yes | Yes |
+| Revoke certificates | Yes | No |
+| Send a request again if Google didn't answer it | Yes | No (the request fails, and you have to request the certificate again) |
+
+A DevOps tier pool issues certificates but doesn't keep them, so they can't be revoked. Infisical stores each certificate it issues from the pool, so you can still view and renew it there. If you revoke a certificate from an Enterprise tier pool in Infisical, Infisical revokes it in CA Service with the reason you choose.
+
+Infisical reads the pool's tier when you create the CA. You can later change the CA to another pool only if that pool is in the same tier. To use a pool of the other tier, create another CA.
+
+## Create the CA
+
+You need the CA pool's full resource name, in the format `projects/<GCP_PROJECT_ID>/locations/<LOCATION>/caPools/<POOL_ID>`. Infisical accepts either the project ID or the project number. To list the full name and tier of each pool in a project, run:
+
+```bash
+gcloud privateca pools list --project <GCP_PROJECT_ID> --format "table(name, tier)"
+```
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        In **Certificate Manager**, go to **Certificate Authorities**, open the **External** tab, and select **Create External CA**.
+      </Step>
+      <Step>
+        Select **Google Cloud CA Service**.
+      </Step>
+      <Step>
+        Fill out the form, then select **Create**:
+
+        - **Name**: a name for the CA, in lowercase letters, numbers, and hyphens
+        - **Delete Protection** (optional): turns on [delete protection](/documentation/platform/pki/ca/overview#delete-protection) for the CA
+        - **GCP Connection**: the GCP connection that has the [CA Service permissions](#permissions)
+        - **CA Pool Name**: the CA pool's full resource name
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the Google Cloud CA Service [Create](/api-reference/endpoints/certificate-authorities/gcp-cas/create) endpoint:
+
+    ```bash
+    curl --request POST \
+      --url https://app.infisical.com/api/v1/cert-manager/ca/gcp-cas \
+      --header 'Authorization: Bearer <ACCESS_TOKEN>' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "google-cas-prod",
+        "status": "active",
+        "configuration": {
+          "appConnectionId": "<GCP_CONNECTION_ID>",
+          "caPoolName": "projects/<GCP_PROJECT_ID>/locations/<LOCATION>/caPools/<POOL_ID>"
+        }
+      }'
+    ```
+
+    The response includes `configuration.tier`, the tier that Infisical read from the pool (`enterprise` or `devops`).
+  </Tab>
+</Tabs>
+
+## Issue certificates
+
+<Steps>
+  <Step>
+    Create a [certificate profile](/documentation/platform/pki/settings/profiles) that uses the CA.
+  </Step>
+  <Step>
+    In an [application](/documentation/platform/pki/applications/overview), attach the profile and set up an [enrollment method](/documentation/platform/pki/applications/enrollment-methods/overview).
+  </Step>
+  <Step>
+    Request certificates through the enrollment method. Infisical sends each request to CA Service and adds the certificate to the application when Google issues it.
+  </Step>
+</Steps>
+
+## Certificate contents
+
+- Google signs each certificate with the key of a CA in the pool, so the signature algorithm comes from that CA's key, not from the request
+- Infisical stores each certificate as Google issued it, even if Google changed a value from the request (for example, a shorter lifetime than the TTL)
+
+## Unsupported features
+
+Infisical doesn't support the following with a Google Cloud CA Service CA:
+
+- Subject alternative names of the UPN type (DNS names, IP addresses, email addresses, and URIs work)
+- CA certificates, including requests with the **Certificate Sign** key usage
+- Custom extensions
+- Code signing
+- [EST](/documentation/platform/pki/applications/enrollment-methods/est) and [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment), which issue only from internal CAs
+- Requests that set `notBefore` or `notAfter` (set a TTL instead)
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Google denied the GCP connection permission">
+    The error names the permission that the request needed. Grant the [permission](#permissions) to the connection's IAM member on the CA pool.
+
+    If you got the error while creating the CA or changing its CA pool, check the project and location in the CA pool name as well. Google returns the same error if either one doesn't exist.
+  </Accordion>
+  <Accordion title="The Certificate Authority Service API is not enabled">
+    Enable the API on the project that holds the CA pool:
+
+    ```bash
+    gcloud services enable privateca.googleapis.com --project <GCP_PROJECT_ID>
+    ```
+  </Accordion>
+  <Accordion title="CA pool does not allow config-based issuance">
+    Instead of a CSR, Infisical sends Google the details of each certificate, such as its names and public key. Google calls this config-based issuance. In the CA pool's issuance policy, allow config-based issuance (`allowConfigBasedIssuance`), then try again.
+  </Accordion>
+</AccordionGroup>
