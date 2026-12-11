@@ -29,8 +29,12 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { BanIcon, EraserIcon } from "lucide-react";
 
 import { ProjectPermissionSecretSyncActions } from "@app/context/ProjectPermissionContext/types";
-import { SECRET_SYNC_IMPORT_BEHAVIOR_MAP } from "@app/helpers/secretSyncs";
-import { SecretSyncImportBehavior, SecretSyncStatus } from "@app/hooks/api/secretSyncs/enums";
+import { SECRET_SYNC_IMPORT_BEHAVIOR_MAP, SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
+import {
+  SecretSync,
+  SecretSyncImportBehavior,
+  SecretSyncStatus
+} from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
 import { getSecretSyncPermissionSubject } from "@app/lib/fn/permission";
 
@@ -180,6 +184,25 @@ export const AutoSyncOff = ({ size }: { size?: StatusSize }) => (
     data-row-interactive
   >
     Auto-sync off
+  </Badge>
+);
+
+export const DeletionProtected = ({
+  destination,
+  size
+}: {
+  destination: SecretSync;
+  size?: StatusSize;
+}) => (
+  <Badge
+    tone="outline"
+    icon="shield-check"
+    size={size}
+    collapse
+    reason={`Prevent secret deletion is on, so secrets deleted in Infisical stay in ${SECRET_SYNC_MAP[destination]?.name ?? "the destination"}.`}
+    data-row-interactive
+  >
+    Deletion off
   </Badge>
 );
 

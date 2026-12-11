@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { AlertTriangleIcon, CheckIcon, RefreshCwIcon } from "lucide-react";
 
-import { SecretSyncStatusBadge } from "@app/components/secret-syncs";
+import {
+  SecretSyncDeletionProtectedBadge,
+  SecretSyncStatusBadge
+} from "@app/components/secret-syncs";
 import {
   Badge,
   Popover,
@@ -60,7 +63,11 @@ export const SecretSyncStatusBadgeOverview = ({ environmentSlugs }: Props) => {
     );
     const failed = filteredSyncs.filter((s) => s.syncStatus === SecretSyncStatus.Failed);
     const succeeded = filteredSyncs.filter((s) => s.syncStatus === SecretSyncStatus.Succeeded);
-    return { runningSyncs: running, failedSyncs: failed, succeededSyncs: succeeded };
+    return {
+      runningSyncs: running,
+      failedSyncs: failed,
+      succeededSyncs: succeeded
+    };
   }, [filteredSyncs]);
 
   const badgeState = useMemo((): BadgeState | null => {
@@ -155,15 +162,22 @@ export const SecretSyncStatusBadgeOverview = ({ environmentSlugs }: Props) => {
                   </div>
                 </TableCell>
                 <TableCell>
-                  {sync.syncStatus && (
-                    <span data-row-interactive>
-                      <SecretSyncStatusBadge
-                        status={sync.syncStatus}
-                        lastSyncedAt={sync.lastSyncedAt}
-                        lastSyncMessage={sync.lastSyncMessage}
-                      />
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {sync.syncStatus && (
+                      <span data-row-interactive>
+                        <SecretSyncStatusBadge
+                          status={sync.syncStatus}
+                          lastSyncedAt={sync.lastSyncedAt}
+                          lastSyncMessage={sync.lastSyncMessage}
+                        />
+                      </span>
+                    )}
+                    {sync.syncOptions.disableSecretDeletion && (
+                      <span data-row-interactive>
+                        <SecretSyncDeletionProtectedBadge destination={sync.destination} />
+                      </span>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

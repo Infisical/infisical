@@ -18,6 +18,7 @@ import { twMerge } from "tailwind-merge";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  SecretSyncDeletionProtectedBadge,
   SecretSyncImportStatusBadge,
   SecretSyncRemoveStatusBadge,
   SecretSyncStatusBadge
@@ -110,7 +111,8 @@ export const SecretSyncRow = ({
     syncStatus,
     isAutoSyncEnabled,
     projectId,
-    includeAllSubFolders
+    includeAllSubFolders,
+    syncOptions
   } = secretSync;
 
   const { currentOrg } = useOrganization();
@@ -226,6 +228,9 @@ export const SecretSyncRow = ({
                 synced to the destination.
               </TooltipContent>
             </Tooltip>
+          )}
+          {syncOptions.disableSecretDeletion && (
+            <SecretSyncDeletionProtectedBadge destination={destination} />
           )}
           <SecretSyncImportStatusBadge mini secretSync={secretSync} />
           <SecretSyncRemoveStatusBadge mini secretSync={secretSync} />

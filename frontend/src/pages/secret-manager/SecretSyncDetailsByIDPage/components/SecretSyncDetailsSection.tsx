@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import { format } from "date-fns";
 import { BanIcon, RefreshCwIcon } from "lucide-react";
 
-import { SecretSyncStatusBadge } from "@app/components/secret-syncs";
+import {
+  SecretSyncDeletionProtectedBadge,
+  SecretSyncStatusBadge
+} from "@app/components/secret-syncs";
 import { Badge, Detail, DetailLabel, DetailValue } from "@app/components/v3";
 import { SecretSyncStatus, TSecretSync } from "@app/hooks/api/secretSyncs";
 
@@ -11,7 +14,8 @@ type Props = {
 };
 
 export const SecretSyncDetailsSection = ({ secretSync }: Props) => {
-  const { syncStatus, lastSyncMessage, lastSyncedAt, isAutoSyncEnabled } = secretSync;
+  const { syncStatus, lastSyncMessage, lastSyncedAt, isAutoSyncEnabled, syncOptions, destination } =
+    secretSync;
 
   const failureMessage = useMemo(() => {
     if (syncStatus === SecretSyncStatus.Failed) {
@@ -33,7 +37,12 @@ export const SecretSyncDetailsSection = ({ secretSync }: Props) => {
         <Detail>
           <DetailLabel>Status</DetailLabel>
           <DetailValue>
-            <SecretSyncStatusBadge status={syncStatus} />
+            <div className="flex items-center gap-1">
+              <SecretSyncStatusBadge status={syncStatus} />
+              {syncOptions.disableSecretDeletion && (
+                <SecretSyncDeletionProtectedBadge destination={destination} />
+              )}
+            </div>
           </DetailValue>
         </Detail>
       )}
