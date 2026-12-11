@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { Field, FieldError } from "@infisical/cipher/ui/field";
@@ -7,7 +8,16 @@ import { Grid, Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 
+import {
+  isSavedRowRemoved,
+  privateKeyAccountKey,
+  REMOVED_KEY_ACCOUNT_NOTICE
+} from "@app/components/pki-syncs/forms/pki-sync-saved-rows";
 import { KEMP_DEFAULT_CA_NAME_SCHEMA } from "@app/components/pki-syncs/forms/schemas/kemp-loadmaster-pki-sync-destination-schema";
+import {
+  EMPTY_PRIVATE_KEY_ACCESS_ROW,
+  MAX_PRIVATE_KEY_ACCESS_ACCOUNTS
+} from "@app/components/pki-syncs/forms/schemas/windows-certificate-store-pki-sync-destination-schema";
 import { WindowsFileAccess } from "@app/hooks/api/pkiSyncs/enums";
 import {
   CLOUDFLARE_BUNDLE_METHOD_AUTOMATIC_LABEL,
@@ -31,7 +41,7 @@ const nextRowKey = () => {
   return lastRowKey;
 };
 
-const useDraftList = <T,>(name: string) => {
+export const useDraftList = <T,>(name: string) => {
   const field = useDraftField<T[] | undefined>(name);
   const items = field.value ?? [];
   const [keys, setKeys] = useState(() => items.map(() => nextRowKey()));
@@ -367,6 +377,82 @@ export function WindowsServerSyncOptions({ isUpdate }: { isUpdate?: boolean }) {
               Add permission
             </Button>
           </div>
+        </Stack>
+      </Field>
+    </>
+  );
+}
+
+export function WindowsCertificateStoreSyncOptions() {
+  const { values, saved, errors, setValue } = usePkiSyncDraft();
+  const accounts = useDraftList<{ identity: string }>("syncOptions.privateKeyAccess");
+  const atLimit = accounts.items.length >= MAX_PRIVATE_KEY_ACCESS_ACCOUNTS;
+  const isSavedAccountRemoved = isSavedRowRemoved(
+    valueAt(saved, "syncOptions.privateKeyAccess") as { identity: string }[] | undefined,
+    accounts.items,
+    privateKeyAccountKey
+  );
+  return (
+    <>
+      <SyncSwitchField
+        name="syncOptions.allowPrivateKeyExport"
+        label="Allow private key export"
+        description="When disabled, the private key is imported as non-exportable, so it cannot be copied off the server from the certificate store. A change applies from the next certificate the sync installs."
+      />
+      <Field
+        group
+        label="Private key access"
+        optional
+        help="Windows users or groups given Read access to the private key, such as the account a service or IIS application pool runs as. A renewal has a new key, so access is granted again on every sync."
+        description={`Up to ${MAX_PRIVATE_KEY_ACCESS_ACCOUNTS} accounts.`}
+      >
+        <Stack gap={8}>
+          {accounts.items.map((_, index) => {
+            const identity = `syncOptions.privateKeyAccess.${index}.identity`;
+            return (
+              <Inline key={accounts.keys[index]} gap={8} align="start" wrap={false}>
+                <InlineGrow>
+                  <Stack gap={4}>
+                    <Input
+                      name={identity}
+                      value={(valueAt(values, identity) as string | undefined) ?? ""}
+                      onChange={(event) => setValue(identity, event.target.value)}
+                      placeholder="DOMAIN\svc-account"
+                      aria-label={`Account ${index + 1}`}
+                      invalid={Boolean(errors[identity])}
+                    />
+                    <FieldError errors={toFieldError(errors[identity])} />
+                  </Stack>
+                </InlineGrow>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  icon="trash"
+                  iconOnly
+                  aria-label={`Remove account ${index + 1}`}
+                  onClick={() => accounts.remove(index)}
+                />
+              </Inline>
+            );
+          })}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon="plus"
+              disabledReason={
+                atLimit
+                  ? `A sync gives up to ${MAX_PRIVATE_KEY_ACCESS_ACCOUNTS} accounts key access`
+                  : undefined
+              }
+              onClick={() => accounts.append({ ...EMPTY_PRIVATE_KEY_ACCESS_ROW })}
+            >
+              Add account
+            </Button>
+          </div>
+          {isSavedAccountRemoved && <Alert tone="info">{REMOVED_KEY_ACCOUNT_NOTICE}</Alert>}
         </Stack>
       </Field>
     </>

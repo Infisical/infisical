@@ -49,7 +49,8 @@ export function HostCommandField({
   noPermissionDescription,
   placeholder,
   canEditCommand = true,
-  action
+  action,
+  allowedVariables
 }: {
   name: PkiSyncFieldName;
   label: string;
@@ -60,6 +61,8 @@ export function HostCommandField({
   placeholder?: string;
   canEditCommand?: boolean;
   action?: ReactNode;
+  // Limits the variables offered, for a destination that supports only some of them.
+  allowedVariables?: HostCommandVariable[];
 }) {
   const field = useDraftField<string | undefined>(name);
   const exportFormat = useDraftValue<PkiSyncExportFormat | undefined>("syncOptions.exportFormat");
@@ -67,13 +70,15 @@ export function HostCommandField({
   const variables = Object.values(HostCommandVariable).filter(
     (variable) =>
       variable !== HostCommandVariable.Pkcs12Password &&
-      (variable !== HostCommandVariable.ExportPassword || isKeystore)
+      (variable !== HostCommandVariable.ExportPassword || isKeystore) &&
+      (!allowedVariables || allowedVariables.includes(variable))
   );
 
   return (
     <Stack gap={8}>
       <Field
         label={label}
+        optional
         help={
           <HostCommandVariablesHelp
             variables={variables}

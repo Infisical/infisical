@@ -60,6 +60,7 @@ import {
 } from "../components/pki-syncs/sync-parts";
 import { PkiSyncCertificatesCard } from "./certificates-card";
 import { usePkiSyncDestinationItems } from "./destination-items";
+import { PkiSyncIisBindingsCard } from "./iis-bindings-card";
 import { PkiSyncCommandsCard, pkiSyncFieldMappingItems, pkiSyncOptionItems } from "./options-items";
 
 const route = v4Path("/organizations/$orgId/cert-manager/integrations/$syncId");
@@ -361,6 +362,10 @@ const SyncDetails = ({
             </>
           }
         >
+          <PkiSyncIisBindingsCard
+            pkiSync={sync}
+            action={editButton("iisBindings", "Edit IIS bindings")}
+          />
           <PkiSyncCertificatesCard
             pkiSync={sync}
             onEditCertificates={() => setEditing("certificates")}

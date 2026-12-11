@@ -1,6 +1,9 @@
 import { Button } from "@infisical/cipher/ui/button";
 
-import { HEALTH_CHECK_COMMAND_VARIABLE_DESCRIPTIONS } from "@app/helpers/pkiSyncs";
+import {
+  getHostCommandVariables,
+  HEALTH_CHECK_COMMAND_VARIABLE_DESCRIPTIONS
+} from "@app/helpers/pkiSyncs";
 import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
 import type { TPkiSyncFilters } from "@app/hooks/api/pkiSyncs/types";
 
@@ -13,7 +16,9 @@ import { HostCommandField } from "./host-command-field";
 const COMMAND_PLACEHOLDERS: Partial<Record<PkiSync, string>> = {
   [PkiSync.LinuxServer]: "test -w {{certificateDirectory}} && systemctl is-active nginx",
   [PkiSync.WindowsServer]:
-    'if (-not (Test-Path {{certificateDirectory}})) { throw "destination directory is missing" }'
+    'if (-not (Test-Path {{certificateDirectory}})) { throw "destination directory is missing" }',
+  [PkiSync.WindowsCertificateStore]:
+    'if ((Get-Service W3SVC).Status -ne "Running") { throw "W3SVC is not running" }'
 };
 
 export function PkiSyncHealthCheckCommandFields({
@@ -71,7 +76,12 @@ export function PkiSyncHealthCheckCommandFields({
       descriptions={HEALTH_CHECK_COMMAND_VARIABLE_DESCRIPTIONS}
       placeholder={COMMAND_PLACEHOLDERS[effectiveDestination]}
       canEditCommand={canEditCommand}
-      tooltipFooter="Type {{ in the command to pick one. The paths describe the files this run is about to write, so a check can look at where a certificate is going before it goes there. Each variable is inserted already quoted, so do not wrap one in quotes yourself."
+      allowedVariables={getHostCommandVariables(effectiveDestination)}
+      tooltipFooter={`Type {{ in the command to pick one.${
+        effectiveDestination === PkiSync.WindowsCertificateStore
+          ? ""
+          : " The paths describe the files this run is about to write, so a check can look at where a certificate is going before it goes there."
+      } Each variable is inserted already quoted, so do not wrap one in quotes yourself.`}
       description="Checks the host before Infisical writes any certificate. If the command fails, or does not finish within 15 seconds, the sync stops and nothing is delivered. Infisical also runs this check once a day, so a broken host surfaces before a renewal reaches it."
       noPermissionDescription="You do not have permission to set a health check on this sync. Ask an administrator to change it."
       action={

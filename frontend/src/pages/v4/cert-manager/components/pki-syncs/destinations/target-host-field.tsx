@@ -7,6 +7,7 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
+import { isWinRMPkiSync } from "@app/helpers/pkiSyncs";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -44,7 +45,7 @@ export function PkiSyncTargetHostField({ applicationId }: { applicationId?: stri
 
   const isListError = Boolean(machines.error);
   const windowsPortHint = sslEnabled ? "5986" : "5985";
-  const defaultPortHint = destination === PkiSync.WindowsServer ? windowsPortHint : "22";
+  const defaultPortHint = isWinRMPkiSync(destination) ? windowsPortHint : "22";
   const disabled = !canSetTargetHost;
 
   return (
@@ -52,7 +53,7 @@ export function PkiSyncTargetHostField({ applicationId }: { applicationId?: stri
       <Field
         label="Target host"
         description={
-          isListError ? "The directory could not be listed, so enter the host name." : undefined
+          isListError ? "The directory could not be listed, so enter the hostname." : undefined
         }
         error={host.error}
       >
@@ -106,7 +107,7 @@ export function PkiSyncTargetHostField({ applicationId }: { applicationId?: stri
           invalid={Boolean(port.error)}
         />
       </Field>
-      {destination === PkiSync.WindowsServer && (
+      {isWinRMPkiSync(destination) && (
         <>
           <Switch
             label="Enable SSL"

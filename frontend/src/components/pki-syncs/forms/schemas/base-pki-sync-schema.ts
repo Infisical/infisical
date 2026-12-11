@@ -69,6 +69,20 @@ export const PkiSyncTargetHostSchema = z
   .transform((value) => value || undefined)
   .optional();
 
+export const WindowsIdentitySchema = ({
+  requiredMessage,
+  invalidMessage
+}: {
+  requiredMessage: string;
+  invalidMessage: string;
+}) =>
+  z
+    .string()
+    .trim()
+    .min(1, requiredMessage)
+    .max(256)
+    .refine((v) => /^[A-Za-z0-9 ._@$\\-]+$/.test(v), { message: invalidMessage });
+
 export const BasePkiSyncSchema = <T extends AnyZodObject | undefined = undefined>(
   additionalSyncOptions?: T
 ) => {
@@ -158,3 +172,21 @@ export const BasePkiSyncSchema = <T extends AnyZodObject | undefined = undefined
     syncOptions: syncOptionsSchema
   });
 };
+
+const compileWindowsCertificateName = (val: string) =>
+  val
+    .replace(/\{\{shortCertificateId\}\}/g, "0".repeat(22))
+    .replace(/\{\{certificateId\}\}/g, "0".repeat(32))
+    .replace(/\{\{profileId\}\}/g, "0".repeat(32))
+    .replace(/\{\{applicationId\}\}/g, "0".repeat(32))
+    .replace(/\{\{applicationName\}\}/g, "application-name")
+    .replace(/\{\{commonName\}\}/g, "common-name");
+
+export const buildWindowsCertificateNameSchema = (message: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, "Certificate name schema is required")
+    .refine((val) => /^[a-zA-Z0-9._-]{1,200}$/.test(compileWindowsCertificateName(val)), {
+      message
+    });

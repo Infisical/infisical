@@ -4,5 +4,6 @@ export { PkiSyncCertificatesSection } from "./PkiSyncCertificatesSection";
 export { PkiSyncCommandsSection } from "./PkiSyncCommandsSection";
 export { PkiSyncDestinationSection } from "./PkiSyncDestinationSection";
 export { PkiSyncDetailsSection } from "./PkiSyncDetailsSection";
+export { PkiSyncIisBindingsSection } from "./PkiSyncIisBindingsSection";
 export { PkiSyncFieldMappingsSection } from "./PkiSyncFieldMappingsSection";
 export { PkiSyncOptionsSection } from "./PkiSyncOptionsSection";
