@@ -405,6 +405,11 @@ export const buildGcpCasSubjectAltNames = (
     return { ...sans, [field]: [...(sans[field] ?? []), san.value] };
   }, {});
 
+const GCP_CAS_TIER_WITH_ARTICLE: Record<GcpCasPoolTier, string> = {
+  [GcpCasPoolTier.ENTERPRISE]: "an Enterprise",
+  [GcpCasPoolTier.DEVOPS]: "a DevOps"
+};
+
 const oidToObjectIdPath = (oid: string) => oid.split(".").map((arc) => Number(arc));
 
 export type TGcpCasKeyUsage = {
@@ -727,6 +732,13 @@ export const GcpCasCertificateAuthorityFns = ({
       const isPoolUnchanged =
         existing.configuration.caPoolName === caPoolName && existing.configuration.appConnectionId === appConnectionId;
       tier = isPoolUnchanged ? existing.configuration.tier : await checkCaPool(connection, caPoolName);
+
+      // Revocation is allowed or refused by the CA's tier for every certificate it issued, so the tier can't change.
+      if (tier !== existing.configuration.tier) {
+        throw new BadRequestError({
+          message: `CA pool '${caPoolName}' is ${GCP_CAS_TIER_WITH_ARTICLE[tier]} tier pool, but this certificate authority was created on ${GCP_CAS_TIER_WITH_ARTICLE[existing.configuration.tier]} tier pool. Whether a certificate can be revoked depends on the tier, so a certificate authority can't move to a pool of another tier. Create a new certificate authority for this pool.`
+        });
+      }
     }
 
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {

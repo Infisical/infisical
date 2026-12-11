@@ -518,8 +518,8 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
 
   const newPool = "projects/my-project/locations/us-east1/caPools/other-pool";
 
-  it("checks a new pool with Google and stores the tier it reports", async () => {
-    getMock.mockResolvedValue({ data: { name: newPool, tier: "DEVOPS" } });
+  it("checks a new pool with Google and stores it", async () => {
+    getMock.mockResolvedValue({ data: { name: newPool, tier: "ENTERPRISE" } });
     const { fns, deps } = buildFns();
 
     await fns.updateCertificateAuthority({
@@ -531,9 +531,28 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
     expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${newPool}`, expect.anything());
     expect(deps.externalCertificateAuthorityDAL.update).toHaveBeenCalledWith(
       { caId: CA_ID, type: CaType.GCP_CAS },
-      { appConnectionId: CONNECTION_ID, configuration: { caPoolName: newPool, tier: GcpCasPoolTier.DEVOPS } },
+      { appConnectionId: CONNECTION_ID, configuration: { caPoolName: newPool, tier: GcpCasPoolTier.ENTERPRISE } },
       "tx"
     );
+  });
+
+  it.each([
+    ["an Enterprise", GcpCasPoolTier.ENTERPRISE, "DEVOPS", /is a DevOps tier pool.*created on an Enterprise tier pool/],
+    ["a DevOps", GcpCasPoolTier.DEVOPS, "ENTERPRISE", /is an Enterprise tier pool.*created on a DevOps tier pool/]
+  ])("refuses to move %s tier CA to a pool of the other tier", async (_label, storedTier, reportedTier, message) => {
+    getMock.mockResolvedValue({ data: { name: newPool, tier: reportedTier } });
+    const { fns, deps } = buildFns();
+    deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue(storedCa({ tier: storedTier }));
+
+    const update = fns.updateCertificateAuthority({
+      id: CA_ID,
+      configuration: { appConnectionId: CONNECTION_ID, caPoolName: newPool },
+      actor
+    });
+
+    await expect(update).rejects.toBeInstanceOf(BadRequestError);
+    await expect(update).rejects.toThrow(message);
+    expect(deps.externalCertificateAuthorityDAL.update).not.toHaveBeenCalled();
   });
 
   it("keeps the stored pool when Google's answer for the new pool is refused", async () => {
@@ -554,8 +573,8 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
 
   const otherConnectionId = "9b2e4c6a-1d3f-4a5b-8c7d-0e1f2a3b4c5d";
 
-  it("checks the pool with Google again when only the connection changes, and stores the tier it reports", async () => {
-    getMock.mockResolvedValue({ data: { name: POOL, tier: "DEVOPS" } });
+  it("checks the pool with Google again when only the connection changes", async () => {
+    getMock.mockResolvedValue({ data: { name: POOL, tier: "ENTERPRISE" } });
     const { fns, deps } = buildFns();
 
     await fns.updateCertificateAuthority({
@@ -568,7 +587,7 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
     expect(getMock).toHaveBeenCalledWith(`https://privateca.googleapis.com/v1/${POOL}`, expect.anything());
     expect(deps.externalCertificateAuthorityDAL.update).toHaveBeenCalledWith(
       { caId: CA_ID, type: CaType.GCP_CAS },
-      { appConnectionId: otherConnectionId, configuration: { caPoolName: POOL, tier: GcpCasPoolTier.DEVOPS } },
+      { appConnectionId: otherConnectionId, configuration: { caPoolName: POOL, tier: GcpCasPoolTier.ENTERPRISE } },
       "tx"
     );
   });
