@@ -4,7 +4,7 @@ import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { DEFAULT_MAX_RESPONSE_BYTES } from "@app/lib/config/request";
+import { DEFAULT_MAX_RESPONSE_BYTES, isResponseTooLargeError, withReadableLimitError } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -234,6 +234,15 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
         maxRedirects: 0,
         maxContentLength: DEFAULT_MAX_RESPONSE_BYTES,
         httpsAgent
+      });
+
+      request.interceptors.response.use(undefined, (err: unknown) => {
+        if (isResponseTooLargeError(err)) {
+          throw new BadRequestError({
+            message: `Failed to import from Vault: ${(withReadableLimitError(err) as Error).message}`
+          });
+        }
+        throw err;
       });
 
       // Get all mounts in this namespace

@@ -4,7 +4,7 @@ import { customAlphabet } from "nanoid";
 import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
-import { DEFAULT_MAX_RESPONSE_BYTES } from "@app/lib/config/request";
+import { DEFAULT_MAX_RESPONSE_BYTES, withReadableLimitError } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
@@ -98,6 +98,10 @@ export const RabbitMqProvider = (): TDynamicProviderFns => {
       ...(providerInputs.ca && {
         httpsAgent: new https.Agent({ ca: providerInputs.ca, rejectUnauthorized: providerInputs.sslRejectUnauthorized })
       })
+    });
+
+    axiosInstance.interceptors.response.use(undefined, (err: unknown) => {
+      throw withReadableLimitError(err);
     });
 
     return axiosInstance;

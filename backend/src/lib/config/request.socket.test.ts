@@ -2,10 +2,15 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import zlib from "node:zlib";
 
-import { AxiosError } from "axios";
+import axios, { AxiosError } from "axios";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
-import { createRequestClient, DEFAULT_MAX_RESPONSE_BYTES } from "./request";
+import {
+  createRequestClient,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  isResponseTooLargeError,
+  withReadableLimitError
+} from "./request";
 
 vi.mock("../logger/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -89,5 +94,17 @@ describe("response size cap", () => {
   test("a caller's smaller cap is enforced and named in the error", async () => {
     const err = await failure(client.get(`${baseUrl}/two-kb`, { maxContentLength: 1024 }));
     expect(err.message).toBe("Response exceeded the 1 KB size limit");
+  });
+
+  test("a client built with axios.create can detect and reword the cap error", async () => {
+    const rawClient = axios.create({ maxContentLength: DEFAULT_MAX_RESPONSE_BYTES });
+    const rawErr = await failure(rawClient.get(`${baseUrl}/eleven-mb`));
+    expect(isResponseTooLargeError(rawErr)).toBe(true);
+
+    rawClient.interceptors.response.use(undefined, (err: unknown) => {
+      throw withReadableLimitError(err);
+    });
+    const err = await failure(rawClient.get(`${baseUrl}/eleven-mb`));
+    expect(err.message).toBe("Response exceeded the 10 MB size limit");
   });
 });

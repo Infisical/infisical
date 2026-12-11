@@ -59,7 +59,7 @@ export const isRetryableRequestError = (error: AxiosError): boolean =>
   (error.response?.status === 429 || axiosRetry.isNetworkError(error) || axiosRetry.isRetryableError(error));
 
 // This message surfaces to users ("Unable to validate connection: ..."), so say what limit was hit.
-const withReadableLimitError = (err: unknown): unknown => {
+export const withReadableLimitError = (err: unknown): unknown => {
   if (!isAxiosError(err) || !err.config) return err;
 
   const limit = err.config.maxContentLength;
