@@ -67,6 +67,10 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  buildResponseMasking,
+  responseMaskingSummary
+} from "@app/helpers/agentVaultResponseMasking";
+import {
   type AgentVaultTemplate,
   guessServiceTypeForRequest
 } from "@app/helpers/agentVaultTemplates";
@@ -105,6 +109,7 @@ import {
   type TServiceFormApi
 } from "./service-form";
 import { CustomHeaderFields, SubstitutionFields } from "./service-headers";
+import { MaskingFields } from "./service-masking";
 import { OAuthAuthorizeCard } from "./service-oauth";
 import { OAuthVariableField } from "./service-oauth-variable";
 import { ServiceTemplatePicker } from "./service-templates";
@@ -408,6 +413,7 @@ export const ServiceSheet = ({
     ServiceStep.Details,
     ServiceStep.Credential,
     ...(isMcp ? [ServiceStep.Tools] : []),
+    ...(nativeType ? [] : [ServiceStep.Masking]),
     ...(canReadHooks ? [ServiceStep.Hook] : []),
     ServiceStep.Review
   ];
@@ -524,7 +530,8 @@ export const ServiceSheet = ({
         allowedTools: ServiceStep.Tools,
         credential: ServiceStep.Credential,
         customHeaders: ServiceStep.Credential,
-        substitutions: ServiceStep.Credential
+        substitutions: ServiceStep.Credential,
+        responseMasking: ServiceStep.Masking
       };
       const FORM_FIELD_OF: Record<string, keyof TServiceForm> = {
         hostPattern: isMcp ? "serverUrl" : "hosts",
@@ -559,10 +566,13 @@ export const ServiceSheet = ({
         }
         const credentialPart =
           root === "credential" ? FORM_FIELD_OF_CREDENTIAL_PART[String(issue.path[1])] : undefined;
-        const target =
-          issue.path.length > 1 && (root === "customHeaders" || root === "substitutions")
-            ? issue.path.join(".")
-            : (credentialPart ?? FORM_FIELD_OF[root] ?? root);
+        const target = (() => {
+          if (issue.path.length > 1 && (root === "customHeaders" || root === "substitutions"))
+            return issue.path.join(".");
+          if (root === "responseMasking")
+            return issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
+          return credentialPart ?? FORM_FIELD_OF[root] ?? root;
+        })();
         if (
           target === "secret" &&
           memberProvides(AgentVaultVariableReferenceField.CredentialValue)
@@ -1255,6 +1265,15 @@ export const ServiceSheet = ({
   const toolsSummary =
     form.toolScope === McpToolScope.All ? "All tools" : `${form.allowedTools.length} selected`;
 
+  const maskingSummary =
+    responseMaskingSummary(
+      buildResponseMasking({
+        presets: form.maskPresets,
+        patterns: form.maskPatterns,
+        jsonKeys: form.maskJsonKeys
+      })
+    ).join(", ") || "Off";
+
   const reviewItems: [string, string][] = [
     ["Type", SERVICE_TYPE_LABELS[form.serviceType]],
     ["Name", form.name],
@@ -1289,6 +1308,7 @@ export const ServiceSheet = ({
           ] as [string, string]
         ]
       : []),
+    ...(nativeType ? [] : [["Masking", maskingSummary] as [string, string]]),
     ...(canReadHooks ? [["Hook", form.hook.hookName || "Off"] as [string, string]] : []),
     ...(canReadHooks && form.hook.hookId ? [["Hook checks", hookChecks] as [string, string]] : [])
   ];
@@ -1401,6 +1421,16 @@ export const ServiceSheet = ({
           }
         ]
       : []),
+    ...(nativeType
+      ? []
+      : [
+          {
+            title: "Masking",
+            summary: maskingSummary,
+            validate: () => validateStep(ServiceStep.Masking),
+            content: <MaskingFields form={form} set={set} err={err} />
+          }
+        ]),
     ...(canReadHooks
       ? [
           {

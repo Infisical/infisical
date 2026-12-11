@@ -7,6 +7,7 @@ import {
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultTrafficPolicy,
@@ -176,6 +177,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(1, "github-api", "Read repositories and open pull requests", 58),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.github.com:443",
     allowedMethods: [AgentVaultHttpMethod.Get, AgentVaultHttpMethod.Post],
     allowedPathPrefixes: ["/repos", "/search"],
@@ -188,6 +190,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(2, "stripe-test", "Stripe in test mode for billing agents", 41),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.stripe.com:443",
     allowedMethods: null,
     allowedPathPrefixes: null,
@@ -212,6 +215,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(3, "internal-billing", null, 33),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "billing.internal.acme.dev:443, billing-admin.internal.acme.dev:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: null,
@@ -224,6 +228,11 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(4, "zendesk", "Read and update support tickets", 30),
     type: AgentVaultServiceType.Http,
+    responseMasking: {
+      presets: [AgentVaultResponseMaskingPreset.Email, AgentVaultResponseMaskingPreset.PhoneNumber],
+      patterns: [],
+      jsonKeys: ["serialNumber"]
+    },
     hostPattern: "acme.zendesk.com:443",
     allowedMethods: null,
     allowedPathPrefixes: ["/api/v2/tickets"],
@@ -248,6 +257,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(5, "linear-mcp", "Create and triage issues for the platform team", 21),
     type: AgentVaultServiceType.Mcp,
+    responseMasking: null,
     serverUrl: "https://mcp.linear.app/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: "mcp.linear.app:443",
@@ -271,6 +281,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(6, "datadog-us5", "Query metrics and logs for the US5 site", 18),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.us5.datadoghq.com:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: ["/api/v1/query", "/api/v2/logs"],
@@ -285,6 +296,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(7, "sentry", null, 12),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "sentry.io:443, *.sentry.io:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: null,
@@ -322,6 +334,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(10, "notion-mcp", "Search and edit the team wiki", 2),
     type: AgentVaultServiceType.Mcp,
+    responseMasking: null,
     serverUrl: "https://mcp.notion.com/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: "mcp.notion.com:443",
@@ -909,6 +922,7 @@ const createdService = (
       hostPattern: dto.hostPattern,
       allowedMethods: dto.allowedMethods ?? null,
       allowedPathPrefixes: dto.allowedPathPrefixes ?? null,
+      responseMasking: dto.responseMasking ?? null,
       credential: httpCredentialOf(state, credential),
       customHeaders: (dto.customHeaders ?? []).map((header, index) => ({
         id: uuid("c3", state.counter * 10 + index),
@@ -931,6 +945,7 @@ const createdService = (
       transport: dto.transport,
       hostPattern: `${url.hostname}:${url.port || 443}`,
       allowedTools: dto.allowedTools ?? null,
+      responseMasking: dto.responseMasking ?? null,
       credential: (() => {
         if (dto.credential.type === AgentVaultCredentialType.Bearer)
           return {

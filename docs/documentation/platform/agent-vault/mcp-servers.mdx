@@ -49,6 +49,9 @@ You add the MCP server to your agent with its real URL and no credentials. When 
     </Frame>
   </Step>
   <Step>
+    Optionally, on the **Masking** step, set the [masking rules](#response-masking) for values the agent shouldn't see in the server's responses. Select **Continue**.
+  </Step>
+  <Step>
     Optionally, on the **Hook** step, pick the [hook](/documentation/platform/agent-vault/hooks#attach-a-hook-to-a-service) that checks this service's calls, and the tools it checks. Select **Continue**.
   </Step>
   <Step>
@@ -194,6 +197,81 @@ To allow or refuse each call with your own rules, such as rules based on the too
 When an agent calls a tool you didn't allow, the proxy refuses the call and doesn't send it to the server. The agent gets an error that names the tool, and the call appears in the [session's logs](/documentation/platform/agent-vault/session-logs) as blocked. The proxy also leaves the tools you didn't allow out of the list of tools the server returns to the agent.
 
 The proxy picks up a changed list within its [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default) and refuses calls to the tools you removed from then on. Most agents fetch the list of tools only when they connect, so a running agent shows the new list after you restart it or reconnect the MCP server. To allow every tool again, edit the service and turn on **All Tools**.
+
+## Response masking
+
+An MCP server's tools can return values that the agent doesn't need and shouldn't see, such as customers' email addresses, device serial numbers, or IP addresses. With response masking, the proxy replaces those values with `[MASKED]` in the server's responses before the agent reads them. The rules apply in every session that uses the service, and the agent can't get the original values back.
+
+### Masking rules
+
+A service's masking rules can use any combination of the following:
+
+- **Common values:** Email addresses, IPv4 and IPv6 addresses, phone numbers, card numbers, and JSON Web Tokens
+- **Patterns:** Up to 20 regular expressions in [RE2 syntax](https://github.com/google/re2/wiki/Syntax), such as `SN-\d{6}`
+- **JSON keys:** Up to 50 keys, such as `serialNumber`, whose values the proxy replaces in JSON at any depth and in any letter case
+
+The proxy replaces every match of a common value or pattern in the text and JSON of the server's responses. Many tools return their results as JSON inside a text field, and the proxy masks that JSON too. If the server streams its responses as Server-Sent Events, the proxy masks each event as it arrives.
+
+### Turn on masking
+
+<Tabs>
+  <Tab title="In Infisical">
+    <Steps>
+      <Step>
+        Go to **Services**, then select **Add Service**, or open a service's actions menu and select **Edit**.
+      </Step>
+      <Step>
+        On the **Masking** step, pick the values to mask in **Common Values**, and enter any **Patterns** and **JSON Keys**. Press Enter after each pattern.
+      </Step>
+      <Step>
+        Check the rules on the **Review** step, then select **Add Service**, or **Save** if you're editing the service.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Through the API">
+    Send the rules in `responseMasking` when you call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
+
+    ```bash
+    curl -X PATCH https://app.infisical.com/api/v1/agent-vault/services/<service-id> \
+      -H "Authorization: Bearer <access-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "mcp",
+        "responseMasking": {
+          "presets": ["email", "ip-address"],
+          "patterns": ["SN-\\d{6}"],
+          "jsonKeys": ["serialNumber"]
+        }
+      }'
+    ```
+
+    The values for `presets` are `email`, `ip-address`, `phone-number`, `credit-card`, and `jwt`. To stop masking, send `"responseMasking": null`.
+  </Tab>
+</Tabs>
+
+Each proxy applies the change at its next check-in, within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval) (60 seconds by default). The agent's [list of services](/documentation/platform/agent-vault/service-discovery) marks each service whose responses are masked.
+
+### Responses that can't be masked (502 response)
+
+If the proxy can't mask a response, it doesn't send any of the response to the agent. Instead, the agent gets a `502` response with the `response_unmaskable` error code. This happens in the following cases:
+
+- The response is larger than 32 MiB
+- An event in a Server-Sent Events stream is larger than 8 MiB, which ends the stream
+- The server compressed the response with a format other than `gzip`
+- The response contains a JSON key you set a masking rule for, but isn't valid JSON
+
+If the agent gets this error for a large tool result, it can call the tool again and ask for less at once, such as a smaller page of results.
+
+The proxy can apply JSON key rules only to valid JSON. If a response contains a key you set a rule for but isn't valid JSON, such as JSON that contains `NaN`, the proxy refuses it rather than risk showing the key's value. To use the server anyway, mask the value with a pattern instead of a JSON key rule.
+
+### Masking limitations
+
+- The proxy doesn't mask response headers
+- The proxy doesn't decode values in other encodings, such as base64, URL encoding, or HTML entities
+- The proxy doesn't join a value that the server splits across fields or lines
+- The proxy never masks the JSON-RPC fields `jsonrpc`, `id`, and `method`, which your agent's MCP client needs to match each reply to its request
+- An agent can still ask the server for masked data in another format, such as an export, so if an agent must never see some data, don't give the agent access to the service
+- If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules with an error that says the service doesn't allow the request's method (update the CLI on the proxy to use the service)
 
 ## Connect your agent
 

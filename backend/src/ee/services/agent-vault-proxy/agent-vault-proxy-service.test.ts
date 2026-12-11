@@ -57,6 +57,7 @@ const serviceRow = (overrides: Partial<TResolveServiceRow> = {}): TResolveServic
   allowedMethods: null,
   allowedPathPrefixes: null,
   allowedTools: null,
+  responseMasking: null,
   memberProvidedFields: null,
   hookId: null,
   hookMethods: null,

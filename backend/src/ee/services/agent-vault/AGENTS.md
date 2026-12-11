@@ -690,6 +690,24 @@ header" is the name in every layer; unqualified "header" means the credential's 
 - A PATCH replaces the whole list. Omitting a row's `value` keeps what is sealed; every other field
   replaces.
 
+## Response masking
+
+`responseMasking` (jsonb on the service row, HTTP and MCP only, inline services too) names presets, RE2 patterns and
+JSON keys whose matches the proxy replaces with `[MASKED]` in response bodies. NULL masks nothing; a rule set naming
+nothing is refused rather than stored. Rules live in `agent-vault-response-masking-schemas.ts`.
+
+- **Masking fails closed, end to end.** A proxy that masks says so in resolve's `capabilities`
+  (`AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING`). For any proxy that didn't, `withResolvedResponseMasking` sends a
+  masked service with `allowedMethods: []`: every released proxy since v0.44.0 refuses every request on an empty
+  method list. Never use `personalValuesMissing` for this, because proxies before v0.44.9 ignore it and its refusal
+  tells the agent to set up a credential. The services list tells the agent the refusal means the CLI needs upgrading. A masking proxy gets `responseMaskingUnavailable` for a stored value that doesn't parse. Any new path
+  that sends a service to a proxy goes through it. The proxy refuses a response it can't mask (too large, an encoding it
+  can't decode) and passes only binary content types through.
+- **Presets are expanded on the server.** Resolve sends `{ patterns, jsonKeys }`, so a proxy that masks at all masks
+  every preset, including one added after its release. Patterns are validated with `re2`, which shares Go's syntax, so
+  a pattern that saves also compiles in the proxy; one that doesn't makes the proxy refuse the service.
+- The rules are not secret and the audit log records them whole, so an admin can see what stopped being masked.
+
 ## Variables
 
 A global variable is a key and a sealed value on the Agent Vault project, so every bundle's services share one set

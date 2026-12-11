@@ -24,6 +24,7 @@ import {
   TAgentVaultNativeServiceConfig,
   TAgentVaultNativeTls
 } from "./agent-vault-native-config-schemas";
+import { parseStoredResponseMasking, TAgentVaultResponseMasking } from "./agent-vault-response-masking-schemas";
 
 export const AGENT_VAULT_MAX_SERVER_URL_LENGTH = 2048;
 
@@ -120,6 +121,7 @@ export type TAgentVaultServiceTypeDefinition = {
   supportsRequestRules: boolean;
   supportsToolRules: boolean;
   supportsTransformations: { customHeaders: boolean; substitutions: boolean };
+  supportsResponseMasking: boolean;
   // Appended to the refusal when a request sends a field this type does not take.
   unsupportedFieldHint: string;
 };
@@ -141,6 +143,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: true,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: true, substitutions: true },
+    supportsResponseMasking: true,
     unsupportedFieldHint: "A server URL, transport and allowed tools apply only to MCP services."
   },
   [AgentVaultServiceType.Mcp]: {
@@ -153,6 +156,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: true,
     supportsTransformations: { customHeaders: true, substitutions: false },
+    supportsResponseMasking: true,
     unsupportedFieldHint:
       "Its host comes from 'serverUrl', and method, path and substitution rules apply only to HTTP services."
   },
@@ -166,6 +170,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -179,6 +184,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host', 'port' and 'database', and request rules apply only to HTTP and MCP services."
   },
@@ -192,6 +198,7 @@ export const AGENT_VAULT_SERVICE_TYPES: Record<AgentVaultServiceType, TAgentVaul
     supportsRequestRules: false,
     supportsToolRules: false,
     supportsTransformations: { customHeaders: false, substitutions: false },
+    supportsResponseMasking: false,
     unsupportedFieldHint:
       "Its server is set with 'host' and 'port', and request rules apply only to HTTP and MCP services."
   }
@@ -221,6 +228,7 @@ export type TAgentVaultServiceTypedFields = {
   allowedTools?: unknown;
   customHeaders?: unknown;
   substitutions?: unknown;
+  responseMasking?: unknown;
 } & Record<string, unknown>;
 
 export const findUnsupportedServiceFields = (
@@ -234,6 +242,7 @@ export const findUnsupportedServiceFields = (
     allowedTools: definition.supportsToolRules,
     customHeaders: definition.supportsTransformations.customHeaders,
     substitutions: definition.supportsTransformations.substitutions,
+    responseMasking: definition.supportsResponseMasking,
     ...Object.fromEntries(CONFIG_FIELDS.map((field) => [field, field in definition.configSchema.shape]))
   };
   return Object.keys(supported).filter((field) => !supported[field] && fields[field] !== undefined);
@@ -354,6 +363,7 @@ export type TAgentVaultServiceTypeFields =
       hostPattern: string;
       allowedMethods: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Mcp;
@@ -361,6 +371,7 @@ export type TAgentVaultServiceTypeFields =
       transport: AgentVaultMcpTransport;
       hostPattern: string;
       allowedTools: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
@@ -385,22 +396,26 @@ export const toServiceTypeFields = (row: {
   allowedMethods?: string[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: unknown;
 }): TAgentVaultServiceTypeFields => {
   // The type check constraint allows only these types, and the host pattern check sets a host pattern on every http
   // and mcp service.
   const type = row.type as AgentVaultServiceType;
   const hostPattern = row.hostPattern!;
+  const stored = parseStoredResponseMasking(row.responseMasking);
+  const responseMasking = stored === "invalid" ? null : stored;
   switch (type) {
     case AgentVaultServiceType.Http:
       return {
         type,
         hostPattern,
         allowedMethods: (row.allowedMethods ?? null) as AgentVaultHttpMethod[] | null,
-        allowedPathPrefixes: row.allowedPathPrefixes ?? null
+        allowedPathPrefixes: row.allowedPathPrefixes ?? null,
+        responseMasking
       };
     case AgentVaultServiceType.Mcp: {
       const { serverUrl, transport } = row.config as z.infer<typeof AgentVaultMcpServiceConfigSchema>;
-      return { type, serverUrl, transport, hostPattern, allowedTools: row.allowedTools ?? null };
+      return { type, serverUrl, transport, hostPattern, allowedTools: row.allowedTools ?? null, responseMasking };
     }
     case AgentVaultServiceType.Postgres:
     case AgentVaultServiceType.Mysql: {

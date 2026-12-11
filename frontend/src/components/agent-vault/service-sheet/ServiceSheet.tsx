@@ -83,6 +83,7 @@ import { VariableFormSheet } from "../VariableFormSheet";
 import { CredentialFields } from "./CredentialFields";
 import { DetailsFields } from "./DetailsFields";
 import { HookField } from "./HookField";
+import { MaskingFields } from "./MaskingFields";
 import { McpCredentialFields } from "./McpCredentialFields";
 import { McpDetailsFields } from "./McpDetailsFields";
 import { McpToolsFields, TLoadedMcpTools } from "./McpToolsFields";
@@ -104,6 +105,7 @@ import {
   isOAuthAuthorizationMissing,
   isOAuthVariableCredential,
   isOAuthVariableService,
+  maskingFormOf,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
   NATIVE_SERVICE_STEP_FIELDS,
@@ -174,6 +176,7 @@ const BLANK_SERVICE_FORM: TServiceForm = {
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  ...maskingFormOf(null),
   hook: serviceHookDraftOf(null)
 };
 
@@ -634,6 +637,7 @@ export const ServiceSheet = ({
           prefix: header.prefix,
           value: UNCHANGED_SECRET
         })),
+        ...maskingFormOf(service.responseMasking),
         hook: serviceHookDraftOf(service.hook)
       });
     } else if (service) {
@@ -682,6 +686,7 @@ export const ServiceSheet = ({
           surfaces: substitution.surfaces,
           value: UNCHANGED_SECRET
         })),
+        ...maskingFormOf(service.responseMasking),
         hook: serviceHookDraftOf(service.hook)
       });
     } else if (prefillHost) {
@@ -878,7 +883,8 @@ export const ServiceSheet = ({
           allowedTools: ServiceStep.Tools,
           credential: ServiceStep.Credential,
           customHeaders: ServiceStep.Credential,
-          substitutions: ServiceStep.Credential
+          substitutions: ServiceStep.Credential,
+          responseMasking: ServiceStep.Masking
         };
 
         const FORM_FIELD_OF: Record<string, keyof TServiceForm> = {
@@ -919,6 +925,9 @@ export const ServiceSheet = ({
           let target = credentialPart ?? FORM_FIELD_OF[root] ?? (root as keyof TServiceForm);
           if (issue.path.length > 1 && (root === "customHeaders" || root === "substitutions")) {
             target = issue.path.join(".") as keyof TServiceForm;
+          }
+          if (root === "responseMasking") {
+            target = issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
           }
 
           setError(target, { type: "server", message: issue.message });
@@ -1181,6 +1190,7 @@ export const ServiceSheet = ({
                       onSignInChange={setIsSigningIn}
                     />
                   )}
+                  {current.step === ServiceStep.Masking && <MaskingFields />}
                   {current.step === ServiceStep.Hook && <HookField />}
                   {current.step === ServiceStep.Review && (
                     <ReviewFields

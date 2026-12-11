@@ -74,6 +74,7 @@ import {
 import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
+import { withResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import {
@@ -1003,7 +1004,13 @@ export const agentVaultProxyServiceFactory = ({
   };
 
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
-  const resolveSession = async ({ proxyId, orgId, sessionToken, hasSessionLogKey }: TResolveSessionDTO) => {
+  const resolveSession = async ({
+    proxyId,
+    orgId,
+    sessionToken,
+    hasSessionLogKey,
+    supportsResponseMasking = false
+  }: TResolveSessionDTO) => {
     const { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices } = await $authorizeSession({
       proxyId,
       orgId,
@@ -1417,11 +1424,16 @@ export const agentVaultProxyServiceFactory = ({
       hook: hooksByServiceId.get(service.id) ?? null
     });
 
+    const storedMaskingByServiceId = new Map<string, unknown>(
+      [...rows, ...inlineServiceRows].map((row) => [row.id, row.responseMasking])
+    );
     const services = [
       ...bundleServices.filter((service) => !overrideIds.has(service.id)),
       ...inlineServices,
       ...bundleServices.filter((service) => overrideIds.has(service.id))
-    ].map(withHook);
+    ].map((service) =>
+      withResolvedResponseMasking(withHook(service), storedMaskingByServiceId.get(service.id), supportsResponseMasking)
+    );
 
     // A key that can't be opened turns logs off for this session instead of cutting the agent off from its services.
     const $sessionLogs = (): { enabled: boolean; sessionKey: string | null } => {
@@ -1445,7 +1457,7 @@ export const agentVaultProxyServiceFactory = ({
     const sessionLogs = $sessionLogs();
 
     logger.info(
-      `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}]`
+      `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}] [maskedServices=${services.filter((service) => service.responseMasking).length}] [proxyMasks=${supportsResponseMasking}]`
     );
 
     return {

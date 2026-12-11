@@ -39,6 +39,10 @@ import {
   toResolvedNativeTarget
 } from "../agent-vault/agent-vault-native-config-schemas";
 import {
+  parseStoredResponseMasking,
+  TAgentVaultResponseMasking
+} from "../agent-vault/agent-vault-response-masking-schemas";
+import {
   assertCredentialTypeSupported,
   assertServiceFieldsSupported,
   buildServiceConfig,
@@ -104,6 +108,7 @@ export type TPreparedInlineService = {
   allowedMethods: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  responseMasking: TAgentVaultResponseMasking | null;
   credentialConfig: TInlineCredentialConfig;
   customHeaders: TInlineCustomHeader[];
   substitutions: TInlineSubstitution[];
@@ -298,7 +303,8 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     port: input.port,
     database: input.database,
     tls: input.tls,
-    allowedTools: input.allowedTools
+    allowedTools: input.allowedTools,
+    responseMasking: input.responseMasking
   });
 
   const { credential } = input;
@@ -356,6 +362,7 @@ const prepareInlineService = (input: TAgentVaultInlineServiceInput, position: nu
     allowedMethods: input.allowedMethods ?? null,
     allowedPathPrefixes: input.allowedPathPrefixes ?? null,
     allowedTools: input.allowedTools ?? null,
+    responseMasking: input.responseMasking ?? null,
     credentialConfig,
     customHeaders: customHeaders.map((header) => ({ name: header.name, prefix: header.prefix ?? "" })),
     substitutions: substitutions.map((substitution) => ({
@@ -703,6 +710,7 @@ export const toInlineServiceFacts = (
     allowedMethods: row.allowedMethods ?? null,
     allowedPathPrefixes: row.allowedPathPrefixes ?? null,
     allowedTools: row.allowedTools ?? null,
+    responsesMasked: parseStoredResponseMasking(row.responseMasking) !== null,
     credential,
     customHeaderNames: customHeaders.map((header) => header.name),
     substitutions: substitutions.map(({ placeholder, surfaces }) => ({ placeholder, surfaces })),

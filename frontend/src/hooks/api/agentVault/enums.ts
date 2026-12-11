@@ -164,3 +164,12 @@ export enum AgentVaultLlmUnknownUsageReason {
   Compressed = "compressed",
   Unrecognized = "unrecognized"
 }
+
+// Kinds of value the server knows how to find. It expands each into patterns before the proxy sees it.
+export enum AgentVaultResponseMaskingPreset {
+  Email = "email",
+  IpAddress = "ip-address",
+  PhoneNumber = "phone-number",
+  CreditCard = "credit-card",
+  Jwt = "jwt"
+}

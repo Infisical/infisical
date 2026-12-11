@@ -33,6 +33,7 @@ export type TResolveServiceRow = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  responseMasking: unknown;
   memberProvidedFields: string[] | null;
   hookId: string | null;
   hookMethods: string[] | null;
@@ -96,6 +97,7 @@ export const agentVaultResolveDALFactory = (db: TDbClient) => {
     "allowedMethods",
     "allowedPathPrefixes",
     "allowedTools",
+    "responseMasking",
     "memberProvidedFields",
     "hookId",
     "hookMethods",

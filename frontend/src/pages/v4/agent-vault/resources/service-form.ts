@@ -6,6 +6,7 @@ import {
   HTTP_METHODS,
   isNativeService,
   isOAuthVariableService,
+  maskingFormOf,
   McpToolScope,
   serviceHookDraftOf,
   storedMemberFields,
@@ -102,6 +103,11 @@ export const BLANK_SERVICE_FORM: TServiceForm = {
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf()
 };
 
@@ -186,6 +192,7 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
         prefix: header.prefix,
         value: UNCHANGED_SECRET
       })),
+      ...maskingFormOf(service.responseMasking),
       ...hookFieldsOf(service)
     };
   }
@@ -225,6 +232,7 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
       surfaces: substitution.surfaces,
       value: UNCHANGED_SECRET
     })),
+    ...maskingFormOf(service.responseMasking),
     ...hookFieldsOf(service)
   };
 };
