@@ -70,7 +70,7 @@ const Bundles = ({ skill, fromAllView }: { skill: TAgentVaultSkill; fromAllView:
   return (
     <Inline gap={4} align="center" wrap={false}>
       {isGranted && (
-        <TooltipText content="Granted to you on its own, without an access bundle">
+        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
           <Badge tone="soft">Direct grant</Badge>
         </TooltipText>
       )}

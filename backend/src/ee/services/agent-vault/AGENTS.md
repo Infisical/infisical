@@ -137,8 +137,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   `membership_roles` row, slug `consumer`. The slug is a label; access is decided in SQL, not CASL. Because it is the
   platform's table, the platform reaps grants on project removal, org removal, SCIM and every FK cascade. Do not add
   an Agent Vault reaper. Agent Vault's own members route (`revokeProductMembers`) deletes a removed actor's grants of
-  each type in `AGENT_VAULT_GRANT_RESOURCE_TYPES`, so add a new grantable type there, or a member removed from the
-  project keeps its grants and its personal values.
+  each type in `AGENT_VAULT_GRANT_RESOURCE_TYPES` (the Agent Vault domain's `ce/module.ts`), which reach reads too, so
+  add a new grantable type there, or a member removed from the project keeps its grants and its personal values.
 - **A service or skill is reached through a bundle that holds it or a grant on it**, and every path that decides
   what someone reaches reads both: the lists and reads, mint's listed names, resolve and the skills fetch, personal
   values, OAuth sign-ins, hooks' Used By, variables and delegations. Reach is `TAgentVaultReach` (`accessBundleIds`,
@@ -167,7 +167,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   failed lookup can't leave a committed change unaudited, and attach a name only to an actor already proven
   to be in the org: the lookup isn't org-scoped.
 - Reachability has one implementation, `accessBundlePermissionService.getAccessBundlePermission` (and
-  `getGrantedAccessBundlePermission`, `findReachableAccessBundleIds`, `intersectReach`), and mint,
+  `getGrantedAccessBundlePermission`, `intersectReach`), and mint,
   member-facing reads and resolve all call it. A group's grants count only while the group confers a live role.
   Write no group-expansion SQL here. To check an actor other than the request's (a session's owner, an on-behalf-of
   user, a member a delegation covers), build its context with `agentVaultActorContext`, never by hand.

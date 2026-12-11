@@ -153,7 +153,7 @@ const TARGET_COPY = {
     everyoneHolds: "Everyone in this project is already granted this service.",
     alreadyHolds: "is already granted this service",
     revokeDescription:
-      "They keep any access an access bundle gives them. Otherwise their sessions lose this service at the next proxy poll, and their personal values for it are deleted."
+      "They keep this service if an access bundle, a group, or the Admin role still gives it to them. Otherwise their sessions lose it at the next proxy poll, and their personal values for it are deleted."
   },
   [AgentVaultGrantTargetType.Skill]: {
     noun: "skill",
@@ -170,7 +170,7 @@ const TARGET_COPY = {
     everyoneHolds: "Everyone in this project is already granted this skill.",
     alreadyHolds: "is already granted this skill",
     revokeDescription:
-      "They keep any access an access bundle gives them. Otherwise their sessions stop receiving this skill the next time an agent starts."
+      "They keep this skill if an access bundle, a group, or the Admin role still gives it to them. Otherwise their agents stop receiving it the next time one starts."
   }
 };
 

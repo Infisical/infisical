@@ -1,10 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { ResourceType, TMemberships } from "@app/db/schemas";
+import { AccessScope, ResourceType, TMemberships } from "@app/db/schemas";
+import { BadRequestError } from "@app/lib/errors";
 
 import { agentVaultActorKey } from "../agent-vault/agent-vault-actor-name-fns";
 import { AgentVaultMemberType } from "../agent-vault/agent-vault-enums";
-import { otherAccessOf } from "./agent-vault-grant-fns";
+import { agentVaultGrantFnsFactory, otherAccessOf, requestedGrantActors } from "./agent-vault-grant-fns";
 
 const PAYMENTS = { id: "bundle-payments", name: "payments" };
 const ONCALL = { id: "bundle-oncall", name: "on-call" };
@@ -113,5 +114,81 @@ describe("otherAccessOf", () => {
     expect(direct.otherAccess.isAdmin).toBe(true);
     expect(viaGroup.otherAccess.isAdmin).toBe(true);
     expect(neither.otherAccess.isAdmin).toBe(false);
+  });
+});
+
+describe("requestedGrantActors", () => {
+  test("lowercases each id and names an actor once, however its id was cased", () => {
+    const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    expect(
+      requestedGrantActors({ userIds: [id.toUpperCase(), id], groupIds: [], machineIdentityIds: [id.toUpperCase()] })
+    ).toEqual([
+      { actorColumn: "actorUserId", actorId: id },
+      { actorColumn: "actorIdentityId", actorId: id }
+    ]);
+  });
+});
+
+describe("assertActorsInProject", () => {
+  const MEMBER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const OUTSIDER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+  // Matches ids in any case, as Postgres does for a uuid column, and returns them as stored.
+  const buildFns = (memberIds: string[]) => {
+    const isMember = (id: string) => memberIds.includes(id.toLowerCase());
+    const membershipDAL = {
+      find: vi.fn(async (filter: { scope: string; $in?: { actorUserId?: string[] } }) =>
+        filter.scope === AccessScope.Project
+          ? (filter.$in?.actorUserId ?? []).filter(isMember).map((id) => ({ actorUserId: id.toLowerCase() }))
+          : []
+      ),
+      findOne: vi.fn(async (filter: { actorUserId?: string }) =>
+        filter.actorUserId && isMember(filter.actorUserId) ? { actorUserId: filter.actorUserId.toLowerCase() } : null
+      ),
+      insertMany: vi.fn(),
+      delete: vi.fn(),
+      transaction: vi.fn()
+    };
+    const fns = agentVaultGrantFnsFactory({
+      membershipDAL,
+      membershipRoleDAL: { insertMany: vi.fn() },
+      userGroupMembershipDAL: { find: vi.fn(async () => []) },
+      identityGroupMembershipDAL: { find: vi.fn(async () => []) },
+      userDAL: { find: vi.fn(async () => []) },
+      groupDAL: { find: vi.fn(async () => []) },
+      identityDAL: { find: vi.fn(async () => []) }
+    } as unknown as Parameters<typeof agentVaultGrantFnsFactory>[0]);
+    return { fns, membershipDAL };
+  };
+
+  test("an outsider named after a member sent in capitals is still refused", async () => {
+    const { fns } = buildFns([MEMBER]);
+    const actors = requestedGrantActors({
+      userIds: [MEMBER.toUpperCase(), OUTSIDER],
+      groupIds: [],
+      machineIdentityIds: []
+    });
+
+    await expect(
+      fns.assertActorsInProject({ projectId: "project-1", resourceNoun: "service", actors })
+    ).rejects.toThrow(`The user '${OUTSIDER}' is not a member of this Agent Vault project.`);
+  });
+
+  test("an actor the batch lookup misses is refused even when the single re-check finds them", async () => {
+    const { fns } = buildFns([MEMBER]);
+    const actors = [{ actorColumn: "actorUserId" as const, actorId: MEMBER.toUpperCase() }];
+
+    await expect(
+      fns.assertActorsInProject({ projectId: "project-1", resourceNoun: "service", actors })
+    ).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  test("members alone pass", async () => {
+    const { fns } = buildFns([MEMBER]);
+    const actors = requestedGrantActors({ userIds: [MEMBER.toUpperCase()], groupIds: [], machineIdentityIds: [] });
+
+    await expect(
+      fns.assertActorsInProject({ projectId: "project-1", resourceNoun: "service", actors })
+    ).resolves.toBeUndefined();
   });
 });

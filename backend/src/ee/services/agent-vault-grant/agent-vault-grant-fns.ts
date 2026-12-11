@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
-import { AccessScope, RESOURCE_SCOPE, ResourceType, TMemberships } from "@app/db/schemas";
+import { AccessScope, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { TAgentVaultGrantResourceType } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -16,17 +17,6 @@ import {
 } from "../agent-vault/agent-vault-actor-name-fns";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import { AgentVaultMemberType, AgentVaultResourceRole, TAgentVaultActorColumn } from "../agent-vault/agent-vault-enums";
-
-export type TAgentVaultGrantResourceType =
-  | ResourceType.AgentVaultAccessBundle
-  | ResourceType.AgentVaultService
-  | ResourceType.AgentVaultSkill;
-
-export const AGENT_VAULT_GRANT_RESOURCE_TYPES: TAgentVaultGrantResourceType[] = [
-  ResourceType.AgentVaultAccessBundle,
-  ResourceType.AgentVaultService,
-  ResourceType.AgentVaultSkill
-];
 
 export type TAgentVaultGrantActor = { actorColumn: TAgentVaultActorColumn; actorId: string };
 
@@ -94,11 +84,15 @@ const byActorColumn = ({ userIds, groupIds, machineIdentityIds }: TAgentVaultGra
     ["actorIdentityId", machineIdentityIds]
   ] as [TAgentVaultActorColumn, string[]][];
 
-// Each actor a request names, once.
+// Each actor a request names, once. Ids are lowercased because they're matched against stored rows by string, while
+// Postgres matches a uuid in any case: an id sent in capitals would otherwise read as a different actor.
 export const requestedGrantActors = (actorIds: TAgentVaultGrantActorIds) => {
   const requested = new Map<string, TAgentVaultGrantActor>();
   byActorColumn(actorIds).forEach(([actorColumn, ids]) => {
-    ids.forEach((actorId) => requested.set(grantActorKey({ actorColumn, actorId }), { actorColumn, actorId }));
+    ids.forEach((rawId) => {
+      const actorId = rawId.toLowerCase();
+      requested.set(grantActorKey({ actorColumn, actorId }), { actorColumn, actorId });
+    });
   });
   return [...requested.values()];
 };
@@ -262,10 +256,17 @@ export const agentVaultGrantFnsFactory = ({
       })
     );
 
-    // The single-actor check re-queries the first offender so the caller gets the specific reason, not just a count.
-    const missing = actors.find((actor) => !found.has(grantActorKey(actor)));
-    if (missing) {
-      await assertActorInProject({ projectId, resourceNoun, [ACTOR_FIELD_OF[missing.actorColumn]]: missing.actorId });
+    // The single-actor check re-queries each offender so the caller gets the specific reason, not just a count. Every
+    // one is checked, and one the re-check finds after all is still refused, so a mismatch can't let the rest through.
+    const missing = actors.filter((actor) => !found.has(grantActorKey(actor)));
+    for (const actor of missing) {
+      // eslint-disable-next-line no-await-in-loop -- in order, so the error names the first offender the request sent
+      await assertActorInProject({ projectId, resourceNoun, [ACTOR_FIELD_OF[actor.actorColumn]]: actor.actorId });
+    }
+    if (missing.length) {
+      throw new BadRequestError({
+        message: `Couldn't confirm that every user, group, and machine identity named is a member of this Agent Vault project. Send each ID once, and try again.`
+      });
     }
   };
 

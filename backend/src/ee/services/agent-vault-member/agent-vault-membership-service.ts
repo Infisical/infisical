@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermission,
@@ -25,7 +26,6 @@ import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { resolveUsersBySsoExternalId } from "@app/services/user-alias/user-alias-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "../agent-vault-grant/agent-vault-grant-fns";
 import {
   clearPersonalValuesAfterRevoke,
   TClearPersonalValuesDeps

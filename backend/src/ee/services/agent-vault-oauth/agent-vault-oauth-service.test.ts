@@ -132,6 +132,7 @@ const setup = ({
   challenge = `Bearer resource_metadata="https://mcp.linear.app/.well-known/oauth-protected-resource/mcp"`,
   isAdmin = true,
   grantedBundleIds = [BUNDLE_ID],
+  grantedServiceIds = [],
   canEditVariables = true,
   canReadVariables = true
 }: {
@@ -143,6 +144,8 @@ const setup = ({
   // A member reaches only the bundles they hold a grant on; an admin reaches every one.
   isAdmin?: boolean;
   grantedBundleIds?: string[];
+  // The services a member holds a grant on, without a bundle.
+  grantedServiceIds?: string[];
 } = {}) => {
   const store = new Map<string, string>();
   const ttls = new Map<string, number>();
@@ -534,7 +537,7 @@ const setup = ({
         permission: permissionOf(),
         reachesEveryBundle: isAdmin,
         accessBundleIds: isAdmin ? null : grantedBundleIds,
-        grantedServiceIds: isAdmin ? null : [],
+        grantedServiceIds: isAdmin ? null : grantedServiceIds,
         grantedSkillIds: isAdmin ? null : []
       })
     }
@@ -1933,6 +1936,13 @@ describe("a member's own sign-in", () => {
     elsewhere.rows.set(SERVICE_ID, memberService());
     await expect(startPersonal(elsewhere)).rejects.toThrow(`Service with ID '${SERVICE_ID}' not found`);
     expect(elsewhere.registrations).toHaveLength(0);
+  });
+
+  test("a member granted the service on its own reaches it without any bundle", async () => {
+    const env = setup({ canEditBundles: false, isAdmin: false, grantedBundleIds: [], grantedServiceIds: [SERVICE_ID] });
+    env.rows.set(SERVICE_ID, memberService());
+    const { authorization } = await startPersonal(env);
+    expect(storedAuthorization(env, authorization!.id)).toMatchObject({ personal: true, serviceId: SERVICE_ID });
   });
 
   test("a member who can only read the bundle starts one, registering a client of their own", async () => {

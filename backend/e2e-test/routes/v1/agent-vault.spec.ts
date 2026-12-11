@@ -11407,6 +11407,8 @@ describe("Agent Vault V1 Router", async () => {
         const read = await member.as("GET", `${skillsUrl}/${skill.id}`);
         expect(read.statusCode, read.payload).toBe(200);
         expect(read.json().skill).toMatchObject({ id: skill.id, isGranted: true });
+        const files = await member.as("GET", `${skillsUrl}/${skill.id}/versions/1`);
+        expect(files.statusCode, files.payload).toBe(200);
 
         const minted = await member.as("POST", sessionsUrl, { skills: ["dg-release-notes"], ttl: "1h" });
         expect(minted.statusCode, minted.payload).toBe(200);
@@ -11417,6 +11419,7 @@ describe("Agent Vault V1 Router", async () => {
         expect(revoked.statusCode, revoked.payload).toBe(200);
         expect(await deliveredSkillNames(token)).toEqual([]);
         expect((await member.as("GET", `${skillsUrl}/${skill.id}`)).statusCode).toBe(404);
+        expect((await member.as("GET", `${skillsUrl}/${skill.id}/versions/1`)).statusCode).toBe(404);
       } finally {
         await deleteUsers([member.userId]);
       }
@@ -11704,6 +11707,208 @@ describe("Agent Vault V1 Router", async () => {
         await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}`);
         await group.cleanup();
         await deleteUsers([withBundle.userId, inGroup.userId]);
+      }
+    });
+
+    test("ids sent in capitals grant, skip and revoke the same member, and never let a non-member through", async () => {
+      const service = await createLooseService("dg-caps", { type: "passthrough" });
+      const member = await createMemberUser("dg-caps");
+      const { userId: outsiderId } = await createUser("dg-caps-outsider");
+      try {
+        const mixed = await inject("POST", serviceMembersUrl(service.id), {
+          userIds: [member.userId.toUpperCase(), outsiderId]
+        });
+        expect(mixed.statusCode, mixed.payload).toBe(400);
+        expect(mixed.json().message).toContain(`The user '${outsiderId}' is not a member of this Agent Vault project`);
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+
+        const granted = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId.toUpperCase()] });
+        expect(granted.statusCode, granted.payload).toBe(200);
+        expect(granted.json().members).toEqual([{ type: "user", id: member.userId, grantedAt: expect.any(String) }]);
+
+        const again = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId.toUpperCase()] });
+        expect(again.statusCode, again.payload).toBe(200);
+        expect(again.json()).toEqual({ members: [], skipped: [{ type: "user", id: member.userId }] });
+
+        const revoked = await inject("DELETE", serviceMembersUrl(service.id), {
+          userIds: [member.userId.toUpperCase()]
+        });
+        expect(revoked.statusCode, revoked.payload).toBe(200);
+        expect(revoked.json()).toEqual({ members: [{ type: "user", id: member.userId }], skipped: [] });
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId, outsiderId]);
+      }
+    });
+
+    test("revoking a bundle keeps a member's personal values for a service they still hold on its own", async () => {
+      const bundle = await createAccessBundle(`dg-keep-${Date.now()}`);
+      const service = await createLooseService(
+        "dg-keep",
+        { type: "bearer", memberProvidedFields: ["credential-value"] },
+        [bundle.id]
+      );
+      const member = await createMemberUser("dg-keep");
+      const valueRows = () =>
+        testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, { userIds: [member.userId] }))
+            .statusCode
+        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        expect(
+          (
+            await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect(await valueRows()).toHaveLength(1);
+
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await valueRows()).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a member's personal variable lists a service granted to them on its own under Used By", async () => {
+      const service = await createLooseService("dg-variable", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const member = await createMemberUser("dg-variable");
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        const created = await member.as("POST", "/api/v1/agent-vault/variables", {
+          scope: "personal",
+          key: "DG_TOKEN",
+          value: "sk-dg"
+        });
+        expect(created.statusCode, created.payload).toBe(200);
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "{{DG_TOKEN}}" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        const list = await member.as("GET", "/api/v1/agent-vault/variables?scope=personal");
+        expect(list.statusCode, list.payload).toBe(200);
+        expect(list.json().variables).toEqual([
+          expect.objectContaining({
+            key: "DG_TOKEN",
+            usedByServices: [expect.objectContaining({ id: service.id, accessBundles: [] })]
+          })
+        ]);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("on a user's behalf, a service or skill one side holds on its own and the other through a bundle is refused", async () => {
+      const botBundle = await createAccessBundle(`dg-mixed-bot-${Date.now()}`);
+      const bobBundle = await createAccessBundle(`dg-mixed-bob-${Date.now()}`);
+      const userDirect = await createLooseService("dg-mixed-user-direct", { type: "passthrough" }, [botBundle.id]);
+      const identityDirect = await createLooseService("dg-mixed-identity-direct", { type: "passthrough" }, [
+        bobBundle.id
+      ]);
+      const skill = await createSkill("dg-mixed-skill");
+      const bot = await createMemberIdentity(`dg-mixed-bot-${Date.now()}`);
+      const alice = await createMemberUser("dg-mixed-alice");
+      const bob = await createMemberUser("dg-mixed-bob");
+      const grantBundle = async (bundleId: string, body: Record<string, string[]>) =>
+        expect((await inject("POST", `/api/v1/agent-vault/access-bundles/${bundleId}/members`, body)).statusCode).toBe(
+          200
+        );
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${botBundle.id}/skills`, { skillIds: [skill.id] }))
+            .statusCode
+        ).toBe(200);
+        // The identity reaches the first service and the skill through its bundle, and Alice through grants on them.
+        await grantBundle(botBundle.id, { machineIdentityIds: [bot.id] });
+        expect((await inject("POST", serviceMembersUrl(userDirect.id), { userIds: [alice.userId] })).statusCode).toBe(
+          200
+        );
+        expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [alice.userId] })).statusCode).toBe(200);
+        // Bob reaches the second service through his bundle, and the identity through a grant on it.
+        await grantBundle(bobBundle.id, { userIds: [bob.userId] });
+        expect(
+          (await inject("POST", serviceMembersUrl(identityDirect.id), { machineIdentityIds: [bot.id] })).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("PUT", `/api/v1/agent-vault/delegations/${bot.id}`, {
+              scope: "selected",
+              userIds: [alice.userId, bob.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+
+        const mintFor = (userId: string, body: Record<string, unknown>) =>
+          bot.as("POST", sessionsUrl, { ...body, onBehalfOf: { userId }, ttl: "1h" });
+
+        const aliceService = await mintFor(alice.userId, { services: ["dg-mixed-user-direct"] });
+        expect(aliceService.statusCode, aliceService.payload).toBe(400);
+        const aliceSkill = await mintFor(alice.userId, { skills: ["dg-mixed-skill"] });
+        expect(aliceSkill.statusCode, aliceSkill.payload).toBe(400);
+        const bobService = await mintFor(bob.userId, { services: ["dg-mixed-identity-direct"] });
+        expect(bobService.statusCode, bobService.payload).toBe(400);
+
+        // Once the identity holds Bob's bundle too, both reach the service the same way.
+        await grantBundle(bobBundle.id, { machineIdentityIds: [bot.id] });
+        const bobShared = await mintFor(bob.userId, { services: ["dg-mixed-identity-direct"] });
+        expect(bobShared.statusCode, bobShared.payload).toBe(200);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${userDirect.id}`);
+        await inject("DELETE", `${servicesUrl}/${identityDirect.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${botBundle.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bobBundle.id}`);
+        await bot.cleanup();
+        await deleteUsers([alice.userId, bob.userId]);
+      }
+    });
+
+    test("a member of a group with the Admin role shows as an admin in both grant lists", async () => {
+      const service = await createLooseService("dg-group-admin", { type: "passthrough" });
+      const member = await createMemberUser("dg-group-admin-user");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-group-admin", ProjectMembershipRole.Admin);
+      try {
+        await testDb("user_group_membership").insert({ groupId: group.id, userId: member.userId });
+        const otherAccessOf = async (url: string) => {
+          const res = await inject("GET", url);
+          expect(res.statusCode, res.payload).toBe(200);
+          return (res.json().members as { id: string; otherAccess: { isAdmin: boolean } }[]).find(
+            (row) => row.id === member.userId
+          )?.otherAccess;
+        };
+
+        expect(
+          await otherAccessOf(`${serviceMembersUrl(service.id)}/available?search=dg-group-admin-user`)
+        ).toMatchObject({ isAdmin: true });
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await otherAccessOf(`${serviceMembersUrl(service.id)}?limit=100`)).toMatchObject({ isAdmin: true });
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await group.cleanup();
+        await deleteUsers([member.userId]);
       }
     });
   });

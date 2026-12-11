@@ -151,8 +151,8 @@ export const AgentVaultGroupsTab = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove ${removing?.name ?? "group"}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              Everyone in the group loses access to this project, along with every access bundle
-              granted to the group.
+              Everyone in the group loses access to this project, along with every access bundle,
+              service, and skill granted to the group.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

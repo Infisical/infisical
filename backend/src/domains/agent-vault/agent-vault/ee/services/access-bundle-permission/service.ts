@@ -4,6 +4,7 @@ import { Membership, TActorGrantsService } from "@app/domains/platform/access-co
 import { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "../../../ce/models/agent-vault-grant-resource-types";
 import {
   TAccessBundlePermissionService,
   TAgentVaultGrantedReachability,
@@ -17,12 +18,6 @@ import {
 // AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE in ee/services/agent-vault, which the queries that lock or keep those role
 // rows read.
 const ROLES_REACHING_EVERY_BUNDLE: readonly string[] = [ProjectMembershipRole.Admin];
-
-const GRANTABLE_RESOURCE_TYPES = [
-  ResourceType.AgentVaultAccessBundle,
-  ResourceType.AgentVaultService,
-  ResourceType.AgentVaultSkill
-];
 
 type TResourceGrants = { accessBundleIds: string[]; serviceIds: string[]; skillIds: string[] };
 
@@ -76,14 +71,6 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     };
   }
 
-  async findReachableAccessBundleIds(input: {
-    projectId: string;
-    actor: TPrincipalActor;
-    groupIds: string[];
-  }): Promise<string[]> {
-    return (await this.findLiveGrants(input)).accessBundleIds;
-  }
-
   // eslint-disable-next-line class-methods-use-this
   intersectAccessBundleIds(a: string[] | null, b: string[] | null): string[] | null {
     if (a === null) return b;
@@ -128,7 +115,7 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     const memberships = await this.actorGrantsService.listResourceMemberships({
       actor,
       projectId,
-      resourceTypes: GRANTABLE_RESOURCE_TYPES
+      resourceTypes: AGENT_VAULT_GRANT_RESOURCE_TYPES
     });
     const liveGroups = new Set(groupIds);
     const live = memberships.filter((membership) => {

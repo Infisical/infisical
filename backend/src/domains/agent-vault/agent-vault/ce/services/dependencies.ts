@@ -1,4 +1,4 @@
-import { type TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { type TActorContext } from "@app/domains/lib/actor-context";
 import { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 
 import {
@@ -96,12 +96,6 @@ export type TAccessBundlePermissionService = {
   // Actors that aren't a user or identity reach no bundles.
   getAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultReachability>;
   getGrantedAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultGrantedReachability>;
-  // Only pass groups holding a live role in the project, a group's grants count only while it does.
-  findReachableAccessBundleIds(input: {
-    projectId: string;
-    actor: TPrincipalActor;
-    groupIds: string[];
-  }): Promise<string[]>;
   // null means every one, so a null side just returns the other one. Works on any ids: bundles, services or skills.
   intersectAccessBundleIds(a: string[] | null, b: string[] | null): string[] | null;
   // What a session on a user's behalf reaches: each kind intersected on its own, so a service needs a grant on the

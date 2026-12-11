@@ -1,7 +1,11 @@
 import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, ResourceType, TMemberships } from "@app/db/schemas";
-import { TAccessBundlePermissionService, TAgentVaultReach } from "@app/domains/agent-vault/agent-vault/ce/module";
+import {
+  AGENT_VAULT_GRANT_RESOURCE_TYPES,
+  TAccessBundlePermissionService,
+  TAgentVaultReach
+} from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
@@ -21,7 +25,6 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/agent-vault-access-bundle-dal";
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
-import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "../agent-vault-grant/agent-vault-grant-fns";
 import { TAgentVaultMemberDALFactory } from "../agent-vault-member/agent-vault-member-dal";
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
 import { TAgentVaultSkillDALFactory } from "../agent-vault-skill/agent-vault-skill-dal";
