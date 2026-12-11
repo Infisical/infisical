@@ -25,6 +25,8 @@ import {
   RadioGroupItem
 } from "@app/components/v3";
 import { useSubscription } from "@app/context";
+import { useGetInternalCaById } from "@app/hooks/api";
+import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 import { AdcsCaInstallForm } from "./AdcsCaInstallForm";
@@ -115,23 +117,31 @@ type RadioCardProps = {
   name: string;
   description: string;
   isLocked?: boolean;
+  unavailableReason?: string;
 };
 
-const RadioCard = ({ value, icon, name, description, isLocked }: RadioCardProps) => {
+const RadioCard = ({
+  value,
+  icon,
+  name,
+  description,
+  isLocked,
+  unavailableReason
+}: RadioCardProps) => {
   const id = `ca-install-option-${value}`;
 
   return (
     <FieldLabel htmlFor={id} variant="project">
-      <Field orientation="horizontal">
+      <Field orientation="horizontal" data-disabled={Boolean(unavailableReason)}>
         {icon}
         <FieldContent>
           <FieldTitle>
             {name}
             {isLocked && <Badge variant="info">Enterprise</Badge>}
           </FieldTitle>
-          <FieldDescription>{description}</FieldDescription>
+          <FieldDescription>{unavailableReason ?? description}</FieldDescription>
         </FieldContent>
-        <RadioGroupItem id={id} value={value} />
+        <RadioGroupItem id={id} value={value} disabled={Boolean(unavailableReason)} />
       </Field>
     </FieldLabel>
   );
@@ -143,6 +153,13 @@ export const CaInstallCertModal = ({ popUp, handlePopUpToggle }: Props) => {
 
   const { subscription } = useSubscription();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const { data: ca } = useGetInternalCaById(caId);
+  const isCompositeCa = Boolean(ca && isCompositeAlgorithm(ca.configuration.keyAlgorithm));
+  const unavailableMethods: Partial<Record<SigningMethod, string>> = {
+    [SigningMethod.Automated]: isCompositeCa
+      ? "External CA providers can't sign composite certificates. Use Infisical CA or Manual."
+      : undefined
+  };
 
   // Signing an intermediate outside Infisical: Manual is the CSR/import flow, Automated connects a
   // third-party provider. Infisical CA stays available on every plan.
@@ -229,6 +246,7 @@ export const CaInstallCertModal = ({ popUp, handlePopUpToggle }: Props) => {
               key={option.value}
               value={option.value}
               isLocked={lockedMethods[option.value]}
+              unavailableReason={unavailableMethods[option.value]}
               icon={
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-active">
                   <option.icon className="h-5 w-5 text-label" />

@@ -242,7 +242,11 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
 
     if (canRemoveCertificates) {
       existingSyncRecords.forEach((syncRecord) => {
-        if (syncRecord.externalIdentifier && !activeExternalIdentifiers.has(syncRecord.externalIdentifier)) {
+        if (
+          syncRecord.externalIdentifier &&
+          !activeExternalIdentifiers.has(syncRecord.externalIdentifier) &&
+          !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier)
+        ) {
           if (existingCloudflareIds.has(syncRecord.externalIdentifier)) {
             certificatesToRemove.push(syncRecord.externalIdentifier);
           }

@@ -8,7 +8,10 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { CaStatus, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
-import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  certKeyAlgorithmToNameMap,
+  compositeClassicalKeyNameMap
+} from "@app/hooks/api/certificates/constants";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { providerMedia } from "../../components/provider-label";
@@ -23,22 +26,60 @@ const KEY_SOURCE_LABELS: Record<CertKeySource, string> = {
   [CertKeySource.AwsKms]: "AWS KMS"
 };
 
-const hsmItems = (config: Configuration) => [
-  ["HSM connector", config.hsmConnectorName ?? config.hsmConnectorId ?? "None"] as const,
-  ...(config.externalKeyId
-    ? [["HSM key label", <code key="label">{config.externalKeyId}</code>] as const]
-    : [])
-];
+const classicalKeyPrefix = (config: Configuration) =>
+  config.postQuantumExternalKeyId
+    ? `${(compositeClassicalKeyNameMap as Record<string, string | undefined>)[config.keyAlgorithm] ?? ""} `
+    : "";
 
-const kmsItems = (config: Configuration) => [
-  ["Connection", config.appConnectionName ?? config.appConnectionId ?? "None"] as const,
-  ...(config.externalKeyId
-    ? [
-        ["Region", config.region ?? "None"] as const,
-        ["Key ARN", <code key="arn">{config.externalKeyId}</code>] as const
-      ]
-    : [])
-];
+const hsmItems = (config: Configuration) => {
+  const prefix = classicalKeyPrefix(config);
+  return [
+    ["HSM connector", config.hsmConnectorName ?? config.hsmConnectorId ?? "None"] as const,
+    ...(config.postQuantumExternalKeyId
+      ? [
+          [
+            "HSM ML-DSA key label",
+            <code key="pq-label">{config.postQuantumExternalKeyId}</code>
+          ] as const
+        ]
+      : []),
+    ...(config.externalKeyId
+      ? [[`HSM ${prefix}key label`, <code key="label">{config.externalKeyId}</code>] as const]
+      : [])
+  ];
+};
+
+const kmsItems = (config: Configuration) => {
+  const prefix = classicalKeyPrefix(config);
+  return [
+    ["Connection", config.appConnectionName ?? config.appConnectionId ?? "None"] as const,
+    ...(config.externalKeyId
+      ? [
+          ["Region", config.region ?? "None"] as const,
+          ...(config.postQuantumExternalKeyId
+            ? [
+                [
+                  "ML-DSA key ARN",
+                  <TruncatedValue
+                    key="pq-arn"
+                    value={config.postQuantumExternalKeyId}
+                    copyLabel="Copy ML-DSA key ARN to clipboard"
+                  />
+                ] as const
+              ]
+            : []),
+          [
+            prefix ? `${prefix}key ARN` : "Key ARN",
+            <TruncatedValue
+              key="arn"
+              value={config.externalKeyId}
+              copyLabel="Copy key ARN to clipboard"
+            />
+          ] as const
+        ]
+      : [])
+  ];
+};
 
 const keyLocationItems = (config: Configuration, keySource: CertKeySource) => {
   if (keySource === CertKeySource.Hsm) return hsmItems(config);

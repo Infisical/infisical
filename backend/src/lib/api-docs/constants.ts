@@ -3217,6 +3217,10 @@ export const PKI_APPLICATIONS = {
     orderDirection: "The direction to order applications in.",
     isMember: "Set to true to only list applications you are a member of, directly or through a group.",
     isMemberField: "Whether you are a member of the application, directly or through a group."
+  },
+  ENROLLMENT_STATE: {
+    scepUnsupportedReason:
+      "A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`."
   }
 };
 
@@ -3533,7 +3537,7 @@ export const CertificateAuthorities = {
       maxPathLength:
         "The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.",
       keyAlgorithm:
-        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.",
+        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.",
       dn: "The CA's distinguished name, built from its subject fields. Not user-supplied.",
       parentCaId:
         "The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.",
@@ -3553,6 +3557,8 @@ export const CertificateAuthorities = {
         "The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.",
       externalKeyId:
         "The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.",
+      postQuantumExternalKeyId:
+        "For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.",
       crlDistributionPointUrls:
         "Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.",
       disableManagedCrlDistributionPointUrl:

@@ -23,10 +23,14 @@ import {
   ZEROSSL_DEFAULT_TTL
 } from "@app/helpers/certificateUtils";
 import { CaType } from "@app/hooks/api/ca/enums";
+import { IssuerType } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedIssuedKeyAlgorithm,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -452,6 +456,25 @@ export const useCertificatePolicy = (
     }
   }, [isModalOpen, selectedSignatureAlgorithm, caKeyAlgorithm, setValue]);
 
+  const isExternalCa = selectedProfile?.certificateAuthority?.isExternal;
+  const selectedKeyAlgorithm = watch("keyAlgorithm") as string | undefined;
+  useEffect(() => {
+    if (!isModalOpen || !selectedKeyAlgorithm) return;
+    if (
+      getCaKeyIncompatibilityReason(selectedKeyAlgorithm, caKeyAlgorithm, isExternalCa) ||
+      getRequiredKeyUsageIncompatibilityReason(selectedKeyAlgorithm, constraints.requiredKeyUsages)
+    ) {
+      setValue("keyAlgorithm", "");
+    }
+  }, [
+    isModalOpen,
+    selectedKeyAlgorithm,
+    caKeyAlgorithm,
+    isExternalCa,
+    constraints.requiredKeyUsages,
+    setValue
+  ]);
+
   useEffect(() => {
     if (!isModalOpen || !selectedProfile) return;
     const defaults = selectedProfile?.defaults;
@@ -464,11 +487,15 @@ export const useCertificatePolicy = (
     ) {
       setValue("signatureAlgorithm", defaults.signatureAlgorithm);
     }
+    const profileKeyAlgorithm =
+      selectedProfile.issuerType === IssuerType.SELF_SIGNED
+        ? getSelfSignedIssuedKeyAlgorithm(defaults.keyAlgorithm, defaults.signatureAlgorithm)
+        : defaults.keyAlgorithm;
     if (
-      defaults.keyAlgorithm &&
-      availableKeyAlgorithms.some((opt) => opt.value === defaults.keyAlgorithm)
+      profileKeyAlgorithm &&
+      availableKeyAlgorithms.some((opt) => opt.value === profileKeyAlgorithm)
     ) {
-      setValue("keyAlgorithm", defaults.keyAlgorithm);
+      setValue("keyAlgorithm", profileKeyAlgorithm);
     }
   }, [
     isModalOpen,

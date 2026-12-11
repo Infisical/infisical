@@ -2205,7 +2205,8 @@ export const ConfigureEnrollmentModal = ({
   initialMethod
 }: Props) => {
   const profileId = profile?.profileId ?? "";
-  const { data, isLoading } = useGetPkiApplicationEnrollment(applicationId, profileId);
+  const { data, isLoading, isError } = useGetPkiApplicationEnrollment(applicationId, profileId);
+  const isLoadFailed = isError && !data;
 
   const configuredMethods: EnrollmentMethod[] = [];
   if (data?.api) configuredMethods.push("api");
@@ -2238,6 +2239,10 @@ export const ConfigureEnrollmentModal = ({
     est: !subscription.pkiEst,
     scep: !subscription.pkiScep,
     "microsoft-autoenrollment": !subscription.pkiMicrosoftAutoenrollment
+  };
+  const unsupportedReasons: Partial<Record<EnrollmentMethod, string | null>> = {
+    scep: data?.scepUnsupportedReason,
+    "microsoft-autoenrollment": data?.microsoftAutoenrollmentUnsupportedReason
   };
 
   useEffect(() => {
@@ -2353,9 +2358,18 @@ export const ConfigureEnrollmentModal = ({
           </SheetDescription>
         </SheetHeader>
 
-        {!profile || isLoading ? (
-          <div className="flex flex-1 items-center justify-center p-4">
-            <Spinner size="sm" />
+        {!profile || isLoading || isLoadFailed ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+            {isLoadFailed ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>Couldn&apos;t load enrollment methods</EmptyTitle>
+                  <EmptyDescription>Close this sheet and try again.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <Spinner size="sm" />
+            )}
           </div>
         ) : (
           <Tabs
@@ -2393,10 +2407,7 @@ export const ConfigureEnrollmentModal = ({
                   <DropdownMenuContent align="end">
                     {addableMethods.map((m) => {
                       const isLocked = lockedMethods[m] ?? false;
-                      const unsupportedReason =
-                        m === "microsoft-autoenrollment"
-                          ? (data?.microsoftAutoenrollmentUnsupportedReason ?? null)
-                          : null;
+                      const unsupportedReason = unsupportedReasons[m] ?? null;
                       const isUnsupported = Boolean(unsupportedReason);
                       const item = (
                         <DropdownMenuItem

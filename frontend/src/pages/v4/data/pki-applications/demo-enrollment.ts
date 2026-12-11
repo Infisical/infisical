@@ -50,6 +50,7 @@ const emptyState = (applicationId: string, profileId: string): TPkiApplicationEn
   microsoftAutoenrollment: null,
   microsoftAutoenrollmentOtherProfiles: [],
   microsoftAutoenrollmentUnsupportedReason: null,
+  scepUnsupportedReason: null,
   caType: CaType.INTERNAL,
   estConfigured: false,
   acmeConfigured: false,

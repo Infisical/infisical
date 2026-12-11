@@ -165,6 +165,10 @@ Infisical writes a new keystore on every sync instead of adding to the file on t
   Java KeyStore isn't available when Infisical runs in FIPS mode, because the format can only protect private keys with cryptography that isn't FIPS-approved. Use PEM instead.
 </Warning>
 
+<Note>
+  Infisical delivers [composite ML-DSA certificates](/documentation/platform/pki/reference/pqc-algorithms#composite-certificate-rules) only in PEM format, so a sync set to PKCS#12 or Java KeyStore skips any certificate with a composite certificate in its chain. See the [composite certificate rules](/documentation/platform/pki/reference/pqc-algorithms#export-enrollment-and-syncs) for what stays on the server when a renewal is skipped.
+</Note>
+
 For a certificate whose common name is `app.example.com`, synced to `C:\certs` with the default `{{commonName}}` name schema, the delivered files are:
 
 ```text

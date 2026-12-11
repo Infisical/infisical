@@ -121,6 +121,16 @@ describe("HSM Connector routing", () => {
     expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 
+  test("a current single gateway whose HSM lacks ML-DSA context support names that capability", async () => {
+    const { routing } = buildRouting([
+      { id: "current-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true, pkcs11MlDsaContext: false } }
+    ]);
+
+    await expect(
+      signThroughPool(routing, HsmGatewayCapability.MlDsaContext, { gatewayId: "current-gateway", gatewayPoolId: null })
+    ).rejects.toThrow(/does not support ML-DSA signing with a context string, which composite keys need/);
+  });
+
   test("a single gateway with ML-DSA support is used", async () => {
     const { routing, getPlatformConnectionDetailsByGatewayId } = buildRouting([
       { id: "new-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true } }
@@ -139,5 +149,27 @@ describe("HSM Connector routing", () => {
     await signThroughPool(routing);
 
     expect(getPlatformConnectionDetailsByGatewayId.mock.calls[0][0]).toMatchObject({ gatewayId: "old-gateway" });
+  });
+
+  test("composite operations skip gateways that support ML-DSA but not ML-DSA context signing", async () => {
+    const { routing, getPlatformConnectionDetailsByGatewayId } = buildRouting([
+      { id: "ml-dsa-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true } },
+      { id: "context-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true, pkcs11MlDsaContext: true } }
+    ]);
+
+    await signThroughPool(routing, HsmGatewayCapability.MlDsaContext);
+
+    expect(getPlatformConnectionDetailsByGatewayId.mock.calls[0][0]).toMatchObject({ gatewayId: "context-gateway" });
+  });
+
+  test("a single gateway without ML-DSA context support is told to update before it is dialed", async () => {
+    const { routing, getPlatformConnectionDetailsByGatewayId } = buildRouting([
+      { id: "ml-dsa-gateway", capabilities: { pkcs11: true, pkcs11MlDsa: true } }
+    ]);
+
+    await expect(
+      signThroughPool(routing, HsmGatewayCapability.MlDsaContext, { gatewayId: "ml-dsa-gateway", gatewayPoolId: null })
+    ).rejects.toThrow(/does not support composite ML-DSA keys. Update the gateway/);
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 });

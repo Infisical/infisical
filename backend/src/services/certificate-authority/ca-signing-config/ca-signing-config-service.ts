@@ -6,6 +6,7 @@ import {
   ProjectPermissionCertificateAuthorityActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
@@ -130,6 +131,12 @@ export const caSigningConfigServiceFactory = ({
 
     if (internalCa.type === InternalCaType.ROOT) {
       throw new BadRequestError({ message: "Root CAs are self-signed and do not require a signing configuration" });
+    }
+
+    if (EXTERNAL_SIGNING_TYPES.includes(type) && isCompositeAlgorithm(internalCa.keyAlgorithm)) {
+      throw new BadRequestError({
+        message: `Certificate authority '${ca.name}' has a composite key, and external CA providers can't sign composite certificates. Sign it with a composite Infisical CA, or upload a certificate signed by your own composite root.`
+      });
     }
 
     // If a config already exists with a different type (e.g., auto-created "manual"), replace it

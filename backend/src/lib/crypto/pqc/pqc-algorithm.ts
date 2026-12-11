@@ -31,5 +31,11 @@ class PqcAlgorithm {
 }
 
 export const registerPqcAlgorithms = () => {
+  if (
+    container.isRegistered(diAlgorithm) &&
+    container.resolveAll(diAlgorithm).some((provider) => provider instanceof PqcAlgorithm)
+  ) {
+    return;
+  }
   container.registerSingleton(diAlgorithm, PqcAlgorithm);
 };

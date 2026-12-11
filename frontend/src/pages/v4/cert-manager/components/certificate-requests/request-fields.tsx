@@ -27,8 +27,13 @@ import type { TCustomExtensionRule } from "@app/hooks/api/certificatePolicies/ty
 import type { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithmToNameMap,
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityGroup,
-  getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSignatureIncompatibilityReason,
+  isAlgorithmUnavailableInFips,
+  isKeyUsageAllowedForKey,
   isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
@@ -400,7 +405,9 @@ const AlgorithmSelect = ({
   error,
   placeholder,
   disabledReason,
-  caKeyAlgorithm,
+  getIncompatibilityReason,
+  incompatibilityGroup,
+  fipsEnabled,
   hasPqc
 }: {
   label: string;
@@ -410,7 +417,9 @@ const AlgorithmSelect = ({
   error?: string;
   placeholder: string;
   disabledReason?: string;
-  caKeyAlgorithm?: string | null;
+  getIncompatibilityReason: (algorithm: string) => string | undefined;
+  incompatibilityGroup?: string;
+  fipsEnabled?: boolean;
   hasPqc: boolean;
 }) => {
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -424,14 +433,20 @@ const AlgorithmSelect = ({
         options={availableFirst(
           options.map((option) => {
             const gated = isPqcAlgorithm(option.value) && !hasPqc;
+            const fipsReason = isAlgorithmUnavailableInFips(option.value, fipsEnabled)
+              ? FIPS_UNAVAILABLE_ALGORITHM_REASON
+              : undefined;
             const reason = gated
-              ? undefined
-              : getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
+              ? fipsReason
+              : (fipsReason ?? getIncompatibilityReason(option.value));
+            let group: string | undefined;
+            if (fipsReason) group = "Not available in FIPS mode";
+            else if (reason) group = incompatibilityGroup ?? "Incompatible";
             return {
               value: option.value,
               label: option.label,
               disabledReason: reason,
-              group: reason ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined,
+              group,
               meta: gated ? "Enterprise" : undefined
             };
           })
@@ -464,7 +479,9 @@ export const AlgorithmSelectors = ({
   hideSignatureAlgorithm,
   keyDisabledReason,
   keyPlaceholder = "Select key algorithm",
-  caKeyAlgorithm
+  caKeyAlgorithm,
+  isExternalCa,
+  requiredKeyUsages
 }: {
   signatureOptions: AlgorithmOption[];
   keyOptions: AlgorithmOption[];
@@ -477,9 +494,13 @@ export const AlgorithmSelectors = ({
   keyDisabledReason?: string;
   keyPlaceholder?: string;
   caKeyAlgorithm?: string | null;
+  isExternalCa?: boolean;
+  requiredKeyUsages?: string[];
 }) => {
   const { data: subscription } = useV4Adapter("pkiPolicies").useSubscription(useOrgId());
+  const { data: serverConfig } = useV4Adapter("admin").useServerConfig();
   const hasPqc = Boolean(subscription?.pkiPqc);
+  const fipsEnabled = serverConfig?.fipsEnabled;
   return (
     <Grid columns={2} gap={16}>
       {!hideSignatureAlgorithm && (
@@ -490,7 +511,13 @@ export const AlgorithmSelectors = ({
           onChange={(value) => onChange({ signatureAlgorithm: value })}
           error={signatureError}
           placeholder="Select signature algorithm"
-          caKeyAlgorithm={caKeyAlgorithm}
+          getIncompatibilityReason={(algorithm) =>
+            getSignatureIncompatibilityReason(algorithm, caKeyAlgorithm, keyAlgorithm)
+          }
+          incompatibilityGroup={
+            caKeyAlgorithm ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : "Incompatible"
+          }
+          fipsEnabled={fipsEnabled}
           hasPqc={hasPqc}
         />
       )}
@@ -505,6 +532,12 @@ export const AlgorithmSelectors = ({
         error={keyError}
         placeholder={keyPlaceholder}
         disabledReason={keyDisabledReason}
+        getIncompatibilityReason={(algorithm) =>
+          getRequiredKeyUsageIncompatibilityReason(algorithm, requiredKeyUsages) ??
+          getCaKeyIncompatibilityReason(algorithm, caKeyAlgorithm, isExternalCa)
+        }
+        incompatibilityGroup="Incompatible"
+        fipsEnabled={fipsEnabled}
         hasPqc={hasPqc}
       />
     </Grid>
@@ -516,34 +549,50 @@ export const UsageChecks = ({
   options,
   required,
   value,
+  keyAlgorithm,
   onChange
 }: {
   legend: string;
   options: { value: string; label: string }[];
   required: string[];
   value: Record<string, boolean | undefined>;
+  keyAlgorithm?: string | null;
   onChange: (value: Record<string, boolean | undefined>) => void;
 }) => {
   if (options.length === 0) return null;
   const requiredSet = new Set(required);
+  const blockedUsages = options
+    .map(({ value: usage }) => usage)
+    .filter((usage) => !isKeyUsageAllowedForKey(keyAlgorithm, usage, required));
+  const blockedSet = new Set(blockedUsages);
   return (
     <FieldSet legend={legend}>
-      <Grid columns={2} gap={12}>
-        {options.map((option) => {
-          const isRequired = requiredSet.has(option.value);
-          return (
-            <Checkbox
-              key={option.value}
-              label={isRequired ? `${option.label} (required)` : option.label}
-              checked={isRequired || Boolean(value[option.value])}
-              disabled={isRequired}
-              onCheckedChange={(checked) =>
-                onChange({ ...value, [option.value]: checked === true })
-              }
-            />
-          );
-        })}
-      </Grid>
+      <Stack gap={12}>
+        <Grid columns={2} gap={12}>
+          {options.map((option) => {
+            const isRequired = requiredSet.has(option.value);
+            const isBlocked = blockedSet.has(option.value);
+            return (
+              <Checkbox
+                key={option.value}
+                label={isRequired ? `${option.label} (required)` : option.label}
+                checked={isRequired || (!isBlocked && Boolean(value[option.value]))}
+                disabled={isRequired || isBlocked}
+                onCheckedChange={(checked) => {
+                  if (isRequired || isBlocked) return;
+                  onChange({ ...value, [option.value]: checked === true });
+                }}
+              />
+            );
+          })}
+        </Grid>
+        {blockedUsages.length > 0 && (
+          <SmallText muted>
+            Post-quantum and composite keys can only sign, so encryption and key agreement usages
+            aren&apos;t available.
+          </SmallText>
+        )}
+      </Stack>
     </FieldSet>
   );
 };

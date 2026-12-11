@@ -937,7 +937,8 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
         .fn()
         .mockResolvedValue({ externalIdentifier: "ext-1", syncMetadata: { isDefault: true } }),
       addCertificates: vi.fn().mockResolvedValue([]),
-      updateSyncMetadata: vi.fn().mockResolvedValue(undefined)
+      updateSyncMetadata: vi.fn().mockResolvedValue(undefined),
+      clearSyncMetadataFlag: vi.fn().mockResolvedValue(undefined)
     };
     const pkiSyncDAL = {
       primaryNode: vi.fn().mockReturnValue(PRIMARY_NODE),
@@ -1070,7 +1071,7 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
       TX
     );
     expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-new", { isDefault: true }, TX);
-    expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-b", null, TX);
+    expect(certificateSyncDAL.clearSyncMetadataFlag).toHaveBeenCalledWith("sync-1", "isDefault", TX, ["cert-b"]);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledTimes(1);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledWith(
       [{ key: "current-tag", value: "v2", certificateId: "cert-new", orgId: "org-1" }],

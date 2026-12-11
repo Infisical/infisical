@@ -54,7 +54,7 @@ import {
   TextArea,
   Toggle
 } from "@app/components/v3";
-import { useProject, useSubscription } from "@app/context";
+import { useProject, useServerConfig, useSubscription } from "@app/context";
 import {
   CertDurationUnit,
   CertExtendedKeyUsageType,
@@ -92,7 +92,13 @@ import {
   useCreateCertificatePolicy,
   useUpdateCertificatePolicy
 } from "@app/hooks/api/certificatePolicies";
-import { isPqcAlgorithm } from "@app/hooks/api/certificates/constants";
+import {
+  COMPOSITE_KEY_ALGORITHMS,
+  getAlgorithmDisplayName,
+  isAlgorithmUnavailableInFips,
+  isPqcAlgorithm,
+  NON_SIGNING_KEY_USAGES
+} from "@app/hooks/api/certificates/constants";
 
 import { RequestReferenceCombobox } from "../../../components/RequestReferenceCombobox";
 import { PkiDocsUrls } from "../../../pki-docs-urls";
@@ -239,7 +245,8 @@ const SIGNATURE_ALGORITHMS = [
   "SHA512-ECDSA",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 const KEY_ALGORITHMS = [
@@ -251,7 +258,8 @@ const KEY_ALGORITHMS = [
   "ECDSA-P521",
   "ML-DSA-44",
   "ML-DSA-65",
-  "ML-DSA-87"
+  "ML-DSA-87",
+  ...COMPOSITE_KEY_ALGORITHMS
 ] as const;
 
 const STEPS = [
@@ -281,7 +289,7 @@ const STEPS = [
     subtitle: "Restrict the signature and key algorithms certificates may use.",
     rightLabel: "ALGORITHMS",
     rightDescription:
-      "By default, any signature and key algorithm is accepted. Enable a restriction to limit issuance to the algorithms you approve. Requests using any other algorithm of that kind are rejected."
+      "By default, any signature and key algorithm is accepted. Enable a restriction to limit issuance to the algorithms you approve. Requests using any other algorithm of that kind are rejected. To require that every certificate under this policy has a composite key and a composite signature, enable both the signature and key restrictions and allow only composite algorithms in each."
   },
   {
     name: "Key Usages",
@@ -503,6 +511,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
   ) => {
     const { currentProject } = useProject();
     const { subscription } = useSubscription();
+    const { config } = useServerConfig();
     const { openUpgradeGate, upgradeGate } = useUpgradeGate();
     const createPolicy = useCreateCertificatePolicy();
     const updatePolicy = useUpdateCertificatePolicy();
@@ -1098,6 +1107,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
       const next = checked ? [...current, value] : current.filter((v) => v !== value);
       setValue(fieldName, { [key]: next } as never);
       clearError(fieldName === "signatureAlgorithm" ? "signature" : "keyAlgorithm");
+      if (fieldName === "keyAlgorithm") clearError("keyUsages");
       markCustomPreset();
     };
 
@@ -1153,6 +1163,20 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         if (restrictKeyAlg && !watchedKeyAlgs.length) {
           stepErrors.keyAlgorithm =
             "Select at least one key algorithm, or turn off the restriction.";
+        }
+      }
+
+      if (stepIndex === 3 && restrictKeyUsages && restrictKeyAlg) {
+        const requiredNonSigning = (watchedKeyUsages.requiredUsages ?? []).filter((usage) =>
+          NON_SIGNING_KEY_USAGES.includes(usage)
+        );
+        if (
+          requiredNonSigning.length &&
+          watchedKeyAlgs.length &&
+          watchedKeyAlgs.every((algorithm) => isPqcAlgorithm(algorithm))
+        ) {
+          const usages = requiredNonSigning.map((usage) => formatKeyUsage(usage)).join(", ");
+          stepErrors.keyUsages = `Post-quantum and composite keys can only sign, so no certificate can meet a policy that allows only those key algorithms and requires ${usages}. Stop requiring ${usages}, or allow a classical key algorithm on the Algorithms step.`;
         }
       }
 
@@ -1242,6 +1266,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 id={`${fieldName}-${alg}`}
                 variant="project"
                 isChecked={isSelected}
+                isDisabled={!isSelected && isAlgorithmUnavailableInFips(alg, config.fipsEnabled)}
                 onCheckedChange={(checked) => {
                   if (isPqcGated && checked) {
                     openUpgradeGate({
@@ -1257,8 +1282,11 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 htmlFor={`${fieldName}-${alg}`}
                 className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
               >
-                {alg}
+                {getAlgorithmDisplayName(alg)}
                 {isPqcGated && <Badge variant="info">Enterprise</Badge>}
+                {isAlgorithmUnavailableInFips(alg, config.fipsEnabled) && (
+                  <span className="text-xs text-muted">Not available in FIPS mode</span>
+                )}
               </label>
             </div>
           );
@@ -1624,6 +1652,7 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                 setRestrictKeyAlg(enabled);
                 if (!enabled) setValue("keyAlgorithm", { allowedKeyTypes: [] });
                 clearError("keyAlgorithm");
+                clearError("keyUsages");
                 markCustomPreset();
               }}
             >

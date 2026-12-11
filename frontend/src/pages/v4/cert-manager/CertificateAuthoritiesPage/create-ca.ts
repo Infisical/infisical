@@ -1,39 +1,18 @@
 import { format } from "date-fns";
 
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
+import { isKeyAlgorithmSupportedByKeySource } from "@app/hooks/api/ca/keyAlgorithms";
 import { DEFAULT_CRL_VALIDITY_DAYS } from "@app/hooks/api/ca/types";
+import {
+  FIPS_UNAVAILABLE_ALGORITHM_REASON,
+  isAlgorithmUnavailableInFips
+} from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 import { slugSchema } from "@app/lib/schemas";
 
 import type { CaPlan } from "../../data/certificate-authorities/contract";
 import { type CrlUrl, crlUrlErrors, crlValidityIssue, type FieldErrors, firstIssue } from "./crl";
-
-const KEY_SOURCE_ALGORITHMS: Partial<Record<CertKeySource, readonly CertKeyAlgorithm[]>> = {
-  [CertKeySource.Hsm]: [
-    CertKeyAlgorithm.RSA_2048,
-    CertKeyAlgorithm.RSA_4096,
-    CertKeyAlgorithm.ECDSA_P256,
-    CertKeyAlgorithm.ECDSA_P384,
-    CertKeyAlgorithm.ML_DSA_44,
-    CertKeyAlgorithm.ML_DSA_65,
-    CertKeyAlgorithm.ML_DSA_87
-  ],
-  [CertKeySource.AwsKms]: [
-    CertKeyAlgorithm.RSA_2048,
-    CertKeyAlgorithm.RSA_3072,
-    CertKeyAlgorithm.RSA_4096,
-    CertKeyAlgorithm.ECDSA_P256,
-    CertKeyAlgorithm.ECDSA_P384,
-    CertKeyAlgorithm.ECDSA_P521,
-    CertKeyAlgorithm.ML_DSA_44,
-    CertKeyAlgorithm.ML_DSA_65,
-    CertKeyAlgorithm.ML_DSA_87
-  ]
-};
-
-export const supports = (source: CertKeySource, algorithm: CertKeyAlgorithm) =>
-  KEY_SOURCE_ALGORITHMS[source]?.includes(algorithm) ?? true;
 
 export const KEY_SOURCE_DESCRIPTIONS: Record<CertKeySource, string> = {
   [CertKeySource.Infisical]: "Infisical generates and manages the CA key pair.",
@@ -101,17 +80,22 @@ export const validateSubject = (draft: CaDraft): FieldErrors => ({
   )
 });
 
-export const validateKey = (draft: CaDraft): FieldErrors => {
+export const validateKey = (draft: CaDraft, fipsEnabled?: boolean): FieldErrors => {
   const hsm = draft.keySource === CertKeySource.Hsm;
   const kms = draft.keySource === CertKeySource.AwsKms;
   return {
     hsmConnectorId: required(hsm && !draft.hsmConnectorId, "Pick an HSM connector"),
     appConnectionId: required(kms && !draft.appConnectionId, "Pick an AWS connection"),
     region: required(kms && !draft.region, "Pick an AWS region"),
-    keyAlgorithm: required(
-      !supports(draft.keySource, draft.keyAlgorithm),
-      "The selected key source doesn't support this algorithm"
-    ),
+    keyAlgorithm:
+      required(
+        !isKeyAlgorithmSupportedByKeySource(draft.keySource, draft.keyAlgorithm),
+        "The selected key source doesn't support this algorithm"
+      ) ??
+      required(
+        isAlgorithmUnavailableInFips(draft.keyAlgorithm, fipsEnabled),
+        FIPS_UNAVAILABLE_ALGORITHM_REASON
+      ),
     notAfter: required(
       draft.type === InternalCaType.ROOT && Number.isNaN(new Date(draft.notAfter).getTime()),
       "Enter a valid expiry date"

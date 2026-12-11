@@ -1,5 +1,7 @@
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, webcrypto } from "node:crypto";
 
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import forge from "node-forge";
@@ -13,8 +15,11 @@ import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   assertCertificateNotRevoked,
+  assertSignatureAlgorithmsMatch,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
+  containsCompositeCertificate,
+  extractCertificateAlgorithms,
   extractCertificateFields,
   extractExternallyIssuedCertificateFields,
   generatePkcs12FromCertificate,
@@ -28,7 +33,13 @@ import {
   resolveCertificateStatus,
   resolveCurrentCertificateStatus
 } from "./certificate-fns";
-import { CertExtendedKeyUsage, CertKeyUsage, CertStatus } from "./certificate-types";
+import {
+  CertExtendedKeyUsage,
+  CertKeyAlgorithm,
+  CertKeyUsage,
+  CertSignatureAlgorithm,
+  CertStatus
+} from "./certificate-types";
 
 describe("normalizeThumbprint", () => {
   const sha1Hex = "a".repeat(40);
@@ -960,5 +971,86 @@ describe("generatePkcs12FromCertificate", () => {
         alias: "leaf"
       })
     ).rejects.toThrow("Password is required for PKCS12 keystore generation");
+  });
+});
+
+describe("assertSignatureAlgorithmsMatch", () => {
+  test("refuses a certificate whose outer signature algorithm differs from the signed one", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=Signer",
+      serialNumber: "01",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(certificate.rawData, Certificate);
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const relabelled = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(() => assertSignatureAlgorithmsMatch([certificate])).not.toThrow();
+    expect(() => assertSignatureAlgorithmsMatch([certificate, relabelled])).toThrow(BadRequestError);
+  });
+
+  test("refuses a certificate with NULL parameters on matching composite signature algorithms or composite public key", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const base = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=Composite",
+      serialNumber: "02",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asnNull = new Uint8Array([0x05, 0x00]).buffer;
+
+    const withSigParams = AsnConvert.parse(base.rawData, Certificate);
+    withSigParams.tbsCertificate.signature = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    withSigParams.signatureAlgorithm = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    expect(() =>
+      assertSignatureAlgorithmsMatch([new x509.X509Certificate(AsnConvert.serialize(withSigParams))])
+    ).toThrow(BadRequestError);
+
+    const withSpkiParams = AsnConvert.parse(base.rawData, Certificate);
+    withSpkiParams.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({
+      algorithm: "1.3.6.1.5.5.7.6.45",
+      parameters: asnNull
+    });
+    expect(() =>
+      assertSignatureAlgorithmsMatch([new x509.X509Certificate(AsnConvert.serialize(withSpkiParams))])
+    ).toThrow(BadRequestError);
+  });
+
+  test("identifies composite key and signature algorithms by OID without PQC OpenSSL registration", async () => {
+    const alg = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+    const keys = (await webcrypto.subtle.generateKey(alg, true, ["sign", "verify"])) as CryptoKeyPair;
+    const base = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=CompositeOID",
+      serialNumber: "03",
+      notBefore: new Date(),
+      notAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      signingAlgorithm: alg,
+      keys
+    });
+    const asn = AsnConvert.parse(base.rawData, Certificate);
+    asn.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.tbsCertificate.signature = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    asn.signatureAlgorithm = new AlgorithmIdentifier({ algorithm: "1.3.6.1.5.5.7.6.45" });
+    const compositeCert = new x509.X509Certificate(AsnConvert.serialize(asn));
+
+    expect(extractCertificateAlgorithms(compositeCert)).toEqual({
+      keyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512,
+      signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+    expect(containsCompositeCertificate(compositeCert.toString("pem"))).toBe(true);
   });
 });

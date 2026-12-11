@@ -97,16 +97,33 @@ export const opensslDerivePublicKey = async (privateDer: Buffer): Promise<Buffer
   });
 };
 
-export const opensslSign = async (privateDer: Buffer, data: Buffer): Promise<Buffer<ArrayBuffer>> => {
+const contextArgs = (context?: string) => (context ? ["-pkeyopt", `context-string:${context}`] : []);
+
+export const opensslSign = async (privateDer: Buffer, data: Buffer, context?: string): Promise<Buffer<ArrayBuffer>> => {
   return withTempDir(async (dir) => {
     const keyPath = join(dir, "key.der");
     const dataPath = join(dir, "data.bin");
     await Promise.all([writeFile(keyPath, privateDer, { mode: 0o600 }), writeFile(dataPath, data, { mode: 0o600 })]);
-    return execOpenSSLOrThrow(["pkeyutl", "-sign", "-inkey", keyPath, "-keyform", "DER", "-in", dataPath]);
+    return execOpenSSLOrThrow([
+      "pkeyutl",
+      "-sign",
+      "-inkey",
+      keyPath,
+      "-keyform",
+      "DER",
+      "-in",
+      dataPath,
+      ...contextArgs(context)
+    ]);
   });
 };
 
-export const opensslVerify = async (publicDer: Buffer, signature: Buffer, data: Buffer): Promise<boolean> => {
+export const opensslVerify = async (
+  publicDer: Buffer,
+  signature: Buffer,
+  data: Buffer,
+  context?: string
+): Promise<boolean> => {
   return withTempDir(async (dir) => {
     const keyPath = join(dir, "pub.der");
     const sigPath = join(dir, "sig.bin");
@@ -131,7 +148,8 @@ export const opensslVerify = async (publicDer: Buffer, signature: Buffer, data: 
       "-sigfile",
       sigPath,
       "-in",
-      dataPath
+      dataPath,
+      ...contextArgs(context)
     ]);
     if (code === 0) return true;
 

@@ -228,6 +228,7 @@ const inventoryColumns = (
     id: "algorithm",
     header: "Algorithm",
     width: 104,
+    text: (r) => algorithmLabel(r.keyAlgorithm),
     render: (r) => algorithmLabel(r.keyAlgorithm)
   },
   {

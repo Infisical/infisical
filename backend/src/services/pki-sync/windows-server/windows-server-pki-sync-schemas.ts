@@ -26,7 +26,7 @@ import {
   UpdatePkiSyncFiltersField
 } from "@app/services/pki-sync/pki-sync-schemas";
 
-import { WINDOWS_SERVER_NAMING } from "./windows-server-pki-sync-constants";
+import { WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT, WINDOWS_SERVER_NAMING } from "./windows-server-pki-sync-constants";
 
 // Accepts only a local drive-letter path (C:\...). UNC paths (\\server\share) are rejected: a
 // UNC destination would make the target host authenticate to, and write private key material to, an
@@ -88,7 +88,7 @@ export const WindowsServerPkiSyncOptionsSchema = z.object({
   canRemoveCertificates: z.boolean().default(false),
   includeRootCa: z.boolean().default(false),
   includePrivateKey: z.boolean().default(true),
-  exportFormat: z.nativeEnum(PkiSyncExportFormat).default(PkiSyncExportFormat.Pkcs12),
+  exportFormat: z.nativeEnum(PkiSyncExportFormat).default(WINDOWS_SERVER_DEFAULT_EXPORT_FORMAT),
   pemCertificateExtension: z.nativeEnum(PemCertificateExtension).default(PemCertificateExtension.Pem),
   combineCertificateChain: z.boolean().default(false),
   keystoreAlias: KeystoreAliasSchema,

@@ -541,6 +541,27 @@ const bindCertToServerSslProfile = async (
   });
 };
 
+const buildRetainedServerSslProfileReason = (targetName: string, profileName: string) =>
+  `Uploaded to F5 BIG-IP as "${targetName}" but not bound to the Server SSL profile "${profileName}". The profile keeps its current certificate until that certificate expires or is revoked, because its renewal is a composite ML-DSA certificate, which F5 BIG-IP doesn't support. To bind this one sooner, revoke the current certificate, then run the sync (it runs on its own when auto-sync is on).`;
+
+const getServerSslProfileCertPath = async (
+  session: TF5BigIpSession,
+  partition: string,
+  profileName: string
+): Promise<string | undefined> => {
+  try {
+    const profile = await session.makeRequest<TServerSslProfileBinding>({
+      method: "GET",
+      url: `${session.baseUrl}${SERVER_SSL_PROFILE_ENDPOINT}/${buildEncodedObjectId(partition, profileName)}`,
+      headers: session.headers
+    });
+    return profile?.cert;
+  } catch (error: unknown) {
+    if (error instanceof AxiosError && error.response?.status === 404) return undefined;
+    throw error;
+  }
+};
+
 const bindCertToProfile = async (
   session: TF5BigIpSession,
   partition: string,
@@ -785,6 +806,7 @@ export const f5BigIpPkiSyncFactory = ({
           }
 
           const certificatesToUpload: Array<{
+            certName: string;
             targetName: string;
             cert: string;
             privateKey: string;
@@ -871,6 +893,7 @@ export const f5BigIpPkiSyncFactory = ({
             }
 
             certificatesToUpload.push({
+              certName,
               targetName,
               cert,
               privateKey,
@@ -881,7 +904,22 @@ export const f5BigIpPkiSyncFactory = ({
             });
           }
 
+          const retainedNames = pkiSync.retainedDestinationIdentifiers;
+          let isProfileCertificateRetained = false;
+          if (
+            certificatesToUpload.length &&
+            profileType === F5BigIpProfileType.ServerSsl &&
+            profileName &&
+            retainedNames?.size
+          ) {
+            const boundCertPath = await getServerSslProfileCertPath(session, partition, profileName);
+            isProfileCertificateRetained = [...retainedNames].some(
+              (name) => buildPartitionedPath(partition, name) === boundCertPath
+            );
+          }
+
           for (const {
+            certName,
             targetName,
             cert,
             privateKey,
@@ -911,7 +949,11 @@ export const f5BigIpPkiSyncFactory = ({
                 await cleanupUploadedSourceFile(session, certFileName(chainName));
               }
 
-              if (profileType !== F5BigIpProfileType.None && profileName) {
+              const unboundReason =
+                isProfileCertificateRetained && profileName
+                  ? buildRetainedServerSslProfileReason(targetName, profileName)
+                  : undefined;
+              if (profileType !== F5BigIpProfileType.None && profileName && !unboundReason) {
                 await bindCertToProfile(
                   session,
                   partition,
@@ -936,12 +978,15 @@ export const f5BigIpPkiSyncFactory = ({
                 );
 
                 if (existingCertSync) {
+                  let lastSyncMessage = `Synced certificate to F5 BIG-IP as "${targetName}" in partition "${partition}"`;
+                  if (unboundReason) lastSyncMessage = unboundReason;
+                  else if (isUpdate) {
+                    lastSyncMessage = `Updated certificate on F5 BIG-IP as "${targetName}" in partition "${partition}"`;
+                  }
                   await certificateSyncDAL.updateById(existingCertSync.id, {
                     externalIdentifier: targetName,
-                    syncStatus: CertificateSyncStatus.Succeeded,
-                    lastSyncMessage: isUpdate
-                      ? `Updated certificate on F5 BIG-IP as "${targetName}" in partition "${partition}"`
-                      : `Synced certificate to F5 BIG-IP as "${targetName}" in partition "${partition}"`,
+                    syncStatus: unboundReason ? CertificateSyncStatus.Failed : CertificateSyncStatus.Succeeded,
+                    lastSyncMessage,
                     lastSyncedAt: new Date()
                   });
                 } else {
@@ -958,7 +1003,11 @@ export const f5BigIpPkiSyncFactory = ({
                 }
               }
 
-              uploaded += 1;
+              if (unboundReason) {
+                skippedCertificates.push({ name: certName, reason: unboundReason });
+              } else {
+                uploaded += 1;
+              }
 
               logger.info(
                 `F5 BIG-IP PKI sync [syncId=${pkiSync.id}]: ${isUpdate ? "updated" : "uploaded"} certificate "${targetName}" on ${credentials.hostname}`
@@ -998,6 +1047,7 @@ export const f5BigIpPkiSyncFactory = ({
               if (
                 syncRecord.externalIdentifier &&
                 !activeExternalIdentifiers.has(syncRecord.externalIdentifier) &&
+                !pkiSync.retainedDestinationIdentifiers?.has(syncRecord.externalIdentifier) &&
                 existingCertNames.has(syncRecord.externalIdentifier)
               ) {
                 certNamesToRemove.add(syncRecord.externalIdentifier);
@@ -1011,6 +1061,7 @@ export const f5BigIpPkiSyncFactory = ({
                 if (
                   managedCertNamePattern.test(certName) &&
                   !activeExternalIdentifiers.has(certName) &&
+                  !pkiSync.retainedDestinationIdentifiers?.has(certName) &&
                   !certNamesToRemove.has(certName) &&
                   !certName.endsWith(F5_BIG_IP_CHAIN_SUFFIX)
                 ) {

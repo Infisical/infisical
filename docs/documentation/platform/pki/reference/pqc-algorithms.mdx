@@ -1,7 +1,7 @@
 ---
 title: "Post-quantum cryptography (PQC)"
 sidebarTitle: "Post-quantum algorithms"
-description: "Learn about Infisical's support for post-quantum cryptographic algorithms in certificate management."
+description: "Learn about the post-quantum and composite ML-DSA algorithms available for certificate authorities and certificates."
 ---
 
 ## What is post-quantum cryptography?
@@ -26,6 +26,31 @@ ML-DSA (formerly known as CRYSTALS-Dilithium) is a lattice-based digital signatu
 ML-DSA is the recommended PQC algorithm for most use cases due to its efficient key generation, signing, and verification performance.
 </Note>
 
+### Composite ML-DSA
+
+[RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) defines composite keys, which pair an ML-DSA key with a classical ECDSA, RSA, or Ed25519 key. A composite signature holds one signature from each key, and the composite signature is valid only if both verify. If someone breaks one of the two algorithms, the other signature still protects the certificate.
+
+<Note>
+Few clients can verify composite signatures, and TLS libraries don't accept composite certificate chains yet. Before you create a composite CA, check that the clients that verify your certificates support composite ML-DSA.
+</Note>
+
+The following composite combinations are available:
+
+| Combination | API value | OID | Key sources |
+| --- | --- | --- | --- |
+| ML-DSA-87 + ECDSA P384 | `MLDSA87-ECDSA-P384-SHA512` | `1.3.6.1.5.5.7.6.49` | Infisical, HSM, AWS KMS |
+| ML-DSA-65 + ECDSA P256 | `MLDSA65-ECDSA-P256-SHA512` | `1.3.6.1.5.5.7.6.45` | Infisical, HSM, AWS KMS |
+| ML-DSA-44 + ECDSA P256 | `MLDSA44-ECDSA-P256-SHA256` | `1.3.6.1.5.5.7.6.40` | Infisical, HSM, AWS KMS |
+| ML-DSA-65 + RSA 3072 | `MLDSA65-RSA3072-PSS-SHA512` | `1.3.6.1.5.5.7.6.41` | Infisical, AWS KMS |
+| ML-DSA-65 + Ed25519 | `MLDSA65-Ed25519-SHA512` | `1.3.6.1.5.5.7.6.48` | Infisical, AWS KMS |
+| ML-DSA-44 + Ed25519 | `MLDSA44-Ed25519-SHA512` | `1.3.6.1.5.5.7.6.39` | Infisical, AWS KMS |
+
+Creating an ML-DSA or composite CA has these requirements:
+
+- The [Enterprise plan](https://infisical.com/pricing)
+- If your instance runs in [FIPS mode](/self-hosting/guides/production-hardening#fips-140-3-compliance), the Ed25519 combinations aren't available
+- An [HSM-backed composite CA](/documentation/platform/pki/ca/private-ca#hsm-backed-internal-cas) also needs a PKCS#11 driver that accepts an ML-DSA signing context
+
 ## SLH-DSA
 
 SLH-DSA (stateless hash-based digital signature algorithm, formerly known as SPHINCS+) is a hash-based digital signature scheme standardized in [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). [Certificate discovery](/documentation/platform/pki/discovery/overview) recognizes SLH-DSA certificates, and the certificate inventory counts them as post-quantum.
@@ -40,35 +65,95 @@ You can create a Certificate Authority with a PQC key algorithm through the Infi
 
 <Tabs>
   <Tab title="Infisical UI">
-    When creating a new Internal CA, select one of the ML-DSA variants from the **Key Algorithm** dropdown:
+    When creating a new Internal CA, set **Key type** to **Post-quantum**, then select one of the ML-DSA variants from **Key algorithm**:
     - **ML-DSA-44** for NIST Level 2 security
     - **ML-DSA-65** for NIST Level 3 security
     - **ML-DSA-87** for NIST Level 5 security
+
+    For a composite CA, set **Key type** to **Composite**, then select one of the [composite combinations](#composite-ml-dsa) from **Key algorithm**.
   </Tab>
   <Tab title="API">
-    When creating a CA via the API, set the `keyAlgorithm` field to one of:
+    When creating an internal CA via the API, set `configuration.keyAlgorithm` to one of:
     - `ML-DSA-44`
     - `ML-DSA-65`
     - `ML-DSA-87`
+    - One of the [composite combinations](#composite-ml-dsa), such as `MLDSA87-ECDSA-P384-SHA512`
 
     ```bash
     curl --request POST \
-      --url https://your-infisical-instance.com/api/v1/pki/ca \
+      --url https://your-infisical-instance.com/api/v1/cert-manager/ca/internal \
       --header 'Authorization: Bearer <access-token>' \
       --header 'Content-Type: application/json' \
       --data '{
-        "type": "root",
-        "commonName": "My PQC Root CA",
-        "keyAlgorithm": "ML-DSA-65",
-        "notAfter": "2035-01-01"
+        "name": "my-pqc-root-ca",
+        "status": "active",
+        "configuration": {
+          "type": "root",
+          "commonName": "My PQC Root CA",
+          "keyAlgorithm": "ML-DSA-65",
+          "maxPathLength": -1,
+          "notAfter": "2035-01-01T00:00:00Z"
+        }
       }'
     ```
   </Tab>
 </Tabs>
 
+### Issue your first composite certificate
+
+After you create a composite CA, issue a certificate from it:
+
+<Steps>
+  <Step>
+    Create a [certificate policy](/documentation/platform/pki/settings/policies) that allows your CA's combination, such as **ML-DSA-65 + ECDSA P256**, as both a key algorithm and a signature algorithm.
+  </Step>
+  <Step>
+    Create a [certificate profile](/documentation/platform/pki/settings/profiles) that issues from the composite CA and uses that policy. In the profile defaults, set both the key algorithm and the signature algorithm to the same combination, such as **ML-DSA-65 + ECDSA P256**.
+  </Step>
+  <Step>
+    Attach the profile to an Application, then turn on [API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) for that profile in the Application.
+  </Step>
+  <Step>
+    [Request a certificate](/documentation/platform/pki/applications/certificates#issuing-certificates) from the Application and select the profile. Choose **Managed** so Infisical generates the key from the profile defaults. If the profile has no algorithm defaults, set the key algorithm and the signature algorithm in the request.
+  </Step>
+  <Step>
+    Open the issued certificate and check that its key algorithm and signature algorithm are the composite combination.
+  </Step>
+</Steps>
+
 ## Key differences from classical algorithms
 
 When using PQC algorithms, keep the following constraints in mind:
 
-- **Signature-only**: PQC algorithms are digital signature algorithms. Key usages like `keyEncipherment`, `keyAgreement`, and `dataEncipherment` aren't valid for PQC certificates. Requesting these usages will return an error.
+- **Signature-only**: PQC and composite keys only sign, so a request for **Key Encipherment**, **Data Encipherment**, **Key Agreement**, **Encipher Only**, or **Decipher Only** returns an error
 - **Larger keys and signatures**: PQC keys and signatures are significantly larger than RSA/ECDSA equivalents. Plan for increased certificate sizes in bandwidth-constrained environments.
+
+## Composite certificate rules
+
+Composite CAs and certificates follow these rules.
+
+### Certificate authorities
+
+- A composite intermediate CA needs a composite parent CA, including an external parent CA that signs its CSR
+- A composite intermediate CA can't be signed through an external CA provider such as Venafi or Active Directory Certificate Services, because those providers don't issue composite certificates
+- To sign a composite intermediate CA, use a composite internal CA, or download its CSR and sign it with your own composite root CA (importing the signed certificate needs a plan that includes externally signed intermediate CAs)
+- A composite CA signs its certificates, CRLs, and OCSP responses with composite signatures
+- A composite CA can't import a cross-signed certificate from a classical CA, because the classical issuer would add a classical link to the chain of every certificate the CA issues
+- Every CA in the chain you import with a composite intermediate CA's certificate must have a composite key, for the same reason
+- The topmost certificate in that imported chain must have a composite signature (you can still leave out the root CA)
+- An existing CA can't switch to a composite key, so create a new CA hierarchy for composite certificates
+
+### Issuing
+
+- Only a composite CA, or a self-signed certificate profile, can issue a certificate with a composite key
+- A composite CA can also issue RSA, ECDSA, and ML-DSA certificates if the [certificate policy](/documentation/platform/pki/settings/policies) allows those key algorithms and the CA's composite signature algorithm
+- If a profile on a composite CA has a default **Key Encipherment**, **Data Encipherment**, **Key Agreement**, **Encipher Only**, or **Decipher Only** usage, requests that use it must ask for a classical key, because post-quantum and composite keys can only sign: RSA for **Key Encipherment** or **Data Encipherment**, and ECDSA for **Key Agreement**, including with **Encipher Only** or **Decipher Only**
+- On such a profile with no default key algorithm, a request that sets none gets a composite key from the CA and fails
+
+### Export, enrollment, and syncs
+
+- Infisical exports certificates with a composite certificate anywhere in their chain as PEM only
+- [SCEP enrollment](/documentation/platform/pki/applications/enrollment-methods/scep) can't use a composite CA, or a CA with a composite certificate anywhere in its chain, because SCEP clients only support RSA and ECDSA
+- Only the [Linux server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [Windows Server](/documentation/platform/pki/applications/certificate-syncs/windows-server), [AWS Secrets Manager](/documentation/platform/pki/applications/certificate-syncs/aws-secrets-manager), and [Chef](/documentation/platform/pki/applications/certificate-syncs/chef) certificate syncs deliver composite certificates, and only in PEM format
+- Certificate syncs treat every certificate with a composite certificate anywhere in its chain as a composite certificate, including RSA, ECDSA, and ML-DSA certificates, so other certificate syncs skip them
+- When a sync skips a renewal, the destination keeps the entry or files of the last certificate the sync delivered in that renewal chain until that certificate expires, is revoked, or is deleted, and certificate removal applies to every other certificate in the sync

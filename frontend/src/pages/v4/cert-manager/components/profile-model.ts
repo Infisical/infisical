@@ -12,8 +12,11 @@ import {
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getSelfSignedIssuedKeyAlgorithm,
+  isKeyUsageAllowedForKey,
   KEY_USAGES_OPTIONS,
-  SIGNATURE_ALGORITHMS_OPTIONS
+  SIGNATURE_ALGORITHMS_OPTIONS,
+  toAlgorithmOptions
 } from "@app/hooks/api/certificates/constants";
 
 import {
@@ -176,21 +179,12 @@ export const policyConstraintsOf = (policy: TCertificatePolicy): PolicyConstrain
       : EXTENDED_KEY_USAGES_OPTIONS.map((option) => option.value),
     requiredKeyUsages: policy.keyUsages?.required ?? [],
     requiredExtendedKeyUsages: policy.extendedKeyUsages?.required ?? [],
-    signatureAlgorithms: policy.algorithms?.signature?.length
-      ? policy.algorithms.signature.map((algorithm) => {
-          const value = signatureToApi(algorithm);
-          return { value, label: value };
-        })
-      : SIGNATURE_ALGORITHMS_OPTIONS.map((option) => ({
-          value: option.value as string,
-          label: option.label
-        })),
-    keyAlgorithms: policy.algorithms?.keyAlgorithm?.length
-      ? policy.algorithms.keyAlgorithm.map((algorithm) => {
-          const value = keyToApi(algorithm);
-          return { value, label: value };
-        })
-      : certKeyAlgorithms.map((option) => ({ value: option.value as string, label: option.label })),
+    signatureAlgorithms: toAlgorithmOptions(
+      policy.algorithms?.signature,
+      signatureToApi,
+      SIGNATURE_ALGORITHMS_OPTIONS
+    ),
+    keyAlgorithms: toAlgorithmOptions(policy.algorithms?.keyAlgorithm, keyToApi, certKeyAlgorithms),
     subjectTypes: policy.subject
       ? unique(policy.subject.map((rule) => rule.type as SubjectType))
       : SUBJECT_TYPES,
@@ -216,25 +210,35 @@ export const defaultsToApi = (
     externalAdcs,
     customExtensions,
     fixedTtlDays,
-    signatureAlgorithm
+    signatureAlgorithm,
+    keyAlgorithm,
+    isSelfSigned = false
   }: {
     constraints?: PolicyConstraints;
     externalAdcs: boolean;
     customExtensions: boolean;
     fixedTtlDays?: number;
     signatureAlgorithm: string;
+    keyAlgorithm: string;
+    isSelfSigned?: boolean;
   }
 ): TCertificateProfileDefaults | null => {
   const result: TCertificateProfileDefaults = {};
   const ttl = fixedTtlDays ?? Number.parseInt(defaults.ttlDays, 10);
   if (!externalAdcs && ttl > 0) result.ttlDays = ttl;
   if (!externalAdcs && signatureAlgorithm) result.signatureAlgorithm = signatureAlgorithm;
-  if (defaults.keyAlgorithm) result.keyAlgorithm = defaults.keyAlgorithm;
+  if (keyAlgorithm) result.keyAlgorithm = keyAlgorithm;
   if (!externalAdcs) {
     const requiredKeyUsages = constraints?.requiredKeyUsages ?? [];
     const requiredExtended = constraints?.requiredExtendedKeyUsages ?? [];
-    if (defaults.keyUsages || requiredKeyUsages.length)
-      result.keyUsages = unique([...(defaults.keyUsages ?? []), ...requiredKeyUsages]);
+    const usageKeyAlgorithm = isSelfSigned
+      ? getSelfSignedIssuedKeyAlgorithm(keyAlgorithm, signatureAlgorithm)
+      : keyAlgorithm;
+    const filteredKeyUsages = defaults.keyUsages?.filter((usage) =>
+      isKeyUsageAllowedForKey(usageKeyAlgorithm, usage, requiredKeyUsages)
+    );
+    if (filteredKeyUsages?.length || requiredKeyUsages.length)
+      result.keyUsages = unique([...(filteredKeyUsages ?? []), ...requiredKeyUsages]);
     if (defaults.extendedKeyUsages || requiredExtended.length)
       result.extendedKeyUsages = unique([
         ...(defaults.extendedKeyUsages ?? []),

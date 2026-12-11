@@ -1,4 +1,12 @@
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import * as x509 from "@peculiar/x509";
+
 import { crypto } from "@app/lib/crypto/cryptography";
+import { initializePqcSupport } from "@app/lib/crypto/pqc";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 
 import { PkiSync } from "./pki-sync-enums";
 import { PkiSyncExportFormat } from "./pki-sync-export-fns";
@@ -10,8 +18,28 @@ import {
   getPkiSyncProviderCapabilities,
   listPkiSyncOptions,
   matchesCertificateNameSchema,
-  parsePkiSyncErrorMessage
+  parsePkiSyncErrorMessage,
+  PkiSyncFns
 } from "./pki-sync-fns";
+
+const { providerSyncCertificates } = vi.hoisted(() => ({ providerSyncCertificates: vi.fn() }));
+
+vi.mock("./aws-certificate-manager/aws-certificate-manager-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  awsCertificateManagerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
+vi.mock("./linux-server/linux-server-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  linuxServerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
+vi.mock("./windows-server/windows-server-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  windowsServerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
+vi.mock("./netscaler/netscaler-pki-sync-fns", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  netScalerPkiSyncFactory: () => ({ syncCertificates: providerSyncCertificates })
+}));
 
 // A dash-stripped UUID (what {{certificateId}}, {{profileId}}, {{applicationId}} resolve to).
 const HEX = "550e8400e29b41d4a716446655440000";
@@ -411,5 +439,593 @@ describe("listPkiSyncOptions", () => {
   test("lists no unsupported formats outside FIPS mode", () => {
     vi.spyOn(crypto, "isFipsModeEnabled").mockReturnValue(false);
     expect(optionFor(PkiSync.LinuxServer)).not.toHaveProperty("unsupportedExportFormats");
+  });
+});
+
+describe("PkiSyncFns.syncCertificates with composite certificates", () => {
+  const certificates: Record<
+    string,
+    { cert: string; privateKey: string; fullCertificateChain?: string; certificateId?: string }
+  > = {};
+
+  let isPqcOpensslAvailable = false;
+
+  beforeAll(async () => {
+    await initializePqcSupport();
+    isPqcOpensslAvailable = await verifyPqcOpenSSLAvailability();
+    const { tests } = JSON.parse(
+      readFileSync(join(__dirname, "../../lib/crypto/pqc/composite/fixtures/rfc10073-vectors.json"), "utf8")
+    ) as { tests: { tcId: string; x5c: string }[] };
+    const compositeDer = Buffer.from(tests.find(({ tcId }) => tcId === "id-MLDSA44-ECDSA-P256-SHA256")!.x5c, "base64");
+    const keys = (await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ])) as CryptoKeyPair;
+    const classical = await x509.X509CertificateGenerator.createSelfSigned({
+      name: "CN=classical.example.com",
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+    certificates.composite = {
+      cert: new x509.X509Certificate(compositeDer).toString("pem"),
+      privateKey: "key",
+      certificateId: "composite-certificate-id"
+    };
+    certificates.classical = { cert: classical.toString("pem"), privateKey: "key" };
+    certificates.classicalWithId = { ...certificates.classical, certificateId: "classical-certificate-id" };
+    certificates.classicalUnderCompositeRoot = {
+      cert: classical.toString("pem"),
+      privateKey: "key",
+      fullCertificateChain: certificates.composite.cert
+    };
+  });
+
+  afterAll(() => {
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    providerSyncCertificates.mockReset();
+  });
+
+  const nonEmpty = (set?: Set<string>) => (set?.size ? set : undefined);
+  const setSyncMetadataFlag = vi.fn(async () => undefined);
+
+  const syncCertificates = async (
+    destination: PkiSync,
+    names: string[],
+    syncOptions: object = {},
+    syncRecords: object[] = [],
+    certificatesById: Record<string, object> = {}
+  ) => {
+    providerSyncCertificates.mockImplementation(async (_pkiSync, certificateMap: object) => ({
+      uploaded: Object.keys(certificateMap).length,
+      skipped: 0,
+      removed: 1
+    }));
+    const result = await PkiSyncFns.syncCertificates(
+      { destination, syncOptions } as never,
+      Object.fromEntries(names.map((name) => [name, certificates[name]])),
+      {
+        gatewayV2Service: {},
+        certificateSyncDAL: { findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords), setSyncMetadataFlag },
+        certificateDAL: {
+          findById: vi.fn(async (id: string) => certificatesById[id]),
+          find: vi.fn(async ({ $in: { id: ids } }: { $in: { id: string[] } }) =>
+            ids.map((id) => certificatesById[id]).filter(Boolean)
+          )
+        }
+      } as never
+    );
+    const [[sentPkiSync, sentCertificateMap]] = providerSyncCertificates.mock.calls as [
+      [
+        {
+          syncOptions: Record<string, unknown>;
+          retainedDestinationIdentifiers?: Set<string>;
+          retainedCertificateIds?: Set<string>;
+          unretainedSkippedCertificateIds?: Set<string>;
+        },
+        object
+      ]
+    ];
+    return {
+      result,
+      sentToDestination: Object.keys(sentCertificateMap),
+      sentSyncOptions: sentPkiSync.syncOptions,
+      retainedDestinationIdentifiers: nonEmpty(sentPkiSync.retainedDestinationIdentifiers),
+      retainedCertificateIds: nonEmpty(sentPkiSync.retainedCertificateIds),
+      unretainedSkippedCertificateIds: nonEmpty(sentPkiSync.unretainedSkippedCertificateIds)
+    };
+  };
+
+  test("a destination that takes a PEM file receives the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"]);
+
+    expect(sentToDestination).toEqual(["composite", "classical"]);
+    expect(result.details?.skippedCertificates).toBeUndefined();
+  });
+
+  test("a destination that can't take composites skips the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
+      "composite",
+      "classical"
+    ]);
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result).toMatchObject({ uploaded: 1, skipped: 1 });
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["composite"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(
+      /AWS Certificate Manager doesn't support composite/
+    );
+  });
+
+  test("a destination that can't take composites skips a classical certificate whose chain has a composite CA", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { sentToDestination } = await syncCertificates(PkiSync.AwsCertificateManager, [
+      "classicalUnderCompositeRoot",
+      "classical"
+    ]);
+
+    expect(sentToDestination).toEqual(["classical"]);
+  });
+
+  test("Linux server with exportFormat PKCS12 skips the composite certificate with the PEM hint", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], {
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    });
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["composite"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toBe(
+      "Infisical delivers composite certificates only in PEM format. Use the PEM export format instead."
+    );
+  });
+
+  test("Windows server with exportFormat PEM receives the composite certificate", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.WindowsServer, ["composite", "classical"], {
+      exportFormat: PkiSyncExportFormat.Pem
+    });
+
+    expect(sentToDestination).toEqual(["composite", "classical"]);
+    expect(result.details?.skippedCertificates).toBeUndefined();
+  });
+
+  test("Windows server with exportFormat PKCS12 skips the composite certificate with the PEM hint", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.WindowsServer, ["composite", "classical"], {
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    });
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result.details?.skippedCertificates?.map(({ name }) => name)).toEqual(["composite"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/Use the PEM export format instead/);
+  });
+
+  test("Windows server with no stored export format skips the composite certificate like its PKCS12 default", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.WindowsServer, ["composite", "classical"]);
+
+    expect(sentToDestination).toEqual(["classical"]);
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/Use the PEM export format instead/);
+  });
+
+  test("a destination that can't take composites still runs when only composites remain", async ({ skip }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const { result, sentToDestination } = await syncCertificates(PkiSync.NetScaler, ["composite"]);
+
+    expect(sentToDestination).toEqual([]);
+    expect(result).toMatchObject({ uploaded: 0, skipped: 1 });
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/NetScaler doesn't support composite/);
+  });
+
+  test("a skipped renewal keeps only its own destination entries and leaves removal on for the rest", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+
+    const skippedRun = await syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classical"], syncOptions, [
+      {
+        certificateId: "composite-certificate-id",
+        externalIdentifier: "arn:aws:acm:us-east-1:111111111111:certificate/old",
+        syncMetadata: { files: ["/etc/ssl/old.pem"] }
+      },
+      {
+        certificateId: "unrelated-certificate-id",
+        externalIdentifier: "arn:aws:acm:us-east-1:111111111111:certificate/unrelated"
+      }
+    ]);
+    expect(skippedRun.sentSyncOptions).toEqual(syncOptions);
+    expect(skippedRun.retainedDestinationIdentifiers).toEqual(
+      new Set(["arn:aws:acm:us-east-1:111111111111:certificate/old", "/etc/ssl/old.pem"])
+    );
+  });
+
+  test("keeps the entry a composite renewal never replaced after that renewal expires and leaves the certificate map", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const installedArn = "arn:aws:acm:us-east-1:111111111111:certificate/installed";
+    const expiredCompositeRenewal = {
+      id: "expired-composite-id",
+      status: "active",
+      keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+      notAfter: new Date(Date.now() - 1000),
+      renewedFromCertificateId: "installed-id"
+    };
+    const certificatesById = {
+      "expired-composite-id": expiredCompositeRenewal,
+      "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
+    };
+
+    const run = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["classical"],
+      syncOptions,
+      [{ certificateId: "expired-composite-id", externalIdentifier: installedArn }],
+      certificatesById
+    );
+
+    expect(run.sentToDestination).toEqual(["classical"]);
+    expect(run.retainedDestinationIdentifiers).toEqual(new Set([installedArn]));
+    expect(run.retainedCertificateIds).toEqual(new Set(["expired-composite-id", "installed-id"]));
+    expect(run.result.details?.skippedCertificates).toBeUndefined();
+
+    providerSyncCertificates.mockReset();
+    const classicalHolder = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["classical"],
+      syncOptions,
+      [{ certificateId: "installed-id", externalIdentifier: installedArn }],
+      certificatesById
+    );
+    expect(classicalHolder.retainedDestinationIdentifiers).toBeUndefined();
+
+    providerSyncCertificates.mockReset();
+    const supersededComposite = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["classical"],
+      syncOptions,
+      [{ certificateId: "expired-composite-id", externalIdentifier: installedArn }],
+      {
+        ...certificatesById,
+        "expired-composite-id": { ...expiredCompositeRenewal, renewedByCertificateId: "classical-renewal-id" }
+      }
+    );
+    expect(supersededComposite.retainedDestinationIdentifiers).toBeUndefined();
+  });
+
+  test("keeps the entry for an expired classical-key renewal that was composite-signed or skipped for a composite chain", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const installedArn = "arn:aws:acm:us-east-1:111111111111:certificate/installed";
+    const expiredClassicalRenewal = {
+      id: "expired-renewal-id",
+      status: "active",
+      keyAlgorithm: "RSA_2048",
+      signatureAlgorithm: "RSA-SHA256",
+      notAfter: new Date(Date.now() - 1000),
+      renewedFromCertificateId: "installed-id"
+    };
+    const installed = { id: "installed-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null };
+    const runWith = async (renewal: object, renewalRecord: object) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(
+        PkiSync.AwsCertificateManager,
+        ["classical"],
+        syncOptions,
+        [{ certificateId: "expired-renewal-id", externalIdentifier: installedArn, ...renewalRecord }],
+        { "expired-renewal-id": renewal, "installed-id": installed }
+      );
+    };
+
+    const compositeSigned = await runWith(
+      { ...expiredClassicalRenewal, signatureAlgorithm: "MLDSA44-ECDSA-P256-SHA256" },
+      {}
+    );
+    expect(compositeSigned.retainedDestinationIdentifiers).toEqual(new Set([installedArn]));
+
+    const skippedForCompositeChain = await runWith(expiredClassicalRenewal, {
+      syncStatus: "running",
+      lastSyncMessage: "Syncing certificate to destination",
+      syncMetadata: { compositeSkipped: true }
+    });
+    expect(skippedForCompositeChain.retainedDestinationIdentifiers).toEqual(new Set([installedArn]));
+    expect(skippedForCompositeChain.retainedCertificateIds).toEqual(new Set(["expired-renewal-id", "installed-id"]));
+
+    const neverSkipped = await runWith(expiredClassicalRenewal, {
+      syncStatus: "failed",
+      lastSyncMessage: "Failed to sync certificate: AccessDenied"
+    });
+    expect(neverSkipped.retainedDestinationIdentifiers).toBeUndefined();
+  });
+
+  test("flags a skipped composite certificate on its sync record once, and never clears the flag before delivery", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    setSyncMetadataFlag.mockClear();
+    await syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classicalWithId"], {}, [
+      { id: "composite-record", certificateId: "composite-certificate-id", syncMetadata: { isDefault: true } },
+      { id: "classical-record", certificateId: "classical-certificate-id", syncMetadata: { compositeSkipped: true } }
+    ]);
+    expect(setSyncMetadataFlag).toHaveBeenCalledTimes(1);
+    expect(setSyncMetadataFlag).toHaveBeenCalledWith(undefined, "compositeSkipped", ["composite-certificate-id"]);
+
+    setSyncMetadataFlag.mockClear();
+    await syncCertificates(PkiSync.AwsCertificateManager, ["composite"], {}, [
+      { id: "composite-record", certificateId: "composite-certificate-id", syncMetadata: { compositeSkipped: true } }
+    ]);
+    expect(setSyncMetadataFlag).not.toHaveBeenCalled();
+  });
+
+  test("a skipped renewal stops protecting the entry it replaces once the certificate installed there is revoked, deleted or expired", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const predecessorArn = "arn:aws:acm:us-east-1:111111111111:certificate/predecessor";
+    const syncRecords = [{ certificateId: "composite-certificate-id", externalIdentifier: predecessorArn }];
+    const skippedRenewal = { id: "composite-certificate-id", renewedFromCertificateId: "skipped-renewal-id" };
+    const earlierSkippedRenewal = {
+      id: "skipped-renewal-id",
+      status: "active",
+      keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+      renewedFromCertificateId: "installed-id"
+    };
+    const runWithInstalled = async (installed: object) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(PkiSync.AwsCertificateManager, ["composite", "classical"], syncOptions, syncRecords, {
+        "composite-certificate-id": skippedRenewal,
+        "skipped-renewal-id": earlierSkippedRenewal,
+        "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", ...installed }
+      });
+    };
+
+    const activeRun = await runWithInstalled({
+      status: "active",
+      deletedAt: null,
+      renewedFromCertificateId: "older-id"
+    });
+    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
+    expect(activeRun.retainedCertificateIds).toEqual(
+      new Set(["composite-certificate-id", "skipped-renewal-id", "installed-id"])
+    );
+    expect(activeRun.unretainedSkippedCertificateIds).toBeUndefined();
+
+    const expiredRun = await runWithInstalled({
+      status: "active",
+      deletedAt: null,
+      notAfter: new Date(Date.now() - 1000)
+    });
+    expect(expiredRun.retainedDestinationIdentifiers).toBeUndefined();
+    expect(expiredRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
+
+    const revokedRun = await runWithInstalled({ status: "revoked", deletedAt: null });
+    expect(revokedRun.retainedDestinationIdentifiers).toBeUndefined();
+    expect(revokedRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
+
+    const deletedRun = await runWithInstalled({ status: "active", deletedAt: new Date() });
+    expect(deletedRun.retainedDestinationIdentifiers).toBeUndefined();
+    expect(deletedRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
+
+    providerSyncCertificates.mockReset();
+    const revokedSkippedRun = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["composite", "classical"],
+      syncOptions,
+      syncRecords,
+      {
+        "composite-certificate-id": skippedRenewal,
+        "skipped-renewal-id": { ...earlierSkippedRenewal, status: "revoked" },
+        "installed-id": { id: "installed-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
+      }
+    );
+    expect(revokedSkippedRun.retainedDestinationIdentifiers).toEqual(new Set([predecessorArn]));
+  });
+
+  test("a skipped composite certificate that delivered its own files keeps them even after its predecessor is deleted", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+
+    const skippedRun = await syncCertificates(
+      PkiSync.LinuxServer,
+      ["composite", "classical"],
+      syncOptions,
+      [
+        {
+          certificateId: "composite-certificate-id",
+          externalIdentifier: "/etc/ssl/composite.pem",
+          syncMetadata: { files: ["/etc/ssl/composite.pem", "/etc/ssl/composite.key"] }
+        }
+      ],
+      {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "deleted-rsa-id" },
+        "deleted-rsa-id": { id: "deleted-rsa-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: new Date() }
+      }
+    );
+    expect(skippedRun.retainedDestinationIdentifiers).toEqual(
+      new Set(["/etc/ssl/composite.pem", "/etc/ssl/composite.key"])
+    );
+    expect(skippedRun.unretainedSkippedCertificateIds).toBeUndefined();
+  });
+
+  test("a renewal chain longer than the hop limit keeps every certificate holding the entry retained", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const slot = "cluster-1";
+    const compositeIds = Array.from({ length: 12 }, (_, index) => `composite-${index}`);
+    const certificatesById: Record<string, object> = {
+      "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: compositeIds[0] }
+    };
+    compositeIds.forEach((id, index) => {
+      certificatesById[id] = {
+        id,
+        status: "active",
+        keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+        renewedFromCertificateId: compositeIds[index + 1] ?? "installed-classical-id"
+      };
+    });
+    const { retainedDestinationIdentifiers, retainedCertificateIds } = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["composite", "classical"],
+      {},
+      [
+        { certificateId: "composite-certificate-id", externalIdentifier: slot },
+        { certificateId: "installed-classical-id", externalIdentifier: slot }
+      ],
+      certificatesById
+    );
+
+    expect(retainedDestinationIdentifiers).toEqual(new Set([slot]));
+    expect(retainedCertificateIds?.has("installed-classical-id")).toBe(true);
+  });
+
+  test("keeps the entry while a classical renewal that was never delivered sits between the skipped renewal and the installed certificate", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const installedArn = "arn:aws:acm:us-east-1:111111111111:certificate/installed";
+    const runWithInstalled = async (installed: object) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(
+        PkiSync.AwsCertificateManager,
+        ["composite", "classical"],
+        syncOptions,
+        [
+          { certificateId: "composite-certificate-id", externalIdentifier: installedArn },
+          { certificateId: "undelivered-id", externalIdentifier: installedArn, syncStatus: "pending" },
+          { certificateId: "installed-id", externalIdentifier: installedArn, syncStatus: "succeeded" }
+        ],
+        {
+          "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "undelivered-id" },
+          "undelivered-id": {
+            id: "undelivered-id",
+            status: "active",
+            keyAlgorithm: "RSA_2048",
+            notAfter: new Date(Date.now() - 1000),
+            renewedFromCertificateId: "installed-id"
+          },
+          "installed-id": {
+            id: "installed-id",
+            keyAlgorithm: "RSA_2048",
+            status: "active",
+            deletedAt: null,
+            ...installed
+          }
+        }
+      );
+    };
+
+    const activeInstalled = await runWithInstalled({});
+    expect(activeInstalled.retainedDestinationIdentifiers).toEqual(new Set([installedArn]));
+    expect(activeInstalled.retainedCertificateIds).toEqual(
+      new Set(["composite-certificate-id", "undelivered-id", "installed-id"])
+    );
+
+    const expiredInstalled = await runWithInstalled({ notAfter: new Date(Date.now() - 1000) });
+    expect(expiredInstalled.retainedDestinationIdentifiers).toBeUndefined();
+    expect(expiredInstalled.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
+  });
+
+  test("a skipped renewal stops protecting files a revoked composite predecessor delivered as PEM", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+    const syncRecords = [{ certificateId: "composite-certificate-id", externalIdentifier: "/etc/ssl/composite.pem" }];
+    const runWithDeliveredComposite = (delivered: { status: string; deletedAt: Date | null }) => {
+      providerSyncCertificates.mockReset();
+      return syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], syncOptions, syncRecords, {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "delivered-pem-id" },
+        "delivered-pem-id": { id: "delivered-pem-id", keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256", ...delivered }
+      });
+    };
+
+    const activeRun = await runWithDeliveredComposite({ status: "active", deletedAt: null });
+    expect(activeRun.retainedDestinationIdentifiers).toEqual(new Set(["/etc/ssl/composite.pem"]));
+    expect(activeRun.unretainedSkippedCertificateIds).toBeUndefined();
+
+    const revokedRun = await runWithDeliveredComposite({ status: "revoked", deletedAt: null });
+    expect(revokedRun.retainedDestinationIdentifiers).toBeUndefined();
+    expect(revokedRun.unretainedSkippedCertificateIds).toEqual(new Set(["composite-certificate-id"]));
+  });
+
+  test("a skipped renewal keeps protecting its entry when the walk stops before reaching the delivered certificate", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = { canRemoveCertificates: true, certificateNameSchema: "Infisical-{{certificateId}}" };
+    const deliveredArn = "arn:aws:acm:us-east-1:111111111111:certificate/delivered-rsa";
+    const compositeRenewals = Object.fromEntries(
+      Array.from({ length: 11 }, (_, index) => [
+        `composite-renewal-${index}`,
+        {
+          id: `composite-renewal-${index}`,
+          keyAlgorithm: "MLDSA44-ECDSA-P256-SHA256",
+          status: "active",
+          deletedAt: index === 0 ? new Date() : null,
+          renewedFromCertificateId: index === 10 ? "delivered-rsa-id" : `composite-renewal-${index + 1}`
+        }
+      ])
+    );
+
+    const run = await syncCertificates(
+      PkiSync.AwsCertificateManager,
+      ["composite", "classical"],
+      syncOptions,
+      [{ certificateId: "composite-certificate-id", externalIdentifier: deliveredArn }],
+      {
+        "composite-certificate-id": { id: "composite-certificate-id", renewedFromCertificateId: "composite-renewal-0" },
+        ...compositeRenewals,
+        "delivered-rsa-id": { id: "delivered-rsa-id", keyAlgorithm: "RSA_2048", status: "active", deletedAt: null }
+      }
+    );
+
+    expect(run.retainedDestinationIdentifiers).toEqual(new Set([deliveredArn]));
+    expect(run.unretainedSkippedCertificateIds).toBeUndefined();
+  });
+
+  test("a keystore export that skipped a composite certificate never delivered keeps removing certificates", async ({
+    skip
+  }) => {
+    if (!isPqcOpensslAvailable) skip();
+    const syncOptions = {
+      canRemoveCertificates: true,
+      certificateNameSchema: "Infisical-{{certificateId}}",
+      exportFormat: PkiSyncExportFormat.Pkcs12
+    };
+
+    const skippedRun = await syncCertificates(PkiSync.LinuxServer, ["composite", "classical"], syncOptions, [
+      { certificateId: "composite-certificate-id", externalIdentifier: null, syncMetadata: null }
+    ]);
+    expect(skippedRun.sentSyncOptions).toEqual(syncOptions);
+    expect(skippedRun.retainedDestinationIdentifiers).toBeUndefined();
   });
 });

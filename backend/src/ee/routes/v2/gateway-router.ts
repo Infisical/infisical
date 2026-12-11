@@ -140,6 +140,7 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
             .object({
               pkcs11: z.boolean().optional(),
               pkcs11MlDsa: z.boolean().optional(),
+              pkcs11MlDsaContext: z.boolean().optional(),
               sessionLogMaskingBuiltInDetection: z.boolean().optional(),
               clickhouseNativeProtocol: z.boolean().optional(),
               azureBlobRecording: z.boolean().optional(),

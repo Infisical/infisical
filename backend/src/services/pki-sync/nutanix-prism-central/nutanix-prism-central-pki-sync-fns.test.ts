@@ -1,4 +1,22 @@
-import { inferPrivateKeyAlgorithm } from "./nutanix-prism-central-pki-sync-fns";
+import { inferPrivateKeyAlgorithm, nutanixPrismCentralPkiSyncFactory } from "./nutanix-prism-central-pki-sync-fns";
+
+const nutanixRequest = vi.hoisted(() => vi.fn());
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
+
+vi.mock(
+  "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-fns",
+  async (importActual) => ({
+    ...(await importActual<object>()),
+    executeNutanixOperationWithGateway: (
+      _config: unknown,
+      _gatewayV2Service: unknown,
+      operation: (makeRequest: unknown) => unknown
+    ) => operation(nutanixRequest)
+  })
+);
 
 // Self-signed test fixtures (CN=test.example.com), one per key type.
 const RSA_2048_CERT = `-----BEGIN CERTIFICATE-----
@@ -129,5 +147,89 @@ describe("Nutanix Prism Central inferPrivateKeyAlgorithm", () => {
 
   test("rejects unparseable certificate content", () => {
     expect(() => inferPrivateKeyAlgorithm("not a certificate")).toThrow(/Failed to parse certificate/);
+  });
+});
+
+describe("Nutanix Prism Central cluster certificate slot", () => {
+  const servingRecord = { id: "rec-serving", certificateId: "serving-cert-id", externalIdentifier: "cluster-1" };
+  const compositeRenewalRecord = {
+    id: "rec-composite",
+    certificateId: "composite-renewal-id",
+    externalIdentifier: "cluster-1"
+  };
+  const retainedSync = {
+    retainedDestinationIdentifiers: new Set(["cluster-1"]),
+    retainedCertificateIds: new Set(["serving-cert-id", "composite-renewal-id"])
+  };
+
+  const runSync = async (retention: object, syncRecords: object[]) => {
+    nutanixRequest.mockReset();
+    nutanixRequest.mockResolvedValue({ headers: {}, data: { data: {} } });
+    const updateById = vi.fn();
+    const factory = nutanixPrismCentralPkiSyncFactory({
+      certificateSyncDAL: {
+        findByPkiSyncId: vi.fn().mockResolvedValue(syncRecords),
+        findByPkiSyncAndCertificate: vi.fn().mockResolvedValue({ id: "row-1" }),
+        updateById,
+        addCertificates: vi.fn(),
+        removeCertificates: vi.fn(),
+        updateSyncStatus: vi.fn()
+      } as never,
+      certificateDAL: { findById: vi.fn().mockResolvedValue(undefined) } as never
+    });
+    const result = await factory.syncCertificates(
+      {
+        id: "sync-1",
+        destinationConfig: { clusterId: "cluster-1" },
+        connection: {
+          credentials: { hostname: "pc.example.com" },
+          gatewayId: null,
+          gatewayPoolId: null,
+          method: "api-key"
+        },
+        ...retention
+      } as never,
+      {
+        classical: {
+          cert: RSA_2048_CERT,
+          privateKey: "-----BEGIN PRIVATE KEY-----",
+          certificateId: "classical-cert-id"
+        }
+      } as never
+    );
+    return { result, updateById };
+  };
+
+  test("keeps the serving certificate when it is retained for a skipped composite renewal", async () => {
+    const { result } = await runSync(retainedSync, [servingRecord, compositeRenewalRecord]);
+
+    expect(nutanixRequest).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ uploaded: 0, skipped: 1 });
+    expect(result.details?.skippedCertificates?.[0].reason).toMatch(/until that certificate expires or is revoked/);
+  });
+
+  test("replaces the slot when the retained certificate is not the one serving it", async () => {
+    const { result } = await runSync(retainedSync, [
+      servingRecord,
+      compositeRenewalRecord,
+      { id: "rec-newer", certificateId: "newer-classical-id", externalIdentifier: "cluster-1" }
+    ]);
+
+    expect(nutanixRequest).toHaveBeenCalledWith(expect.objectContaining({ method: "PUT" }));
+    expect(result).toMatchObject({ uploaded: 1 });
+  });
+
+  test("replaces the serving certificate when nothing is retained", async () => {
+    const { result } = await runSync({}, [servingRecord]);
+
+    expect(nutanixRequest).toHaveBeenCalledWith(expect.objectContaining({ method: "PUT" }));
+    expect(result).toMatchObject({ uploaded: 1 });
+  });
+
+  test("leaves the cluster ID only on the record of the certificate it just uploaded", async () => {
+    const { updateById } = await runSync({}, [servingRecord, compositeRenewalRecord]);
+
+    expect(updateById).toHaveBeenCalledWith("rec-serving", { externalIdentifier: null });
+    expect(updateById).toHaveBeenCalledWith("rec-composite", { externalIdentifier: null });
   });
 });

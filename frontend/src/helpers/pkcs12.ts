@@ -2,6 +2,10 @@ import * as x509 from "@peculiar/x509";
 import forge from "node-forge";
 
 import { bytesToBinaryString } from "@app/helpers/string";
+import {
+  certKeyAlgorithmToNameMap,
+  compositeAlgorithmOidMap
+} from "@app/hooks/api/certificates/constants";
 
 const Pkcs12ErrorCode = {
   NotAKeystore: "not_a_keystore",
@@ -128,7 +132,13 @@ const KEY_ALGORITHM_LABELS: Record<string, string> = {
   "1.3.101.113": "Ed448",
   "2.16.840.1.101.3.4.3.17": "ML-DSA-44",
   "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
-  "2.16.840.1.101.3.4.3.19": "ML-DSA-87"
+  "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
+  ...Object.fromEntries(
+    Object.entries(compositeAlgorithmOidMap).map(([oid, algorithm]) => [
+      oid,
+      certKeyAlgorithmToNameMap[algorithm]
+    ])
+  )
 };
 
 const RSA_OIDS = new Set(["1.2.840.113549.1.1.1", "1.2.840.113549.1.1.10"]);

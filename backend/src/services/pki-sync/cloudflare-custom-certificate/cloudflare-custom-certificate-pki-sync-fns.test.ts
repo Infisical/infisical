@@ -144,4 +144,28 @@ describe("Cloudflare certificate upload", () => {
       bundle_method: CloudflareBundleMethod.Force
     });
   });
+
+  test("removes an orphaned certificate but keeps the entry of a certificate skipped this run", async () => {
+    cloudflareRequest.get.mockResolvedValue({
+      data: { result: [{ id: "cf-skipped" }, { id: "cf-orphan" }], result_info: { total_pages: 1 } }
+    });
+    cloudflareRequest.delete.mockResolvedValue({ data: { result: {} } });
+    const factory = await buildFactory([
+      { certificateId: "cert-skipped", externalIdentifier: "cf-skipped" },
+      { certificateId: "cert-orphan", externalIdentifier: "cf-orphan" }
+    ]);
+
+    await factory.syncCertificates(
+      {
+        ...(pkiSync as object),
+        syncOptions: { canRemoveCertificates: true, bundleMethod: CloudflareBundleMethod.Force },
+        retainedDestinationIdentifiers: new Set(["cf-skipped"])
+      } as never,
+      certificateMap
+    );
+
+    const deletedUrls = cloudflareRequest.delete.mock.calls.map(([url]) => String(url));
+    expect(deletedUrls.some((url) => url.endsWith("/cf-orphan"))).toBe(true);
+    expect(deletedUrls.some((url) => url.endsWith("/cf-skipped"))).toBe(false);
+  });
 });

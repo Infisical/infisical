@@ -129,7 +129,8 @@ export const certificateEstServiceFactory = ({
     const { certificate } = await internalCertificateAuthorityService.signCertFromCa({
       isInternal: true,
       certificateTemplateId,
-      csr
+      csr,
+      hideCaName: true
     });
 
     return convertRawCertsToPkcs7([certificate.rawData]);
@@ -190,7 +191,8 @@ export const certificateEstServiceFactory = ({
     const { certificate } = await internalCertificateAuthorityService.signCertFromCa({
       isInternal: true,
       certificateTemplateId,
-      csr
+      csr,
+      hideCaName: true
     });
 
     return convertRawCertsToPkcs7([certificate.rawData]);

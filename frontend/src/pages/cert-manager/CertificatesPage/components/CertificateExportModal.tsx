@@ -27,7 +27,9 @@ import {
   SelectValue
 } from "@app/components/v3";
 import { useServerConfig } from "@app/context";
+import { COMPOSITE_PKCS12_BLOCK, getCompositeExportEligibility } from "@app/helpers/certificatePem";
 import { TPasswordPolicy } from "@app/hooks/api/admin/types";
+import { useGetCertBody } from "@app/hooks/api/certificates/queries";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 type Props = {
@@ -99,10 +101,12 @@ const createExportFormSchema = (pkcs12PasswordPolicy: TPasswordPolicy) => {
 type ExportFormData = z.infer<ReturnType<typeof createExportFormSchema>>;
 
 export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelected }: Props) => {
-  const { certificateId, serialNumber } =
+  const { certificateId, serialNumber, keyAlgorithm, signatureAlgorithm } =
     (popUp?.certificateExport?.data as {
       certificateId: string;
       serialNumber: string;
+      keyAlgorithm?: string | null;
+      signatureAlgorithm?: string | null;
     }) || {};
 
   const { config } = useServerConfig();
@@ -128,6 +132,18 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
   });
 
   const selectedFormat = watch("format");
+  const {
+    data: certificateBody,
+    isPending: isChainCheckPending,
+    isError: isChainCheckError
+  } = useGetCertBody(
+    popUp?.certificateExport?.isOpen && selectedFormat === "pkcs12" ? serialNumber : ""
+  );
+  const { isComposite: isCompositeCertificate, hasCompositeInChain } =
+    getCompositeExportEligibility({ keyAlgorithm, signatureAlgorithm }, certificateBody);
+  const isPkcs12Blocked =
+    selectedFormat === "pkcs12" &&
+    (hasCompositeInChain || isChainCheckPending || isChainCheckError);
   const pkcs12Password = watch("pkcs12Password") ?? "";
 
   // Reset form whenever the modal opens
@@ -193,7 +209,9 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                   </SelectTrigger>
                   <SelectContent position="popper">
                     <SelectItem value="pem">PEM</SelectItem>
-                    <SelectItem value="pkcs12">PKCS12</SelectItem>
+                    <SelectItem value="pkcs12" disabled={isCompositeCertificate}>
+                      PKCS12
+                    </SelectItem>
                   </SelectContent>
                 </Select>
                 <FieldDescription>
@@ -201,6 +219,15 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
                     ? "Privacy Enhanced Mail - Text-based certificate format"
                     : "PKCS12 format - Binary keystore format compatible with Java applications"}
                 </FieldDescription>
+                {hasCompositeInChain && (
+                  <FieldDescription>{COMPOSITE_PKCS12_BLOCK}</FieldDescription>
+                )}
+                {field.value === "pkcs12" && isChainCheckError && (
+                  <FieldError>
+                    Couldn&apos;t check this certificate&apos;s chain for PKCS12 export. Close and
+                    try again, or export as PEM.
+                  </FieldError>
+                )}
                 <FieldError>{error?.message}</FieldError>
               </Field>
             )}
@@ -258,7 +285,7 @@ export const CertificateExportModal = ({ popUp, handlePopUpToggle, onFormatSelec
               variant="project"
               type="submit"
               isPending={isSubmitting}
-              isDisabled={!(certificateId || serialNumber) || isSubmitting}
+              isDisabled={!(certificateId || serialNumber) || isSubmitting || isPkcs12Blocked}
             >
               <DownloadIcon />
               Export {selectedFormat.toUpperCase()}

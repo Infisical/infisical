@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
@@ -11,6 +11,7 @@ import {
   DialogClose,
   DialogFooter,
   Field,
+  FieldDescription,
   FieldError,
   FieldLabel,
   Input,
@@ -28,6 +29,7 @@ import {
   useListWorkspaceCas
 } from "@app/hooks/api";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
+import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 import { PATH_LENGTH_OPTIONS } from "./pathLengthOptions";
@@ -87,11 +89,30 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
     reset();
   }, []);
 
+  const isCompositeCa = Boolean(ca && isCompositeAlgorithm(ca.configuration.keyAlgorithm));
+  const parentCaOptions = useMemo(
+    () =>
+      (cas || []).filter((c) => {
+        const isParentCaNotSelf = c.id !== ca?.id;
+        const isParentCaActive = c.status === CaStatus.ACTIVE;
+        const isParentCaAllowedChildrenCas = c.maxPathLength && c.maxPathLength !== 0;
+        const isParentCaKeyCompatible = !isCompositeCa || isCompositeAlgorithm(c.keyAlgorithm);
+
+        return (
+          isParentCaNotSelf &&
+          isParentCaActive &&
+          isParentCaAllowedChildrenCas &&
+          isParentCaKeyCompatible
+        );
+      }),
+    [cas, ca, isCompositeCa]
+  );
+
   useEffect(() => {
-    if (cas?.length) {
-      setValue("parentCaId", cas[0].id);
+    if (parentCaOptions.length) {
+      setValue("parentCaId", parentCaOptions[0].id);
     }
-  }, [cas, setValue]);
+  }, [parentCaOptions, setValue]);
 
   const parentCaId = watch("parentCaId");
 
@@ -164,21 +185,18 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                   <SelectValue placeholder="Select a parent CA..." />
                 </SelectTrigger>
                 <SelectContent position="popper">
-                  {(cas || [])
-                    .filter((c) => {
-                      const isParentCaNotSelf = c.id !== ca?.id;
-                      const isParentCaActive = c.status === CaStatus.ACTIVE;
-                      const isParentCaAllowedChildrenCas = c.maxPathLength && c.maxPathLength !== 0;
-
-                      return isParentCaNotSelf && isParentCaActive && isParentCaAllowedChildrenCas;
-                    })
-                    .map(({ id, type, dn }) => (
-                      <SelectItem value={id} key={`parent-ca-${id}`}>
-                        {`${caTypeToNameMap[type]}: ${dn}`}
-                      </SelectItem>
-                    ))}
+                  {parentCaOptions.map(({ id, type, dn }) => (
+                    <SelectItem value={id} key={`parent-ca-${id}`}>
+                      {`${caTypeToNameMap[type]}: ${dn}`}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              {isCompositeCa && cas && parentCaOptions.length === 0 && (
+                <FieldDescription>
+                  A composite CA needs a composite parent CA. Create a composite root CA first.
+                </FieldDescription>
+              )}
               <FieldError errors={[error]} />
             </Field>
           )}
