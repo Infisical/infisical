@@ -3,6 +3,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -122,4 +123,5 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
     TSecretAccessApprovalGlobalResource,
     "canAccess" | "validateConstraints" | "postApprovalTxRoutine" | "isBreakGlassEligible" | "matchPolicy"
   >;
+  eventEmitter: TEventEmitter;
 };

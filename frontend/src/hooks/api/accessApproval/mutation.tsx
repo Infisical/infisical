@@ -9,6 +9,7 @@ import { accessApprovalKeys } from "./queries";
 import { markDelegatedDispatchRetry } from "./retrying-delegated-dispatch";
 import {
   TAccessApproval,
+  TAccessApprovalPolicy,
   TAccessApprovalRequest,
   TCreateAccessPolicyDTO,
   TCreateAccessRequestDTO,
@@ -19,7 +20,7 @@ import {
 export const useCreateAccessApprovalPolicy = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<object, object, TCreateAccessPolicyDTO>({
+  return useMutation<{ approval: TAccessApprovalPolicy }, object, TCreateAccessPolicyDTO>({
     meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError] },
     mutationFn: async ({
       environments,

@@ -628,6 +628,7 @@ export const alertsDemo: CertManagerAlertsAdapter = {
           (!resourceId || entry.resourceId === resourceId)
       ),
     isPending: false,
+    isFetchedAfterMount: true,
     error: null
   }),
   useCreateAlert: fixtureMutation(addDemoAlert),

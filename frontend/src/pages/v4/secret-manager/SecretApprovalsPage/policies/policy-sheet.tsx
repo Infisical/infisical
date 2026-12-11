@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { Controller, FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Controller,
+  type FieldPath,
+  FormProvider,
+  useFieldArray,
+  useForm,
+  useWatch
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
@@ -21,18 +28,10 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
 import { GlobPatternHelp, SecretPathInput } from "@infisical/cipher/ui/secret-path-input";
 import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
-import {
-  Sheet,
-  SheetBody,
-  SheetClose,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle
-} from "@infisical/cipher/ui/sheet";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import slugify from "@sindresorhus/slugify";
@@ -46,6 +45,7 @@ import {
   type TAccessApprovalPolicy,
   type TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
+import { POLICY_ALERT_RESOURCE_TYPES } from "@app/hooks/api/alerts/types";
 import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
@@ -69,7 +69,9 @@ import {
 } from "../../../pam/PamAccountsPage/auto-approval-draft";
 import { ApproverPicker } from "./approver-picker";
 import { DelegatedApprovalFields } from "./delegated-approval-fields";
+import { usePolicyAlerts } from "./policy-alerts";
 import { approvalPolicyFormSchema, type TApprovalPolicyFormSchema } from "./policy-form.schema";
+import { PolicyReview } from "./policy-review";
 import { groupApproversBySequence, POLICY_TYPE_LABELS } from "./policy.utils";
 
 import styles from "./policies.module.css";
@@ -166,7 +168,28 @@ const hasAutoApproval = (draft: TAutoApprovalDraft) =>
 const errorText = (...errors: ({ message?: string } | undefined)[]) =>
   errors.find((error) => error?.message)?.message;
 
+enum Section {
+  Scope,
+  Approvers,
+  Settings
+}
+
+const SECTION_FIELDS: FieldPath<TApprovalPolicyFormSchema>[][] = [
+  ["policyType", "name", "environments", "secretPath"],
+  [
+    "isDelegated",
+    "delegatedApproval",
+    "sequenceApprovers",
+    "userApprovers",
+    "groupApprovers",
+    "approvals"
+  ],
+  ["maxTimePeriod", "requestExpirationTime", "userBypassers", "groupBypassers"]
+];
+
 const PolicyForm = ({
+  open,
+  onOpenChange,
   project,
   policy,
   initialPolicyType,
@@ -175,6 +198,8 @@ const PolicyForm = ({
   onDirtyChange,
   onDone
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   project: Project;
   policy?: PolicyRecord;
   initialPolicyType: PolicyType;
@@ -196,18 +221,22 @@ const PolicyForm = ({
   );
   const form = useForm<TApprovalPolicyFormSchema>({
     resolver: zodResolver(approvalPolicyFormSchema),
-    defaultValues
+    defaultValues,
+    mode: "onChange"
   });
   const {
     control,
-    handleSubmit,
+    getValues,
     setValue,
     setError,
     resetField,
     trigger,
-    formState: { errors, isDirty, isSubmitting }
+    formState: { errors, isDirty }
   } = form;
   const steps = useFieldArray({ control, name: "sequenceApprovers" });
+  const completed = useRef(false);
+  const [section, setSection] = useState<number>(Section.Scope);
+  const [saving, setSaving] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [parentPath, setParentPath] = useState("/");
@@ -248,14 +277,24 @@ const PolicyForm = ({
   const { data: autoApprovalCatalog } =
     useV4Adapter("pamAccess").useAutoApprovalCatalog(autoApprovalScope);
 
-  useEffect(
-    () => onDirtyChange(isDirty || isAutoApprovalDirty),
-    [isDirty, isAutoApprovalDirty, onDirtyChange]
-  );
-
   const values = useWatch({ control }) as TApprovalPolicyFormSchema;
   const isAccess = values.policyType === PolicyType.AccessPolicy;
   const isDelegated = isAccess && values.isDelegated;
+  const isAutoApprovalIncomplete =
+    !isAccess &&
+    isAutoApprovalOn &&
+    autoApproval.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog?.connections));
+  const alerts = usePolicyAlerts({
+    projectId: project.id,
+    resourceType: POLICY_ALERT_RESOURCE_TYPES[values.policyType],
+    policyId: policy?.id
+  });
+
+  useEffect(
+    () => onDirtyChange(isDirty || isAutoApprovalDirty || alerts.isDirty),
+    [isDirty, isAutoApprovalDirty, alerts.isDirty, onDirtyChange]
+  );
+
   const isLegacy = Boolean(policy) && policy?.delegatedApproval === undefined;
   const firstEnvironment = values.environments?.[0]?.slug ?? "";
   const { data: folders = [] } = useV4Adapter("secretPolicies").useFolders({
@@ -311,16 +350,7 @@ const PolicyForm = ({
       stepNumber: index + 1,
       numberOfApprovals: step.approvals
     }));
-    let savedChangePolicyId: string | undefined;
-    if (
-      data.policyType === PolicyType.ChangePolicy &&
-      isAutoApprovalOn &&
-      autoApproval.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog?.connections))
-    ) {
-      setShowAutoApprovalErrors(true);
-      toast({ tone: "bad", title: "Finish the auto-approval rules before saving" });
-      return;
-    }
+    let savedPolicyId = policy?.id;
     try {
       if (data.policyType === PolicyType.ChangePolicy) {
         const dto = {
@@ -335,7 +365,7 @@ const PolicyForm = ({
         const result = policy
           ? await updateChange.mutateAsync({ id: policy.id, ...dto })
           : await createChange.mutateAsync(dto);
-        savedChangePolicyId = result?.approval?.id ?? policy?.id;
+        savedPolicyId = result?.approval?.id ?? policy?.id;
       } else if (delegated) {
         const dto = {
           ...data,
@@ -346,7 +376,7 @@ const PolicyForm = ({
           projectSlug: project.slug
         };
         if (policy) await updateAccess.mutateAsync({ id: policy.id, ...dto });
-        else await createAccess.mutateAsync(dto);
+        else savedPolicyId = (await createAccess.mutateAsync(dto)).approval.id;
       } else {
         const dto = {
           ...data,
@@ -362,9 +392,8 @@ const PolicyForm = ({
             ...dto,
             delegatedApproval: policy.delegatedApproval ? null : undefined
           });
-        else await createAccess.mutateAsync(dto);
+        else savedPolicyId = (await createAccess.mutateAsync(dto)).approval.id;
       }
-      saved(policy ? "Policy updated" : "Policy created");
     } catch (error) {
       const message: unknown = isAxiosError(error)
         ? error.response?.data?.message
@@ -375,17 +404,21 @@ const PolicyForm = ({
         message.includes("already exists in environment")
       ) {
         setError("secretPath", { type: "server", message }, { shouldFocus: true });
-        return;
+        setSection(Section.Scope);
+        return false;
       }
       failed(policy ? "Couldn't update policy" : "Couldn't create policy", error);
-      return;
+      return false;
     }
-    if (!enforceOnSecretImports || !savedChangePolicyId) {
+    completed.current = true;
+    if (!savedPolicyId || (await alerts.save(savedPolicyId)))
+      saved(policy ? "Policy updated" : "Policy created");
+    if (!enforceOnSecretImports || data.policyType !== PolicyType.ChangePolicy || !savedPolicyId) {
       onDone();
-      return;
+      return true;
     }
     try {
-      onDone(await listDirectImports(savedChangePolicyId));
+      onDone(await listDirectImports(savedPolicyId));
     } catch {
       toast({
         title: "Couldn't list the imports that ignore this policy",
@@ -394,6 +427,7 @@ const PolicyForm = ({
       });
       onDone();
     }
+    return true;
   };
 
   const moveStep = (from: number, to: number) => {
@@ -453,539 +487,611 @@ const PolicyForm = ({
       errors.sequenceApprovers?.[index]?.approvals
     );
 
-  return (
-    <FormProvider {...form}>
-      <SheetContent size="md" pending={isSubmitting}>
-        <form noValidate autoComplete="off" onSubmit={handleSubmit(submit)}>
-          <SheetHeader>
-            <SheetTitle>{isEdit ? "Edit policy" : "Add policy"}</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            <Stack gap={24}>
-              {approverOptions.isError && (
-                <Alert
-                  tone="bad"
-                  title="Couldn't load all approver suggestions"
-                  actions={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      icon="sync"
-                      loading={approverOptions.isFetching}
-                      onClick={approverOptions.refetch}
-                    >
-                      Retry
-                    </Button>
-                  }
-                >
-                  You can still enter exact project member emails.
-                </Alert>
-              )}
-              <Stack gap={16}>
-                <Controller
-                  control={control}
-                  name="policyType"
-                  render={({ field: { value, onChange } }) => (
-                    <Field
-                      label="Policy type"
-                      help="Change policies govern secret changes in an environment and secret path. Access policies let people without access request it for an environment and secret path."
-                      wide
-                    >
-                      <Select
-                        label="Policy type"
-                        value={value}
-                        disabled={isEdit}
-                        options={Object.values(PolicyType).map((type) => ({
-                          value: type,
-                          label: POLICY_TYPE_LABELS[type]
-                        }))}
-                        onChange={(next) => {
-                          onChange(next);
-                          resetField("secretPath");
-                        }}
-                      />
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="name"
-                  render={({ field, fieldState: { error } }) => (
-                    <Field label="Name" optional error={error?.message} wide>
-                      <Input
-                        {...field}
-                        value={field.value ?? ""}
-                        placeholder={suggestedName || "production-approvals"}
-                        invalid={Boolean(error)}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === "Tab" &&
-                            !event.shiftKey &&
-                            suggestedName &&
-                            !field.value
-                          ) {
-                            event.preventDefault();
-                            field.onChange(suggestedName);
-                          }
-                        }}
-                        trailing={
-                          suggestedName && !field.value ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => field.onChange(suggestedName)}
-                            >
-                              Use
-                            </Button>
-                          ) : undefined
-                        }
-                      />
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="environments"
-                  render={({ field: { value, onChange }, fieldState: { error } }) => (
-                    <Field label="Environments" error={error?.message} wide>
-                      <MultiSelect
-                        label="Environments"
-                        placeholder="Select environments"
-                        searchable
-                        invalid={Boolean(error)}
-                        options={project.environments.map((env) => ({
-                          value: env.slug,
-                          label: env.name
-                        }))}
-                        value={value.map((env) => env.slug)}
-                        onChange={(next) =>
-                          onChange(
-                            project.environments
-                              .filter((env) => next.includes(env.slug))
-                              .map(({ slug, name }) => ({ slug, name }))
-                          )
-                        }
-                      />
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="secretPath"
-                  render={({ field, fieldState: { error } }) => (
-                    <Field
-                      label="Secret path"
-                      help={<GlobPatternHelp />}
-                      error={error?.message}
-                      wide
-                    >
-                      <SecretPathInput
-                        name={field.name}
-                        value={field.value ?? ""}
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        invalid={Boolean(error)}
-                        folders={folders.map((folder) => folder.name)}
-                        onParentPathChange={setParentPath}
-                      />
-                    </Field>
-                  )}
-                />
-                {isAccess && (
-                  <div className={styles.pair}>
-                    <Controller
-                      control={control}
-                      name="maxTimePeriod"
-                      render={({ field, fieldState: { error } }) => (
-                        <Field
-                          label="Max time period"
-                          help="The longest time someone can request access for, such as 1h, 3w or 30d."
-                          error={error?.message}
-                        >
-                          <Input
-                            {...field}
-                            value={field.value ?? ""}
-                            placeholder="permanent"
-                            invalid={Boolean(error)}
-                          />
-                        </Field>
-                      )}
-                    />
-                    <Controller
-                      control={control}
-                      name="requestExpirationTime"
-                      render={({ field, fieldState: { error } }) => (
-                        <Field
-                          label="Request expiration"
-                          help="Time before an unapproved request expires, such as 1h, 3d or 72h."
-                          error={error?.message}
-                        >
-                          <Input
-                            {...field}
-                            value={field.value ?? ""}
-                            placeholder="never expires"
-                            invalid={Boolean(error)}
-                          />
-                        </Field>
-                      )}
-                    />
-                  </div>
-                )}
-                {!isAccess && (
-                  <Controller
-                    control={control}
-                    name="approvals"
-                    render={({ field, fieldState: { error } }) => (
-                      <Field label="Min. approvals required" error={error?.message}>
-                        <Input
-                          {...field}
-                          type="number"
-                          min={1}
-                          invalid={Boolean(error)}
-                          onChange={(event) => field.onChange(parseInt(event.target.value, 10))}
-                        />
-                      </Field>
-                    )}
-                  />
-                )}
-              </Stack>
-              {isAccess && (
-                <>
-                  <Separator />
-                  <Controller
-                    control={control}
-                    name="isDelegated"
-                    render={({ field: { value, onChange } }) => (
-                      <Field
-                        label="Approval workflow"
-                        group
-                        wide
-                        description={
-                          (isLegacy &&
-                            "This policy can't use an external approval system. Create a new policy to use one.") ||
-                          (value
-                            ? "Requests under this policy can't be approved in Infisical."
-                            : "Infisical approvers in this project review requests.")
-                        }
-                      >
-                        <ToggleGroup
-                          type="single"
-                          width="full"
-                          aria-label="Approval workflow"
-                          value={value ? "external" : "infisical"}
-                          onValueChange={(next) => {
-                            if (!next) return;
-                            onChange(next === "external");
-                            if (next === "infisical" && !steps.fields.length)
-                              steps.append(emptyStep());
-                          }}
-                        >
-                          <ToggleGroupItem value="infisical">Infisical</ToggleGroupItem>
-                          <ToggleGroupItem value="external" disabled={isLegacy}>
-                            External approval system
-                          </ToggleGroupItem>
-                        </ToggleGroup>
-                      </Field>
-                    )}
-                  />
-                </>
-              )}
-              {isDelegated ? (
-                <DelegatedApprovalFields
-                  projectId={project.id}
-                  enterpriseAppConnections={enterpriseAppConnections}
-                />
+  const suggestionsError = approverOptions.isError && (
+    <Alert
+      tone="bad"
+      title="Couldn't load all approver suggestions"
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          icon="sync"
+          loading={approverOptions.isFetching}
+          onClick={approverOptions.refetch}
+        >
+          Retry
+        </Button>
+      }
+    >
+      You can still enter exact project member emails.
+    </Alert>
+  );
+
+  const scopeFields = (
+    <Stack gap={16}>
+      <Controller
+        control={control}
+        name="policyType"
+        render={({ field: { value, onChange } }) => (
+          <Field
+            label="Policy type"
+            help="Change policies govern secret changes in an environment and secret path. Access policies let people without access request it for an environment and secret path."
+            wide
+          >
+            <Select
+              label="Policy type"
+              value={value}
+              disabled={isEdit}
+              options={Object.values(PolicyType).map((type) => ({
+                value: type,
+                label: POLICY_TYPE_LABELS[type]
+              }))}
+              onChange={(next) => {
+                onChange(next);
+                resetField("secretPath");
+                alerts.reset();
+              }}
+            />
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="name"
+        render={({ field, fieldState: { error } }) => (
+          <Field label="Name" optional error={error?.message} wide>
+            <Input
+              {...field}
+              value={field.value ?? ""}
+              placeholder={suggestedName || "production-approvals"}
+              invalid={Boolean(error)}
+              onKeyDown={(event) => {
+                if (event.key === "Tab" && !event.shiftKey && suggestedName && !field.value) {
+                  event.preventDefault();
+                  field.onChange(suggestedName);
+                }
+              }}
+              trailing={
+                suggestedName && !field.value ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => field.onChange(suggestedName)}
+                  >
+                    Use
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="environments"
+        render={({ field: { value, onChange }, fieldState: { error } }) => (
+          <Field label="Environments" error={error?.message} wide>
+            <MultiSelect
+              label="Environments"
+              placeholder="Select environments"
+              searchable
+              invalid={Boolean(error)}
+              options={project.environments.map((env) => ({
+                value: env.slug,
+                label: env.name
+              }))}
+              value={value.map((env) => env.slug)}
+              onChange={(next) =>
+                onChange(
+                  project.environments
+                    .filter((env) => next.includes(env.slug))
+                    .map(({ slug, name }) => ({ slug, name }))
+                )
+              }
+            />
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="secretPath"
+        render={({ field, fieldState: { error } }) => (
+          <Field label="Secret path" help={<GlobPatternHelp />} error={error?.message} wide>
+            <SecretPathInput
+              name={field.name}
+              value={field.value ?? ""}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              invalid={Boolean(error)}
+              folders={folders.map((folder) => folder.name)}
+              onParentPathChange={setParentPath}
+            />
+          </Field>
+        )}
+      />
+    </Stack>
+  );
+
+  const approverFields = (
+    <Stack gap={24}>
+      {isAccess && (
+        <Controller
+          control={control}
+          name="isDelegated"
+          render={({ field: { value, onChange } }) => (
+            <Field
+              label="Approval workflow"
+              group
+              wide
+              description={
+                (isLegacy &&
+                  "This policy can't use an external approval system. Create a new policy to use one.") ||
+                (value
+                  ? "Requests under this policy can't be approved in Infisical."
+                  : "Infisical approvers in this project review requests.")
+              }
+            >
+              <ToggleGroup
+                type="single"
+                width="full"
+                aria-label="Approval workflow"
+                value={value ? "external" : "infisical"}
+                onValueChange={(next) => {
+                  if (!next) return;
+                  onChange(next === "external");
+                  if (next === "infisical" && !steps.fields.length) steps.append(emptyStep());
+                }}
+              >
+                <ToggleGroupItem value="infisical">Infisical</ToggleGroupItem>
+                <ToggleGroupItem value="external" disabled={isLegacy}>
+                  External approval system
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+          )}
+        />
+      )}
+      {isDelegated ? (
+        <DelegatedApprovalFields
+          projectId={project.id}
+          enterpriseAppConnections={enterpriseAppConnections}
+        />
+      ) : (
+        <Stack gap={16}>
+          {isAccess ? (
+            <Stack gap={12}>
+              {steps.fields.length === 1 ? (
+                <div className={styles.stepSingle}>
+                  <Field
+                    label="Approvers"
+                    description="Select members or groups, or type an exact project member email."
+                    error={stepError(0)}
+                  >
+                    {stepPicker(0)}
+                  </Field>
+                  <Field label="Min. approvals">{minApprovals(0, "Min. approvals")}</Field>
+                </div>
               ) : (
-                <Stack gap={16}>
-                  {isAccess ? (
-                    <Stack gap={12}>
-                      {steps.fields.length === 1 ? (
-                        <div className={styles.stepSingle}>
-                          <Field
-                            label="Approvers"
-                            description="Select members or groups, or type an exact project member email."
-                            error={stepError(0)}
-                          >
-                            {stepPicker(0)}
-                          </Field>
-                          <Field label="Min. approvals">{minApprovals(0, "Min. approvals")}</Field>
-                        </div>
-                      ) : (
-                        <Stack gap={8}>
-                          <span className={styles.groupLabel}>Approval steps</span>
-                          <ol className={styles.steps} aria-label="Approval steps">
-                            {steps.fields.map((step, index) => (
-                              <li
-                                key={step.id}
-                                className={styles.step}
-                                data-drag-over={dragOver === index || undefined}
-                                data-dragging={dragged === index || undefined}
-                                onDragOver={(event) => {
-                                  event.preventDefault();
-                                  setDragOver(index);
-                                }}
-                                onDrop={(event) => {
-                                  event.preventDefault();
-                                  if (dragged !== null) moveStep(dragged, index);
-                                  setDragged(null);
-                                  setDragOver(null);
-                                }}
-                              >
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  iconOnly
-                                  draggable
-                                  aria-label={`Reorder step ${index + 1}`}
-                                  title="Drag or use the arrow keys to reorder"
-                                  onDragStart={() => setDragged(index)}
-                                  onDragEnd={() => {
-                                    setDragged(null);
-                                    setDragOver(null);
-                                  }}
-                                  onKeyDown={(event) => {
-                                    if (event.key === "ArrowUp") {
-                                      event.preventDefault();
-                                      moveStep(index, index - 1);
-                                    }
-                                    if (event.key === "ArrowDown") {
-                                      event.preventDefault();
-                                      moveStep(index, index + 1);
-                                    }
-                                  }}
-                                >
-                                  <Icon icon={GripVerticalIcon} />
-                                </Button>
-                                <Badge tone="soft">Step {index + 1}</Badge>
-                                <Stack gap={4} className={styles.stepPicker}>
-                                  {stepPicker(index)}
-                                  {stepError(index) && (
-                                    <FieldError errors={[{ message: stepError(index) }]} />
-                                  )}
-                                </Stack>
-                                <div className={styles.stepMin}>
-                                  {minApprovals(index, `Min. approvals for step ${index + 1}`)}
-                                </div>
-                                <Button
-                                  type="button"
-                                  variant="danger-ghost"
-                                  size="icon-xs"
-                                  iconOnly
-                                  icon="trash"
-                                  aria-label={`Remove step ${index + 1}`}
-                                  onClick={() => steps.remove(index)}
-                                />
-                              </li>
-                            ))}
-                          </ol>
-                        </Stack>
-                      )}
-                      <Inline gap={8}>
+                <Stack gap={8}>
+                  <span className={styles.groupLabel}>Approval steps</span>
+                  <ol className={styles.steps} aria-label="Approval steps">
+                    {steps.fields.map((step, index) => (
+                      <li
+                        key={step.id}
+                        className={styles.step}
+                        data-drag-over={dragOver === index || undefined}
+                        data-dragging={dragged === index || undefined}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setDragOver(index);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          if (dragged !== null) moveStep(dragged, index);
+                          setDragged(null);
+                          setDragOver(null);
+                        }}
+                      >
                         <Button
                           type="button"
-                          variant="outline"
-                          size="xs"
-                          icon="plus"
-                          onClick={() => steps.append(emptyStep())}
-                        >
-                          Add step
-                        </Button>
-                      </Inline>
-                      {errorText(
-                        errors.sequenceApprovers as { message?: string } | undefined,
-                        errors.sequenceApprovers?.root
-                      ) && (
-                        <FieldError
-                          errors={[
-                            {
-                              message: errorText(
-                                errors.sequenceApprovers as { message?: string } | undefined,
-                                errors.sequenceApprovers?.root
-                              )
-                            }
-                          ]}
-                        />
-                      )}
-                    </Stack>
-                  ) : (
-                    <Field
-                      label="Approvers"
-                      description="Select members or groups, or type an exact project member email."
-                      error={errorText(
-                        errors.userApprovers as { message?: string } | undefined,
-                        errors.groupApprovers as { message?: string } | undefined
-                      )}
-                      wide
-                    >
-                      <ApproverPicker
-                        label="Approvers"
-                        placeholder="Select approvers"
-                        members={members}
-                        groups={groups}
-                        users={values.userApprovers ?? []}
-                        groupsValue={values.groupApprovers ?? []}
-                        userType={ApproverType.User}
-                        groupType={ApproverType.Group}
-                        invalid={Boolean(errors.userApprovers || errors.groupApprovers)}
-                        onChange={({ users, groups: picked }) => {
-                          setValue("userApprovers", users, { shouldDirty: true });
-                          setValue("groupApprovers", picked, { shouldDirty: true });
-                          trigger(["userApprovers", "groupApprovers", "approvals"]);
-                        }}
-                      />
-                    </Field>
-                  )}
-                  <Separator />
-                  <Controller
-                    control={control}
-                    name="allowedSelfApprovals"
-                    render={({ field: { value, onChange } }) => (
-                      <Switch
-                        layout="row"
-                        label="Self approvals"
-                        description="Approvers can review their own requests."
-                        checked={value}
-                        onCheckedChange={onChange}
-                      />
-                    )}
-                  />
-                  {!isAccess && (
-                    <Controller
-                      control={control}
-                      name="enforceOnSecretImports"
-                      render={({ field: { value, onChange } }) => (
-                        <Switch
-                          layout="row"
-                          label="Require approval for imported secrets"
-                          description="Changes to secrets imported into this path need approval."
-                          checked={value}
-                          onCheckedChange={onChange}
-                        />
-                      )}
-                    />
-                  )}
-                  {!isAccess && (
-                    <Controller
-                      control={control}
-                      name="bypassForMachineIdentities"
-                      render={({ field: { value, onChange } }) => (
-                        <Switch
-                          layout="row"
-                          label="Bypass approval for machine identities"
-                          description="Machine identities can change secrets without approval."
-                          checked={value}
-                          onCheckedChange={onChange}
-                        />
-                      )}
-                    />
-                  )}
-                  <Controller
-                    control={control}
-                    name="enforcementLevel"
-                    render={({ field: { value, onChange } }) => (
-                      <Switch
-                        layout="row"
-                        label="Bypass approvals"
-                        description="Selected people can bypass this policy in break-glass situations."
-                        checked={value === EnforcementLevel.Soft}
-                        onCheckedChange={(next) =>
-                          onChange(next ? EnforcementLevel.Soft : EnforcementLevel.Hard)
-                        }
-                      />
-                    )}
-                  />
-                  {values.enforcementLevel === EnforcementLevel.Soft && (
-                    <>
-                      <Field
-                        label="Bypassers"
-                        error={errorText(
-                          errors.userBypassers as { message?: string } | undefined,
-                          errors.groupBypassers as { message?: string } | undefined,
-                          ...((errors.userBypassers as { message?: string }[] | undefined) ?? [])
-                        )}
-                        wide
-                      >
-                        <ApproverPicker
-                          label="Bypassers"
-                          placeholder="Select bypassers"
-                          members={members}
-                          groups={groups}
-                          users={values.userBypassers ?? []}
-                          groupsValue={values.groupBypassers ?? []}
-                          userType={BypasserType.User}
-                          groupType={BypasserType.Group}
-                          invalid={Boolean(errors.userBypassers || errors.groupBypassers)}
-                          onChange={({ users, groups: picked }) => {
-                            setValue("userBypassers", users, { shouldDirty: true });
-                            setValue("groupBypassers", picked, { shouldDirty: true });
-                            trigger(["userBypassers", "groupBypassers"]);
+                          variant="ghost"
+                          size="icon-xs"
+                          iconOnly
+                          draggable
+                          aria-label={`Reorder step ${index + 1}`}
+                          title="Drag or use the arrow keys to reorder"
+                          onDragStart={() => setDragged(index)}
+                          onDragEnd={() => {
+                            setDragged(null);
+                            setDragOver(null);
                           }}
+                          onKeyDown={(event) => {
+                            if (event.key === "ArrowUp") {
+                              event.preventDefault();
+                              moveStep(index, index - 1);
+                            }
+                            if (event.key === "ArrowDown") {
+                              event.preventDefault();
+                              moveStep(index, index + 1);
+                            }
+                          }}
+                        >
+                          <Icon icon={GripVerticalIcon} />
+                        </Button>
+                        <Badge tone="soft">Step {index + 1}</Badge>
+                        <Stack gap={4} className={styles.stepPicker}>
+                          {stepPicker(index)}
+                          {stepError(index) && (
+                            <FieldError errors={[{ message: stepError(index) }]} />
+                          )}
+                        </Stack>
+                        <div className={styles.stepMin}>
+                          {minApprovals(index, `Min. approvals for step ${index + 1}`)}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="danger-ghost"
+                          size="icon-xs"
+                          iconOnly
+                          icon="trash"
+                          aria-label={`Remove step ${index + 1}`}
+                          onClick={() => steps.remove(index)}
                         />
-                      </Field>
-                      {bypasserCount <= 0 && (
-                        <Alert tone="warn">
-                          {isAccess && values.allowedSelfApprovals === false
-                            ? "Self approvals are off, so nobody can bypass this policy until you select bypassers."
-                            : "Without specific users or groups, anyone can bypass this policy."}
-                        </Alert>
-                      )}
-                    </>
-                  )}
-                  {!isAccess && (
-                    <>
-                      <Separator />
-                      <Switch
-                        layout="row"
-                        label="Auto-approval"
-                        description="Approve change requests automatically when they pass every condition of a rule. Requests that don't pass wait for the approvers above."
-                        checked={isAutoApprovalOn}
-                        onCheckedChange={setIsAutoApprovalOn}
-                      />
-                      {isAutoApprovalOn && (
-                        <>
-                          <AutoApprovalEditor
-                            scope={autoApprovalScope}
-                            draft={autoApproval}
-                            onChange={setAutoApproval}
-                            showErrors={showAutoApprovalErrors}
-                            hasApprovers
-                            requesterOptions={requesterOptions}
-                          />
-                          <Alert tone="info">
-                            Auto-approval approves the change request but never merges it. The
-                            requester merges it when ready.
-                          </Alert>
-                        </>
-                      )}
-                    </>
-                  )}
+                      </li>
+                    ))}
+                  </ol>
                 </Stack>
               )}
+              <Inline gap={8}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  icon="plus"
+                  onClick={() => steps.append(emptyStep())}
+                >
+                  Add step
+                </Button>
+              </Inline>
+              {errorText(
+                errors.sequenceApprovers as { message?: string } | undefined,
+                errors.sequenceApprovers?.root
+              ) && (
+                <FieldError
+                  errors={[
+                    {
+                      message: errorText(
+                        errors.sequenceApprovers as { message?: string } | undefined,
+                        errors.sequenceApprovers?.root
+                      )
+                    }
+                  ]}
+                />
+              )}
             </Stack>
-          </SheetBody>
-          <SheetFooter>
-            <SheetClose asChild>
-              <Button
-                type="button"
-                variant="outline"
-                disabledReason={
-                  isSubmitting
-                    ? `Wait for the policy to ${isEdit ? "save" : "be added"}`
-                    : undefined
-                }
+          ) : (
+            <Field
+              label="Approvers"
+              description="Select members or groups, or type an exact project member email."
+              error={errorText(
+                errors.userApprovers as { message?: string } | undefined,
+                errors.groupApprovers as { message?: string } | undefined
+              )}
+              wide
+            >
+              <ApproverPicker
+                label="Approvers"
+                placeholder="Select approvers"
+                members={members}
+                groups={groups}
+                users={values.userApprovers ?? []}
+                groupsValue={values.groupApprovers ?? []}
+                userType={ApproverType.User}
+                groupType={ApproverType.Group}
+                invalid={Boolean(errors.userApprovers || errors.groupApprovers)}
+                onChange={({ users, groups: picked }) => {
+                  setValue("userApprovers", users, { shouldDirty: true });
+                  setValue("groupApprovers", picked, { shouldDirty: true });
+                  trigger(["userApprovers", "groupApprovers", "approvals"]);
+                }}
+              />
+            </Field>
+          )}
+          {!isAccess && (
+            <Controller
+              control={control}
+              name="approvals"
+              render={({ field, fieldState: { error } }) => (
+                <Field label="Min. approvals required" error={error?.message}>
+                  <Input
+                    {...field}
+                    type="number"
+                    min={1}
+                    invalid={Boolean(error)}
+                    onChange={(event) => field.onChange(parseInt(event.target.value, 10))}
+                  />
+                </Field>
+              )}
+            />
+          )}
+        </Stack>
+      )}
+    </Stack>
+  );
+
+  const settingsFields = (
+    <Stack gap={16}>
+      {isAccess && (
+        <div className={styles.pair}>
+          <Controller
+            control={control}
+            name="maxTimePeriod"
+            render={({ field, fieldState: { error } }) => (
+              <Field
+                label="Max time period"
+                help="The longest time someone can request access for, such as 1h, 3w or 30d."
+                error={error?.message}
               >
-                Cancel
-              </Button>
-            </SheetClose>
-            <Button type="submit" loading={isSubmitting}>
-              {isEdit ? "Save changes" : "Add policy"}
-            </Button>
-          </SheetFooter>
-        </form>
-      </SheetContent>
+                <Input
+                  {...field}
+                  value={field.value ?? ""}
+                  placeholder="permanent"
+                  invalid={Boolean(error)}
+                />
+              </Field>
+            )}
+          />
+          <Controller
+            control={control}
+            name="requestExpirationTime"
+            render={({ field, fieldState: { error } }) => (
+              <Field
+                label="Request expiration"
+                help="Time before an unapproved request expires, such as 1h, 3d or 72h."
+                error={error?.message}
+              >
+                <Input
+                  {...field}
+                  value={field.value ?? ""}
+                  placeholder="never expires"
+                  invalid={Boolean(error)}
+                />
+              </Field>
+            )}
+          />
+        </div>
+      )}
+      {!isDelegated && (
+        <>
+          <Controller
+            control={control}
+            name="allowedSelfApprovals"
+            render={({ field: { value, onChange } }) => (
+              <Switch
+                layout="row"
+                label="Self approvals"
+                description="Approvers can review their own requests."
+                checked={value}
+                onCheckedChange={onChange}
+              />
+            )}
+          />
+          {!isAccess && (
+            <Controller
+              control={control}
+              name="enforceOnSecretImports"
+              render={({ field: { value, onChange } }) => (
+                <Switch
+                  layout="row"
+                  label="Require approval for imported secrets"
+                  description="Changes to secrets imported into this path need approval."
+                  checked={value}
+                  onCheckedChange={onChange}
+                />
+              )}
+            />
+          )}
+          {!isAccess && (
+            <Controller
+              control={control}
+              name="bypassForMachineIdentities"
+              render={({ field: { value, onChange } }) => (
+                <Switch
+                  layout="row"
+                  label="Bypass approval for machine identities"
+                  description="Machine identities can change secrets without approval."
+                  checked={value}
+                  onCheckedChange={onChange}
+                />
+              )}
+            />
+          )}
+          <Controller
+            control={control}
+            name="enforcementLevel"
+            render={({ field: { value, onChange } }) => (
+              <Switch
+                layout="row"
+                label="Bypass approvals"
+                description="Selected people can bypass this policy in break-glass situations."
+                checked={value === EnforcementLevel.Soft}
+                onCheckedChange={(next) =>
+                  onChange(next ? EnforcementLevel.Soft : EnforcementLevel.Hard)
+                }
+              />
+            )}
+          />
+          {values.enforcementLevel === EnforcementLevel.Soft && (
+            <>
+              <Field
+                label="Bypassers"
+                error={errorText(
+                  errors.userBypassers as { message?: string } | undefined,
+                  errors.groupBypassers as { message?: string } | undefined,
+                  ...((errors.userBypassers as { message?: string }[] | undefined) ?? [])
+                )}
+                wide
+              >
+                <ApproverPicker
+                  label="Bypassers"
+                  placeholder="Select bypassers"
+                  members={members}
+                  groups={groups}
+                  users={values.userBypassers ?? []}
+                  groupsValue={values.groupBypassers ?? []}
+                  userType={BypasserType.User}
+                  groupType={BypasserType.Group}
+                  invalid={Boolean(errors.userBypassers || errors.groupBypassers)}
+                  onChange={({ users, groups: picked }) => {
+                    setValue("userBypassers", users, { shouldDirty: true });
+                    setValue("groupBypassers", picked, { shouldDirty: true });
+                    trigger(["userBypassers", "groupBypassers"]);
+                  }}
+                />
+              </Field>
+              {bypasserCount <= 0 && (
+                <Alert tone="warn">
+                  {isAccess && values.allowedSelfApprovals === false
+                    ? "Self approvals are off, so nobody can bypass this policy until you select bypassers."
+                    : "Without specific users or groups, anyone can bypass this policy."}
+                </Alert>
+              )}
+            </>
+          )}
+          {!isAccess && (
+            <>
+              <Separator />
+              <Switch
+                layout="row"
+                label="Auto-approval"
+                description="Approve change requests automatically when they pass every condition of a rule. Requests that don't pass go to the policy's approvers."
+                checked={isAutoApprovalOn}
+                onCheckedChange={setIsAutoApprovalOn}
+              />
+              {isAutoApprovalOn && (
+                <>
+                  <AutoApprovalEditor
+                    scope={autoApprovalScope}
+                    draft={autoApproval}
+                    onChange={setAutoApproval}
+                    showErrors={showAutoApprovalErrors}
+                    hasApprovers
+                    requesterOptions={requesterOptions}
+                  />
+                  <Alert tone="info">
+                    Auto-approval approves the change request but never merges it. The requester
+                    merges it when ready.
+                  </Alert>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </Stack>
+  );
+
+  const wizardSteps: MultiStepStep[] = [
+    {
+      title: "Scope",
+      validate: () => trigger(SECTION_FIELDS[Section.Scope]),
+      content: scopeFields
+    },
+    {
+      title: "Approvers",
+      validate: () => trigger(SECTION_FIELDS[Section.Approvers]),
+      content: (
+        <Stack gap={24}>
+          {suggestionsError}
+          {approverFields}
+        </Stack>
+      )
+    },
+    {
+      title: "Settings",
+      validate: async () => {
+        if (isAutoApprovalIncomplete) setShowAutoApprovalErrors(true);
+        const valid = await trigger(SECTION_FIELDS[Section.Settings]);
+        return valid && !isAutoApprovalIncomplete;
+      },
+      content: settingsFields
+    },
+    alerts.step,
+    ...(isEdit
+      ? []
+      : [
+          {
+            title: "Review",
+            heading: "Review and create",
+            content: (
+              <Stack gap={24}>
+                <PolicyReview values={values} isAutoApprovalOn={isAutoApprovalOn} />
+                {alerts.review}
+              </Stack>
+            )
+          }
+        ])
+  ];
+
+  const save = async () => {
+    for (const [index, step] of wizardSteps.entries()) {
+      // eslint-disable-next-line no-await-in-loop
+      if (step.validate && !(await step.validate())) {
+        setSection(index);
+        return false;
+      }
+    }
+    const parsed = approvalPolicyFormSchema.safeParse(getValues());
+    return parsed.success && submit(parsed.data);
+  };
+
+  // Edit opens every step without validating it, so the primary button saves only on the last step and this one
+  // saves from the others; save checks every step and goes to the first that fails. MultiStep locks the sheet only
+  // while its own final button saves, so while this one saves the sheet ignores close and blocks the final button.
+  const saveFromAnyStep = isEdit && section < wizardSteps.length - 1 && (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      loading={saving}
+      onClick={async () => {
+        setSaving(true);
+        try {
+          await save();
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      Save changes
+    </Button>
+  );
+
+  return (
+    <FormProvider {...form}>
+      <MultiStep
+        variant="sheet"
+        layout="aside"
+        completeVariant="accent"
+        navigable
+        open={open}
+        onOpenChange={(next) => {
+          if (!completed.current && !saving) onOpenChange(next);
+        }}
+        step={section}
+        onStepChange={setSection}
+        title={isEdit ? "Edit policy" : "Add policy"}
+        completeLabel={isEdit ? "Save changes" : "Add policy"}
+        onComplete={save}
+        footerStart={saveFromAnyStep}
+        steps={wizardSteps.map((step) => ({
+          ...step,
+          ...(isEdit && { validate: undefined }),
+          ...(saving && { disabledReason: "Saving changes" })
+        }))}
+      />
     </FormProvider>
   );
 };
@@ -1087,26 +1193,24 @@ export const PolicySheet = ({
     if (imports?.length) setDirectImports(imports);
   };
   const guard = useDiscardChangesGuard({ isDirty: dirty, onDiscard: close });
+  const changeOpen = (next: boolean) => {
+    if (next) onOpenChange(true);
+    else guard.requestDiscard();
+  };
   return (
     <>
-      <Sheet
+      <PolicyForm
+        key={session}
         open={open}
-        onOpenChange={(next) => {
-          if (next) onOpenChange(true);
-          else guard.requestDiscard();
-        }}
-      >
-        <PolicyForm
-          key={session}
-          project={project}
-          policy={policy}
-          initialPolicyType={initialPolicyType}
-          approverOptions={approverOptions}
-          enterpriseAppConnections={enterpriseAppConnections}
-          onDirtyChange={setDirty}
-          onDone={done}
-        />
-      </Sheet>
+        onOpenChange={changeOpen}
+        project={project}
+        policy={policy}
+        initialPolicyType={initialPolicyType}
+        approverOptions={approverOptions}
+        enterpriseAppConnections={enterpriseAppConnections}
+        onDirtyChange={setDirty}
+        onDone={done}
+      />
       {directImports && (
         <DirectImportsDialog imports={directImports} onClose={() => setDirectImports(undefined)} />
       )}

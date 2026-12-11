@@ -114,7 +114,7 @@ You can request access to any path that an access policy's secret path matches, 
 
 ## Reviewing access requests
 
-Eligible approvers receive email notifications when access requests are submitted. They can review and act on requests from the dashboard.
+Eligible approvers receive email notifications when access requests are submitted. They can review and act on requests from the dashboard. To notify other people as well, add [alerts](#alerts) to the policy.
 
 ### Pending vs. closed requests
 
@@ -154,3 +154,18 @@ Approvers can revoke a previously approved access request at any time. Revoking 
 </Note>
 
 ![Revoke Access Modal](/images/platform/access-controls/access-request/revoke-access-modal.png)
+
+## Alerts
+
+An alert notifies your team about access requests under a policy through email, Slack, a webhook, or PagerDuty. Alerts don't replace the approvers' notifications, so approvers still get an email for every request that needs their review. Each alert watches one of the following events:
+
+| Event | Event type in the API | When the alert fires |
+|-------|-----------------------|----------------------|
+| **Access Requested** | `secret.access-policy.access-requested` | A user requests access under the policy |
+| **Request Approved** | `secret.access-policy.access-request-approved` | Approvers or an [external approval system](#approving-requests-in-an-external-system) approve a request |
+| **Request Denied** | `secret.access-policy.access-request-denied` | Approvers or an external approval system deny a request |
+| **Break-Glass Used** | `secret.access-policy.access-request-bypassed` | A user [bypasses the approvers](#break-glass-bypass-settings) to get access |
+
+To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
+
+If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.access-policy` as the resource type and the policy's ID as the resource ID.

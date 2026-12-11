@@ -47,6 +47,7 @@ import {
   buildSecretApprovalCommitValueAccess,
   formatSecretApprovalCommitsV2Bridge
 } from "./secret-change-request-details-fns";
+import { buildSecretChangeRequestEvent, SecretChangeRequestEvent } from "./secret-change-request-events";
 import {
   buildAutoApprovalAuditMetadata,
   groupUserIdsByGroupId,
@@ -372,6 +373,11 @@ export const secretChangeRequestServiceFactory = ({
       await secretChangeRequestDAL.insertApprovalSecretV2Tags(approvalSecretTags, tx);
     }
 
+    await eventEmitter.emit(
+      [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Requested, { ...approvalRequest, policyId: policy.id })],
+      tx
+    );
+
     return { policy, approvalRequest, secretChangeRequest, commits: approvalCommits };
   };
 
@@ -601,6 +607,12 @@ export const secretChangeRequestServiceFactory = ({
         tx
       );
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+      if (bypass.isMergedViaBypass) {
+        await eventEmitter.emit(
+          [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Bypassed, { ...locked, policyId: policy.id })],
+          tx
+        );
+      }
 
       return { secrets, approvalRequest: mergedApprovalRequest, secretChangeRequest: mergedChangeRequest, bypass };
     });
@@ -690,7 +702,7 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
-    const { currentStep } = await $assertCanActOnRequest({
+    const { currentStep, steps } = await $assertCanActOnRequest({
       approvalRequest,
       actor,
       action: "review"
@@ -700,12 +712,25 @@ export const secretChangeRequestServiceFactory = ({
       status === ApprovalStatus.APPROVED
         ? ApprovalRequestApprovalDecision.Approved
         : ApprovalRequestApprovalDecision.Rejected;
+    const eligibleByStepId = new Map(
+      await Promise.all(
+        steps.map(async (step) => [step.id, await resolveStepApproverUserIds(step, userGroupMembershipDAL)] as const)
+      )
+    );
 
     const review = await approvalRequestDAL.transaction(async (tx) => {
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only review open approval requests" });
       }
+      const $isFullyApproved = async () =>
+        !$findUnmetStep(await approvalRequestDAL.findStepsByRequestId(locked.id, tx), eligibleByStepId);
+      const wasFullyApproved = Boolean(locked.autoApprovedAt) || (await $isFullyApproved());
+      const previous = await approvalRequestApprovalsDAL.findOne(
+        { stepId: currentStep.id, approverUserId: actor.principal.id },
+        tx
+      );
+
       const upserted = await upsertApprovalRequestStepDecision(
         { stepId: currentStep.id, approverUserId: actor.principal.id, decision, comment },
         { approvalRequestApprovalsDAL },
@@ -714,6 +739,16 @@ export const secretChangeRequestServiceFactory = ({
       if (decision === ApprovalRequestApprovalDecision.Rejected && locked.autoApprovedAt) {
         // a decision that is rejected takes precedence, even when a request is auto-approved
         await approvalRequestDAL.updateById(approvalRequest.id, { autoApprovedAt: null }, tx);
+      }
+
+      const request = { ...locked, policyId: policy.id };
+      if (decision === ApprovalRequestApprovalDecision.Rejected) {
+        // Rejecting again, such as to change the comment, is not a new rejection.
+        if (previous?.decision !== ApprovalRequestApprovalDecision.Rejected) {
+          await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Rejected, request)], tx);
+        }
+      } else if (!wasFullyApproved && (await $isFullyApproved())) {
+        await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Approved, request)], tx);
       }
       return upserted;
     });
@@ -983,6 +1018,12 @@ export const secretChangeRequestServiceFactory = ({
         { autoApprovalEvidence: evidence, ...(evidence.approvedByRuleId && { autoApprovedAt: new Date() }) },
         tx
       );
+      if (evidence.approvedByRuleId) {
+        await eventEmitter.emit(
+          [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Approved, { ...locked, policyId: policy.id })],
+          tx
+        );
+      }
       return { approvalRequest: updatedApprovalRequest, secretChangeRequest: lockedChangeRequest };
     });
 

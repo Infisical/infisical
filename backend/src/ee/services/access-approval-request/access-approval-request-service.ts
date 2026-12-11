@@ -46,6 +46,7 @@ import {
   toLegacyAccessApprovalRequest,
   toSecretAccessRequestListItem
 } from "./access-approval-request-details-fns";
+import { buildSecretAccessRequestEvent, SecretAccessRequestEvent } from "./access-approval-request-events";
 import { isRequestableSecretPath, verifyRequestedPermissions } from "./access-approval-request-fns";
 import {
   ApprovalStatus,
@@ -86,7 +87,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
   projectMicrosoftTeamsConfigDAL,
   queueService,
   secretAccessApprovalGlobalResource,
-  licenseService
+  licenseService,
+  eventEmitter
 }: TSecretAccessApprovalRequestServiceFactoryDep) => {
   const $findPolicyById = async (policyId: string, message: string) => {
     const [policy] = await secretAccessApprovalPolicyDAL.findSecretAccessPolicies({ policyId });
@@ -456,6 +458,12 @@ export const secretAccessApprovalRequestServiceFactory = ({
       if (delegatedPolicy) {
         await delegatedApprovalService.createRequest({ approvalRequest, delegatedPolicy }, tx);
       }
+      await eventEmitter.emit(
+        [
+          buildSecretAccessRequestEvent(SecretAccessRequestEvent.Requested, { ...approvalRequest, policyId: policy.id })
+        ],
+        tx
+      );
       return { approvalRequest, policySteps: currentSteps };
     });
 
@@ -676,6 +684,10 @@ export const secretAccessApprovalRequestServiceFactory = ({
         await secretAccessApprovalGlobalResource.postApprovalTxRoutine(approved as TApprovalRequest, tx, {
           bypassReason: trimmedBypassReason
         });
+        await eventEmitter.emit(
+          [buildSecretAccessRequestEvent(SecretAccessRequestEvent.Bypassed, { ...locked, policyId: policy.id })],
+          tx
+        );
 
         return bypassApproval;
       });
@@ -754,6 +766,10 @@ export const secretAccessApprovalRequestServiceFactory = ({
 
       if (!isApproving) {
         await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Rejected }, tx);
+        await eventEmitter.emit(
+          [buildSecretAccessRequestEvent(SecretAccessRequestEvent.Denied, { ...locked, policyId: policy.id })],
+          tx
+        );
         return { approval: createdApproval, nextStep: null };
       }
 
@@ -795,6 +811,10 @@ export const secretAccessApprovalRequestServiceFactory = ({
 
       await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Approved }, tx);
       await secretAccessApprovalGlobalResource.postApprovalTxRoutine(locked as TApprovalRequest, tx);
+      await eventEmitter.emit(
+        [buildSecretAccessRequestEvent(SecretAccessRequestEvent.Approved, { ...locked, policyId: policy.id })],
+        tx
+      );
 
       return { approval: createdApproval, nextStep: null };
     });
@@ -963,6 +983,18 @@ export const secretAccessApprovalRequestServiceFactory = ({
       );
       return;
     }
+
+    // A failed alert event must not cost the webhook below, which predates alerts.
+    await eventEmitter
+      .emit([
+        buildSecretAccessRequestEvent(
+          request.status === ApprovalRequestStatus.Approved
+            ? SecretAccessRequestEvent.Approved
+            : SecretAccessRequestEvent.Denied,
+          { ...request, policyId: request.policyId }
+        )
+      ])
+      .catch((error) => logger.error(error, `Failed to emit access request alert event [requestId=${requestId}]`));
 
     const [policy, project, requestedByUser] = await Promise.all([
       $findPolicyById(request.policyId, "The policy associated with this access request has been deleted."),

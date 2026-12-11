@@ -14,6 +14,7 @@ import {
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { assertPolicyTypeSupportsDelegatedApproval } from "@app/services/delegated-approval/delegated-approval-fns";
 
+import { SECRET_CHANGE_POLICY_RESOURCE_TYPE } from "../secret-change-request/secret-change-request-events";
 import { RequestState } from "../secret-change-request/secret-change-request-types";
 import {
   resolvePolicyForPath,
@@ -47,7 +48,8 @@ export const secretChangePolicyServiceFactory = ({
   folderDAL,
   secretsPermissionService,
   licenseService,
-  autoApprovalService
+  autoApprovalService,
+  alertService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -335,6 +337,10 @@ export const secretChangePolicyServiceFactory = ({
       await approvalRequestDAL.update(
         { policyId: policy.id, status: RequestState.Open },
         { status: RequestState.Closed },
+        tx
+      );
+      await alertService.deleteAlertsForDeletedResource(
+        { resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE, resourceId: policy.id },
         tx
       );
       await approvalPolicyDAL.deleteById(policy.id, tx);

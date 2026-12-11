@@ -1,0 +1,327 @@
+import { z } from "zod";
+
+import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import {
+  SECRET_ACCESS_POLICY_RESOURCE_TYPE,
+  SecretAccessRequestEvent
+} from "@app/ee/services/access-approval-request/access-approval-request-events";
+import { readRequestedScope } from "@app/ee/services/access-approval-request/access-approval-request-fns";
+import {
+  SECRET_CHANGE_POLICY_RESOURCE_TYPE,
+  SecretChangeRequestEvent
+} from "@app/ee/services/secret-change-request/secret-change-request-events";
+import { getConfig } from "@app/lib/config/env";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { formatDuration } from "@app/lib/ms";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { parseSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
+import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+
+import { TAlertPayload, TAlertSeverity } from "../alert-channel-types";
+import {
+  AlertPermissionAction,
+  AlertTriggerType,
+  IEventAlertProvider,
+  TAlertContext,
+  TAlertPermissionInput,
+  TFindEventTargetsInput
+} from "../alert-types";
+import { TSecretApprovalPolicyAlertDALFactory } from "./secret-approval-policy-alert-dal";
+
+const EventConditionSchema = z.object({}).strict().nullish();
+
+export type TApprovalRequestTarget = {
+  requestId: string;
+  policyName: string;
+  requesterName: string;
+  requesterEmail: string;
+  environment: string;
+  secretPath: string;
+  fields: { label: string; value: string }[];
+};
+
+type TEventConfig = {
+  label: string;
+  severity: TAlertSeverity;
+  describe: (target: TApprovalRequestTarget) => string;
+};
+
+type TPolicyAlertConfig = {
+  policyType: ApprovalPolicyType;
+  resourceType: string;
+  policyLabel: string;
+  resourceKind: string;
+  approvalsTab: string;
+  events: Record<string, TEventConfig>;
+  findTargets: (
+    input: TFindEventTargetsInput & { projectId: string },
+    policy: { id: string; name: string }
+  ) => Promise<TApprovalRequestTarget[]>;
+};
+
+export type TSecretApprovalPolicyAlertProviderDep = {
+  secretApprovalPolicyAlertDAL: TSecretApprovalPolicyAlertDALFactory;
+  secretsPermissionService: TSecretsPermissionService;
+  folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
+};
+
+const where = (target: TApprovalRequestTarget) => `'${target.secretPath}' in '${target.environment}'`;
+
+const secretApprovalPolicyAlertProviderFactory = (
+  config: TPolicyAlertConfig,
+  { secretApprovalPolicyAlertDAL, secretsPermissionService }: TSecretApprovalPolicyAlertProviderDep
+): IEventAlertProvider<TApprovalRequestTarget> => {
+  const $findPolicy = async (policyId: string) => {
+    const [policy] = await secretApprovalPolicyAlertDAL.findPoliciesByIds([policyId], config.policyType);
+    return policy;
+  };
+
+  const findEventTargets = async (input: TFindEventTargetsInput): Promise<TApprovalRequestTarget[]> => {
+    if (!input.projectId || !input.resourceId) return [];
+    EventConditionSchema.parse(input.condition);
+
+    const policy = await $findPolicy(input.resourceId);
+    if (!policy) return [];
+    return config.findTargets({ ...input, projectId: input.projectId }, policy);
+  };
+
+  const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
+    `${getConfig().SITE_URL}/organizations/${alert.orgId}/projects/secret-management/${alert.projectId}/approval?selectedTab=${config.approvalsTab}`;
+
+  const buildPayload = (alert: TAlertContext, targets: TApprovalRequestTarget[], viewUrl: string): TAlertPayload => {
+    const event = config.events[alert.eventType];
+
+    return {
+      alert: {
+        id: alert.id,
+        name: alert.name,
+        orgId: alert.orgId,
+        ...(alert.projectId ? { projectId: alert.projectId } : {}),
+        resourceType: alert.resourceType,
+        ...(alert.resourceId ? { resourceId: alert.resourceId } : {}),
+        viewUrl
+      },
+      eventKey: alert.eventType,
+      eventLabel: event.label,
+      webhookType: `com.infisical.${alert.eventType}`,
+      resourceKind: config.resourceKind,
+      resourceOwnerKind: config.policyLabel,
+      severity: event.severity,
+      summary: event.describe(targets[0]),
+      items: targets.map((target) => ({
+        id: target.requestId,
+        title: target.secretPath,
+        summary: event.describe(target),
+        url: `${viewUrl}&requestId=${encodeURIComponent(target.requestId)}`,
+        fields: [
+          {
+            label: "Requester",
+            // A machine identity has no email.
+            value: target.requesterEmail ? `${target.requesterName} (${target.requesterEmail})` : target.requesterName
+          },
+          { label: "Policy", value: target.policyName },
+          { label: "Environment", value: target.environment },
+          { label: "Secret Path", value: target.secretPath },
+          ...target.fields
+        ]
+      }))
+    };
+  };
+
+  const assertResourceInScope = async ({
+    orgId,
+    projectId,
+    resourceId
+  }: {
+    orgId: string;
+    projectId?: string | null;
+    resourceId?: string | null;
+  }): Promise<void> => {
+    if (!resourceId) return;
+    const policy = await $findPolicy(resourceId);
+    if (!policy || policy.organizationId !== orgId || policy.projectId !== projectId) {
+      throw new NotFoundError({ message: `${config.policyLabel} with ID '${resourceId}' not found` });
+    }
+  };
+
+  const assertPermission = async ({
+    action,
+    orgId,
+    projectId,
+    resourceId,
+    actor
+  }: TAlertPermissionInput): Promise<void> => {
+    // No resourceId is a channel test from the Add policy wizard, before the policy exists. The alert service
+    // still refuses to create one without a policy, since this provider doesn't support scope-wide alerts.
+    if (!projectId) {
+      throw new BadRequestError({ message: `${config.policyLabel} alerts require a project ID` });
+    }
+
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    await assertResourceInScope({ orgId, projectId, resourceId });
+    permission.assert({
+      action: action === AlertPermissionAction.Read ? ProjectPermissionActions.Read : ProjectPermissionActions.Edit,
+      subject: ProjectPermissionSub.SecretApproval
+    });
+  };
+
+  return {
+    resourceType: config.resourceType,
+    events: Object.keys(config.events).map((key) => ({
+      key,
+      triggerType: AlertTriggerType.Event,
+      conditionSchema: EventConditionSchema
+    })),
+    findEventTargets,
+    buildViewUrl,
+    buildPayload,
+    targetId: (target) => target.requestId,
+    assertPermission,
+    assertResourceInScope,
+    recipientPolicy: { allowProjectAdmins: true, allowEmailAddresses: true },
+    getResourceNames: async ({ orgId, resourceIds }) =>
+      new Map(
+        (await secretApprovalPolicyAlertDAL.findPoliciesByIds(resourceIds, config.policyType))
+          .filter((policy) => policy.organizationId === orgId)
+          .map((policy) => [policy.id, policy.name])
+      )
+  };
+};
+
+export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPolicyAlertProviderDep) =>
+  secretApprovalPolicyAlertProviderFactory(
+    {
+      policyType: ApprovalPolicyType.SecretAccess,
+      resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE,
+      policyLabel: "Access policy",
+      resourceKind: "Secret Access",
+      approvalsTab: "resource-requests",
+      events: {
+        [SecretAccessRequestEvent.Requested]: {
+          label: "Request",
+          severity: "info",
+          describe: (target) => `${target.requesterName} requested access to ${where(target)}`
+        },
+        [SecretAccessRequestEvent.Approved]: {
+          label: "Approval",
+          severity: "info",
+          describe: (target) => `${target.requesterName}'s request for access to ${where(target)} was approved`
+        },
+        [SecretAccessRequestEvent.Denied]: {
+          label: "Denial",
+          severity: "warning",
+          describe: (target) => `${target.requesterName}'s request for access to ${where(target)} was denied`
+        },
+        [SecretAccessRequestEvent.Bypassed]: {
+          label: "Break-Glass",
+          severity: "critical",
+          describe: (target) => `${target.requesterName} used break-glass to get access to ${where(target)}`
+        }
+      },
+      findTargets: async (input, policy) => {
+        const requests = await deps.secretApprovalPolicyAlertDAL.findAccessRequestsByIds({
+          orgId: input.orgId,
+          projectId: input.projectId,
+          policyId: policy.id,
+          requestIds: input.targetIds
+        });
+
+        return requests.flatMap((request) => {
+          const data = parseSecretAccessRequestData(request.requestData);
+          const scope = data ? readRequestedScope(data.permissions) : null;
+          if (!data || !scope) return [];
+
+          return [
+            {
+              requestId: request.id,
+              policyName: policy.name,
+              requesterName: request.requesterName,
+              requesterEmail: request.requesterEmail,
+              environment: scope.envSlug,
+              secretPath: scope.secretPath,
+              fields: [
+                {
+                  label: "Duration",
+                  value: data.isTemporary && data.temporaryRange ? formatDuration(data.temporaryRange) : "Permanent"
+                },
+                ...(request.justification ? [{ label: "Justification", value: request.justification }] : []),
+                ...(request.bypassReason ? [{ label: "Break-Glass Reason", value: request.bypassReason }] : [])
+              ]
+            }
+          ];
+        });
+      }
+    },
+    deps
+  );
+
+export const secretChangePolicyAlertProviderFactory = (deps: TSecretApprovalPolicyAlertProviderDep) =>
+  secretApprovalPolicyAlertProviderFactory(
+    {
+      policyType: ApprovalPolicyType.SecretChange,
+      resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE,
+      policyLabel: "Change policy",
+      resourceKind: "Secret Change",
+      approvalsTab: "approval-requests",
+      events: {
+        [SecretChangeRequestEvent.Requested]: {
+          label: "Request",
+          severity: "info",
+          describe: (target) => `${target.requesterName} requested changes to ${where(target)}`
+        },
+        [SecretChangeRequestEvent.Approved]: {
+          label: "Approval",
+          severity: "info",
+          describe: (target) => `${target.requesterName}'s change request for ${where(target)} was approved`
+        },
+        [SecretChangeRequestEvent.Rejected]: {
+          label: "Rejection",
+          severity: "warning",
+          describe: (target) => `${target.requesterName}'s change request for ${where(target)} was rejected`
+        },
+        [SecretChangeRequestEvent.Bypassed]: {
+          label: "Merged Without Approval",
+          severity: "critical",
+          describe: (target) =>
+            `${target.requesterName}'s change request for ${where(target)} was merged without approval`
+        }
+      },
+      findTargets: async (input, policy) => {
+        const requests = await deps.secretApprovalPolicyAlertDAL.findChangeRequestsByIds({
+          orgId: input.orgId,
+          projectId: input.projectId,
+          policyId: policy.id,
+          requestIds: input.targetIds
+        });
+        const folders = await deps.folderDAL.findSecretPathByFolderIds(
+          input.projectId,
+          requests.map((request) => request.folderId),
+          undefined,
+          { readFromPrimary: true }
+        );
+        const folderById = new Map(folders.flatMap((folder) => (folder ? [[folder.id, folder]] : [])));
+
+        return requests.flatMap((request) => {
+          const folder = folderById.get(request.folderId);
+          if (!folder) return [];
+
+          return [
+            {
+              requestId: request.id,
+              policyName: policy.name,
+              requesterName: request.requesterName,
+              requesterEmail: request.requesterEmail,
+              environment: folder.environmentSlug,
+              secretPath: folder.path,
+              fields: [
+                ...(request.commitMessage ? [{ label: "Message", value: request.commitMessage }] : []),
+                ...(request.bypassReason ? [{ label: "Bypass Reason", value: request.bypassReason }] : [])
+              ]
+            }
+          ];
+        });
+      }
+    },
+    deps
+  );
