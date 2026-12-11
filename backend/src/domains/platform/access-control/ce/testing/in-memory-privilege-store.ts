@@ -4,7 +4,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
-import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import { TActorPrivilegeScope, TOrgActors, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
 const ownedBy = (scope: TActorPrivilegeScope, row: TAdditionalPrivileges) =>
@@ -123,6 +123,44 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
         ((privilege.actorUserId && userIds.includes(privilege.actorUserId)) ||
           (privilege.actorIdentityId && identityIds.includes(privilege.actorIdentityId)))
     );
+    deleted.forEach((privilege) => {
+      this.rows.delete(privilege.id);
+    });
+    return deleted.length;
+  }
+
+  async deleteUnreachableForActorsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<number> {
+    const { memberships, userGroupMembers, identityGroupMembers } = this.grantStore.rows;
+    const orgProjectIds = new Set(
+      this.projectRows()
+        .filter((project) => orgIds.includes(project.orgId))
+        .map((project) => project.id)
+    );
+    const reaches = (projectId: string, { userId, identityId }: { userId?: string; identityId?: string }) => {
+      const groupIds = new Set(
+        userId
+          ? [...userGroupMembers.values()].filter((row) => row.userId === userId).map((row) => row.groupId)
+          : [...identityGroupMembers.values()].filter((row) => row.identityId === identityId).map((row) => row.groupId)
+      );
+      return [...memberships.values()].some(
+        (row) =>
+          row.scope === AccessScope.Project &&
+          row.scopeProjectId === projectId &&
+          ((userId && row.actorUserId === userId) ||
+            (identityId && row.actorIdentityId === identityId) ||
+            (row.actorGroupId && groupIds.has(row.actorGroupId)))
+      );
+    };
+    const deleted = [...this.rows.values()].filter((privilege) => {
+      if (!privilege.projectId || !orgProjectIds.has(privilege.projectId)) return false;
+      if (privilege.actorUserId && userIds.includes(privilege.actorUserId)) {
+        return !reaches(privilege.projectId, { userId: privilege.actorUserId });
+      }
+      if (privilege.actorIdentityId && identityIds.includes(privilege.actorIdentityId)) {
+        return !reaches(privilege.projectId, { identityId: privilege.actorIdentityId });
+      }
+      return false;
+    });
     deleted.forEach((privilege) => {
       this.rows.delete(privilege.id);
     });

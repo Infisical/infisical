@@ -133,3 +133,6 @@ docs/self-hosting/guides/automated-bootstrapping.mdx:jwt:153
 docs/self-hosting/guides/mongo-to-postgres.mdx:generic-password:56
 docs/self-hosting/guides/mongo-to-postgres.mdx:mongodb-connection-string:92
 docs/self-hosting/guides/monitoring-telemetry.mdx:generic-password:160
+backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:118
+backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:142
+backend/src/domains/platform/user-accounts/ce/services/password-sign-in/service.test.ts:generic-password:176

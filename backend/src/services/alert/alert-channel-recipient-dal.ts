@@ -203,9 +203,37 @@ export const alertChannelRecipientDALFactory = (db: TDbClient) => {
     }
   };
 
+  // User recipients pruneOutOfScopeRecipients would drop, with the channel's org, for a sweeper to hand back to it.
+  // Scans the table on the replica, so it runs under the caller's statement timeout.
+  const findOutOfScopeUserRecipients = async ({
+    limit,
+    statementTimeoutMs
+  }: {
+    limit: number;
+    statementTimeoutMs: number;
+  }): Promise<{ orgId: string; userId: string }[]> => {
+    try {
+      return await db.replicaNode().transaction(async (trx) => {
+        await trx.raw(`SET LOCAL statement_timeout = ${Math.floor(statementTimeoutMs)}`);
+        return (await trx(TableName.AlertChannelRecipient)
+          .join({ owner: TableName.AlertChannel }, "owner.id", `${TableName.AlertChannelRecipient}.channelId`)
+          .where(`${TableName.AlertChannelRecipient}.principalType`, AlertPrincipalType.USER)
+          .whereNotExists($whereUserStillInChannelScope)
+          .distinct(
+            "owner.orgId as orgId",
+            db.raw(`"${TableName.AlertChannelRecipient}"."principalId"::uuid as "userId"`)
+          )
+          .limit(limit)) as { orgId: string; userId: string }[];
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOutOfScopeUserRecipients" });
+    }
+  };
+
   return {
     ...alertChannelRecipientOrm,
     findByChannelIds,
+    findOutOfScopeUserRecipients,
     deleteByChannelId,
     deleteByPrincipals,
     pruneOutOfScopeRecipients

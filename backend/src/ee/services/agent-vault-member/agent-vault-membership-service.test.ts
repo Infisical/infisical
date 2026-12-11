@@ -164,7 +164,9 @@ const buildService = ({
     },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },
     userDAL: { find: vi.fn().mockResolvedValue([]) },
-    userAliasDAL: { findBySsoExternalIds: vi.fn().mockResolvedValue([]) },
+    federatedAccountService: {
+      queryOrgMemberAccounts: vi.fn().mockResolvedValue({ resolved: new Map(), ambiguousIdentifiers: [] })
+    },
     orgDAL: {
       findById: vi.fn().mockResolvedValue({ id: ORG_ID, rootOrgId: null, shouldUseNewPrivilegeSystem }),
       lockActorsForOrgAccess: vi.fn().mockResolvedValue(undefined),

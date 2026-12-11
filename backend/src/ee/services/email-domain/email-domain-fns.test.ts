@@ -1,6 +1,6 @@
 import { BadRequestError } from "@app/lib/errors";
 
-import { isIdpAuthoritativeForDomain, verifyEmailDomainOwnership } from "./email-domain-fns";
+import { verifyEmailDomainOwnership } from "./email-domain-fns";
 import { EmailDomainStatus } from "./email-domain-types";
 
 const ownedDomain = { id: "domain-1", orgId: "org-1", domain: "acme.com", status: EmailDomainStatus.Verified };
@@ -50,21 +50,5 @@ describe("verifyEmailDomainOwnership", () => {
       BadRequestError
     );
     expect(emailDomainDAL.findOne).not.toHaveBeenCalled();
-  });
-});
-
-describe("isIdpAuthoritativeForDomain", () => {
-  test("is authoritative only when the org enforces SSO and owns the domain", () => {
-    expect(isIdpAuthoritativeForDomain({ isAuthEnforced: true, ownedDomain })).toBe(true);
-  });
-
-  test.each([
-    ["enforcement without the domain", { isAuthEnforced: true, ownedDomain: undefined }],
-    ["enforcement with a null domain", { isAuthEnforced: true, ownedDomain: null }],
-    ["the domain without enforcement", { isAuthEnforced: false, ownedDomain }],
-    ["the domain with enforcement unset", { isAuthEnforced: null, ownedDomain }],
-    ["neither", { isAuthEnforced: false, ownedDomain: undefined }]
-  ] as const)("is not authoritative with %s", (_label, input) => {
-    expect(isIdpAuthoritativeForDomain(input)).toBe(false);
   });
 });

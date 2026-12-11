@@ -91,32 +91,6 @@ export const groupProjectDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findByUserId = async (userId: string, orgId: string, tx?: Knex) => {
-    try {
-      // Find groups visible in the org (native + linked from root org) that the user belongs to
-      const groupsVisibleInOrg = (tx || db.replicaNode())(TableName.Membership)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorGroupId`)
-        .select(`${TableName.Membership}.actorGroupId`);
-
-      const docs = await (tx || db.replicaNode())(TableName.UserGroupMembership)
-        .where(`${TableName.UserGroupMembership}.userId`, userId)
-        .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsVisibleInOrg)
-        .join(TableName.Groups, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .select(
-          db.ref("id").withSchema(TableName.Groups),
-          db.ref("name").withSchema(TableName.Groups),
-          db.ref("slug").withSchema(TableName.Groups),
-          db.ref("orgId").withSchema(TableName.Groups)
-        );
-
-      return docs;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindByUserId" });
-    }
-  };
-
   // The GroupProjectMembership table has a reference to the project (projectId) AND the group (groupId).
   // We need to join the GroupProjectMembership table with the Groups table to get the group name and slug.
   // We also need to join the GroupProjectMembershipRole table to get the role of the group in the project.
@@ -234,5 +208,5 @@ export const groupProjectDALFactory = (db: TDbClient) => {
     return members;
   };
 
-  return { findByProjectId, findByUserId, findAllProjectGroupMembers };
+  return { findByProjectId, findAllProjectGroupMembers };
 };

@@ -82,7 +82,7 @@ export const ensureScimUserAbsent = async (request: APIRequestContext, externalI
 };
 
 // SCIM PATCH for {active: false} flips `memberships.isActive` on the gamma row
-// (see scim-service.ts:681). Per RFC 7644 §3.5.2 a replace op without `path`
+// (see backend/src/ee/services/scim/scim-user-change-service.ts). Per RFC 7644 §3.5.2 a replace op without `path`
 // accepts a value object — gamma's parser handles both shapes; the path form
 // is more explicit and what most IdPs send.
 export const setScimUserActive = async (

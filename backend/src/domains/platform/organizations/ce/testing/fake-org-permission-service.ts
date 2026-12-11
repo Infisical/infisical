@@ -1,3 +1,4 @@
+import { OrgRoles } from "../models/org-roles";
 import { TOrgPermissionService } from "../services/org-permission/service";
 
 const notExpected = (method: string) => async (): Promise<never> => {
@@ -12,6 +13,14 @@ export class FakeOrgPermissionService implements TOrgPermissionService {
   getOrgPermission: TOrgPermissionService["getOrgPermission"] = notExpected("getOrgPermission");
 
   getOrgPermissionByRoles: TOrgPermissionService["getOrgPermissionByRoles"] = notExpected("getOrgPermissionByRoles");
+
+  heldRolePermissions: TOrgPermissionService["heldRolePermissions"] = (orgId, roleSlugs) =>
+    this.getOrgPermissionByRoles({ orgId, roles: roleSlugs, ignoreUnresolvedRoles: true });
+
+  boundedRolePermissions: TOrgPermissionService["boundedRolePermissions"] = async (orgId, roles) => {
+    const bounded = OrgRoles.rolesNeedingBounds(roles);
+    return bounded.length ? this.getOrgPermissionByRoles({ orgId, roles: bounded.map(({ role }) => role) }) : [];
+  };
 
   getGrantPermissions: TOrgPermissionService["getGrantPermissions"] = notExpected("getGrantPermissions");
 

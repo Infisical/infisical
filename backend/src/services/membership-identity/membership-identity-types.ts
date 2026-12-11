@@ -1,7 +1,7 @@
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-// Reads only. orgMembershipService and projectMembershipService decide the writes.
+// Reads only. orgIdentityMembershipService and projectMembershipService decide the writes.
 export interface TMembershipIdentityScopeFactory {
   onListMembershipIdentityGuard: (arg: TListMembershipIdentityDTO) => Promise<(arg: { identityId: string }) => boolean>;
   onGetMembershipIdentityByIdentityIdGuard: (arg: TGetMembershipIdentityByIdentityIdDTO) => Promise<void>;

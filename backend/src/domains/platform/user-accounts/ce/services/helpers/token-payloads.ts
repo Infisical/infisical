@@ -1,0 +1,81 @@
+import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+
+// The claims of the tokens User Accounts signs, as they are on the wire.
+export type AuthModeJwtTokenPayload = {
+  authTokenType: AuthTokenType.ACCESS_TOKEN;
+  authMethod: AuthMethod;
+  userId: string;
+  tokenVersionId: string;
+  accessVersion: number;
+  organizationId?: string;
+  subOrganizationId?: string;
+  // Root org whose IdP issued this session. Set only by SAML, OIDC and LDAP logins; absent on
+  // own-credential sessions and on tokens issued before the claim existed, which are taken at
+  // their auth method as before.
+  issuingRootOrgId?: string;
+  isMfaVerified?: boolean;
+  mfaMethod?: MfaMethod;
+  idpMfaOrgId?: string;
+  // Present only on delegated OAuth 2.0 access tokens. Its presence marks the token as
+  // AuthMode.OAUTH so the default JWT middleware will not accept it as a first-party session.
+  oauthClientId?: string;
+  // Granted OAuth delegation scopes (see OauthScope). The delegated ability is intersected with
+  // these when the org and project permissions are built; an empty/absent list denies all scope-guarded resource access.
+  scopes?: string[];
+  // Set instead of `scopes` on RFC 8693 token exchange tokens, which carry the user's authorization
+  // unnarrowed. Never both. See OauthDelegationMode.
+  delegation?: string;
+  // The resource (RFC 8707) a delegated OAuth token is bound to. Only the MCP endpoint, which accepts such a
+  // token nowhere else.
+  aud?: string;
+};
+
+export type AuthModeMfaJwtTokenPayload = {
+  authTokenType: AuthTokenType.MFA_TOKEN;
+  authMethod: AuthMethod;
+  userId: string;
+  organizationId?: string;
+  issuingRootOrgId?: string;
+  allowedMfaMethods: MfaMethod[];
+  idpMfaOrgId?: string;
+};
+
+export type AuthModeRefreshJwtTokenPayload = {
+  // authMode
+  authTokenType: AuthTokenType.REFRESH_TOKEN;
+  authMethod: AuthMethod;
+  userId: string;
+  tokenVersionId: string;
+  refreshVersion: number;
+  organizationId?: string;
+  subOrganizationId?: string;
+  issuingRootOrgId?: string;
+  isMfaVerified?: boolean;
+  mfaMethod?: MfaMethod;
+  idpMfaOrgId?: string;
+  oauthClientId?: string;
+  scopes?: string[];
+};
+
+export type AuthModeSignUpTokenPayload = {
+  authTokenType: AuthTokenType.SIGNUP_TOKEN;
+  userId: string;
+  authMethod: AuthMethod;
+  isEmailVerified: boolean;
+  aliasId?: string;
+  organizationId?: string;
+  issuingRootOrgId?: string;
+  idpMfaOrgId?: string;
+  callbackPort?: string;
+  // User profile fields for the frontend signup page
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+};
+
+export type AuthModeAccountRecoveryTokenPayload = {
+  authTokenType: AuthTokenType.ACCOUNT_RECOVERY_TOKEN;
+  userId: string;
+  jti: string;
+  exp: number;
+};

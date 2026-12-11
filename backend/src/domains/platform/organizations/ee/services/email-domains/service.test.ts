@@ -57,7 +57,14 @@ const arrange = async ({ role = OrgMembershipRole.Admin, sso = true }: { role?: 
     },
     (locks) => ({ emailDomainStore: store, emailDomainLocks: new InMemoryEmailDomainLocks(locks), locks })
   );
-  const service = new EmailDomainService(orgPermissionService, licenseService, store, runner, dnsClient);
+  const service = new EmailDomainService(
+    orgPermissionService,
+    licenseService,
+    store,
+    runner,
+    dnsClient,
+    accessControl.membershipService
+  );
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   // A domain another org holds, in the given state.
   const otherOrgDomain = (domain: string, status: EmailDomainStatus) => {
@@ -65,7 +72,7 @@ const arrange = async ({ role = OrgMembershipRole.Admin, sso = true }: { role?: 
     store.rows.set(record.id, record);
     return record;
   };
-  return { service, store, dnsClient, licenseService, org, actor, otherOrgDomain };
+  return { service, store, dnsClient, licenseService, accessControl, org, actor, otherOrgDomain };
 };
 
 describe("EmailDomainService.createEmailDomain", () => {
@@ -427,5 +434,274 @@ describe("EmailDomainService.deleteEmailDomainAsInstanceAdmin", () => {
     await expect(result).rejects.toThrow(
       new EntityNotFoundError({ message: `Email domain with ID '${id}' not found` })
     );
+  });
+});
+
+describe("EmailDomainService.findManagedEmailReason", () => {
+  const USERNAME = "alice@corp.com";
+
+  const joinOrg = async (
+    { accessControl, store }: Awaited<ReturnType<typeof arrange>>,
+    userId: string,
+    flags: { scimEnabled?: boolean; authEnforced?: boolean } = {}
+  ) => {
+    const orgId = randomUUID();
+    store.orgs.add(orgId);
+    if (flags.scimEnabled) store.scimEnabledOrgs.add(orgId);
+    if (flags.authEnforced) store.authEnforcedOrgs.add(orgId);
+    await accessControl.seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId } });
+    return orgId;
+  };
+
+  const verifiedDomain = (
+    store: InMemoryEmailDomainStore,
+    orgId: string,
+    domain: string,
+    status: EmailDomainStatus
+  ) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should leave the address to a user who belongs to no organization", async () => {
+    // Setup
+    const arranged = await arrange();
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId: randomUUID(), username: USERNAME });
+
+    // Assert
+    expect(reason).toBeNull();
+  });
+
+  test("should refuse when any organization has SCIM enabled, without looking at domains", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    await joinOrg(arranged, userId, { scimEnabled: true });
+    const lookup = vi.spyOn(arranged.store, "isDomainVerifiedByAny");
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: USERNAME });
+
+    // Assert
+    expect(reason).toMatch(/SCIM is enabled/);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  test("should refuse when the address is on a verified domain of an SSO-enforced org", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    const orgId = await joinOrg(arranged, userId, { authEnforced: true });
+    verifiedDomain(arranged.store, orgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: "Alice@Corp.com" });
+
+    // Assert
+    expect(reason).toMatch(/enforces SSO/);
+  });
+
+  test("should leave the address when the enforced org has not verified its domain", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    const orgId = await joinOrg(arranged, userId, { authEnforced: true });
+    verifiedDomain(arranged.store, orgId, "other.com", EmailDomainStatus.Verified);
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: USERNAME });
+
+    // Assert
+    expect(reason).toBeNull();
+  });
+
+  test("should leave the address when the domain is verified only by an org that does not enforce SSO", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    await joinOrg(arranged, userId, { authEnforced: true });
+    const lenientOrgId = await joinOrg(arranged, userId);
+    verifiedDomain(arranged.store, lenientOrgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: USERNAME });
+
+    // Assert
+    expect(reason).toBeNull();
+  });
+
+  test("should leave the address when the domain is only pending verification", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    const orgId = await joinOrg(arranged, userId, { authEnforced: true });
+    verifiedDomain(arranged.store, orgId, "corp.com", EmailDomainStatus.Pending);
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: USERNAME });
+
+    // Assert
+    expect(reason).toBeNull();
+  });
+
+  test("should leave the address when the username has no domain", async () => {
+    // Setup
+    const arranged = await arrange();
+    const userId = randomUUID();
+    await joinOrg(arranged, userId, { authEnforced: true });
+
+    // Action
+    const reason = await arranged.service.findManagedEmailReason({ userId, username: "alice" });
+
+    // Assert
+    expect(reason).toBeNull();
+  });
+});
+
+describe("EmailDomainService.isEmailDomainOwnedBy", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should own an address on a domain the org verified, whatever the address's case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const orgId = randomUUID();
+    addDomain(store, orgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const owned = await service.isEmailDomainOwnedBy({ email: "Alice@CORP.com ", orgId });
+
+    // Assert
+    expect(owned).toBe(true);
+  });
+
+  test("should not own a domain that is pending, another org's, or an address without one", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [orgId, otherOrgId] = [randomUUID(), randomUUID()];
+    addDomain(store, orgId, "pending.com", EmailDomainStatus.Pending);
+    addDomain(store, otherOrgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const results = await Promise.all([
+      service.isEmailDomainOwnedBy({ email: "alice@pending.com", orgId }),
+      service.isEmailDomainOwnedBy({ email: "alice@corp.com", orgId }),
+      service.isEmailDomainOwnedBy({ email: "alice", orgId })
+    ]);
+
+    // Assert
+    expect(results).toEqual([false, false, false]);
+  });
+});
+
+describe("EmailDomainService.hasVerifiedDomain", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should be true once the org has a verified domain", async () => {
+    // Setup
+    const { service, store, org } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.hasVerifiedDomain(org.id);
+
+    // Assert
+    expect(result).toBe(true);
+  });
+
+  test("should be false while the org's domains are only pending, or verified by another org", async () => {
+    // Setup
+    const { service, store, org, otherOrgDomain } = await arrange();
+    addDomain(store, org.id, "corp.com", EmailDomainStatus.Pending);
+    otherOrgDomain("other.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.hasVerifiedDomain(org.id);
+
+    // Assert
+    expect(result).toBe(false);
+  });
+});
+
+describe("EmailDomainService.isDomainSsoEnforced", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should be true for a domain verified by an org that enforces SSO, whatever its case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const orgId = randomUUID();
+    store.authEnforcedOrgs.add(orgId);
+    addDomain(store, orgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const result = await service.isDomainSsoEnforced("Corp.COM");
+
+    // Assert
+    expect(result).toBe(true);
+  });
+
+  test("should be false for a domain only pending at an enforcing org, or verified by an org that doesn't enforce", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [enforcingOrgId, lenientOrgId] = [randomUUID(), randomUUID()];
+    store.authEnforcedOrgs.add(enforcingOrgId);
+    addDomain(store, enforcingOrgId, "pending.com", EmailDomainStatus.Pending);
+    addDomain(store, lenientOrgId, "lenient.com", EmailDomainStatus.Verified);
+
+    // Action
+    const results = await Promise.all([
+      service.isDomainSsoEnforced("pending.com"),
+      service.isDomainSsoEnforced("lenient.com"),
+      service.isDomainSsoEnforced("unknown.com")
+    ]);
+
+    // Assert
+    expect(results).toEqual([false, false, false]);
+  });
+});
+
+describe("EmailDomainService.findVerifiedDomainOrgId", () => {
+  const addDomain = (store: InMemoryEmailDomainStore, orgId: string, domain: string, status: EmailDomainStatus) => {
+    const record = { ...EmailDomain.create({ orgId, domain }).toJSON(), status };
+    store.rows.set(record.id, record);
+  };
+
+  test("should return the org that verified the domain, whatever its case", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    const [pendingOrgId, verifiedOrgId] = [randomUUID(), randomUUID()];
+    addDomain(store, pendingOrgId, "corp.com", EmailDomainStatus.Pending);
+    addDomain(store, verifiedOrgId, "corp.com", EmailDomainStatus.Verified);
+
+    // Action
+    const orgId = await service.findVerifiedDomainOrgId(" Corp.COM ");
+
+    // Assert
+    expect(orgId).toBe(verifiedOrgId);
+  });
+
+  test("should return null when no org has verified the domain", async () => {
+    // Setup
+    const { service, store } = await arrange();
+    addDomain(store, randomUUID(), "pending.com", EmailDomainStatus.Pending);
+
+    // Action
+    const results = await Promise.all([
+      service.findVerifiedDomainOrgId("pending.com"),
+      service.findVerifiedDomainOrgId("unknown.com")
+    ]);
+
+    // Assert
+    expect(results).toEqual([null, null]);
   });
 });
