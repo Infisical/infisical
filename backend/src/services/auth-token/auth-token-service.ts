@@ -31,6 +31,7 @@ import {
   TCreateTokensForUsersResult,
   TEmailSignupOtpPayload,
   TIssueAuthTokenDTO,
+  TListTokenSessionsDTO,
   TokenType,
   TValidateTokenForUserDTO
 } from "./auth-token-types";
@@ -280,7 +281,7 @@ export const tokenServiceFactory = ({
     { readFromPrimary = false }: { readFromPrimary?: boolean } = {}
   ) => tokenDAL.findOneTokenSession({ id, userId }, undefined, { readFromPrimary });
 
-  const getTokenSessionByUser = async (userId: string) => tokenDAL.findTokenSessions({ userId });
+  const listTokenSessionsByUser = async (dto: TListTokenSessionsDTO) => tokenDAL.findTokenSessionsByUser(dto);
 
   const revokeAllMySessions = async (userId: string) => tokenDAL.deleteTokenSession({ userId });
 
@@ -682,7 +683,7 @@ export const tokenServiceFactory = ({
     getUserTokenSession,
     createUserTokenSession,
     clearTokenSessionById,
-    getTokenSessionByUser,
+    listTokenSessionsByUser,
     revokeAllMySessions,
     revokeMySessionById,
     revokeSessionsByUserAgent,

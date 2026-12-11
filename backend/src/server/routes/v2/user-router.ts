@@ -413,14 +413,24 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
     },
     schema: {
       operationId: "listUserSessions",
+      querystring: z.object({
+        offset: z.coerce.number().int().min(0).max(100_000).default(0).describe(USERS.LIST_SESSIONS.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(20).describe(USERS.LIST_SESSIONS.limit)
+      }),
       response: {
-        200: AuthTokenSessionsSchema.array()
+        200: z.object({
+          sessions: AuthTokenSessionsSchema.array().describe(USERS.LIST_SESSIONS.sessions),
+          totalCount: z.number().describe(USERS.LIST_SESSIONS.totalCount)
+        })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const sessions = await server.services.authToken.getTokenSessionByUser(req.actor.id);
-      return sessions;
+      return server.services.authToken.listTokenSessionsByUser({
+        userId: req.actor.id,
+        offset: req.query.offset,
+        limit: req.query.limit
+      });
     }
   });
 

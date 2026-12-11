@@ -63739,6 +63739,15 @@ type DeactivateUserMfaJSONBody1 struct {
 	MfaSessionId *string `json:"mfaSessionId,omitempty"`
 }
 
+// ListUserSessionsParams defines parameters for ListUserSessions.
+type ListUserSessionsParams struct {
+	// Offset The number of sessions to skip, for paging through the list.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of sessions to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateProjectRoleJSONBody defines parameters for CreateProjectRole.
 type CreateProjectRoleJSONBody struct {
 	// Description The description for the role.
@@ -145239,22 +145248,32 @@ func (c *ClientWithResponses) RevokeAllUserSessionsWithResponse(ctx context.Cont
 // ListUserSessionsResponse is the answer to ListUserSessions.
 type ListUserSessionsResponse struct {
 	Response
-	JSON200 *[]struct {
-		AccessVersion  *float32           `json:"accessVersion,omitempty"`
-		CreatedAt      time.Time          `json:"createdAt"`
-		Id             openapi_types.UUID `json:"id"`
-		Ip             string             `json:"ip"`
-		LastUsed       time.Time          `json:"lastUsed"`
-		RefreshVersion *float32           `json:"refreshVersion,omitempty"`
-		UpdatedAt      time.Time          `json:"updatedAt"`
-		UserAgent      *string            `json:"userAgent,omitempty"`
-		UserId         openapi_types.UUID `json:"userId"`
+	JSON200 *struct {
+		// Sessions Your browser and CLI sessions on this page, most recently used first.
+		Sessions []struct {
+			AccessVersion  *float32           `json:"accessVersion,omitempty"`
+			CreatedAt      time.Time          `json:"createdAt"`
+			Id             openapi_types.UUID `json:"id"`
+			Ip             string             `json:"ip"`
+			LastUsed       time.Time          `json:"lastUsed"`
+			RefreshVersion *float32           `json:"refreshVersion,omitempty"`
+			UpdatedAt      time.Time          `json:"updatedAt"`
+			UserAgent      *string            `json:"userAgent,omitempty"`
+			UserId         openapi_types.UUID `json:"userId"`
+		} `json:"sessions"`
+
+		// TotalCount The total number of sessions you have, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
 // ListUserSessionsWithResponse calls GET /api/v2/users/me/sessions.
-func (c *ClientWithResponses) ListUserSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserSessionsResponse, error) {
+func (c *ClientWithResponses) ListUserSessionsWithResponse(ctx context.Context, params *ListUserSessionsParams, reqEditors ...RequestEditorFn) (*ListUserSessionsResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v2/users/me/sessions")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
 	res := new(ListUserSessionsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
