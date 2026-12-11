@@ -14,7 +14,7 @@ import {
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import {
   TFederatedAccountService,
   TResolveExternalAccountInput,
@@ -262,9 +262,9 @@ export const buildScim = () => {
   };
 
   // Every user add, in order, each adding the users that are not members yet to the directory.
-  const orgMembershipService = new FakeOrgMembershipService();
-  orgMembershipService.addUserMember = async (addition) => {
-    orgMembershipService.added.push(addition);
+  const orgUserMembershipService = new FakeOrgUserMembershipService();
+  orgUserMembershipService.addUserMember = async (addition) => {
+    orgUserMembershipService.added.push(addition);
     const addedUserIds: string[] = [];
     addition.users.forEach(({ userId }) => {
       if (directory.state.memberships.some((row) => row.orgId === addition.orgId && row.userId === userId)) return;
@@ -383,7 +383,7 @@ export const buildScim = () => {
     groupRoles,
     groupChanges,
     resolutions,
-    admissions: orgMembershipService.added,
+    admissions: orgUserMembershipService.added,
     failures,
     seatSyncs,
     seedMember,
@@ -399,7 +399,7 @@ export const buildScim = () => {
       federation.orgSsoSettingsStore,
       ssoMethodDirectory,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
-      orgMembershipService,
+      orgUserMembershipService,
       membershipService,
       verifiedEmailDomains,
       Object.assign(unused<TUsageMeteringService>(), usageMeteringService),

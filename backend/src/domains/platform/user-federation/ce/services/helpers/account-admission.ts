@@ -1,5 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   TExternalAccountResolution,
   TFederatedAccountService,
@@ -28,10 +28,10 @@ export type TAccountAdmission = {
 export const resolveAndAdmitExternalAccount = async (
   {
     federatedAccountService,
-    orgMembershipService
+    orgUserMembershipService
   }: {
     federatedAccountService: TFederatedAccountService;
-    orgMembershipService: TOrgMembershipService;
+    orgUserMembershipService: TOrgUserMembershipService;
   },
   input: TResolveExternalAccountInput,
   admission: TAccountAdmission | undefined
@@ -41,7 +41,7 @@ export const resolveAndAdmitExternalAccount = async (
   const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes, isActive } = admission;
   let addedUserIds: string[];
   try {
-    ({ addedUserIds } = await orgMembershipService.addUserMember({
+    ({ addedUserIds } = await orgUserMembershipService.addUserMember({
       orgId,
       users: [{ userId: resolved.user.id, inviteEmail }],
       status,

@@ -3,7 +3,7 @@ import { FastifyRequest } from "fastify";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 
-import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TMcpAccessService, TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { MCP_ENDPOINT_PATH, MCP_SERVER_URL_METADATA_PATH } from "@app/lib/auth/oauth";
@@ -17,8 +17,9 @@ import { createMcpServer } from "./mcp-server";
 export type TMcpRouterDeps = {
   oauthAuthorizationService: Pick<
     TOauthAuthorizationService,
-    "getServerUrls" | "isMcpResource" | "getMcpResourceMetadataUrl" | "assertOrgMcpAccess"
+    "getServerUrls" | "isMcpResource" | "getMcpResourceMetadataUrl"
   >;
+  mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
   sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
@@ -86,7 +87,7 @@ export const registerMcpResourceMetadataRouter = async (
 // URL and the SDK validates it. Each request is served by a fresh server, so any instance can answer any request.
 export const registerMcpRouter = async (
   server: FastifyZodProvider,
-  { oauthAuthorizationService, sessionService }: TMcpRouterDeps
+  { oauthAuthorizationService, mcpAccessService, sessionService }: TMcpRouterDeps
 ) => {
   server.route({
     // GET and DELETE are the old protocol's session operations; the SDK answers them with 405.
@@ -137,7 +138,7 @@ export const registerMcpRouter = async (
       // The response is read whole before it is sent, which only works because nothing stays open: every reply ends with
       // its result, and the one long-lived stream, a subscriptions/listen request, is refused straight away.
       const mcpHandler = createMcpHandler(
-        () => createMcpServer(server, req, scopes, { oauthAuthorizationService, sessionService }),
+        () => createMcpServer(server, req, scopes, { mcpAccessService, sessionService }),
         {
           maxSubscriptions: 0
         }

@@ -1,6 +1,6 @@
 import type { TScimService } from "@app/domains/domains";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TInvitationService } from "@app/domains/platform/org-management/ce/module";
+import { TInvitationReminderService } from "@app/domains/platform/org-management/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
@@ -37,7 +37,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   secretSharingDAL: Pick<TSecretSharingDALFactory, "pruneExpiredSharedSecrets" | "pruneExpiredSecretRequests">;
   serviceTokenService: Pick<TServiceTokenServiceFactory, "notifyExpiringTokens">;
   cronJob: TCronJobFactory;
-  invitationService: Pick<TInvitationService, "notifyInvitedUsers">;
+  invitationReminderService: TInvitationReminderService;
   inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
   scimService: Pick<TScimService, "notifyExpiringTokens">;
@@ -66,7 +66,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   identityUniversalAuthClientSecretDAL,
   serviceTokenService,
   scimService,
-  invitationService,
+  invitationReminderService,
   inAppNotificationService,
   keyValueStoreDAL,
   approvalPolicyService,
@@ -153,7 +153,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         logger.info(`cron[${CronJobName.DailyResourceNotification}]: task started`);
         await serviceTokenService.notifyExpiringTokens();
         await scimService.notifyExpiringTokens();
-        await invitationService.notifyInvitedUsers();
+        await invitationReminderService.notifyInvitedUsers();
         await auditLogService.checkPostgresAuditLogVolumeMigrationAlert();
       }
     });

@@ -113,6 +113,7 @@ export const registerApiRoutes = async (
     await server.register(registerMcpRouter, {
       prefix: MCP_ENDPOINT_PATH,
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+      mcpAccessService: domains.oauthServer.mcpAccessService,
       sessionService: domains.userAccounts.sessionService
     });
     await server.register(registerPkiScepRouter, { prefix: "/scep" });

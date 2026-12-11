@@ -8,7 +8,7 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
@@ -23,6 +23,7 @@ import {
   InMemorySamlAssertionReplayCache
 } from "../../testing/fake-sign-in-collaborators";
 import { InMemorySamlConfigStore } from "../../testing/in-memory-saml-config-store";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { SamlSignInService, TSamlSignInInput } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -49,7 +50,7 @@ const arrange = ({
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
-  const orgMemberships = new FakeOrgMembershipService();
+  const orgMemberships = new FakeOrgUserMembershipService();
   const memberships = new FakeUserGroupMemberships();
   memberships.rootOrgId = ORG_ID;
   const replayCache = new InMemorySamlAssertionReplayCache();
@@ -66,14 +67,18 @@ const arrange = ({
 
   const service = new SamlSignInService(
     samlConfigStore,
-    accounts,
-    orgMemberships,
-    new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+    new SsoSignInFlow(
+      new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+      verifiedEmailDomains,
+      accounts,
+      organizations,
+      orgSsoSettingsStore,
+      orgMemberships,
+      usageMetering
+    ),
     organizations,
-    orgSsoSettingsStore,
     verifiedEmailDomains,
     license,
-    usageMetering,
     kms.kmsDataKeyService,
     groupManagementService as never,
     groupService as never,

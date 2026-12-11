@@ -171,6 +171,8 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/oauth",
     oauthClientService: domains.oauthServer.oauthClientService,
     oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+    oauthTokenService: domains.oauthServer.oauthTokenService,
+    oauthTokenExchangeService: domains.oauthServer.oauthTokenExchangeService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     // Read per call: routes register before the services exist when the OpenAPI spec is generated.
     actorContextService: {
@@ -182,7 +184,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
       await orgRouter.register(registerMcpConnectionRouter, {
-        oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService,
+        mcpAccessService: domains.oauthServer.mcpAccessService,
         auditLogRecorderService: domains.auditLog.auditLogRecorderService
       });
       await orgRouter.register(registerOrganizationRouter, {
@@ -204,7 +206,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (orgServer) => {
       await orgServer.register(registerOrgGroupMembershipRouter, {
-        orgMembershipService: domains.organizations.orgMembershipService,
+        orgGroupMembershipService: domains.organizations.orgGroupMembershipService,
         auditLogRecorderService: domains.auditLog.auditLogRecorderService
       });
     },
@@ -215,7 +217,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, {
     prefix: "/admin",
-    invitationService: domains.orgManagement.invitationService
+    invitationResendService: domains.orgManagement.invitationResendService
   });
   await server.register(registerServerAdminUserRouter, {
     prefix: "/admin",
@@ -229,7 +231,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
-      await userRouter.register(registerUserAccountRouter, { userService: domains.userAccounts.userService });
+      await userRouter.register(registerUserAccountRouter, {
+        userService: domains.userAccounts.userService,
+        membershipService: domains.accessControl.membershipService
+      });
       await userRouter.register(registerUserMfaRouter, {
         mfaFactorService: domains.userAccounts.mfaFactorService,
         passkeyService: domains.userAccounts.passkeyService,
@@ -245,11 +250,13 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
   await server.register(registerInviteOrgRouter, {
     prefix: "/invite-org",
-    invitationService: domains.orgManagement.invitationService
+    invitationService: domains.orgManagement.invitationService,
+    invitationResendService: domains.orgManagement.invitationResendService,
+    invitationVerificationService: domains.orgManagement.invitationVerificationService
   });
   await server.register(registerUserActionRouter, {
     prefix: "/user-action",
-    userService: domains.userAccounts.userService
+    userActionService: domains.userAccounts.userActionService
   });
   await server.register(registerUserActivationRouter, {
     prefix: "/user-activation",

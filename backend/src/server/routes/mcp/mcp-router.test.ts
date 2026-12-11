@@ -25,7 +25,7 @@ const discoverResource = async (app: Awaited<ReturnType<typeof buildServer>>, ho
 };
 
 const buildServer = async (mcpServerUrl?: string) => {
-  const { oauthAuthorizationService } = buildOauthServer({
+  const { oauthAuthorizationService, mcpAccessService } = buildOauthServer({
     config: { siteUrl: "https://app.example.com", mcpServerUrl, accessTokenLifetime: "1d", refreshTokenLifetime: "90d" }
   });
   const app = fastify({ logger: false }).withTypeProvider<ZodTypeProvider>();
@@ -39,6 +39,7 @@ const buildServer = async (mcpServerUrl?: string) => {
   await app.register(registerMcpRouter, {
     prefix: MCP_ENDPOINT_PATH,
     oauthAuthorizationService,
+    mcpAccessService,
     sessionService: { markSessionUsed: vi.fn() }
   });
   await app.ready();

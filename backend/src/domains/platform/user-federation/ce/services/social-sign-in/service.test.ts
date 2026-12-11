@@ -32,7 +32,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   const org = actorOrg({ name: "Corp" });
   const accessControl = buildAccessControl();
   const organizations = buildOrganizations(accessControl);
-  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, orgMembershipService } =
+  const { organizationStore, orgPermissionService, actorContextService, ssoSessionService, orgUserMembershipService } =
     organizations;
   const accounts = buildUserAccounts({
     ...accessControl,
@@ -44,7 +44,7 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   });
   const socialSignInService = new SocialSignInService(
     accounts.federatedAccountService,
-    orgMembershipService!,
+    orgUserMembershipService!,
     accounts.instanceConfigService,
     organizations.organizationsService!,
     accessControl.membershipService,

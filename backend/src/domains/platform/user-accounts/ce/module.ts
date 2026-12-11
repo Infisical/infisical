@@ -38,6 +38,7 @@ import { UserActionStore } from "./data-access/user-action-store";
 import { UserAliasStore } from "./data-access/user-alias-store";
 import { UserStore } from "./data-access/user-store";
 import { WebAuthnCredentialStore } from "./data-access/webauthn-credential-store";
+import { AccountDeletionService, TAccountDeletionService } from "./services/account-deletion/service";
 import { CaptchaService, TCaptchaConfig, TCaptchaService } from "./services/captcha/service";
 import { CredentialService, TCredentialConfig, TCredentialService } from "./services/credentials/service";
 import {
@@ -64,16 +65,29 @@ import { MfaFactorService, TMfaFactorConfig, TMfaFactorService } from "./service
 import { MfaLockoutService, TMfaLockoutService } from "./services/mfa-lockout/service";
 import { MfaSessionService, TMfaSessionService } from "./services/mfa-session/service";
 import { OneTimeTokenService, TOneTimeTokenConfig, TOneTimeTokenService } from "./services/one-time-tokens/service";
+import { OrgSelectionService, TOrgSelectionService } from "./services/org-selection/service";
 import { PasskeyService, TPasskeyConfig, TPasskeyService } from "./services/passkeys/service";
+import {
+  PasswordSignInService,
+  TPasswordSignInConfig,
+  TPasswordSignInService
+} from "./services/password-sign-in/service";
 import {
   SecretsActivationService,
   TSecretsActivationConfig,
   TSecretsActivationService
 } from "./services/secrets-activation/service";
 import { ServerAdminService, TServerAdminService } from "./services/server-admins/service";
+import {
+  SessionIssuanceService,
+  TSessionIssuanceConfig,
+  TSessionIssuanceService
+} from "./services/session-issuance/service";
 import { SessionService, TSessionConfig, TSessionService } from "./services/sessions/service";
-import { SignInService, TSignInConfig, TSignInService } from "./services/sign-in/service";
+import { SignInMfaService, TSignInMfaConfig, TSignInMfaService } from "./services/sign-in-mfa/service";
+import { SignInNoticeService, TSignInNoticeConfig, TSignInNoticeService } from "./services/sign-in-notices/service";
 import { SignupService, TSignupConfig, TSignupService } from "./services/signup/service";
+import { TUserActionService, UserActionService } from "./services/user-actions/service";
 import { TUserEngagementService, UserEngagementService } from "./services/user-engagement/service";
 import { TUserService, UserService } from "./services/users/service";
 
@@ -121,7 +135,7 @@ export type {
   TResolveExternalAccountInput
 } from "./services/federated-accounts/service";
 export { ExternalIdentity } from "./models/external-identity";
-export { signInAuditsOf, withSignInAudits } from "./services/sign-in/sign-in-audit";
+export { signInAuditsOf, withSignInAudits } from "./services/helpers/sign-in-audit";
 export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
@@ -133,11 +147,20 @@ export type { TSecretsActivationService } from "./services/secrets-activation/se
 export type { TServerAdminService } from "./services/server-admins/service";
 export type { TSignupService } from "./services/signup/service";
 export type { TSessionService, TVerifiedRefreshToken } from "./services/sessions/service";
-export type { TProviderSession, TSignInAudit, TSignInService } from "./services/sign-in/service";
+export type { TSignInAudit } from "./services/helpers/sign-in-audit";
+export type { TProviderSession, TSessionIssuanceService } from "./services/session-issuance/service";
+export type { TPasswordSignInService } from "./services/password-sign-in/service";
+export type { TOrgSelectionService } from "./services/org-selection/service";
+export type { TSignInMfaService } from "./services/sign-in-mfa/service";
+export type { TSignInNoticeService } from "./services/sign-in-notices/service";
 export type { TUserEngagementService } from "./services/user-engagement/service";
 export type { TUserService } from "./services/users/service";
+export type { TUserActionService } from "./services/user-actions/service";
+export type { TAccountDeletionService } from "./services/account-deletion/service";
 export { AccountDeletion } from "./models/account-deletion";
 export { UserDeletedEventV1 } from "./services/helpers/user-events";
+
+export type TSignInConfig = TSessionIssuanceConfig & TPasswordSignInConfig & TSignInMfaConfig & TSignInNoticeConfig;
 
 export type TUserAccountsDeps = {
   db: TDbClient;
@@ -173,6 +196,10 @@ export type TUserAccountsDeps = {
 export class UserAccountsModule {
   readonly userService: TUserService;
 
+  readonly userActionService: TUserActionService;
+
+  readonly accountDeletionService: TAccountDeletionService;
+
   readonly secretsActivationService: TSecretsActivationService;
 
   readonly userEngagementService: TUserEngagementService;
@@ -197,7 +224,15 @@ export class UserAccountsModule {
 
   readonly captchaService: TCaptchaService;
 
-  readonly signInService: TSignInService;
+  readonly sessionIssuanceService: TSessionIssuanceService;
+
+  readonly passwordSignInService: TPasswordSignInService;
+
+  readonly signInMfaService: TSignInMfaService;
+
+  readonly signInNoticeService: TSignInNoticeService;
+
+  readonly orgSelectionService: TOrgSelectionService;
 
   readonly federatedAccountService: TFederatedAccountService;
 
@@ -242,21 +277,29 @@ export class UserAccountsModule {
     const userStore = new UserStore(connection);
     this.userService = new UserService(
       userStore,
+      membershipService,
+      groupService,
+      orgPermissionService,
+      organizationsService
+    );
+    this.userActionService = new UserActionService(
       new UserActionStore(connection),
       new TransactionRunner<TUserActionStores>(db, (trx, locks) => ({
         userActionStore: new UserActionStore(singleStoreConnection(trx)),
         locks
-      })),
-      membershipService,
-      groupService,
-      orgPermissionService,
-      organizationsService,
-      actorContextService,
-      ssoSessionService,
+      }))
+    );
+    this.accountDeletionService = new AccountDeletionService(
+      userStore,
       new TransactionRunner<TUserStores>(db, (trx, locks) => ({
         userStore: new UserStore(singleStoreConnection(trx)),
         locks
       })),
+      membershipService,
+      organizationsService,
+      actorContextService,
+      orgPermissionService,
+      ssoSessionService,
       eventEmitterService
     );
     this.secretsActivationService = new SecretsActivationService(
@@ -385,23 +428,47 @@ export class UserAccountsModule {
       mailer,
       { isCloud: credentials.isCloud }
     );
-    this.signInService = new SignInService(
-      userStore,
+    this.sessionIssuanceService = new SessionIssuanceService(
       this.sessionService,
-      this.oneTimeTokenService,
-      this.captchaService,
-      this.mfaFactorService,
       this.mfaLockoutService,
       membershipService,
+      signIn
+    );
+    this.passwordSignInService = new PasswordSignInService(
+      userStore,
+      this.captchaService,
+      this.sessionIssuanceService,
       organizationsService,
+      instanceConfigService,
+      signIn
+    );
+    this.signInMfaService = new SignInMfaService(
+      userStore,
+      this.oneTimeTokenService,
+      this.mfaFactorService,
+      this.mfaLockoutService,
+      this.sessionIssuanceService,
+      organizationsService,
+      mailer,
+      signIn
+    );
+    this.signInNoticeService = new SignInNoticeService(
+      userStore,
+      membershipService,
+      inAppNotificationService,
+      mailer,
+      signIn
+    );
+    this.orgSelectionService = new OrgSelectionService(
+      userStore,
+      membershipService,
       actorContextService,
       ssoSessionService,
       orgPermissionService,
-      instanceConfigService,
-      inAppNotificationService,
-      () => this.registered().googleSsoLogins,
-      mailer,
-      signIn
+      this.signInMfaService,
+      this.sessionIssuanceService,
+      this.signInNoticeService,
+      () => this.registered().googleSsoLogins
     );
     this.federatedAccountService = new FederatedAccountService(
       userStore,
@@ -415,7 +482,7 @@ export class UserAccountsModule {
       organizationsService,
       emailDomainOwnership,
       this.oneTimeTokenService,
-      this.signInService,
+      this.sessionIssuanceService,
       mailer,
       { isCloud: signIn.isCloud }
     );

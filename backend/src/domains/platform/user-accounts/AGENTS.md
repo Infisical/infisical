@@ -16,27 +16,27 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   so never add a whole-row save. Each save has a contract case that proves the other columns are left alone.
 - **`userService`** holds the account's own reads and changes: the profile (`getProfile`, the row with the user's key
   material from `user_encryption_keys`, the password hash nulled, `encryptionVersion: 2`), rename, auth methods (the
-  LDAP and password rules live on the `User` model), the accounts sharing the user's email, user actions (find, then
-  insert in one transaction, so a repeat returns the first record), the user's groups in the actor's org, and the
+  LDAP and password rules live on the `User` model), the accounts sharing the user's email, the user's groups in the
+  actor's org, and the
   username lookups and email verification Org Management's invitations call (`findUserByUsername`,
   `listUsersByUsernames`, `markEmailVerified`), and `listUsersByIds` (ghosts left out) for domains that hold user
-  ids from another owner. Project
-  favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
-  `membershipService`; don't read `memberships` here.
-- **Account deletion:** `userService` decides who may delete an account and deletes the rows; the legacy orchestrator
+  ids from another owner. `userActionService` records user actions (find, then insert in one transaction, so a repeat
+  returns the first record). Project favorites live on the org membership row: the user router calls Access Control's
+  `membershipService.getProjectFavorites` / `setProjectFavorites` directly; don't read `memberships` here.
+- **Account deletion:** `accountDeletionService` decides who may delete an account and deletes the rows; the legacy orchestrator
   (`services/user/user-deletion-service.ts`: `DELETE /api/v2/users/me` and `POST /api/v1/user/remove-duplicate-accounts`)
   and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
   last-member orgs to delete; refuses the only server admin, the only admin of an org that keeps other members, an
   unconfirmed or changed org list, and an org the current login can't open) or `authorizeAdminDeletion` (keeps one
-  server admin) before the transaction, and `userService.within(sealKnexTransaction(tx)).deleteUsers` (through
+  server admin) before the transaction, and `accountDeletionService.within(sealKnexTransaction(tx)).deleteUsers` (through
   `deleteUsersInTransaction` in `services/user/user-deletion-fns.ts`) / `removeDuplicateAccounts` inside it, so the
   org tree locks, the last-member and last-admin rechecks (`AccountDeletion.memberJoined` / `becameLastAdmin`), PAM
   session termination and alert recipient cleanup share it.
-  The pre-transaction reads (`UserService.assessDeletion`, all on the primary) compose Access Control's membership
+  The pre-transaction reads (`AccountDeletionService.assessDeletion`, all on the primary) compose Access Control's membership
   reads (`listUserOrgMemberships`, `pageSignInUserIds`, `listOrgsWhereUserIsLastRoleHolder`), Organizations' org trees
   and names, and this domain's ghost check (`listByIds`); the rechecks still use legacy
   `orgDAL.findOrgsWhereUserIsLastMember` / `membershipUserDAL.findOrgsWhereUserIsLastAdmin`, which must keep the same
-  rules, so change both together. `users/service-deletion.integration-test.ts` covers the composition with cases the
+  rules, so change both together. `account-deletion/service-eligibility.integration-test.ts` covers the composition with cases the
   legacy SQL also passes; nothing runs the rechecks against it. Both deletes emit one `UserDeletedEventV1`
   (`com.infisical.user-accounts.user.deleted.v1`, `{ userId }`) per deleted row through the outbox in that transaction, one per user so a bulk delete never nears the payload
   limit; nothing consumes it yet. Delete users only through `within(tx)`, or a consumer misses the deletion.
@@ -92,10 +92,16 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   refusal is a `RuleViolationError` with that `name` and `details: { mfaSessionId, mfaMethod }`.
   Tests build everything with `testing/arrange-mfa.ts` (`arrangeMfa`, `arrangeMfaScenario`); the stores have contract
   suites in `testing/mfa-store-contract.ts`.
-- **`signInService`** is password sign-in (`login1`, `login2`, `login`), `select-organization` and the sign-in MFA step
-  (`router/sign-in-router.ts` under `/api/v3/auth`, `router/sign-in-mfa-router.ts` under `/api/v2/auth`), plus
-  `issueUserTokens` and `issueProviderSession`, which every other sign-in (SSO, social, signup, super-admin) ends in.
-  It writes the membership's sign-in columns through Access Control's `recordUserLogin` and `acceptUserInvitation`.
+- **Sign-in** is split by flow. `passwordSignInService` is password sign-in (`login1`, `login2`, `login`);
+  `orgSelectionService` is `select-organization` (`router/sign-in-router.ts` under `/api/v3/auth`); `signInMfaService`
+  decides whether a selection raises an MFA challenge (`challengeOrgSelection`) and answers it
+  (`router/sign-in-mfa-router.ts` under `/api/v2/auth`); `sessionIssuanceService` holds `issueUserTokens` and
+  `issueProviderSession`, which every sign-in (SSO, social, signup, super-admin included) ends in; and
+  `signInNoticeService` sends the new-device and SSO-bypass notices. SSO enforcement at selection (the Google SSO
+  refusal and whether the sign-in is break glass, audited as `ORG_ADMIN_BYPASS_SSO` with the other admins alerted)
+  lives on the `SignInSsoPolicy` model; Organizations' `ssoSessionService` still refuses foreign and unenforced
+  sessions first. Sign-in writes the membership's sign-in columns through Access Control's `recordUserLogin` and
+  `acceptUserInvitation`. Tests arrange through `testing/arrange-sign-in.ts`.
   **Sign-in services never record audit logs.** They return `TSignInAudit` entries (event types and metadata as the
   legacy services wrote them) and the router records them with `recordSignInAudits` (`router/helpers/`), on
   `actorContextService.forPrincipal`, or the platform actor when `principal` is null. A refusal that must be audited
@@ -128,7 +134,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
     ambiguous, and never returns ghosts. `services/federated-accounts/service.integration-test.ts` holds the tenant
     isolation cases.
 - **Dependents registered by `domains.ts`** (`register`, read lazily): `googleSsoLogins` (User Federation's
-  `orgSsoSettingsService`: `signInService` stamps the root org's `googleSsoAuthLastUsed` through it on a Google
+  `orgSsoSettingsService`: `orgSelectionService` stamps the root org's `googleSsoAuthLastUsed` through it on a Google
   sign-in). Never import User Federation for it; lint bans it.
 - **`credentialService`** owns passwords and account recovery: the password setup email and `setupPassword`
   (`/api/v1/password`), the signed-in change and the recovery-token reset (`/api/v2/password`), and the recovery flow

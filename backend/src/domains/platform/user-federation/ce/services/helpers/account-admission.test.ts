@@ -33,7 +33,7 @@ const EXTERNAL_ID = "ada-subject";
 const arrange = () => {
   const accessControl = buildAccessControl();
   const organizations = buildOrganizations(accessControl);
-  const { organizationStore, orgPermissionService, orgMembershipService } = organizations;
+  const { organizationStore, orgPermissionService, orgUserMembershipService } = organizations;
   const accounts = buildUserAccounts({
     ...accessControl,
     orgPermissionService,
@@ -76,7 +76,10 @@ const arrange = () => {
 
   const admit = (input: TResolveExternalAccountInput, admission: TAccountAdmission | undefined) =>
     resolveAndAdmitExternalAccount(
-      { federatedAccountService: accounts.federatedAccountService, orgMembershipService: orgMembershipService! },
+      {
+        federatedAccountService: accounts.federatedAccountService,
+        orgUserMembershipService: orgUserMembershipService!
+      },
       input,
       admission
     );

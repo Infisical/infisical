@@ -38,6 +38,9 @@ export abstract class AuthorizationClient {
 
   abstract get accessTokenTTL(): number;
 
+  // Where a public client's details came from, since nobody in the org vetted them. Null for a registered client.
+  abstract get publicClientHost(): string | null;
+
   protected abstract get registeredRedirectUris(): string[];
 
   // Tags the client's sessions so they're distinct from browser sessions and other clients. Deleting a client revokes

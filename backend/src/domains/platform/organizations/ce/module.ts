@@ -18,8 +18,13 @@ import { OrganizationStore } from "./data-access/organization-store";
 import { SubOrgStore } from "./data-access/sub-org-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
 import { TOrganizationsStores } from "./services/dependencies";
-import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
+import { OrgGroupMembershipService, TOrgGroupMembershipService } from "./services/org-group-memberships/service";
+import {
+  OrgIdentityMembershipService,
+  TOrgIdentityMembershipService
+} from "./services/org-identity-memberships/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
+import { OrgUserMembershipService, TOrgUserMembershipService } from "./services/org-user-memberships/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
@@ -36,7 +41,9 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
-export type { TOrgMembershipService } from "./services/org-membership/service";
+export type { TOrgGroupMembershipService } from "./services/org-group-memberships/service";
+export type { TOrgIdentityMembershipService } from "./services/org-identity-memberships/service";
+export type { TOrgUserMembershipService } from "./services/org-user-memberships/service";
 export type {
   TIdentityOwnership,
   TListRootOrganizationsQuery,
@@ -79,7 +86,11 @@ export class OrganizationsModule {
   // Builds the principal and org only; the top level adds the audit configuration (server/lib/actor-context-builder.ts).
   readonly actorContextService: TActorContextService<TActorContextBase>;
 
-  readonly orgMembershipService: TOrgMembershipService;
+  readonly orgUserMembershipService: TOrgUserMembershipService;
+
+  readonly orgIdentityMembershipService: TOrgIdentityMembershipService;
+
+  readonly orgGroupMembershipService: TOrgGroupMembershipService;
 
   constructor({
     db,
@@ -117,15 +128,25 @@ export class OrganizationsModule {
       this.orgPermissionService,
       defaultUserTokenExpiration
     );
-    this.orgMembershipService = new OrgMembershipService(
+    this.orgUserMembershipService = new OrgUserMembershipService(
+      this.orgPermissionService,
+      licenseService,
+      membershipService,
+      roleService,
+      organizationStore,
+      transactionRunner
+    );
+    this.orgIdentityMembershipService = new OrgIdentityMembershipService(
+      this.orgPermissionService,
+      licenseService,
+      membershipService
+    );
+    this.orgGroupMembershipService = new OrgGroupMembershipService(
       this.orgPermissionService,
       this.actorContextService,
       licenseService,
       membershipService,
-      groupService,
-      roleService,
-      organizationStore,
-      transactionRunner
+      groupService
     );
   }
 }

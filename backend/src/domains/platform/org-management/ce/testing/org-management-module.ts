@@ -9,8 +9,7 @@ import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce
 import { FakeEmailDomainOwnership } from "@app/domains/platform/user-accounts/ce/testing/fake-email-domain-ownership";
 import { buildUserAccountsModule } from "@app/domains/platform/user-accounts/ce/testing/user-accounts-module";
 
-import { OrgManagementModule } from "../module";
-import { TInvitationConfig } from "../services/invitations/service";
+import { OrgManagementModule, TInvitationConfig } from "../module";
 
 // For integration tests: Postgres, with Access Control, Organizations and User Accounts on the same DB, an in-memory
 // key store, and no SSO config nor a mapped role.
@@ -28,7 +27,7 @@ export const buildOrgManagementModule = (
     db,
     keyStore: new InMemoryKeyStore(),
     orgPermissionService: organizations.orgPermissionService,
-    orgMembershipService: organizations.orgMembershipService,
+    orgUserMembershipService: organizations.orgUserMembershipService,
     organizationsService: organizations.organizationsService,
     membershipService,
     licenseService,

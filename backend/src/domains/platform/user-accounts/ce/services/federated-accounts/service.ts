@@ -23,9 +23,9 @@ import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-al
 import type { TIdpMfaSignal } from "../dependencies";
 import { TEmailDomainOwnership, TFederatedAccountStores, TUserAliasStore, TUserStore } from "../dependencies";
 import { mailVerificationCode } from "../helpers/email-verification";
+import { TSignInAudit, withSignInAudits } from "../helpers/sign-in-audit";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
-import { TProviderSession, TSignInService } from "../sign-in/service";
-import { TSignInAudit, withSignInAudits } from "../sign-in/sign-in-audit";
+import { TProviderSession, TSessionIssuanceService } from "../session-issuance/service";
 
 // The provider's id for the person. Without orgId, an alias of any org or none matches, as social sign-in looks it up.
 export type TExternalAccountRef = { aliasType: UserAliasType; externalId: string; orgId?: string };
@@ -171,7 +171,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     private readonly organizationsService: TOrganizationsService,
     private readonly emailDomainOwnership: TEmailDomainOwnership,
     private readonly oneTimeTokenService: TOneTimeTokenService,
-    private readonly signInService: TSignInService,
+    private readonly sessionIssuanceService: TSessionIssuanceService,
     private readonly mailer: TDomainMailer,
     private readonly config: TFederatedAccountConfig
   ) {}
@@ -223,7 +223,7 @@ export class FederatedAccountService implements TFederatedAccountService {
       if (user.email && (!alias.isEmailVerified || (requireAcceptedAccount && !user.isAccepted))) {
         await this.sendVerificationCode(user, alias, verificationMailFailure);
       }
-      const session = await this.signInService.issueProviderSession({
+      const session = await this.sessionIssuanceService.issueProviderSession({
         user: user.toJSON(),
         authMethod,
         isEmailVerified: alias.isEmailVerified,

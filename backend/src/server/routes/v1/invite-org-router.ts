@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
-import type { TInvitationService } from "@app/domains/platform/org-management/ce/module";
+import type {
+  TInvitationResendService,
+  TInvitationService,
+  TInvitationVerificationService
+} from "@app/domains/platform/org-management/ce/module";
 import { auditActorFields } from "@app/ee/services/agent-vault/agent-vault-actor-name-fns";
 import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -17,7 +21,15 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerInviteOrgRouter = async (
   server: FastifyZodProvider,
-  { invitationService }: { invitationService: TInvitationService }
+  {
+    invitationService,
+    invitationResendService,
+    invitationVerificationService
+  }: {
+    invitationService: TInvitationService;
+    invitationResendService: TInvitationResendService;
+    invitationVerificationService: TInvitationVerificationService;
+  }
 ) => {
   server.route({
     url: "/signup",
@@ -265,7 +277,7 @@ export const registerInviteOrgRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return invitationService.resendInvitation({
+      return invitationResendService.resendInvitation({
         orgId: req.actor.orgId,
         actor: req.actor,
         membershipId: req.body.membershipId
@@ -299,7 +311,7 @@ export const registerInviteOrgRouter = async (
       }
     },
     handler: async (req) => {
-      const { token, organizationName } = await invitationService.verifyInvitation({
+      const { token, organizationName } = await invitationVerificationService.verifyInvitation({
         orgId: req.body.organizationId,
         code: req.body.code,
         email: req.body.email

@@ -17,12 +17,19 @@ outside `src/domains` reach it.
     for. `updateClient` reapplies the change to the row read under lock, because `saveConfiguration` writes every
     configuration column.
   - `oauthAuthorizationService`: `getAuthorizeInfo` and `assertAuthorizationRedirect` (the authorize step),
-    `authorizeConsent`, the grants (`redeemAuthorizationCode`, `refreshTokens`, `exchangeSubjectToken`),
-    `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through `ActorContextMemo`),
-    `getServerUrls`, `isMcpResource` and `getMcpResourceMetadataUrl` (the MCP route), and an org's MCP connections (`listMcpConnections`, `revokeMcpConnection`, both requiring org
-    Settings edit). Tokens are signed by Accounts' `sessionService.issueDelegatedTokens` with the legacy claims, on a
-    session this service found or created; users and aliases are read through `userService.findUser` and
+    `authorizeConsent`, and `getServerUrls`, `isMcpResource` and `getMcpResourceMetadataUrl` (the metadata and MCP
+    routes).
+  - `oauthTokenService`: the redirect-flow grants (`redeemAuthorizationCode`, `refreshTokens`);
+    `oauthTokenExchangeService`: `exchangeSubjectToken`. Both sign through Accounts'
+    `sessionService.issueDelegatedTokens` with the legacy claims, which `DelegatedGrant` (`models/delegated-grant.ts`)
+    builds from the code, the refresh token or the exchange, on a session the grant found or created. A new grant
+    builds its claims there too. Users and aliases are read through `userService.findUser` and
     `federatedAccountService.findAlias`. Never sign a token here or read `users` / `user_aliases` directly.
+  - `mcpAccessService`: `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through
+    `ActorContextMemo`) and an org's MCP connections (`listMcpConnections`, `revokeMcpConnection`, both requiring org
+    Settings edit).
+  - Shared helpers in `services/helpers/`: `findOrCreateSharedSession` (consent and the exchange),
+    `authenticateOauthClient` (the token endpoint), `assertOauthOrg`, and the MCP-off message.
   - `exchangeSubjectToken` verifies the subject token through `TSubjectTokenVerifier` (`services/dependencies.ts`),
     which User Federation EE's `oidcService` implements and `domains.ts` passes in, because the OIDC config is EE. A
     verifier `ExternalSystemError` becomes `OauthIssuanceFailedError` (a `server_error` whose message the caller sees).
@@ -36,7 +43,7 @@ outside `src/domains` reach it.
   - **MCP connections are recorded in `oauth_authorizations`** (organization, client, scopes, resource), because the
     session row holds none of them and the connections list reads only this table. A new way to issue MCP tokens must
     write the row too, or its connections can't be listed or revoked; REST grants and token exchange aren't recorded.
-    An MCP consent creates its own session and the row in one transaction: the service's `run` hands `tx` to
+    An MCP consent creates its own session and the row in one transaction: the authorization service's `run` hands `tx` to
     Accounts' `sessionService.within(tx).createSession` (with the revocation above, the only session writes that join
     this domain's transaction), because the shared session lookup finds MCP sessions by this row, so a committed
     session without its row would be reused by a REST grant. A REST consent and the token exchange reuse a session only through
@@ -94,7 +101,8 @@ outside `src/domains` reach it.
     lifetime. `forTokenRequest` is for the token endpoint, which knows only the client ID. A public client is granted
     the consenting session's org, gets a session per consent, and can only be granted the MCP endpoint.
   - `AuthorizationClient`: what both share (grant enabled, redirect URI registered, PKCE challenge supplied, the resource
-    a token binds to, the session `userAgent` label revocation sweeps by).
+    a token binds to, the session `userAgent` label revocation sweeps by, and `publicClientHost`, null for a
+    registered client). Branch on those getters, never on `instanceof PublicOauthClient`.
   - `AuthorizationCode`: the redemption order (whose code, where it was sent, then PKCE). The redirect URI must match
     exactly here; only the registered-URI check at authorize lets a loopback URI vary its port (`RedirectUri`).
   - `OauthScopeRequest`: parsing a scope string and what may be granted. `assertGrantsMcpAccess` is separate because
@@ -120,6 +128,6 @@ outside `src/domains` reach it.
 - **Shared vocabulary** (`OauthGrantType`, `OauthTokenType`, `OauthDelegationMode`, `MCP_ENDPOINT_PATH`,
   `computePkceChallenge`) is in `@app/lib/auth/oauth` and the scope catalog in `@app/lib/auth/oauth-scopes`, because
   Agent Vault, the MCP routes and the auth plugins use them and may not import this domain.
-- Tests: `testing/build-oauth-server.ts` builds both services over real Access Control, Organizations and User Accounts
+- Tests: `testing/build-oauth-server.ts` builds every service over real Access Control, Organizations and User Accounts
   services with in-memory stores, a fake verifier and a fake metadata document client. The store has a contract suite in
   `testing/` run in memory (`*.test.ts`) and on Postgres (`*.integration-test.ts`).

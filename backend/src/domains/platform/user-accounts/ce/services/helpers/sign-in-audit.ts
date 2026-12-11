@@ -1,5 +1,6 @@
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import type { TAuditLogActorRecord, TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { TUserPrincipal } from "@app/lib/auth/principal";
 
 // An audit log a sign-in produced, for the router to record: the sign-in has no request actor of its own.
@@ -39,3 +40,11 @@ export const signInAuditsOf = (error: unknown): TSignInAudit[] => {
   const carried = carriedAudits.get(error) ?? [];
   return error instanceof AuditedSignInRefusal ? [...carried, ...error.audits] : carried;
 };
+
+export const userAuditActor = (
+  user: { id: string; username: string; email?: string | null },
+  authMethod: AuthMethod
+): TAuditLogActorRecord => ({
+  type: ActorType.USER,
+  metadata: { email: user.email, userId: user.id, username: user.username, authMethod }
+});

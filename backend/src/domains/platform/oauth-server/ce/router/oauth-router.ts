@@ -15,7 +15,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { AuthorizationClient } from "../models/authorization-client";
 import { OauthClient } from "../models/oauth-client";
 import { RedirectUri } from "../models/redirect-uri";
-import { TSubjectTokenExchangeAudit } from "../services/oauth-authorization/service";
+import { TSubjectTokenExchangeAudit } from "../services/oauth-token-exchange/service";
 import { parseBasicAuthHeader } from "./helpers/basic-auth";
 import { OauthTokenError, OauthTokenErrorCode, toOauthTokenError } from "./oauth-token-error";
 import { TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./types";
@@ -108,7 +108,14 @@ const clientConfigurationAuditMetadata = (client: OauthClient) => ({
 // /api/v1/oauth.
 export const registerOauthRouter = async (
   server: FastifyZodProvider,
-  { oauthClientService, oauthAuthorizationService, auditLogRecorderService, actorContextService }: TOauthRouterDeps
+  {
+    oauthClientService,
+    oauthAuthorizationService,
+    oauthTokenService,
+    oauthTokenExchangeService,
+    auditLogRecorderService,
+    actorContextService
+  }: TOauthRouterDeps
 ) => {
   // The token endpoint answers an empty JSON body with its RFC 6749 "body could not be read" invalid_request error,
   // so this scope keeps Fastify's default JSON parser instead of the app-wide one that reads an empty body as {}.
@@ -559,7 +566,7 @@ export const registerOauthRouter = async (
         if (req.body.grant_type === OauthGrantType.AuthorizationCode) {
           if (!req.body.code) throw new RuleViolationError({ message: "Missing authorization code" });
 
-          const tokens = await oauthAuthorizationService.redeemAuthorizationCode({
+          const tokens = await oauthTokenService.redeemAuthorizationCode({
             code: req.body.code,
             redirectUri: req.body.redirect_uri,
             codeVerifier: req.body.code_verifier,
@@ -620,7 +627,7 @@ export const registerOauthRouter = async (
             });
           }
 
-          const { accessToken, expiresIn, audit } = await oauthAuthorizationService.exchangeSubjectToken({
+          const { accessToken, expiresIn, audit } = await oauthTokenExchangeService.exchangeSubjectToken({
             subjectToken: req.body.subject_token,
             clientId,
             clientSecret,
@@ -639,7 +646,7 @@ export const registerOauthRouter = async (
 
         if (!req.body.refresh_token) throw new RuleViolationError({ message: "Missing refresh token" });
 
-        const tokens = await oauthAuthorizationService.refreshTokens({
+        const tokens = await oauthTokenService.refreshTokens({
           refreshToken: req.body.refresh_token,
           clientId,
           clientSecret

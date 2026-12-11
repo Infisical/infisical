@@ -10,7 +10,7 @@ import {
 import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { EmailAddress, TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
 import { validateEmail } from "@app/lib/validator/validate-email";
@@ -90,7 +90,7 @@ export class ScimUserService implements TScimUserService {
     private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly ssoMethodDirectory: Pick<TSsoMethodDirectory, "findOrgAuthMethods">,
     private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
+    private readonly orgUserMembershipService: TOrgUserMembershipService,
     private readonly membershipService: TMembershipService,
     private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">,
     private readonly usageMeteringService: TUsageMeteringService,
@@ -190,7 +190,10 @@ export class ScimUserService implements TScimUserService {
       isNewUser,
       isNewMembership
     } = await resolveAndAdmitExternalAccount(
-      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+      {
+        federatedAccountService: this.federatedAccountService,
+        orgUserMembershipService: this.orgUserMembershipService
+      },
       {
         ref,
         expectedAliasId: alias?.id ?? null,

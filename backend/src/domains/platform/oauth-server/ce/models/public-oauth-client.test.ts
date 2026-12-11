@@ -27,7 +27,7 @@ describe("PublicOauthClient", () => {
 
     // Assert
     expect(client.name).toBe("Claude");
-    expect(client.host).toBe("claude.ai");
+    expect(client.publicClientHost).toBe("claude.ai");
     expect(client.toJSON()).toEqual({
       clientId: "https://claude.ai/oauth/mcp-client.json",
       name: "Claude",

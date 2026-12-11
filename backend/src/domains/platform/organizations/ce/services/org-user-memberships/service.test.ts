@@ -13,9 +13,7 @@ import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-fe
 import { OrgPermissionMemberActions, OrgPermissionSubjects } from "../../models/permissions/org-permission-set";
 import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
 import { buildOrganizations } from "../../testing/build-organizations";
-import { TOrgMemberChange } from "./service";
-
-const member = (role: string) => ({ role, isTemporary: false });
+import { TOrgMemberChange } from "../helpers/org-members";
 
 // Root org plus a sub-org. The acting user is root admin unless a test says otherwise.
 const arrange = async ({
@@ -24,7 +22,7 @@ const arrange = async ({
 }: { actorRole?: string; newPrivilegeSystem?: boolean } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
-  const { organizationStore, orgMembershipService } = buildOrganizations({ ...accessControl, licenseService });
+  const { organizationStore, orgUserMembershipService } = buildOrganizations({ ...accessControl, licenseService });
   const root = actorOrg({ shouldUseNewPrivilegeSystem: newPrivilegeSystem });
   const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
   organizationStore.add(root);
@@ -47,10 +45,10 @@ const arrange = async ({
   const memberOf = (orgId: string, actor: Actor) =>
     accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, actor);
   const apply = (change: TOrgMemberChange) =>
-    accessControl.transactionRunner.run(({ tx }) => orgMembershipService!.within(tx).applyChange(change));
+    accessControl.transactionRunner.run(({ tx }) => orgUserMembershipService!.within(tx).applyChange(change));
   return {
     ...accessControl,
-    service: orgMembershipService!,
+    service: orgUserMembershipService!,
     organizationStore,
     licenseService,
     root,
@@ -64,7 +62,7 @@ const arrange = async ({
   };
 };
 
-describe("OrgMembershipService.authorizeUserUpdate", () => {
+describe("OrgUserMembershipService.authorizeUserUpdate", () => {
   test("should answer another org's membership as not found", async () => {
     // Setup
     const { service, inRoot, root, addUser } = await arrange();
@@ -259,7 +257,7 @@ describe("OrgMembershipService.authorizeUserUpdate", () => {
   });
 });
 
-describe("OrgMembershipService.authorizeUserRemoval", () => {
+describe("OrgUserMembershipService.authorizeUserRemoval", () => {
   test("should name every membership it can't find", async () => {
     // Setup
     const { service, inRoot, root, addUser } = await arrange();
@@ -310,83 +308,7 @@ describe("OrgMembershipService.authorizeUserRemoval", () => {
   });
 });
 
-describe("OrgMembershipService identities", () => {
-  test("should refuse a caller without the identity permission before checking the identity", async () => {
-    // Setup
-    const { service, root, addUser } = await arrange({ actorRole: OrgMembershipRole.Member });
-    const caller = await addUser(root.id, OrgMembershipRole.NoAccess);
-    const assertIdentity = vi.fn();
-
-    // Action
-    const result = service.authorizeIdentityAdd({
-      actor: actorContext({ principal: userPrincipal({ id: caller.userId }), org: root }),
-      identityId: randomUUID(),
-      roles: [member(OrgMembershipRole.Member)],
-      assertIdentity
-    });
-
-    // Assert
-    await expect(result).rejects.toThrow();
-    expect(assertIdentity).not.toHaveBeenCalled();
-  });
-
-  test("should add an identity once and refuse it as a member the second time", async () => {
-    // Setup
-    const { service, inSubOrg, subOrg, addUser, actorId, memberOf, transactionRunner } = await arrange();
-    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
-    const identityId = randomUUID();
-    const addition = await service.authorizeIdentityAdd({
-      actor: inSubOrg(),
-      identityId,
-      roles: [member(OrgMembershipRole.Member)],
-      assertIdentity: () => undefined
-    });
-    await transactionRunner.run(({ tx }) => service.within(tx).addMember(addition));
-
-    // Action
-    const again = transactionRunner.run(({ tx }) => service.within(tx).addMember(addition));
-
-    // Assert
-    await expect(again).rejects.toThrow("Identity is already a member");
-    expect(await memberOf(subOrg.id, Actor.identity(identityId))).not.toBeNull();
-  });
-
-  test("should refuse only temporary roles before saying the identity isn't a member", async () => {
-    // Setup
-    const { service, inRoot } = await arrange();
-
-    // Action
-    const result = service.authorizeIdentityUpdate({
-      actor: inRoot(),
-      identityId: randomUUID(),
-      roles: [
-        { role: OrgMembershipRole.Member, isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: "now" }
-      ],
-      assertIdentity: () => undefined
-    });
-
-    // Assert
-    await expect(result).rejects.toThrow("Identity must have at least one permanent role");
-  });
-
-  test("should refuse removing an identity that isn't a member", async () => {
-    // Setup
-    const { service, inSubOrg, subOrg, addUser, actorId } = await arrange();
-    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
-
-    // Action
-    const result = service.authorizeIdentityRemoval({
-      actor: inSubOrg(),
-      identityId: randomUUID(),
-      assertIdentity: () => undefined
-    });
-
-    // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Identity doesn't have membership" }));
-  });
-});
-
-describe("OrgMembershipService.within(tx).removeUsers", () => {
+describe("OrgUserMembershipService.within(tx).removeUsers", () => {
   test("should take the user out of the org, its sub-orgs and the groups they own", async () => {
     // Setup
     const { service, root, subOrg, addUser, memberOf, seed, transactionRunner, grantStore } = await arrange();
@@ -451,7 +373,7 @@ describe("OrgMembershipService.within(tx).removeUsers", () => {
   });
 });
 
-describe("OrgMembershipService.addUserMember", () => {
+describe("OrgUserMembershipService.addUserMember", () => {
   test("should add the user with the org's default role, its invite email and the given status", async () => {
     // Setup
     const { service, root, memberOf } = await arrange();

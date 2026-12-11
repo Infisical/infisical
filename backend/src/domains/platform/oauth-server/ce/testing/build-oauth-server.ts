@@ -11,24 +11,29 @@ import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testin
 
 import { AuthorizationCodeCache } from "../data-access/authorization-code-cache";
 import { TOauthServerStores } from "../services/dependencies";
+import { McpAccessService } from "../services/mcp-access/service";
 import { OauthAuthorizationService, TOauthAuthorizationServiceConfig } from "../services/oauth-authorization/service";
 import { OauthClientService } from "../services/oauth-clients/service";
+import { OauthTokenExchangeService } from "../services/oauth-token-exchange/service";
+import { OauthTokenService, TOauthTokenServiceConfig } from "../services/oauth-tokens/service";
 import { FakeClientMetadataDocumentClient } from "./fake-client-metadata-document-client";
 import { FakeSubjectTokenVerifier } from "./fake-subject-token-verifier";
 import { InMemoryOauthAuthorizationStore } from "./in-memory-oauth-authorization-store";
 import { InMemoryOauthClientStore } from "./in-memory-oauth-client-store";
 
-const TEST_OAUTH_SERVER_CONFIG: TOauthAuthorizationServiceConfig = {
+type TOauthServerTestConfig = TOauthAuthorizationServiceConfig & TOauthTokenServiceConfig;
+
+const TEST_OAUTH_SERVER_CONFIG: TOauthServerTestConfig = {
   siteUrl: "https://app.example.com",
   accessTokenLifetime: "1d",
   refreshTokenLifetime: "90d"
 };
 
-// Both services over real Access Control, Organizations and User Accounts services with in-memory stores. Add orgs with
+// Every service over real Access Control, Organizations and User Accounts services with in-memory stores. Add orgs with
 // `addOrg` (the settings the OAuth Server reads, and the org itself for actor contexts) and members with `addMember`.
 export const buildOauthServer = ({
   config = TEST_OAUTH_SERVER_CONFIG
-}: { config?: Partial<TOauthAuthorizationServiceConfig> } = {}) => {
+}: { config?: Partial<TOauthServerTestConfig> } = {}) => {
   const keyStore = new InMemoryKeyStore();
   const accessControl = buildAccessControl();
   const { organizationStore, orgPermissionService, actorContextService } = buildOrganizations(accessControl);
@@ -81,6 +86,10 @@ export const buildOauthServer = ({
   const clientMetadataDocumentClient = new FakeClientMetadataDocumentClient();
   const subjectTokenVerifier = new FakeSubjectTokenVerifier();
   const resolvedConfig = { ...TEST_OAUTH_SERVER_CONFIG, ...config };
+  const tokenLifetimes = {
+    accessTokenLifetime: resolvedConfig.accessTokenLifetime,
+    refreshTokenLifetime: resolvedConfig.refreshTokenLifetime
+  };
 
   const oauthClientService = new OauthClientService(
     oauthClientStore,
@@ -100,13 +109,39 @@ export const buildOauthServer = ({
     organizationsService,
     actorContextService,
     orgPermissionService,
+    accounts.userService,
+    accounts.sessionService,
+    { siteUrl: resolvedConfig.siteUrl, mcpServerUrl: resolvedConfig.mcpServerUrl }
+  );
+  const oauthTokenService = new OauthTokenService(
+    oauthClientStore,
+    oauthAuthorizationStore,
+    authorizationCodeCache,
+    organizationsService,
+    accounts.sessionService,
+    tokenLifetimes
+  );
+  const oauthTokenExchangeService = new OauthTokenExchangeService(
+    oauthClientStore,
+    oauthAuthorizationStore,
+    organizationsService,
+    actorContextService,
+    orgPermissionService,
     accessControl.membershipService,
     accounts.userService,
     accounts.federatedAccountService,
     accounts.sessionService,
     subjectTokenVerifier,
-    new ActorContextMemo<TOrganizationSettings | null>(),
-    resolvedConfig
+    tokenLifetimes
+  );
+  const mcpAccessService = new McpAccessService(
+    oauthAuthorizationStore,
+    organizationsService,
+    orgPermissionService,
+    accessControl.membershipService,
+    accounts.userService,
+    accounts.sessionService,
+    new ActorContextMemo<TOrganizationSettings | null>()
   );
 
   const addOrg = (settings: Partial<Omit<TOrganizationSettings, "id">> = {}) => {
@@ -159,6 +194,9 @@ export const buildOauthServer = ({
     subjectTokenVerifier,
     oauthClientService,
     oauthAuthorizationService,
+    oauthTokenService,
+    oauthTokenExchangeService,
+    mcpAccessService,
     addOrg,
     addMember
   };

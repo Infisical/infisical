@@ -61,7 +61,7 @@ const arrangeUserDeletion = () => {
   const deleteUsers = vi.fn(async (userIds: string[]) =>
     userIds.map((id) => ({ toJSON: () => ({ id, username: `${id}@example.com` }) }))
   );
-  const userService = {
+  const accountDeletionService = {
     authorizeAdminDeletion: vi.fn().mockResolvedValue(undefined),
     within: vi.fn(() => ({ deleteUsers }))
   };
@@ -70,7 +70,7 @@ const arrangeUserDeletion = () => {
   const alertChannelRecipientDAL = { deleteByPrincipals: vi.fn() };
   const usageMeteringService = { emit: vi.fn() };
   const service = superAdminServiceFactory({
-    userService,
+    accountDeletionService,
     userDAL,
     membershipUserDAL,
     alertChannelRecipientDAL,
@@ -78,12 +78,12 @@ const arrangeUserDeletion = () => {
     pamSessionDAL: { findLiveByOrgAndUserIds: vi.fn().mockResolvedValue([]) },
     gatewayV2Service: {}
   } as never);
-  return { service, tx, userService, userDAL, deleteUsers, alertChannelRecipientDAL, usageMeteringService };
+  return { service, tx, accountDeletionService, userDAL, deleteUsers, alertChannelRecipientDAL, usageMeteringService };
 };
 
 test("deleting a user deletes nothing when User Accounts refuses it", async () => {
-  const { service, userService, userDAL } = arrangeUserDeletion();
-  userService.authorizeAdminDeletion.mockRejectedValue(
+  const { service, accountDeletionService, userDAL } = arrangeUserDeletion();
+  accountDeletionService.authorizeAdminDeletion.mockRejectedValue(
     new RuleViolationError({
       message: "Cannot delete the only server admin on this instance. Add another server admin to delete this user."
     })
@@ -94,7 +94,10 @@ test("deleting a user deletes nothing when User Accounts refuses it", async () =
 
   await expect(deleteOne).rejects.toBeInstanceOf(RuleViolationError);
   await expect(deleteMany).rejects.toThrow("Cannot delete the only server admin");
-  expect(userService.authorizeAdminDeletion.mock.calls).toEqual([[{ userId: "admin-1" }], [{ userIds: ["admin-1"] }]]);
+  expect(accountDeletionService.authorizeAdminDeletion.mock.calls).toEqual([
+    [{ userId: "admin-1" }],
+    [{ userIds: ["admin-1"] }]
+  ]);
   expect(userDAL.transaction).not.toHaveBeenCalled();
 });
 

@@ -75,6 +75,27 @@ describe("MfaPolicy.isRequiredFor", () => {
   });
 });
 
+describe("MfaPolicy.satisfiedBy", () => {
+  const org = { id: "org-a", enforceMfa: true, ssoMfaTrust: SsoMfaTrust.Signal };
+
+  test("should say MFA was not required when neither the org nor the user asks for it", () => {
+    expect(MfaPolicy.forOrg(null).satisfiedBy({ user: {}, authMethod: AuthMethod.EMAIL })).toBe("not-required");
+  });
+
+  test("should credit the IdP when the org trusts its signal for this org", () => {
+    expect(MfaPolicy.forOrg(org).satisfiedBy({ user: {}, authMethod: AuthMethod.OIDC, idpMfaOrgId: org.id })).toBe(
+      "idp"
+    );
+  });
+
+  test("should credit Infisical when MFA is required and the IdP does not stand in", () => {
+    expect(MfaPolicy.forOrg(org).satisfiedBy({ user: {}, authMethod: AuthMethod.EMAIL })).toBe("infisical");
+    expect(MfaPolicy.forOrg(null).satisfiedBy({ user: { isMfaEnabled: true }, authMethod: AuthMethod.OIDC })).toBe(
+      "infisical"
+    );
+  });
+});
+
 describe("MfaPolicy.requiresChallenge", () => {
   const enforcing = MfaPolicy.forOrg({
     id: "org-a",

@@ -72,6 +72,21 @@ export class MfaPolicy {
     return this.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.orgId;
   }
 
+  // What stood in for MFA on a sign-in that raised no challenge, as the selection's audit records it.
+  satisfiedBy({
+    user,
+    authMethod,
+    idpMfaOrgId
+  }: {
+    user: TMfaPolicyUser;
+    authMethod: AuthMethod;
+    idpMfaOrgId?: string;
+  }): "infisical" | "not-required" | "idp" {
+    if (!this.isRequiredFor(user)) return "not-required";
+    if (this.trustsIdp({ authMethod, idpMfaOrgId })) return "idp";
+    return "infisical";
+  }
+
   // Whether a session has to prove MFA for this org: it is required, the IdP's MFA doesn't stand in for it, and the
   // session hasn't proved a method this org allows. Moving into another org (`hasOrgChanged`) always asks again.
   requiresChallenge({

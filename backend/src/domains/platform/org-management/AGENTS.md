@@ -16,7 +16,7 @@ to Org Core.
 - **Tables:** it owns `incident_contacts`, which only its own routes read. Everything else goes through its owner:
   org rows and sub-org rows through Org Core's `organizationsService` (`findSubOrganization`,
   `findSubOrganizationBySlug`, `listSubOrganizations`, `within(tx).createSubOrganization`, `renameSubOrganization`),
-  user and group membership through Org Core's `orgMembershipService`, roles and groups through Access Control, users
+  user and group membership through Org Core's `orgUserMembershipService` and `orgGroupMembershipService`, roles and groups through Access Control, users
   through User Accounts' `userService` and `inviteeAccountService`, and user group members through User Accounts EE's
   `userGroupMembershipService`. Never add a store over another domain's table here; add the read to the owner's
   service.
@@ -32,9 +32,12 @@ to Org Core.
   `findNewestProjectId`; it can take both directly because Org Management is built after them.
 - **Incident contacts (`incidentContactsService`, ce):** `/api/v1/organization/:organizationId/incidentContactOrg`.
   Each write is one statement, so no transaction.
-- **Invitations (`invitationService`, ce):** `inviteToOrg` (the legacy invite routes and the project and Certificate
-  Manager member adds), `resendInvitation`, `resendInvitationAsServerAdmin` (no permission check, quota or reminder
-  stamp), `verifyInvitation`, and the daily `notifyInvitedUsers` reminder (legacy `resource-cleanup-queue`).
+- **Invitations (ce), one service per flow:** `invitationService.inviteToOrg` (the legacy invite routes and the project
+  and Certificate Manager member adds), `invitationResendService` (`resendInvitation`, and
+  `resendInvitationAsServerAdmin` with no permission check, quota or reminder stamp), `invitationVerificationService`
+  (`verifyInvitation`) and `invitationReminderService` (the daily `notifyInvitedUsers`, legacy
+  `resource-cleanup-queue`). They share `InvitationMailService`, which builds every invitation link (signup, SSO login,
+  sub-org) and sends the mail, and `InviteQuotaService`, the free-plan daily quota; neither is exposed by the module.
   - Order: Org Core's `authorizeUserAdd` (with the SSO-enforced domain and `TOidcEmailPolicy` checks and the invite
     size), then User Accounts' `inviteeAccountService.provisionInvitees` in its transaction, then Org Core's
     `addUserMember` in its own, then mail. A failed add leaves the accounts: a retry reuses them, and User Accounts'
@@ -43,7 +46,7 @@ to Org Core.
   - The free-cloud daily quota is the `InviteQuota` model over `InviteQuotaCache` (`ce/data-access/`), whose
     `KeyStorePrefixes` key and TTL are frozen: pods of the previous release count the same day under the same key.
 - **Org group memberships:** `ce/router/org-group-membership-router.ts` serves list, link, read and update under
-  `/api/v1/organizations/memberships/groups` over Org Core's `orgMembershipService`. The unlink (DELETE) stays in the
+  `/api/v1/organizations/memberships/groups` over Org Core's `orgGroupMembershipService`. The unlink (DELETE) stays in the
   legacy router because `detachGroupFromOrg` runs legacy cleanup in its transaction.
 - **EE (`ee/module.ts`, `OrgManagementEeModule`):**
   - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a

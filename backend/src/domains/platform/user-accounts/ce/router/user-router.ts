@@ -1,20 +1,27 @@
 import { z } from "zod";
 
 import { UserActionsSchema, UsersSchema } from "@app/db/schemas";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { USERS } from "@app/lib/api-docs";
 import { AuthMethod, AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, smtpRateLimit, userEngagementLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
+import { TAccountDeletionService } from "../services/account-deletion/service";
 import { TEmailChangeService } from "../services/email-change/service";
 import { TSecretsActivationService } from "../services/secrets-activation/service";
 import { TSignupService } from "../services/signup/service";
+import { TUserActionService } from "../services/user-actions/service";
 import { TUserEngagementService } from "../services/user-engagement/service";
 import { TUserService } from "../services/users/service";
 
 export type TUserAccountsRouterDeps = {
   userService: TUserService;
+  userActionService: TUserActionService;
+  accountDeletionService: TAccountDeletionService;
+  // Project favorites live on the org membership row.
+  membershipService: TMembershipService;
   emailChangeService: TEmailChangeService;
   signupService: TSignupService;
   secretsActivationService: TSecretsActivationService;
@@ -31,7 +38,7 @@ const DeletionEligibilityOrgSchema = z.object({
 // The account's own routes under /api/v1/user, mounted beside the legacy router that keeps `/remove-duplicate-accounts`.
 export const registerUserRouter = async (
   server: FastifyZodProvider,
-  { userService }: Pick<TUserAccountsRouterDeps, "userService">
+  { userService, membershipService }: Pick<TUserAccountsRouterDeps, "userService" | "membershipService">
 ) => {
   server.route({
     method: "GET",
@@ -103,7 +110,11 @@ export const registerUserRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return userService.getProjectFavorites({ userId: req.actor.id, orgId: req.query.orgId });
+      const projectFavorites = await membershipService.getProjectFavorites({
+        userId: req.actor.id,
+        orgId: req.query.orgId
+      });
+      return { projectFavorites };
     }
   });
 
@@ -122,7 +133,7 @@ export const registerUserRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return userService.setProjectFavorites({
+      return membershipService.setProjectFavorites({
         userId: req.actor.id,
         orgId: req.body.orgId,
         projectIds: req.body.projectFavorites
@@ -166,9 +177,10 @@ export const registerUserV2Router = async (
   server: FastifyZodProvider,
   {
     userService,
+    accountDeletionService,
     emailChangeService,
     signupService
-  }: Pick<TUserAccountsRouterDeps, "userService" | "emailChangeService" | "signupService">
+  }: Pick<TUserAccountsRouterDeps, "userService" | "accountDeletionService" | "emailChangeService" | "signupService">
 ) => {
   server.route({
     method: "POST",
@@ -218,7 +230,7 @@ export const registerUserV2Router = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const deletionEligibility = await userService.getEligibility(req.actor.id);
+      const deletionEligibility = await accountDeletionService.getEligibility(req.actor.id);
       return { deletionEligibility };
     }
   });
@@ -425,7 +437,7 @@ export const registerUserV2Router = async (
 // /api/v1/user-action
 export const registerUserActionRouter = async (
   server: FastifyZodProvider,
-  { userService }: Pick<TUserAccountsRouterDeps, "userService">
+  { userActionService }: Pick<TUserAccountsRouterDeps, "userActionService">
 ) => {
   server.route({
     url: "/",
@@ -447,7 +459,7 @@ export const registerUserActionRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const userAction = await userService.recordAction({ userId: req.actor.id, action: req.body.action });
+      const userAction = await userActionService.recordAction({ userId: req.actor.id, action: req.body.action });
       return { userAction: userAction.toJSON(), message: "Successfully recorded user action" };
     }
   });
@@ -471,7 +483,7 @@ export const registerUserActionRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const userAction = await userService.findAction({ userId: req.actor.id, action: req.query.action });
+      const userAction = await userActionService.findAction({ userId: req.actor.id, action: req.query.action });
       // No record leaves the key out, as clients have always received it.
       return { userAction: userAction?.toJSON() };
     }

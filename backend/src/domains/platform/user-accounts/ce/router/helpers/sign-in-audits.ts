@@ -4,7 +4,7 @@ import type { TActorContextService } from "@app/domains/platform/organizations/c
 import { logger } from "@app/lib/logger";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 
-import type { TSignInAudit } from "../../services/sign-in/sign-in-audit";
+import type { TSignInAudit } from "../../services/helpers/sign-in-audit";
 
 export type TSignInAuditDeps = {
   auditLogRecorderService: TAuditLogRecorderService;

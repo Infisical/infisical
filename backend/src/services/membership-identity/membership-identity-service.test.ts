@@ -74,7 +74,7 @@ const createService = ({
     roles: { role: string }[];
     isActive?: boolean;
   };
-  const orgMembershipService = {
+  const orgIdentityMembershipService = {
     authorizeIdentityAdd: vi.fn(async ({ assertIdentity, identityId, roles }: TAuthorizeArgs) => {
       await assertIdentity();
       return { orgId: SUB_ORG_ID, actor: { type: "identity", id: identityId }, roles, customRoleIds: new Map() };
@@ -127,7 +127,7 @@ const createService = ({
 
   const service = membershipIdentityServiceFactory({
     membershipService: { within: vi.fn(() => membershipWrites) } as never,
-    orgMembershipService: orgMembershipService as never,
+    orgIdentityMembershipService: orgIdentityMembershipService as never,
     projectMembershipService: projectMembershipService as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
     orgPermissionService: {

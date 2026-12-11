@@ -1,21 +1,12 @@
-import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
-import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import {
-  TFederatedAccountService,
-  TProviderSession,
-  UserAliasType,
-  withSignInAudits
-} from "@app/domains/platform/user-accounts/ce/module";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TProviderSession, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
-import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
-import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
   TLdapClient,
@@ -24,11 +15,10 @@ import {
   TLdapGroupMapStore,
   TLdapTlsOptions,
   TUserGroupMembershipChange,
-  TUserGroupMemberships,
-  TVerifiedEmailDomains
+  TUserGroupMemberships
 } from "../dependencies";
 import { decryptLdapServer } from "../helpers/ldap-server";
-import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 
 // The org's active LDAP config with its credentials decrypted, as the login strategy reads it.
@@ -93,13 +83,8 @@ export class LdapSignInService implements TLdapSignInService {
   constructor(
     private readonly ldapConfigStore: TLdapConfigStore,
     private readonly ldapGroupMapStore: TLdapGroupMapStore,
-    private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
-    private readonly instanceConfigService: TInstanceConfigService,
-    private readonly organizationsService: TOrganizationsService,
-    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
-    private readonly verifiedEmailDomains: TVerifiedEmailDomains,
-    private readonly usageMeteringService: TUsageMeteringService,
+    private readonly signInFlow: SsoSignInFlow,
+    private readonly organizationsService: Pick<TOrganizationsService, "findOrganizationBySlug">,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly groupService: TGroupService,
@@ -166,94 +151,54 @@ export class LdapSignInService implements TLdapSignInService {
     userAgent,
     callbackPort
   }: TLdapSignInInput): Promise<TLdapSignIn> {
-    const { loginPolicy, ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
-      {
-        instanceConfigService: this.instanceConfigService,
-        verifiedEmailDomains: this.verifiedEmailDomains,
-        federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService,
-        orgSsoSettingsStore: this.orgSsoSettingsStore
-      },
-      {
-        loginMethod: LoginMethod.LDAP,
-        disabledMessage: "Login with LDAP is disabled by administrator.",
-        aliasType: UserAliasType.LDAP,
-        externalId,
-        email,
-        orgId
-      }
-    );
+    const start = await this.signInFlow.begin({
+      loginMethod: LoginMethod.LDAP,
+      disabledMessage: "Login with LDAP is disabled by administrator.",
+      aliasType: UserAliasType.LDAP,
+      externalId,
+      email,
+      orgId
+    });
+    const { sanitizedEmail } = start;
 
     // The instance-level trustLdapEmails flag is a server admin's own decision to skip verification and is kept apart
     // from the IdP's authority.
-    const skipEmailVerification = isIdpAuthoritative || loginPolicy.trustsLdapEmails();
+    const skipEmailVerification = start.isIdpAuthoritative || start.loginPolicy.trustsLdapEmails();
 
-    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
+    const { resolution, session } = await this.signInFlow.complete(start, {
+      firstName,
+      lastName,
+      mailboxTrust: skipEmailVerification,
+      newAlias: { orgId, username: sanitizedEmail },
+      inviteEmail: start.account.alias ? undefined : sanitizedEmail,
+      afterSeatSync: async ({ resolution: { user, isStale } }) => {
+        const config = await this.ldapConfigStore.findInOrg(
+          { id: ldapConfigId, orgId },
+          { readFrom: ReadFrom.Primary }
+        );
+        if (config) {
+          config.recordUse();
+          await this.ldapConfigStore.saveLastUsed(config);
+        }
 
-    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
-    // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
-    const resolution = await resolveAndAdmitExternalAccount(
-      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
-      {
-        ref,
-        expectedAliasId: account.alias?.id ?? null,
-        email: sanitizedEmail,
-        firstName,
-        lastName,
-        mailboxTrust: skipEmailVerification,
-        newUser: { authMethods: [] },
-        newAlias: { orgId, username: sanitizedEmail },
-        fillMissingName: true,
-        skipWritesWhenStale: true
+        if (groups && !isStale) {
+          await this.syncUserGroups({ ldapConfigId, userId: user.id, orgId, groups });
+        }
       },
-      {
-        orgId,
-        status: OrgMembershipStatus.Invited,
-        refuseInactive: true,
-        seatCheck: UserAliasType.LDAP,
-        inviteEmail: account.alias ? undefined : sanitizedEmail
-      }
-    );
-
-    try {
-      await this.usageMeteringService.syncSeats(organization.id);
-
-      const config = await this.ldapConfigStore.findInOrg({ id: ldapConfigId, orgId }, { readFrom: ReadFrom.Primary });
-      if (config) {
-        config.recordUse();
-        await this.ldapConfigStore.saveLastUsed(config);
-      }
-
-      if (groups && !resolution.isStale) {
-        await this.syncUserGroups({ ldapConfigId, userId: resolution.user.id, orgId, groups });
-      }
-
-      // When SSO is enforced or the instance trusts LDAP emails, the account is verified before a session is issued.
-      const {
-        user: _user,
-        alias: _alias,
-        ...session
-      } = await this.federatedAccountService.signInWithExternalAccount({
-        account: resolution,
-        email: sanitizedEmail,
+      session: {
         authMethod: AuthMethod.LDAP,
-        organizationId: organization.id,
+        // When SSO is enforced or the instance trusts LDAP emails, the account is verified before a session is issued.
         markVerified: skipEmailVerification,
-        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
-        requireAcceptedAccount: true,
         ip,
         userAgent,
         callbackPort
-      });
+      }
+    });
 
-      return {
-        ...session,
-        audits: [...resolution.audits, ...session.audits],
-        newUser: resolution.isNewUser ? { username: sanitizedEmail, email: sanitizedEmail } : null
-      };
-    } catch (error) {
-      throw withSignInAudits(error, resolution.audits);
-    }
+    return {
+      ...session,
+      newUser: resolution.isNewUser ? { username: sanitizedEmail, email: sanitizedEmail } : null
+    };
   }
 
   private async findActiveConfig(orgId: string): Promise<TLdapLoginConfig> {

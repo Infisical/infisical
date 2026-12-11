@@ -39,7 +39,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await registerProjectsEeV2Routers(server, domains);
   await server.register(registerSignInMfaRouter, {
     prefix: "/auth",
-    signInService: domains.userAccounts.signInService,
+    signInMfaService: domains.userAccounts.signInMfaService,
     mfaFactorService: domains.userAccounts.mfaFactorService,
     passkeyService: domains.userAccounts.passkeyService,
     secureCookies: getConfig().HTTPS_ENABLED
@@ -53,6 +53,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
       await userRouter.register(registerUserRouter);
       await userRouter.register(registerUserV2Router, {
         userService: domains.userAccounts.userService,
+        accountDeletionService: domains.userAccounts.accountDeletionService,
         emailChangeService: domains.userAccounts.emailChangeService,
         signupService: domains.userAccounts.signupService
       });

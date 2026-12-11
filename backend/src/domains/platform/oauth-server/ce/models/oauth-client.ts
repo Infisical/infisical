@@ -193,6 +193,11 @@ export class OauthClient extends AuthorizationClient {
     return this.accessTokenLifetime;
   }
 
+  // eslint-disable-next-line class-methods-use-this
+  get publicClientHost(): null {
+    return null;
+  }
+
   get tokenExchangeAudience(): string | null {
     return this.audience;
   }

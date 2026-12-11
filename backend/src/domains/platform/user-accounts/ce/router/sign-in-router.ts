@@ -9,7 +9,9 @@ import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, clearAssumedPrivilegesCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { AuditedSignInRefusal, TSignInService } from "../services/sign-in/service";
+import { AuditedSignInRefusal } from "../services/helpers/sign-in-audit";
+import { TOrgSelectionService } from "../services/org-selection/service";
+import { TPasswordSignInService } from "../services/password-sign-in/service";
 import { recordSignInAudits, TSignInAuditDeps } from "./helpers/sign-in-audits";
 
 // Product analytics for a password sign-in. Fire and forget.
@@ -28,7 +30,8 @@ export type TGithubOrgSyncHook = {
 };
 
 export type TSignInRouterDeps = TSignInAuditDeps & {
-  signInService: TSignInService;
+  passwordSignInService: TPasswordSignInService;
+  orgSelectionService: TOrgSelectionService;
   signInTelemetry: TSignInTelemetry;
   githubOrgSync: TGithubOrgSyncHook;
   // HTTPS_ENABLED: the session cookies are sent over HTTPS only.
@@ -37,7 +40,7 @@ export type TSignInRouterDeps = TSignInAuditDeps & {
 
 // /api/v3/auth: password sign-in and picking the org a session is for.
 export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSignInRouterDeps) => {
-  const { signInService, signInTelemetry, githubOrgSync, secureCookies } = deps;
+  const { passwordSignInService, orgSelectionService, signInTelemetry, githubOrgSync, secureCookies } = deps;
 
   server.route({
     method: "POST",
@@ -60,7 +63,7 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
       }
     },
     handler: async (req) => {
-      const { serverPublicKey, salt } = await signInService.loginGenServerPublicKey({
+      const { serverPublicKey, salt } = await passwordSignInService.loginGenServerPublicKey({
         email: req.body.email,
         clientPublicKey: req.body.clientPublicKey,
         providerAuthToken: req.body.providerAuthToken
@@ -100,7 +103,7 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
 
       let selection;
       try {
-        selection = await signInService.selectOrganization({
+        selection = await orgSelectionService.selectOrganization({
           userAgent: req.body.userAgent ?? req.headers["user-agent"],
           organizationId: req.body.organizationId,
           ipAddress: req.realIp,
@@ -188,7 +191,7 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
       const userAgent = req.headers["user-agent"];
       if (!userAgent) throw new RuleViolationError({ message: "User agent header is required" });
 
-      const { tokens, user } = await signInService.login({
+      const { tokens, user } = await passwordSignInService.login({
         email: req.body.email,
         password: req.body.password,
         ip: req.realIp,
@@ -232,7 +235,7 @@ export const registerSignInRouter = async (server: FastifyZodProvider, deps: TSi
       const userAgent = req.headers["user-agent"];
       if (!userAgent) throw new RuleViolationError({ message: "User agent header is required" });
 
-      const { tokens, user } = await signInService.login({
+      const { tokens, user } = await passwordSignInService.login({
         email: req.body.email,
         password: req.body.password,
         ip: req.realIp,

@@ -9,10 +9,10 @@ import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/li
 import { MfaPolicy } from "../models/mfa-policy";
 import { TMfaFactorService } from "../services/mfa-factors/service";
 import { TPasskeyService } from "../services/passkeys/service";
-import { TSignInService } from "../services/sign-in/service";
+import { TSignInMfaService } from "../services/sign-in-mfa/service";
 
 export type TSignInMfaRouterDeps = {
-  signInService: TSignInService;
+  signInMfaService: TSignInMfaService;
   mfaFactorService: TMfaFactorService;
   passkeyService: TPasskeyService;
   // HTTPS_ENABLED: the session cookie is sent over HTTPS only.
@@ -34,7 +34,7 @@ const verificationResponse = z.object({
 // /api/v2/auth/mfa: the MFA step of a sign-in, authenticated by the MFA token the sign-in handed out.
 export const registerSignInMfaRouter = async (
   server: FastifyZodProvider,
-  { signInService, mfaFactorService, passkeyService, secureCookies }: TSignInMfaRouterDeps
+  { signInMfaService, mfaFactorService, passkeyService, secureCookies }: TSignInMfaRouterDeps
 ) => {
   const completeSignIn = async (
     req: FastifyRequest,
@@ -46,7 +46,7 @@ export const registerSignInMfaRouter = async (
     if (!userAgent) throw new RuleViolationError({ message: "User agent header is required" });
     if (!mfaJwtToken) throw new AuthenticationRefusedError({ message: "Authorization header is required" });
 
-    const { user, token } = await signInService.verifyMfaToken({
+    const { user, token } = await signInMfaService.verifyMfaToken({
       userAgent,
       mfaJwtToken,
       ip: req.realIp,
@@ -79,7 +79,7 @@ export const registerSignInMfaRouter = async (
       return res;
     }
 
-    req.mfa = await signInService.authenticateMfaToken(token);
+    req.mfa = await signInMfaService.authenticateMfaToken(token);
   });
 
   server.route({
@@ -97,7 +97,7 @@ export const registerSignInMfaRouter = async (
       }
     },
     handler: async (req) => {
-      await signInService.resendMfaToken(req.mfa.userId, req.mfa.allowedMfaMethods);
+      await signInMfaService.resendMfaToken(req.mfa.userId, req.mfa.allowedMfaMethods);
       return { message: "Successfully send new mfa code" };
     }
   });

@@ -10,7 +10,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
-import { FakeOrgMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-membership-service";
+import { FakeOrgUserMembershipService } from "@app/domains/platform/organizations/ce/testing/fake-org-user-membership-service";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
@@ -25,6 +25,7 @@ import {
 } from "../../testing/fake-sign-in-collaborators";
 import { InMemoryOidcConfigStore } from "../../testing/in-memory-oidc-config-store";
 import { oidcSettings } from "../../testing/oidc-config-store-contract";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { OidcSignInService, TOidcSignInInput } from "./service";
 
 const ORG_ID = "6f1c9d3e-3b7a-4d2e-9a51-0c2f4b8e7a10";
@@ -46,7 +47,7 @@ const arrange = ({
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
-  const orgMemberships = new FakeOrgMembershipService();
+  const orgMemberships = new FakeOrgUserMembershipService();
   const memberships = new FakeUserGroupMemberships();
   const groupManagementService = { listOrgGroups: vi.fn().mockResolvedValue([]) };
   const groupService = { findUserGroupsInOrg: vi.fn().mockResolvedValue([]) };
@@ -62,14 +63,18 @@ const arrange = ({
 
   const service = new OidcSignInService(
     oidcConfigStore,
-    accounts,
-    orgMemberships,
-    new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+    new SsoSignInFlow(
+      new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
+      verifiedEmailDomains,
+      accounts,
+      organizations,
+      orgSsoSettingsStore,
+      orgMemberships,
+      usageMetering
+    ),
     organizations,
-    orgSsoSettingsStore,
     orgPermissionService as never,
     verifiedEmailDomains,
-    usageMetering,
     kms.kmsDataKeyService,
     groupManagementService as never,
     groupService as never,

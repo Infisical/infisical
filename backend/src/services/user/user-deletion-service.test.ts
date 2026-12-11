@@ -32,7 +32,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     return userIds.map((id) => ({ toJSON: () => ({ ...user, id }) }));
   });
   const removeDuplicateAccounts = vi.fn().mockResolvedValue([]);
-  const userService = {
+  const accountDeletionService = {
     authorizeSelfDeletion: vi.fn().mockResolvedValue(lastMemberOrgs),
     within: vi.fn(() => ({ deleteUsers, removeDuplicateAccounts }))
   };
@@ -55,7 +55,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
   const smtpService = { sendMail: vi.fn().mockResolvedValue(undefined) };
 
   const service = userDeletionServiceFactory({
-    userService,
+    accountDeletionService,
     userDAL: { transaction: vi.fn(async (cb: (trx: unknown) => Promise<unknown>) => cb(tx)) },
     orgDAL,
     orgDeletionService,
@@ -71,7 +71,7 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
     service,
     calls,
     tx,
-    userService,
+    accountDeletionService,
     deleteUsers,
     removeDuplicateAccounts,
     orgDAL,
@@ -86,8 +86,8 @@ const arrange = (lastMemberOrgs: { id: string; name: string }[] = []) => {
 describe("userDeletionService.deleteUser", () => {
   test("should delete nothing when User Accounts refuses the deletion", async () => {
     // Setup
-    const { service, userService, orgDeletionService, deleteUsers } = arrange();
-    userService.authorizeSelfDeletion.mockImplementation(async () =>
+    const { service, accountDeletionService, orgDeletionService, deleteUsers } = arrange();
+    accountDeletionService.authorizeSelfDeletion.mockImplementation(async () =>
       AccountDeletion.assess({
         isOnlyServerAdmin: false,
         lastMemberOrgs: [{ id: "org-1", name: "Acme" }],
@@ -110,7 +110,7 @@ describe("userDeletionService.deleteUser", () => {
     const {
       service,
       calls,
-      userService,
+      accountDeletionService,
       membershipUserDAL,
       alertChannelRecipientDAL,
       usageMeteringService,
@@ -128,7 +128,7 @@ describe("userDeletionService.deleteUser", () => {
     });
 
     // Assert
-    expect(userService.authorizeSelfDeletion).toHaveBeenCalledWith({
+    expect(accountDeletionService.authorizeSelfDeletion).toHaveBeenCalledWith({
       actor: deleteActor,
       lastMemberOrganizationIds: ["org-2", "org-1"]
     });

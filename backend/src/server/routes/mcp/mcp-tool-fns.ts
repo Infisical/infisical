@@ -6,7 +6,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import type { TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
+import type { TMcpAccessService } from "@app/domains/platform/oauth-server/ce/module";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -26,7 +26,7 @@ import { getPermissionDenialDetails } from "@app/server/plugins/audit-log-permis
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 export type TMcpToolServices = {
-  oauthAuthorizationService: Pick<TOauthAuthorizationService, "assertOrgMcpAccess">;
+  mcpAccessService: Pick<TMcpAccessService, "assertOrgMcpAccess">;
   sessionService: Pick<TSessionService, "markSessionUsed">;
 };
 
@@ -80,7 +80,7 @@ export const createMcpToolContext = (
   req: FastifyRequest,
   mcpServer: McpServer,
   scopes: string[],
-  { oauthAuthorizationService, sessionService }: TMcpToolServices
+  { mcpAccessService, sessionService }: TMcpToolServices
 ) => {
   const actor = { actor: req.actor };
   const auditLogInfo = { ...req.auditLogInfo, userAgentType: UserAgentType.REMOTE_MCP };
@@ -121,7 +121,7 @@ export const createMcpToolContext = (
       // a refusal of this user, so it isn't recorded as a permission denial. Its refusal carries no permission check,
       // so it is reported in HTTP terms, which the error message reads.
       try {
-        await oauthAuthorizationService.assertOrgMcpAccess(req.actor);
+        await mcpAccessService.assertOrgMcpAccess(req.actor);
       } catch (error) {
         return toToolError(error instanceof Error ? toHttpError(error) : error);
       }

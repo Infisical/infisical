@@ -83,7 +83,8 @@ export const registerV3Routes = async (server: FastifyZodProvider, { domains }: 
   });
   await server.register(registerSignInRouter, {
     prefix: "/auth",
-    signInService: domains.userAccounts.signInService,
+    passwordSignInService: domains.userAccounts.passwordSignInService,
+    orgSelectionService: domains.userAccounts.orgSelectionService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     // Read per call: routes register before the services exist when the OpenAPI spec is generated.
     actorContextService: {

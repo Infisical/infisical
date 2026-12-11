@@ -14,7 +14,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TOrganizationsService,
-  TOrgMembershipService,
+  TOrgUserMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService, TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -47,7 +47,9 @@ import type {
 } from "./services/dependencies";
 import { GithubOrgSyncService, TGithubOrgSyncService } from "./services/github-org-sync/service";
 import { SsoConfigGuards } from "./services/helpers/sso-config-guards";
+import { SsoConfigLifecycle } from "./services/helpers/sso-config-lifecycle";
 import { SsoConfigWrites } from "./services/helpers/sso-config-writes";
+import { SsoSignInFlow } from "./services/helpers/sso-sign-in";
 import { LdapSignInService, TLdapSignInService } from "./services/ldap-sign-in/service";
 import { LdapService, TLdapService } from "./services/ldap/service";
 import { OidcSignInService, TOidcSignInService } from "./services/oidc-sign-in/service";
@@ -101,7 +103,7 @@ export type TUserFederationEeDeps = {
   instanceConfigService: TInstanceConfigService;
   federatedAccountService: TFederatedAccountService;
   userService: TUserService;
-  orgMembershipService: TOrgMembershipService;
+  orgUserMembershipService: TOrgUserMembershipService;
   userGroupMemberships: TUserGroupMemberships;
 };
 
@@ -151,7 +153,7 @@ export class UserFederationEeModule {
     instanceConfigService,
     federatedAccountService,
     userService,
-    orgMembershipService,
+    orgUserMembershipService,
     userGroupMemberships
   }: TUserFederationEeDeps) {
     const connection = poolStoreConnection(db);
@@ -187,27 +189,36 @@ export class UserFederationEeModule {
       this.ssoMethodService
     );
     const configWrites = new SsoConfigWrites(transactionRunner, orgSsoSettingsService);
-    const metrics = new OtelSsoConfigMetrics();
-    this.samlService = new SamlService(
-      samlConfigStore,
-      configWrites,
+    const lifecycle = new SsoConfigLifecycle(
+      { samlConfigStore, oidcConfigStore, ldapConfigStore },
       orgPermissionService,
       licenseService,
-      kmsDataKeyService,
       guards,
-      metrics,
+      configWrites,
+      new OtelSsoConfigMetrics()
+    );
+    this.samlService = new SamlService(
+      samlConfigStore,
+      lifecycle,
+      orgPermissionService,
+      kmsDataKeyService,
       envConfig.SITE_URL
+    );
+    const signInFlow = new SsoSignInFlow(
+      instanceConfigService,
+      verifiedEmailDomains,
+      federatedAccountService,
+      organizationsService,
+      orgSsoSettingsStore,
+      orgUserMembershipService,
+      usageMeteringService
     );
     this.samlSignInService = new SamlSignInService(
       samlConfigStore,
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      signInFlow,
       organizationsService,
-      orgSsoSettingsStore,
       verifiedEmailDomains,
       licenseService,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -217,26 +228,19 @@ export class UserFederationEeModule {
     );
     this.oidcService = new OidcService(
       oidcConfigStore,
-      configWrites,
+      lifecycle,
       orgPermissionService,
-      licenseService,
       kmsDataKeyService,
-      guards,
-      metrics,
       oidcClient,
       smtpHealth,
       new SubjectTokenClient()
     );
     this.oidcSignInService = new OidcSignInService(
       oidcConfigStore,
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      signInFlow,
       organizationsService,
-      orgSsoSettingsStore,
       orgPermissionService,
       verifiedEmailDomains,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -252,21 +256,15 @@ export class UserFederationEeModule {
       kmsDataKeyService,
       groupManagementService,
       guards,
-      metrics,
       this.ldapClient,
-      configWrites,
+      lifecycle,
       groupService
     );
     this.ldapSignInService = new LdapSignInService(
       ldapConfigStore,
       ldapGroupMapStore,
-      federatedAccountService,
-      orgMembershipService,
-      instanceConfigService,
+      signInFlow,
       organizationsService,
-      orgSsoSettingsStore,
-      verifiedEmailDomains,
-      usageMeteringService,
       kmsDataKeyService,
       groupManagementService,
       groupService,
@@ -293,7 +291,7 @@ export class UserFederationEeModule {
       orgSsoSettingsStore,
       this.ssoMethodService,
       federatedAccountService,
-      orgMembershipService,
+      orgUserMembershipService,
       membershipService,
       verifiedEmailDomains,
       usageMeteringService,

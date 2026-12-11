@@ -19,7 +19,7 @@ const member = (role: string) => ({ role, isTemporary: false });
 const arrange = async () => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
-  const { organizationStore, orgMembershipService } = buildOrganizations({ ...accessControl, licenseService });
+  const { organizationStore, orgGroupMembershipService } = buildOrganizations({ ...accessControl, licenseService });
   const root = actorOrg();
   const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
   organizationStore.add(root);
@@ -36,7 +36,7 @@ const arrange = async () => {
     accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, Actor.group(groupId));
   return {
     ...accessControl,
-    service: orgMembershipService!,
+    service: orgGroupMembershipService!,
     licenseService,
     root,
     subOrg,
@@ -55,7 +55,7 @@ const arrangeAdmin = async () => {
   return arranged;
 };
 
-describe("OrgMembershipService.addGroup", () => {
+describe("OrgGroupMembershipService.addGroup", () => {
   test("should link the root org's group into the sub-org with the requested roles", async () => {
     // Setup
     const { service, inSubOrg, group, subOrg, membershipOf } = await arrangeAdmin();
@@ -210,7 +210,7 @@ describe("OrgMembershipService.addGroup", () => {
   });
 });
 
-describe("OrgMembershipService.updateGroup", () => {
+describe("OrgGroupMembershipService.updateGroup", () => {
   test("should replace the linked group's roles", async () => {
     // Setup
     const { service, inSubOrg, group, subOrg, membershipOf } = await arrangeAdmin();
@@ -285,7 +285,7 @@ describe("OrgMembershipService.updateGroup", () => {
   });
 });
 
-describe("OrgMembershipService.getGroup", () => {
+describe("OrgGroupMembershipService.getGroup", () => {
   test("should return the linked group's membership with its name and roles", async () => {
     // Setup
     const { service, inSubOrg, group } = await arrangeAdmin();
@@ -322,7 +322,7 @@ describe("OrgMembershipService.getGroup", () => {
   });
 });
 
-describe("OrgMembershipService.listGroups", () => {
+describe("OrgGroupMembershipService.listGroups", () => {
   test("should list only the org's group memberships with the total count", async () => {
     // Setup
     const { service, inSubOrg, group, seed, root } = await arrangeAdmin();
@@ -339,7 +339,7 @@ describe("OrgMembershipService.listGroups", () => {
   });
 });
 
-describe("OrgMembershipService.authorizeGroupUnlink", () => {
+describe("OrgGroupMembershipService.authorizeGroupUnlink", () => {
   const linked = async (role: string = OrgMembershipRole.Member) => {
     const arranged = await arrange();
     await arranged.seed.membership({

@@ -1,9 +1,8 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
@@ -12,17 +11,9 @@ import {
 import { SsoProvider } from "@app/lib/types";
 
 import { OidcConfig, TOidcConfigRecord, TOidcConfigSettings } from "../../models/oidc-config";
-import {
-  SsoConfigChange,
-  TOidcClient,
-  TOidcConfigStore,
-  TSmtpHealth,
-  TSsoConfigMetrics,
-  TSubjectTokenClient
-} from "../dependencies";
+import { SsoConfigChange, TOidcClient, TOidcConfigStore, TSmtpHealth, TSubjectTokenClient } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
-import { SsoConfigGuards } from "../helpers/sso-config-guards";
-import { SsoConfigWrites } from "../helpers/sso-config-writes";
+import { SsoConfigLifecycle, TSsoConfigProvider } from "../helpers/sso-config-lifecycle";
 
 export type TOidcConfigInput = Omit<TOidcConfigSettings, "encryptedOidcClientId" | "encryptedOidcClientSecret"> & {
   clientId: string;
@@ -79,8 +70,25 @@ export type TOidcService = {
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `OIDC configuration for organization with ID '${orgId}' not found` });
 
-const orgNotFound = (orgId: string) =>
-  new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+const OIDC_CONFIG: TSsoConfigProvider<OidcConfig> = {
+  method: SsoProvider.Oidc,
+  planFeature: PlanFeature.OidcSso,
+  planRestriction: {
+    [SsoConfigChange.Create]:
+      "Failed to create OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration.",
+    [SsoConfigChange.Update]:
+      "Failed to update OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
+  },
+  permissions: {
+    [SsoConfigChange.Create]: { action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso },
+    [SsoConfigChange.Update]: { action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso },
+    [SsoConfigChange.Delete]: { action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso }
+  },
+  configNotFound,
+  orgNotFound: (orgId) => new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` }),
+  findsOrgFirst: true,
+  store: (stores) => stores.oidcConfigStore
+};
 
 const NO_OIDC_CONFIG_FOR_TOKEN_EXCHANGE =
   "Token exchange verifies user tokens against your organization's OIDC SSO issuer, and your organization has no OIDC SSO configuration. Set one up under Settings > SSO & Provisioning first.";
@@ -97,12 +105,9 @@ const subjectTokenVerificationBlocker = (config: OidcConfig | null): string | nu
 export class OidcService implements TOidcService {
   constructor(
     private readonly oidcConfigStore: TOidcConfigStore,
-    private readonly configWrites: SsoConfigWrites,
+    private readonly lifecycle: SsoConfigLifecycle,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly guards: SsoConfigGuards,
-    private readonly metrics: TSsoConfigMetrics,
     private readonly oidcClient: Pick<TOidcClient, "assertUrlAllowed">,
     private readonly smtpHealth: TSmtpHealth,
     private readonly subjectTokenClient: TSubjectTokenClient
@@ -174,48 +179,29 @@ export class OidcService implements TOidcService {
     };
   }
 
-  async createConfig({
+  createConfig({
     actor,
     clientId,
     clientSecret,
     ...settings
   }: { actor: TActorContext } & TOidcConfigInput): Promise<TOidcConfigResult> {
     const orgId = actor.org.id;
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
-
-    (await this.licenseService.getPlan(orgId)).assert(
-      PlanFeature.OidcSso,
-      "Failed to create OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-    );
-
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
+    return this.lifecycle.create(OIDC_CONFIG, actor, {
+      isActive: settings.isActive,
+      build: async () => {
+        await this.assertEndpointsAllowed(settings);
+        const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
+        return OidcConfig.create({
+          orgId,
+          ...settings,
+          encryptedOidcClientId: encrypt(clientId),
+          encryptedOidcClientSecret: encrypt(clientSecret)
+        });
+      }
     });
-    permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
-
-    await this.guards.assertVerifiedEmailDomain(orgId);
-    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Oidc);
-    if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
-    await this.assertEndpointsAllowed(settings);
-
-    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-
-    const created = await this.oidcConfigStore.insert(
-      OidcConfig.create({
-        orgId,
-        ...settings,
-        encryptedOidcClientId: encrypt(clientId),
-        encryptedOidcClientSecret: encrypt(clientSecret)
-      })
-    );
-    this.metrics.recordConfigChange({ provider: SsoProvider.Oidc, action: SsoConfigChange.Create, orgId });
-    return { ...created.toJSON(), organizationName: org.name };
   }
 
-  async updateConfig({
+  updateConfig({
     actor,
     clientId,
     clientSecret,
@@ -224,82 +210,39 @@ export class OidcService implements TOidcService {
     TOidcConfigResult & { ssoEnforcementDisabled: boolean }
   > {
     const orgId = actor.org.id;
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
+    return this.lifecycle.update(OIDC_CONFIG, actor, {
+      isActive: settings.isActive,
+      reconfigure: async (config) => {
+        const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
 
-    (await this.licenseService.getPlan(orgId)).assert(
-      PlanFeature.OidcSso,
-      "Failed to update OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-    );
+        // Members it provisions are sent mail, so an active config needs a working SMTP server.
+        if (settings.isActive && !(await this.smtpHealth.verify())) {
+          throw new RuleViolationError({
+            message:
+              "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again."
+          });
+        }
+        await this.assertEndpointsAllowed(settings);
 
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+        const changed = (next: string | undefined, current: Buffer) => next !== undefined && next !== decrypt(current);
 
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Oidc);
-    if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
-
-    const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-
-    // Members it provisions are sent mail, so an active config needs a working SMTP server.
-    if (settings.isActive && !(await this.smtpHealth.verify())) {
-      throw new RuleViolationError({
-        message:
-          "Cannot enable OIDC when there are issues with the instance's SMTP configuration. Verify the instance's SMTP settings and try again."
-      });
-    }
-    await this.assertEndpointsAllowed(settings);
-
-    const changed = (next: string | undefined, current: Buffer) => next !== undefined && next !== decrypt(current);
-
-    const { enforcementMustBeDisabled } = config.reconfigure(
-      {
-        ...settings,
-        encryptedOidcClientId: encryptOptional(clientId),
-        encryptedOidcClientSecret: encryptOptional(clientSecret)
-      },
-      {
-        secretsChanged:
-          changed(clientId, config.encryptedClientId) || changed(clientSecret, config.encryptedClientSecret)
+        return config.reconfigure(
+          {
+            ...settings,
+            encryptedOidcClientId: encryptOptional(clientId),
+            encryptedOidcClientSecret: encryptOptional(clientSecret)
+          },
+          {
+            secretsChanged:
+              changed(clientId, config.encryptedClientId) || changed(clientSecret, config.encryptedClientSecret)
+          }
+        );
       }
-    );
-
-    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
-      stores.oidcConfigStore.saveConfiguration(config)
-    );
-    if (!saved) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Oidc, action: SsoConfigChange.Update, orgId });
-    return { ...saved.toJSON(), organizationName: org.name, ssoEnforcementDisabled };
+    });
   }
 
-  async deleteConfig(actor: TActorContext): Promise<TOidcConfigResult> {
-    const orgId = actor.org.id;
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
-
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    const org = await this.guards.findOrg(orgId);
-
-    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
-      stores.oidcConfigStore.delete(config.id)
-    );
-    if (!deleted) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Oidc, action: SsoConfigChange.Delete, orgId });
-    return { ...deleted.toJSON(), organizationName: org?.name ?? "" };
+  deleteConfig(actor: TActorContext): Promise<TOidcConfigResult> {
+    return this.lifecycle.delete(OIDC_CONFIG, actor);
   }
 
   private async assertEndpointsAllowed(

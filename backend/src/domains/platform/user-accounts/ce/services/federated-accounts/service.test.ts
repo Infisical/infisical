@@ -16,7 +16,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { ProviderAuthResult } from "../../models/provider-auth";
 import { UserAliasType } from "../../models/user-alias";
 import { buildUserAccounts } from "../../testing/build-user-accounts";
-import { signInAuditsOf } from "../sign-in/sign-in-audit";
+import { signInAuditsOf } from "../helpers/sign-in-audit";
 import { TResolveExternalAccountInput } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -892,7 +892,7 @@ describe("FederatedAccountService.signInWithExternalAccount", () => {
     test("should carry the sync's audits on a sign-in that fails afterwards", async () => {
       // Setup
       const { accounts, sync } = arrangeSync();
-      vi.spyOn(accounts.signInService, "issueProviderSession").mockRejectedValueOnce(new Error("boom"));
+      vi.spyOn(accounts.sessionIssuanceService, "issueProviderSession").mockRejectedValueOnce(new Error("boom"));
 
       // Action
       const error = await sync({ email: NEW_EMAIL }).catch((caught: unknown) => caught);

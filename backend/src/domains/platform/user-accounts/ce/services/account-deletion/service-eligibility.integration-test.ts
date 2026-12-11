@@ -5,10 +5,10 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { buildUserAccountsModule } from "../../testing/user-accounts-module";
 
-describe("UserService.getEligibility on Postgres", () => {
+describe("AccountDeletionService.getEligibility on Postgres", () => {
   const h = setupIntegration();
 
-  const eligibilityOf = (userId: string) => buildUserAccountsModule(h.db).userService.getEligibility(userId);
+  const eligibilityOf = (userId: string) => buildUserAccountsModule(h.db).accountDeletionService.getEligibility(userId);
 
   const addMembership = async ({
     orgId,

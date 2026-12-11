@@ -77,8 +77,7 @@ export class PublicOauthClient extends AuthorizationClient {
     return PublicOauthClient.ACCESS_TOKEN_TTL_SECONDS;
   }
 
-  // The consent screen names where the client's details came from, since nobody in the org vetted them.
-  get host(): string {
+  get publicClientHost(): string {
     return new URL(this.metadataClientId).hostname;
   }
 

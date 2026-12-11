@@ -1,9 +1,8 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
@@ -13,11 +12,10 @@ import { SsoProvider } from "@app/lib/types";
 
 import { SamlConfig, TSamlConfigRecord } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
-import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics } from "../dependencies";
+import { SsoConfigChange, TSamlConfigStore } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
 import { toSamlConfigView } from "../helpers/saml-config-view";
-import { SsoConfigGuards } from "../helpers/sso-config-guards";
-import { SsoConfigWrites } from "../helpers/sso-config-writes";
+import { SsoConfigLifecycle, TSsoConfigProvider } from "../helpers/sso-config-lifecycle";
 
 export type TSamlConfigInput = {
   authProvider: SamlProviders;
@@ -65,9 +63,6 @@ export type TSamlService = {
 const configNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `SAML configuration for organization with ID '${orgId}' not found` });
 
-const orgNotFound = (orgId: string) =>
-  new EntityNotFoundError({ message: `Could not find organization with ID "${orgId}"` });
-
 const assertGroupSyncInPlan = (enableGroupSync: boolean | undefined, hasGroups: boolean) => {
   if (enableGroupSync && !hasGroups) {
     throw new RuleViolationError({
@@ -76,15 +71,31 @@ const assertGroupSyncInPlan = (enableGroupSync: boolean | undefined, hasGroups: 
   }
 };
 
+const SAML_CONFIG: TSsoConfigProvider<SamlConfig> = {
+  method: SsoProvider.Saml,
+  planFeature: PlanFeature.SamlSso,
+  planRestriction: {
+    [SsoConfigChange.Create]:
+      "Failed to create SAML SSO configuration due to plan restriction. Upgrade plan to create SSO configuration.",
+    [SsoConfigChange.Update]:
+      "Failed to update SAML SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
+  },
+  permissions: {
+    [SsoConfigChange.Create]: { action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso },
+    [SsoConfigChange.Update]: { action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso },
+    [SsoConfigChange.Delete]: { action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso }
+  },
+  configNotFound,
+  orgNotFound: (orgId) => new EntityNotFoundError({ message: `Could not find organization with ID "${orgId}"` }),
+  store: (stores) => stores.samlConfigStore
+};
+
 export class SamlService implements TSamlService {
   constructor(
     private readonly samlConfigStore: TSamlConfigStore,
-    private readonly configWrites: SsoConfigWrites,
+    private readonly lifecycle: SsoConfigLifecycle,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly licenseService: TLicenseService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly guards: SsoConfigGuards,
-    private readonly metrics: TSsoConfigMetrics,
     // SITE_URL: the identity provider posts assertions back to it.
     private readonly siteUrl: string | undefined
   ) {}
@@ -104,7 +115,7 @@ export class SamlService implements TSamlService {
     return toSamlConfigView(this.kmsDataKeyService, config, this.siteUrl);
   }
 
-  async createConfig({
+  createConfig({
     actor,
     idpCert,
     entryPoint,
@@ -112,47 +123,31 @@ export class SamlService implements TSamlService {
     ...settings
   }: { actor: TActorContext } & TSamlConfigInput): Promise<TSamlConfigResult> {
     const orgId = actor.org.id;
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
+    return this.lifecycle.create(SAML_CONFIG, actor, {
+      isActive: settings.isActive,
+      // The certificate and active-method refusals come before the group sync ones, the order the legacy route
+      // answered in.
+      assertBeforeActivation: () =>
+        SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate: Boolean(idpCert) }),
+      build: async ({ plan }) => {
+        const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
+        const config = SamlConfig.create(
+          {
+            orgId,
+            ...settings,
+            encryptedSamlEntryPoint: encrypt(entryPoint),
+            encryptedSamlIssuer: encrypt(issuer),
+            encryptedSamlCertificate: encrypt(idpCert)
+          },
+          { hasCertificate: Boolean(idpCert) }
+        );
+        assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
+        return config;
+      }
     });
-    permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
-
-    const plan = await this.licenseService.getPlan(orgId);
-    plan.assert(
-      PlanFeature.SamlSso,
-      "Failed to create SAML SSO configuration due to plan restriction. Upgrade plan to create SSO configuration."
-    );
-
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
-    await this.guards.assertVerifiedEmailDomain(orgId);
-    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Saml);
-
-    // The certificate and active-method refusals come before the group sync ones, the order the legacy route answered in.
-    SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate: Boolean(idpCert) });
-    if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
-
-    const { encrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-    const config = SamlConfig.create(
-      {
-        orgId,
-        ...settings,
-        encryptedSamlEntryPoint: encrypt(entryPoint),
-        encryptedSamlIssuer: encrypt(issuer),
-        encryptedSamlCertificate: encrypt(idpCert)
-      },
-      { hasCertificate: Boolean(idpCert) }
-    );
-    assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
-
-    const created = await this.samlConfigStore.insert(config);
-    this.metrics.recordConfigChange({ provider: SsoProvider.Saml, action: SsoConfigChange.Create, orgId });
-    return { ...created.toJSON(), organizationName: org.name };
   }
 
-  async updateConfig({
+  updateConfig({
     actor,
     idpCert,
     entryPoint,
@@ -162,81 +157,39 @@ export class SamlService implements TSamlService {
     TSamlConfigResult & { ssoEnforcementDisabled: boolean }
   > {
     const orgId = actor.org.id;
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+    return this.lifecycle.update(SAML_CONFIG, actor, {
+      isActive: settings.isActive,
+      reconfigure: async (config, { plan }) => {
+        const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
 
-    const plan = await this.licenseService.getPlan(orgId);
-    plan.assert(
-      PlanFeature.SamlSso,
-      "Failed to update SAML SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
-    );
-
-    const org = await this.guards.findOrg(orgId);
-    if (!org) throw orgNotFound(orgId);
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Saml);
-    if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
-
-    const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);
-
-    const current = {
-      entryPoint: decrypt(config.encryptedEntryPoint),
-      issuer: decrypt(config.encryptedIssuer),
-      cert: decrypt(config.encryptedCertificate)
-    };
-    const changedSecret = (next: string | undefined, now: string) => next !== undefined && next !== now;
-    const { enforcementMustBeDisabled } = config.reconfigure(
-      {
-        ...settings,
-        encryptedSamlEntryPoint: encryptOptional(entryPoint),
-        encryptedSamlIssuer: encryptOptional(issuer),
-        encryptedSamlCertificate: encryptOptional(idpCert)
-      },
-      {
-        secretsChanged:
-          changedSecret(entryPoint, current.entryPoint) ||
-          changedSecret(issuer, current.issuer) ||
-          changedSecret(idpCert, current.cert),
-        hasCertificate: Boolean(idpCert ?? current.cert)
+        const current = {
+          entryPoint: decrypt(config.encryptedEntryPoint),
+          issuer: decrypt(config.encryptedIssuer),
+          cert: decrypt(config.encryptedCertificate)
+        };
+        const changedSecret = (next: string | undefined, now: string) => next !== undefined && next !== now;
+        const change = config.reconfigure(
+          {
+            ...settings,
+            encryptedSamlEntryPoint: encryptOptional(entryPoint),
+            encryptedSamlIssuer: encryptOptional(issuer),
+            encryptedSamlCertificate: encryptOptional(idpCert)
+          },
+          {
+            secretsChanged:
+              changedSecret(entryPoint, current.entryPoint) ||
+              changedSecret(issuer, current.issuer) ||
+              changedSecret(idpCert, current.cert),
+            hasCertificate: Boolean(idpCert ?? current.cert)
+          }
+        );
+        assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
+        return change;
       }
-    );
-    assertGroupSyncInPlan(settings.enableGroupSync, plan.has(PlanFeature.Groups));
-
-    const { saved, ssoEnforcementDisabled } = await this.configWrites.save(orgId, enforcementMustBeDisabled, (stores) =>
-      stores.samlConfigStore.saveConfiguration(config)
-    );
-    if (!saved) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Saml, action: SsoConfigChange.Update, orgId });
-    return { ...saved.toJSON(), organizationName: org.name, ssoEnforcementDisabled };
+    });
   }
 
-  async deleteConfig(actor: TActorContext): Promise<TSamlConfigResult> {
-    const orgId = actor.org.id;
-    const permission = await this.orgPermissionService.getOrgPermission({
-      actor,
-      orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
-    permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
-
-    // The primary: the write below is built from this read, and a replica may lag the last write.
-    const config = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-    if (!config) throw configNotFound(orgId);
-    const org = await this.guards.findOrg(orgId);
-
-    const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
-      stores.samlConfigStore.delete(config.id)
-    );
-    if (!deleted) throw configNotFound(orgId);
-
-    this.metrics.recordConfigChange({ provider: SsoProvider.Saml, action: SsoConfigChange.Delete, orgId });
-    return { ...deleted.toJSON(), organizationName: org?.name ?? "" };
+  deleteConfig(actor: TActorContext): Promise<TSamlConfigResult> {
+    return this.lifecycle.delete(SAML_CONFIG, actor);
   }
 }

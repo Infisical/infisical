@@ -29,7 +29,7 @@ const McpConnectionSchema = z.object({
 // The org's MCP connections, for its admins. Mounted at /api/v1/organization.
 export const registerMcpConnectionRouter = async (
   server: FastifyZodProvider,
-  { oauthAuthorizationService, auditLogRecorderService }: TMcpConnectionRouterDeps
+  { mcpAccessService, auditLogRecorderService }: TMcpConnectionRouterDeps
 ) => {
   server.route({
     method: "GET",
@@ -57,7 +57,7 @@ export const registerMcpConnectionRouter = async (
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const { offset, limit, search } = req.query;
-      return oauthAuthorizationService.listMcpConnections({ actor: req.actor, offset, limit, search });
+      return mcpAccessService.listMcpConnections({ actor: req.actor, offset, limit, search });
     }
   });
 
@@ -84,7 +84,7 @@ export const registerMcpConnectionRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const connection = await oauthAuthorizationService.revokeMcpConnection({
+      const connection = await mcpAccessService.revokeMcpConnection({
         actor: req.actor,
         connectionId: req.params.connectionId
       });

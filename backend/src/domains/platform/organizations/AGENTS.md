@@ -40,17 +40,20 @@ built after this domain; something another domain needs stays here.
   built before it, so Org Core never answers `orgAuthMethod`. A caller that needs it composes the org row with User
   Federation's `findOrgAuthMethods` (Org Management's org list routes and invitation links, Federation's own SSO
   redirect and SCIM). Don't add it back here through a register call.
-- **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
-  change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
+- **Org membership management is owned here, for every kind of member,** one service per kind:
+  `orgUserMembershipService`, `orgIdentityMembershipService` and `orgGroupMembershipService`
+  (`services/org-<kind>-memberships/`). Each decides who may change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
   the org's rules (`OrgRoles`: built-in role slugs and that the org must keep an admin; `OrgLevel`: a sub-org links
   only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here
-  (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
+  (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values. What more than one kind
+  needs (`orgPlanFlags`, and the `addMember` / `applyChange` writes users and identities share) lives in
+  `services/helpers/org-members.ts`; put a new shared rule there, not in one kind's service.
   - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
   - Users, identities and a group's unlink: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,
     `authorizeIdentityUpdate`, `authorizeIdentityRemoval`, `authorizeGroupUnlink` decide the change, and the legacy caller, which still owns the
     transaction (PAM session termination, identity revocation markers, the org exit cleanup), applies it with
-    `orgMembershipService.within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
+    that kind's service's `within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
     org, a user updating itself, with legacy error classes) is passed in as a callback (`assertIdentity`,
     `assertTarget`) and runs at a fixed point between the org's own checks. Keep that order: clients rely on which
     refusal comes first. When the legacy org member update and removal paths and Machine Identities move, they become
@@ -90,8 +93,8 @@ built after this domain; something another domain needs stays here.
   response schemas stay here in `router/organization-schemas.ts` (`sanitizedOrganizationSchema`,
   `OrgWithSubOrgsSchema`), because legacy routers return orgs in the same shape. The legacy unlink of an org group (DELETE)
   runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert recipients, PAM
-  sessions) and removes the group's org and project rows through `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
-  super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
+  sessions) and removes the group's org and project rows through `orgGroupMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
+  super-admin bootstrap, org create and join, the ghost user) use `orgUserMembershipService.within(tx).addMember`, which
   takes an invite status and address. Audit logs go through the Audit Log domain's
   `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
 - **EE half (`ee/module.ts`, `OrganizationsEeModule`):**

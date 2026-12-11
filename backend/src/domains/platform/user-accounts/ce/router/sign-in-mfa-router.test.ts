@@ -4,7 +4,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { TMfaFactorService } from "../services/mfa-factors/service";
 import { TPasskeyService } from "../services/passkeys/service";
-import { TSignInService } from "../services/sign-in/service";
+import { TSignInMfaService } from "../services/sign-in-mfa/service";
 import { arrangeMfa } from "../testing/arrange-mfa";
 import { registerSignInMfaRouter } from "./sign-in-mfa-router";
 
@@ -23,7 +23,7 @@ const getHandler = async (mfaFactorService: TMfaFactorService, method: string, u
       route: (route: (typeof routes)[number]) => routes.push(route)
     } as never,
     {
-      signInService: {} as TSignInService,
+      signInMfaService: {} as TSignInMfaService,
       mfaFactorService,
       passkeyService: {} as TPasskeyService,
       secureCookies: false

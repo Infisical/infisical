@@ -1,36 +1,23 @@
 import { Client, Issuer } from "openid-client";
 
-import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
-import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import {
-  TOrganizationsService,
-  TOrgMembershipService,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
-import {
-  TFederatedAccountService,
-  TProviderSession,
-  TSignInAudit,
-  UserAliasType,
-  withSignInAudits
-} from "@app/domains/platform/user-accounts/ce/module";
+import { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TProviderSession, TSignInAudit, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
-import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
-import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import { TOidcClient, TOidcConfigStore, TUserGroupMemberships, TVerifiedEmailDomains } from "../dependencies";
 import { resolveOidcGroupMembershipChanges } from "../helpers/oidc-group-memberships";
 import { orgCipher } from "../helpers/org-cipher";
-import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 
 // What an OIDC sign-in needs from the org's config once the client is built: the claims it admits and maps.
@@ -83,14 +70,13 @@ const LOGIN_REFUSED = "Failed to authenticate with OIDC SSO";
 export class OidcSignInService implements TOidcSignInService {
   constructor(
     private readonly oidcConfigStore: TOidcConfigStore,
-    private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
-    private readonly instanceConfigService: TInstanceConfigService,
-    private readonly organizationsService: TOrganizationsService,
-    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
+    private readonly signInFlow: SsoSignInFlow,
+    private readonly organizationsService: Pick<
+      TOrganizationsService,
+      "findRootOrganizationBySlug" | "findOrganization"
+    >,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly verifiedEmailDomains: TVerifiedEmailDomains,
-    private readonly usageMeteringService: TUsageMeteringService,
+    private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "findVerifiedDomainOrgId">,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly groupService: TGroupService,
@@ -190,86 +176,50 @@ export class OidcSignInService implements TOidcSignInService {
     manageGroupMemberships,
     idpMfa
   }: TOidcSignInInput): Promise<TOidcSignIn> {
-    const { ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
-      {
-        instanceConfigService: this.instanceConfigService,
-        verifiedEmailDomains: this.verifiedEmailDomains,
-        federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService,
-        orgSsoSettingsStore: this.orgSsoSettingsStore
+    const start = await this.signInFlow.begin({
+      loginMethod: LoginMethod.OIDC,
+      disabledMessage: "Login with OIDC is disabled by administrator.",
+      aliasType: UserAliasType.OIDC,
+      externalId,
+      email,
+      orgId
+    });
+
+    const { rootId: rootOrgId } = start.organization;
+    // Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port adopts it
+    // rather than stranding what it was granted on an account nobody can sign in to.
+    const { resolution, user, session } = await this.signInFlow.complete(start, {
+      firstName,
+      lastName,
+      mailboxTrust: start.isIdpAuthoritative,
+      newAlias: { orgId },
+      adoptPlaceholder: { orgId, rootOrgId },
+      inviteEmail: start.account.alias ? undefined : start.sanitizedEmail,
+      beforeSeatSync: async ({ resolution: { user: provisioned, isStale }, audits }) => {
+        if (manageGroupMemberships && !isStale) {
+          await this.syncUserGroups(
+            {
+              userId: provisioned.id,
+              userEmail: provisioned.email ?? provisioned.username,
+              orgId,
+              rootOrgId,
+              groups
+            },
+            audits
+          );
+        }
       },
-      {
-        loginMethod: LoginMethod.OIDC,
-        disabledMessage: "Login with OIDC is disabled by administrator.",
-        aliasType: UserAliasType.OIDC,
-        externalId,
-        email,
-        orgId
-      }
-    );
-    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
-
-    const { rootId: rootOrgId } = organization;
-    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
-    // group mapping below skips it until the IdP proves control of it (the email-verification fallback issues no
-    // session). Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port
-    // adopts it rather than stranding what it was granted on an account nobody can sign in to.
-    const resolution = await resolveAndAdmitExternalAccount(
-      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
-      {
-        ref,
-        expectedAliasId: account.alias?.id ?? null,
-        email: sanitizedEmail,
-        firstName,
-        lastName,
-        mailboxTrust: isIdpAuthoritative,
-        newUser: { authMethods: [] },
-        newAlias: { orgId },
-        fillMissingName: true,
-        adoptPlaceholder: { orgId, rootOrgId },
-        skipWritesWhenStale: true
+      afterSeatSync: async () => {
+        const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
+        if (config) {
+          config.recordUse();
+          await this.oidcConfigStore.saveLastUsed(config);
+        }
       },
-      {
-        orgId,
-        status: OrgMembershipStatus.Invited,
-        refuseInactive: true,
-        seatCheck: UserAliasType.OIDC,
-        inviteEmail: account.alias ? undefined : sanitizedEmail
-      }
-    );
-
-    const audits: TSignInAudit[] = [...resolution.audits];
-    try {
-      const { user } = resolution;
-      if (manageGroupMemberships && !resolution.isStale) {
-        await this.syncUserGroups(
-          { userId: user.id, userEmail: user.email ?? user.username, orgId, rootOrgId, groups },
-          audits
-        );
-      }
-
-      await this.usageMeteringService.syncSeats(organization.id);
-
-      const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
-      if (config) {
-        config.recordUse();
-        await this.oidcConfigStore.saveLastUsed(config);
-      }
-
-      // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified and a mailbox or
-      // name changed there is carried onto it rather than left to go stale.
-      const {
-        user: signedIn,
-        alias: _alias,
-        ...session
-      } = await this.federatedAccountService.signInWithExternalAccount({
-        account: resolution,
-        email: sanitizedEmail,
+      session: {
         authMethod: AuthMethod.OIDC,
-        organizationId: organization.id,
-        markVerified: isIdpAuthoritative,
-        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
-        requireAcceptedAccount: true,
+        // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified.
+        markVerified: start.isIdpAuthoritative,
         verificationMailFailure: {
           name: "OidcAuthError",
           messagePrefix:
@@ -279,17 +229,14 @@ export class OidcSignInService implements TOidcSignInService {
         userAgent,
         callbackPort: callbackPort ? Number(callbackPort) : undefined,
         idpMfa
-      });
+      }
+    });
 
-      return {
-        ...session,
-        audits: [...audits, ...session.audits],
-        userId: signedIn.id,
-        newUser: resolution.isNewUser ? { username: user.username, email: user.email ?? "" } : null
-      };
-    } catch (error) {
-      throw withSignInAudits(error, audits);
-    }
+    return {
+      ...session,
+      userId: user.id,
+      newUser: resolution.isNewUser ? { username: resolution.user.username, email: resolution.user.email ?? "" } : null
+    };
   }
 
   async isManageGroupMembershipsEnabled({ actor, orgId }: { actor: TActorContext; orgId: string }): Promise<boolean> {

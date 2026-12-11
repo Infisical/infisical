@@ -7,7 +7,7 @@ import {
   SignUpRefusal,
   TInstanceConfigService
 } from "@app/domains/platform/instance-config-core/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
+import { TOrganizationsService, TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
   EmailAddress,
   TExternalAccountResolution,
@@ -81,7 +81,7 @@ const refused = (message: string) => new RuleViolationError({ message, name: ERR
 export class SocialSignInService implements TSocialSignInService {
   constructor(
     private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
+    private readonly orgUserMembershipService: TOrgUserMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
     private readonly membershipService: TMembershipService,
@@ -254,7 +254,10 @@ export class SocialSignInService implements TSocialSignInService {
   ): Promise<TExternalAccountResolution> {
     try {
       return await resolveAndAdmitExternalAccount(
-        { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
+        {
+          federatedAccountService: this.federatedAccountService,
+          orgUserMembershipService: this.orgUserMembershipService
+        },
         input,
         admission
       );

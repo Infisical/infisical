@@ -49,7 +49,7 @@ const callTool = async ({
   };
 
   const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, [], {
-    oauthAuthorizationService: { assertOrgMcpAccess },
+    mcpAccessService: { assertOrgMcpAccess },
     sessionService: { markSessionUsed }
   });
   registerTool("create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);

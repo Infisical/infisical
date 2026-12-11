@@ -4,7 +4,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { PgSqlLock } from "@app/keystore/keystore";
 
-describe("OrgMembershipService invite seats on Postgres", () => {
+describe("OrgUserMembershipService invite seats on Postgres", () => {
   const h = setupIntegration();
 
   const seedMembers = async (orgId: string, count: number, status = OrgMembershipStatus.Accepted) => {
@@ -36,7 +36,7 @@ describe("OrgMembershipService invite seats on Postgres", () => {
     await seedMembers(org.id, 3, OrgMembershipStatus.Invited);
     const licenseService = new FakeLicenseService().setPlan(org.id, { identityLimit: 4 });
     const plan = await licenseService.getPlan(org.id);
-    const service = buildOrganizationsModule(h.db, { licenseService }).orgMembershipService;
+    const service = buildOrganizationsModule(h.db, { licenseService }).orgUserMembershipService;
     const invitees = await Promise.all([h.factories.user(), h.factories.user(), h.factories.user()]);
 
     // Action
@@ -65,7 +65,7 @@ describe("OrgMembershipService invite seats on Postgres", () => {
     await seedMembers(org.id, 2, OrgMembershipStatus.Invited);
     const licenseService = new FakeLicenseService().setPlan(org.id, { identityLimit: 3 });
     const plan = await licenseService.getPlan(org.id);
-    const service = buildOrganizationsModule(h.db, { licenseService }).orgMembershipService;
+    const service = buildOrganizationsModule(h.db, { licenseService }).orgUserMembershipService;
     const [heldInvitee, invitee] = await Promise.all([h.factories.user(), h.factories.user()]);
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
@@ -124,7 +124,7 @@ describe("OrgMembershipService invite seats on Postgres", () => {
     await h.db(TableName.Identity).insert({ name: "robot", orgId: org.id });
     const licenseService = new FakeLicenseService().setPlan(org.id, { identityLimit: 3 });
     const plan = await licenseService.getPlan(org.id);
-    const service = buildOrganizationsModule(h.db, { licenseService }).orgMembershipService;
+    const service = buildOrganizationsModule(h.db, { licenseService }).orgUserMembershipService;
     const invitee = await h.factories.user();
 
     // Action

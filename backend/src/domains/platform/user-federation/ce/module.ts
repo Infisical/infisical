@@ -6,7 +6,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   TOrganizationsService,
-  TOrgMembershipService,
+  TOrgUserMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
@@ -55,7 +55,7 @@ export type TUserFederationDeps = {
   federatedAccountService: TFederatedAccountService;
   instanceConfigService: TInstanceConfigService;
   organizationsService: TOrganizationsService;
-  orgMembershipService: TOrgMembershipService;
+  orgUserMembershipService: TOrgUserMembershipService;
   membershipService: TMembershipService;
   isCloud: boolean;
 };
@@ -77,7 +77,7 @@ export class UserFederationModule {
     federatedAccountService,
     instanceConfigService,
     organizationsService,
-    orgMembershipService,
+    orgUserMembershipService,
     membershipService,
     isCloud
   }: TUserFederationDeps) {
@@ -104,7 +104,7 @@ export class UserFederationModule {
     );
     this.socialSignInService = new SocialSignInService(
       federatedAccountService,
-      orgMembershipService,
+      orgUserMembershipService,
       instanceConfigService,
       organizationsService,
       membershipService,

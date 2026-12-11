@@ -25,6 +25,7 @@ import {
 } from "../services/dependencies";
 import { GithubOrgSyncService } from "../services/github-org-sync/service";
 import { SsoConfigGuards } from "../services/helpers/sso-config-guards";
+import { SsoConfigLifecycle } from "../services/helpers/sso-config-lifecycle";
 import { SsoConfigWrites } from "../services/helpers/sso-config-writes";
 import { LdapService } from "../services/ldap/service";
 import { OidcService } from "../services/oidc/service";
@@ -140,7 +141,6 @@ export const buildUserFederationEe = () => {
     verifiedEmailDomains,
     ssoMethodService
   );
-  const configWrites = new SsoConfigWrites(transactionRunner, federation.orgSsoSettingsService);
   // What listOrgGroups answers; a test adds a group of another org to stand for one a sub-org links from its root.
   const orgGroups: { id: string; orgId: string; slug: string; name: string }[] = [];
   const restoreGroup = (group: (typeof orgGroups)[number]) =>
@@ -206,6 +206,14 @@ export const buildUserFederationEe = () => {
     }
   } satisfies Pick<TGithubClient, "assertOrganizationReadable">);
   const recorder = { recordConfigChange: (change: (typeof metrics)[number]) => metrics.push(change) };
+  const lifecycle = new SsoConfigLifecycle(
+    { samlConfigStore, oidcConfigStore, ldapConfigStore },
+    orgPermissionService,
+    licenseService,
+    guards,
+    new SsoConfigWrites(transactionRunner, federation.orgSsoSettingsService),
+    recorder
+  );
   // Answers every token with `subject`, recording what it was asked to verify; a test sets `refusal` to fail instead.
   const subjectTokens = {
     subject: "subject-id",
@@ -253,24 +261,13 @@ export const buildUserFederationEe = () => {
     ldapClient,
     github,
     subjectTokens,
-    samlService: new SamlService(
-      samlConfigStore,
-      configWrites,
-      orgPermissionService,
-      licenseService,
-      kmsCore.kmsDataKeyService,
-      guards,
-      recorder,
-      SITE_URL
-    ),
+    ssoConfigLifecycle: lifecycle,
+    samlService: new SamlService(samlConfigStore, lifecycle, orgPermissionService, kmsCore.kmsDataKeyService, SITE_URL),
     oidcService: new OidcService(
       oidcConfigStore,
-      configWrites,
+      lifecycle,
       orgPermissionService,
-      licenseService,
       kmsCore.kmsDataKeyService,
-      guards,
-      recorder,
       urlPolicy,
       smtpHealth,
       subjectTokenClient
@@ -283,9 +280,8 @@ export const buildUserFederationEe = () => {
       kmsCore.kmsDataKeyService,
       groupManagementService,
       guards,
-      recorder,
       ldapClient,
-      configWrites,
+      lifecycle,
       groupService
     ),
     scimService: new ScimService(

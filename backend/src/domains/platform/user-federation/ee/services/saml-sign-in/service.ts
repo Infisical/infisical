@@ -1,25 +1,18 @@
 import RE2 from "re2";
 
-import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
-import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import {
-  TFederatedAccountService,
-  TProviderSession,
-  UserAliasType,
-  withSignInAudits
-} from "@app/domains/platform/user-accounts/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { TProviderSession, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 
-import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
-import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { SamlAssertion } from "../../models/saml-assertion";
 import { SamlConfig } from "../../models/saml-config";
 import {
@@ -30,7 +23,7 @@ import {
   TVerifiedEmailDomains
 } from "../dependencies";
 import { toSamlConfigView } from "../helpers/saml-config-view";
-import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
+import { SsoSignInFlow } from "../helpers/sso-sign-in";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 import { TSamlConfigView } from "../saml/service";
 
@@ -112,14 +105,10 @@ const parseSamlGroups = (groupsValue: string): string[] => {
 export class SamlSignInService implements TSamlSignInService {
   constructor(
     private readonly samlConfigStore: TSamlConfigStore,
-    private readonly federatedAccountService: TFederatedAccountService,
-    private readonly orgMembershipService: TOrgMembershipService,
-    private readonly instanceConfigService: TInstanceConfigService,
-    private readonly organizationsService: TOrganizationsService,
-    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
-    private readonly verifiedEmailDomains: TVerifiedEmailDomains,
+    private readonly signInFlow: SsoSignInFlow,
+    private readonly organizationsService: Pick<TOrganizationsService, "findRootOrganizationBySlug">,
+    private readonly verifiedEmailDomains: Pick<TVerifiedEmailDomains, "findVerifiedDomainOrgId">,
     private readonly licenseService: TLicenseService,
-    private readonly usageMeteringService: TUsageMeteringService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly groupManagementService: TGroupManagementService,
     private readonly groupService: TGroupService,
@@ -184,23 +173,14 @@ export class SamlSignInService implements TSamlSignInService {
     metadata,
     idpMfa
   }: TSamlSignInInput): Promise<TSamlSignIn> {
-    const { ref, sanitizedEmail, account, organization, isIdpAuthoritative } = await beginSsoSignIn(
-      {
-        instanceConfigService: this.instanceConfigService,
-        verifiedEmailDomains: this.verifiedEmailDomains,
-        federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService,
-        orgSsoSettingsStore: this.orgSsoSettingsStore
-      },
-      {
-        loginMethod: LoginMethod.SAML,
-        disabledMessage: "Login with SAML is disabled by administrator.",
-        aliasType: UserAliasType.SAML,
-        externalId,
-        email,
-        orgId
-      }
-    );
+    const start = await this.signInFlow.begin({
+      loginMethod: LoginMethod.SAML,
+      disabledMessage: "Login with SAML is disabled by administrator.",
+      aliasType: UserAliasType.SAML,
+      externalId,
+      email,
+      orgId
+    });
 
     const samlConfig = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     const groupsMetadata = metadata?.find(({ key }) => key === "groups");
@@ -208,83 +188,46 @@ export class SamlSignInService implements TSamlSignInService {
     const plan = await this.licenseService.getPlan(orgId);
     const shouldSyncGroups = Boolean(samlConfig?.syncsGroups) && plan.has(PlanFeature.Groups);
 
-    await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
-
-    // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
-    // group sync below skips it until the IdP proves control of it (the email-verification fallback issues no session).
-    const resolution = await resolveAndAdmitExternalAccount(
-      { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
-      {
-        ref,
-        expectedAliasId: account.alias?.id ?? null,
-        email: sanitizedEmail,
-        firstName,
-        lastName,
-        mailboxTrust: isIdpAuthoritative,
-        newUser: { authMethods: [] },
-        newAlias: { orgId },
-        fillMissingName: true,
-        skipWritesWhenStale: true
+    const { resolution, user, session } = await this.signInFlow.complete(start, {
+      firstName,
+      lastName,
+      mailboxTrust: start.isIdpAuthoritative,
+      newAlias: { orgId },
+      inviteEmail: start.sanitizedEmail,
+      attributes: metadata,
+      beforeSeatSync: async ({ resolution: admitted }) => {
+        if (shouldSyncGroups && metadata && !admitted.isStale) {
+          await this.syncUserGroups({
+            userId: admitted.user.id,
+            orgId,
+            samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
+          });
+        }
       },
-      {
-        orgId,
-        status: OrgMembershipStatus.Invited,
-        refuseInactive: true,
-        seatCheck: UserAliasType.SAML,
-        inviteEmail: sanitizedEmail,
-        attributes: metadata
-      }
-    );
-
-    try {
-      if (shouldSyncGroups && metadata && !resolution.isStale) {
-        await this.syncUserGroups({
-          userId: resolution.user.id,
-          orgId,
-          samlGroups: groupsMetadata?.value ? parseSamlGroups(groupsMetadata.value) : []
-        });
-      }
-
-      await this.usageMeteringService.syncSeats(organization.id);
-
-      if (samlConfig) {
-        samlConfig.recordUse();
-        await this.samlConfigStore.saveLastUsed(samlConfig);
-      }
-
-      // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified and a mailbox or
-      // name changed there is carried onto it rather than left to go stale.
-      const {
-        user,
-        alias: _alias,
-        ...session
-      } = await this.federatedAccountService.signInWithExternalAccount({
-        account: resolution,
-        email: sanitizedEmail,
+      afterSeatSync: async () => {
+        if (samlConfig) {
+          samlConfig.recordUse();
+          await this.samlConfigStore.saveLastUsed(samlConfig);
+        }
+      },
+      session: {
         authMethod: authProvider as AuthMethod,
-        organizationId: organization.id,
-        markVerified: isIdpAuthoritative,
-        profileSync: isIdpAuthoritative ? { orgId, firstName, lastName } : undefined,
-        requireAcceptedAccount: true,
+        // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified.
+        markVerified: start.isIdpAuthoritative,
         ip,
         userAgent,
         callbackPort,
         idpMfa
-      });
+      }
+    });
 
-      return {
-        ...session,
-        audits: [...resolution.audits, ...session.audits],
-        userId: user.id,
-        orgId: organization.id,
-        orgName: organization.name,
-        newUser: resolution.isNewUser
-          ? { username: resolution.user.username, email: resolution.user.email ?? "" }
-          : null
-      };
-    } catch (error) {
-      throw withSignInAudits(error, resolution.audits);
-    }
+    return {
+      ...session,
+      userId: user.id,
+      orgId: start.organization.id,
+      orgName: start.organization.name,
+      newUser: resolution.isNewUser ? { username: resolution.user.username, email: resolution.user.email ?? "" } : null
+    };
   }
 
   // Makes the user's groups in the org exactly the ones the assertion names, creating a group (with no org access)

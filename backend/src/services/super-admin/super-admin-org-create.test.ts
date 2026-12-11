@@ -26,7 +26,7 @@ const build = () => {
     licenseService: { getInstanceEntitlements: () => ({ plan: () => ({ isLimited: () => false }) }) },
     orgDAL: { transaction: vi.fn((fn: (trx: unknown) => unknown) => fn(tx)) },
     orgService: { createOrganization: vi.fn().mockResolvedValue({ id: ORG_ID, name: "Acme" }) },
-    orgMembershipService: { within: vi.fn(() => ({ addMember })) },
+    orgUserMembershipService: { within: vi.fn(() => ({ addMember })) },
     inviteeAccountService: { within: vi.fn(() => ({ findOrCreateInvitees })) },
     usageMeteringService: { syncSeats: vi.fn(), emit: vi.fn() },
     smtpService: { sendMail: vi.fn() }

@@ -328,7 +328,7 @@ Token detection logic in `inject-identity.ts` checks `x-api-key` header first, t
 #### SSO session binding
 
 A session minted by a SAML, OIDC or LDAP login carries `issuingRootOrgId`, the root org whose IdP
-issued it (User Accounts' `signInService.issueProviderSession` sets it; own-credential sessions never have it). An org that
+issued it (User Accounts' `sessionIssuanceService.issueProviderSession` sets it; own-credential sessions never have it). An org that
 enforces SSO admits only sessions its own IdP issued. Enforcement is a property of the session, not a
 permission: `inject-actor-context.ts` asks the Organizations domain once per request
 (`actorContextService.forRequest`, which reads the org and its root's `authEnforced`,
@@ -443,7 +443,7 @@ above rather than by its own exception. Two of those reasons still generalize, s
   is beside the point, so start any new route that writes a trust anchor (bound issuer, signing key, CA,
   cloud principal) first-party.
 - **Nor can a route that reissues the caller's session.** `DELETE /v2/organizations/:organizationId`
-  returns a fresh pair from User Accounts' `signInService.issueUserTokens`, which takes no delegation parameter, so a
+  returns a fresh pair from User Accounts' `sessionIssuanceService.issueUserTokens`, which takes no delegation parameter, so a
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both

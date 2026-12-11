@@ -17,7 +17,7 @@ import { buildOrganizations } from "../../testing/build-organizations";
 const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: string } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
-  const { organizationStore, organizationLocks, machineIdentitySeats, orgMembershipService } = buildOrganizations({
+  const { organizationStore, organizationLocks, machineIdentitySeats, orgUserMembershipService } = buildOrganizations({
     ...accessControl,
     licenseService
   });
@@ -42,7 +42,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
     accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, Actor.user(userId));
   return {
     ...accessControl,
-    service: orgMembershipService!,
+    service: orgUserMembershipService!,
     organizationStore,
     organizationLocks,
     machineIdentitySeats,
@@ -59,7 +59,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
 
 const noCheck = async () => {};
 
-describe("OrgMembershipService.authorizeUserAdd", () => {
+describe("OrgUserMembershipService.authorizeUserAdd", () => {
   test("should refuse an actor who may not add members before checking the invitees", async () => {
     // Setup
     const { service, inRoot } = await arrange({ actorRole: OrgMembershipRole.NoAccess });
@@ -272,7 +272,7 @@ describe("OrgMembershipService.authorizeUserAdd", () => {
   });
 });
 
-describe("OrgMembershipService.addUserMember for invitations", () => {
+describe("OrgUserMembershipService.addUserMember for invitations", () => {
   test("should add only the users who aren't members yet, with the authorized role", async () => {
     // Setup
     const { service, root, addUser, memberOf } = await arrange();
@@ -370,7 +370,7 @@ describe("OrgMembershipService.addUserMember for invitations", () => {
 
 // An invitation always carries a role, so member:create alone never gets it through, except for No Access, which grants
 // nothing and so cannot escalate anything.
-describe("OrgMembershipService.authorizeUserAdd privilege boundary", () => {
+describe("OrgUserMembershipService.authorizeUserAdd privilege boundary", () => {
   const arrangeActor = async ({
     actions,
     newPrivilegeSystem = true

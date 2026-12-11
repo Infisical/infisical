@@ -48,7 +48,7 @@ const callMcp = async <T>(
   };
   const handler = createMcpHandler(() =>
     createMcpServer(server as never, req as never, scopes, {
-      oauthAuthorizationService: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
+      mcpAccessService: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
       sessionService: { markSessionUsed: vi.fn().mockResolvedValue(undefined) }
     })
   );

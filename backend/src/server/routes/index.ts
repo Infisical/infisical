@@ -902,7 +902,7 @@ export const registerRoutes = async (
 
   const membershipGroupService = membershipGroupServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
-    orgMembershipService: domains.organizations.orgMembershipService,
+    orgGroupMembershipService: domains.organizations.orgGroupMembershipService,
     eventBusService,
     secretsPermissionService,
     membershipGroupDAL,
@@ -1230,7 +1230,7 @@ export const registerRoutes = async (
   });
 
   const membershipIdentityService = membershipIdentityServiceFactory({
-    orgMembershipService: domains.organizations.orgMembershipService,
+    orgIdentityMembershipService: domains.organizations.orgIdentityMembershipService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     membershipService: domains.accessControl.membershipService,
     orgPermissionService,
@@ -1363,7 +1363,7 @@ export const registerRoutes = async (
   const scimUserChangeService = scimUserChangeServiceFactory({
     scimService: domains.userFederationEe.scimService,
     ssoMethodService: domains.userFederationEe.ssoMethodService,
-    orgMembershipService: domains.organizations.orgMembershipService,
+    orgUserMembershipService: domains.organizations.orgUserMembershipService,
     eventBusService,
     usageMeteringService,
     userDAL,
@@ -1416,7 +1416,7 @@ export const registerRoutes = async (
   });
 
   const userDeletionService = userDeletionServiceFactory({
-    userService: domains.userAccounts.userService,
+    accountDeletionService: domains.userAccounts.accountDeletionService,
     eventBusService,
     userDAL,
     orgDAL,
@@ -1429,13 +1429,13 @@ export const registerRoutes = async (
     gatewayV2Service: deferredGatewayV2Service
   });
 
-  const { signInService } = domains.userAccounts;
+  const { sessionIssuanceService } = domains.userAccounts;
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
     eventBusService,
     organizationsService,
-    orgMembershipService: domains.organizations.orgMembershipService,
+    orgUserMembershipService: domains.organizations.orgUserMembershipService,
     orgPermissionService,
     userAliasDAL,
     secretV2BridgeDAL,
@@ -1449,7 +1449,7 @@ export const registerRoutes = async (
     userDAL,
     groupDAL,
     orgSsoSettingsService: domains.userFederation.orgSsoSettingsService,
-    signInService,
+    sessionIssuanceService,
     membershipRoleDAL,
     membershipDAL,
     roleDAL,
@@ -1478,7 +1478,7 @@ export const registerRoutes = async (
     userAliasDAL,
     orgDAL,
     orgService,
-    signInService,
+    sessionIssuanceService,
     signupService: domains.userAccounts.signupService,
     usageMeteringService
   });
@@ -1492,7 +1492,7 @@ export const registerRoutes = async (
   });
 
   const superAdminService = superAdminServiceFactory({
-    orgMembershipService: domains.organizations.orgMembershipService,
+    orgUserMembershipService: domains.organizations.orgUserMembershipService,
     eventBusService,
     userDAL,
     identityDAL,
@@ -1501,7 +1501,7 @@ export const registerRoutes = async (
     emailDomainService: domains.organizationsEe.emailDomainService,
     identityTokenAuthDAL,
     identityAccessTokenService,
-    signInService,
+    sessionIssuanceService,
     instanceConfigService,
     orgService,
     keyStore,
@@ -1521,7 +1521,7 @@ export const registerRoutes = async (
     projectAccessRevokeService,
     auditLogService,
     inviteeAccountService: domains.userAccounts.inviteeAccountService,
-    userService: domains.userAccounts.userService
+    accountDeletionService: domains.userAccounts.accountDeletionService
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({
@@ -3981,7 +3981,7 @@ export const registerRoutes = async (
     secretVersionV2DAL: secretVersionV2BridgeDAL,
     identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
     serviceTokenService,
-    invitationService: domains.orgManagement.invitationService,
+    invitationReminderService: domains.orgManagement.invitationReminderService,
     inAppNotificationService,
     keyValueStoreDAL,
     approvalPolicyService,
