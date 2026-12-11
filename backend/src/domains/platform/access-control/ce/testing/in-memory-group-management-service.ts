@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
-
-import { AccessScope, TGroups } from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
+import { Group } from "../models/group";
 import { Membership } from "../models/membership";
 import {
+  TCreateGroupInput,
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
@@ -28,19 +28,18 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
     this.membershipStore = new InMemoryMembershipStore(grantStore);
   }
 
-  async createGroup({ orgId, name, slug, role }: { orgId: string; name: string; slug: string; role: TGroupRoleInput }) {
-    this.assertFree({ orgId, name, slug });
-    const now = new Date();
-    const group: TGroups = { id: randomUUID(), orgId, name, slug, createdAt: now, updatedAt: now };
+  async createGroup({ orgId, name, slug, role }: TCreateGroupInput) {
+    const group = Group.create({ orgId, name, slug });
+    this.assertFree(group);
     const membership = Membership.create({
       scope: { scope: AccessScope.Organization, orgId },
       actor: Actor.group(group.id),
       roles: roleInputs(role),
       customRoleIds: customRoleIdsOf(role)
     });
-    this.grantStore.rows.groups.set(group.id, group);
+    this.grantStore.rows.groups.set(group.id, group.toJSON());
     await this.membershipStore.insert(membership);
-    return { ...group };
+    return group;
   }
 
   async updateGroup({
@@ -56,15 +55,11 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
   }) {
     const current = this.grantStore.rows.groups.get(groupId);
     if (!current) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
-    const next = rename
-      ? {
-          ...current,
-          ...(rename.name !== undefined && { name: rename.name }),
-          ...(rename.slug !== undefined && { slug: rename.slug }),
-          updatedAt: new Date()
-        }
-      : current;
-    if (rename) this.assertFree(next);
+    const group = Group.restore(current);
+    if (rename) {
+      group.rename(rename);
+      this.assertFree(group);
+    }
     let membership: Membership | undefined;
     if (role) {
       [membership] = await this.membershipStore.findByActors({ scope: AccessScope.Organization, orgId }, [
@@ -73,9 +68,10 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
       if (!membership) throw new EntityNotFoundError({ message: "Group membership not found" });
       membership.changeRoles(roleInputs(role), customRoleIdsOf(role));
     }
+    const next = rename ? { ...group.toJSON(), updatedAt: new Date() } : current;
     this.grantStore.rows.groups.set(groupId, next);
     if (membership) await this.membershipStore.save(membership);
-    return { ...next };
+    return Group.restore(next);
   }
 
   async findOrgGroup({ orgId, groupId }: { orgId: string; groupId: string }): Promise<TOrgGroup | null> {
@@ -89,7 +85,7 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
     );
     if (!roles.length) return null;
     return {
-      group: { ...group },
+      group: Group.restore(group),
       membershipId: membership.id,
       roles: roles.map((row) => {
         const customRole = row.customRoleId ? this.grantStore.rows.roles.get(row.customRoleId) : undefined;
@@ -121,14 +117,14 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
     const matching = this.ownGroups(query);
     const start = offset > 0 ? offset : 0;
     return {
-      groups: matching.slice(start, limit ? start + limit : undefined).map((group) => ({ ...group })),
+      groups: matching.slice(start, limit ? start + limit : undefined).map((group) => Group.restore(group)),
       totalCount: matching.length
     };
   }
 
   async findOwnGroup({ orgId, groupId }: { orgId: string; groupId: string }) {
     const [group] = this.ownGroups({ orgId, id: groupId });
-    return group ? { ...group } : null;
+    return group ? Group.restore(group) : null;
   }
 
   // The rows are not part of a caller's in-memory snapshot, so a rolled-back caller keeps what it wrote here.
@@ -143,7 +139,7 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
       findOwnGroup: (input) => this.findOwnGroup(input),
       findOwnGroupByName: async ({ orgId, name }) => {
         const [group] = this.ownGroups({ orgId, name });
-        return group ? { ...group } : null;
+        return group ? Group.restore(group) : null;
       }
     };
   }

@@ -4,6 +4,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { TGroupRef } from "../../models/group";
 import { GroupMember, TNewGroupMember } from "../../models/group-member";
 import { TAccessControlStores } from "../dependencies";
 import {
@@ -11,9 +12,6 @@ import {
   buildGroupMembershipRemovedEvents,
   TOrgMembershipActor
 } from "../helpers/membership-events";
-
-// The group's own org and the root of its tree, which the org-access locks are keyed on.
-export type TGroupRef = { id: string; orgId: string; rootOrgId: string };
 
 export type TGroupMemberToAdd = Omit<TNewGroupMember, "groupId">;
 

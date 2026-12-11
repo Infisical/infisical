@@ -5,6 +5,7 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import {
+  Group,
   Membership,
   TGroupManagementService,
   TGroupMembersTransaction,
@@ -68,7 +69,7 @@ export const buildScim = () => {
       .filter((group) => group.orgId === orgId)
       .filter((group) => (name === undefined || group.name === name) && (id === undefined || group.id === id))
       .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((group) => ({ ...group }));
+      .map((group) => Group.restore(group));
   const groupManagementService: Pick<TGroupManagementService, "listOwnGroups" | "findOwnGroup" | "within"> = {
     listOwnGroups: async ({ offset, limit, ...query }) => {
       read("listOwnGroups", false);
@@ -83,18 +84,17 @@ export const buildScim = () => {
     within: () => ({
       createGroup: async ({ orgId, name, slug, role }) => {
         assertNameFree(orgId, name);
-        const now = new Date();
-        const group: TGroups = { id: randomUUID(), orgId, name, slug, createdAt: now, updatedAt: now };
-        directory.state.groups.push(group);
+        const group = Group.create({ orgId, name, slug });
+        directory.state.groups.push(group.toJSON());
         groupRoles.set(group.id, role);
-        return { ...group };
+        return group;
       },
       renameGroup: async ({ groupId, name }) => {
         const group = directory.state.groups.find((row) => row.id === groupId);
         if (!group) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
         assertNameFree(group.orgId, name, groupId);
         Object.assign(group, { name, updatedAt: new Date() });
-        return { ...group };
+        return Group.restore(group);
       },
       findOwnGroup: async ({ orgId, groupId }) => {
         read("findOwnGroup", true);

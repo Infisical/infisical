@@ -1,11 +1,10 @@
-import slugify from "@sindresorhus/slugify";
-
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TGroups } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
+  Group,
   TGroupManagementService,
   TGroupMemberService,
   TMembershipService
@@ -14,7 +13,6 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { ScimEventType } from "../../models/scim-event";
@@ -79,7 +77,7 @@ const toMemberRefs = (members: TScimGroupMember[]) =>
     display: `${member.firstName ?? ""} ${member.lastName ?? ""}`
   }));
 
-const toScimGroup = (group: TGroups, members: TScimGroupMemberRef[]) =>
+const toScimGroup = (group: Group, members: TScimGroupMemberRef[]) =>
   buildScimGroup({
     groupId: group.id,
     name: group.name,
@@ -212,7 +210,6 @@ export class ScimGroupService implements TScimGroupService {
         .createGroup({
           orgId,
           name: displayName,
-          slug: slugify(`${displayName}-${alphaNumericNanoId(4)}`),
           role: { slug: OrgMembershipRole.NoAccess, customRoleId: null }
         })
         .catch((error: unknown) => {
@@ -224,7 +221,7 @@ export class ScimGroupService implements TScimGroupService {
       const membershipIds = members.map((member) => member.value);
       const orgMemberships = await this.findUserMemberships(tx, { orgId, membershipIds });
       const added = await this.userGroupMemberships.within(tx).addUsers({
-        group: toUserGroupRef({ ...created, orgId }, rootOrgId),
+        group: toUserGroupRef(created, rootOrgId),
         userIds: orgMemberships.map((membership) => membership.actor.id),
         strict: false
       });
@@ -357,15 +354,15 @@ export class ScimGroupService implements TScimGroupService {
       rootOrgId,
       displayName,
       members
-    }: { group: TGroups; orgId: string; rootOrgId: string; displayName: string; members: TScimGroupMemberRef[] }
-  ): Promise<TGroups> {
+    }: { group: Group; orgId: string; rootOrgId: string; displayName: string; members: TScimGroupMemberRef[] }
+  ): Promise<Group> {
     const membershipIds = members.map((member) => member.value);
     const orgMemberships = membershipIds.length ? await this.findUserMemberships(tx, { orgId, membershipIds }) : [];
     const wantedUserIds = new Set(orgMemberships.map((membership) => membership.actor.id));
     const currentUserIds = await this.groupMemberService.within(tx).listUserIds(group.id);
     const currentUserIdSet = new Set(currentUserIds);
 
-    const ref = toUserGroupRef({ ...group, orgId }, rootOrgId);
+    const ref = toUserGroupRef(group, rootOrgId);
     const groupMemberships = this.userGroupMemberships.within(tx);
     const toAdd = orgMemberships
       .filter((membership) => !currentUserIdSet.has(membership.actor.id))

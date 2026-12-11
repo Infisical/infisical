@@ -32,6 +32,7 @@ export type {
 } from "@app/domains/lib/actor-context";
 export * from "./models/actor-permission";
 export * from "./models/grant";
+export * from "./models/group";
 export * from "./models/group-member";
 export * from "./models/membership";
 export * from "./models/permission";
@@ -53,11 +54,7 @@ export type {
 } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
-export type {
-  TGroupMembersTransaction,
-  TGroupMemberToAdd,
-  TGroupRef
-} from "./services/group-members/group-members-transaction";
+export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus } from "./services/dependencies";
 export type { TPrivilegeService } from "./services/privileges/service";
 export type {
@@ -89,11 +86,13 @@ export type {
   TUserOrgMembership
 } from "./services/dependencies";
 export type {
+  TCreateGroupInput,
   TGroupManagementService,
   TGroupManagementTransaction,
   TGroupRoleInput,
   TOrgGroup,
   TOrgGroupRole,
+  TOrgGroupRoleEntry,
   TOwnGroupsQuery
 } from "./services/dependencies";
 export * from "./services/helpers/membership-events";

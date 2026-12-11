@@ -7,7 +7,8 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols } from "@app/lib/knex";
 
-import { TOrgGroup, TOwnGroupsQuery } from "../../ce/services/dependencies";
+import { Group } from "../../ce/models/group";
+import { TOrgGroup, TOrgGroupRoleEntry, TOwnGroupsQuery } from "../../ce/services/dependencies";
 import { TGroupStore } from "../services/dependencies";
 
 const nameOrSlugTaken = () =>
@@ -29,27 +30,41 @@ type TOrgGroupRow = TGroups & {
 export class GroupStore implements TGroupStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async insert(group: { orgId: string; name: string; slug: string }): Promise<TGroups> {
+  async insert(group: Group): Promise<Group> {
     try {
-      const [row] = await this.connection.writer()<TGroups>(TableName.Groups).insert(group).returning("*");
-      return row;
+      const { id, orgId, name, slug } = group.toJSON();
+      const [row] = await this.connection
+        .writer()<TGroups>(TableName.Groups)
+        .insert({ id, orgId, name, slug })
+        .returning("*");
+      return Group.restore(row);
     } catch (error) {
       if ((error as { code?: string }).code === DatabaseErrorCode.UniqueViolation) throw nameOrSlugTaken();
       throw new DatabaseError({ error, name: "CreateGroup" });
     }
   }
 
-  async rename(groupId: string, changes: { name?: string; slug?: string }): Promise<TGroups> {
+  async save(group: Group): Promise<Group> {
     try {
+      const { id, name, slug } = group.toJSON();
       const [row] = await this.connection
         .writer()<TGroups>(TableName.Groups)
-        .where({ id: groupId })
-        .update(changes)
+        .where({ id })
+        .update({ name, slug })
         .returning("*");
-      return row;
+      return Group.restore(row);
     } catch (error) {
       if ((error as { code?: string }).code === DatabaseErrorCode.UniqueViolation) throw nameOrSlugTaken();
       throw new DatabaseError({ error, name: "RenameGroup" });
+    }
+  }
+
+  async findByIdForUpdate(groupId: string): Promise<Group | null> {
+    try {
+      const row = await this.connection.writer()<TGroups>(TableName.Groups).where({ id: groupId }).forUpdate().first();
+      return row ? Group.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindGroupForUpdate" });
     }
   }
 
@@ -79,9 +94,9 @@ export class GroupStore implements TGroupStore {
         )
         .orderBy(`${TableName.MembershipRole}.createdAt`, "asc")) as TOrgGroupRow[];
       if (!rows.length) return null;
-      const [{ id, name, slug, createdAt, updatedAt, membershipId }] = rows;
+      const [{ id, orgId: groupOrgId, name, slug, createdAt, updatedAt, membershipId }] = rows;
       return {
-        group: { id, orgId: rows[0].orgId, name, slug, createdAt, updatedAt },
+        group: Group.restore({ id, orgId: groupOrgId, name, slug, createdAt, updatedAt }),
         membershipId,
         roles: rows.map((row) => ({
           id: row.membershipRoleId,
@@ -101,14 +116,14 @@ export class GroupStore implements TGroupStore {
   async listOwnedByOrg(
     { offset, limit, ...query }: TOwnGroupsQuery & { offset: number; limit: number },
     options?: TReadOptions
-  ): Promise<TGroups[]> {
+  ): Promise<Group[]> {
     try {
       const rows = GroupStore.ownedByOrg(this.connection.reader(options), query)
         .select(selectAllTableCols(TableName.Groups))
         .orderBy("id", "asc");
       if (limit) void rows.limit(limit);
       if (offset && offset > 0) void rows.offset(offset);
-      return (await rows) as TGroups[];
+      return ((await rows) as TGroups[]).map((row) => Group.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find groups" });
     }
@@ -128,12 +143,12 @@ export class GroupStore implements TGroupStore {
   async findOwnedByOrg(
     { orgId, groupId }: { orgId: string; groupId: string },
     options?: TReadOptions
-  ): Promise<TGroups | null> {
+  ): Promise<Group | null> {
     try {
       const row = (await this.connection.reader(options)(TableName.Groups).where({ id: groupId, orgId }).first()) as
         | TGroups
         | undefined;
-      return row ?? null;
+      return row ? Group.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOwnGroup" });
     }
@@ -142,24 +157,21 @@ export class GroupStore implements TGroupStore {
   async findOwnedByOrgByName(
     { orgId, name }: { orgId: string; name: string },
     options?: TReadOptions
-  ): Promise<TGroups | null> {
+  ): Promise<Group | null> {
     try {
       const row = (await this.connection.reader(options)(TableName.Groups).where({ name, orgId }).first()) as
         | TGroups
         | undefined;
-      return row ?? null;
+      return row ? Group.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindOwnGroupByName" });
     }
   }
 
-  async listOrgGroups(
-    orgId: string,
-    options?: TReadOptions
-  ): Promise<(TGroups & { role: string; roleId: string | null })[]> {
+  async listOrgGroups(orgId: string, options?: TReadOptions): Promise<TOrgGroupRoleEntry[]> {
     try {
       const knex = this.connection.reader(options);
-      const rows: (TGroups & { role: string; roleId: string | null })[] = await knex(TableName.Groups)
+      const rows: TOrgGroupRoleEntry[] = await knex(TableName.Groups)
         .join(TableName.Membership, `${TableName.Groups}.id`, `${TableName.Membership}.actorGroupId`)
         .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)

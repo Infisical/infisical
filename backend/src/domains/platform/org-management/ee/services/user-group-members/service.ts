@@ -1,7 +1,6 @@
-import { TGroups } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { Membership, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
+import { Group, Membership, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
@@ -14,15 +13,13 @@ import { TGroupUserView, TOidcGroupSync, TUserGroupChange, TUserGroupMemberships
 export type TUserGroupMemberInput = { actor: TActorContext; groupId: string; username: string };
 
 export type TUserGroupMemberService = {
-  addUserToGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: TGroups }>;
-  removeUserFromGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: TGroups }>;
+  addUserToGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: Group }>;
+  removeUserFromGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: Group }>;
 };
 
 // The group is the actor's org's own, so its root is the actor's.
-const refOf = (actor: TActorContext, group: TGroups): TUserGroupChange["group"] => ({
-  id: group.id,
-  orgId: group.orgId,
-  rootOrgId: actor.org.rootOrgId,
+const refOf = (actor: TActorContext, group: Group): TUserGroupChange["group"] => ({
+  ...group.refIn(actor.org.rootOrgId),
   slug: group.slug
 });
 
@@ -91,7 +88,7 @@ export class UserGroupMemberService implements TUserGroupMemberService {
     if (!orgGroup) throw new EntityNotFoundError({ message: `Failed to find group with ID ${groupId}` });
     const { group } = orgGroup;
 
-    if (group.orgId !== actor.org.id) {
+    if (!group.isOwnedBy(actor.org.id)) {
       throw new PermissionDeniedError({
         message: `Group '${group.slug}' is owned by a parent organization. Its members must be managed from that organization.`
       });

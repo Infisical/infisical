@@ -44,7 +44,10 @@ permission from what Access Control returns.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
   renames it and replaces its org role, and reads an org's groups: through its org membership (`findOrgGroup`,
   `listOrgGroups`, a root org's linked groups included), or only the groups the org owns, from `groups` alone
-  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). `GroupStore` has
+  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). They return the
+  `Group` model (`ce/models/group.ts`), which owns the group's rules: ask `group.isOwnedBy(orgId)` instead of comparing
+  `orgId`, pass no slug to `createGroup` to have one derived, and never slugify a renamed slug yourself (`Group.rename`
+  does). Only `listOrgGroups` returns plain rows (`TOrgGroupRoleEntry`, one per role). `GroupStore` has
   no in-memory double; `testing/own-groups-contract.ts` runs the own-group reads on `InMemoryGroupManagementService`
   and on Postgres. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use

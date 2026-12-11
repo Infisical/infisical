@@ -9,6 +9,7 @@ import {
   PermissionDeniedError,
   RuleViolationError
 } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { InMemoryGroupManagementService } from "@app/domains/platform/access-control/ce/testing/in-memory-group-management-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -216,7 +217,7 @@ describe("UserGroupMemberService group ownership", () => {
       const orgGroup = await groupManagementService.findOrgGroup({ orgId: group.orgId, groupId: group.id });
       vi.spyOn(groupManagementService, "findOrgGroup").mockResolvedValue({
         ...orgGroup!,
-        group: { ...group, orgId: parentOrgId }
+        group: Group.restore({ ...group.toJSON(), orgId: parentOrgId })
       });
       const findUserByUsername = vi.spyOn(userService, "findUserByUsername");
 
