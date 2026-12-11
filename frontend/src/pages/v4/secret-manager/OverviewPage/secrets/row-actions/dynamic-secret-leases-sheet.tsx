@@ -9,7 +9,6 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetSubheader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 
@@ -17,7 +16,7 @@ import { getDynamicSecretProviderRuntimeMetadata } from "@app/components/dynamic
 import type { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 
 import type { DynamicSecretResource } from "../flows/dynamic-secret-flow";
-import { environmentLabel, Gate } from "../flows/shared";
+import { environmentLabel } from "../flows/shared";
 import { useLastDefined } from "../use-last-defined";
 import {
   DynamicSecretLeaseProvision,
@@ -29,16 +28,10 @@ import { type DynamicSecretLease, DynamicSecretLeaseList } from "./dynamic-secre
 
 import styles from "./row-actions.module.css";
 
-const headings: Record<
-  "list" | "generate" | "credentials",
-  { title: string; description?: string }
-> = {
-  list: { title: "Leases" },
-  generate: { title: "Generate lease" },
-  credentials: {
-    title: "Lease credentials",
-    description: "Shown once. Copy them before you go back."
-  }
+const titles: Record<"list" | "generate" | "credentials", string> = {
+  list: "Leases",
+  generate: "Generate lease",
+  credentials: "Lease credentials"
 };
 
 export function DynamicSecretLeasesSheet({
@@ -70,7 +63,7 @@ export function DynamicSecretLeasesSheet({
   if (!entry) return null;
 
   const { leaseCapabilities } = getDynamicSecretProviderRuntimeMetadata(provider);
-  let view: keyof typeof headings = "list";
+  let view: keyof typeof titles = "list";
   if (generating) view = result ? "credentials" : "generate";
   const startGenerating = () => {
     setResult(undefined);
@@ -91,11 +84,9 @@ export function DynamicSecretLeasesSheet({
   let footer;
   if (view === "list" && !loading && leases.length > 0)
     footer = (
-      <Gate reason={leaseBlock}>
-        <Button disabled={Boolean(leaseBlock)} onClick={startGenerating}>
-          Generate lease
-        </Button>
-      </Gate>
+      <Button disabledReason={leaseBlock} onClick={startGenerating}>
+        Generate lease
+      </Button>
     );
   if (view === "generate" && !leaseCapabilities.autoGenerate)
     footer = (
@@ -121,15 +112,12 @@ export function DynamicSecretLeasesSheet({
     >
       <SheetContent size="lg" pending={pending}>
         <SheetHeader>
-          <SheetTitle>{headings[view].title}</SheetTitle>
-          {headings[view].description && (
-            <SheetDescription>{headings[view].description}</SheetDescription>
-          )}
+          <SheetTitle>{titles[view]}</SheetTitle>
+          <SheetDescription className={styles.subjectLine}>
+            <span className={styles.subjectName}>{entry.name}</span>
+            <Badge tone="outline">{environmentLabel(entry.environment)}</Badge>
+          </SheetDescription>
         </SheetHeader>
-        <SheetSubheader className={styles.subject}>
-          <span className={styles.subjectName}>{entry.name}</span>
-          <Badge tone="outline">{environmentLabel(entry.environment)}</Badge>
-        </SheetSubheader>
         <SheetBody>
           {view === "list" ? (
             <DynamicSecretLeaseList

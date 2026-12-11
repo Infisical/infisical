@@ -16,6 +16,12 @@ import { applyMetadataFilter } from "@app/services/resource-metadata/resource-me
 
 import { CertificateRequestStatus } from "./certificate-request-types";
 
+// The request that produced a certificate: the first one linked to it. Callers pick the columns and the connection.
+export const originatingCertificateRequestQuery = (knex: Knex, certificateId: string) =>
+  knex(TableName.CertificateRequests)
+    .where(`${TableName.CertificateRequests}.certificateId`, certificateId)
+    .orderBy(`${TableName.CertificateRequests}.createdAt`, "asc");
+
 type TCertificateRequestWithCertificate = TCertificateRequests & {
   certificate: TCertificates | null;
   profileName: string | null;
@@ -111,6 +117,9 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
       if (errorMessage !== undefined) {
         updateData.errorMessage = errorMessage;
       }
+      if (status === CertificateRequestStatus.FAILED || status === CertificateRequestStatus.REJECTED) {
+        updateData.encryptedPrivateKey = null;
+      }
       const [updated] = await (tx || db)(TableName.CertificateRequests)
         .where({ id })
         .whereIn("status", [CertificateRequestStatus.PENDING, CertificateRequestStatus.PENDING_VALIDATION])
@@ -130,6 +139,28 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
         .update({ pendingMessage });
     } catch (error) {
       throw new DatabaseError({ error, name: "Set certificate request pending message" });
+    }
+  };
+
+  const saveExternalCaResumeState = async (
+    id: string,
+    { metadataPatch, encryptedPrivateKey }: { metadataPatch: Record<string, unknown>; encryptedPrivateKey?: Buffer }
+  ): Promise<TCertificateRequests | null> => {
+    try {
+      const [updated] = await db(TableName.CertificateRequests)
+        .where({ id })
+        .where("status", CertificateRequestStatus.PENDING)
+        .update({
+          metadata: db.raw(
+            `(COALESCE(CASE WHEN "metadata" ~ '^\\s*\\{' THEN "metadata"::jsonb END, '{}'::jsonb) || ?::jsonb)::text`,
+            [JSON.stringify(metadataPatch)]
+          ) as unknown as string,
+          ...(encryptedPrivateKey && { encryptedPrivateKey })
+        })
+        .returning("*");
+      return updated ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Save external CA resume state on certificate request" });
     }
   };
 
@@ -163,7 +194,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
           CertificateRequestStatus.PENDING_VALIDATION,
           CertificateRequestStatus.ISSUED
         ])
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {
@@ -189,7 +225,12 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
               void issuedWithoutCertificate.where("status", CertificateRequestStatus.ISSUED).whereNull("certificateId");
             });
         })
-        .update({ certificateId, status: CertificateRequestStatus.ISSUED, pendingMessage: null })
+        .update({
+          certificateId,
+          status: CertificateRequestStatus.ISSUED,
+          pendingMessage: null,
+          encryptedPrivateKey: null
+        })
         .returning("*");
       return updated ?? null;
     } catch (error) {
@@ -541,13 +582,54 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  type TCertificateRequester = Pick<
+    TCertificateRequests,
+    "requestedByActorType" | "requestedByActorId" | "requestedByActorName" | "requestedVia" | "enrollmentType"
+  >;
+
+  // Who asked for the certificate, read from the request that produced it.
+  const findRequesterOfCertificate = async (
+    certificateId: string,
+    tx?: Knex
+  ): Promise<TCertificateRequester | null> => {
+    try {
+      const row = (await originatingCertificateRequestQuery(tx || db.replicaNode(), certificateId)
+        .select(
+          `${TableName.CertificateRequests}.requestedByActorType`,
+          `${TableName.CertificateRequests}.requestedByActorId`,
+          `${TableName.CertificateRequests}.requestedByActorName`,
+          `${TableName.CertificateRequests}.requestedVia`,
+          `${TableName.CertificateRequests}.enrollmentType`
+        )
+        .first()) as TCertificateRequester | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find requester of certificate" });
+    }
+  };
+
+  const findIdsByCertificateIds = async (certificateIds: string[], tx?: Knex): Promise<string[]> => {
+    if (!certificateIds.length) return [];
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.CertificateRequests)
+        .whereIn("certificateId", certificateIds)
+        .select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find certificate request IDs by certificate IDs" });
+    }
+  };
+
   return {
     ...certificateRequestOrm,
+    findRequesterOfCertificate,
+    findIdsByCertificateIds,
     findByIdWithCertificate,
     findPendingByProjectId,
     findPendingValidationByCaType,
     transitionFromPending,
     setPendingMessage,
+    saveExternalCaResumeState,
     transitionToPendingValidation,
     attachCertificate,
     attachCertificateIfUnlinked,

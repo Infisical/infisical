@@ -49,6 +49,19 @@ export class InMemorySessionStore implements TSessionStore {
       .map((row) => Session.restore(row));
   }
 
+  async pageByUser(
+    userId: string,
+    { offset, limit }: { offset: number; limit: number }
+  ): Promise<{ sessions: Session[]; totalCount: number }> {
+    const rows = this.rows
+      .filter((row) => row.userId === userId)
+      .sort((a, b) => b.lastUsed.getTime() - a.lastUsed.getTime() || a.id.localeCompare(b.id));
+    return {
+      sessions: rows.slice(offset, offset + limit).map((row) => Session.restore(row)),
+      totalCount: rows.length
+    };
+  }
+
   async insert({ userId, ip, userAgent }: TSessionDevice): Promise<Session> {
     const now = new Date();
     const row: TAuthTokenSessions = {

@@ -18,7 +18,7 @@ outside `src/domains` reach it.
   - `oauthAuthorizationService`: `getAuthorizeInfo` and `assertAuthorizationRedirect` (the authorize step),
     `authorizeConsent`, the grants (`redeemAuthorizationCode`, `refreshTokens`, `exchangeSubjectToken`),
     `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through `ActorContextMemo`),
-    `getServerUrls`, and an org's MCP connections (`listMcpConnections`, `revokeMcpConnection`, both requiring org
+    `getServerUrls`, `isMcpResource` and `getMcpResourceMetadataUrl` (the MCP route), and an org's MCP connections (`listMcpConnections`, `revokeMcpConnection`, both requiring org
     Settings edit). Tokens are signed by Accounts' `sessionService.issueDelegatedTokens` with the legacy claims, on a
     session this service found or created; users and aliases are read through `userService.findUser` and
     `federatedAccountService.findAlias`. Never sign a token here or read `users` / `user_aliases` directly.
@@ -94,8 +94,9 @@ outside `src/domains` reach it.
     exactly here; only the registered-URI check at authorize lets a loopback URI vary its port (`RedirectUri`).
   - `OauthScopeRequest`: parsing a scope string and what may be granted. `assertGrantsMcpAccess` is separate because
     only consent runs it.
-  - `OauthServerUrls`: the issuer and the MCP resource. The resource is `MCP_SERVER_URL` when a proxy serves the
-    endpoint elsewhere, so take it from `getServerUrls()`, never from `SITE_URL`.
+  - `OauthServerUrls`: the issuer and the MCP resource. With `MCP_SERVER_URL` set the endpoint has two addresses, that
+    one (given to new clients) and `SITE_URL/api/mcp` (kept for clients connected before it was set); a token is bound
+    to the one the client named. Check a resource with `isMcpResource`, never by comparing to `SITE_URL`.
   - `TokenLifetimes`: the client TTL capped by `JWT_AUTH_LIFETIME` and the org's session length at issuance, since
     either can be lowered after a client is saved.
 - **`OauthGrantRefusedError`** is a `RuleViolationError` for the refusals whose RFC 6749 code is not the one a rule

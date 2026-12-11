@@ -137,17 +137,26 @@ describe("SignInService.loginGenServerPublicKey", () => {
     expect(result.salt).toBe("lower");
   });
 
-  test("should fail like an unknown user for an account that never accepted", async () => {
+  const withKeys = { salt: "salt", verifier: "00ff" };
+  test.each([
+    ["no account has the email", null, null],
+    ["the account never accepted", { username: "ada@example.com", isAccepted: false }, withKeys],
+    ["the account has no SRP verifier", { username: "ada@example.com" }, {}],
+    [
+      "the account cannot sign in with email",
+      { username: "ada@example.com", authMethods: [AuthMethod.GOOGLE] },
+      withKeys
+    ]
+  ])("should refuse with the same invalid credentials error when %s", async (_case, account, keyMaterial) => {
     // Setup
     const accounts = arrange();
-    accounts.userStore.add({ username: "ada@example.com", isAccepted: false }, { salt: "salt", verifier: "00ff" });
+    if (account && keyMaterial) accounts.userStore.add(account, keyMaterial);
 
     // Action
     const result = accounts.signInService.loginGenServerPublicKey({ email: "ada@example.com", clientPublicKey: "c" });
 
     // Assert
-    await expect(result).rejects.toThrow("Failed to find user");
-    await expect(result).rejects.not.toBeInstanceOf(RuleViolationError);
+    await expect(result).rejects.toEqual(new RuleViolationError({ message: "Invalid credentials" }));
   });
 
   test("should refuse while email sign-in is disabled unless the user administers an org", async () => {
@@ -171,21 +180,6 @@ describe("SignInService.loginGenServerPublicKey", () => {
     // Assert
     expect(refused).toEqual(new RuleViolationError({ message: "Login with email is disabled by administrator." }));
     expect(allowed.salt).toBe("salt");
-  });
-
-  test("should refuse an account without email sign-in", async () => {
-    // Setup
-    const accounts = arrange();
-    accounts.userStore.add(
-      { username: "ada@example.com", authMethods: [AuthMethod.GOOGLE] },
-      { salt: "salt", verifier: "00ff" }
-    );
-
-    // Action
-    const result = accounts.signInService.loginGenServerPublicKey({ email: "ada@example.com", clientPublicKey: "c" });
-
-    // Assert
-    await expect(result).rejects.toBeInstanceOf(AuthenticationRefusedError);
   });
 });
 
@@ -722,6 +716,27 @@ describe("SignInService MFA step", () => {
     expect(claimsOf(token.access)).toMatchObject({ isMfaVerified: true });
     expect(accounts.mailer.sent).toContainEqual(
       expect.objectContaining({ template: SmtpTemplates.MfaRecoveryCodeUsed, recipients: ["ada@example.com"] })
+    );
+  });
+
+  test("should refuse a sign-in whose account was deleted after the first step", async () => {
+    // Setup
+    const accounts = arrange();
+
+    // Action
+    const result = accounts.signInService.verifyMfaToken({
+      userId: "00000000-0000-4000-8000-000000000000",
+      mfaToken: "11111111",
+      mfaMethod: MfaMethod.EMAIL,
+      allowedMfaMethods: [MfaMethod.EMAIL],
+      mfaJwtToken: "unused",
+      ip: "127.0.0.1",
+      userAgent: "test"
+    });
+
+    // Assert
+    await expect(result).rejects.toEqual(
+      new AuthenticationRefusedError({ message: "This account no longer exists. Sign in again." })
     );
   });
 });

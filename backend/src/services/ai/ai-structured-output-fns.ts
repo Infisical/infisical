@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
+
+import {
+  TAnthropicContentBlock,
+  TAnthropicMessage,
+  TAnthropicMessageRequest,
+  TAnthropicMessageResponse
+} from "@app/services/app-connection/anthropic/anthropic-connection-types";
+
+export const AI_STRUCTURED_OUTPUT_LIMITS = {
+  maxRounds: 3,
+  // Leaves room for thinking, which some models do before the tool call
+  maxTokens: 8192
+};
+
+export const toAiToolInputSchema = (schema: z.AnyZodObject) => {
+  const jsonSchema = zodToJsonSchema(schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<
+    string,
+    unknown
+  >;
+  delete jsonSchema.$schema;
+  return jsonSchema;
+};
+
+export type TAiStructuredOutputTool<T extends z.AnyZodObject> = {
+  name: string;
+  description: string;
+  schema: T;
+};
+
+export type TAiStructuredOutputResult<T> = { data: T; error: null } | { data: null; error: string };
+
+// The answer comes through a tool call because models with extended thinking reject a forced tool_choice. A reply
+// without the call gets a nudge, and an invalid call gets its validation errors back to fix.
+export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
+  sendMessage,
+  describeError,
+  model,
+  system,
+  prompt,
+  tool,
+  limits = AI_STRUCTURED_OUTPUT_LIMITS
+}: {
+  sendMessage: (body: TAnthropicMessageRequest) => Promise<TAnthropicMessageResponse>;
+  describeError: (error: unknown) => string;
+  model: string;
+  system: string;
+  prompt: string;
+  tool: TAiStructuredOutputTool<T>;
+  limits?: typeof AI_STRUCTURED_OUTPUT_LIMITS;
+}): Promise<TAiStructuredOutputResult<z.infer<T>>> => {
+  const modelTool = { name: tool.name, description: tool.description, input_schema: toAiToolInputSchema(tool.schema) };
+  const messages: TAnthropicMessage[] = [{ role: "user", content: prompt }];
+
+  for (let round = 0; round < limits.maxRounds; round += 1) {
+    let response: TAnthropicMessageResponse;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      response = await sendMessage({
+        model,
+        max_tokens: limits.maxTokens,
+        // The system prompt and tool don't change between requests, so they're cached together
+        system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+        messages,
+        tools: [modelTool],
+        tool_choice: { type: "auto" }
+      });
+    } catch (error) {
+      return { data: null, error: describeError(error) };
+    }
+
+    if (response.stop_reason === "refusal") {
+      return { data: null, error: "The AI model declined to answer. Rephrase the question and try again." };
+    }
+    // A tool call cut off by max_tokens can still parse, missing the fields it never reached
+    if (response.stop_reason === "max_tokens") {
+      return { data: null, error: "The AI model's answer was cut off. Ask a shorter question and try again." };
+    }
+
+    const uses = (response.content ?? []).filter(
+      (block): block is Extract<TAnthropicContentBlock, { type: "tool_use" }> => block.type === "tool_use"
+    );
+    const results = uses.map((use) => ({
+      use,
+      parsed: use.name === tool.name ? tool.schema.safeParse(use.input) : null
+    }));
+    const answer = results.find(({ parsed }) => parsed?.success);
+    if (answer?.parsed?.success) return { data: answer.parsed.data as z.infer<T>, error: null };
+    if (!response.content?.length) break;
+
+    messages.push({ role: "assistant", content: response.content });
+    messages.push({
+      role: "user",
+      content: results.length
+        ? results.map(({ use, parsed }) => ({
+            type: "tool_result" as const,
+            tool_use_id: use.id,
+            is_error: true,
+            content: parsed
+              ? `Invalid answer: ${parsed.error?.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}. Call ${tool.name} again with a corrected answer.`
+              : `There is no tool named '${use.name}'. Answer by calling ${tool.name}.`
+          }))
+        : `Answer by calling ${tool.name}.`
+    });
+  }
+
+  return {
+    data: null,
+    error: "The AI model didn't return a usable answer. Rephrase the question and try again."
+  };
+};

@@ -6,7 +6,7 @@ import { useParams } from "@tanstack/react-router";
 import type { ProjectPermissionSet } from "@app/context/ProjectPermissionContext/types";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, type MissingPermission } from "../../access/ui";
 import { useCertManagerProjectId } from "../components/certificate";
 
 export const RESTRICTED = "Your role doesn't allow this";
@@ -24,15 +24,15 @@ export const useSettingsPermission = () => {
 
 export const PermissionGuard = ({
   allowed,
-  requirement,
+  missing,
   children
 }: {
   allowed: (permission: MongoAbility<ProjectPermissionSet>) => boolean;
-  requirement: string;
+  missing: MissingPermission;
   children: ReactNode;
 }) => {
   const { permission, isPending } = useSettingsPermission();
   if (isPending) return <Loader label="Checking access" />;
-  if (!allowed(permission)) return <AccessRestricted requirement={requirement} />;
+  if (!allowed(permission)) return <AccessRestricted missing={[missing]} />;
   return children;
 };

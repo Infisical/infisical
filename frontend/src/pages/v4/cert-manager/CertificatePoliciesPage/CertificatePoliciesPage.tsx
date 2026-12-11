@@ -23,7 +23,7 @@ import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/type
 import { useProjectPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -145,19 +145,14 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
                   <Icon name="copy" />
                   Copy policy ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={Boolean(editBlocked)}
-                  description={editBlocked}
-                  onSelect={() => setEditing(policy)}
-                >
+                <DropdownMenuItem disabledReason={editBlocked} onSelect={() => setEditing(policy)}>
                   <Icon name="pencil" />
                   Edit policy
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(policy)}
                 >
                   <Icon name="trash" />
@@ -219,7 +214,16 @@ const Page = () => {
       ProjectPermissionSub.CertificatePolicies
     )
   )
-    return <AccessRestricted requirement="Read certificate policies" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificatePolicyActions.Read,
+            ProjectPermissionSub.CertificatePolicies
+          )
+        ]}
+      />
+    );
   return <PolicyList orgId={orgId} projectId={projectId} />;
 };
 

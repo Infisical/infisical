@@ -326,6 +326,8 @@ export type TApprovalResource<
   buildNotification?: (args: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequests;
+    // The name of the user who approved or rejected the request; set on those two events only.
+    decidedBy?: string;
     comment?: string;
     bypassReason?: string;
     failureReason?: string;
@@ -380,6 +382,13 @@ export type TApprovalResource<
     actor: TApprovalActor;
     hasAutoApprovalRules: boolean;
     skipsAutoApproval: boolean;
+  }) => Promise<void>;
+  // Runs only when the request is about to be stored as pending: after auto-approval, never for approved requests.
+  assertCanCreatePendingRequest?: (args: {
+    projectId: string;
+    requestData: TApprovalRequestData;
+    actor: TApprovalActor;
+    skipsApproverNotification: boolean;
   }) => Promise<void>;
   // stepApprovers are the saved approver entries of the step being decided. tx is set when the check runs under the
   // request's lock, which happens only for a type that sets assertCanReviewReadsThroughTx: its reads must all go

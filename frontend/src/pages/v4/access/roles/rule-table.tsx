@@ -253,11 +253,13 @@ const RuleSheet = ({
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Gate allowed={editable} reason={reason}>
-                <Button variant="primary" disabled={!editable} onClick={save}>
-                  {isNew ? "Add rule" : "Save rule"}
-                </Button>
-              </Gate>
+              <Button
+                variant="primary"
+                disabledReason={editable ? undefined : reason}
+                onClick={save}
+              >
+                {isNew ? "Add rule" : "Save rule"}
+              </Button>
             </Inline>
           </Inline>
         </SheetFooter>
@@ -392,8 +394,7 @@ export const RuleTable = (props: RuleTableProps) => {
     renderMenu: (row) => (
       <>
         <DropdownMenuItem
-          disabled={!editable}
-          description={editable ? undefined : reason}
+          disabledReason={editable ? undefined : reason}
           onSelect={() =>
             onChange({
               ...draft,
@@ -410,8 +411,7 @@ export const RuleTable = (props: RuleTableProps) => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!editable}
-          description={editable ? undefined : reason}
+          disabledReason={editable ? undefined : reason}
           onSelect={() => removeRows([row.key])}
         >
           <Icon name="trash" />
@@ -452,21 +452,19 @@ export const RuleTable = (props: RuleTableProps) => {
                   )
               }}
             />
-            <Gate allowed={editable} reason={reason}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!editable}
-                onClick={() =>
-                  setEditing({
-                    subject: filter.length === 1 ? filter[0] : undefined,
-                    rule: emptyRule()
-                  })
-                }
-              >
-                Add rule
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={editable ? undefined : reason}
+              onClick={() =>
+                setEditing({
+                  subject: filter.length === 1 ? filter[0] : undefined,
+                  rule: emptyRule()
+                })
+              }
+            >
+              Add rule
+            </Button>
           </Inline>
         }
         footer={

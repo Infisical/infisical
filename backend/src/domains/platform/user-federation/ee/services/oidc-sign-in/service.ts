@@ -130,7 +130,7 @@ export class OidcSignInService implements TOidcSignInService {
       if (!record.discoveryURL) {
         throw new RuleViolationError({ message: "OIDC not configured correctly" });
       }
-      issuer = await this.oidcClient.discoverIssuer(record.discoveryURL);
+      issuer = await this.oidcClient.discoverIssuer(record.discoveryURL, config.orgId);
     } else {
       if (
         !record.issuer ||

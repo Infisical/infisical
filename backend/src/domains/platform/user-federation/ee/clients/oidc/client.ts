@@ -5,15 +5,16 @@ import { isIP } from "node:net";
 
 import { ClientMetadata, custom, Issuer } from "openid-client";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { DomainError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TEnvConfig } from "@app/lib/config/env";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
+import { logger } from "@app/lib/logger";
 import { buildOidcDiscoveryDocumentUrl } from "@app/lib/oauth";
 import { stripIpv6Brackets } from "@app/lib/tls";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE, ssrfSafeLookup, validateAndPinUrl } from "@app/lib/validator";
 
 import { TOidcClient } from "../../services/dependencies";
-import { assertUrlAllowed } from "../ldap/errors";
+import { assertUrlAllowed, isRefusedRequest } from "../ldap/errors";
 
 export type TOidcClientEnv = Pick<TEnvConfig, "isDevelopmentMode" | "ALLOW_INTERNAL_IP_CONNECTIONS">;
 
@@ -65,11 +66,26 @@ export class OidcClient implements TOidcClient {
   // the WHATWG parser the checks use (http://127.0.0.1%61.example is 127.0.0.1a.example to one and 127.0.0.1 to the
   // other). Given a URL that already names /.well-known/, it requests that URL unchanged, through the WHATWG
   // parser, so build it here and check exactly what will be requested.
-  async discoverIssuer(discoveryUrl: string) {
+  async discoverIssuer(discoveryUrl: string, orgId: string) {
     const discoveryDocumentUrl = buildOidcDiscoveryDocumentUrl(discoveryUrl);
 
-    await validateAndPinUrl(discoveryDocumentUrl);
-    return this.issuerClass.discover(discoveryDocumentUrl);
+    try {
+      await validateAndPinUrl(discoveryDocumentUrl);
+      return await this.issuerClass.discover(discoveryDocumentUrl);
+    } catch (err) {
+      if (err instanceof DomainError) throw err;
+      if (isRefusedRequest(err)) throw new RuleViolationError({ message: err.message, cause: err });
+      const { host } = new URL(discoveryDocumentUrl);
+      const { name, code, response } = err as { name?: string; code?: string; response?: { statusCode?: number } };
+      logger.warn(
+        { orgId, host, errorName: name, errorCode: code, statusCode: response?.statusCode },
+        `OIDC discovery failed [orgId=${orgId}] [host=${host}]`
+      );
+      throw new RuleViolationError({
+        message:
+          "Infisical could not reach your organization's OIDC provider. It may be offline. Try again later, or ask your organization admin to check the OIDC configuration."
+      });
+    }
   }
 
   // Checks every endpoint the login flow calls and installs the lookup hook on the issuer (JWKS) and the client

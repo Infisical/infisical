@@ -94,6 +94,13 @@ export const UpdateDigiCertCertificateAuthoritySchema = GenericUpdateCertificate
   )
 });
 
+export const DigiCertDcvRecheckMetadataSchema = z.object({
+  digicertDcv: z.object({
+    domainIds: z.record(z.string(), z.number().int()),
+    waitStartedAt: z.string().datetime()
+  })
+});
+
 export const DigiCertCertificateRequestMetadataSchema = z.object({
   digicert: z.object({
     orderId: z.number().int(),

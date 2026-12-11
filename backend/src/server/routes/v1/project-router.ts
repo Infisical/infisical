@@ -472,7 +472,10 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(365)
           .optional()
-          .describe(PROJECTS.UPDATE.auditLogsRetentionDays)
+          .describe(PROJECTS.UPDATE.auditLogsRetentionDays),
+        defaultMembershipRoleSlug: slugSchema({ max: 64, field: "Default role slug" })
+          .optional()
+          .describe(PROJECTS.UPDATE.defaultMembershipRoleSlug)
       }),
       response: {
         200: z.object({
@@ -498,7 +501,8 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           secretDetectionIgnoreValues: req.body.secretDetectionIgnoreValues,
           pitVersionLimit: req.body.pitVersionLimit,
           enforceEncryptedSecretManagerSecretMetadata: req.body.enforceEncryptedSecretManagerSecretMetadata,
-          auditLogsRetentionDays: req.body.auditLogsRetentionDays
+          auditLogsRetentionDays: req.body.auditLogsRetentionDays,
+          defaultMembershipRoleSlug: req.body.defaultMembershipRoleSlug
         },
         actor: req.actor
       });
@@ -1304,6 +1308,11 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
           .union([z.string().trim(), z.array(z.string().trim())])
           .optional()
           .describe(PROJECTS.SEARCH_CERTIFICATES.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .max(100)
+          .optional()
+          .describe(PROJECTS.SEARCH_CERTIFICATES.excludeKeyAlgorithm),
         signatureAlgorithm: z.string().trim().optional().describe(PROJECTS.SEARCH_CERTIFICATES.signatureAlgorithm),
         keySizes: z.array(z.number()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.keySizes),
         caIds: z.array(z.string().uuid()).optional().describe(PROJECTS.SEARCH_CERTIFICATES.caIds),

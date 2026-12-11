@@ -88,7 +88,11 @@ export const CodeForm = ({
           size="lg"
           className="w-full"
           loading={isPending}
-          disabled={!isComplete || isDisabled}
+          disabledReason={
+            (!isComplete && `Enter the ${length}-digit code first`) ||
+            (isDisabled && "Too many failed attempts") ||
+            undefined
+          }
         >
           {hasFailed ? "Try again" : "Continue"}
         </Button>

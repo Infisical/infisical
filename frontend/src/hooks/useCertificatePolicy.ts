@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UseFormSetValue, UseFormWatch } from "react-hook-form";
 
+import { useSubscription } from "@app/context";
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
@@ -470,6 +471,8 @@ export const useCertificatePolicy = (
     setValue
   ]);
 
+  const { subscription } = useSubscription();
+  const maxSansPerCertificate = subscription?.maxSansPerCertificate;
   const [dismissedCommonNameSanTypes, setDismissedCommonNameSanTypes] = useState<
     CertSubjectAlternativeNameType[]
   >([]);
@@ -506,6 +509,12 @@ export const useCertificatePolicy = (
               isValidSanValue(type, currentCommonName) &&
               !isListed(type)
           )
+          .slice(
+            0,
+            typeof maxSansPerCertificate === "number"
+              ? Math.max(0, maxSansPerCertificate - requestedRows.length)
+              : undefined
+          )
           .map(({ type }) => ({ type, value: currentCommonName, isFromCommonName: true }))
       : [];
     if (dismissedCommonNameSanTypes.length && !requestedRows.length && !commonNameRows.length) {
@@ -528,6 +537,7 @@ export const useCertificatePolicy = (
     commonName,
     profileReferenceSans,
     dismissedCommonNameSanTypes,
+    maxSansPerCertificate,
     setValue,
     watch
   ]);

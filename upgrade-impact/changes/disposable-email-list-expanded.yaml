@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Larger disposable email blocklist
+description: The disposable email blocklist grew from about 3,500 to about 38,000 domains, so sign-up, OAuth account creation, email change, and user and admin invites now refuse addresses on many more free-mail domains. Major providers such as Gmail, Outlook, Yahoo, iCloud and Proton are not on it, and accounts that already exist keep signing in.
+action: No action required. If you invite users from a less common free-mail provider, check that an invite to one of their addresses still succeeds after upgrading.

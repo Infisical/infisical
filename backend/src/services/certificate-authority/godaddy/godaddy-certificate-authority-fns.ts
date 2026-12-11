@@ -32,7 +32,7 @@ import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certifica
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createGoDaddyApiClient } from "./godaddy-api-client";
 import { GoDaddyCertificateStatus, GoDaddyProductType } from "./godaddy-certificate-authority-enums";
@@ -187,6 +187,14 @@ export const getGoDaddyClientCredentials = async (
     authHeader: buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),
     baseUrl: getGoDaddyApiBaseUrl()
   };
+};
+
+// True when GoDaddy answered the request and refused it, as opposed to no answer or a server error. The API client
+// keeps the HTTP status in the error's `error` field, which is never sent to the caller.
+const isGoDaddyRefusal = (error: unknown) => {
+  const httpStatus =
+    error instanceof BadRequestError ? (error.error as { httpStatus?: number } | undefined)?.httpStatus : undefined;
+  return httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500;
 };
 
 export const GoDaddyCertificateAuthorityFns = ({
@@ -434,7 +442,7 @@ export const GoDaddyCertificateAuthorityFns = ({
       // the CSR. This matches the original order and keeps renewals (which reconstruct the issued
       // cert's www SAN) from sending a CSR GoDaddy didn't get on first issuance.
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
-        name: `CN=${effectiveCommonName}`,
+        name: createDistinguishedName({ commonName: effectiveCommonName }),
         keys: leafKeys,
         signingAlgorithm: alg
       });
@@ -667,15 +675,19 @@ export const GoDaddyCertificateAuthorityFns = ({
       ) {
         throw revokeError;
       }
+      // Only a refusal shows the certificate was revoked before this request. With no answer or a server error,
+      // GoDaddy may have applied this revoke and lost the response, so it stays the requester's revocation.
+      const alreadyRevoked = isGoDaddyRefusal(revokeError);
       logger.info(
-        `GoDaddy certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}]`
+        `GoDaddy certificate revoked upstream after a failed revoke, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}] [alreadyRevoked=${alreadyRevoked}]`
       );
-      return;
+      return { alreadyRevoked };
     }
 
     logger.info(
       `GoDaddy certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   return {

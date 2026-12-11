@@ -239,6 +239,12 @@ export type TSessionStore = {
   ): Promise<Session[]>;
   // Most recently used first.
   listByUser(userId: string, options?: TReadOptions): Promise<Session[]>;
+  // One page of listByUser's order, with the user's total session count.
+  pageByUser(
+    userId: string,
+    page: { offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<{ sessions: Session[]; totalCount: number }>;
   insert(device: TSessionDevice): Promise<Session>;
   // Signs the session out: both versions move on. Null when it doesn't exist.
   bumpVersions(key: TSessionKey): Promise<Session | null>;

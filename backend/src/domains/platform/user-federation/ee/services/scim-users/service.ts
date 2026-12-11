@@ -184,7 +184,11 @@ export class ScimUserService implements TScimUserService {
     const alias = await this.federatedAccountService.findAlias(ref);
     await this.assertEmailDomainOwned(email, orgId);
 
-    const { user: account, isNewUser } = await resolveAndAdmitExternalAccount(
+    const {
+      user: account,
+      isNewUser,
+      isNewMembership
+    } = await resolveAndAdmitExternalAccount(
       { federatedAccountService: this.federatedAccountService, orgMembershipService: this.orgMembershipService },
       {
         ref,
@@ -232,7 +236,7 @@ export class ScimUserService implements TScimUserService {
     });
     await this.usageMeteringService.syncSeats(org.id);
 
-    if (membership.isActive) {
+    if (isNewMembership && membership.isActive) {
       await this.mailer.sendMail({
         template: SmtpTemplates.ScimUserProvisioned,
         subjectLine: "Infisical organization invitation",

@@ -44,6 +44,7 @@ import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 import {
   attachIssuedCertificate,
+  recordApprovedRenewalIssued,
   recordCertificateRequestFailure,
   TRecordCertificateRequestFailureDeps
 } from "./certificate-request-fns";
@@ -84,6 +85,21 @@ const subjectAlternativeNameSchema = z.object({
   value: z.string().max(500)
 });
 
+const CA_ORDER_STATE_METADATA_KEYS = ["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"];
+
+const holdsCaOrderState = (metadata: string) => {
+  try {
+    const parsed = JSON.parse(metadata) as unknown;
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      CA_ORDER_STATE_METADATA_KEYS.some((key) => Object.prototype.hasOwnProperty.call(parsed, key))
+    );
+  } catch {
+    return false;
+  }
+};
+
 const certificateRequestDataSchema = z
   .object({
     profileId: z.string().uuid().optional(),
@@ -98,7 +114,13 @@ const certificateRequestDataSchema = z
     notAfter: z.date().optional(),
     keyAlgorithm: z.string().max(100).optional(),
     signatureAlgorithm: z.string().max(100).optional(),
-    metadata: z.string().max(2000).optional(),
+    metadata: z
+      .string()
+      .max(2000)
+      .refine((metadata) => !holdsCaOrderState(metadata), {
+        message: "metadata can't hold certificate authority order state"
+      })
+      .optional(),
     certificateId: z.string().optional(),
     basicConstraints: z
       .object({
@@ -196,6 +218,7 @@ export const certificateRequestServiceFactory = ({
     tx,
     status,
     internal = false,
+    requestedBy,
     ...requestData
   }: TCreateCertificateRequestDTO & { tx?: Knex }) => {
     if (!internal && actor) {
@@ -235,6 +258,12 @@ export const certificateRequestServiceFactory = ({
         customExtensions: customExtensionsInput?.length ? JSON.stringify(customExtensionsInput) : null,
         domainComponents:
           domainComponentsInput && domainComponentsInput.length > 0 ? domainComponentsInput.join(",") : null,
+        ...(requestedBy && {
+          requestedByActorType: requestedBy.actorType,
+          requestedByActorId: requestedBy.actorId,
+          requestedByActorName: requestedBy.actorName,
+          requestedVia: requestedBy.via
+        }),
         createdAt: new Date()
       } as Parameters<typeof certificateRequestDAL.create>[0] & { createdAt: Date },
       tx
@@ -778,6 +807,25 @@ export const certificateRequestServiceFactory = ({
     };
   };
 
+  const recordApprovedRenewalIssuedForRequest = ({
+    certificateRequest,
+    certificateId
+  }: {
+    certificateRequest: TCertificateRequests;
+    certificateId: string;
+  }) =>
+    recordApprovedRenewalIssued(
+      {
+        auditLogService,
+        approvalRequestDAL,
+        approvalPolicyDAL,
+        certificateDAL,
+        certificateProfileDAL,
+        pkiApplicationDAL
+      },
+      { certificateRequest, certificateId }
+    );
+
   return {
     createCertificateRequest,
     getCertificateRequest,
@@ -785,6 +833,7 @@ export const certificateRequestServiceFactory = ({
     updateCertificateRequestStatus,
     recordIssuanceFailure,
     attachCertificateToRequest,
+    recordApprovedRenewalIssued: recordApprovedRenewalIssuedForRequest,
     cancelCertificateRequest,
     listCertificateRequests
   };

@@ -171,7 +171,8 @@ export type TAuditLogAppConnection =
   | "jenkins"
   | "coolify"
   | "buildkite"
-  | "rfc2136";
+  | "rfc2136"
+  | "kubernetes";
 
 export type TAuditLogCaCrlRegenerationTrigger =
   | "manual"

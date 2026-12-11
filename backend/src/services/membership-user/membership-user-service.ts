@@ -5,7 +5,11 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipRecord } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
+import {
+  ProjectMemberKind,
+  TProjectMembershipService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
 import { TFederatedAccountService } from "@app/domains/platform/user-accounts/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -55,6 +59,7 @@ type TMembershipUserServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
+  projectRoleService: Pick<TProjectRoleService, "getDefaultRoleSlug">;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
 };
@@ -74,6 +79,7 @@ export const membershipUserServiceFactory = ({
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
   projectMembershipService,
+  projectRoleService,
   keyStore,
   alertChannelRecipientDAL
 }: TMembershipUserServiceFactoryDep) => {
@@ -186,7 +192,14 @@ export const membershipUserServiceFactory = ({
     const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
       orgDAL.findById(dto.actor.org.id)
     );
-    await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles: data.roles });
+
+    let { roles } = data;
+    if (roles.length === 0) {
+      const role = await projectRoleService.getDefaultRoleSlug({ actor: dto.actor, projectId });
+      roles = [{ isTemporary: false, role }];
+    }
+
+    await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.User, roles });
 
     if (isDisposableEmail(data.usernames)) {
       throw new BadRequestError({ message: "Disposable emails are not allowed" });
@@ -202,14 +215,14 @@ export const membershipUserServiceFactory = ({
       $in: { actorUserId: users.map((el) => el.id) }
     });
     const existingUserIds = new Set(existingMemberships.map((el) => el.actorUserId as string));
-    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
+    if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [], roles };
     const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
 
     const addition = await projectMembershipService.authorizeAdd({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.User,
-      roles: data.roles,
+      roles,
       beforeRoleRules: () => $assertUsersInOrg(dto.actor.org.id, newExistingUsers, newUserEmails),
       checkTargets: async () =>
         newExistingUsers.map((user) => ({
@@ -239,7 +252,7 @@ export const membershipUserServiceFactory = ({
     usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
     usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
     await invalidateFolderAccessCache(keyStore, projectId);
-    return { memberships, signUpTokens };
+    return { memberships, signUpTokens, roles };
   };
 
   const updateMembership = async (dto: TUpdateMembershipUserDTO) => {

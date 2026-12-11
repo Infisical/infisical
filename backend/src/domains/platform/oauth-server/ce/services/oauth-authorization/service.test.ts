@@ -785,7 +785,7 @@ describe("OauthAuthorizationService.getServerUrls", () => {
     expect(urls).toEqual({
       issuer: "https://app.example.com/api/v1/oauth",
       mcpResource: MCP_RESOURCE,
-      mcpResourceMetadata: "https://app.example.com/.well-known/oauth-protected-resource/api/mcp"
+      siteMcpResource: MCP_RESOURCE
     });
   });
 

@@ -2,6 +2,7 @@ import { type HTMLAttributes, useId, useRef, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
@@ -38,8 +39,8 @@ import {
   type TUpdatePamAccountTemplateDTO
 } from "@app/hooks/api/pam";
 import { PamSheetTab } from "@app/hooks/usePamSheetState";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { errorMessage, failed, saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
@@ -527,7 +528,7 @@ const RecordingCard = ({
                   : "No AWS or S3-Compatible Storage connections found. Create one from the App Connections page."
               }
             >
-              <Select
+              <Combobox
                 label="Connection"
                 placeholder="Select a connection"
                 value={values.connectionId ?? ""}
@@ -970,7 +971,7 @@ export const TemplateSheet = ({
         <SheetContent size="xl">
           <SheetAside
             mainLabel="Template"
-            media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+            media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
             title={template?.name ?? "Template"}
             badges={template && <Badge tone="outline">{meta?.name ?? template.type}</Badge>}
           >

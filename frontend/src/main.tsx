@@ -3,13 +3,20 @@ import ReactDOM from "react-dom/client";
 import { setWasmUrl } from "@lottiefiles/dotlottie-react";
 import lottieWasmUrl from "@lottiefiles/dotlottie-web/dist/dotlottie-player.wasm?url";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider, useRouterState } from "@tanstack/react-router";
+import {
+  createRouter,
+  type ParsedLocation,
+  RouterProvider,
+  useRouterState
+} from "@tanstack/react-router";
 import NProgress from "nprogress";
 
+import { registerAnalyticsRouteResolver } from "./components/analytics/posthog";
 import { PageTitle } from "./components/PageTitle";
 import { Loader } from "./components/v3/generic/Loader";
 import { initializeTheme } from "./components/v3/platform/ThemeProvider";
 import { registerV4BridgeRouter } from "./helpers/v4Bridge";
+import { watchV4Flags } from "./helpers/v4Flags";
 import { queryClient } from "./hooks/api/reactQuery";
 import { initializePlatform } from "./lib/fn/platform";
 import { ErrorPage } from "./pages/public/ErrorPage/ErrorPage";
@@ -96,6 +103,10 @@ const router = createRouter({
   defaultErrorComponent: ErrorPage
 });
 registerV4BridgeRouter(router);
+watchV4Flags();
+registerAnalyticsRouteResolver(
+  (pathname) => router.getMatchedRoutes({ pathname } as ParsedLocation).foundRoute?.id
+);
 
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 

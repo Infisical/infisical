@@ -7,6 +7,7 @@ import { narrowToProjectOauthScopes } from "./project-oauth-scopes";
 import {
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
+  ProjectPermissionDynamicSecretActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSub
@@ -261,6 +262,41 @@ describe("narrowToProjectOauthScopes", () => {
       expect(ability.can(ProjectPermissionAuditLogsActions.Edit, ProjectPermissionSub.AuditLogs)).toBe(false);
     }
   );
+
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "should let %s list dynamic secrets without changing them or creating leases",
+    (scope) => {
+      // Action
+      const ability = createMongoAbility(narrow([{ action: "manage", subject: "all" }], [scope]));
+
+      // Assert
+      expect(
+        ability.can(ProjectPermissionDynamicSecretActions.ReadRootCredential, ProjectPermissionSub.DynamicSecrets)
+      ).toBe(true);
+      [
+        ProjectPermissionDynamicSecretActions.CreateRootCredential,
+        ProjectPermissionDynamicSecretActions.EditRootCredential,
+        ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+        ProjectPermissionDynamicSecretActions.Lease
+      ].forEach((action) => expect(ability.can(action, ProjectPermissionSub.DynamicSecrets)).toBe(false));
+    }
+  );
+
+  test("should let secrets:write create, change and delete dynamic secrets and manage their leases", () => {
+    // Action
+    const scoped = narrow(
+      [{ action: "manage", subject: ProjectPermissionSub.DynamicSecrets }],
+      [OauthScope.SecretsWrite]
+    );
+
+    // Assert
+    expect(scoped[0].action).toEqual([
+      ProjectPermissionDynamicSecretActions.CreateRootCredential,
+      ProjectPermissionDynamicSecretActions.EditRootCredential,
+      ProjectPermissionDynamicSecretActions.DeleteRootCredential,
+      ProjectPermissionDynamicSecretActions.Lease
+    ]);
+  });
 
   test("should deny everything for an empty scope list", () => {
     // Setup

@@ -35,12 +35,13 @@ export const resolveAndAdmitExternalAccount = async (
   },
   input: TResolveExternalAccountInput,
   admission: TAccountAdmission | undefined
-): Promise<TExternalAccountResolution> => {
+): Promise<TExternalAccountResolution & { isNewMembership: boolean }> => {
   const resolved = await federatedAccountService.resolveExternalAccount(input);
-  if (!admission || (resolved.isStale && input.skipWritesWhenStale)) return resolved;
+  if (!admission || (resolved.isStale && input.skipWritesWhenStale)) return { ...resolved, isNewMembership: false };
   const { orgId, status, refuseInactive, seatCheck, inviteEmail, attributes, isActive } = admission;
+  let addedUserIds: string[];
   try {
-    await orgMembershipService.addUserMember({
+    ({ addedUserIds } = await orgMembershipService.addUserMember({
       orgId,
       users: [{ userId: resolved.user.id, inviteEmail }],
       status,
@@ -48,9 +49,9 @@ export const resolveAndAdmitExternalAccount = async (
       seatCheckVia: seatCheck ?? undefined,
       attributes,
       isActive
-    });
+    }));
   } catch (error) {
     throw withSignInAudits(error, resolved.audits);
   }
-  return resolved;
+  return { ...resolved, isNewMembership: addedUserIds.includes(resolved.user.id) };
 };

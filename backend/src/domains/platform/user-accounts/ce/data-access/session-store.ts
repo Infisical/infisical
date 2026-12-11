@@ -87,6 +87,29 @@ export class SessionStore implements TSessionStore {
     }
   }
 
+  async pageByUser(
+    userId: string,
+    { offset, limit }: { offset: number; limit: number },
+    options?: TReadOptions
+  ): Promise<{ sessions: Session[]; totalCount: number }> {
+    try {
+      const reader = this.connection.reader(options);
+      const rows = (await reader(TableName.AuthTokenSession)
+        .where({ userId })
+        .orderBy("lastUsed", "desc")
+        // lastUsed is not unique, and without a tiebreaker a session could repeat or go missing between pages.
+        .orderBy("id", "asc")
+        .offset(offset)
+        .limit(limit)) as TAuthTokenSessions[];
+      const [{ count }] = await reader(TableName.AuthTokenSession)
+        .where({ userId })
+        .count<{ count: string | number }[]>("id as count");
+      return { sessions: rows.map((row) => Session.restore(row)), totalCount: Number(count) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "PageTokenSessionsByUser" });
+    }
+  }
+
   async insert({ userId, ip, userAgent }: TSessionDevice): Promise<Session> {
     try {
       const [row] = (await this.connection

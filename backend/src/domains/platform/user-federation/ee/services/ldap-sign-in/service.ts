@@ -1,6 +1,6 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TGroupManagementService, TGroupService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -140,7 +140,10 @@ export class LdapSignInService implements TLdapSignInService {
       .replaceAll("{{.UserDN}}", user.dn);
 
     if (!this.ldapClient.isValidFilter(groupSearchFilter)) {
-      throw new Error("Generated LDAP search filter is invalid.");
+      throw new RuleViolationError({
+        message:
+          "The group search filter in this organization's LDAP configuration is invalid. Ask an organization admin to fix it under SSO & Provisioning > SSO."
+      });
     }
 
     return this.ldapClient.searchGroups(ldapConfig, {

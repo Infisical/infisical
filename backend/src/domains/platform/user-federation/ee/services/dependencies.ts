@@ -227,8 +227,9 @@ export type TOidcClient = {
   // Refuses a URL with credentials in it or one resolving to an internal address, unless the instance allows them,
   // with a RuleViolationError. A host that does not resolve rejects with the resolver's error.
   assertUrlAllowed(url: string): Promise<void>;
-  // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base.
-  discoverIssuer(discoveryUrl: string): Promise<Issuer>;
+  // Fetches the provider's discovery document. `discoveryUrl` may name the document or its base. An unreachable
+  // provider is refused with a RuleViolationError that names neither the host nor what the provider sent back.
+  discoverIssuer(discoveryUrl: string, orgId: string): Promise<Issuer>;
   // Checks the endpoints the issuer names (keys, token, user info) and makes its later requests checked.
   secureIssuer(issuer: Issuer): Promise<void>;
   createClient(issuer: Issuer, metadata: ClientMetadata): Client;

@@ -26,6 +26,7 @@ import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatRequestReferenceValue, isRequestReference } from "@app/helpers/certificateConstants";
 import {
   IssuerType,
   type TCertificateProfileDefaults,
@@ -34,7 +35,7 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -119,7 +120,11 @@ const Defaults = ({ defaults }: { defaults?: TCertificateProfileDefaults | null 
     (san) =>
       [
         SAN_LABELS[san.type as SanType] ?? san.type,
-        <code key={`${san.type}-${san.value}`}>{san.value}</code>
+        isRequestReference(san.value) ? (
+          formatRequestReferenceValue(san.value)
+        ) : (
+          <code key={`${san.type}-${san.value}`}>{san.value}</code>
+        )
       ] as const
   );
   const extensions: DataListItem[] = (defaults?.customExtensions ?? []).map(
@@ -285,8 +290,7 @@ const ProfileDetail = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -398,7 +402,16 @@ const Page = () => {
       subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
     )
   )
-    return <AccessRestricted requirement="Read certificate profiles" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificateProfileActions.Read,
+            ProjectPermissionSub.CertificateProfiles
+          )
+        ]}
+      />
+    );
   return <ProfileDetail orgId={orgId} projectId={projectId} profile={profile} />;
 };
 

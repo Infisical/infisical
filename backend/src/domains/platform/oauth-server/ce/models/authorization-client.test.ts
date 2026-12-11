@@ -6,10 +6,12 @@ import { OauthGrantType } from "@app/lib/auth/oauth";
 import { AuthorizationClient } from "./authorization-client";
 import { OauthClient } from "./oauth-client";
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "./oauth-grant-refused-error";
+import { OauthServerUrls } from "./oauth-server-urls";
 import { PublicOauthClient } from "./public-oauth-client";
 
 const MCP_RESOURCE = "https://app.example.com/api/mcp";
 const CALLBACK = "https://app.example.com/callback";
+const mcpServer = () => new OauthServerUrls({ siteUrl: "https://app.example.com" });
 
 const registered = (overrides: Partial<Parameters<typeof OauthClient.restore>[0]> = {}) =>
   OauthClient.restore({
@@ -148,26 +150,40 @@ describe("AuthorizationClient.boundResourceFor", () => {
     const client = registered();
 
     // Assert
-    expect(client.boundResourceFor(MCP_RESOURCE, () => MCP_RESOURCE)).toBe(MCP_RESOURCE);
-    expect(client.boundResourceFor(`${MCP_RESOURCE}/`, () => MCP_RESOURCE)).toBe(MCP_RESOURCE);
+    expect(client.boundResourceFor(MCP_RESOURCE, mcpServer)).toBe(MCP_RESOURCE);
+    expect(client.boundResourceFor(`${MCP_RESOURCE}/`, mcpServer)).toBe(MCP_RESOURCE);
+  });
+
+  test("should bind to whichever address of the MCP server the request names", () => {
+    // Setup
+    const client = registered();
+    const withServerUrl = () =>
+      new OauthServerUrls({ siteUrl: "https://app.example.com", mcpServerUrl: "https://mcp.example.com/mcp" });
+
+    // Assert
+    expect(client.boundResourceFor("https://mcp.example.com/mcp/", withServerUrl)).toBe("https://mcp.example.com/mcp");
+    expect(client.boundResourceFor(MCP_RESOURCE, withServerUrl)).toBe(MCP_RESOURCE);
+    expect(() => client.boundResourceFor("https://other.example.com/mcp", withServerUrl)).toThrow(
+      "Unsupported resource 'https://other.example.com/mcp'. Tokens can only be issued for the Infisical MCP server, 'https://mcp.example.com/mcp'."
+    );
   });
 
   test("should bind a registered client that names no resource to none, without needing the MCP URL", () => {
     // Setup
     const client = registered();
-    const mcpResource = vi.fn(() => MCP_RESOURCE);
+    const urls = vi.fn(mcpServer);
 
     // Action
-    const bound = client.boundResourceFor(undefined, mcpResource);
+    const bound = client.boundResourceFor(undefined, urls);
 
     // Assert
     expect(bound).toBeUndefined();
-    expect(mcpResource).not.toHaveBeenCalled();
+    expect(urls).not.toHaveBeenCalled();
   });
 
   test("should refuse a public client that names no resource, telling it which to send", () => {
     // Action
-    const bind = () => publicClient().boundResourceFor(undefined, () => MCP_RESOURCE);
+    const bind = () => publicClient().boundResourceFor(undefined, mcpServer);
 
     // Assert
     expect(bind).toThrow(RuleViolationError);
@@ -178,11 +194,11 @@ describe("AuthorizationClient.boundResourceFor", () => {
 
   test("should refuse a resource other than the MCP server", () => {
     // Action
-    const bind = () => registered().boundResourceFor("https://other.example.com/api", () => MCP_RESOURCE);
+    const bind = () => registered().boundResourceFor("https://other.example.com/api", mcpServer);
 
     // Assert
     expect(bind).toThrow(
-      `Unsupported resource 'https://other.example.com/api'. The only resource tokens can be issued for is '${MCP_RESOURCE}'.`
+      `Unsupported resource 'https://other.example.com/api'. Tokens can only be issued for the Infisical MCP server, '${MCP_RESOURCE}'.`
     );
   });
 });

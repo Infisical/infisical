@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: User sessions list is paginated
+description: GET /api/v2/users/me/sessions now returns an object with sessions and totalCount, where it returned a bare array, and returns 20 sessions per call unless limit (at most 100) and offset are passed.
+action: Update scripts that call this route to read the sessions field and to page with offset and limit.

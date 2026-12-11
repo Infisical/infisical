@@ -202,8 +202,8 @@ export class SignupService implements TSignupService {
       user.markEmailVerified();
       user = await this.userStore.saveEmailVerified(user);
     } else {
-      // Starting the signup already turned an accepted account away; this is the same refusal, kept as it always was.
-      throw new Error("Invalid or expired verification request");
+      // Starting the signup already turned an accepted account away; this is the same refusal.
+      throw new RuleViolationError({ message: "Invalid or expired verification request" });
     }
 
     const token = crypto

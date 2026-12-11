@@ -126,7 +126,7 @@ export type TSubjectTokenExchangeAudit = {
 
 export type TExchangedToken = { accessToken: string; expiresIn: number; audit: TSubjectTokenExchangeAudit };
 
-export type TOauthServerUrls = { issuer: string; mcpResource: string; mcpResourceMetadata: string };
+export type TOauthServerUrls = { issuer: string; mcpResource: string; siteMcpResource: string };
 
 // A member's MCP client, as the org's connections list shows it. Its id is its session's.
 export type TMcpConnection = {
@@ -166,6 +166,10 @@ export type TOauthAuthorizationService = {
   assertOrgMcpAccess(actor: TActorContext): Promise<void>;
   // Throws when SITE_URL is not set.
   getServerUrls(): TOauthServerUrls;
+  // Whether a token bound to this resource may call the MCP endpoint: either of its addresses.
+  isMcpResource(resource: string): boolean;
+  // The protected resource metadata a 401 from the MCP endpoint points to, for a request on this host.
+  getMcpResourceMetadataUrl(requestHost: string): string;
   // The MCP clients the org's members authorized, most recently used first. Needs permission to edit org settings,
   // since it shows every member's clients and access levels.
   listMcpConnections(input: TListMcpConnectionsInput): Promise<{ connections: TMcpConnection[]; totalCount: number }>;
@@ -551,8 +555,16 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     return {
       issuer: this.urls.issuer,
       mcpResource: this.urls.mcpResource,
-      mcpResourceMetadata: this.urls.mcpResourceMetadata
+      siteMcpResource: this.urls.siteMcpResource
     };
+  }
+
+  isMcpResource(resource: string): boolean {
+    return this.urls.isMcpResource(resource);
+  }
+
+  getMcpResourceMetadataUrl(requestHost: string): string {
+    return this.urls.mcpResourceMetadataFor(requestHost);
   }
 
   async listMcpConnections({
@@ -701,7 +713,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
   ): string | undefined {
     client.assertGrantEnabled(OauthGrantType.AuthorizationCode);
     client.assertRedirectUriRegistered(redirectUri);
-    return client.boundResourceFor(resource, () => this.urls.mcpResource);
+    return client.boundResourceFor(resource, () => this.urls);
   }
 
   // A public client's metadata document is fetched on every authorization request rather than cached: the user is in

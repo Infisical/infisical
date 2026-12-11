@@ -7,6 +7,8 @@ import type {
   TPerformSecretApprovalRequestMerge,
   TSecretApprovalRequest,
   TSecretApprovalRequestCount,
+  TSubmitSecretApprovalAutoApprovalDTO,
+  TSubmitSecretApprovalAutoApprovalResponse,
   TUpdateSecretApprovalRequestStatusDTO,
   TUpdateSecretApprovalReviewStatusDTO
 } from "@app/hooks/api/secretApprovalRequest/types";
@@ -43,6 +45,10 @@ export type SecretsChangeRequestsAdapter = {
   useReviewApprovalRequest: V4Mutation<TUpdateSecretApprovalReviewStatusDTO>;
   useUpdateApprovalRequestStatus: V4Mutation<TUpdateSecretApprovalRequestStatusDTO>;
   useMergeApprovalRequest: V4Mutation<TPerformSecretApprovalRequestMerge>;
+  useSubmitAutoApproval: V4Mutation<
+    TSubmitSecretApprovalAutoApprovalDTO,
+    TSubmitSecretApprovalAutoApprovalResponse
+  >;
   useBulkActOnApprovalRequests: V4Mutation<
     TBulkActOnSecretApprovalRequestsDTO,
     TBulkChangeRequestResult[]

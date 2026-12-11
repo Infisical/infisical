@@ -3,6 +3,7 @@ import { OauthGrantType } from "@app/lib/auth/oauth";
 import { removeTrailingSlash } from "@app/lib/fn";
 
 import { OauthGrantRefusalCode, OauthGrantRefusedError } from "./oauth-grant-refused-error";
+import { OauthServerUrls } from "./oauth-server-urls";
 import { RedirectUri } from "./redirect-uri";
 
 const SESSION_USER_AGENT_PREFIX = "Infisical OAuth - ";
@@ -81,27 +82,31 @@ export abstract class AuthorizationClient {
     }
   }
 
-  // The resource (RFC 8707) a token is bound to: the MCP server, the only one there is, or none for a registered client
-  // that names nothing. `mcpResource` is a function because building it needs SITE_URL, which only a request that
-  // reaches this far has to have set.
-  boundResourceFor(requested: string | undefined, mcpResource: () => string): string | undefined {
+  // The resource (RFC 8707) a token is bound to: the MCP server, at whichever of its addresses the client named, or none
+  // for a registered client that names nothing. `mcpServer` is a function because building its URLs needs SITE_URL,
+  // which only a request that reaches this far has to have set.
+  boundResourceFor(
+    requested: string | undefined,
+    mcpServer: () => Pick<OauthServerUrls, "mcpResource" | "isMcpResource">
+  ): string | undefined {
     if (requested === undefined) {
       // No admin reviewed a public client, so the MCP server is the only thing it can be granted.
       if (this.orgId === null) {
         throw new RuleViolationError({
-          message: `This application can only be given access to the Infisical MCP server, and its request does not name it. The application must send 'resource=${mcpResource()}'.`
+          message: `This application can only be given access to the Infisical MCP server, and its request does not name it. The application must send 'resource=${mcpServer().mcpResource}'.`
         });
       }
       return undefined;
     }
 
-    const resource = mcpResource();
-    if (removeTrailingSlash(requested) !== resource) {
+    const urls = mcpServer();
+    if (!urls.isMcpResource(requested)) {
       throw new RuleViolationError({
-        message: `Unsupported resource '${requested}'. The only resource tokens can be issued for is '${resource}'.`
+        message: `Unsupported resource '${requested}'. Tokens can only be issued for the Infisical MCP server, '${urls.mcpResource}'.`
       });
     }
 
-    return resource;
+    // The token is bound to the address the client connected to, since both are accepted.
+    return removeTrailingSlash(requested);
   }
 }

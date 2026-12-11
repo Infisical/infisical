@@ -21,7 +21,10 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { ProjectPermissionCertificateAuthorityActions } from "@app/context/ProjectPermissionContext/types";
+import {
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 import {
   caStatusToNameMap,
   caTypeToNameMap,
@@ -34,7 +37,7 @@ import type {
 } from "@app/hooks/api/ca/types";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
-import { AccessRestricted, ListToolbar } from "../../access/ui";
+import { AccessRestricted, ListToolbar, projectPermission } from "../../access/ui";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -495,7 +498,16 @@ const CertificateAuthoritiesScreen = () => {
             )
           }
         />
-        {readBlocked && <AccessRestricted requirement="Read access to certificate authorities" />}
+        {readBlocked && (
+          <AccessRestricted
+            missing={[
+              projectPermission(
+                ProjectPermissionCertificateAuthorityActions.Read,
+                ProjectPermissionSub.CertificateAuthorities
+              )
+            ]}
+          />
+        )}
         {!readBlocked && tab === "internal" && <InternalCas orgId={orgId} projectId={projectId} />}
         {!readBlocked && tab === "external" && <ExternalCas orgId={orgId} projectId={projectId} />}
       </Stack>

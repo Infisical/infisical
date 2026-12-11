@@ -59,7 +59,7 @@ import {
 } from "../roles/permissions-model";
 import { RuleTable } from "../roles/rule-table";
 import { errorMessage, failed, readableFailure, saved } from "../toast";
-import { Gate, RESTRICTED } from "../ui";
+import { RESTRICTED } from "../ui";
 import { DurationBadge, DurationPicker, type GrantDraft, permanent } from "./temporary-access";
 
 export type PrivilegeTarget =
@@ -598,8 +598,7 @@ export const AdditionalPrivilegesSection = ({
       row.isLinkedToAccessApproval ? (
         <DropdownMenuItem
           variant="destructive"
-          disabled={Boolean(revokeReason(row))}
-          description={revokeReason(row)}
+          disabledReason={revokeReason(row)}
           onSelect={() => setRemoving({ privilege: row, revoke: true })}
         >
           <Icon icon={BanIcon} />
@@ -608,8 +607,7 @@ export const AdditionalPrivilegesSection = ({
       ) : (
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
           onSelect={() => setRemoving({ privilege: row, revoke: false })}
         >
           <Icon name="trash" />
@@ -626,16 +624,16 @@ export const AdditionalPrivilegesSection = ({
         title="Additional privileges"
         action={
           readOnly ? undefined : (
-            <Gate allowed={canEdit}>
-              <Button
-                variant="accent"
-                icon="plus"
-                disabled={!canEdit || Boolean(query.error)}
-                onClick={() => setEditing({ key: Date.now() })}
-              >
-                Add privilege
-              </Button>
-            </Gate>
+            <Button
+              variant="accent"
+              icon="plus"
+              disabledReason={
+                (!canEdit && RESTRICTED) || (query.error ? "Couldn't load privileges" : undefined)
+              }
+              onClick={() => setEditing({ key: Date.now() })}
+            >
+              Add privilege
+            </Button>
           )
         }
       >

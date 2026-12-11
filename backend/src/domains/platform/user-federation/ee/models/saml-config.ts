@@ -143,8 +143,8 @@ export class SamlConfig {
     { secretsChanged, hasCertificate }: { secretsChanged: boolean; hasCertificate: boolean }
   ): { connectionChanged: boolean; enforcementMustBeDisabled: boolean } {
     const current = this.record;
-    // Without a new provider the current one isn't rechecked, as before.
-    if (patch.enableGroupSync && patch.authProvider && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(patch.authProvider)) {
+    const authProvider = patch.authProvider ?? current.authProvider;
+    if (patch.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
       throw new RuleViolationError({ message: GROUP_SYNC_UNSUPPORTED });
     }
     if ((patch.isActive ?? current.isActive) && !hasCertificate) {
@@ -163,6 +163,10 @@ export class SamlConfig {
 
     const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
     this.record = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
+    // Moving to a provider that sends no group claims turns off group sync left on from the previous one.
+    if (this.record.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
+      this.record.enableGroupSync = false;
+    }
     this.lastUsedReset = this.lastUsedReset || connectionChanged;
     return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };
   }

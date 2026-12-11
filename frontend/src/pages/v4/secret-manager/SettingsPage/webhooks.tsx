@@ -12,6 +12,7 @@ import {
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -61,7 +62,7 @@ import {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { dismissToast, saved, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 
 const eventLabel = (event: WebhookEvent) => {
@@ -226,7 +227,7 @@ const AddWebhookSheet = ({
                 />
               </Field>
               <Field wide label="Environment" error={issues?.environment?.[0]}>
-                <Select
+                <Combobox
                   label="Environment"
                   placeholder="Select an environment"
                   value={draft.environment}
@@ -324,7 +325,11 @@ const EditEventsDialog = ({ webhook, onClose }: { webhook: TWebhook; onClose: ()
             </DialogHeader>
             <EventsField value={events} onChange={setEvents} />
             <DialogFooter>
-              <Button variant="outline" disabled={pending} onClick={onClose}>
+              <Button
+                variant="outline"
+                disabledReason={pending ? "Wait for the save to finish" : undefined}
+                onClick={onClose}
+              >
                 Cancel
               </Button>
               <Button type="submit" variant="accent" loading={pending}>
@@ -396,7 +401,11 @@ export const WebhooksSettings = () => {
 
   if (permissionPending) return <Card title="Webhooks" />;
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks))
-    return <AccessRestricted requirement="read Webhooks" />;
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks)]}
+      />
+    );
 
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Webhooks);
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Webhooks);
@@ -483,16 +492,16 @@ export const WebhooksSettings = () => {
     renderMenu: (webhook) => (
       <>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
+
           onSelect={() => test(webhook)}
         >
           <Icon name="send" />
           Send test
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabled={!canEdit}
-          description={canEdit ? undefined : RESTRICTED}
+          disabledReason={canEdit ? undefined : RESTRICTED}
+
           onSelect={() => toggle(webhook)}
         >
           <Icon name={webhook.isDisabled ? "check-c" : "minus"} />
@@ -501,8 +510,8 @@ export const WebhooksSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabled={!canDelete}
-          description={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? undefined : RESTRICTED}
+
           onSelect={() => setDeleting(webhook)}
         >
           <Icon name="trash" />

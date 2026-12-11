@@ -12,7 +12,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto as appCrypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { ExecutionError, ResourceLockedError } from "@app/lib/red-lock";
-import { CertKeyAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
 import { buildExternalCaSigner, buildLocalCaSigner } from "./ca-signer";
@@ -28,6 +28,8 @@ import {
   extractDnParts,
   getActiveCaCertificate,
   getCrlNumber,
+  keyAlgorithmToAlgCfg,
+  keyAlgorithmToDefaultSignatureAlgorithm,
   rebuildCaCrl,
   rebuildCaCrlAfterChange,
   signatureAlgorithmToAlgCfg
@@ -238,6 +240,15 @@ describe("signatureAlgorithmToAlgCfg", () => {
   });
 });
 
+describe("keyAlgorithmToDefaultSignatureAlgorithm", () => {
+  it.each(Object.values(CertKeyAlgorithm))("names the algorithm a %s CA signs with by default", (keyAlgorithm) => {
+    const signatureAlgorithm = keyAlgorithmToDefaultSignatureAlgorithm(keyAlgorithm);
+
+    expect(Object.values(CertSignatureAlgorithm)).toContain(signatureAlgorithm);
+    expect(signatureAlgorithmToAlgCfg(signatureAlgorithm, keyAlgorithm)).toEqual(keyAlgorithmToAlgCfg(keyAlgorithm));
+  });
+});
+
 describe("buildCrlDistributionPointUrls", () => {
   const managedUrl = "https://infisical.example.com/api/v1/cert-manager/crl/123/der";
 
@@ -311,6 +322,14 @@ describe("createDistinguishedName", () => {
   it("should omit DC RDNs when no domain components are provided", () => {
     const dn = createDistinguishedName({ commonName: "host" });
     expect(dn).toBe("CN=host");
+  });
+
+  it("should keep a value starting with # literal instead of decoding it as DER", () => {
+    const hexDerOfWildcard = "#0c0d2a2e6578616d706c652e636f6d";
+    const dn = createDistinguishedName({ commonName: hexDerOfWildcard, organization: "#Acme" });
+    const encoded = new x509.Name(new x509.Name(dn).toArrayBuffer());
+    expect(encoded.getField("CN")).toEqual([hexDerOfWildcard]);
+    expect(encoded.getField("O")).toEqual(["#Acme"]);
   });
 });
 

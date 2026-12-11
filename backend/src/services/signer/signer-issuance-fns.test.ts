@@ -1,11 +1,12 @@
 import { webcrypto } from "node:crypto";
 
 import * as x509 from "@peculiar/x509";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { asNonSharedBuffer } from "@app/lib/fn";
 
-import { assertHsmKeyMatchesCertificate } from "./signer-issuance-fns";
+import { ExternalCaPendingError } from "../certificate-common/certificate-request-errors";
+import { assertHsmKeyMatchesCertificate, orderWhileExternalCaPending } from "./signer-issuance-fns";
 
 type TCase = {
   name: string;
@@ -163,5 +164,43 @@ describe.each(CASES)("assertHsmKeyMatchesCertificate: $name", (testCase) => {
         { ...input, certificate }
       )
     ).rejects.toThrow("does not match the certificate's public key");
+  });
+});
+
+describe("orderWhileExternalCaPending", () => {
+  const stillPending = (waitLimitMs: number) =>
+    new ExternalCaPendingError({
+      message: "Waiting for the CA",
+      timeoutMessage: "The CA did not issue in time",
+      waitLimitMs
+    });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("checks again with the vendor id from the submission until the CA issues", async () => {
+    vi.useFakeTimers();
+    const order = vi
+      .fn()
+      .mockImplementationOnce(async (_resume: unknown, onSubmitted: (submission: object) => Promise<void>) => {
+        await onSubmitted({ certificateArn: "arn:pca/certificate/1" });
+        throw stillPending(60_000);
+      })
+      .mockResolvedValueOnce("issued");
+
+    const result = orderWhileExternalCaPending(order);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(result).resolves.toBe("issued");
+    expect(order.mock.calls[1][0]).toEqual({ certificateArn: "arn:pca/certificate/1" });
+  });
+
+  it("fails with the CA's timeout message once its wait limit has passed", async () => {
+    vi.useFakeTimers();
+    const order = vi.fn().mockRejectedValue(stillPending(25_000));
+
+    const assertion = expect(orderWhileExternalCaPending(order)).rejects.toThrow("The CA did not issue in time");
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await assertion;
   });
 });

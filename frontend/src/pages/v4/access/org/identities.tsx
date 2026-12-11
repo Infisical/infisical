@@ -59,9 +59,10 @@ import { projectBase } from "../../shell/navigation";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
+import { DELETE_PROTECTED } from "../project/identity-common";
 import { formatDateTime } from "../roles";
 import { failed, saved } from "../toast";
-import { Gate, Muted, RoleBadges, type Sort, RESTRICTED } from "../ui";
+import { Muted, RoleBadges, type Sort, RESTRICTED } from "../ui";
 import {
   type AuthIdentity,
   AuthMethodFormSheet,
@@ -166,11 +167,7 @@ const AuthMethodsSubmenu = ({
             {locked.has(method) && <Icon name="lock" />}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem
-          disabled={!canEditAuth}
-          description={canEditAuth ? undefined : RESTRICTED}
-          onSelect={onAdd}
-        >
+        <DropdownMenuItem disabledReason={canEditAuth ? undefined : RESTRICTED} onSelect={onAdd}>
           <Icon name="plus" />
           Add auth method
         </DropdownMenuItem>
@@ -423,8 +420,7 @@ export const OrgIdentitiesTab = () => {
       ) : (
         <>
           <DropdownMenuItem
-            disabled={!canEdit}
-            description={canEdit ? undefined : RESTRICTED}
+            disabledReason={canEdit ? undefined : RESTRICTED}
             onSelect={() => openDetail(row)}
           >
             <Icon name="pencil" />
@@ -441,8 +437,10 @@ export const OrgIdentitiesTab = () => {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            disabled={!canDelete || (isOwned(row) && row.identity.hasDeleteProtection)}
-            description={canDelete ? undefined : RESTRICTED}
+            disabledReason={
+              (!canDelete && RESTRICTED) ||
+              (isOwned(row) && row.identity.hasDeleteProtection ? DELETE_PROTECTED : undefined)
+            }
             onSelect={() => setDeleting(row)}
           >
             <Icon name="trash" />
@@ -494,16 +492,14 @@ export const OrgIdentitiesTab = () => {
                   { value: "all", label: "All", count: allCount }
                 ]}
               />
-              <Gate allowed={canCreate}>
-                <Button
-                  variant="accent"
-                  icon="plus"
-                  disabled={!canCreate}
-                  onClick={() => setCreating(true)}
-                >
-                  {isSubOrg ? "Add" : "Create"}
-                </Button>
-              </Gate>
+              <Button
+                variant="accent"
+                icon="plus"
+                disabledReason={canCreate ? undefined : RESTRICTED}
+                onClick={() => setCreating(true)}
+              >
+                {isSubOrg ? "Add" : "Create"}
+              </Button>
             </>
           }
         />

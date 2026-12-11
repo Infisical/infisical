@@ -19,6 +19,7 @@ import {
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -43,7 +44,6 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -111,7 +111,7 @@ const homeRoute = (type: ProjectType) => {
   if (type === ProjectType.KMS)
     return v4Path("/organizations/$orgId/projects/kms/$projectId/overview");
   if (type === ProjectType.AgentVault)
-    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
+    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId");
   return v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 };
 
@@ -346,7 +346,12 @@ const NoProjects = ({
       icon={productOf(projectType).folder}
       title={`No ${productOf(projectType).label} projects yet`}
       actions={
-        <Button variant="outline" icon="plus" disabled={!canCreate} onClick={onCreate}>
+        <Button
+          variant="outline"
+          icon="plus"
+          disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+          onClick={onCreate}
+        >
           Create project
         </Button>
       }
@@ -640,11 +645,10 @@ const AllProjects = ({
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
-            disabled
-            description={
+            disabledReason={
               project.isDirectMember
-                ? "Ask a project admin to upgrade this project first."
-                : "You have access through a group. Ask a group admin to remove your access."
+                ? "Ask a project admin to upgrade this project first"
+                : "You have access through a group. Ask a group admin to remove your access"
             }
           >
             <Icon name="x" />
@@ -949,14 +953,12 @@ const TemplateField = ({
   return (
     <Field
       label="Project template"
-      description={
-        disabledReason || "Provisions the project with the template's environments and roles."
-      }
+      description="Provisions the project with the template's environments and roles."
       wide
     >
-      <Select
+      <Combobox
         label="Project template"
-        disabled={Boolean(disabledReason)}
+        disabledReason={disabledReason}
         options={
           ofType.length
             ? ofType.map((template) => ({ value: template.name, label: template.name }))
@@ -1145,7 +1147,12 @@ const ProjectTypeContent = ({
     onCreate: startCreate
   };
   const newProject = (
-    <Button variant="accent" icon="plus" disabled={!canCreate} onClick={startCreate}>
+    <Button
+      variant="accent"
+      icon="plus"
+      disabledReason={canCreate ? undefined : "You don't have permission to create projects"}
+      onClick={startCreate}
+    >
       New project
     </Button>
   );
@@ -1155,15 +1162,7 @@ const ProjectTypeContent = ({
         <PageHeader
           title={productOf(projectType).label}
           description={productOf(projectType).blurb}
-          actions={
-            canCreate ? (
-              newProject
-            ) : (
-              <Tooltip content="You don't have permission to create projects">
-                <span>{newProject}</span>
-              </Tooltip>
-            )
-          }
+          actions={newProject}
         />
         {listView === ProjectListView.AllProjects && canRequestAccess ? (
           <AllProjects {...props} />

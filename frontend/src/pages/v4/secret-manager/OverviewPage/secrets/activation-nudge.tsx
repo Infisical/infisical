@@ -14,6 +14,7 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isValidEmail, MAX_INVITE_EMAILS, normalizeEmail } from "@app/helpers/email";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import type { SecretsActivationProperties } from "@app/lib/analytics/events";
@@ -125,9 +126,13 @@ const useInvite = (
 
 const useDefaultRole = (projectId: string) => {
   const { assignable, rolesPending } = useMemberRoleAccess(projectId);
+  const project = useV4Adapter("access").useProject(projectId).data;
   const role = useMemo(
-    () => assignable.find((entry) => entry.slug === "member") ?? assignable[0],
-    [assignable]
+    () =>
+      findProjectDefaultRole(assignable, project) ??
+      assignable.find((entry) => entry.slug === "member") ??
+      assignable[0],
+    [assignable, project]
   );
   return { assignable, role, rolesPending };
 };
@@ -292,6 +297,11 @@ function InviteMembersCard({
     }
   };
 
+  let sendBlock: string | undefined;
+  if (!role)
+    sendBlock = rolesPending
+      ? "Wait for project roles to load"
+      : "You can't assign a project role here";
   let roleDescription: string | undefined;
   if (rolesPending) roleDescription = "Loading project roles...";
   else if (role) roleDescription = `Invited teammates join this project as ${role.name}.`;
@@ -314,14 +324,19 @@ function InviteMembersCard({
             icon={XIcon}
             iconOnly
             aria-label="Dismiss"
-            disabled={pending}
+            disabledReason={pending ? "Wait for the invites to send" : undefined}
             onClick={success ? close : dismiss}
           />
         }
         footer={
           success ? undefined : (
             <div className={styles.actions}>
-              <Button variant="ghost" size="sm" disabled={pending} onClick={dismiss}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabledReason={pending ? "Wait for the invites to send" : undefined}
+                onClick={dismiss}
+              >
                 Not now
               </Button>
               <Button
@@ -329,7 +344,7 @@ function InviteMembersCard({
                 size="sm"
                 icon={SendHorizontalIcon}
                 loading={pending}
-                disabled={!role}
+                disabledReason={sendBlock}
                 onClick={submit}
               >
                 Send invites

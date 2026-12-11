@@ -138,6 +138,28 @@ export const describeSessionStoreContract = (name: string, setup: () => Promise<
       expect(found?.accessVersion).toBe(1);
     });
 
+    test("should page a user's sessions most recently used first, with ties in a stable order", async () => {
+      // Setup
+      const { sessionStore, newUser, setLastUsed } = await setup();
+      const [userId, otherUserId] = await Promise.all([newUser(), newUser()]);
+      const sameTime = new Date(Date.now() - 60_000);
+      const sessions = await Promise.all(["a", "b", "c"].map((agent) => sessionStore.insert(device(userId, agent))));
+      await Promise.all(sessions.map((session) => setLastUsed(session.id, sameTime)));
+      const newest = await sessionStore.insert(device(userId, "newest"));
+      await sessionStore.insert(device(otherUserId));
+
+      // Action
+      const first = await sessionStore.pageByUser(userId, { offset: 0, limit: 2 });
+      const second = await sessionStore.pageByUser(userId, { offset: 2, limit: 2 });
+
+      // Assert
+      const tied = sessions.map((session) => session.id).sort();
+      expect(first.sessions.map((session) => session.id)).toEqual([newest.id, tied[0]]);
+      expect(second.sessions.map((session) => session.id)).toEqual([tied[1], tied[2]]);
+      expect(first.totalCount).toBe(4);
+      expect(second.totalCount).toBe(4);
+    });
+
     test("should delete one session, a user's sessions, or every session of a user agent", async () => {
       // Setup
       const { sessionStore, newUser } = await setup();

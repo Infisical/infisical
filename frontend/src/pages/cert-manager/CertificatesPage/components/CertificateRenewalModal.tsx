@@ -1080,6 +1080,7 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
             <SubjectAltNamesField
               control={control}
               allowedSanTypes={selectableSanTypes}
+              allowsWildcards={policyData?.allowWildcardCertificates !== false}
               error={
                 nameRemovalError ??
                 (formState.errors as { subjectAltNames?: { message?: string } }).subjectAltNames

@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { List, ListRow } from "@infisical/cipher/ui/list";
-import { Select } from "@infisical/cipher/ui/select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { TableIcon } from "lucide-react";
 
@@ -50,9 +50,8 @@ export const ExplorerSidebar = ({
         {isLoadingSchemas ? (
           <Skeleton style={{ height: "var(--cipher-size-control-sm)" }} />
         ) : (
-          <Select
-            aria-label="Schema"
-            size="sm"
+          <Combobox
+            label="Schema"
             icon="layout-grid"
             value={selectedSchema}
             disabled={disabled}

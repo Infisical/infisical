@@ -281,6 +281,19 @@ describe("ScimUserService.createUser", () => {
     expect(scim.mailer.sent).toEqual([]);
   });
 
+  test("should not mail the invitation again to someone who is already an active member", async () => {
+    // Setup
+    const scim = buildScim();
+    scim.seedMember({ email: "ada@example.com", externalId: "ada-idp", isActive: true });
+
+    // Action
+    const { user } = await scim.scimUserService.createUser(input);
+
+    // Assert
+    expect(user).toMatchObject({ active: true });
+    expect(scim.mailer.sent).toEqual([]);
+  });
+
   test("should read the membership it just provisioned from the primary", async () => {
     // Setup
     const scim = buildScim();

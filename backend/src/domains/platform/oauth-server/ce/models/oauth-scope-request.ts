@@ -7,15 +7,18 @@ import { OauthScope } from "@app/lib/auth/oauth-scopes";
 const SCOPE_CATALOG: Record<OauthScope, { description: string; mcpOnly: boolean }> = {
   [OauthScope.SecretsDescribe]: {
     description:
-      "See projects, environments, folders, secret imports, secrets, insights and audit logs, without secret values",
+      "See projects, environments, folders, secret imports, secrets, dynamic secrets, insights and audit logs, without secret values",
     mcpOnly: true
   },
   [OauthScope.SecretsWrite]: {
     description:
-      "Create, change and delete secrets, environments and secret imports, create folders, and create projects",
+      "Create, change and delete secrets, environments, secret imports and dynamic secrets, attach gateways to dynamic secrets, create, renew and revoke dynamic secret leases, create folders, and create projects",
     mcpOnly: true
   },
-  [OauthScope.SecretsRead]: { description: "Read secrets, folders, imports, insights, and audit logs", mcpOnly: false }
+  [OauthScope.SecretsRead]: {
+    description: "Read secrets, folders, imports, insights, and audit logs, and list dynamic secrets",
+    mcpOnly: false
+  }
 };
 
 const isCatalogScope = (value: string): value is OauthScope =>

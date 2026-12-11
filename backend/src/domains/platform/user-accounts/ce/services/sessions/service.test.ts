@@ -739,18 +739,20 @@ describe("SessionService sessions", () => {
     const first = await sessionService.findOrCreateSession(device);
     const again = await sessionService.findOrCreateSession(device);
     const cli = await sessionService.createSession({ ...device, userAgent: "cli" });
+    const page = { offset: 0, limit: 20 };
 
     // Action
-    const listed = await sessionService.listSessions(user.id);
+    const listed = await sessionService.listSessions(user.id, page);
     await sessionService.revokeSession({ userId: user.id, id: cli.id });
-    const afterOne = await sessionService.listSessions(user.id);
+    const afterOne = await sessionService.listSessions(user.id, page);
     await sessionService.revokeAllSessions(user.id);
 
     // Assert
     expect(again.id).toBe(first.id);
-    expect(listed).toHaveLength(2);
-    expect(afterOne.map((session) => session.id)).toEqual([first.id]);
-    expect(await sessionService.listSessions(user.id)).toEqual([]);
+    expect(listed.sessions).toHaveLength(2);
+    expect(listed.totalCount).toBe(2);
+    expect(afterOne.sessions.map((session) => session.id)).toEqual([first.id]);
+    expect(await sessionService.listSessions(user.id, page)).toEqual({ sessions: [], totalCount: 0 });
   });
 });
 
@@ -844,7 +846,7 @@ describe("SessionService.within", () => {
 
     // Assert
     await expect(result).rejects.toThrow("the caller's next write failed");
-    expect(await sessionService.listSessions(user.id)).toEqual([]);
+    expect((await sessionService.listSessions(user.id, { offset: 0, limit: 20 })).sessions).toEqual([]);
   });
 });
 

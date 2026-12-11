@@ -87,7 +87,11 @@ export function CommentForm({
         <Button type="button" variant="ghost" size="xs" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" size="xs" disabled={draft === comment}>
+        <Button
+          type="submit"
+          size="xs"
+          disabledReason={draft === comment ? "No changes to save" : undefined}
+        >
           Save comment
         </Button>
       </Inline>
@@ -149,7 +153,13 @@ export function TagForm({
           Close
         </Button>
         {canEdit && (
-          <Button type="submit" size="xs" disabled={JSON.stringify(draft) === JSON.stringify(tags)}>
+          <Button
+            type="submit"
+            size="xs"
+            disabledReason={
+              JSON.stringify(draft) === JSON.stringify(tags) ? "No changes to save" : undefined
+            }
+          >
             Save tags
           </Button>
         )}
@@ -252,7 +262,9 @@ export function MetadataForm({
                 size="icon-sm"
                 icon="trash"
                 iconOnly
-                disabled={!canEdit}
+                disabledReason={
+                  canEdit ? undefined : "You don't have permission to edit metadata on this secret"
+                }
                 onClick={() =>
                   setEntries((current) => current.filter((item) => item.id !== entry.id))
                 }
@@ -288,7 +300,7 @@ export function MetadataForm({
           Close
         </Button>
         {canEdit && (
-          <Button type="submit" size="xs" disabled={!dirty}>
+          <Button type="submit" size="xs" disabledReason={dirty ? undefined : "No changes to save"}>
             Save metadata
           </Button>
         )}
@@ -312,14 +324,14 @@ const tomorrow = () => {
 function DateButton({
   id,
   value,
-  disabled,
+  disabledReason,
   invalid,
   align,
   onChange
 }: {
   id: string;
   value?: Date;
-  disabled: boolean;
+  disabledReason?: string;
   invalid: boolean;
   align: "start" | "end";
   onChange: (value?: Date) => void;
@@ -333,7 +345,7 @@ function DateButton({
           type="button"
           variant="outline"
           icon="calendar"
-          disabled={disabled}
+          disabledReason={disabledReason}
           aria-invalid={invalid || undefined}
           className={styles.dateButton}
         >
@@ -479,7 +491,7 @@ function ScheduleFields({
               id="reminder-start-date"
               align="end"
               value={form.fromDate}
-              disabled={!canEdit}
+              disabledReason={canEdit ? undefined : "You don't have permission to manage reminders"}
               invalid={Boolean(errors.fromDate)}
               onChange={(fromDate) => patch({ fromDate })}
             />
@@ -491,7 +503,7 @@ function ScheduleFields({
             id="reminder-date"
             align="start"
             value={form.nextReminderDate}
-            disabled={!canEdit}
+            disabledReason={canEdit ? undefined : "You don't have permission to manage reminders"}
             invalid={Boolean(errors.nextReminderDate)}
             onChange={(nextReminderDate) => patch({ nextReminderDate })}
           />
@@ -713,7 +725,7 @@ export function ReminderSheet({
               size="sm"
               icon="trash"
               loading={pending === "delete"}
-              disabled={Boolean(pending)}
+              disabledReason={pending === "save" ? "Wait for the save to finish" : undefined}
               onClick={() => run("delete", () => onSave(undefined))}
             >
               Delete

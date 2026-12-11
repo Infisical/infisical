@@ -17,7 +17,7 @@ import {
 } from "@infisical/cipher/ui/data-table";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
@@ -28,6 +28,7 @@ import {
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
@@ -40,14 +41,13 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
-import { DateCell, ServiceIcon } from "./shared";
+import { DateCell, descriptionLine, ServiceIcon, useFittingCount } from "./shared";
 
 import css from "./resources.module.css";
 
 const detailRoute = v4Path(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 );
-const HOSTS_SHOWN = 2;
 const BUNDLES_SHOWN = 2;
 
 export type TListedService = TAgentVaultService & {
@@ -65,20 +65,38 @@ const Overflow = ({ shown, hidden }: { shown: ReactNode; hidden: string[] }) => 
   </Inline>
 );
 
+// Hosts that would be cut off move into "+N"; the first always shows, truncated only when it alone is too long.
+const HostList = ({ hosts }: { hosts: string[] }) => {
+  const { rowRef, measureRef, count } = useFittingCount(false, hosts.length, hosts);
+  const shown = hosts.slice(0, count).join(", ");
+  const hidden = hosts.slice(count);
+  return (
+    <Inline ref={rowRef} gap={8} align="center" wrap={false} className={css.fitRow}>
+      <Meta mono truncate title={hosts.join(", ")}>
+        {shown}
+      </Meta>
+      {hidden.length > 0 && (
+        <InlineItem shrink={false}>
+          <Tooltip content={hidden.join(", ")}>
+            <Meta tabIndex={0}>+{hidden.length}</Meta>
+          </Tooltip>
+        </InlineItem>
+      )}
+      <div ref={measureRef} className={css.fitMeasure} aria-hidden inert>
+        {hosts.map((host, index) => (
+          <Meta key={host} mono>
+            {index < hosts.length - 1 ? `${host},` : host}
+          </Meta>
+        ))}
+        <Meta>+{hosts.length}</Meta>
+      </div>
+    </Inline>
+  );
+};
+
 const Target = ({ service }: { service: TAgentVaultService }) => {
   if (service.type === AgentVaultServiceType.Http) {
-    const hosts = displayHostPattern(service.hostPattern).split(", ");
-    const shown = hosts.slice(0, HOSTS_SHOWN).join(", ");
-    return (
-      <Overflow
-        shown={
-          <Meta mono title={shown}>
-            {shown}
-          </Meta>
-        }
-        hidden={hosts.slice(HOSTS_SHOWN)}
-      />
-    );
+    return <HostList hosts={displayHostPattern(service.hostPattern).split(", ")} />;
   }
   const target =
     service.type === AgentVaultServiceType.Mcp
@@ -156,7 +174,8 @@ export const ServicesTable = ({
   empty,
   pagination,
   onEdit,
-  onSetUp
+  onSetUp,
+  fromAllView = false
 }: {
   orgId: string;
   projectId: string;
@@ -170,6 +189,7 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  fromAllView?: boolean;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const deleteService = resources.useDeleteService(projectId);
@@ -199,13 +219,9 @@ export const ServicesTable = ({
           <span title={service.name} className={css.name}>
             {service.name}
           </span>
-          {service.description && (
-            <Meta mono={false} title={service.description} className={css.description}>
-              {service.description}
-            </Meta>
-          )}
         </Inline>
       ),
+      secondary: (service) => descriptionLine(service.description, css.afterServiceIcon),
       badges: renderNameBadges
     },
     {
@@ -240,6 +256,7 @@ export const ServicesTable = ({
                       <Link
                         to={detailRoute}
                         params={{ orgId, projectId, accessBundleId: bundle.id }}
+                        search={fromAllView ? allResourcesSearch : undefined}
                         onClick={(event) => event.stopPropagation()}
                       >
                         {bundle.name}

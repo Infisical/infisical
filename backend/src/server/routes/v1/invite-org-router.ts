@@ -37,7 +37,7 @@ export const registerInviteOrgRouter = async (
           .transform((val) => unique(val.map((el) => sanitizeEmail(el)))),
         organizationId: z.string().trim(),
         organizationRoleSlug: z.string().default(OrgMembershipRole.Member),
-        // Signup-created projects the invitees get member access to.
+        // Signup-created projects the invitees join, each with that project's default role.
         projectIds: z.string().trim().array().max(5).optional(),
         // Grants membership on the org's consolidated PAM project (PAM has no signup-created project).
         grantPamAccess: z.boolean().optional()
@@ -137,7 +137,7 @@ export const registerInviteOrgRouter = async (
               continue;
             }
 
-            const { memberships } = await server.services.membershipUser.createMembership({
+            const { memberships, roles } = await server.services.membershipUser.createMembership({
               actor: req.actor,
               scopeData: {
                 scope: AccessScope.Project,
@@ -146,7 +146,7 @@ export const registerInviteOrgRouter = async (
               },
               data: {
                 usernames: req.body.inviteeEmails,
-                roles: [{ isTemporary: false, role: ProjectMembershipRole.Member }]
+                roles: []
               }
             });
 
@@ -162,7 +162,8 @@ export const registerInviteOrgRouter = async (
                       userId: actorUserId || "",
                       membershipId: id,
                       email: ""
-                    }))
+                    })),
+                    roles: roles.map(({ role }) => role)
                   }
                 }
               });

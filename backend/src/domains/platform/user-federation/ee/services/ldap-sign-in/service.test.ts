@@ -281,7 +281,12 @@ describe("LdapSignInService.findUserGroups", () => {
     const result = service.findUserGroups(loginConfig(), { uid: "alice)(uid=*", dn: "uid=alice" });
 
     // Assert
-    await expect(result).rejects.toThrow(new Error("Generated LDAP search filter is invalid."));
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "The group search filter in this organization's LDAP configuration is invalid. Ask an organization admin to fix it under SSO & Provisioning > SSO."
+      })
+    );
     expect(ldapClient.searchGroups).not.toHaveBeenCalled();
   });
 });

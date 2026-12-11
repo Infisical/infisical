@@ -65,7 +65,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { DateCell } from "../resources/shared";
+import { DateCell, descriptionLine } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -371,7 +371,13 @@ const ProxySettingsDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+          <Button
+            variant="ghost"
+            disabledReason={
+              pending ? `Wait for the proxy to ${proxy ? "save" : "be created"}` : undefined
+            }
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
           <Button variant="accent" type="submit" form="agent-vault-proxy" loading={pending}>
@@ -567,17 +573,11 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       minWidth: 200,
       text: (proxy) => proxy.name,
       render: (proxy) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <span title={proxy.name} className={css.name}>
-            {proxy.name}
-          </span>
-          {proxy.description && (
-            <Meta mono={false} title={proxy.description} className={css.description}>
-              {proxy.description}
-            </Meta>
-          )}
-        </Inline>
-      )
+        <span title={proxy.name} className={css.name}>
+          {proxy.name}
+        </span>
+      ),
+      secondary: (proxy) => descriptionLine(proxy.description)
     },
     {
       id: "status",

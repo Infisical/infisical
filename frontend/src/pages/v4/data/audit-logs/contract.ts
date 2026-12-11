@@ -1,4 +1,8 @@
 import type {
+  TGenerateAuditLogFilterDTO,
+  TGeneratedAuditLogFilter
+} from "@app/hooks/api/auditLogs/types";
+import type {
   TAuditLogSettings,
   TUpdateOrgAuditLogSettingsDTO,
   TUpdateProjectAuditLogSettingsDTO
@@ -36,4 +40,5 @@ export type AuditLogsAdapter = {
   useCreateStream: V4Mutation<TCreateAuditLogStreamDTO, TAuditLogStream>;
   useUpdateStream: V4Mutation<TUpdateAuditLogStreamDTO, TAuditLogStream>;
   useDeleteStream: V4Mutation<TDeleteAuditLogStreamDTO, TAuditLogStream>;
+  useGenerateFilter: V4Mutation<TGenerateAuditLogFilterDTO, TGeneratedAuditLogFilter>;
 };

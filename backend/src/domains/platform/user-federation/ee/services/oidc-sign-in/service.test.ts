@@ -134,7 +134,10 @@ describe("OidcSignInService.buildLoginClient", () => {
     const login = await service.buildLoginClient({ identifier: "example.com", identifierType: "domain" });
 
     // Assert
-    expect(oidcClient.discoverIssuer).toHaveBeenCalledWith("https://idp.example.com/.well-known/openid-configuration");
+    expect(oidcClient.discoverIssuer).toHaveBeenCalledWith(
+      "https://idp.example.com/.well-known/openid-configuration",
+      expect.any(String)
+    );
     expect(oidcClient.secureIssuer).toHaveBeenCalledTimes(1);
     expect(oidcClient.createClient).toHaveBeenCalledWith(expect.any(Issuer), {
       client_id: "client-id",

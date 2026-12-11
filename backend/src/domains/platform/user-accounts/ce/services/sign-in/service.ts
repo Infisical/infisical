@@ -196,9 +196,9 @@ export class SignInService implements TSignInService {
 
     const loginPolicy = await this.instanceConfigService.getLoginPolicy();
 
-    // A plain Error, so the response stays the generic 500 it has always been.
-    if (!userEnc || !userEnc.isAccepted) throw new Error("Failed to find user");
-    if (!userEnc.salt || !userEnc.verifier) throw new RuleViolationError({ message: "Salt or verifier not found" });
+    // One answer for every account that can't take a password, so the refusal doesn't tell which ones exist.
+    const invalidCredentials = new RuleViolationError({ message: "Invalid credentials" });
+    if (!userEnc || !userEnc.isAccepted || !userEnc.salt || !userEnc.verifier) throw invalidCredentials;
 
     // Lockout prevention: an org admin keeps a sign-in method the instance turned off.
     if (
@@ -209,9 +209,7 @@ export class SignInService implements TSignInService {
       throw new RuleViolationError({ message: "Login with email is disabled by administrator." });
     }
 
-    if (!userEnc.authMethods.includes(AuthMethod.EMAIL) && !providerAuthToken) {
-      throw new AuthenticationRefusedError({ message: "You are not allowed to access this resource" });
-    }
+    if (!userEnc.authMethods.includes(AuthMethod.EMAIL) && !providerAuthToken) throw invalidCredentials;
 
     const serverSrpKey = await generateSrpServerKey(userEnc.salt, userEnc.verifier);
     const saved = await this.userStore.saveSrpHandshake({
@@ -545,8 +543,10 @@ export class SignInService implements TSignInService {
     orgId,
     isRecoveryCode = false
   }: TVerifyMfaTokenInput) {
+    const accountDeleted = () =>
+      new AuthenticationRefusedError({ message: "This account no longer exists. Sign in again." });
     const user = await this.userStore.findById(userId);
-    if (!user) throw new Error("Failed to authenticate user");
+    if (!user) throw accountDeleted();
 
     try {
       user.assertNotLockedForSignIn();
@@ -578,7 +578,7 @@ export class SignInService implements TSignInService {
     const decodedToken = crypto.jwt().verify(mfaJwtToken, this.config.authSecret) as AuthModeMfaJwtTokenPayload;
 
     const verifiedUser = await this.userStore.findById(userId);
-    if (!verifiedUser) throw new Error("Failed to authenticate user");
+    if (!verifiedUser) throw accountDeleted();
 
     await this.mfaLockoutService.resetMfaLockStatus(userId);
 

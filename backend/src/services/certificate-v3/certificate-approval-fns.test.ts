@@ -219,7 +219,7 @@ describe("certificateApprovalService issuing an approved request", () => {
     { caType: CaType.ADCS, checkedTtl: undefined },
     { caType: CaType.AWS_PCA, checkedTtl: "1y" }
   ])(
-    "checks an approved $caType request with no TTL against the policy with TTL $checkedTtl and queues 1y",
+    "checks and queues an approved $caType request with no TTL with TTL $checkedTtl",
     async ({ caType, checkedTtl }) => {
       deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
         id: "ca-id",
@@ -236,7 +236,7 @@ describe("certificateApprovalService issuing an approved request", () => {
 
       expect(policyCheckedRequest().validity?.ttl).toBe(checkedTtl);
       expect(deps.certificateIssuanceQueue.queueCertificateIssuance).toHaveBeenCalledWith(
-        expect.objectContaining({ ttl: "1y" })
+        expect.objectContaining({ ttl: checkedTtl })
       );
     }
   );

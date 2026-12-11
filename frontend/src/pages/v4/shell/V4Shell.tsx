@@ -1,10 +1,11 @@
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { HuePortal } from "@infisical/cipher/scope";
+import { Badge } from "@infisical/cipher/ui/badge";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
-import { Button } from "@infisical/cipher/ui/button";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { PageEndMarks } from "@infisical/cipher/ui/page-end-marks";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
 import { AppInset, AppShell, PageGutter, TopBar } from "@infisical/cipher/ui/top-bar";
@@ -17,10 +18,9 @@ import {
 } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { AccessRestricted } from "../access/ui";
+import { AccessRestricted, labelledPermission } from "../access/ui";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
@@ -43,6 +43,7 @@ import { productCurrentId, shellTrail, type V4ShellLevel } from "./levels";
 import { resolveShellLocation, type ShellLocation, withoutNavItem } from "./location";
 import {
   hueOf,
+  ORG_HUE,
   orgSections,
   products,
   productHome,
@@ -54,8 +55,22 @@ import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { useBlockedProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
+import { useSubOrgSwitcher } from "./sub-orgs";
 
 import styles from "./shell.module.css";
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    pageEndMarks?: false;
+  }
+}
+
+const RoutePageEndMarks = () => {
+  const shown = useMatches({
+    select: (matches) => matches.at(-1)?.staticData.pageEndMarks !== false
+  });
+  return shown ? <PageEndMarks /> : null;
+};
 
 const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
 
@@ -70,7 +85,6 @@ const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) =
     event.shiftKey ||
     event.altKey ||
     anchor.target ||
-    anchor.hasAttribute("data-open-classic") ||
     anchor.origin !== window.location.origin ||
     !/^\/(v4|organizations)\//.test(anchor.pathname)
   ) {
@@ -79,34 +93,6 @@ const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) =
   event.preventDefault();
   go(anchor.pathname + anchor.search + anchor.hash);
 };
-
-const OpenInClassic = ({ href }: { href: string }) => {
-  const navigate = useNavigate();
-  return (
-    <Button variant="link" underline="hover" asChild>
-      <a
-        href={href}
-        data-open-classic
-        onClick={(event) => {
-          keepInClassic(href);
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-          event.preventDefault();
-          navigate({ href });
-        }}
-      >
-        Open in classic
-      </a>
-    </Button>
-  );
-};
-
-const topBarActions = (versionBadge: ReactNode, classicHref?: string) =>
-  (versionBadge || classicHref) && (
-    <>
-      {versionBadge}
-      {classicHref && <OpenInClassic href={classicHref} />}
-    </>
-  );
 
 const bannerContext = ({
   at,
@@ -178,20 +164,11 @@ export const V4Shell = ({
   const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const inbox = useNotificationInbox(orgId);
-  const readiness = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.readiness
-  });
-  const toClassic = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.classicHref
-  });
   const [switchingTo, setSwitchingTo] = useState<string>();
   const switching =
     switchingTo !== undefined &&
     switchingTo !== session.organization.id &&
     location.pathname.includes(`/organizations/${switchingTo}/`);
-  const organization =
-    (switching && session.organizations.find((entry) => entry.id === switchingTo)) ||
-    session.organization;
   const base = orgHref(orgId);
   const { selectedTab } = location.search as { selectedTab?: string };
   const resolved: ShellLocation = nav
@@ -230,6 +207,7 @@ export const V4Shell = ({
     [located.group, located.current].find((item) => item && adminOnlyPkiPages.includes(item.id));
   const agentVaultNav = useAgentVaultNav(
     orgId,
+    located.level === "agent-vault",
     located.level === "agent-vault" ? loadedProjectId : undefined
   );
   const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
@@ -237,6 +215,17 @@ export const V4Shell = ({
     located
   );
   const go = (href: string) => navigate({ href: resolve(href) });
+  const subOrgSwitcher = useSubOrgSwitcher({
+    orgId,
+    go,
+    switchTo: setSwitchingTo
+  });
+  const organization =
+    (switching &&
+      [...session.organizations, ...subOrgSwitcher.subOrgs].find(
+        (entry) => entry.id === switchingTo
+      )) ||
+    session.organization;
   const product = at.product ? productOf(at.product) : undefined;
   const hue = hueOf(product);
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
@@ -268,19 +257,27 @@ export const V4Shell = ({
 
   const orgCrumb: BreadcrumbCrumb = {
     label: organization.name,
-    media: <Icon name="building" />,
+    media: <Icon name="building" {...hueScope(ORG_HUE)} />,
     href: resolve(`${base}/projects`),
+    badges: session.organization.isSubOrganization ? (
+      <Badge tone="soft" size="sm" collapse>
+        Sub
+      </Badge>
+    ) : undefined,
     switcher: {
       label: "Switch organization",
       searchable: true,
       placeholder: "Search organizations",
       maxHeight: 400,
-      options: session.organizations.map((entry) => ({
-        value: entry.id,
-        label: entry.name,
-        group: entry.group,
-        media: entry.group === "Sub-organizations" ? undefined : <Icon name="building" />
-      })),
+      options: session.organizations.flatMap((entry) => [
+        {
+          value: entry.id,
+          label: entry.name,
+          group: entry.group,
+          media: <Icon name="building" />
+        },
+        ...(entry.group === "Current organization" ? subOrgSwitcher.options : [])
+      ]),
       value: organization.id,
       onChange: (id: string) => {
         if (id === orgId || orgId === V4_DEMO_ORG_ID) return;
@@ -288,6 +285,7 @@ export const V4Shell = ({
         go(orgHref(id, "/projects"));
       },
       actions: [
+        ...subOrgSwitcher.actions,
         {
           label: "Organization settings",
           icon: "settings",
@@ -339,14 +337,20 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
-        ...(at.group ? [{ label: at.group.label, href: resolve(`${base}${at.group.path}`) }] : []),
+        ...(at.group
+          ? [
+              {
+                label: at.group.label,
+                // A group can open a view of its page, such as All resources, that only its search selects.
+                href: resolve(
+                  `${base}${at.group.path}${at.group.search ? `?${new URLSearchParams(at.group.search)}` : ""}`
+                )
+              }
+            ]
+          : []),
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 
-  const classicHref =
-    orgId !== V4_DEMO_ORG_ID && readiness === "partial"
-      ? (toClassic ?? String)(toV3Href(location.href))
-      : undefined;
   let content = children;
   if (switching) content = <Loader size="page" label="Loading organization" />;
   else if (adminOnlyPage && certManagerAdmin.isPending)
@@ -360,7 +364,7 @@ export const V4Shell = ({
     content = (
       <>
         <PageTitle title={adminOnlyPage.label} />
-        <AccessRestricted requirement="Certificate Management admin" />
+        <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
       </>
     );
   else if (gatedProjectId)
@@ -384,7 +388,7 @@ export const V4Shell = ({
               <TopBar
                 breadcrumb={breadcrumb}
                 notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
-                actions={topBarActions(chrome.versionBadge, classicHref)}
+                actions={chrome.topBarActions}
                 search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
                 account={chrome.account}
               />
@@ -392,6 +396,7 @@ export const V4Shell = ({
             <NotificationInbox orgId={orgId} inbox={inbox} />
           </Popover>
           <Sidebar
+            className={styles.sidebar}
             label="Main"
             sections={shown.sections}
             scope={
@@ -423,6 +428,7 @@ export const V4Shell = ({
               })}
             />
             <PageGutter className={styles.content}>{content}</PageGutter>
+            <RoutePageEndMarks />
           </AppInset>
           {chrome.dialog}
           <CommandPalette
@@ -436,6 +442,7 @@ export const V4Shell = ({
         </HuePortal>
       </AppShell>
       <PageFrame scope={banners} />
+      {subOrgSwitcher.dialog}
     </div>
   );
 };

@@ -137,7 +137,10 @@ export type TSessionService = {
   findSession(key: TSessionKey, options?: TReadOptions): Promise<Session | null>;
   // For a caller that holds a session's id but not its user.
   findSessionById(sessionId: string, options?: TReadOptions): Promise<Session | null>;
-  listSessions(userId: string): Promise<Session[]>;
+  listSessions(
+    userId: string,
+    page: { offset: number; limit: number }
+  ): Promise<{ sessions: Session[]; totalCount: number }>;
   // Signs out the session the refresh token belongs to: its tokens stop working and the row stays.
   logout(refreshToken: string | undefined): Promise<void>;
   // Whether a session was deleted.
@@ -388,8 +391,11 @@ export class SessionService implements TSessionService {
     return this.sessionStore.findByIdForAnyUser(sessionId, options);
   }
 
-  listSessions(userId: string): Promise<Session[]> {
-    return this.sessionStore.listByUser(userId);
+  listSessions(
+    userId: string,
+    page: { offset: number; limit: number }
+  ): Promise<{ sessions: Session[]; totalCount: number }> {
+    return this.sessionStore.pageByUser(userId, page);
   }
 
   async logout(refreshToken: string | undefined): Promise<void> {
