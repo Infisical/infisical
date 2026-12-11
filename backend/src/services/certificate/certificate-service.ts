@@ -184,7 +184,6 @@ import {
   parseCertificateBody,
   parsePemCertificateChain,
   resolveCertificateStatus,
-  resolveCurrentCertificateStatus,
   revocationReasonToCrlCode,
   softDeleteCertificates
 } from "./certificate-fns";
@@ -2286,7 +2285,7 @@ export const certificateServiceFactory = ({
       altNames: cert.altNames?.split(",").map((s) => s.trim()),
       serialNumber: cert.serialNumber,
       friendlyName: cert.friendlyName,
-      status: resolveCurrentCertificateStatus(cert),
+      status: cert.status,
       metadata: certMetadata
     };
     if (
@@ -2814,13 +2813,14 @@ export const certificateServiceFactory = ({
     if (privateKeyPem && compositeCombination) {
       let compositeSigners;
       try {
-        compositeSigners = importCompositePrivateKey(
-          compositeCombination,
-          Buffer.from(x509.PemConverter.decodeFirst(privateKeyPem))
-        );
+        const privateKeyBlocks = x509.PemConverter.decodeWithHeaders(privateKeyPem);
+        if (privateKeyBlocks.length !== 1 || privateKeyBlocks[0].type !== "PRIVATE KEY") {
+          throw new Error("Expected one PRIVATE KEY block");
+        }
+        compositeSigners = importCompositePrivateKey(compositeCombination, Buffer.from(privateKeyBlocks[0].rawData));
       } catch {
         throw new BadRequestError({
-          message: `Invalid private key. Provide the certificate's unencrypted ${compositeCombination.algorithm} private key in PKCS#8 PEM format.`
+          message: `Invalid private key. Provide the certificate's unencrypted ${compositeCombination.algorithm} private key as one PKCS#8 PEM block (-----BEGIN PRIVATE KEY-----).`
         });
       }
       if (
@@ -3108,7 +3108,7 @@ export const certificateServiceFactory = ({
       altNames: cert.altNames?.split(",").map((s) => s.trim()),
       serialNumber: cert.serialNumber,
       friendlyName: cert.friendlyName,
-      status: resolveCurrentCertificateStatus(cert),
+      status: cert.status,
       metadata: certMetadata
     };
     if (
@@ -3255,7 +3255,7 @@ export const certificateServiceFactory = ({
       altNames: cert.altNames?.split(",").map((s) => s.trim()),
       serialNumber: cert.serialNumber,
       friendlyName: cert.friendlyName,
-      status: resolveCurrentCertificateStatus(cert),
+      status: cert.status,
       metadata: certMetadata
     };
     if (cert.applicationId) {

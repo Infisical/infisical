@@ -23,6 +23,7 @@ const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "he
 const RSA_PSS_SALT_LENGTH = 32;
 const RSA_PUBLIC_EXPONENT = 65537;
 const ED25519_PUBLIC_KEY_LENGTH = 32;
+const ED25519_PRIVATE_KEY_LENGTH = 32;
 const ED25519_SMALL_ORDER_POINTS = new Set(
   [
     "0000000000000000000000000000000000000000000000000000000000000000",
@@ -54,7 +55,12 @@ const ecdsaKeyOps = (curve: "P-256" | "P-384", hash: "sha256" | "sha384"): TClas
       ecPrivateKey.publicKey = undefined;
       return Buffer.from(AsnConvert.serialize(ecPrivateKey));
     },
-    importPrivateKey: (raw) => crypto.nativeCrypto.createPrivateKey({ key: raw, format: "der", type: "sec1" }),
+    importPrivateKey: (raw) => {
+      if (!Buffer.from(AsnConvert.serialize(AsnConvert.parse(raw, ECPrivateKey))).equals(raw)) {
+        throw new Error(`The ${curve} half of the composite key has trailing data after its SEC1 structure`);
+      }
+      return crypto.nativeCrypto.createPrivateKey({ key: raw, format: "der", type: "sec1" });
+    },
     importPublicKey: (raw) => {
       if (raw.length !== 1 + 2 * coordinateLength || raw[0] !== 0x04) {
         throw new Error(`The ${curve} half of the composite public key is not an uncompressed point`);
@@ -79,7 +85,10 @@ const rsaPssKeyOps = (modulusLength: number): TClassicalKeyOps => {
     padding: crypto.nativeCrypto.constants.RSA_PKCS1_PSS_PADDING,
     saltLength: RSA_PSS_SALT_LENGTH
   });
-  const assertRsaParameters = (key: KeyObject) => {
+  const assertRsaParameters = (key: KeyObject, raw: Buffer) => {
+    if (!key.export({ format: "der", type: "pkcs1" }).equals(raw)) {
+      throw new Error("The RSA half of the composite key has trailing data after its PKCS#1 structure");
+    }
     if (key.asymmetricKeyDetails?.modulusLength !== modulusLength) {
       throw new Error(`The RSA half of the composite key is not a ${modulusLength}-bit key`);
     }
@@ -101,9 +110,9 @@ const rsaPssKeyOps = (modulusLength: number): TClassicalKeyOps => {
       ).privateKey,
     exportPrivateKey: (key) => key.export({ format: "der", type: "pkcs1" }),
     importPrivateKey: (raw) =>
-      assertRsaParameters(crypto.nativeCrypto.createPrivateKey({ key: raw, format: "der", type: "pkcs1" })),
+      assertRsaParameters(crypto.nativeCrypto.createPrivateKey({ key: raw, format: "der", type: "pkcs1" }), raw),
     importPublicKey: (raw) =>
-      assertRsaParameters(crypto.nativeCrypto.createPublicKey({ key: raw, format: "der", type: "pkcs1" })),
+      assertRsaParameters(crypto.nativeCrypto.createPublicKey({ key: raw, format: "der", type: "pkcs1" }), raw),
     sign: (key, data) => crypto.nativeCrypto.sign("sha256", data, { key, ...pssOptions() }),
     verify: (key, data, signature) => crypto.nativeCrypto.verify("sha256", data, { key, ...pssOptions() }, signature)
   };
@@ -112,12 +121,16 @@ const rsaPssKeyOps = (modulusLength: number): TClassicalKeyOps => {
 const ed25519KeyOps: TClassicalKeyOps = {
   generate: async () => (await promisify(crypto.nativeCrypto.generateKeyPair)("ed25519")).privateKey,
   exportPrivateKey: (key) => Buffer.from(key.export({ format: "jwk" }).d ?? "", "base64url"),
-  importPrivateKey: (raw) =>
-    crypto.nativeCrypto.createPrivateKey({
+  importPrivateKey: (raw) => {
+    if (raw.length !== ED25519_PRIVATE_KEY_LENGTH) {
+      throw new Error("The Ed25519 half of the composite private key is not a 32-byte seed");
+    }
+    return crypto.nativeCrypto.createPrivateKey({
       key: Buffer.concat([ED25519_PKCS8_PREFIX, raw]),
       format: "der",
       type: "pkcs8"
-    }),
+    });
+  },
   importPublicKey: (raw) => {
     if (raw.length !== ED25519_PUBLIC_KEY_LENGTH || ED25519_SMALL_ORDER_POINTS.has(raw.toString("hex"))) {
       throw new Error("The Ed25519 half of the composite public key is not a valid Ed25519 public key");
@@ -270,8 +283,14 @@ export const findCompositeCombinationForSpki = (publicKeySpki: Buffer) => {
 };
 
 export const importCompositePrivateKey = (combination: TCompositeCombination, privateKeyPkcs8: Buffer) => {
-  const { privateKeyAlgorithm, privateKey } = AsnConvert.parse(privateKeyPkcs8, PrivateKeyInfo);
+  const privateKeyInfo = AsnConvert.parse(privateKeyPkcs8, PrivateKeyInfo);
+  const { privateKeyAlgorithm, privateKey } = privateKeyInfo;
   if (privateKeyAlgorithm.algorithm !== combination.oid) return null;
+  if (!Buffer.from(AsnConvert.serialize(privateKeyInfo)).equals(privateKeyPkcs8)) {
+    throw new Error(
+      `The composite private key for ${combination.algorithm} has trailing data after its PKCS#8 structure`
+    );
+  }
   if (privateKeyAlgorithm.parameters !== undefined) {
     throw new Error(`Composite private key for ${combination.algorithm} must not include algorithm parameters`);
   }

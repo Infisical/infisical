@@ -41,7 +41,7 @@ import { exportFormatLabel } from "./certificate-export-format";
 const NO_PRIVATE_KEY = "No private key is stored for this certificate";
 const NO_KEY_ACCESS = "You need permission to read this certificate's private key";
 const CHAIN_CHECK_ERROR =
-  "Couldn't check this certificate's chain for PKCS12 export. Close and try again, or export as PEM.";
+  "Couldn't check this certificate's chain for PKCS12 export. Close and try again.";
 
 export const usePkcs12Block = (cert: TCertificate, projectId: string) => {
   const { permission } = useProjectPermission(projectId);

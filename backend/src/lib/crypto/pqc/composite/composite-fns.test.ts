@@ -174,6 +174,45 @@ describe("composite ML-DSA signatures", () => {
     expect(() => splitCompositePublicKeySpki(combination, withExponent("AQAB"))).not.toThrow();
   });
 
+  test("refuses an RSA half with bytes after its PKCS#1 structure", () => {
+    const { combination, pk } = vectors.find(({ tcId }) => tcId === "id-MLDSA65-RSA3072-PSS-SHA512")!;
+    const rawPublicKey = Buffer.from(pk, "base64");
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 3072 });
+    const rsaPrivateKey = privateKey.export({ format: "der", type: "pkcs1" });
+    const mlDsaSeed = Buffer.alloc(32, 7);
+
+    expect(() =>
+      splitCompositePublicKeySpki(
+        combination,
+        encodeSpki(combination.oid, Buffer.concat([rawPublicKey, Buffer.from([0])]))
+      )
+    ).toThrow(/trailing data/);
+    expect(() =>
+      importCompositePrivateKey(
+        combination,
+        encodePkcs8(combination.oid, Buffer.concat([mlDsaSeed, rsaPrivateKey, Buffer.from([0])]))
+      )
+    ).toThrow(/trailing data/);
+  });
+
+  test("refuses a composite private key with bytes after its classical half or its PKCS#8 structure", ({ skip }) => {
+    if (!isEd25519Supported) skip();
+    vectors.forEach(({ combination, sk }) => {
+      const rawPrivateKey = Buffer.from(sk, "base64");
+      const pkcs8 = encodePkcs8(combination.oid, rawPrivateKey);
+      expect(importCompositePrivateKey(combination, pkcs8)).not.toBeNull();
+      expect(() =>
+        importCompositePrivateKey(
+          combination,
+          encodePkcs8(combination.oid, Buffer.concat([rawPrivateKey, Buffer.from([0])]))
+        )
+      ).toThrow();
+      expect(() => importCompositePrivateKey(combination, Buffer.concat([pkcs8, Buffer.from([0])]))).toThrow(
+        /trailing data/
+      );
+    });
+  });
+
   test("refuses a small-order Ed25519 half, which verifies a forged signature for any message", ({ skip }) => {
     if (!isEd25519Supported) skip();
     const { combination, pk } = vectors.find(({ tcId }) => tcId === "id-MLDSA65-Ed25519-SHA512")!;

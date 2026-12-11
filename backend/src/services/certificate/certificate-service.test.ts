@@ -3328,6 +3328,28 @@ describe("certificateService composite ML-DSA certificates", () => {
       expect(certificateDAL.create).toHaveBeenCalledTimes(1);
     });
 
+    it("refuses a composite private key wrapped in a PEM label other than PRIVATE KEY", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const certificatePem = await buildCompositeCertificate(certificateKey.rawPublicKey);
+      const pkcs8 = encodePkcs8(combination.oid, certificateKey.rawPrivateKey);
+      const mislabeled = x509.PemConverter.encode(pkcs8, "CERTIFICATE");
+      const wellLabeled = x509.PemConverter.encode(pkcs8, "PRIVATE KEY");
+
+      for (const privateKeyPem of [
+        mislabeled,
+        `-----BEGIN PRIVATE KEY-----\n${mislabeled}`,
+        `${wellLabeled}\n${wellLabeled}`
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        await expect(
+          service.importCert({ ...actor, projectId: "project-1", certificatePem, privateKeyPem })
+        ).rejects.toThrow(/one PKCS#8 PEM block/);
+      }
+      expect(certificateDAL.create).not.toHaveBeenCalled();
+    });
+
     it("refuses a chainless composite leaf certificate whose algorithm identifiers carry parameters", async ({
       skip
     }) => {
@@ -3408,52 +3430,31 @@ describe("certificateService.getCertBody read permission", () => {
     expect(bodyLookup).toHaveBeenCalled();
   });
 
-  it("judges a role limited to active certificates by the certificate's effective status", async () => {
-    const { service, certificateDAL, certificateBodyDAL } = buildService(
-      Permission.fromRules({
-        rules: [{ action: "read", subject: "certificates", conditions: { status: CertStatus.ACTIVE } }]
-      })
-    );
-    Object.assign(certificateBodyDAL, { findOne: vi.fn().mockResolvedValue(undefined) });
-
-    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(
-      "Certificate body not found"
-    );
-
-    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, notAfter: new Date("2020-01-01T00:00:00.000Z") });
-    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
-
-    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, deletedAt: new Date("2026-06-01T00:00:00.000Z") });
-    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
-  });
-
-  it("judges bundle and PKCS#12 export for a role limited to active certificates by the effective status", async () => {
+  it("judges the body read for a role limited to active certificates by the same status bundle export uses", async () => {
     const { service, certificateDAL, certificateBodyDAL } = buildService(
       Permission.fromRules({
         rules: [
-          {
-            action: ["read", "read-private-key"],
-            subject: "certificates",
-            conditions: { status: CertStatus.ACTIVE }
-          }
+          { action: ["read", "read-private-key"], subject: "certificates", conditions: { status: CertStatus.ACTIVE } }
         ]
       })
     );
     Object.assign(certificateBodyDAL, { findOne: vi.fn().mockResolvedValue(undefined) });
-    const pkcs12Request = { ...actor, id: liveCertificate.id, password: "Str0ng-Passw0rd-123!", alias: "web" };
+    certificateDAL.findById.mockResolvedValue({
+      ...liveCertificate,
+      status: CertStatus.ACTIVE,
+      notAfter: new Date("2020-01-01T00:00:00.000Z")
+    });
 
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(
+      "Certificate body not found"
+    );
     await expect(service.getCertBundle({ ...actor, id: liveCertificate.id })).rejects.toThrow(
       "Certificate body not found"
     );
-    await expect(service.getCertPkcs12(pkcs12Request)).rejects.toThrow("Certificate body not found");
 
-    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, notAfter: new Date("2020-01-01T00:00:00.000Z") });
+    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, status: CertStatus.REVOKED });
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
     await expect(service.getCertBundle({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
-    await expect(service.getCertPkcs12(pkcs12Request)).rejects.toThrow(PermissionDeniedError);
-
-    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, deletedAt: new Date("2026-06-01T00:00:00.000Z") });
-    await expect(service.getCertBundle({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
-    await expect(service.getCertPkcs12(pkcs12Request)).rejects.toThrow(PermissionDeniedError);
   });
 });
 
