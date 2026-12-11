@@ -4893,6 +4893,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     certificateV3Service,
+    caKeySourceService,
     certificatePolicyService,
     certificateRequestService,
     certificateIssuanceQueue,

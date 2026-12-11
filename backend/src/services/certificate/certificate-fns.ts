@@ -477,7 +477,7 @@ const RSA_KEY_ALGORITHMS: Record<number, CertKeyAlgorithm> = {
   4096: CertKeyAlgorithm.RSA_4096
 };
 
-const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
+export const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
   "SHA-256": CertSignatureAlgorithm.RSA_SHA256,
   "SHA-384": CertSignatureAlgorithm.RSA_SHA384,
   "SHA-512": CertSignatureAlgorithm.RSA_SHA512

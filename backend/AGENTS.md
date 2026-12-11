@@ -1086,6 +1086,16 @@ the same transaction. Keys are released on CA delete, on project hard delete, an
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
 
+An internal CA doesn't sign a CSR request with the CSR's self-signature algorithm just because the CSR
+used it, because a CSR from another key family (an ECDSA CSR to an RSA CA) would be refused. A CSR
+request through a profile (`$signCertificateFromProfile` and ACME's approval branch) picks the algorithm
+with `resolveCsrSigningAlgorithm` (`services/certificate-common/certificate-issuance-utils.ts`), passing
+it `caKeySourceService.getRequiredSignatureAlgorithm`. The order is the key source's required
+algorithm, the profile's default, the CSR's algorithm when the CA key can produce it, then the CA key's
+default. Policy-check and store that result, not the CSR's algorithm: approval issuance signs with the
+stored value. Renewal keeps the original certificate's algorithm, so don't route it through
+`resolveCsrSigningAlgorithm`.
+
 ### DNS providers for CA domain validation
 
 ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
