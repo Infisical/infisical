@@ -42,6 +42,8 @@ export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
 
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // The instance's first top-level org: what a self-hosted license locked to one instance binds to.
+  findOldestRootOrgId(options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
   // Includes the root org's sign-in policy.
   findActorOrg(orgId: string, options?: TReadOptions): Promise<TActorOrg | null>;

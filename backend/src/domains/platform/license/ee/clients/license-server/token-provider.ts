@@ -11,6 +11,13 @@ export type TLicenseTokenProvider = {
 
 const LICENSE_LOGIN_PATH = "/api/auth/v1/license-login";
 
+const INSTANCE_LOCK_HINTS: Record<string, string> = {
+  license_instance_mismatch:
+    "This license is locked to another Infisical instance; contact Infisical for a new license or a lock reset.",
+  license_org_unavailable:
+    "This license cannot be locked to this instance's organization; contact Infisical for a new license."
+};
+
 // Refresh this many seconds before the JWT's exp so an in-flight request never carries an expired token.
 const EXPIRY_MARGIN_SECONDS = 60;
 
@@ -35,24 +42,38 @@ const readJwtExp = (token: string): number | null => {
 
 export const createSelfHostedTokenProvider = (
   licenseKey: string,
-  opts: { serverUrl: string }
+  // The org is sent at each exchange so a license locked to one instance can bind to, and then check, it.
+  opts: { serverUrl: string; getInstanceOrgId: () => Promise<string | null> }
 ): TLicenseTokenProvider => {
   let cachedToken: string | null = null;
   let expiresAtSeconds = 0;
   // Single-flight: concurrent callers on an expired token share one exchange instead of stampeding.
   let pending: Promise<string> | null = null;
 
+  // A failed lookup must not block the exchange: an unbound license still answers, a bound one retries next refresh.
+  const readOrgId = async (): Promise<string | null> => {
+    try {
+      return await opts.getInstanceOrgId();
+    } catch (error) {
+      logger.error(error, "license-client: failed to read the instance's org; exchanging without it");
+      return null;
+    }
+  };
+
   const exchange = async (): Promise<string> => {
     const url = new URL(LICENSE_LOGIN_PATH, opts.serverUrl);
+    const orgId = await readOrgId();
     const res = await fetch(url, {
       method: "POST",
       headers: { "X-API-KEY": licenseKey, "Content-Type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ org_id: orgId || undefined }),
       redirect: "manual"
     });
     const requestId = readLicenseRequestId(res);
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
+      const hint = Object.entries(INSTANCE_LOCK_HINTS).find(([code]) => detail.includes(code))?.[1];
+      if (hint) logger.error(`license-client: ${hint}`);
       throw new Error(licenseErrorMessage(requestId, `token exchange failed [status=${res.status}] ${detail}`).trim());
     }
     const body = (await res.json()) as { token?: string };

@@ -76,6 +76,12 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return this.orgs.get(orgId)?.rootOrgId ?? null;
   }
 
+  async findOldestRootOrgId(): Promise<string | null> {
+    const roots = [...this.orgs.values()].filter((org) => org.rootOrgId === org.id);
+    roots.sort((a, b) => a.row.createdAt.getTime() - b.row.createdAt.getTime() || a.id.localeCompare(b.id));
+    return roots[0]?.id ?? null;
+  }
+
   async findById(orgId: string): Promise<TOrganization | null> {
     const org = this.orgs.get(orgId);
     return org ? { id: org.id, name: org.name, slug: org.slug } : null;

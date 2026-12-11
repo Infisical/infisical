@@ -74,8 +74,8 @@ export type TUsageCounterRegistry = {
 export type TLicensePolicyService = {
   // What this instance is licensed for: Cloud, an online or offline license key, or the community edition.
   resolveInstanceEntitlements(): Promise<InstanceEntitlements>;
-  // Null when there's no online license; throws when the License Server fails.
-  refreshInstanceEntitlements(): Promise<InstanceEntitlements | null>;
+  // Null when there's no online license; throws when the License Server fails. renewToken exchanges the key again.
+  refreshInstanceEntitlements(opts?: { renewToken?: boolean }): Promise<InstanceEntitlements | null>;
   // Whether refreshInstanceEntitlements should run on a timer.
   hasOnlineLicense(): boolean;
   // Whether LICENSE_KEY or LICENSE_KEY_OFFLINE holds an offline key, whether or not it verifies.
