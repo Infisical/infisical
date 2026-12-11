@@ -659,9 +659,11 @@ const PlansView = ({
   const savings = plan ? annualSavingsPercent(plan) : 0;
   const currentAnnual = productAnnualCommitted(ent);
   const currentMonthly = ent.cadence === "annual" ? 0 : (ent.amount ?? 0);
+  const heldOffCatalog = !plan && Boolean(ent.planTier);
+  const showingCurrent = Boolean(plan && isCurrent) || heldOffCatalog;
 
   let footer: ReactNode = null;
-  if (plan && isCurrent) {
+  if (showingCurrent) {
     footer = (
       <>
         <span className="flex flex-col gap-0.5">
@@ -675,7 +677,7 @@ const PlansView = ({
               </span>
             </span>
           ) : (
-            <span className="text-sm">{plan.salesLed ? "Custom pricing" : "No charge"}</span>
+            <span className="text-sm">{plan?.salesLed ? "Custom pricing" : "No charge"}</span>
           )}
           {ent.renewsOn && <span className="text-xs text-muted">Renews {ent.renewsOn}</span>}
         </span>
@@ -684,7 +686,7 @@ const PlansView = ({
             {ent.trialPlan ? "End Trial" : "Cancel Trial"}
           </Button>
         )}
-        {canChangePlan && !plan.salesLed && !ent.isTrialing && !ent.trialPlan && (
+        {canChangePlan && !plan?.salesLed && !ent.isTrialing && !ent.trialPlan && (
           <Button variant="danger" size="sm" onClick={onCancel}>
             Cancel Subscription
           </Button>
@@ -755,16 +757,24 @@ const PlansView = ({
         <SheetDescription>{prod.name}</SheetDescription>
       </SheetHeader>
       <div className="flex thin-scrollbar flex-1 flex-col gap-5 overflow-y-auto p-4">
-        <Tabs value={selectedTier} onValueChange={setSelectedTier}>
-          <TabsList className="w-full" aria-label={`${prod.name} plans`}>
-            {plans.map((candidate) => (
-              <TabsTrigger key={candidate.tier} value={candidate.tier}>
-                {candidate.name}
-                {candidate.tier === ent.planTier && <span className="text-muted">· Current</span>}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {plans.length > 0 && (
+          <Tabs value={selectedTier} onValueChange={setSelectedTier}>
+            <TabsList className="w-full" aria-label={`${prod.name} plans`}>
+              {plans.map((candidate) => (
+                <TabsTrigger key={candidate.tier} value={candidate.tier}>
+                  {candidate.name}
+                  {candidate.tier === ent.planTier && <span className="text-muted">· Current</span>}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {heldOffCatalog && (
+          <section aria-label="Current plan" className="flex flex-col gap-1">
+            <span className="text-xs text-accent">Your plan</span>
+            <p className="text-sm font-medium">{planNameFor(prod, ent.planTier)}</p>
+          </section>
+        )}
         {features.length === 0 && plan?.feature && (
           <span className="text-sm text-accent">{plan.feature}</span>
         )}
