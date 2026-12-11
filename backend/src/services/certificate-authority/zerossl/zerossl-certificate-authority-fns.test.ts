@@ -1375,10 +1375,27 @@ describe("processZeroSslPendingValidationRequest", () => {
     expect(updateCertificateRequestStatus).toHaveBeenCalledWith(
       expect.objectContaining({
         status: CertificateRequestStatus.FAILED,
-        errorMessage: expect.stringContaining("couldn't download and store it") as string
+        errorMessage: expect.stringContaining(
+          "Download it from your ZeroSSL account, or request a new certificate."
+        ) as string
       })
     );
     expect(cleanupDcvRecords).toHaveBeenCalledTimes(1);
+  });
+
+  test("tells the user to revoke and reorder when Infisical generated the key and the attach never succeeded", async () => {
+    const { deps, persistAndAttachIssuedCertificate, updateCertificateRequestStatus } = buildDeps();
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: ZeroSslCertificateStatus.Issued });
+    persistAndAttachIssuedCertificate.mockRejectedValueOnce(new Error("download failed"));
+
+    await processZeroSslPendingValidationRequest(deps, {
+      ...baseRequest("2026-12-07T10:30:00.000Z"),
+      encryptedPrivateKey: Buffer.from("encrypted-key")
+    } as TCertificateRequests);
+
+    const { errorMessage } = updateCertificateRequestStatus.mock.calls[0][0] as { errorMessage: string };
+    expect(errorMessage).toContain("Revoke it in ZeroSSL and request a new certificate.");
+    expect(errorMessage).not.toContain("Download it from your ZeroSSL account");
   });
 
   test("marks terminal ZeroSSL statuses as FAILED", async () => {

@@ -346,7 +346,9 @@ export const processZeroSslPendingValidationRequest = async (
         attachError,
         `ZeroSSL issued the certificate but it could not be stored before the deadline, failing the request [certificateRequestId=${request.id}] [zerosslCertificateId=${zerosslCertificateId}]`
       );
-      const reason = `ZeroSSL issued certificate ${zerosslCertificateId}, but Infisical couldn't download and store it within 25 hours. Download it from your ZeroSSL account, or request a new certificate.`;
+      const reason = request.encryptedPrivateKey
+        ? `ZeroSSL issued certificate ${zerosslCertificateId}, but Infisical couldn't download and store it within 25 hours. Revoke it in ZeroSSL and request a new certificate.`
+        : `ZeroSSL issued certificate ${zerosslCertificateId}, but Infisical couldn't download and store it within 25 hours. Download it from your ZeroSSL account, or request a new certificate.`;
       await deps.certificateRequestService.updateCertificateRequestStatus({
         certificateRequestId: request.id,
         status: CertificateRequestStatus.FAILED,
