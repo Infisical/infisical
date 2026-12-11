@@ -1,18 +1,16 @@
-import { Knex } from "knex";
-
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TOauthResourceService } from "@app/domains/platform/oauth-server/ce/module";
 import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
-import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
 
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
 import { TAgentVaultMcpGatewayMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
@@ -66,15 +64,15 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
 type TOrgRef = { id: string; name: string };
 
 type TAgentVaultMcpEndpointServiceFactoryDep = {
-  oauthClientService: Pick<
-    TOauthClientServiceFactory,
+  oauthResourceService: Pick<
+    TOauthResourceService,
     "getResourceClient" | "getResourceDenyUrl" | "authorizeResourceConsent"
   >;
   agentVaultProxyDAL: Pick<
     TAgentVaultProxyDALFactory,
     "findMcpGatewaysByPublicUrlInOrgs" | "findMcpGatewayForShare" | "findMemberRootOrgs"
   >;
-  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId">;
+  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
   agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "findForResolve">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
@@ -118,7 +116,7 @@ type TSubmitAuthorizationDTO = {
 const isMembershipMissing = (error: unknown) => error instanceof Error && error.name === "ProjectMembershipNotFound";
 
 export const agentVaultMcpEndpointServiceFactory = ({
-  oauthClientService,
+  oauthResourceService,
   agentVaultProxyDAL,
   agentVaultSessionDAL,
   agentVaultResolveDAL,
@@ -230,7 +228,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
   }: TAuthorizationRequestDTO) => {
     // Throws for an unknown client or an unregistered redirect URI, the only errors this answers with: past this point
     // the page can always send the user back to the app.
-    const client = await oauthClientService.getResourceClient({ clientId, redirectUri });
+    const client = await oauthResourceService.getResourceClient({ clientId, redirectUri });
     const base = {
       app: { ...toMcpAppView({ clientId: client.clientId, clientName: client.name }), host: client.host }
     };
@@ -282,7 +280,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     clientId: string;
     redirectUri: string;
     state?: string;
-  }) => oauthClientService.getResourceDenyUrl({ clientId, redirectUri, state });
+  }) => oauthResourceService.getResourceDenyUrl({ clientId, redirectUri, state });
 
   const submitAuthorization = async (dto: TSubmitAuthorizationDTO) => {
     const { ctx } = dto;
@@ -296,7 +294,10 @@ export const agentVaultMcpEndpointServiceFactory = ({
       throw new BadRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.SubOrg] });
     }
 
-    const client = await oauthClientService.getResourceClient({ clientId: dto.clientId, redirectUri: dto.redirectUri });
+    const client = await oauthResourceService.getResourceClient({
+      clientId: dto.clientId,
+      redirectUri: dto.redirectUri
+    });
     const found = await $findProxy({
       userId: dto.userId,
       clientOrgId: client.orgId,
@@ -312,7 +313,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
       throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
     }
 
-    // Everything slow happens before core opens its transaction: the key is wrapped by the KMS, possibly remote.
+    // Everything slow happens before the session is written: the key is wrapped by the KMS, possibly remote.
     const sessionId = crypto.nativeCrypto.randomUUID();
     const encryptedSessionLogKey = await wrapSessionLogKey(
       { projectId: proxy.projectId, sessionId, sessionLogKey: generateSessionLogKey() },
@@ -320,46 +321,46 @@ export const agentVaultMcpEndpointServiceFactory = ({
     );
     const { publicUrl } = proxy;
 
-    // Writes only, in core's transaction. The gateway's row is read FOR SHARE so it can't be moved to another URL or
-    // deleted between the checks above and the session's insert.
-    const recordConsent = async ({
-      tx,
+    // Runs once the OAuth Server has committed the sign-in's session and before it issues a code; a throw here ends that
+    // session. The gateway's row is read FOR SHARE so it can't be moved to another URL or deleted between the checks
+    // above and the session's insert.
+    const recordSignIn = ({
       tokenSessionId,
       clientId,
       clientName
     }: {
-      tx: Knex;
       tokenSessionId: string;
       clientId: string;
       clientName: string;
-    }) => {
-      const locked = await agentVaultProxyDAL.findMcpGatewayForShare(proxy.id, tx);
-      if (!locked || locked.projectId !== proxy.projectId || locked.publicUrl !== publicUrl) {
-        throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
-      }
-      await agentVaultSessionDAL.createWithId(
-        {
-          id: sessionId,
-          projectId: proxy.projectId,
-          userId: dto.userId,
-          actorType: AgentVaultMemberType.User,
-          actorName: dto.actorName,
-          actorEmail: dto.actorEmail,
-          label: null,
-          source: AgentVaultSessionSource.App,
-          tokenHash: null,
-          expiresAt: null,
-          encryptedSessionLogKey,
-          oauthTokenSessionId: tokenSessionId,
-          oauthClientId: clientId,
-          oauthClientName: clientName,
-          serviceScope: AgentVaultSessionServiceScope.All
-        },
-        tx
-      );
-    };
+    }) =>
+      agentVaultSessionDAL.transaction(async (tx) => {
+        const locked = await agentVaultProxyDAL.findMcpGatewayForShare(proxy.id, tx);
+        if (!locked || locked.projectId !== proxy.projectId || locked.publicUrl !== publicUrl) {
+          throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+        }
+        await agentVaultSessionDAL.createWithId(
+          {
+            id: sessionId,
+            projectId: proxy.projectId,
+            userId: dto.userId,
+            actorType: AgentVaultMemberType.User,
+            actorName: dto.actorName,
+            actorEmail: dto.actorEmail,
+            label: null,
+            source: AgentVaultSessionSource.App,
+            tokenHash: null,
+            expiresAt: null,
+            encryptedSessionLogKey,
+            oauthTokenSessionId: tokenSessionId,
+            oauthClientId: clientId,
+            oauthClientName: clientName,
+            serviceScope: AgentVaultSessionServiceScope.All
+          },
+          tx
+        );
+      });
 
-    const consent = await oauthClientService.authorizeResourceConsent({
+    const consent = await oauthResourceService.authorizeResourceConsent({
       clientId: dto.clientId,
       redirectUri: dto.redirectUri,
       state: dto.state,
@@ -373,9 +374,9 @@ export const agentVaultMcpEndpointServiceFactory = ({
       mfaMethod: dto.mfaMethod,
       idpMfaOrgId: dto.idpMfaOrgId,
       ip: dto.ip,
-      kind: OauthAuthorizationResource.AgentVaultMcp,
+      kind: OauthProductResource.AgentVaultMcp,
       resourceUrl: toMcpResource(publicUrl),
-      recordConsent
+      recordSignIn
     });
 
     return {

@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 
 import { seedData1 } from "@app/db/seed-data";
 import { AGENT_VAULT_SESSION_TOKEN_PREFIX } from "@app/ee/services/agent-vault-session/agent-vault-session-fns";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { AGENT_VAULT_ACCESS_TOKEN_HEADER } from "@app/server/config/rateLimiter";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { agentVaultRequester, createAgentVaultProject, deleteAgentVaultProject } from "e2e-test/testUtils/agent-vault";
 

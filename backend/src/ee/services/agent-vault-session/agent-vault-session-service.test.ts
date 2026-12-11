@@ -1049,8 +1049,8 @@ describe("revokeSession, a session an app signed in to", () => {
         return link ? { ...listed, revokedAt } : undefined;
       })
     };
-    const revokeTokenSession = vi.fn(async () => {
-      calls.push("revokeTokenSession");
+    const revokeSession = vi.fn(async () => {
+      calls.push("revokeSession");
       if (deleteFails) throw new Error("connection terminated");
       return true;
     });
@@ -1060,16 +1060,16 @@ describe("revokeSession, a session an app signed in to", () => {
       agentVaultSessionInlineServiceDAL: { deleteSecretsBySessionId: vi.fn() },
       agentVaultSessionInlineSkillDAL: { deleteFilesBySessionId: vi.fn() },
       accessBundlePermissionService: permissionServiceFor({ rules: [{ action: "manage", subject: "all" }] }),
-      oauthClientService: { revokeTokenSession }
+      sessionService: { revokeSession }
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
-    return { service, calls, revokeTokenSession, agentVaultSessionDAL };
+    return { service, calls, revokeSession, agentVaultSessionDAL };
   };
 
   test("marks the session revoked first, then deletes the app's sign-in once that has committed", async () => {
-    const { service, calls, revokeTokenSession } = build();
+    const { service, calls, revokeSession } = build();
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
-    expect(calls).toEqual(["revokeIfActive", "commit", "revokeTokenSession"]);
-    expect(revokeTokenSession).toHaveBeenCalledWith({ userId: "user-1", sessionId: "ts-1" });
+    expect(calls).toEqual(["revokeIfActive", "commit", "revokeSession"]);
+    expect(revokeSession).toHaveBeenCalledWith({ id: "ts-1", userId: "user-1" });
     expect(result.revokedNow).toBe(true);
     expect(result.session.source).toBe("app");
     expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", key: "claude" });
@@ -1077,16 +1077,16 @@ describe("revokeSession, a session an app signed in to", () => {
 
   test("still reports the revoke, so it is audited, when deleting the sign-in fails", async () => {
     initLogger();
-    const { service, revokeTokenSession } = build({ deleteFails: true });
+    const { service, revokeSession } = build({ deleteFails: true });
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
-    expect(revokeTokenSession).toHaveBeenCalled();
+    expect(revokeSession).toHaveBeenCalled();
     expect(result.revokedNow).toBe(true);
   });
 
   test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
-    const { service, revokeTokenSession } = build({ link: null });
+    const { service, revokeSession } = build({ link: null });
     const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
-    expect(revokeTokenSession).not.toHaveBeenCalled();
+    expect(revokeSession).not.toHaveBeenCalled();
     expect(result.revokedNow).toBe(false);
     expect(result.session.status).toBe("revoked");
   });

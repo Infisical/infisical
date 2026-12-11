@@ -10,10 +10,10 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";

@@ -110,6 +110,7 @@ export enum IntegrationUrls {
   DIGICERT_SERVICES_API_URL_EU = "https://certcentral.digicert.eu/services/v2",
 
   GODADDY_API_URL = "https://api.godaddy.com",
+  ZEROSSL_API_URL = "https://api.zerossl.com",
 
   GCP_SECRET_MANAGER_SERVICE_NAME = "secretmanager.googleapis.com",
   GCP_SECRET_MANAGER_URL = `https://${GCP_SECRET_MANAGER_SERVICE_NAME}`,

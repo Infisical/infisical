@@ -50,7 +50,7 @@ import { liveQueryClient } from "../../data/live-query-client";
 import { orgHref, v4Path } from "../../links";
 import { productOf } from "../../shell/navigation";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
-import { ServiceGlyph } from "../resources/shared";
+import { ServiceIcon } from "../resources/shared";
 
 const ROUTE = v4Path("/agent-vault/mcp/authorize");
 const PAGE_TITLE = "Connect an App";
@@ -136,7 +136,7 @@ const ServiceRow = ({
     <ListRow
       value={service.id}
       label={service.name}
-      media={<ServiceGlyph hostPattern={service.hostPattern} serviceType={service.type} />}
+      media={<ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />}
       title={isUnavailable ? <Meta mono={false}>{service.name}</Meta> : service.name}
       meta={meta}
     />

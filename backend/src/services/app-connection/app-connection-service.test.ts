@@ -5,6 +5,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
   OrgPermissionAppConnectionActions,
+  OrgPermissionGatewayActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
 import { ProjectPermissionAppConnectionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -15,6 +16,20 @@ import { TRequestActor } from "@app/lib/types";
 import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, ADCSConnectionMethod } from "./adcs";
 import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
+import { KubernetesConnectionMethod } from "./kubernetes";
+
+const validationOverride = vi.hoisted(() => ({ result: undefined as unknown }));
+
+vi.mock("./app-connection-fns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./app-connection-fns")>();
+  return {
+    ...actual,
+    validateAppConnectionCredentials: (...args: Parameters<typeof actual.validateAppConnectionCredentials>) =>
+      validationOverride.result !== undefined
+        ? Promise.resolve(validationOverride.result)
+        : actual.validateAppConnectionCredentials(...args)
+  };
+});
 
 const ACTOR_ORG_ID = "org-1";
 const CONNECTION_ID = "conn-1";
@@ -94,6 +109,7 @@ const buildService = (
     orgPermissionService,
     projectPermissionService,
     licenseService: new FakeLicenseService(),
+    certificateRequestDAL: { findPendingIdsWithDcvRecordsOnConnection: vi.fn(async () => []) },
     ...extraDeps
   };
 
@@ -372,7 +388,7 @@ describe("deleteAppConnection", () => {
       },
       {
         externalCertificateAuthorityDAL: {
-          hasDigiCertCaLinkingDnsZoneConnection: vi.fn(async () => true)
+          hasExternalCaLinkingDnsZoneConnection: vi.fn(async () => true)
         }
       }
     );
@@ -383,7 +399,7 @@ describe("deleteAppConnection", () => {
 
   test("checks for linked DigiCert DNS zones under the connection row lock and checks deferred keys before the delete returns", async () => {
     const callOrder: string[] = [];
-    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async () => {
+    const hasExternalCaLinkingDnsZoneConnection = vi.fn(async () => {
       callOrder.push("guard");
       return false;
     });
@@ -394,7 +410,7 @@ describe("deleteAppConnection", () => {
           rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
         })
       },
-      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+      { externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection } }
     );
     connectionRowLock.mockImplementation(() => callOrder.push("lock"));
     connectionRowTx.raw.mockImplementation(async (sql: string) => {
@@ -408,12 +424,37 @@ describe("deleteAppConnection", () => {
     await service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor).catch(() => undefined);
 
     expect(callOrder).toEqual(["lock", "guard", "SET CONSTRAINTS ALL IMMEDIATE", "delete"]);
-    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+    expect(hasExternalCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
     expect(appConnectionDAL.deleteById).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
   });
 
-  test("checks DigiCert DNS zones by the stored connection ID, not the spelling in the request", async () => {
-    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async (id: string) => id === CONNECTION_ID);
+  test("refuses to delete a connection a pending ZeroSSL request still has DNS validation records on", async () => {
+    const findPendingIdsWithDcvRecordsOnConnection = vi.fn(async () => ["request-1"]);
+    const { service, appConnectionDAL, connectionRowTx } = buildService(
+      { orgId: ACTOR_ORG_ID, projectId: null },
+      {
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
+        })
+      },
+      {
+        externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection: vi.fn(async () => false) },
+        certificateRequestDAL: { findPendingIdsWithDcvRecordsOnConnection }
+      }
+    );
+
+    await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor)).rejects.toThrow(
+      /a pending certificate request still has DNS validation records created through it \(request-1\)/
+    );
+    expect(findPendingIdsWithDcvRecordsOnConnection).toHaveBeenCalledWith(CONNECTION_ID, {
+      limit: 4,
+      tx: connectionRowTx
+    });
+    expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
+  });
+
+  test("checks linked external CA DNS zones by the stored connection ID, not the spelling in the request", async () => {
+    const hasExternalCaLinkingDnsZoneConnection = vi.fn(async (id: string) => id === CONNECTION_ID);
     const { service, appConnectionDAL } = buildService(
       { orgId: ACTOR_ORG_ID, projectId: null },
       {
@@ -421,13 +462,250 @@ describe("deleteAppConnection", () => {
           rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
         })
       },
-      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+      { externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection } }
     );
 
     await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID.toUpperCase(), actor)).rejects.toThrow(
       BadRequestError
     );
-    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
+    expect(hasExternalCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
     expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
+  });
+});
+
+describe("a connection that authenticates as its gateway", () => {
+  const canEditAndAttach = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway }
+    ]
+  });
+
+  const buildKubernetesService = () => {
+    const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => undefined);
+    const built = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.GatewayServiceAccount,
+        name: "prod-cluster",
+        gatewayId: "gw-1",
+        gatewayPoolId: null
+      } as Parameters<typeof buildService>[0],
+      { org: canEditAndAttach },
+      {
+        licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
+        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
+        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
+        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+      }
+    );
+    return { ...built, getPlatformConnectionDetailsByGatewayId };
+  };
+
+  test("cannot be created without a gateway", async () => {
+    const { service } = buildKubernetesService();
+
+    const result = service.createAppConnection(
+      {
+        name: "prod-cluster",
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.GatewayServiceAccount,
+        credentials: {}
+      } as Parameters<typeof service.createAppConnection>[0],
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connections that use the Gateway Service Account method authenticate as their gateway. Set gatewayId or gatewayPoolId."
+    );
+  });
+
+  test("cannot have its gateway removed", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: null },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'prod-cluster' uses the Gateway Service Account method, which authenticates as its gateway"
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+
+  test("validates a different gateway even when no credentials are sent", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    // The fake gateway service knows no gateway, so reaching it is what shows validation ran.
+    await expect(
+      service.updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, gatewayId: "gw-2" }, actor)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(getPlatformConnectionDetailsByGatewayId).toHaveBeenCalledWith(
+      expect.objectContaining({ gatewayId: "gw-2" })
+    );
+  });
+
+  test("is not validated again when the gateway stays the same", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildKubernetesService();
+
+    await service
+      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, description: "prod" }, actor)
+      .catch(() => undefined);
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+});
+
+describe("a connection whose credentials go to its gateway", () => {
+  const canEditAndAttach = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway }
+    ]
+  });
+
+  const buildTokenService = () => {
+    const getPlatformConnectionDetailsByGatewayId = vi.fn(async () => undefined);
+    const built = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.ServiceAccountToken,
+        name: "staging-cluster",
+        gatewayId: "gw-1",
+        gatewayPoolId: null
+      } as Parameters<typeof buildService>[0],
+      { org: canEditAndAttach },
+      {
+        licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { gateway: true }),
+        gatewayV2DAL: { find: vi.fn(async () => [{ id: "gw-2" }]) },
+        orgDAL: { findById: vi.fn(async () => ({ requireGatewayPools: false })) },
+        gatewayV2Service: { getPlatformConnectionDetailsByGatewayId }
+      }
+    );
+    return { ...built, getPlatformConnectionDetailsByGatewayId };
+  };
+
+  test("needs the credentials again to move to another gateway", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildTokenService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: "gw-2" },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'staging-cluster' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again"
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
+  });
+
+  test("does not ask for the credentials for an update that keeps the gateway", async () => {
+    const { service } = buildTokenService();
+
+    const outcome = await service
+      .updateAppConnection(AppConnection.Kubernetes, { connectionId: CONNECTION_ID, description: "staging" }, actor)
+      .then(
+        () => null,
+        (error: Error) => error
+      );
+    expect(outcome?.message ?? "").not.toContain("hands its credentials");
+  });
+
+  test("refuses new credentials when the gateway moved while they were being validated", async () => {
+    const { service, appConnectionDAL } = buildTokenService();
+    const snapshot = await appConnectionDAL.findById();
+    const movedConnection = { ...snapshot, gatewayId: "gw-2" } as typeof snapshot;
+    appConnectionDAL.findById.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(movedConnection);
+    validationOverride.result = { url: "https://k8s.example.com:6443", token: "new-token" };
+
+    try {
+      const result = service.updateAppConnection(
+        AppConnection.Kubernetes,
+        { connectionId: CONNECTION_ID, credentials: { url: "https://k8s.example.com:6443", token: "new-token" } },
+        actor
+      );
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow(
+        "Kubernetes Connection 'staging-cluster' moved to another gateway or gateway pool while this update was being saved"
+      );
+    } finally {
+      validationOverride.result = undefined;
+    }
+  });
+
+  test("refuses an update that resends the old gateway after the connection moved", async () => {
+    const { service, appConnectionDAL } = buildTokenService();
+    const snapshot = await appConnectionDAL.findById();
+    const movedConnection = { ...snapshot, gatewayId: "gw-2" } as typeof snapshot;
+    appConnectionDAL.findById.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(movedConnection);
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: "gw-1", description: "staging" },
+      actor
+    );
+    await expect(result).rejects.toThrow("moved to another gateway or gateway pool while this update was being saved");
+  });
+
+  test("keeps new credentials when the gateway stayed the same", async () => {
+    const { service, appConnectionDAL, connectionRowLock } = buildTokenService();
+    validationOverride.result = { url: "https://k8s.example.com:6443", token: "new-token" };
+
+    try {
+      const outcome = await service
+        .updateAppConnection(
+          AppConnection.Kubernetes,
+          { connectionId: CONNECTION_ID, credentials: { url: "https://k8s.example.com:6443", token: "new-token" } },
+          actor
+        )
+        .then(
+          () => null,
+          (error: Error) => error
+        );
+      expect(connectionRowLock).toHaveBeenCalledTimes(1);
+      expect(appConnectionDAL.findById).toHaveBeenCalledTimes(2);
+      expect(outcome?.message ?? "").not.toContain("moved to another gateway");
+    } finally {
+      validationOverride.result = undefined;
+    }
+  });
+
+  test("cannot be created without a gateway", async () => {
+    const { service } = buildTokenService();
+
+    const result = service.createAppConnection(
+      {
+        name: "staging-cluster",
+        app: AppConnection.Kubernetes,
+        method: KubernetesConnectionMethod.ServiceAccountToken,
+        credentials: { url: "https://k8s.example.com:6443", token: "service-account-token" }
+      } as Parameters<typeof service.createAppConnection>[0],
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connections need a gateway to reach the service they connect to. Set gatewayId or gatewayPoolId to a gateway that can reach it."
+    );
+  });
+
+  test("refuses to remove the gateway, because the connection reaches the cluster through it", async () => {
+    const { service, getPlatformConnectionDetailsByGatewayId } = buildTokenService();
+
+    const result = service.updateAppConnection(
+      AppConnection.Kubernetes,
+      { connectionId: CONNECTION_ID, gatewayId: null },
+      actor
+    );
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toThrow(
+      "Kubernetes Connection 'staging-cluster' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it."
+    );
+    expect(getPlatformConnectionDetailsByGatewayId).not.toHaveBeenCalled();
   });
 });

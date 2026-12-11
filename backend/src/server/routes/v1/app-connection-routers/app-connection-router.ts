@@ -181,6 +181,10 @@ import {
   SanitizedKempLoadMasterConnectionSchema
 } from "@app/services/app-connection/kemp-loadmaster";
 import {
+  KubernetesConnectionListItemSchema,
+  SanitizedKubernetesConnectionSchema
+} from "@app/services/app-connection/kubernetes";
+import {
   LaravelForgeConnectionListItemSchema,
   SanitizedLaravelForgeConnectionSchema
 } from "@app/services/app-connection/laravel-forge";
@@ -332,6 +336,10 @@ import {
   WinRMConnectionListItemSchema
 } from "@app/services/app-connection/winrm/winrm-connection-schemas";
 import { SanitizedZabbixConnectionSchema, ZabbixConnectionListItemSchema } from "@app/services/app-connection/zabbix";
+import {
+  SanitizedZeroSslConnectionSchema,
+  ZeroSslConnectionListItemSchema
+} from "@app/services/app-connection/zerossl";
 
 // can't use discriminated due to multiple schemas for certain apps
 const SanitizedAppConnectionSchema = z.union([
@@ -409,6 +417,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedOnaConnectionSchema.options,
   ...SanitizedDigiCertConnectionSchema.options,
   ...SanitizedGoDaddyConnectionSchema.options,
+  ...SanitizedZeroSslConnectionSchema.options,
   ...SanitizedTravisCIConnectionSchema.options,
   ...SanitizedSalesforceConnectionSchema.options,
   ...SanitizedSnowflakeConnectionSchema.options,
@@ -438,7 +447,8 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedIncidentIoConnectionSchema.options,
   ...SanitizedSentinelOneConnectionSchema.options,
   ...SanitizedLinearConnectionSchema.options,
-  ...SanitizedRfc2136ConnectionSchema.options
+  ...SanitizedRfc2136ConnectionSchema.options,
+  ...SanitizedKubernetesConnectionSchema.options
 ]);
 
 const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
@@ -516,6 +526,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   OnaConnectionListItemSchema,
   DigiCertConnectionListItemSchema,
   GoDaddyConnectionListItemSchema,
+  ZeroSslConnectionListItemSchema,
   TravisCIConnectionListItemSchema,
   SalesforceConnectionListItemSchema,
   SnowflakeConnectionListItemSchema,
@@ -545,7 +556,8 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   IncidentIoConnectionListItemSchema,
   SentinelOneConnectionListItemSchema,
   LinearConnectionListItemSchema,
-  Rfc2136ConnectionListItemSchema
+  Rfc2136ConnectionListItemSchema,
+  KubernetesConnectionListItemSchema
 ]);
 
 export const registerAppConnectionRouter = async (server: FastifyZodProvider) => {

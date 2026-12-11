@@ -3,11 +3,11 @@ import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import {
   ActorGrants,
   Grant,
+  Group,
   Permission,
   ProjectMemberGrants,
   RuleIdentity,
-  RuleSet,
-  TGroup
+  RuleSet
 } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectAccess,
@@ -103,7 +103,7 @@ export const buildProjectMemberPermissions = ({
   // Includes inactive grants.
   folderGrants: FolderGrant[];
   names: TMemberNames;
-  groups: TGroup[];
+  groups: Group[];
   standardRoles: TProjectRoles;
   projectRoles: TProjectRoles;
   now: Date;

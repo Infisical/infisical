@@ -74,7 +74,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ProxyStatus } from "../resources/proxy-status";
-import { DateCell } from "../resources/shared";
+import { DateCell, descriptionLine } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -558,17 +558,11 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       minWidth: 200,
       text: (mcpGateway) => mcpGateway.name,
       render: (mcpGateway) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <span title={mcpGateway.name} className={css.name}>
-            {mcpGateway.name}
-          </span>
-          {mcpGateway.description && (
-            <Meta mono={false} title={mcpGateway.description} className={css.description}>
-              {mcpGateway.description}
-            </Meta>
-          )}
-        </Inline>
-      )
+        <span title={mcpGateway.name} className={css.name}>
+          {mcpGateway.name}
+        </span>
+      ),
+      secondary: (mcpGateway) => descriptionLine(mcpGateway.description)
     },
     {
       id: "status",
@@ -583,7 +577,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       text: (mcpGateway) => mcpGateway.mcpUrl,
       render: (mcpGateway) => (
         <Inline gap={4} align="center" wrap={false}>
-          <Meta mono className={css.description}>
+          <Meta mono title={mcpGateway.mcpUrl} className={css.name}>
             {mcpGateway.mcpUrl}
           </Meta>
           <CopyButton

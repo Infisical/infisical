@@ -299,6 +299,10 @@ export const KeyStorePrefixes = {
 
   TelemetryAggregatedEventStream: (event: string, bucketId: string) =>
     `telemetry-agg-stream:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishing: (event: string, bucketId: string) =>
+    `telemetry-agg-publishing:${event}:${bucketId}` as const,
+  TelemetryAggregatedEventStreamPublishAttempts: (event: string, bucketId: string) =>
+    `telemetry-agg-publish-attempts:${event}:${bucketId}` as const,
 
   AuditLogStreamFlushDebounce: (streamId: string) => `audit-log-stream:${streamId}:flush-debounce` as const,
   SecretReadActivityGate: (day: string, actorId: string, scope: string) =>
@@ -351,7 +355,7 @@ export const KeyStoreTtls = {
   TelemetryIdentifyIdentityInSeconds: 86400, // 24 hours
   RefreshTokenGraceInSeconds: 10,
   // Outlives the slowest rotation: knex's default 60s wait for a pool connection plus the update's 5s bound
-  // (REFRESH_ROTATION_DB_TIMEOUT_MS), so the entry is still there when the new version commits.
+  // (REFRESH_ROTATION_DB_TIMEOUT_MS, User Accounts' session store), so the entry is there when the new version commits.
   RefreshTokenGracePendingInSeconds: 75,
   EmailSignupOtpInSeconds: 300, // 5 minutes
   EmailDispatchCooldownInSeconds: 60, // 1 minute

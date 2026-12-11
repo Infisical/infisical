@@ -960,6 +960,12 @@ export const SPIFFE_AUTH = {
 } as const;
 
 export const USERS = {
+  LIST_SESSIONS: {
+    offset: "The number of sessions to skip, for paging through the list.",
+    limit: "The number of sessions to return.",
+    sessions: "Your browser and CLI sessions on this page, most recently used first.",
+    totalCount: "The total number of sessions you have, across all pages."
+  },
   GET_DELETION_ELIGIBILITY: {
     canDelete:
       "Whether your account can be deleted now. False while you are the only server admin or the only admin of an organization that has other members.",
@@ -2643,7 +2649,7 @@ export const CERTIFICATES = {
       "The ID of the certificate profile to issue through. The profile decides the certificate authority, the certificate policy and the defaults applied to missing attributes.",
     applicationId:
       "The ID of the application to issue through, when the profile is attached to applications. Required for a profile that is only attached to applications.",
-    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
+    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An internal certificate authority signs the certificate with the profile's default signature algorithm when one is set. Without a default, it uses the csr's own signature algorithm when its key can produce it, and otherwise the default for its key, such as RSA-SHA256 for an RSA key. The certificate policy must allow the algorithm used; when it refuses it, set a default signature algorithm on the profile that the policy allows. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
     attributes: "The certificate fields to request. Anything omitted falls back to the profile's defaults.",
     removeRootsFromChain:
       "Whether to leave the root certificate out of the returned certificate chain. Defaults to false.",
@@ -3487,12 +3493,20 @@ export const CertificateAuthorities = {
       eabHmacKey: `The External Account Binding (EAB) HMAC key for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       dnsResolver: `An optional custom DNS resolver IP address to use for verifying DNS propagation during ACME challenges. Must be a valid IP address (e.g. 8.8.8.8). When not set, the system default DNS resolver is used.`
     },
+    DNS_ZONES: {
+      provider: `The DNS provider that hosts the zone.`,
+      appConnectionId: `The ID of the App Connection used to write domain validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS).`,
+      hostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
+      zoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
+    },
+    ZEROSSL: {
+      appConnectionId: `The ID of the ZeroSSL app connection to order certificates through.`,
+      dnsZones: `Optional DNS zones (up to 20) used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL. On update, leaving it out keeps the linked zones, and an empty list unlinks them all.`,
+      dnsZoneAppConnectionId: `The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.`
+    },
     DIGICERT: {
-      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`,
-      dnsZoneProvider: `The DNS provider that hosts the zone.`,
       dnsZoneAppConnectionId: `The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.`,
-      dnsZoneHostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
-      dnsZoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
+      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`
     },
     AWS_PCA: {
       appConnectionId: `The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.`,
@@ -3666,6 +3680,9 @@ export const AppConnections = {
     GODADDY: {
       apiKey: "The GoDaddy API Key used to authenticate with the GoDaddy API.",
       apiSecret: "The GoDaddy API Secret used to authenticate with the GoDaddy API."
+    },
+    ZEROSSL: {
+      apiKey: "The ZeroSSL API Access Key used to authenticate with the ZeroSSL API."
     },
     TRAVISCI: {
       apiToken: "The API token used to authenticate with Travis CI."
@@ -5013,7 +5030,7 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:
@@ -5029,7 +5046,7 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:

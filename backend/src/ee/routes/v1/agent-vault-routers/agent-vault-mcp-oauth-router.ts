@@ -1,17 +1,21 @@
 import { z } from "zod";
 
+import { MAX_OAUTH_CLIENT_ID_LENGTH, TOauthAuthorizationService } from "@app/domains/platform/oauth-server/ce/module";
 import {
   AGENT_VAULT_MCP_CONSENT_PATH,
   AGENT_VAULT_MCP_OAUTH_PATH,
   getAgentVaultMcpOauthUrls
 } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { authRateLimit, publicJwksLimit } from "@app/server/config/rateLimiter";
-import { MAX_OAUTH_CLIENT_ID_LENGTH } from "@app/services/oauth-client/oauth-client-fns";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 // The authorization server an MCP gateway names (RFC 9728), discovered at
-// /.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth (RFC 8414).
-export const registerAgentVaultMcpOauthServerMetadataRouter = async (server: FastifyZodProvider) => {
+// /.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth (RFC 8414). Codes and tokens are still the OAuth
+// Server's, so its token endpoint is the one named.
+export const registerAgentVaultMcpOauthServerMetadataRouter = async (
+  server: FastifyZodProvider,
+  { oauthAuthorizationService }: { oauthAuthorizationService: Pick<TOauthAuthorizationService, "getServerUrls"> }
+) => {
   server.route({
     method: "GET",
     url: AGENT_VAULT_MCP_OAUTH_PATH,
@@ -34,7 +38,9 @@ export const registerAgentVaultMcpOauthServerMetadataRouter = async (server: Fas
       }
     },
     handler: () => {
-      const { issuer, authorizationEndpoint, tokenEndpoint } = getAgentVaultMcpOauthUrls();
+      const { issuer, authorizationEndpoint, tokenEndpoint } = getAgentVaultMcpOauthUrls(
+        oauthAuthorizationService.getServerUrls().issuer
+      );
       return {
         issuer,
         authorization_endpoint: authorizationEndpoint,

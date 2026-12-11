@@ -266,6 +266,9 @@ export interface DeletePkiInstallationEvent {
   metadata: {
     installationId: string;
     name: string | null;
+    // Set when a discovery scan removed the installation, rather than a person.
+    discoveryJobId?: string;
+    discoveryJobName?: string;
   };
 }
 

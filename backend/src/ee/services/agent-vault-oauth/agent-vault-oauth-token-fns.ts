@@ -3,12 +3,11 @@ import crypto from "node:crypto";
 import * as oauth from "oauth4webapi";
 import RE2 from "re2";
 
+import { computePkceChallenge, OauthGrantType } from "@app/lib/auth/oauth";
 import { BadRequestError } from "@app/lib/errors";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { clientSecretBasicCredentials, formUrlEncode } from "@app/lib/oauth";
 import { PRIVATE_ADDRESS_REFUSED_MESSAGE } from "@app/lib/validator";
-import { computePkceChallenge } from "@app/services/oauth-client/oauth-client-fns";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import {
   AgentVaultCredentialType,

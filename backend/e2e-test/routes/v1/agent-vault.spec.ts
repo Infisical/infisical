@@ -51,6 +51,7 @@ import {
 } from "e2e-test/testUtils/agent-vault";
 import { buildPermissionDomains } from "e2e-test/testUtils/domains";
 import { createIsolatedOrgAndProject, createSubOrgAndProject } from "e2e-test/testUtils/fixtures";
+import { settleGroupMembershipConsumers } from "e2e-test/testUtils/groups";
 import { createIdentityActor } from "e2e-test/testUtils/identities";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
 import { clearPermissionCaches } from "e2e-test/testUtils/permission-cache";
@@ -4218,6 +4219,7 @@ describe("Agent Vault V1 Router", async () => {
             `/api/v1/groups/${setup.groups[0].id}/users/${encodeURIComponent(setup.username)}`
           );
           expect(removed.statusCode, removed.payload).toBe(200);
+          await settleGroupMembershipConsumers();
           expect(await valuesOf({ userId: setup.userId })).toHaveLength(0);
         } finally {
           await setup.cleanup();
@@ -4232,6 +4234,7 @@ describe("Agent Vault V1 Router", async () => {
             `/api/v1/groups/${setup.groups[0].id}/users/${encodeURIComponent(setup.username)}`
           );
           expect(removed.statusCode, removed.payload).toBe(200);
+          await settleGroupMembershipConsumers();
           expect(await valuesOf({ userId: setup.userId })).toHaveLength(1);
         } finally {
           await setup.cleanup();
@@ -4270,6 +4273,7 @@ describe("Agent Vault V1 Router", async () => {
 
           const removed = await inject("DELETE", `/api/v1/groups/${group.id}/machine-identities/${member.id}`);
           expect(removed.statusCode, removed.payload).toBe(200);
+          await settleGroupMembershipConsumers();
           expect(await valuesOf({ identityId: member.id })).toHaveLength(0);
         } finally {
           await member.cleanup();
@@ -9196,7 +9200,9 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         agentVaultOauthService: {} as never,
-        oauthClientService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never,
         ...overrides
       });
 
@@ -9315,7 +9321,9 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         agentVaultOauthService: {} as never,
-        oauthClientService: {} as never
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
 
       const resolved = await resolver.resolveSession({
@@ -9580,7 +9588,9 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         agentVaultOauthService: {} as never,
-        oauthClientService: {} as never
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
       const resolve = () =>
         resolver.resolveSession({
@@ -12330,7 +12340,9 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           agentVaultOauthService: {} as never,
-          oauthClientService: {} as never
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({
@@ -12435,7 +12447,9 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           agentVaultOauthService: {} as never,
-          oauthClientService: {} as never
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({

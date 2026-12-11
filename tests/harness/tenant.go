@@ -33,7 +33,7 @@ type Tenant struct {
 	// because the server answers 403.
 	//
 	// Its own account rather than one shared across tenants. Sharing would save the
-	// signup, but revokeAllMySessions deletes by user id alone, so one test changing
+	// signup, but revokeAllSessions deletes by user id alone, so one test changing
 	// a password or revoking sessions would log out every tenant running in
 	// parallel. A fresh account per tenant keeps that contained.
 	Admin *Principal

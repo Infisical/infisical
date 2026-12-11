@@ -70,7 +70,7 @@ type Scope = TGetAutoApprovalCatalogDTO;
 type TAi = TAutoApprovalCatalog["ai"];
 
 const NO_AI: TAi = { model: null, contextApps: [], contextConnections: [] };
-const NO_AI_MODEL = "Needs an AI model. Choose one under AI features in Settings > General.";
+const NO_AI_MODEL = "Needs an AI model. Choose one under Model selection in Settings > General.";
 
 const ConnectionIcon = ({ app }: { app: string }) => {
   const details = APP_CONNECTION_MAP[app as AppConnection];
@@ -320,7 +320,7 @@ const AiConditionRow = ({
             <Meta mono={false}>using {ai.model}</Meta>
           ) : (
             <StatusText tone="warn" icon="alert">
-              No AI model. Choose one under AI features in Settings &gt; General.
+              No AI model. Choose one under Model selection in Settings &gt; General.
             </StatusText>
           )}
         </Inline>

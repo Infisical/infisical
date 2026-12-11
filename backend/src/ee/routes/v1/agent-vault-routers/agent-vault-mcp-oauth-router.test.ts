@@ -18,7 +18,8 @@ const buildServer = async () => {
   app.decorate("services", {} as never);
 
   await app.register(registerAgentVaultMcpOauthServerMetadataRouter as never, {
-    prefix: "/.well-known/oauth-authorization-server"
+    prefix: "/.well-known/oauth-authorization-server",
+    oauthAuthorizationService: { getServerUrls: () => ({ issuer: "https://app.example.com/api/v1/oauth" }) }
   });
   await app.register(registerAgentVaultMcpOauthRouter as never, { prefix: "/api/v1/agent-vault/mcp/oauth" });
   await app.ready();

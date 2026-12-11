@@ -19,7 +19,7 @@ const ADMIN_ROWS = [
   "settings"
 ];
 
-const rowsOf = (sections: ReturnType<typeof withoutNavItems>) =>
+const rowsOf = (sections: Parameters<typeof withoutNavItems>[0]) =>
   sections.map((section) => ({
     label: section.label,
     items: section.items.map((item) => item.id)

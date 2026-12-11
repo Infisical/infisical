@@ -75,6 +75,8 @@ import {
   type TLogRange
 } from "./session-logs";
 
+import css from "./session-logs-panel.module.css";
+
 const FILTER_SEARCH_STEP = 5000;
 const EMPTY_PAGE_STEP = 5;
 const UPLOAD_RECHECK_MS = 15_000;
@@ -907,7 +909,11 @@ export const SessionLogsPanel = ({
 
       {liveState && (
         <Inline gap={8} align="center" wrap={false} role="status" style={{ minWidth: 0 }}>
-          <Badge tone={LIVE_STATE[liveState].tone} dot>
+          <Badge
+            tone={LIVE_STATE[liveState].tone}
+            dot
+            className={liveState === "live" ? css.liveBadge : undefined}
+          >
             {LIVE_STATE[liveState].label}
           </Badge>
           <Meta

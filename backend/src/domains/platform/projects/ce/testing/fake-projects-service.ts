@@ -31,6 +31,9 @@ export class FakeProjectsService implements TProjectsService {
     return row ? Project.restore(row) : null;
   };
 
+  findNewestProjectId: TProjectsService["findNewestProjectId"] = async ({ orgId, type }) =>
+    [...this.rows.values()].filter((project) => project.orgId === orgId && project.type === type).at(-1)?.id ?? null;
+
   findProjectNames: TProjectsService["findProjectNames"] = async (projectIds) =>
     projectIds.flatMap((id) => {
       const row = this.rows.get(id);

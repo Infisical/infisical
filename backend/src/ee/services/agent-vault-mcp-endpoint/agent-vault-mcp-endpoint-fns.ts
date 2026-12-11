@@ -1,12 +1,8 @@
 import { isIP } from "node:net";
 
+import { canonicalizeOauthResourceUrl } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
-import {
-  canonicalizeOauthResourceUrl,
-  getMcpOauthUrls,
-  isMcpResource
-} from "@app/services/oauth-client/oauth-client-fns";
 
 import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
 
@@ -21,10 +17,11 @@ export const AGENT_VAULT_MCP_OAUTH_PATH = "/api/v1/agent-vault/mcp/oauth";
 // The approval page the authorize route sends the browser to.
 export const AGENT_VAULT_MCP_CONSENT_PATH = "/agent-vault/mcp/authorize";
 
-// Throws without SITE_URL, like core's getMcpOauthUrls.
-export const getAgentVaultMcpOauthUrls = () => {
-  const { issuer: coreIssuer } = getMcpOauthUrls();
-  const issuer = `${getConfig().SITE_URL}${AGENT_VAULT_MCP_OAUTH_PATH}`;
+export const getAgentVaultMcpIssuer = () => `${getConfig().SITE_URL}${AGENT_VAULT_MCP_OAUTH_PATH}`;
+
+// `coreIssuer` is the OAuth Server's own (`oauthAuthorizationService.getServerUrls`, which throws without SITE_URL).
+export const getAgentVaultMcpOauthUrls = (coreIssuer: string) => {
+  const issuer = getAgentVaultMcpIssuer();
   return {
     issuer,
     authorizationEndpoint: `${issuer}/authorize`,
@@ -89,10 +86,10 @@ export const parseMcpPublicUrl = (raw: string) => {
     });
   }
 
+  // A public URL is an origin, so sharing one with SITE_URL or MCP_SERVER_URL covers Infisical's own MCP server too.
   const { SITE_URL, MCP_SERVER_URL } = getConfig();
   const ownOrigins = [originOf(SITE_URL), originOf(MCP_SERVER_URL)].filter(Boolean);
-  const isInfisicalMcp = SITE_URL ? isMcpResource(toMcpResource(canonical)) : false;
-  if (isInfisicalMcp || ownOrigins.includes(new URL(canonical).origin)) {
+  if (ownOrigins.includes(new URL(canonical).origin)) {
     throw new BadRequestError({
       message: `The MCP public URL '${canonical}' is Infisical's own address. Use the address your MCP gateway is reachable at.`
     });
@@ -108,6 +105,6 @@ export const toMcpGatewayConfig = (proxy: { type?: string | null; publicUrl?: st
   return {
     enabled: true,
     publicUrl: proxy.publicUrl,
-    authorizationServer: getAgentVaultMcpOauthUrls().issuer
+    authorizationServer: getAgentVaultMcpIssuer()
   };
 };

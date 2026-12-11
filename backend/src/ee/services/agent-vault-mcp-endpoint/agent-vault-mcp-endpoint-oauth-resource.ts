@@ -1,5 +1,5 @@
+import { TOauthResourceProvider } from "@app/domains/platform/oauth-server/ce/module";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
-import { TOauthResourceProvider } from "@app/services/oauth-client/oauth-resource-provider-types";
 
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
@@ -12,7 +12,7 @@ type TAgentVaultMcpEndpointOauthResourceDep = {
   membershipDAL: Pick<TMembershipDALFactory, "transaction" | "isUserProjectMember">;
 };
 
-// Agent Vault's side of an MCP gateway in core's OAuth server. Core asks checkRefresh before every refresh; a
+// Agent Vault's side of an MCP gateway in the OAuth Server, which asks checkRefresh before every refresh; a
 // refusal deletes the sign-in, which ends the MCP session through its link.
 export const agentVaultMcpEndpointOauthResourceFactory = ({
   agentVaultSessionDAL,

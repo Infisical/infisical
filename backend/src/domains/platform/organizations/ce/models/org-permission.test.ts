@@ -14,8 +14,12 @@ import { OrgPermission } from "./org-permission";
 import {
   orgAdminPermissions,
   orgMemberPermissions,
+  OrgPermissionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionIdentityActions,
   OrgPermissionMemberActions,
+  OrgPermissionProjectActions,
   OrgPermissionSet,
   OrgPermissionSsoActions,
   OrgPermissionSubjects
@@ -98,6 +102,64 @@ describe("OrgPermission.fromGrants", () => {
 
     // Assert
     expect(permission.can(createMember)).toBe(true);
+  });
+
+  test("should let secrets:write create projects and nothing else in the org", async () => {
+    // Setup
+    const grants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: ["secrets:write"] } });
+
+    // Action
+    const permission = OrgPermission.fromGrants({ grants, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(permission.can({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Workspace })).toBe(
+      true
+    );
+    expect(permission.can({ action: OrgPermissionProjectActions.Create, subject: OrgPermissionSubjects.Project })).toBe(
+      true
+    );
+    expect(permission.can(createMember)).toBe(false);
+  });
+
+  test("should keep the user's own gateway attach permissions for secrets:write and nothing else on gateways", async () => {
+    // Setup
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: ["secrets:write"] } });
+    const adminGrants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const ruleless = await grantsWith({ customRules: [] });
+
+    // Action
+    const admin = OrgPermission.fromGrants({ grants: adminGrants, principal, usesNewPrivilegeSystem: false });
+    const withoutRules = OrgPermission.fromGrants({ grants: ruleless, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(true);
+    expect(
+      admin.can({
+        action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+        subject: OrgPermissionSubjects.GatewayPool
+      })
+    ).toBe(true);
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
+    expect(
+      withoutRules.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
+  });
+
+  test.each([["secrets:read"], ["secrets:describe"]])("should grant nothing in the org for %s", async (scope) => {
+    // Setup
+    const grants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: [scope] } });
+
+    // Action
+    const permission = OrgPermission.fromGrants({ grants, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(permission.rules).toEqual([]);
   });
 
   test("should tell a held built-in role from a custom role that only shares its slug", async () => {

@@ -1,6 +1,6 @@
 import { TEnvConfig } from "@app/lib/config/env";
 
-import { LicenseServerClient } from "./clients/license-server/client";
+import { LicenseServerClient, TInstanceOrgReader } from "./clients/license-server/client";
 import { getLicenseKeyConfig, isOfflineLicenseKey } from "./services/license-policy/license-key";
 import { LicensePolicyService } from "./services/license-policy/service";
 
@@ -14,6 +14,7 @@ export type TLicenseEeDeps = {
     | "INTERNAL_REGION"
     | "isCloud"
   >;
+  instanceOrgs: TInstanceOrgReader;
 };
 
 export class LicenseEeModule {
@@ -21,11 +22,12 @@ export class LicenseEeModule {
 
   readonly licenseServerClient: LicenseServerClient;
 
-  constructor({ envConfig }: TLicenseEeDeps) {
+  constructor({ envConfig, instanceOrgs }: TLicenseEeDeps) {
     const licenseKeyConfig = getLicenseKeyConfig(envConfig);
     this.licenseServerClient = LicenseServerClient.fromConfig({
       envConfig,
-      isOffline: isOfflineLicenseKey(licenseKeyConfig)
+      isOffline: isOfflineLicenseKey(licenseKeyConfig),
+      instanceOrgs
     });
     this.licensePolicyService = new LicensePolicyService(envConfig.isCloud, licenseKeyConfig, this.licenseServerClient);
   }

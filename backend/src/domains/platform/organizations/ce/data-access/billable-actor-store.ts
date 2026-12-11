@@ -49,6 +49,24 @@ export class BillableActorStore implements TBillableActorStore {
     }
   }
 
+  async countSeatHolders(orgId: string): Promise<number> {
+    try {
+      const knex = this.connection.writer();
+      const [users] = await knex(TableName.Membership)
+        .join(TableName.Users, `${TableName.Users}.id`, `${TableName.Membership}.actorUserId`)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId)
+        .where(`${TableName.Users}.isGhost`, false)
+        .countDistinct<{ count: string }[]>(`${TableName.Membership}.actorUserId as count`);
+      const [identities] = await knex(TableName.Identity)
+        .whereIn("orgId", knex(TableName.Organization).select("id").where("id", orgId).orWhere("rootOrgId", orgId))
+        .count<{ count: string }[]>("id as count");
+      return toCount(users?.count) + toCount(identities?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountSeatHolders" });
+    }
+  }
+
   // Attributed by where each identity was created, not by membership: an identity can sit in many
   // projects, but identities.projectId is one column, so the billed total splits exactly once.
   async getBillableIdentityOwnershipBreakdown(

@@ -730,3 +730,7 @@ SOCKS5
 # --- Surfaced by the Agent Vault guide catalog ---
 Ashby
 Droplet
+ZeroSSL
+
+# --- Surfaced by the Vercel sandbox guide ---
+nftables

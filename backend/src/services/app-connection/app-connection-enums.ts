@@ -73,6 +73,7 @@ export enum AppConnection {
   Datadog = "datadog",
   F5BigIp = "f5-big-ip",
   GoDaddy = "godaddy",
+  ZeroSSL = "zerossl",
   Convex = "convex",
   Rundeck = "rundeck",
   Portainer = "portainer",
@@ -102,7 +103,8 @@ export enum AppConnection {
   Jenkins = "jenkins",
   Coolify = "coolify",
   Buildkite = "buildkite",
-  Rfc2136 = "rfc2136"
+  Rfc2136 = "rfc2136",
+  Kubernetes = "kubernetes"
 }
 
 export enum AWSRegion {

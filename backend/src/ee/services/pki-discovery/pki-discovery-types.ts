@@ -2,12 +2,17 @@ import { z } from "zod";
 
 import { TActorInput } from "@app/lib/types";
 
-import type { LinuxServerTargetConfigSchema, WindowsServerTargetConfigSchema } from "./pki-discovery-schemas";
+import type {
+  KubernetesTargetConfigSchema,
+  LinuxServerTargetConfigSchema,
+  WindowsServerTargetConfigSchema
+} from "./pki-discovery-schemas";
 
 export enum PkiDiscoveryType {
   Network = "network",
   LinuxServer = "linux-server",
-  WindowsServer = "windows-server"
+  WindowsServer = "windows-server",
+  Kubernetes = "kubernetes"
 }
 
 export enum WindowsCertificateStore {
@@ -70,6 +75,14 @@ export enum HostCertificateChainKind {
   Ca = "ca"
 }
 
+export enum KubernetesScanScopeStatus {
+  Ok = "ok",
+  Partial = "partial",
+  Forbidden = "forbidden",
+  Failed = "failed",
+  Skipped = "skipped"
+}
+
 export enum PkiDiscoveryScanStatus {
   Pending = "pending",
   Running = "running",
@@ -83,6 +96,7 @@ export enum PkiInstallationLocationType {
   Filesystem = "filesystem",
   Keystore = "keystore",
   OsStore = "os_store",
+  KubernetesSecret = "kubernetes_secret",
   Cloud = "cloud"
 }
 
@@ -111,7 +125,13 @@ export type TLinuxServerTargetConfig = z.infer<typeof LinuxServerTargetConfigSch
 
 export type TWindowsServerTargetConfig = z.infer<typeof WindowsServerTargetConfigSchema>;
 
-export type TPkiDiscoveryTargetConfig = TNetworkTargetConfig | TLinuxServerTargetConfig | TWindowsServerTargetConfig;
+export type TKubernetesTargetConfig = z.infer<typeof KubernetesTargetConfigSchema>;
+
+export type TPkiDiscoveryTargetConfig =
+  | TNetworkTargetConfig
+  | TLinuxServerTargetConfig
+  | TWindowsServerTargetConfig
+  | TKubernetesTargetConfig;
 
 export type TPkiInstallationLocationDetails = {
   ipAddress?: string;
@@ -128,6 +148,10 @@ export type TPkiInstallationLocationDetails = {
   storeName?: WindowsCertificateStore;
   thumbprint?: string;
   hasPrivateKey?: boolean;
+  clusterId?: string;
+  clusterName?: string;
+  namespace?: string;
+  secretName?: string;
 };
 
 export type TPkiInstallationMetadata = {

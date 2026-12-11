@@ -67,7 +67,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ProxyStatus } from "../resources/proxy-status";
-import { DateCell } from "../resources/shared";
+import { DateCell, descriptionLine } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
 
@@ -588,17 +588,11 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       minWidth: 200,
       text: (proxy) => proxy.name,
       render: (proxy) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <span title={proxy.name} className={css.name}>
-            {proxy.name}
-          </span>
-          {proxy.description && (
-            <Meta mono={false} title={proxy.description} className={css.description}>
-              {proxy.description}
-            </Meta>
-          )}
-        </Inline>
-      )
+        <span title={proxy.name} className={css.name}>
+          {proxy.name}
+        </span>
+      ),
+      secondary: (proxy) => descriptionLine(proxy.description)
     },
     {
       id: "status",

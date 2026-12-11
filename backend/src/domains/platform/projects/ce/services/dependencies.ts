@@ -70,6 +70,8 @@ export type TProjectStore = {
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
+  // The org's newest project of the type, including one scheduled for deletion.
+  findNewestIdOfType(input: { orgId: string; type: ProjectType }, options?: TReadOptions): Promise<string | null>;
   // Includes projects scheduled for deletion.
   findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
   // Refuses a slug the org already uses and fields too long for their columns.

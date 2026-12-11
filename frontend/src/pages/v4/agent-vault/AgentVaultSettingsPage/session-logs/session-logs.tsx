@@ -10,7 +10,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -20,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
-import { Field } from "@infisical/cipher/ui/field";
+import { Field, FieldGroup } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -443,7 +442,6 @@ const SessionLogSettingsCard = ({
             Session logs <DocumentationLink href={SESSION_LOGS_DOCS} subject="session logs" />
           </>
         }
-        badges={<Badge tone={isRecording ? "ok" : "outline"}>{isRecording ? "On" : "Off"}</Badge>}
         action={
           hasConnectionMenu && (
             <DropdownMenu>
@@ -486,7 +484,7 @@ const SessionLogSettingsCard = ({
         }}
         onSave={onSave}
       >
-        <Stack gap={16}>
+        <FieldGroup>
           <Switch
             layout="row"
             label="Record session logs"
@@ -636,7 +634,7 @@ const SessionLogSettingsCard = ({
               )}
             </>
           )}
-        </Stack>
+        </FieldGroup>
       </SettingsCard>
 
       <AlertDialog

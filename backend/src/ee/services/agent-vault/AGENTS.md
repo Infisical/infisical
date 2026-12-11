@@ -72,15 +72,12 @@ and `packages/agentvault/` in the CLI repo. Frontend: `frontend/src/pages/agent-
   value (`agentVaultPersonalValueDAL.findProjectIdsWithValues`) and runs `clearPersonalValuesAfterRevoke` in only
   those, sorted, so org exit doesn't lock every Agent Vault project in the org. Callers run it after the project
   membership delete, since the clear keeps values for anyone still an admin.
-- Leaving a group or deleting one (`removeUsersFromGroupByUserIds`, `removeIdentitiesFromGroup`, `deleteOwnedGroup`,
-  so SCIM, LDAP, SAML and OIDC sync too, and GitHub team sync on its own path) runs `clearPersonalValuesInProjects`
-  over the group's projects after the group rows are deleted, in the same transaction, so anyone who still reaches
-  the bundle another way keeps theirs. SAML and LDAP login sync remove one user from several groups in one
-  transaction, so they pass `deferPersonalValueClear` and clear once over the union of those groups' projects after
-  the loop: every group's membership row locks come before the clear's per-project advisory lock, the same order as
-  every other removal. It reads the groups' members only when one of those projects holds a value
-  (`findProjectIdsWithAnyValues`). Org exit deletes the actor's rows in the org's groups before
-  `revokeActorsInOrgs`, so the clear it runs sees them out of those groups.
+- Leaving a group (any route: the group member routes, SCIM, the SAML, OIDC, LDAP and GitHub syncs) clears
+  personal values after commit, in the `group-exit-agent-vault-cleanup` consumer
+  (`ee/services/group-membership-cleanup/`), which keeps the values of anyone who still holds the service through
+  some bundle. Deleting a group (`deleteOwnedGroup`) still runs `clearPersonalValuesInProjects` over the group's
+  projects after the group rows are deleted, in the same transaction. Org exit deletes the actor's rows in the org's
+  groups before `revokeActorsInOrgs`, so the clear it runs sees them out of those groups.
 - Invites into an Agent Vault project, at signup and from the org's Members page, go through Agent Vault's member
   service (`addProductMembers`), so they get its audit event and telemetry.
 - The traffic policy defaults to any-host (formerly Allow), in the DB default, the service and the dialog.
@@ -576,9 +573,12 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
 
 - **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'app'`, no `tokenHash`, the user as
   owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
-  `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordConsent`
-  (`agent-vault-mcp-endpoint-service.ts`) inserts it in core's consent transaction after re-reading the gateway `FOR SHARE`,
-  and refuses if the gateway is gone or its URL changed. Do the KMS work and every read before core's transaction.
+  `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordSignIn`
+  (`agent-vault-mcp-endpoint-service.ts`) inserts it in Agent Vault's own transaction after re-reading the gateway
+  `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
+  sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
+  the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
+  `authorizeResourceConsent`.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -588,12 +588,13 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
   reserved for a service picker; until resolve reads its list, `$findSessionServices` gives any reach but `all` no
   services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
-  `x-infisical-agent-vault-access-token`. For the access token: `oauthClientService.verifyResourceAccessToken` with the
+  `x-infisical-agent-vault-access-token`. For the access token: the OAuth Server's `oauthResourceService.verifyResourceAccessToken` with the
   calling gateway's org and `${publicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, in the
   gateway's project (load-bearing: no gateway id is stored, and a URL can move to another project's gateway) and owned
   by the token's user. The gateway's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
-  policy (`findSsoSessionRefusal`) to the token's user itself. Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
-  refresh. The exception is Infisical Cloud's blocklist: a blocked user or org gets the 403 `AccountBlocked` or
+  policy to the token's user itself. Every refusal of the token is a plain 401 (`AuthenticationRefusedError`), never a 404, which the CLI reads as "service gone" on a
+  refresh. The exception is Infisical Cloud's blocklist, which `$authorizeMcpSession` applies to the token's user right
+  after that check (the blocklist is EE, so it can't live in the OAuth Server): a blocked user or org gets the 403 `AccountBlocked` or
   `OrganizationBlocked`, which the CLI treats like the free plan limit (credentials dropped at once, the server's
   message shown, service back within seconds once the block is lifted), so a block is never mistaken for an outage. Never decode an OAuth JWT in Agent Vault.
 - **The public URL is unique per org** with no DB constraint (the table has no org column; one named `orgId` would
@@ -606,11 +607,11 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
   refresh, which deletes the sign-in. Revoking the gateway's access keeps sessions, which work again after a rotation. URL lookups skip
   deleted projects, which Agent Vault can't restore, so a deleted project's URL is free at once.
 - **Revoke** commits `revokeIfActive` first, so the revoke is always audited, then deletes core's sign-in
-  (`revokeTokenSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
+  (User Accounts' `sessionService.revokeSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
   only logged: resolve refuses the revoked session and its next refresh is refused. A sign-in that had already ended is
   not written over.
 - **The endpoint has its own authorization server entry**, so core's `/authorize` is untouched and still refuses a
-  gateway's URL. The gateway names `${SITE_URL}/api/v1/agent-vault/mcp/oauth` (`getAgentVaultMcpOauthUrls`) as its
+  gateway's URL. The gateway names `${SITE_URL}/api/v1/agent-vault/mcp/oauth` (`getAgentVaultMcpIssuer`) as its
   authorization server; its RFC 8414 metadata (`/.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth`)
   points apps at Agent Vault's `/authorize` and at core's token endpoint, which issues and refreshes the tokens
   (`agent-vault-mcp-oauth-router.ts`). That `/authorize` looks nothing up, so it never says which URLs belong to a

@@ -94,7 +94,8 @@ const staleSignIn = (signInCutoff: Date) => (qb: Knex.QueryBuilder) =>
     .whereRaw(`?? = ??`, [`${TableName.AuthTokenSession}.id`, `${TableName.AgentVaultSession}.oauthTokenSessionId`])
     .where(`${TableName.AuthTokenSession}.lastUsed`, "<", signInCutoff);
 
-const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus, now: Date, signInCutoff: Date) => {
+// Without a cutoff no sign-in counts as stale, as in isStaleOauthSession.
+const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus, now: Date, signInCutoff?: Date) => {
   if (status === AgentVaultSessionStatus.Revoked) {
     void query.where((qb) => {
       void qb.whereNotNull(`${TableName.AgentVaultSession}.revokedAt`).orWhere(orphaned);
@@ -106,7 +107,8 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
       .whereNull(`${TableName.AgentVaultSession}.revokedAt`)
       .where(live)
       .where((qb) => {
-        void qb.where(`${TableName.AgentVaultSession}.expiresAt`, "<=", now).orWhereExists(staleSignIn(signInCutoff));
+        void qb.where(`${TableName.AgentVaultSession}.expiresAt`, "<=", now);
+        if (signInCutoff) void qb.orWhereExists(staleSignIn(signInCutoff));
       });
     return;
   }
@@ -117,8 +119,8 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
       void qb
         .whereNull(`${TableName.AgentVaultSession}.expiresAt`)
         .orWhere(`${TableName.AgentVaultSession}.expiresAt`, ">", now);
-    })
-    .whereNotExists(staleSignIn(signInCutoff));
+    });
+  if (signInCutoff) void query.whereNotExists(staleSignIn(signInCutoff));
 };
 
 type TJoinedUser = {
@@ -258,8 +260,9 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
       sources?: AgentVaultSessionSource[];
       search?: string;
       metadataFilter?: TAgentVaultSessionMetadataFilter;
-      // Before this, an MCP session's sign-in can no longer be refreshed. See isStaleOauthSession.
-      signInCutoff: Date;
+      // Before this, an MCP session's sign-in can no longer be refreshed. See isStaleOauthSession. Only a status
+      // filter reads it, so a read of one session by id can leave it out.
+      signInCutoff?: Date;
       limit: number;
       offset: number;
     },

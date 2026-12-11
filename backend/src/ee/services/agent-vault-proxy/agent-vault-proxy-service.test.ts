@@ -105,6 +105,7 @@ const setup = (
     licenseService = new FakeLicenseService(),
     metadata = {},
     freeLimitReached = false,
+    findBlock = () => null,
     verifyResourceAccessToken = vi.fn(async () => {
       throw new UnauthorizedError({ message: "no tokens in this test" });
     }) as (...args: unknown[]) => Promise<unknown>,
@@ -126,6 +127,7 @@ const setup = (
     // The session was minted a moment ago and hasn't reached the replica.
     onlyOnPrimary?: boolean;
     freeLimitReached?: boolean;
+    findBlock?: (subject: unknown) => { scope: string; message: string } | null;
     verifyResourceAccessToken?: (...args: unknown[]) => Promise<unknown>;
     personalRows?: { serviceId: string; field: string; encryptedValue: Buffer; oauthConfig: unknown }[];
     session?: Record<string, unknown>;
@@ -155,6 +157,7 @@ const setup = (
   );
   const refreshServiceToken = vi.fn(refresh);
   const reportMissingScopes = vi.fn(async () => {});
+  const markSessionUsed = vi.fn(async () => {});
   const findInlineServices = vi.fn(async () => inlineRows);
   const findOauthForResolve = vi.fn(async ({ variableIds }: { variableIds: string[] }) =>
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
@@ -257,10 +260,13 @@ const setup = (
       refreshServiceToken: refreshServiceToken as never,
       reportMissingScopes: reportMissingScopes as never
     },
-    oauthClientService: { verifyResourceAccessToken: verifyResourceAccessToken as never }
+    oauthResourceService: { verifyResourceAccessToken: verifyResourceAccessToken as never },
+    sessionService: { markSessionUsed },
+    blocklistService: { findBlock: findBlock as never }
   });
   return {
     service,
+    markSessionUsed,
     findOwnerMcpServices,
     findSessionOnPrimary,
     recordHeartbeat,
@@ -351,7 +357,14 @@ describe("an org past its free Agent Vault requests", () => {
   test("a session the proxy doesn't own is a 404, not the free limit refusal", async () => {
     const { service, agentVaultAccessService } = setup(async () => refreshed, undefined, [], {
       freeLimitReached: true,
-      proxy: { projectId: "other-project", orgId: "org-1", pollInterval: 60, name: "theirs", trafficPolicy: "any-host" }
+      proxy: {
+        type: "proxy",
+        projectId: "other-project",
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "theirs",
+        trafficPolicy: "any-host"
+      }
     });
     const result = service.resolveSession({
       proxyId: "proxy-1",
@@ -756,7 +769,9 @@ describe("resolve for a session on a user's behalf", () => {
         refreshServiceToken: vi.fn() as never,
         reportMissingScopes: vi.fn() as never
       },
-      oauthClientService: { verifyResourceAccessToken: vi.fn() as never },
+      oauthResourceService: { verifyResourceAccessToken: vi.fn() as never },
+      sessionService: { markSessionUsed: vi.fn(async () => {}) },
+      blocklistService: { findBlock: () => null },
       projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
       userDAL: { findById: async () => undefined as never }
     });
@@ -1613,6 +1628,7 @@ describe("resolve at an MCP gateway", () => {
   const PUBLIC_URL = "https://mcp.example.com";
   const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
   const TOKEN_EXPIRES_AT = new Date(Date.now() + 3600_000);
+  const SESSION_LAST_USED = new Date(Date.now() - 60_000);
   const mcpProxy = (overrides: { projectId?: string } = {}) => ({
     type: "mcp-gateway",
     projectId: PROJECT_ID,
@@ -1633,7 +1649,11 @@ describe("resolve at an MCP gateway", () => {
   const signedIn = () =>
     vi.fn(async () => ({
       userId: "user-1",
+      userEmail: "user-1@acme.com",
+      orgId: "org-1",
+      rootOrgId: "org-1",
       tokenSessionId: "token-session-1",
+      sessionLastUsed: SESSION_LAST_USED,
       oauthClientId: CLAUDE,
       expiresAt: TOKEN_EXPIRES_AT
     }));
@@ -1761,6 +1781,39 @@ describe("resolve at an MCP gateway", () => {
       session: mcpSession
     });
     await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "UnauthorizedError" });
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+  });
+
+  test("marks the app's sign-in used, with what the token check read", async () => {
+    const { service, markSessionUsed } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await resolveWithToken(service);
+    expect(markSessionUsed).toHaveBeenCalledWith("token-session-1", SESSION_LAST_USED);
+  });
+
+  test.each([
+    { scope: "user", name: "AccountBlocked" },
+    { scope: "organization", name: "OrganizationBlocked" }
+  ])("refuses a blocked $scope's token with the API's $name refusal, before reading the session", async (block) => {
+    const findBlock = vi.fn(() => ({ scope: block.scope, message: "This account is blocked." }));
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn(),
+      findBlock
+    });
+    await expect(resolveWithToken(service)).rejects.toMatchObject({
+      name: block.name,
+      message: "This account is blocked."
+    });
+    expect(findBlock).toHaveBeenCalledWith({
+      orgIds: ["org-1", "org-1"],
+      userId: "user-1",
+      email: "user-1@acme.com"
+    });
     expect(findOwnerMcpServices).not.toHaveBeenCalled();
   });
 

@@ -11,6 +11,7 @@ import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -18,7 +19,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -131,7 +131,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
-  oauthClientService: Pick<TOauthClientServiceFactory, "revokeTokenSession">;
+  sessionService: Pick<TSessionService, "revokeSession">;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -162,7 +162,7 @@ export const agentVaultSessionServiceFactory = ({
   kmsDataKeyService,
   licenseService,
   agentVaultLlmUsageDAL,
-  oauthClientService
+  sessionService
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -1146,14 +1146,9 @@ export const agentVaultSessionServiceFactory = ({
     // If the delete fails, resolve already refuses the revoked session and its next refresh is refused, which deletes
     // the sign-in then.
     if (revoked?.source === AgentVaultSessionSource.App && revoked.oauthTokenSessionId && revoked.userId) {
-      await oauthClientService
-        .revokeTokenSession({ userId: revoked.userId, sessionId: revoked.oauthTokenSessionId })
-        .catch((error) => {
-          logger.warn(
-            error,
-            `Failed to end the app sign-in of a revoked Agent Vault session [sessionId=${session.id}]`
-          );
-        });
+      await sessionService.revokeSession({ id: revoked.oauthTokenSessionId, userId: revoked.userId }).catch((error) => {
+        logger.warn(error, `Failed to end the app sign-in of a revoked Agent Vault session [sessionId=${session.id}]`);
+      });
     }
 
     if (revoked) {

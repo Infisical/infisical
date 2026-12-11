@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MAX_OAUTH_CLIENT_ID_LENGTH } from "@app/domains/platform/oauth-server/ce/module";
 import {
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability
@@ -12,7 +13,6 @@ import { BadRequestError } from "@app/lib/errors";
 import { authRateLimit, readLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { MAX_OAUTH_CLIENT_ID_LENGTH } from "@app/services/oauth-client/oauth-client-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { actorContext } from "./agent-vault-router-fns";

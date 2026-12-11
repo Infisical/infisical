@@ -3,9 +3,11 @@ import {
   TAccessBundlePermissionService,
   TAgentVaultAccessService
 } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { BlockScope, TBlocklistService } from "@app/domains/domains";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOauthResourceService } from "@app/domains/platform/oauth-server/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionAgentVaultProxyActions,
@@ -13,8 +15,10 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 import {
   BadRequestError,
   ConflictError,
@@ -25,8 +29,6 @@ import {
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
-import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -206,7 +208,9 @@ type TAgentVaultProxyServiceFactoryDep = {
   agentVaultAccessService: Pick<TAgentVaultAccessService, "assertCanBroker">;
   resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "revokeAccess">;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "refreshServiceToken" | "reportMissingScopes">;
-  oauthClientService: Pick<TOauthClientServiceFactory, "verifyResourceAccessToken">;
+  oauthResourceService: Pick<TOauthResourceService, "verifyResourceAccessToken">;
+  sessionService: Pick<TSessionService, "markSessionUsed">;
+  blocklistService: Pick<TBlocklistService, "findBlock">;
 };
 
 export type TAgentVaultProxyServiceFactory = ReturnType<typeof agentVaultProxyServiceFactory>;
@@ -270,7 +274,9 @@ export const agentVaultProxyServiceFactory = ({
   agentVaultAccessService,
   resourceAuthMethodService,
   agentVaultOauthService,
-  oauthClientService
+  oauthResourceService,
+  sessionService,
+  blocklistService
 }: TAgentVaultProxyServiceFactoryDep) => {
   const toConfig = (proxy: TAgentVaultProxies): TAgentVaultProxyConfig => ({
     trafficPolicy: toStoredTrafficPolicy(proxy.trafficPolicy as AgentVaultTrafficPolicy),
@@ -1069,11 +1075,30 @@ export const agentVaultProxyServiceFactory = ({
       throw new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." });
     }
 
-    const signIn = await oauthClientService.verifyResourceAccessToken({
+    const signIn = await oauthResourceService.verifyResourceAccessToken({
       accessToken,
-      kind: OauthAuthorizationResource.AgentVaultMcp,
+      kind: OauthProductResource.AgentVaultMcp,
       orgId: proxy.orgId,
       resourceUrl: toMcpResource(proxy.publicUrl)
+    });
+
+    // The gateway's own request is what passes the auth plugin, so its blocklist check only ever sees the gateway and
+    // the token's user is matched here. Refused while the block lasts, not ended, so the app works again once the block
+    // is lifted.
+    const block = blocklistService.findBlock({
+      orgIds: [signIn.orgId, signIn.rootOrgId],
+      userId: signIn.userId,
+      email: signIn.userEmail
+    });
+    if (block) {
+      throw new ForbiddenRequestError({
+        name: block.scope === BlockScope.User ? "AccountBlocked" : "OrganizationBlocked",
+        message: block.message
+      });
+    }
+
+    void sessionService.markSessionUsed(signIn.tokenSessionId, signIn.sessionLastUsed).catch((error) => {
+      logger.warn(error, `Failed to record the use of an OAuth session [sessionId=${signIn.tokenSessionId}]`);
     });
 
     let onPrimary = false;

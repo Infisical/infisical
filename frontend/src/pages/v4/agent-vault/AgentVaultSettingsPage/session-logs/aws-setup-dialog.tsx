@@ -12,7 +12,7 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { Tabs } from "@infisical/cipher/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -20,6 +20,8 @@ import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useProjectScope } from "../../../access/project/scope";
 import { useV4Adapter } from "../../../data/adapters";
+
+import css from "./aws-setup-dialog.module.css";
 
 const iamPolicyFor = (bucket: string, keyPrefix: string) => {
   const folder = keyPrefix ? `${keyPrefix}/` : "";
@@ -150,73 +152,67 @@ export const AwsSetupDialog = ({
               <HostBlockedMessage host={readCheck.host} />
             </Alert>
           )}
-          <Tabs
-            label="AWS setup steps"
-            value={tab}
-            onChange={(next) => pickTab(next as TabValue)}
-            tabs={[
-              {
-                value: "policy",
-                label: "1. IAM policy",
-                content: (
-                  <Stack gap={16}>
-                    {readAccess === "access-denied" && (
-                      <Alert
-                        tone="warn"
-                        title="This connection is not allowed to read from this bucket"
-                      >
-                        Nobody can read session logs back until this policy is attached, and new
-                        logs may not be stored.
-                      </Alert>
-                    )}
-                    <Steps
-                      items={[
-                        "In AWS, open IAM, then Policies, then Create policy.",
-                        "Select the JSON tab and paste the policy below.",
-                        "Attach it to the IAM user or role this connection authenticates as."
-                      ]}
-                    />
-                    <CodeBlock
-                      label="IAM policy"
-                      language="json"
-                      copyLabel="Copy IAM policy"
-                      code={iamPolicyFor(bucket ?? "", keyPrefix ?? "")}
-                    />
-                  </Stack>
-                )
-              },
-              {
-                value: "cors",
-                label: "2. CORS rule",
-                content: (
-                  <Stack gap={16}>
-                    {isCorsMissing && (
-                      <Alert
-                        tone="warn"
-                        title="This bucket is not allowing requests from this origin"
-                      >
-                        Session logs are still stored, but nobody can read them back until this rule
-                        is attached.
-                      </Alert>
-                    )}
-                    <Steps
-                      items={[
-                        `In AWS, open S3 and select the ${bucket ? `${bucket} bucket` : "bucket"}.`,
-                        "Open the Permissions tab and find Cross-origin resource sharing (CORS).",
-                        "Select Edit, paste the rule below, and save."
-                      ]}
-                    />
-                    <CodeBlock
-                      label="CORS rule"
-                      language="json"
-                      copyLabel="Copy CORS rule"
-                      code={corsPolicyFor(window.location.origin)}
-                    />
-                  </Stack>
-                )
-              }
-            ]}
-          />
+          <Tabs value={tab} onChange={(next) => pickTab(next as TabValue)}>
+            <TabsList aria-label="AWS setup steps">
+              <TabsTrigger value="policy">1. IAM policy</TabsTrigger>
+              <TabsTrigger value="cors">2. CORS rule</TabsTrigger>
+            </TabsList>
+            <div className={css.panels}>
+              <TabsContent value="policy" forceMount className={css.fill}>
+                <Stack gap={16}>
+                  {readAccess === "access-denied" && (
+                    <Alert
+                      tone="warn"
+                      title="This connection is not allowed to read from this bucket"
+                    >
+                      Nobody can read session logs back until this policy is attached, and new logs
+                      may not be stored.
+                    </Alert>
+                  )}
+                  <Steps
+                    items={[
+                      "In AWS, open IAM, then Policies, then Create policy.",
+                      "Select the JSON tab and paste the policy below.",
+                      "Attach it to the IAM user or role this connection authenticates as."
+                    ]}
+                  />
+                  <CodeBlock
+                    className={css.fillCode}
+                    label="IAM policy"
+                    language="json"
+                    copyLabel="Copy IAM policy"
+                    code={iamPolicyFor(bucket ?? "", keyPrefix ?? "")}
+                  />
+                </Stack>
+              </TabsContent>
+              <TabsContent value="cors" forceMount>
+                <Stack gap={16}>
+                  {isCorsMissing && (
+                    <Alert
+                      tone="warn"
+                      title="This bucket is not allowing requests from this origin"
+                    >
+                      Session logs are still stored, but nobody can read them back until this rule
+                      is attached.
+                    </Alert>
+                  )}
+                  <Steps
+                    items={[
+                      `In AWS, open S3 and select the ${bucket ? `${bucket} bucket` : "bucket"}.`,
+                      "Open the Permissions tab and find Cross-origin resource sharing (CORS).",
+                      "Select Edit, paste the rule below, and save."
+                    ]}
+                  />
+                  <CodeBlock
+                    label="CORS rule"
+                    language="json"
+                    copyLabel="Copy CORS rule"
+                    code={corsPolicyFor(window.location.origin)}
+                  />
+                </Stack>
+              </TabsContent>
+            </div>
+          </Tabs>
         </Stack>
         <DialogFooter>
           {tab === "policy" && !hasCorsRule ? (

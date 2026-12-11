@@ -182,8 +182,6 @@ export function AddResourceButtons({
             Upload Secrets
           </DropdownMenuItem>
         </MenuItemTooltip>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         <MenuItemTooltip
           isDisabled={!isSecretImportAvailable || !isSingleEnvSelected}
           content={
@@ -200,6 +198,8 @@ export function AddResourceButtons({
             Import Secrets
           </DropdownMenuItem>
         </MenuItemTooltip>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Advanced</DropdownMenuLabel>
         <MenuItemTooltip isDisabled={!isDyanmicSecretAvailable} content="Access Restricted">
           <DropdownMenuItem
             onClick={selectAction("dynamic-secret", onAddDyanamicSecret)}

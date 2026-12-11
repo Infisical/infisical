@@ -43,8 +43,8 @@ const setup = ({
   );
   const createWithId = vi.fn(async () => ({}));
   const findMcpGatewayForShare = vi.fn(async () => lockedProxy ?? proxies[0]);
-  const authorizeResourceConsent = vi.fn(async (dto: { recordConsent: (args: unknown) => Promise<void> }) => {
-    await dto.recordConsent({ tx: "tx", tokenSessionId: "ts-1", clientId: CLAUDE, clientName: "Claude" });
+  const authorizeResourceConsent = vi.fn(async (dto: { recordSignIn: (args: unknown) => Promise<void> }) => {
+    await dto.recordSignIn({ tokenSessionId: "ts-1", clientId: CLAUDE, clientName: "Claude" });
     return {
       callbackUrl: "https://claude.ai/cb?code=x",
       clientId: CLAUDE,
@@ -57,7 +57,7 @@ const setup = ({
     return { permission: { can: () => canUseSessions }, accessBundleIds: null };
   });
   const service = agentVaultMcpEndpointServiceFactory({
-    oauthClientService: {
+    oauthResourceService: {
       getResourceClient: async () => ({
         clientId: CLAUDE,
         name: "Claude",
@@ -72,7 +72,10 @@ const setup = ({
       findMcpGatewayForShare,
       findMemberRootOrgs: async () => userOrgs
     } as never,
-    agentVaultSessionDAL: { createWithId } as never,
+    agentVaultSessionDAL: {
+      createWithId,
+      transaction: async (work: (tx: string) => Promise<unknown>) => work("tx")
+    } as never,
     agentVaultResolveDAL: { findOwnerMcpServices: async () => services } as never,
     agentVaultPersonalValueDAL: { findForResolve: async () => [] } as never,
     accessBundlePermissionService: { getAccessBundlePermission } as never,

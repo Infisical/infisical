@@ -7,11 +7,15 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { canonicalizeOauthResourceUrl } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from "@app/lib/errors";
-import { canonicalizeOauthResourceUrl, getMcpOauthUrls } from "@app/services/oauth-client/oauth-client-fns";
 
-import { parseMcpPublicUrl, toMcpResource } from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
+import {
+  getAgentVaultMcpIssuer,
+  parseMcpPublicUrl,
+  toMcpResource
+} from "../agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import {
   AGENT_VAULT_MAX_PROXIES_PER_PROJECT,
@@ -120,7 +124,7 @@ export const agentVaultMcpGatewayServiceFactory = ({
       });
     }
     // The gateway refuses to send apps to a sign-in address they'd reach over plain HTTP, so it would serve nothing.
-    if (!canonicalizeOauthResourceUrl(getMcpOauthUrls().issuer)) {
+    if (!canonicalizeOauthResourceUrl(getAgentVaultMcpIssuer())) {
       throw new BadRequestError({
         message:
           "An MCP gateway needs Infisical to be reachable over HTTPS, since apps sign in there. Set SITE_URL to an https:// address, then try again."
