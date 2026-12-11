@@ -31,7 +31,8 @@ export enum SecretRotation {
   GcpServiceAccountKey = "gcp-service-account-key",
   ClickHouseCredentials = "clickhouse-credentials",
   GitLabServiceAccountToken = "gitlab-service-account-token",
-  GitLabGroupAccessToken = "gitlab-group-access-token"
+  GitLabGroupAccessToken = "gitlab-group-access-token",
+  HcpTerraformTeamToken = "hcp-terraform-team-token"
 }
 
 export enum SecretRotationStatus {

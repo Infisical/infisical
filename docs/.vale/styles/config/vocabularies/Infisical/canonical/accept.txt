@@ -42,6 +42,8 @@ Podman
 Helm
 Terraform
 Terraform Cloud
+HCP
+HCP Terraform
 Pulumi
 Ansible
 Packer

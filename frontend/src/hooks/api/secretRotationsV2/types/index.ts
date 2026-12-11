@@ -92,6 +92,11 @@ import {
   TGitLabServiceAccountTokenRotationOption
 } from "./gitlab-service-account-token-rotation";
 import {
+  THcpTerraformTeamTokenRotation,
+  THcpTerraformTeamTokenRotationGeneratedCredentialsResponse,
+  THcpTerraformTeamTokenRotationOption
+} from "./hcp-terraform-team-token-rotation";
+import {
   THpIloRotation,
   THpIloRotationGeneratedCredentialsResponse,
   THpIloRotationOption
@@ -199,6 +204,7 @@ export type TSecretRotationV2 = (
   | TClickHouseCredentialsRotation
   | TGitLabServiceAccountTokenRotation
   | TGitLabGroupAccessTokenRotation
+  | THcpTerraformTeamTokenRotation
 ) & {
   secrets: (SecretV3RawSanitized | null)[];
 };
@@ -233,7 +239,8 @@ export type TSecretRotationV2Option =
   | TGcpServiceAccountKeyRotationOption
   | TClickHouseCredentialsRotationOption
   | TGitLabServiceAccountTokenRotationOption
-  | TGitLabGroupAccessTokenRotationOption;
+  | TGitLabGroupAccessTokenRotationOption
+  | THcpTerraformTeamTokenRotationOption;
 
 export type TListSecretRotationV2Options = { secretRotationOptions: TSecretRotationV2Option[] };
 
@@ -272,7 +279,8 @@ export type TViewSecretRotationGeneratedCredentialsResponse =
   | TGcpServiceAccountKeyRotationGeneratedCredentialsResponse
   | TClickHouseCredentialsRotationGeneratedCredentialsResponse
   | TGitLabServiceAccountTokenRotationGeneratedCredentialsResponse
-  | TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse;
+  | TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse
+  | THcpTerraformTeamTokenRotationGeneratedCredentialsResponse;
 
 export type TCreateSecretRotationV2DTO = DiscriminativePick<
   TSecretRotationV2,
@@ -360,6 +368,7 @@ export type TSecretRotationOptionMap = {
   [SecretRotation.ClickHouseCredentials]: TClickHouseCredentialsRotationOption;
   [SecretRotation.GitLabServiceAccountToken]: TGitLabServiceAccountTokenRotationOption;
   [SecretRotation.GitLabGroupAccessToken]: TGitLabGroupAccessTokenRotationOption;
+  [SecretRotation.HcpTerraformTeamToken]: THcpTerraformTeamTokenRotationOption;
 };
 
 export type TSecretRotationGeneratedCredentialsResponseMap = {
@@ -396,6 +405,7 @@ export type TSecretRotationGeneratedCredentialsResponseMap = {
   [SecretRotation.ClickHouseCredentials]: TClickHouseCredentialsRotationGeneratedCredentialsResponse;
   [SecretRotation.GitLabServiceAccountToken]: TGitLabServiceAccountTokenRotationGeneratedCredentialsResponse;
   [SecretRotation.GitLabGroupAccessToken]: TGitLabGroupAccessTokenRotationGeneratedCredentialsResponse;
+  [SecretRotation.HcpTerraformTeamToken]: THcpTerraformTeamTokenRotationGeneratedCredentialsResponse;
 };
 
 // Unified type for local account reconciliation (Unix/Linux, Windows, and HP iLO)

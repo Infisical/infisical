@@ -30,6 +30,10 @@ import {
   GITLAB_SERVICE_ACCOUNT_TOKEN_ROTATION_LIST_OPTION,
   TGitLabServiceAccountTokenRotation
 } from "./gitlab-service-account-token";
+import {
+  HCP_TERRAFORM_TEAM_TOKEN_ROTATION_LIST_OPTION,
+  THcpTerraformTeamTokenRotation
+} from "./hcp-terraform-team-token";
 import { HP_ILO_ROTATION_LIST_OPTION, THpIloRotation } from "./hp-ilo-rotation";
 import { LDAP_PASSWORD_ROTATION_LIST_OPTION, TLdapPasswordRotation } from "./ldap-password";
 import { LITELLM_API_KEY_ROTATION_LIST_OPTION } from "./litellm-api-key";
@@ -100,7 +104,8 @@ const SECRET_ROTATION_LIST_OPTIONS: Record<SecretRotation, TSecretRotationV2List
   [SecretRotation.GcpServiceAccountKey]: GCP_SERVICE_ACCOUNT_KEY_ROTATION_LIST_OPTION,
   [SecretRotation.ClickHouseCredentials]: CLICKHOUSE_CREDENTIALS_ROTATION_LIST_OPTION,
   [SecretRotation.GitLabServiceAccountToken]: GITLAB_SERVICE_ACCOUNT_TOKEN_ROTATION_LIST_OPTION,
-  [SecretRotation.GitLabGroupAccessToken]: GITLAB_GROUP_ACCESS_TOKEN_ROTATION_LIST_OPTION
+  [SecretRotation.GitLabGroupAccessToken]: GITLAB_GROUP_ACCESS_TOKEN_ROTATION_LIST_OPTION,
+  [SecretRotation.HcpTerraformTeamToken]: HCP_TERRAFORM_TEAM_TOKEN_ROTATION_LIST_OPTION
 };
 
 export const listSecretRotationOptions = () => {
@@ -502,6 +507,20 @@ export const throwOnImmutableParameterUpdate = (
         throw new BadRequestError({
           message:
             "Cannot update the GitLab group of an existing rotation. Create a new rotation to rotate tokens for a different group."
+        });
+      }
+      break;
+    case SecretRotation.HcpTerraformTeamToken:
+      if (
+        haveUnequalProperties(
+          updatePayload.parameters as THcpTerraformTeamTokenRotation["parameters"],
+          secretRotation.parameters as THcpTerraformTeamTokenRotation["parameters"],
+          ["organizationName", "teamId"]
+        )
+      ) {
+        throw new BadRequestError({
+          message:
+            "Cannot update the HCP Terraform organization or team of an existing rotation. Create a new rotation to rotate tokens for a different team."
         });
       }
       break;

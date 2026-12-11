@@ -80,6 +80,10 @@ vi.mock("./gitlab-group-access-token/gitlab-group-access-token-rotation-fns", ()
   gitLabGroupAccessTokenRotationFactory: () => ({ rotateCredentials, getSecretsPayload: () => [] })
 }));
 
+vi.mock("./hcp-terraform-team-token/hcp-terraform-team-token-rotation-fns", () => ({
+  hcpTerraformTeamTokenRotationFactory: () => ({ rotateCredentials, getSecretsPayload: () => [] })
+}));
+
 vi.mock("./unix-linux-local-account-rotation/unix-linux-local-account-rotation-fns", () => ({
   unixLinuxLocalAccountRotationFactory: () => ({
     issueCredentials: async (callback: TRotationCallback) => callback({ username: "app", password: "reconciled" })
@@ -109,7 +113,8 @@ const rotation = (rotationStatus: SecretRotationStatus, type = SecretRotation.St
         {
           [SecretRotation.StripeApiKey]: "stripe",
           [SecretRotation.GitLabServiceAccountToken]: "gitlab",
-          [SecretRotation.GitLabGroupAccessToken]: "gitlab"
+          [SecretRotation.GitLabGroupAccessToken]: "gitlab",
+          [SecretRotation.HcpTerraformTeamToken]: "terraform-cloud"
         }[type as string] ?? "ssh"
     },
     folder: { id: "folder-1", path: "/" },
@@ -512,131 +517,132 @@ const EDITOR_AUDIT_LOG_INFO = {
   actor: { type: ActorType.USER, metadata: { userId: "editor-1", email: "editor@example.com" } }
 };
 
-describe.each([SecretRotation.GitLabServiceAccountToken, SecretRotation.GitLabGroupAccessToken])(
-  "updating the rotation interval of a %s rotation",
-  (type) => {
-    const update = (
-      service: ReturnType<typeof createService>["service"],
-      payload: { rotationInterval?: number; description?: string }
-    ) =>
+describe.each([
+  SecretRotation.GitLabServiceAccountToken,
+  SecretRotation.GitLabGroupAccessToken,
+  SecretRotation.HcpTerraformTeamToken
+])("updating the rotation interval of a %s rotation", (type) => {
+  const update = (
+    service: ReturnType<typeof createService>["service"],
+    payload: { rotationInterval?: number; description?: string }
+  ) =>
+    service.updateSecretRotation(
+      { type, rotationId: "rotation-1", auditLogInfo: EDITOR_AUDIT_LOG_INFO, ...payload } as never,
+      actor as never
+    );
+
+  const createGitLabService = () => {
+    const created = createService({
+      storedStatus: SecretRotationStatus.Success,
+      type
+    });
+    created.deps.secretRotationV2DAL.transaction.mockImplementation(async (callback) =>
+      callback({ ...TX, raw: vi.fn(async () => undefined) })
+    );
+    return created;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rotateCredentials.mockImplementation(runCallback);
+  });
+
+  test("rotates the token right away so the new token's expiry follows the new interval", async () => {
+    const { service, deps } = createGitLabService();
+
+    await update(service, { rotationInterval: 30 });
+
+    expect(rotateCredentials).toHaveBeenCalledTimes(1);
+    expect(deps.secretRotationV2DAL.findById).toHaveBeenCalledTimes(2);
+    expect(deps.secretRotationV2DAL.findById).toHaveBeenLastCalledWith("rotation-1", expect.anything());
+    expect(deps.secretRotationV2DAL.updateById).toHaveBeenLastCalledWith(
+      "rotation-1",
+      expect.objectContaining({ isLastRotationManual: true, rotationStatus: SecretRotationStatus.Success }),
+      expect.anything()
+    );
+    expect(deps.queueService.queue).not.toHaveBeenCalled();
+  });
+
+  test("does not rotate when the interval is unchanged", async () => {
+    const { service } = createGitLabService();
+
+    await update(service, { rotationInterval: 1, description: "same interval" });
+
+    expect(rotateCredentials).not.toHaveBeenCalled();
+  });
+
+  test("reports that the interval was saved when the immediate rotation fails", async () => {
+    const { service, deps } = createGitLabService();
+    rotateCredentials.mockRejectedValue(new Error("GitLab is down"));
+
+    await expect(update(service, { rotationInterval: 30 })).rejects.toThrow(
+      "The rotation interval was updated, but rotating the credentials for the new interval failed"
+    );
+    expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalledWith(
+      "rotation-1",
+      expect.objectContaining({ rotationInterval: 30 }),
+      expect.anything()
+    );
+    expect(deps.auditLogService.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: EDITOR_AUDIT_LOG_INFO.actor,
+        event: {
+          type: EventType.UPDATE_SECRET_ROTATION,
+          metadata: { rotationId: "rotation-1", rotationName: "rotation", type, rotationInterval: 30 }
+        }
+      })
+    );
+  });
+
+  const createEditOnlyGitLabService = () => {
+    const created = createGitLabService();
+    created.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
+      permission: Permission.fromRules({
+        rules: [
+          { action: ["read", "edit"], subject: "secret-rotation" },
+          { action: "manage", subject: "secrets" }
+        ]
+      }),
+      folderGrants: FolderGrants.none()
+    });
+    return created;
+  };
+
+  test("refuses an interval change from a role that can edit but not rotate, before writing anything", async () => {
+    const { service, deps } = createEditOnlyGitLabService();
+
+    await expect(update(service, { rotationInterval: 30 })).rejects.toThrow();
+
+    expect(rotateCredentials).not.toHaveBeenCalled();
+    expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
+    expect(deps.auditLogService.createAuditLog).not.toHaveBeenCalled();
+  });
+
+  test("lets a role that can edit but not rotate change other fields", async () => {
+    const { service, deps } = createEditOnlyGitLabService();
+
+    await update(service, { rotationInterval: 1, description: "same interval" });
+
+    expect(rotateCredentials).not.toHaveBeenCalled();
+    expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalled();
+  });
+
+  test("refuses an update sent to another rotation type's endpoint", async () => {
+    const { service, deps } = createGitLabService();
+    const otherType =
+      type === SecretRotation.GitLabServiceAccountToken
+        ? SecretRotation.GitLabGroupAccessToken
+        : SecretRotation.GitLabServiceAccountToken;
+
+    await expect(
       service.updateSecretRotation(
-        { type, rotationId: "rotation-1", auditLogInfo: EDITOR_AUDIT_LOG_INFO, ...payload } as never,
+        { type: otherType, rotationId: "rotation-1", rotationInterval: 30 } as never,
         actor as never
-      );
-
-    const createGitLabService = () => {
-      const created = createService({
-        storedStatus: SecretRotationStatus.Success,
-        type
-      });
-      created.deps.secretRotationV2DAL.transaction.mockImplementation(async (callback) =>
-        callback({ ...TX, raw: vi.fn(async () => undefined) })
-      );
-      return created;
-    };
-
-    beforeEach(() => {
-      vi.clearAllMocks();
-      rotateCredentials.mockImplementation(runCallback);
-    });
-
-    test("rotates GitLab credentials right away so the new token's expiry follows the new interval", async () => {
-      const { service, deps } = createGitLabService();
-
-      await update(service, { rotationInterval: 30 });
-
-      expect(rotateCredentials).toHaveBeenCalledTimes(1);
-      expect(deps.secretRotationV2DAL.findById).toHaveBeenCalledTimes(2);
-      expect(deps.secretRotationV2DAL.findById).toHaveBeenLastCalledWith("rotation-1", expect.anything());
-      expect(deps.secretRotationV2DAL.updateById).toHaveBeenLastCalledWith(
-        "rotation-1",
-        expect.objectContaining({ isLastRotationManual: true, rotationStatus: SecretRotationStatus.Success }),
-        expect.anything()
-      );
-      expect(deps.queueService.queue).not.toHaveBeenCalled();
-    });
-
-    test("does not rotate when the interval is unchanged", async () => {
-      const { service } = createGitLabService();
-
-      await update(service, { rotationInterval: 1, description: "same interval" });
-
-      expect(rotateCredentials).not.toHaveBeenCalled();
-    });
-
-    test("reports that the interval was saved when the immediate rotation fails", async () => {
-      const { service, deps } = createGitLabService();
-      rotateCredentials.mockRejectedValue(new Error("GitLab is down"));
-
-      await expect(update(service, { rotationInterval: 30 })).rejects.toThrow(
-        "The rotation interval was updated, but rotating the credentials for the new interval failed"
-      );
-      expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalledWith(
-        "rotation-1",
-        expect.objectContaining({ rotationInterval: 30 }),
-        expect.anything()
-      );
-      expect(deps.auditLogService.createAuditLog).toHaveBeenCalledWith(
-        expect.objectContaining({
-          actor: EDITOR_AUDIT_LOG_INFO.actor,
-          event: {
-            type: EventType.UPDATE_SECRET_ROTATION,
-            metadata: { rotationId: "rotation-1", rotationName: "rotation", type, rotationInterval: 30 }
-          }
-        })
-      );
-    });
-
-    const createEditOnlyGitLabService = () => {
-      const created = createGitLabService();
-      created.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
-        permission: Permission.fromRules({
-          rules: [
-            { action: ["read", "edit"], subject: "secret-rotation" },
-            { action: "manage", subject: "secrets" }
-          ]
-        }),
-        folderGrants: FolderGrants.none()
-      });
-      return created;
-    };
-
-    test("refuses an interval change from a role that can edit but not rotate, before writing anything", async () => {
-      const { service, deps } = createEditOnlyGitLabService();
-
-      await expect(update(service, { rotationInterval: 30 })).rejects.toThrow();
-
-      expect(rotateCredentials).not.toHaveBeenCalled();
-      expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
-      expect(deps.auditLogService.createAuditLog).not.toHaveBeenCalled();
-    });
-
-    test("lets a role that can edit but not rotate change other fields", async () => {
-      const { service, deps } = createEditOnlyGitLabService();
-
-      await update(service, { rotationInterval: 1, description: "same interval" });
-
-      expect(rotateCredentials).not.toHaveBeenCalled();
-      expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalled();
-    });
-
-    test("refuses an update sent to the other GitLab rotation's endpoint", async () => {
-      const { service, deps } = createGitLabService();
-      const otherType =
-        type === SecretRotation.GitLabServiceAccountToken
-          ? SecretRotation.GitLabGroupAccessToken
-          : SecretRotation.GitLabServiceAccountToken;
-
-      await expect(
-        service.updateSecretRotation(
-          { type: otherType, rotationId: "rotation-1", rotationInterval: 30 } as never,
-          actor as never
-        )
-      ).rejects.toThrow("is not configured for");
-      expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
-    });
-  }
-);
+      )
+    ).rejects.toThrow("is not configured for");
+    expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
+  });
+});
 describe("create rotation cap", () => {
   afterEach(() => {
     mockConfig.isCloud = false;

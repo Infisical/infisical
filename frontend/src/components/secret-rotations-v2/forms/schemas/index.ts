@@ -27,6 +27,7 @@ import { FireworksApiKeyRotationSchema } from "./fireworks-api-key-rotation-sche
 import { GcpServiceAccountKeyRotationSchema } from "./gcp-service-account-key-rotation-schema";
 import { GitLabGroupAccessTokenRotationSchema } from "./gitlab-group-access-token-rotation-schema";
 import { GitLabServiceAccountTokenRotationSchema } from "./gitlab-service-account-token-rotation-schema";
+import { HcpTerraformTeamTokenRotationSchema } from "./hcp-terraform-team-token-rotation-schema";
 import { HpIloRotationSchema } from "./hp-ilo-rotation-schema";
 import { LiteLLMApiKeyRotationSchema } from "./litellm-api-key-rotation-schema";
 import { OktaClientSecretRotationSchema } from "./okta-client-secret-rotation-schema";
@@ -122,7 +123,8 @@ export const SecretRotationV2FormSchema = (
         GcpServiceAccountKeyRotationSchema,
         ClickHouseCredentialsRotationSchema,
         GitLabServiceAccountTokenRotationSchema,
-        GitLabGroupAccessTokenRotationSchema
+        GitLabGroupAccessTokenRotationSchema,
+        HcpTerraformTeamTokenRotationSchema
       ]),
       z.object({ id: z.string().optional() }).and(buildFailureAlertSchema(savedFailureAlert))
     )

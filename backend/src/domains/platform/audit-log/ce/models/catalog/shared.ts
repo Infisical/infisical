@@ -57,7 +57,8 @@ export type TAuditLogSecretRotation =
   | "gcp-service-account-key"
   | "clickhouse-credentials"
   | "gitlab-service-account-token"
-  | "gitlab-group-access-token";
+  | "gitlab-group-access-token"
+  | "hcp-terraform-team-token";
 
 export type TAuditLogSecretRotationStatus = "success" | "failed";
 
