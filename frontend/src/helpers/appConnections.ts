@@ -121,6 +121,7 @@ import { UltraDNSConnectionMethod } from "@app/hooks/api/appConnections/types/ul
 import { VenafiConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-connection";
 import { VenafiTppConnectionMethod } from "@app/hooks/api/appConnections/types/venafi-tpp-connection";
 import { WinRMConnectionMethod } from "@app/hooks/api/appConnections/types/winrm-connection";
+import { ZeroSslConnectionMethod } from "@app/hooks/api/appConnections/types/zerossl-connection";
 import { IntegrationsListPageTabs } from "@app/types/integrations";
 
 export const APP_CONNECTION_MAP: Record<
@@ -643,6 +644,12 @@ export const APP_CONNECTION_MAP: Record<
     category: "DNS",
     description: "Manage DNS records on GoDaddy."
   },
+  [AppConnection.ZeroSSL]: {
+    name: "ZeroSSL",
+    image: "ZeroSSL.png",
+    category: "CERTIFICATES",
+    description: "Issue and manage SSL certificates via ZeroSSL."
+  },
   [AppConnection.TravisCI]: {
     name: "Travis CI",
     image: "Travis CI.png",
@@ -984,6 +991,7 @@ export const getAppConnectionMethodDetails = (
     case DevinConnectionMethod.ApiKey:
     case DigiCertConnectionMethod.ApiKey:
     case GoDaddyConnectionMethod.ApiKey:
+    case ZeroSslConnectionMethod.ApiKey:
     case TriggerDevConnectionMethod.ApiKey:
     case DatadogConnectionMethod.ApiKey:
     case DaytonaConnectionMethod.ApiKey:

@@ -42,10 +42,12 @@ const getProviderImage = (provider: AcmeDnsProvider) =>
 
 const AddDnsZoneMenu = ({
   onAdd,
-  isDisabled
+  isDisabled,
+  maxZones = DIGICERT_MAX_DNS_ZONES
 }: {
   onAdd: (provider: AcmeDnsProvider) => void;
   isDisabled?: boolean;
+  maxZones?: number;
 }) => {
   const menu = (
     <DropdownMenu>
@@ -79,9 +81,7 @@ const AddDnsZoneMenu = ({
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable wrapper required so the tooltip surfaces on keyboard focus despite the inner button being disabled */}
         <span tabIndex={0}>{menu}</span>
       </TooltipTrigger>
-      <TooltipContent side="left">
-        A CA can link up to {DIGICERT_MAX_DNS_ZONES} DNS zones
-      </TooltipContent>
+      <TooltipContent side="left">A CA can link up to {maxZones} DNS zones</TooltipContent>
     </Tooltip>
   );
 };
@@ -91,13 +91,21 @@ const DnsZoneCard = ({
   setValue,
   index,
   provider,
-  onRemove
+  onRemove,
+  connectionTooltipAction = "write the persistent DNS TXT record",
+  zoneTooltip,
+  route53Tooltip,
+  rfc2136Tooltip
 }: {
   control: Control<FormData>;
   setValue: UseFormSetValue<FormData>;
   index: number;
   provider: AcmeDnsProvider;
   onRemove: () => void;
+  connectionTooltipAction?: string;
+  zoneTooltip?: string;
+  route53Tooltip?: string;
+  rfc2136Tooltip?: string;
 }) => {
   const { currentProject } = useProject();
   const app = ACME_DNS_PROVIDER_APP_CONNECTION_MAP[provider];
@@ -136,13 +144,16 @@ const DnsZoneCard = ({
         onAfterChange={() =>
           setValue(`configuration.dnsZones.${index}.hostedZoneId`, "", { shouldDirty: true })
         }
-        tooltip={`${providerName} uses the ${APP_CONNECTION_MAP[app].name} App Connection to write the persistent DNS TXT record.`}
+        tooltip={`${providerName} uses the ${APP_CONNECTION_MAP[app].name} App Connection to ${connectionTooltipAction}.`}
       />
       <DnsZoneField
         control={control}
         name={`configuration.dnsZones.${index}.hostedZoneId`}
         provider={provider}
         connectionId={zone?.appConnection?.id ?? ""}
+        zoneTooltip={zoneTooltip}
+        route53Tooltip={route53Tooltip}
+        rfc2136Tooltip={rfc2136Tooltip}
       />
     </div>
   );
@@ -151,9 +162,26 @@ const DnsZoneCard = ({
 type Props = {
   control: Control<FormData>;
   setValue: UseFormSetValue<FormData>;
+  description?: string;
+  docsHref?: string;
+  maxZones?: number;
+  connectionTooltipAction?: string;
+  zoneTooltip?: string;
+  route53Tooltip?: string;
+  rfc2136Tooltip?: string;
 };
 
-export const DigiCertDnsZonesSection = ({ control, setValue }: Props) => {
+export const ExternalCaDnsZonesSection = ({
+  control,
+  setValue,
+  description = "Each linked zone gets one persistent DNS TXT record at its top so DigiCert can validate every domain in it. Domains outside these zones wait for validation in CertCentral.",
+  docsHref = PkiDocsUrls.ca.digicertDirect,
+  maxZones = DIGICERT_MAX_DNS_ZONES,
+  connectionTooltipAction,
+  zoneTooltip,
+  route53Tooltip,
+  rfc2136Tooltip
+}: Props) => {
   const { fields, append, remove } = useFieldArray({ control, name: "configuration.dnsZones" });
 
   const addZone = (provider: AcmeDnsProvider) =>
@@ -165,22 +193,23 @@ export const DigiCertDnsZonesSection = ({ control, setValue }: Props) => {
         <div className="flex flex-col gap-1">
           <Label>
             Domain Validation
-            <DocumentationLinkBadge variant="minified" href={PkiDocsUrls.ca.digicertDirect} />
+            <DocumentationLinkBadge variant="minified" href={docsHref} />
           </Label>
-          <span className="text-xs text-muted">
-            Each linked zone gets one persistent DNS TXT record at its top so DigiCert can validate
-            every domain in it. Domains outside these zones wait for validation in CertCentral.
-          </span>
+          <span className="text-xs text-muted">{description}</span>
         </div>
         {fields.length > 0 && (
-          <AddDnsZoneMenu onAdd={addZone} isDisabled={fields.length >= DIGICERT_MAX_DNS_ZONES} />
+          <AddDnsZoneMenu
+            onAdd={addZone}
+            isDisabled={fields.length >= maxZones}
+            maxZones={maxZones}
+          />
         )}
       </div>
       {fields.length === 0 ? (
         <Empty className="border">
           <EmptyTitle>No DNS zones linked</EmptyTitle>
           <EmptyContent>
-            <AddDnsZoneMenu onAdd={addZone} />
+            <AddDnsZoneMenu onAdd={addZone} maxZones={maxZones} />
           </EmptyContent>
         </Empty>
       ) : (
@@ -192,6 +221,10 @@ export const DigiCertDnsZonesSection = ({ control, setValue }: Props) => {
             index={index}
             provider={field.provider}
             onRemove={() => remove(index)}
+            connectionTooltipAction={connectionTooltipAction}
+            zoneTooltip={zoneTooltip}
+            route53Tooltip={route53Tooltip}
+            rfc2136Tooltip={rfc2136Tooltip}
           />
         ))
       )}

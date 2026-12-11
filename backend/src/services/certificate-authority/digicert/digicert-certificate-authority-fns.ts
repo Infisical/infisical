@@ -49,7 +49,6 @@ import {
   inheritMetadataFromReplacedCertificate
 } from "@app/services/resource-metadata/resource-metadata-fns";
 
-import { ACME_DNS_PROVIDER_APP_CONNECTION_MAP } from "../acme/acme-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
@@ -61,7 +60,8 @@ import {
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
 import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
-import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
+import { TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
+import { externalCaDnsZoneFns } from "../dns-providers/external-ca-dns-zones";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   DIGICERT_BOUNDED_REQUEST_TIMEOUT_MS,
@@ -104,7 +104,7 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnect
   >;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
-    "create" | "update" | "findDigiCertConfigurationForUpdate"
+    "create" | "update" | "findExternalCaConfigurationForUpdate"
   >;
   certificateDAL: Pick<
     TCertificateDALFactory,
@@ -246,90 +246,11 @@ export const DigiCertCertificateAuthorityFns = ({
     gatewayPoolService
   };
 
-  const $resolveDnsZones = async ({
-    dnsZones,
-    projectId,
-    actor
-  }: {
-    dnsZones: TCreateDigiCertCertificateAuthorityDTO["configuration"]["dnsZones"];
-    projectId: string;
-    actor: TActorContext;
-  }) => {
-    if (!dnsZones) return undefined;
-
-    const resolvedZones: TDigiCertDnsZone[] = await Promise.all(
-      dnsZones.map(async (zone) => {
-        const connection = await appConnectionService.validateAppConnectionUsageById(
-          ACME_DNS_PROVIDER_APP_CONNECTION_MAP[zone.provider],
-          { connectionId: zone.appConnectionId, projectId },
-          actor
-        );
-
-        let dnsZone: { id: string; name: string } | undefined;
-        try {
-          dnsZone = await DNS_TXT_RECORD_PROVIDERS[zone.provider].getZone(
-            connection,
-            zone.hostedZoneId,
-            dnsZoneLookupDeps
-          );
-        } catch (error) {
-          throw new BadRequestError({
-            message: `App connection with ID '${zone.appConnectionId}' couldn't use DNS zone '${zone.hostedZoneId}': ${(error as Error)?.message ?? "Unknown error"}`
-          });
-        }
-        if (!dnsZone) {
-          throw new BadRequestError({
-            message: `DNS zone '${zone.hostedZoneId}' wasn't found through App connection with ID '${zone.appConnectionId}'. Check the zone ID and that the connection can see the zone.`
-          });
-        }
-
-        return {
-          provider: zone.provider,
-          appConnectionId: connection.id,
-          hostedZoneId: dnsZone.id,
-          zoneName: dnsZone.name
-        };
-      })
-    );
-
-    const duplicateZone = resolvedZones.find(
-      ({ zoneName }, index) => resolvedZones.findIndex((zone) => zone.zoneName === zoneName) !== index
-    );
-    if (duplicateZone) {
-      throw new BadRequestError({
-        message: `DNS zone '${duplicateZone.zoneName}' is linked more than once. Link each zone once.`
-      });
-    }
-
-    return resolvedZones;
-  };
-
-  const $lockDnsZoneConnections = async (dnsZones: TDigiCertDnsZone[] | undefined, tx: Knex) => {
-    if (!dnsZones?.length) return;
-    const appConnectionIds = [...new Set(dnsZones.map(({ appConnectionId }) => appConnectionId))].sort();
-    const lockedConnectionIds = await appConnectionDAL.findExistingIdsForKeyShare(appConnectionIds, tx);
-    const deletedAppConnectionId = appConnectionIds.find((id) => !lockedConnectionIds.includes(id));
-    if (deletedAppConnectionId) {
-      throw new NotFoundError({
-        message: `App connection with ID '${deletedAppConnectionId}' was deleted while the certificate authority was being saved. Link the DNS zone with an existing connection.`
-      });
-    }
-  };
-
-  const $assertCanUseStoredDnsZoneConnections = async (
-    dnsZones: TDigiCertDnsZone[],
-    projectId: string,
-    actor: TActorContext
-  ) => {
-    const connectionsToCheck = new Map(
-      dnsZones.map(({ appConnectionId, provider }) => [appConnectionId, ACME_DNS_PROVIDER_APP_CONNECTION_MAP[provider]])
-    );
-    await Promise.all(
-      [...connectionsToCheck].map(([appConnectionId, app]) =>
-        appConnectionService.validateAppConnectionUsageById(app, { connectionId: appConnectionId, projectId }, actor)
-      )
-    );
-  };
+  const { resolveDnsZones, lockDnsZoneConnections, assertCanUseStoredDnsZoneConnections } = externalCaDnsZoneFns({
+    appConnectionService,
+    appConnectionDAL,
+    dnsZoneLookupDeps
+  });
 
   const codeSigningFns = digiCertCodeSigningFns({
     appConnectionDAL,
@@ -388,10 +309,10 @@ export const DigiCertCertificateAuthorityFns = ({
       });
     }
 
-    const resolvedDnsZones = await $resolveDnsZones({ dnsZones, projectId, actor });
+    const resolvedDnsZones = await resolveDnsZones({ dnsZones, projectId, actor });
 
     const caEntity = await certificateAuthorityDAL.transaction(async (tx) => {
-      await $lockDnsZoneConnections(resolvedDnsZones, tx);
+      await lockDnsZoneConnections(resolvedDnsZones, tx);
       try {
         const ca = await certificateAuthorityDAL.create(
           {
@@ -503,21 +424,25 @@ export const DigiCertCertificateAuthorityFns = ({
       const changesDigiCertAccount =
         appConnection.id !== ca.configuration.appConnectionId || organizationId !== ca.configuration.organizationId;
       if (changesDigiCertAccount && !dnsZones && (purpose ?? DigiCertCaPurpose.Ssl) === DigiCertCaPurpose.Ssl) {
-        await $assertCanUseStoredDnsZoneConnections(ca.configuration.dnsZones ?? [], ca.projectId, actor);
+        await assertCanUseStoredDnsZoneConnections(ca.configuration.dnsZones ?? [], ca.projectId, actor);
         accountSwitchCheckedConnectionIds = (ca.configuration.dnsZones ?? []).map(
           ({ appConnectionId: zoneConnectionId }) => zoneConnectionId
         );
       }
 
-      dnsZonesToStore = await $resolveDnsZones({ dnsZones, projectId: ca.projectId, actor });
+      dnsZonesToStore = await resolveDnsZones({ dnsZones, projectId: ca.projectId, actor });
     }
 
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
       if (configuration) {
-        await $lockDnsZoneConnections(dnsZonesToStore, tx);
+        await lockDnsZoneConnections(dnsZonesToStore, tx);
         const { appConnectionId, organizationId, productNameId, purpose, verifiedContact } = configuration;
         if (!dnsZonesToStore && (purpose ?? DigiCertCaPurpose.Ssl) === DigiCertCaPurpose.Ssl) {
-          const lockedConfiguration = await externalCertificateAuthorityDAL.findDigiCertConfigurationForUpdate(id, tx);
+          const lockedConfiguration = await externalCertificateAuthorityDAL.findExternalCaConfigurationForUpdate(
+            id,
+            CaType.DIGICERT,
+            tx
+          );
           dnsZonesToStore = lockedConfiguration?.dnsZones;
           const switchesLockedAccount =
             appConnectionId.toLowerCase() !== lockedConfiguration?.appConnectionId?.toLowerCase() ||

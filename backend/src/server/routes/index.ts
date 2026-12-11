@@ -336,6 +336,8 @@ import { godaddyCertificateAuthorityQueueServiceFactory } from "@app/services/ce
 import { internalCertificateAuthorityDALFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-dal";
 import { InternalCertificateAuthorityFns } from "@app/services/certificate-authority/internal/internal-certificate-authority-fns";
 import { internalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
+import { ZeroSslCertificateAuthorityFns } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-fns";
+import { zeroSslCertificateAuthorityQueueServiceFactory } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-queue";
 import { certificateCleanupConfigDALFactory } from "@app/services/certificate-cleanup/certificate-cleanup-dal";
 import { certificateCleanupQueueFactory } from "@app/services/certificate-cleanup/certificate-cleanup-queue";
 import { certificateCleanupServiceFactory } from "@app/services/certificate-cleanup/certificate-cleanup-service";
@@ -2078,6 +2080,7 @@ export const registerRoutes = async (
     identityUaDAL,
     gitHubAppDAL,
     externalCertificateAuthorityDAL,
+    certificateRequestDAL,
     keyStore,
     oidcIssuerService
   });
@@ -3900,12 +3903,15 @@ export const registerRoutes = async (
     certificateAuthoritySecretDAL,
     telemetryService,
     keyStore,
+    queueService,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     auditLogService,
     approvalRequestDAL,
     approvalPolicyDAL,
-    approvalPolicyService
+    approvalPolicyService,
+    pkiApplicationProfileDAL,
+    apiEnrollmentConfigDAL
   });
 
   const certificateEstService = certificateEstServiceFactory({
@@ -4053,6 +4059,24 @@ export const registerRoutes = async (
     kmsKeyService
   });
 
+  const zerosslCaFns = ZeroSslCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService,
+    keyStore,
+    queueService
+  });
+
   const certificateRequestService = certificateRequestServiceFactory({
     projectPermissionService,
     applicationPermissionService,
@@ -4068,6 +4092,7 @@ export const registerRoutes = async (
     certificateAuthorityDAL,
     auditLogService,
     digicertFns: digicertCaFns,
+    zerosslFns: zerosslCaFns,
     approvalRequestDAL,
     approvalPolicyDAL,
     approvalPolicyService
@@ -4494,6 +4519,39 @@ export const registerRoutes = async (
     telemetryService,
     pkiAlertV2Queue,
     certificateAlertEventEmitter
+  });
+
+  const zerosslCaQueue = zeroSslCertificateAuthorityQueueServiceFactory({
+    cronJob,
+    queueService,
+    certificateRequestDAL,
+    certificateRequestService,
+    approvedRenewalAuditDeps: {
+      auditLogService,
+      approvalRequestDAL,
+      approvalPolicyDAL,
+      certificateDAL,
+      certificateProfileDAL,
+      pkiApplicationDAL
+    },
+    certificateAuthorityDAL,
+    appConnectionDAL,
+    kmsDataKeyService,
+    resourceMetadataDAL,
+    zerosslFns: zerosslCaFns,
+    projectDAL,
+    telemetryService,
+    pkiAlertV2Queue,
+    certificateAlertEventEmitter,
+    asyncIssuedCertificateDeps: {
+      certificateDAL,
+      certificateProfileDAL,
+      pkiApplicationProfileDAL,
+      apiEnrollmentConfigDAL,
+      certificateSyncDAL,
+      pkiSyncDAL,
+      pkiSyncQueue
+    }
   });
 
   const certificateEstV3Service = certificateEstV3ServiceFactory({
@@ -4951,6 +5009,7 @@ export const registerRoutes = async (
   pamSessionExpirationService.init();
   pamSessionActivityService.init();
   godaddyCaQueue.init();
+  zerosslCaQueue.init();
   caAutoRenewalQueue.startDailyAutoRenewalJob();
   signerAutoRenewalQueue.start();
   signerIssuanceService.start();

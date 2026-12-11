@@ -74,6 +74,8 @@ export type TOrganizationWithSubOrgs = TOrganizationView & {
 
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // The instance's first top-level org: what a self-hosted license locked to one instance binds to.
+  findOldestRootOrgId(options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
   listByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganization[]>;
   findBySlug(slug: string, options?: TReadOptions): Promise<TOrganization | null>;

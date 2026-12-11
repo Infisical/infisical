@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: medium
-title: CSR requests are signed with the profile's default signature algorithm
-description: When a certificate profile on an internal CA has a default signature algorithm, certificates requested with a CSR (API, ACME, EST, SCEP, Microsoft autoenrollment) are now signed with that default instead of the algorithm the CSR was signed with, except on a CA whose AWS KMS key requires one algorithm. The request is refused when the CA's key cannot sign with that default or the certificate policy does not allow it.
-action: "Before upgrading, check each certificate profile that has a default signature algorithm: the default must match its CA's key type (an RSA algorithm for an RSA key, an ECDSA algorithm for an EC key) and be allowed by its certificate policy. Change or remove the default on any profile that fails the check."

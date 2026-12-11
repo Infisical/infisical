@@ -4704,7 +4704,7 @@ describe("CertificateV3Service", () => {
         async (caType) => {
           setupKeylessRenewal({ caType, importedCsr: STORED_CSR });
 
-          await reuse().catch(() => undefined);
+          await reuse(caType === CaType.ZEROSSL ? { ttl: "90d" } : undefined).catch(() => undefined);
 
           expect(extractCertificateRequestFromCSR).toHaveBeenCalledWith(STORED_CSR);
           expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(

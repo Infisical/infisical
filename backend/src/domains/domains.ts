@@ -243,7 +243,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
   });
 
-  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
+  const licenseEe = new LicenseEeModule({
+    envConfig: deps.envConfig,
+    instanceOrgs: OrganizationsModule.instanceOrgReader(deps.db)
+  });
   const license = await LicenseModule.create({
     keyStore: deps.keyStore,
     queueService: deps.queueService,

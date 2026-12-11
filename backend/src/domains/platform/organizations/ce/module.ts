@@ -1,6 +1,6 @@
 import { TDbClient } from "@app/db";
 import { ActorContextMemo, type TActorContextBase } from "@app/domains/lib/actor-context";
-import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { poolStoreConnection, ReadFrom, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import {
   TActorGrantsService,
@@ -91,6 +91,13 @@ export class OrganizationsModule {
   readonly orgIdentityMembershipService: TOrgIdentityMembershipService;
 
   readonly orgGroupMembershipService: TOrgGroupMembershipService;
+
+  // License exchanges its key at boot, before this module exists, so it gets this one read instead of the service.
+  // Primary, so the org created at admin signup is seen at once.
+  static instanceOrgReader(db: TDbClient): { findOldestRootOrgId(): Promise<string | null> } {
+    const store = new OrganizationStore(poolStoreConnection(db));
+    return { findOldestRootOrgId: () => store.findOldestRootOrgId({ readFrom: ReadFrom.Primary }) };
+  }
 
   constructor({
     db,

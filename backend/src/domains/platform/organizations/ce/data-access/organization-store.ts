@@ -75,6 +75,24 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
+  async findOldestRootOrgId(options?: TReadOptions): Promise<string | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .whereNull("rootOrgId")
+        .whereNull("parentOrgId")
+        .orderBy([
+          { column: "createdAt", order: "asc" },
+          { column: "id", order: "asc" }
+        ])
+        .select("id")
+        .first()) as { id: string } | undefined;
+      return row?.id ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find oldest root org id" });
+    }
+  }
+
   async findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null> {
     try {
       const row = (await this.connection

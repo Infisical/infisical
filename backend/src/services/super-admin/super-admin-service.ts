@@ -267,6 +267,8 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
     const token = await sessionIssuanceService.issueUserTokens({
       userId: userInfo.user.id,
@@ -395,6 +397,8 @@ export const superAdminServiceFactory = ({
     await usageMeteringService.syncSeats(organization.id);
     usageMeteringService.emit(organization.id, Meter.PamIdentities);
     await instanceConfigService.refreshSharedCopy();
+    // Not awaited: a slow License Server must not hold up signup.
+    void licenseService.bindInstanceLicense();
 
     return {
       user: userInfo,

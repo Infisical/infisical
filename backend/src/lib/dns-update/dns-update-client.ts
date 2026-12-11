@@ -4,6 +4,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 
 import { signDnsMessage, TsigError, TTsigKey, TTsigVerification, verifyDnsReply } from "./dns-update-tsig";
 import {
+  buildCnameUpdateMessage,
   buildQueryMessage,
   buildTxtUpdateMessage,
   DnsRecordType,
@@ -197,6 +198,24 @@ export const createDnsUpdateClient = ({
     assertVerified(result);
   };
 
+  const updateCnameRecord = async ({
+    zone,
+    name,
+    target,
+    ttl,
+    action
+  }: {
+    zone: string;
+    name: string;
+    target: string;
+    ttl: number;
+    action: "add" | "delete";
+  }) => {
+    const result = await exchange((id) => buildCnameUpdateMessage({ id, zone, name, target, ttl, action }));
+    assertRcode(result);
+    assertVerified(result);
+  };
+
   // RFC 2308: an authoritative answer about any name in a zone carries the zone's SOA, whose owner is the apex.
   // A CNAME at the name is reported instead: the update would be ignored there, and the SOA belongs to the target.
   const findZone = async (name: string): Promise<{ zone?: string; cnameTarget?: string }> => {
@@ -259,7 +278,7 @@ export const createDnsUpdateClient = ({
     return result.verification.status === "verified" ? "verified" : "unverified";
   };
 
-  return { updateTxtRecord, findZone, queryTxtRecord, checkKey };
+  return { updateTxtRecord, updateCnameRecord, findZone, queryTxtRecord, checkKey };
 };
 
 export type TDnsUpdateClient = ReturnType<typeof createDnsUpdateClient>;
