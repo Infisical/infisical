@@ -206,6 +206,27 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		require.Equal(t, want, readGcpCas(t, tn.Admin, r.ID)["configuration"])
 	})
 
+	t.Run("should refuse pointing the CA at a pool of the other tier", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical allows or refuses revocation by the CA's tier for every certificate the CA
+			issued, so a CA that moved to the other tier would answer wrongly for its older certificates.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		before := readGcpCas(t, tn.Admin, r.ID)["configuration"]
+		other := gcpCasPoolName()
+		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: other, Tier: oauth.GCPTierDevOps})
+
+		// Action
+		res := updateGcpCas(t, tn.Admin, r.ID, map[string]any{"configuration": map[string]any{"appConnectionId": r.Conn.ID, "caPoolName": other}})
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Contains(t, apierr.Body(res.Body), "is a DevOps tier pool, but this certificate authority was created on an Enterprise tier pool")
+		require.Equal(t, before, readGcpCas(t, tn.Admin, r.ID)["configuration"])
+	})
+
 	t.Run("should keep the CA's pool when the new pool is refused", func(t *testing.T) {
 		t.Parallel()
 
