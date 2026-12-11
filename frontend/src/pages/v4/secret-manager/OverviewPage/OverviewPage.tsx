@@ -1963,8 +1963,7 @@ export const OverviewPage = () => {
     bulkCopyBlock = "Select secrets from one environment to copy";
   let clipboardBlock: string | undefined;
   if (!selectedSecrets.length) clipboardBlock = "Select at least one secret to copy";
-  else if (selectedFolders.length)
-    clipboardBlock = "Folders can't be copied to the clipboard. Deselect them first.";
+  else if (selectedFolders.length) clipboardBlock = "Folders can't be copied to the clipboard";
   else if (rotationsSelected) clipboardBlock = "Secret rotations can't be copied to the clipboard";
   else if (selectedSecrets.some((secret) => secret.value.status === "unreadable"))
     clipboardBlock = "You don't have permission to read some of the selected values";
@@ -2819,6 +2818,7 @@ export const OverviewPage = () => {
             >
               <FloatingActionBar
                 label="Pending change actions"
+                clearLabel="Discard changes"
                 count={selected.length || unsavedReviewOpen ? 0 : unsavedCount}
                 noun={unsavedCount === 1 ? "pending change" : "pending changes"}
                 onClear={() => {
@@ -2864,6 +2864,7 @@ export const OverviewPage = () => {
               {pendingHere.length ? (
                 <FloatingActionBar
                   label="Pending change actions"
+                  clearLabel="Discard changes"
                   count={reviewOpen ? 0 : pendingHere.length}
                   noun={pendingHere.length === 1 ? "pending change" : "pending changes"}
                   onClear={() => setDiscardingPending(true)}
@@ -2897,10 +2898,58 @@ export const OverviewPage = () => {
                       onClick: () => setMoving(selectedEntries)
                     },
                     {
-                      label: "Copy to clipboard",
+                      label: "Copy",
                       icon: "copy",
-                      disabledReason: clipboardBlock,
-                      onClick: copySelectionToClipboard
+                      items: [
+                        {
+                          label: "Copy to clipboard",
+                          icon: "clipboard-list",
+                          disabledReason: clipboardBlock,
+                          disabledFix: selectedFolders.length
+                            ? {
+                                label: "Deselect folders",
+                                onClick: () => {
+                                  const folderKeys = selectedFolders.map(selectionKey);
+                                  setSelected((current) =>
+                                    current.filter((key) => !folderKeys.includes(key))
+                                  );
+                                }
+                              }
+                            : undefined,
+                          onClick: copySelectionToClipboard
+                        },
+                        {
+                          label: "Copy to new source",
+                          icon: "folder-open",
+                          disabledReason: bulkCopyBlock,
+                          onClick: () =>
+                            setCopyInvocation({
+                              origin: "bulk",
+                              sourcePath: path,
+                              selectedSecretCount: selectedSecretNames.length,
+                              sourceEnvironmentSlug: single ? activeEnvironment : undefined,
+                              secretsByEnvironment: groupByEnvironment(
+                                selectedSecrets,
+                                (secret) => ({
+                                  id: secret.id,
+                                  name: secret.name,
+                                  path: secret.path,
+                                  isRotated: Boolean(secret.managedBy),
+                                  isHoneyToken: Boolean(secret.honeyToken)
+                                })
+                              ),
+                              folderNames: [
+                                ...new Set(selectedFolders.map((folder) => folder.name))
+                              ],
+                              foldersByEnvironment: groupByEnvironment(
+                                selectedFolders,
+                                (folder) => ({
+                                  path: childPath(path, folder.name)
+                                })
+                              )
+                            })
+                        }
+                      ]
                     },
                     {
                       label: "Delete",
@@ -2908,31 +2957,6 @@ export const OverviewPage = () => {
                       danger: true,
                       disabledReason: deleteBlock,
                       onClick: () => setDeleting(deletable)
-                    }
-                  ]}
-                  moreActions={[
-                    {
-                      label: "Copy to new source",
-                      icon: "copy",
-                      disabledReason: bulkCopyBlock,
-                      onClick: () =>
-                        setCopyInvocation({
-                          origin: "bulk",
-                          sourcePath: path,
-                          selectedSecretCount: selectedSecretNames.length,
-                          sourceEnvironmentSlug: single ? activeEnvironment : undefined,
-                          secretsByEnvironment: groupByEnvironment(selectedSecrets, (secret) => ({
-                            id: secret.id,
-                            name: secret.name,
-                            path: secret.path,
-                            isRotated: Boolean(secret.managedBy),
-                            isHoneyToken: Boolean(secret.honeyToken)
-                          })),
-                          folderNames: [...new Set(selectedFolders.map((folder) => folder.name))],
-                          foldersByEnvironment: groupByEnvironment(selectedFolders, (folder) => ({
-                            path: childPath(path, folder.name)
-                          }))
-                        })
                     }
                   ]}
                 />
