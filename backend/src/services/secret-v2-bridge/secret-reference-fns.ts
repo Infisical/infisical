@@ -276,10 +276,18 @@ export const expandSecretReferencesFactory = ({
           return prev;
         }
 
+        // Cross-project folder imports carry a value decrypted with their own project's key. Everything else
+        // is encrypted with this project's key and goes through the normal decryptor. A foreign secret id must
+        // not be reported as one of this project's referenced secrets.
+        const isCrossProjectRow = "decryptedValue" in secret && typeof secret.decryptedValue === "string";
+        const value =
+          "decryptedValue" in secret && typeof secret.decryptedValue === "string"
+            ? secret.decryptedValue
+            : decryptSecret(secret.encryptedValue) || "";
         // eslint-disable-next-line no-param-reassign
         prev[secret.key] = {
-          id: secret.id,
-          value: decryptSecret(secret.encryptedValue) || "",
+          id: isCrossProjectRow ? undefined : secret.id,
+          value,
           tags: secret.tags?.map((el) => el.slug),
           exists: true
         };
