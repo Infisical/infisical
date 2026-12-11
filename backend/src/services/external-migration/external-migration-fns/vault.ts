@@ -4,6 +4,7 @@ import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { DEFAULT_MAX_RESPONSE_BYTES } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
@@ -231,6 +232,7 @@ const vaultFactory = (gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatf
           ...(hostHeader ? { Host: hostHeader } : {})
         },
         maxRedirects: 0,
+        maxContentLength: DEFAULT_MAX_RESPONSE_BYTES,
         httpsAgent
       });
 
