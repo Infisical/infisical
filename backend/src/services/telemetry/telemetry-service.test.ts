@@ -98,6 +98,11 @@ const attemptsKeyOf = (streamKey: string) =>
 const LATER_SHARD = `telemetry-agg-stream:${PostHogEventTypes.MachineIdentityLogin}:bucket-07`;
 
 // The drain trim passes `inclusive`; the retention trim that runs on every shard does not.
+// The SDK's PostHogFetchHttpError exposes the response status this way.
+const httpError = (status: number) =>
+  Object.assign(new Error(`HTTP error while fetching PostHog: status=${status}`), { status });
+const TELEMETRY_RANGE_MAX_REFUSED_RUNS = 5;
+
 const drainTrims = (keyStore: { streamTrim: { mock: { calls: unknown[][] } } }) =>
   keyStore.streamTrim.mock.calls.filter((call) => call[2] === true);
 
@@ -381,14 +386,14 @@ describe("telemetry aggregated event storage", () => {
     );
   });
 
-  test("counts a refused range only in a run that delivered other ranges", async () => {
+  test("counts a range PostHog rejects as invalid only in a run that delivered other ranges", async () => {
     const { telemetryService, seed, items } = createHarness();
 
     seed(FIRST_SHARD, [pulledEvent()]);
     seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
-    postHogClient.flush.mockRejectedValueOnce(new Error("posthog batch rejected"));
+    postHogClient.flush.mockRejectedValueOnce(httpError(400));
 
-    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
 
     expect(items.get(attemptsKeyOf(FIRST_SHARD))).toBe("1");
     expect(items.has(attemptsKeyOf(LATER_SHARD))).toBe(false);
@@ -399,28 +404,52 @@ describe("telemetry aggregated event storage", () => {
     const { telemetryService, seed, items } = createHarness();
 
     seed(FIRST_SHARD, [pulledEvent()]);
-    postHogClient.flush.mockRejectedValue(new Error("posthog down"));
+    postHogClient.flush.mockRejectedValue(httpError(400));
 
     await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
 
     expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
   });
 
-  test("drops a range PostHog kept refusing, counts it, and drains what came after", async () => {
+  // An intermittent outage refuses some ranges while others get through; those ranges are recoverable and have to stay
+  // buffered until retention, however many runs it lasts.
+  test.each([
+    ["a 5xx", () => httpError(503)],
+    ["a 429", () => httpError(429)],
+    ["a 408", () => httpError(408)],
+    ["a network error", () => new Error("fetch failed")]
+  ])("never counts or drops a range refused with %s, even in runs that delivered others", async (_, makeError) => {
+    const { keyStore, telemetryService, seed, items } = createHarness();
+
+    seed(FIRST_SHARD, [pulledEvent()]);
+    for (let runNo = 0; runNo < TELEMETRY_RANGE_MAX_REFUSED_RUNS * 2; runNo += 1) {
+      seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
+      postHogClient.flush.mockRejectedValueOnce(makeError());
+      // eslint-disable-next-line no-await-in-loop
+      await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
+    }
+
+    expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
+    expect(drainTrims(keyStore).filter(([key]) => key === FIRST_SHARD)).toHaveLength(0);
+    expect(metrics.recordProductAnalyticsDroppedMetric).not.toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "rejected" })
+    );
+  });
+
+  test("drops a range only after PostHog rejects it as invalid again, then drains what came after", async () => {
     const { keyStore, telemetryService, seed, items } = createHarness();
 
     const refusedLastId = seed(FIRST_SHARD, [pulledEvent(), pulledEvent({ distinctId: "user-2" })]);
     items.set(publishingKeyOf(FIRST_SHARD), refusedLastId);
-    items.set(attemptsKeyOf(FIRST_SHARD), "5");
+    items.set(attemptsKeyOf(FIRST_SHARD), String(TELEMETRY_RANGE_MAX_REFUSED_RUNS - 1));
     const laterLastId = seed(FIRST_SHARD, [pulledEvent({ distinctId: "user-3" })]);
+    seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
+    postHogClient.flush.mockRejectedValueOnce(httpError(400));
 
-    await telemetryService.processAggregatedEvents();
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
 
-    expect(captured().map(({ distinctId }) => distinctId)).toEqual(["user-3"]);
-    expect(drainTrims(keyStore)).toEqual([
-      [FIRST_SHARD, refusedLastId, true],
-      [FIRST_SHARD, laterLastId, true]
-    ]);
+    expect(captured().map(({ distinctId }) => distinctId)).toEqual(expect.arrayContaining(["user-1", "user-2"]));
+    expect(drainTrims(keyStore).filter(([key]) => key === FIRST_SHARD)).toEqual([[FIRST_SHARD, refusedLastId, true]]);
     expect(metrics.recordProductAnalyticsDroppedMetric).toHaveBeenCalledWith({
       eventType: PostHogEventTypes.SecretPulled,
       reason: "rejected",
@@ -428,6 +457,33 @@ describe("telemetry aggregated event storage", () => {
     });
     expect(items.has(publishingKeyOf(FIRST_SHARD))).toBe(false);
     expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
+
+    postHogClient.capture.mockClear();
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured().map(({ distinctId }) => distinctId)).toEqual(["user-3"]);
+    expect(
+      drainTrims(keyStore)
+        .filter(([key]) => key === FIRST_SHARD)
+        .at(-1)
+    ).toEqual([FIRST_SHARD, laterLastId, true]);
+  });
+
+  test("delivers a range at the refusal limit when the retry succeeds, instead of dropping it", async () => {
+    const { keyStore, telemetryService, seed, items } = createHarness();
+
+    const refusedLastId = seed(FIRST_SHARD, [pulledEvent()]);
+    items.set(publishingKeyOf(FIRST_SHARD), refusedLastId);
+    items.set(attemptsKeyOf(FIRST_SHARD), String(TELEMETRY_RANGE_MAX_REFUSED_RUNS - 1));
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured()).toHaveLength(1);
+    expect(drainTrims(keyStore)).toEqual([[FIRST_SHARD, refusedLastId, true]]);
+    expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
+    expect(metrics.recordProductAnalyticsDroppedMetric).not.toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "rejected" })
+    );
   });
 
   test("clears the refusal count once the range is delivered", async () => {

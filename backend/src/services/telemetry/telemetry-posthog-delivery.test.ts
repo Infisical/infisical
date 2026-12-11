@@ -94,7 +94,7 @@ const createHarness = (payloadsOrShards: Record<string, unknown>[] | Record<stri
     emailDomainDAL: { find: vi.fn(async () => []) } as never
   });
 
-  return { telemetryService, trims };
+  return { telemetryService, trims, keyStore };
 };
 
 describe("telemetry aggregated event delivery (real posthog-node)", () => {
@@ -225,7 +225,7 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
 
   test("delivers the other shards when PostHog refuses one range", async () => {
     const laterShard = `telemetry-agg-stream:${PostHogEventTypes.MachineIdentityLogin}:bucket-07`;
-    const { telemetryService, trims } = createHarness({
+    const { telemetryService, trims, keyStore } = createHarness({
       [FIRST_SHARD]: [pulledEvent("poison")],
       [laterShard]: [{ ...pulledEvent("healthy"), event: PostHogEventTypes.MachineIdentityLogin }]
     });
@@ -235,6 +235,11 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
 
     expect(trims.map(({ key }) => key)).toEqual([laterShard]);
     expect(received.events.map((event) => event.distinct_id)).toEqual(["healthy"]);
+    // The SDK's error carries the 400, so the range counts toward being dropped as one PostHog will never accept.
+    expect(keyStore.incrementBy).toHaveBeenCalledWith(
+      `telemetry-agg-publish-attempts:${PostHogEventTypes.SecretPulled}:bucket-00`,
+      1
+    );
     await telemetryService.flushAll();
   });
 });

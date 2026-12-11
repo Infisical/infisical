@@ -26,10 +26,12 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
   of the handler timeout and of the next fire, because a timed-out run is not retried and two runs draining one
   shard publish it twice) and after `TELEMETRY_REFUSALS_BEFORE_HALT` refusals with none accepted in between,
   which means PostHog itself is down. Either way every shard still gets its age trim and expiry refresh.
-- **A range PostHog keeps refusing is dropped, but never during an outage.** A refused range is counted
-  (`telemetry-agg-publish-attempts:<event>:<bucket>`) only in a run that delivered other ranges, and dropped as
-  `ProductAnalyticsDropReason.Rejected` after `TELEMETRY_RANGE_MAX_REFUSED_RUNS`. Counting runs that delivered
-  nothing would drop what the retention window is meant to keep through an outage.
+- **Only a range PostHog rejects as invalid is ever dropped early.** A refused range is counted
+  (`telemetry-agg-publish-attempts:<event>:<bucket>`) only when every error it got was a 4xx other than 408 and
+  429 (`isPermanentRefusal`) and the same run delivered other ranges. It is dropped as
+  `ProductAnalyticsDropReason.Rejected` in the run whose own attempt reaches `TELEMETRY_RANGE_MAX_REFUSED_RUNS`,
+  never before publishing it again. Network errors, 5xx, 408 and 429 can succeed later, so counting them, or
+  counting a run that delivered nothing, would delete what the retention window is meant to keep.
 - **A resolved `flush()` doesn't prove delivery.** The SDK also sends by itself once a batch is queued, drops
   a batch PostHog refuses there and only logs it, so the awaited `flush()` finds nothing left and resolves.
   `drainShardRange` listens to its client's `error` event and doesn't trim the range after one fires.

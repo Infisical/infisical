@@ -78,8 +78,9 @@ const TELEMETRY_POSTHOG_MAX_BATCH_SIZE = 1_000;
 // Refusals in a row, with no range delivered in between, after which PostHog is taken to be down and the run stops
 // starting new ranges.
 const TELEMETRY_REFUSALS_BEFORE_HALT = 3;
-// Runs that delivered other ranges but had this one refused, after which the range is dropped so it stops blocking
-// its shard. Runs that delivered nothing don't count, so an outage never drops a range.
+// Runs that delivered other ranges but had this one refused with an error no retry can fix (a 4xx other than 408 and
+// 429), after which the range is dropped so it stops blocking its shard. Network errors, 5xx, 408 and 429 never count,
+// and neither do runs that delivered nothing, so neither an outage nor a flaky PostHog ever drops a range.
 const TELEMETRY_RANGE_MAX_REFUSED_RUNS = 5;
 const TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES = 512 * 1024;
 // How far past the run's deadline an upload may still finish. Has to stay under the cron's margin before the next
@@ -102,10 +103,17 @@ type TAggregationGroup = {
   properties: AggregatedEventData & { count: number };
   numberOfSecretsByChannel?: Record<string, number>;
 };
+type TRefusedRange = {
+  eventType: string;
+  bucketId: string;
+  endId: string;
+  collected: number;
+  permanent: boolean;
+};
 type TAggregationRun = {
   orgsIdentifyAttempted: Set<string>;
   deadlineAt: number;
-  refusedRanges: { eventType: string; bucketId: string }[];
+  refusedRanges: TRefusedRange[];
   timedOutRanges: number;
   deliveredRanges: number;
   refusalsSinceDelivery: number;
@@ -116,12 +124,20 @@ type TAggregationRun = {
 class RangeNotDeliveredError extends Error {
   constructor(
     public readonly reason: "refused" | "timed-out",
-    message: string
+    message: string,
+    public readonly range?: { endId: string; collected: number; permanent: boolean }
   ) {
     super(message);
     this.name = "RangeNotDeliveredError";
   }
 }
+
+// The SDK raises PostHogFetchHttpError with the response status; network errors carry none. Mirrors the SDK's own
+// isPostHogFetchRetryableError, so only a refusal the SDK would not retry counts as permanent.
+const isPermanentRefusal = (error: unknown) => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 
 export type TTelemetryServiceFactory = ReturnType<typeof telemetryServiceFactory>;
 export type TTelemetryServiceFactoryDep = {
@@ -821,24 +837,6 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       return { published: 0, hasMore: false, delivered: false };
     }
 
-    if (interruptedEndId) {
-      const refusedRuns = Number((await keyStore.getItemPrimary(attemptsKey)) ?? 0);
-      if (refusedRuns >= TELEMETRY_RANGE_MAX_REFUSED_RUNS) {
-        await keyStore.streamTrim(streamKey, interruptedEndId, true);
-        await keyStore.deleteItemIfValue(publishingKey, interruptedEndId);
-        await keyStore.deleteItem(attemptsKey);
-        recordProductAnalyticsDroppedMetric({
-          eventType,
-          reason: ProductAnalyticsDropReason.Rejected,
-          count: collected
-        });
-        logger.error(
-          `Product analytics aggregation dropped ${collected} events from bucket ${bucketId} for ${eventType} [rangeEnd=${interruptedEndId}] [refusedRuns=${refusedRuns}]: PostHog refused them in every run that published other shards, so they were removed to let the shard drain`
-        );
-        return { published: 0, hasMore: true, delivered: false };
-      }
-    }
-
     const endId = interruptedEndId ?? lastId;
     if (!interruptedEndId) {
       await keyStore.setItemWithExpiry(publishingKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS, endId);
@@ -846,11 +844,14 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
 
     const client = createRangeClient();
     let refusal: unknown;
+    let everyRefusalPermanent = true;
+    const noteRefusal = (error: unknown) => {
+      refusal ??= error;
+      if (!isPermanentRefusal(error)) everyRefusalPermanent = false;
+    };
     // The SDK also sends by itself once a batch is queued, and drops a batch PostHog refuses there with only a log.
     // The awaited flush() then finds nothing left and resolves, so the error event is the only signal.
-    const stopListening = client.on("error", (error: unknown) => {
-      refusal ??= error;
-    });
+    const stopListening = client.on("error", noteRefusal);
     try {
       await publishAggregatedEvents(client, eventType, groups, { streamKey, endId }, run.orgsIdentifyAttempted);
       await settleCapturedEvents();
@@ -858,7 +859,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         await flushBeforeRunEnds(client, run);
       } catch (error) {
         if (error instanceof RangeNotDeliveredError && !refusal) throw error;
-        refusal ??= error;
+        noteRefusal(error);
       }
     } finally {
       stopListening();
@@ -866,7 +867,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     if (refusal) {
       throw new RangeNotDeliveredError(
         "refused",
-        `PostHog did not accept a batch from this range: ${refusal instanceof Error ? refusal.message : String(refusal)}`
+        `PostHog did not accept a batch from this range: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
+        { endId, collected, permanent: everyRefusalPermanent }
       );
     }
 
@@ -935,7 +937,13 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       stoppedEarly = true;
       /* eslint-disable no-param-reassign */
       if (error instanceof RangeNotDeliveredError && error.reason === "refused") {
-        run.refusedRanges.push({ eventType, bucketId });
+        run.refusedRanges.push({
+          eventType,
+          bucketId,
+          endId: error.range?.endId ?? "",
+          collected: error.range?.collected ?? 0,
+          permanent: error.range?.permanent ?? false
+        });
         run.refusalsSinceDelivery += 1;
         if (!run.halted && run.refusalsSinceDelivery >= TELEMETRY_REFUSALS_BEFORE_HALT) {
           run.halted = true;
@@ -997,15 +1005,37 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  // A refused range only counts toward dropping it in a run that delivered other ranges, which shows PostHog was up.
-  const recordRefusedRuns = async (refusedRanges: TAggregationRun["refusedRanges"]) => {
-    for (const { eventType, bucketId } of refusedRanges) {
+  // Only a permanent refusal in a run that delivered other ranges counts, which shows PostHog was up and this range is
+  // what it rejects. The range is dropped in the run whose own attempt reached the limit, never without trying it.
+  const recordRefusedRuns = async (refusedRanges: TRefusedRange[]) => {
+    for (const { eventType, bucketId, endId, collected, permanent } of refusedRanges) {
+      // eslint-disable-next-line no-continue
+      if (!permanent || !endId) continue;
+      const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
+      const publishingKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishing(eventType, bucketId);
       const attemptsKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishAttempts(eventType, bucketId);
       try {
         // eslint-disable-next-line no-await-in-loop
-        await keyStore.incrementBy(attemptsKey, 1);
+        const refusedRuns = await keyStore.incrementBy(attemptsKey, 1);
         // eslint-disable-next-line no-await-in-loop
         await keyStore.setExpiry(attemptsKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS);
+        // eslint-disable-next-line no-continue
+        if (refusedRuns < TELEMETRY_RANGE_MAX_REFUSED_RUNS) continue;
+
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.streamTrim(streamKey, endId, true);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.deleteItemIfValue(publishingKey, endId);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.deleteItem(attemptsKey);
+        recordProductAnalyticsDroppedMetric({
+          eventType,
+          reason: ProductAnalyticsDropReason.Rejected,
+          count: collected
+        });
+        logger.error(
+          `Product analytics aggregation dropped ${collected} events from bucket ${bucketId} for ${eventType} [rangeEnd=${endId}] [refusedRuns=${refusedRuns}]: PostHog rejected them as invalid in every run that published other shards, so they were removed to let the shard drain`
+        );
       } catch (error) {
         logger.error(error, `Failed to count a refused range on bucket ${bucketId} for ${eventType}`);
       }
