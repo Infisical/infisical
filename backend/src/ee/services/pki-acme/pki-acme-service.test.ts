@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
 import { findCompositeCaSignatureAlgorithm } from "@app/services/certificate-common/certificate-utils";
-import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { AcmeBadCSRError } from "./pki-acme-errors";
 import { AcmeIdentifierType, AcmeOrderStatus } from "./pki-acme-schemas";
@@ -23,9 +23,8 @@ const buildCsr = async (keys: CryptoKeyPair, signingAlgorithm: Algorithm) =>
 describe("finalizeAcmeOrder", () => {
   const approvalPolicyService = { matchPolicy: vi.fn() };
   const certificatePolicyService = { validateCertificateRequest: vi.fn() };
-  const resolveCsrSignatureAlgorithm = vi.fn(
-    async ({ keyAlgorithm, csrSignatureAlgorithm }: { keyAlgorithm: string; csrSignatureAlgorithm?: string }) =>
-      findCompositeCaSignatureAlgorithm(keyAlgorithm) ?? csrSignatureAlgorithm
+  const getRequiredSignatureAlgorithm = vi.fn(async ({ keyAlgorithm }: { keyAlgorithm: string }) =>
+    findCompositeCaSignatureAlgorithm(keyAlgorithm)
   );
   const findProfile = vi.fn();
   const findCa = vi.fn();
@@ -64,7 +63,7 @@ describe("finalizeAcmeOrder", () => {
       auditLogService: { createCollapsedAuditLog: vi.fn() },
       approvalPolicyService,
       certificatePolicyService,
-      caKeySourceService: { resolveCsrSignatureAlgorithm }
+      caKeySourceService: { getRequiredSignatureAlgorithm }
     } as unknown as Parameters<typeof pkiAcmeServiceFactory>[0]);
   });
 
@@ -141,12 +140,12 @@ describe("finalizeAcmeOrder", () => {
   test("checks a CSR held for approval against the signature algorithm the CA key source requires", async () => {
     findProfile.mockResolvedValue({ ...webProfile, certificatePolicyId: "policy-id", defaults: null });
     approvalPolicyService.matchPolicy.mockResolvedValue({ id: "approval-policy-id" });
-    resolveCsrSignatureAlgorithm.mockResolvedValueOnce("ECDSA-SHA384");
+    getRequiredSignatureAlgorithm.mockResolvedValueOnce(CertSignatureAlgorithm.ECDSA_SHA384);
     certificatePolicyService.validateCertificateRequest.mockRejectedValueOnce(new Error("policy validation reached"));
     const keys = (await webcrypto.subtle.generateKey(EC_ALGORITHM, true, ["sign", "verify"])) as CryptoKeyPair;
 
     await expect(finalize(await buildCsr(keys, EC_ALGORITHM))).rejects.toThrow("policy validation reached");
-    expect(resolveCsrSignatureAlgorithm).toHaveBeenCalledWith(expect.objectContaining({ caId: "ca-id" }));
+    expect(getRequiredSignatureAlgorithm).toHaveBeenCalledWith(expect.objectContaining({ caId: "ca-id" }));
     expect(certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
       "policy-id",
       expect.objectContaining({ signatureAlgorithm: "ECDSA-SHA384" }),

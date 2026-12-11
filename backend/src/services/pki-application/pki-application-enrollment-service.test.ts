@@ -289,7 +289,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         });
 
         await expect(set({ connectionId: CONNECTION_ID, keytab: encodeKeytab([3]) })).rejects.toThrow(
-          /cannot sign that request/
+          "requires both to be the same key type"
         );
         expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.create).not.toHaveBeenCalled();
       }
@@ -1063,7 +1063,7 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
       const result = await get();
 
       expect(result.microsoftAutoenrollmentUnsupportedReason).toMatch(
-        /Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority's ECDSA P256 key cannot sign that request/
+        "Profile 'web-servers' has no default key algorithm, so Windows requests RSA 2048 keys, but its certificate authority has an ECDSA P256 key, and Microsoft Autoenrollment requires both to be the same key type"
       );
     });
 
@@ -1339,6 +1339,45 @@ describe("pkiApplicationEnrollmentService Microsoft Autoenrollment", () => {
         })
       ).rejects.toBeInstanceOf(PermissionDeniedError);
       expect(deps.microsoftAutoenrollmentEnrollmentConfigDAL.delete).not.toHaveBeenCalled();
+    });
+  });
+  describe("enrollment methods on API-only certificate authorities", () => {
+    beforeEach(() => {
+      deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+        id: "ca-id",
+        externalCa: { type: CaType.ZEROSSL },
+        internalCa: null
+      });
+    });
+
+    test.each([
+      [
+        "ACME",
+        () => service.setAcmeEnrollment({ applicationId: APPLICATION_ID, profileId: PROFILE_ID, config: {}, ...actor })
+      ],
+      [
+        "EST",
+        () =>
+          service.setEstEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { disableBootstrapCaValidation: true, passphrase: "long-enough-passphrase" },
+            ...actor
+          } as never)
+      ],
+      [
+        "SCEP",
+        () =>
+          service.setScepEnrollment({
+            applicationId: APPLICATION_ID,
+            profileId: PROFILE_ID,
+            config: { challengeType: "static", challengePassword: "long-enough-password" },
+            ...actor
+          } as never)
+      ]
+    ])("refuses %s enrollment on a ZeroSSL profile", async (method, save) => {
+      await expect(save()).rejects.toThrow(`ZeroSSL certificate authorities only support API enrollment, so ${method}`);
+      expect(deps.pkiApplicationProfileDAL.update).not.toHaveBeenCalled();
     });
   });
 });

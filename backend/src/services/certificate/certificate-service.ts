@@ -1340,6 +1340,7 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.AWS_ACM_PUBLIC_CA ||
       ca.externalCa?.type === CaType.DIGICERT ||
       ca.externalCa?.type === CaType.GODADDY ||
+      ca.externalCa?.type === CaType.ZEROSSL ||
       ca.externalCa?.type === CaType.ADCS ||
       ca.externalCa?.type === CaType.ACME
     ) {

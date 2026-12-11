@@ -528,22 +528,23 @@ describe("AWS KMS CA key source", () => {
     expect((deletion as ScheduleKeyDeletionCommand).input).toEqual({ KeyId: KEY_ARN, PendingWindowInDays: 30 });
   });
 
-  test("CSR signature algorithms resolve to what the CA's key source can sign with", async () => {
+  test("only a key that signs with one algorithm requires it for CSR requests", async () => {
     const findOne = vi.fn();
     const service = caKeySourceServiceFactory({
       ...buildDeps(),
       certificateAuthoritySecretDAL: { findOne } as never
     });
-    const resolve = (keySource: CertKeySource, keyAlgorithm: CertKeyAlgorithm) => {
+    const required = (keySource: CertKeySource, keyAlgorithm: CertKeyAlgorithm) => {
       findOne.mockResolvedValueOnce({ keySource });
-      return service.resolveCsrSignatureAlgorithm({ caId: "ca", keyAlgorithm, csrSignatureAlgorithm: "ECDSA-SHA256" });
+      return service.getRequiredSignatureAlgorithm({ caId: "ca", keyAlgorithm });
     };
 
-    expect(await resolve(CertKeySource.AwsKms, CertKeyAlgorithm.ECDSA_P384)).toBe("ECDSA-SHA384");
-    expect(await resolve(CertKeySource.AwsKms, CertKeyAlgorithm.ECDSA_P521)).toBe("ECDSA-SHA512");
-    expect(await resolve(CertKeySource.AwsKms, CertKeyAlgorithm.RSA_2048)).toBe("ECDSA-SHA256");
-    expect(await resolve(CertKeySource.Hsm, CertKeyAlgorithm.ECDSA_P384)).toBe("ECDSA-SHA256");
-    expect(await resolve(CertKeySource.Infisical, CertKeyAlgorithm.ECDSA_P384)).toBe("ECDSA-SHA256");
+    expect(await required(CertKeySource.AwsKms, CertKeyAlgorithm.ECDSA_P256)).toBe("ECDSA-SHA256");
+    expect(await required(CertKeySource.AwsKms, CertKeyAlgorithm.ECDSA_P384)).toBe("ECDSA-SHA384");
+    expect(await required(CertKeySource.AwsKms, CertKeyAlgorithm.ECDSA_P521)).toBe("ECDSA-SHA512");
+    expect(await required(CertKeySource.AwsKms, CertKeyAlgorithm.RSA_2048)).toBeUndefined();
+    expect(await required(CertKeySource.Hsm, CertKeyAlgorithm.ECDSA_P384)).toBeUndefined();
+    expect(await required(CertKeySource.Infisical, CertKeyAlgorithm.ECDSA_P384)).toBeUndefined();
   });
 
   test("the registry rejects algorithms a key source cannot hold, including non-ECDSA composites on HSM", async () => {

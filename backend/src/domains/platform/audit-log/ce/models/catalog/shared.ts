@@ -142,6 +142,7 @@ export type TAuditLogAppConnection =
   | "datadog"
   | "f5-big-ip"
   | "godaddy"
+  | "zerossl"
   | "convex"
   | "rundeck"
   | "portainer"

@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 
 import { seedData1 } from "@app/db/seed-data";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
-import { OauthDelegationMode } from "@app/services/oauth-client/oauth-client-types";
+import { OauthDelegationMode } from "@app/lib/auth/oauth";
 
 // Mints a delegated OAuth access token for the seed user (an org admin) with the given scopes. It
 // reuses the same session (tokenVersionId/accessVersion) as the working jwtAuthToken, so it passes

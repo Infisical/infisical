@@ -88,6 +88,7 @@ export type TServerConfig = {
   invalidatingCache: boolean;
   envOverrides?: Record<string, string>;
   isPublicSecretSharingDisabled?: boolean;
+  v4RolloutPercentage?: number;
   isClickhouseAuditLogEnabled?: boolean;
   isInstanceSetupTokenRequired?: boolean;
   // The most secrets one batch request may include, null when the instance sets no limit

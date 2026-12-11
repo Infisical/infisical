@@ -19,8 +19,10 @@ import {
   getProfileReferenceSans,
   isValidSanValue,
   SubjectAltName,
-  SubjectAttribute
+  SubjectAttribute,
+  ZEROSSL_DEFAULT_TTL
 } from "@app/helpers/certificateUtils";
+import { CaType } from "@app/hooks/api/ca/enums";
 import { IssuerType } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithms,
@@ -272,7 +274,9 @@ export const useCertificatePolicy = (
       const profileTtlDays = defaults?.ttlDays;
       const policyMaxValidity = templateData.validity?.max;
 
-      // Set TTL: use min(profile.defaults.ttlDays, policy.maxValidity)
+      const isZeroSslProfile =
+        selectedProfile?.certificateAuthority?.externalType === CaType.ZEROSSL;
+
       if (profileTtlDays && policyMaxValidity) {
         const profileTtlMs = profileTtlDays * 24 * 60 * 60 * 1000;
         const policyMaxMs = parseTtlToMs(policyMaxValidity);
@@ -280,8 +284,12 @@ export const useCertificatePolicy = (
         setValue("ttl", convertTemplateTtlToCertificateTtl(ttl));
       } else if (profileTtlDays) {
         setValue("ttl", `${profileTtlDays}d`);
+      } else if (isZeroSslProfile) {
+        setValue("ttl", ZEROSSL_DEFAULT_TTL);
       } else if (policyMaxValidity) {
         setValue("ttl", convertTemplateTtlToCertificateTtl(policyMaxValidity));
+      } else if (profileChanged) {
+        setValue("ttl", "30d");
       }
 
       // Set basic constraints defaults

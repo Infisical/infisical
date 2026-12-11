@@ -18,6 +18,7 @@ import {
   createDistinguishedName,
   createSerialNumber,
   keyAlgorithmToAlgCfg,
+  keyAlgorithmToDefaultSignatureAlgorithm,
   signatureAlgorithmToAlgCfg
 } from "@app/services/certificate-authority/certificate-authority-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
@@ -223,6 +224,47 @@ export const assertCaKeyCanSignWithAlgorithm = (caKeyAlg: string, signatureAlgor
   throw new BadRequestError({
     message: `Requested signature algorithm ${signatureAlgorithm} is not compatible with CA key algorithm ${caKeyAlg}. CA can only sign with ${caSupports}-based signature algorithms.`
   });
+};
+
+// Its own class so ACME can tell this profile misconfiguration from a fault in the client's CSR.
+export class ProfileDefaultSignatureAlgorithmError extends BadRequestError {}
+
+export const assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey = (
+  signatureAlgorithm: string,
+  caKeyAlgorithm: string
+) => {
+  if (!isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlgorithm)) {
+    throw new ProfileDefaultSignatureAlgorithmError({
+      message: `The certificate profile's default signature algorithm '${signatureAlgorithm}' is not compatible with the certificate authority's ${caKeyAlgorithm} key. Change the profile's default signature algorithm or remove it.`
+    });
+  }
+};
+
+/**
+ * Picks the algorithm an internal CA signs a CSR request with. The CSR's own signature only proves the
+ * requester holds the key, so it is used only when nothing else decides and the CA key can produce it.
+ */
+export const resolveCsrSigningAlgorithm = ({
+  caKeyAlgorithm,
+  requiredSignatureAlgorithm,
+  profileDefaultSignatureAlgorithm,
+  csrSignatureAlgorithm
+}: {
+  caKeyAlgorithm: CertKeyAlgorithm;
+  requiredSignatureAlgorithm?: CertSignatureAlgorithm;
+  profileDefaultSignatureAlgorithm?: CertSignatureAlgorithm;
+  csrSignatureAlgorithm: CertSignatureAlgorithm;
+}): CertSignatureAlgorithm => {
+  if (requiredSignatureAlgorithm) return requiredSignatureAlgorithm;
+
+  if (profileDefaultSignatureAlgorithm) {
+    assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey(profileDefaultSignatureAlgorithm, caKeyAlgorithm);
+    return profileDefaultSignatureAlgorithm;
+  }
+
+  if (isSignatureAlgorithmCompatibleWithCaKey(csrSignatureAlgorithm, caKeyAlgorithm)) return csrSignatureAlgorithm;
+
+  return keyAlgorithmToDefaultSignatureAlgorithm(caKeyAlgorithm);
 };
 
 /**

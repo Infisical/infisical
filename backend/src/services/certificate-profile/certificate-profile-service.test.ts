@@ -371,6 +371,32 @@ describe("CertificateProfileService", () => {
       );
     });
 
+    it("rejects non-API enrollment types when the profile targets a ZeroSSL external CA", async () => {
+      (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
+        id: "ca-123",
+        externalCa: { type: CaType.ZEROSSL }
+      });
+      (mockExternalCertificateAuthorityDAL.findOne as any).mockResolvedValueOnce({ type: CaType.ZEROSSL });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            ...validProfileData,
+            enrollmentType: EnrollmentType.ACME,
+            apiConfig: undefined,
+            acmeConfig: { skipDnsOwnershipVerification: false }
+          } as never
+        })
+      ).rejects.toThrow(
+        new ForbiddenRequestError({
+          message:
+            "ZeroSSL certificate authorities only support API enrollment, but the profile uses 'acme' enrollment. Use API enrollment."
+        })
+      );
+    });
+
     describe("custom extension declarations", () => {
       const SID_OID = "1.3.6.1.4.1.311.25.2";
       const CUSTOM_OID = "1.3.6.1.4.1.99999.7.1";

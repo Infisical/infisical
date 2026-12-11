@@ -50,6 +50,10 @@ import {
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import {
+  ProfileDefaultSignatureAlgorithmError,
+  resolveCsrSigningAlgorithm
+} from "@app/services/certificate-common/certificate-issuance-utils";
+import {
   assertSignatureOnlyKeyUsages,
   validateCertificateRequestLicense
 } from "@app/services/certificate-common/certificate-utils";
@@ -194,7 +198,7 @@ type TPkiAcmeServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateV3Service: Pick<TCertificateV3ServiceFactory, "signCertificateFromProfile">;
-  caKeySourceService: Pick<TCaKeySourceServiceFactory, "resolveCsrSignatureAlgorithm">;
+  caKeySourceService: Pick<TCaKeySourceServiceFactory, "getRequiredSignatureAlgorithm">;
   certificatePolicyService: Pick<TCertificatePolicyServiceFactory, "validateCertificateRequest">;
   certificateRequestService: Pick<TCertificateRequestServiceFactory, "createCertificateRequest">;
   certificateIssuanceQueue: Pick<TCertificateIssuanceQueueFactory, "queueCertificateIssuance">;
@@ -1365,26 +1369,32 @@ export const pkiAcmeServiceFactory = ({
               throw new NotFoundError({ message: "Certificate policy not found" });
             }
 
-            const extractedAlgorithms = extractAlgorithmsFromCSR(csr);
-            const csrAlgorithms = {
-              ...extractedAlgorithms,
-              signatureAlgorithm: (ca.internalCa
-                ? await caKeySourceService.resolveCsrSignatureAlgorithm({
-                    caId: ca.id,
-                    keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
-                    csrSignatureAlgorithm: extractedAlgorithms.signatureAlgorithm
-                  })
-                : extractedAlgorithms.signatureAlgorithm) as typeof extractedAlgorithms.signatureAlgorithm
+            const csrAlgorithms = extractAlgorithmsFromCSR(csr);
+            const algorithms = {
+              keyAlgorithm: csrAlgorithms.keyAlgorithm,
+              signatureAlgorithm:
+                finalizeCaType === CaType.INTERNAL && ca.internalCa
+                  ? resolveCsrSigningAlgorithm({
+                      caKeyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm,
+                      requiredSignatureAlgorithm: await caKeySourceService.getRequiredSignatureAlgorithm({
+                        caId: ca.id,
+                        keyAlgorithm: ca.internalCa.keyAlgorithm as CertKeyAlgorithm
+                      }),
+                      profileDefaultSignatureAlgorithm: profile.defaults?.signatureAlgorithm,
+                      csrSignatureAlgorithm: csrAlgorithms.signatureAlgorithm
+                    })
+                  : csrAlgorithms.signatureAlgorithm
             };
 
-            // The CSR's own algorithms are spread in so a profile default cannot override what the
-            // key actually is, which would fail a policy the CSR itself satisfies.
+            // The key algorithm spread in is the CSR's own, so a profile default cannot override what
+            // the key actually is, which would fail a policy the CSR itself satisfies. The signature
+            // algorithm is the one the CA will sign with.
             const requestWithDefaults = applyProfileDefaults(
-              { ...certificateRequest, ...csrAlgorithms },
+              { ...certificateRequest, ...algorithms },
               profile.defaults
             );
             try {
-              assertSignatureOnlyKeyUsages(csrAlgorithms.keyAlgorithm, requestWithDefaults.keyUsages);
+              assertSignatureOnlyKeyUsages(algorithms.keyAlgorithm, requestWithDefaults.keyUsages);
             } catch (error) {
               if (error instanceof BadRequestError) {
                 throw new AcmeBadCSRError({ message: `Invalid CSR: ${error.message}` });
@@ -1404,14 +1414,26 @@ export const pkiAcmeServiceFactory = ({
               validationResult.resolvedCustomExtensions?.length ?? 0
             );
 
+            // Checks the PQC entitlement only: without altNames and quotaDeps it skips the SAN and
+            // certificate caps, which this path did not enforce at submission before.
+            await validateCertificateRequestLicense({
+              request: algorithms,
+              projectId: profile.projectId,
+              projectDAL,
+              licenseService
+            });
+
             return {
               approvalPolicy: matchedApprovalPolicy,
               policy,
-              csrAlgorithms,
+              algorithms,
               resolvedCustomExtensions: validationResult.resolvedCustomExtensions
             };
           })().catch(async (error: unknown) => {
             await $recordFinalizeFailure(error);
+            if (error instanceof ProfileDefaultSignatureAlgorithmError) {
+              throw new AcmeServerInternalError({ message: error.message });
+            }
             throw error;
           })
         : undefined;
@@ -1434,7 +1456,7 @@ export const pkiAcmeServiceFactory = ({
       let certIssuanceJobData: TIssueCertificateFromProfileJobData | undefined;
 
       if (approvalContext) {
-        const { approvalPolicy, policy, csrAlgorithms } = approvalContext;
+        const { approvalPolicy, policy } = approvalContext;
         const $recordApprovalFailure = async (error: unknown) => {
           if (!(error instanceof AcmeOrderNotReadyError)) await $recordFinalizeFailure(error);
           throw error;
@@ -1484,7 +1506,7 @@ export const pkiAcmeServiceFactory = ({
                       extendedKeyUsages: certificateRequest.extendedKeyUsages || null,
                       notBefore: finalizingOrder.notBefore || null,
                       notAfter: finalizingOrder.notAfter || null,
-                      ...csrAlgorithms,
+                      ...approvalContext.algorithms,
                       ttl,
                       enrollmentType: EnrollmentType.ACME,
                       status: CertificateRequestStatus.PENDING_APPROVAL,
@@ -1524,7 +1546,8 @@ export const pkiAcmeServiceFactory = ({
                     validity: { ttl },
                     notBefore: finalizingOrder.notBefore?.toISOString(),
                     notAfter: finalizingOrder.notAfter?.toISOString(),
-                    signatureAlgorithm: undefined,
+                    signatureAlgorithm:
+                      finalizeCaType === CaType.INTERNAL ? approvalContext.algorithms.signatureAlgorithm : undefined,
                     keyAlgorithm: undefined,
                     basicConstraints: certificateRequest.basicConstraints
                   }
@@ -1612,6 +1635,9 @@ export const pkiAcmeServiceFactory = ({
             status: AcmeOrderStatus.Invalid,
             error: exp instanceof Error ? exp.message : "Unknown error"
           });
+          if (exp instanceof ProfileDefaultSignatureAlgorithmError) {
+            throw new AcmeServerInternalError({ message: exp.message });
+          }
           if (exp instanceof BadRequestError) {
             throw new AcmeBadCSRError({ message: `Invalid CSR: ${exp.message}` });
           }

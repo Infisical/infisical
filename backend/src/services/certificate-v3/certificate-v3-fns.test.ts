@@ -16,7 +16,8 @@ import {
   applyProfileDefaults,
   describeExternalCaValidityRetry,
   getCommonNameCopySubjectAltNames,
-  resolveEffectiveTtl
+  resolveEffectiveTtl,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 
 const BARE_CSR = `-----BEGIN CERTIFICATE REQUEST-----
@@ -522,5 +523,49 @@ describe("getCommonNameCopySubjectAltNames", () => {
     });
 
     expect(copies).toBeNull();
+  });
+});
+
+describe("validateExternalCaIssuanceInputs", () => {
+  beforeAll(() => {
+    x509.cryptoProvider.set(globalThis.crypto);
+  });
+
+  const makeCsr = async (cn: string) => {
+    const keys = await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify"
+    ]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name: [{ CN: [cn] }],
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+    return csr.toString("pem");
+  };
+
+  it("validates ZeroSSL CSR contents and rejects comma-injected CNs and missing TTL", async () => {
+    const validCsr = await makeCsr("app.example.com");
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: validCsr,
+        ttl: "90d"
+      })
+    ).not.toThrow();
+
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: validCsr,
+        ttl: ""
+      })
+    ).toThrow(/90d or 200d/);
+
+    const injectedCsr = await makeCsr("evil.net,a.example.com");
+    expect(() =>
+      validateExternalCaIssuanceInputs(CaType.ZEROSSL, {
+        csr: injectedCsr,
+        ttl: "90d"
+      })
+    ).toThrow(/valid DNS hostnames/i);
   });
 });

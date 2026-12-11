@@ -21,7 +21,9 @@ import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePoli
 import {
   EXTERNAL_CA_TEMPLATE_HINT,
   getProfileReferenceSans,
-  isExternalTemplateCa
+  isExternalTemplateCa,
+  ZEROSSL_DEFAULT_TTL,
+  ZEROSSL_TTL_HINT
 } from "@app/helpers/certificateUtils";
 import type { SubjectAltName } from "@app/helpers/certificateUtils";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
@@ -204,13 +206,16 @@ const seedFromProfile = ({
 }): Draft => {
   const defaults = profile.defaults ?? undefined;
   const maxValidity = policy?.validity?.max;
+  const isZeroSsl = profile.certificateAuthority?.externalType === CaType.ZEROSSL;
   let { ttl } = draft;
   if (defaults?.ttlDays && maxValidity)
     ttl = toCertificateTtl(
       defaults.ttlDays * 864e5 <= ttlMs(maxValidity) ? `${defaults.ttlDays}d` : maxValidity
     );
   else if (defaults?.ttlDays) ttl = `${defaults.ttlDays}d`;
+  else if (isZeroSsl) ttl = ZEROSSL_DEFAULT_TTL;
   else if (maxValidity) ttl = toCertificateTtl(maxValidity);
+  else ttl = "30d";
 
   const allowedSubjectTypes = new Set(constraints.allowedSubjectAttributeTypes);
   const allowedSanTypes = new Set(constraints.allowedSanTypes);
@@ -348,6 +353,7 @@ export const RequestCertificateSheet = ({
   const externalType = profile?.certificateAuthority?.externalType as CaType | undefined;
   const isAdcs = isExternalTemplateCa(externalType);
   const isAwsPca = externalType === CaType.AWS_PCA;
+  const isZeroSsl = externalType === CaType.ZEROSSL;
   const supportsExtensions = caSupportsCapability(
     externalType ?? CaType.INTERNAL,
     CaCapability.CUSTOM_EXTENSIONS
@@ -541,6 +547,7 @@ export const RequestCertificateSheet = ({
       label="Time to live (TTL)"
       value={draft.ttl}
       onChange={(ttl) => patch({ ttl }, ["ttl"])}
+      description={isZeroSsl ? ZEROSSL_TTL_HINT : undefined}
       error={errors.ttl}
       hint={guidance.ttlHint}
       policyError={guidance.ttlError}

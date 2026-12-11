@@ -140,6 +140,35 @@ describe("Membership.holdsPermanently", () => {
   });
 });
 
+describe("Membership.assignsRole", () => {
+  test("should count a temporary assignment of the slug", () => {
+    // Setup
+    const membership = create({
+      roles: [
+        { role: "member", isTemporary: false },
+        { role: "admin", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }
+      ]
+    });
+
+    // Action
+    const assigns = membership.assignsRole("admin");
+
+    // Assert
+    expect(assigns).toBe(true);
+  });
+
+  test("should not count a slug the membership was not assigned", () => {
+    // Setup
+    const membership = create({ roles: [{ role: "member", isTemporary: false }] });
+
+    // Action
+    const assigns = membership.assignsRole("admin");
+
+    // Assert
+    expect(assigns).toBe(false);
+  });
+});
+
 describe("Membership.accept", () => {
   test("should refuse to accept a project membership", () => {
     // Setup

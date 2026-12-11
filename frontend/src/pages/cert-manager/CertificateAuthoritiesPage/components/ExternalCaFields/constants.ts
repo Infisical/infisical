@@ -16,3 +16,4 @@ export const DigiCertProductType = {
 } as const;
 
 export const DIGICERT_MAX_DNS_ZONES = 20;
+export const ZEROSSL_MAX_DNS_ZONES = 20;

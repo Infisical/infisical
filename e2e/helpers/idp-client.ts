@@ -76,8 +76,8 @@ export const startSamlLogin = async (page: Page): Promise<void> => {
 
 // ACS URL gamma exposes for the configured SAML provider. The IdP-initiated
 // flow needs this baked into the SAMLResponse since there's no AuthnRequest
-// to read it from. Mirrors `${appCfg.SITE_URL}/api/v1/sso/saml2/${configId}`
-// in backend/src/ee/routes/v1/saml-router.ts:85.
+// to read it from. Mirrors `acsUrl` in
+// backend/src/domains/platform/user-federation/ee/services/helpers/saml-config-view.ts.
 export const gammaSamlAcsUrl = (): string =>
   `${GAMMA_BASE_URL}/api/v1/sso/saml2/${SAML_CONFIG_ID}`;
 

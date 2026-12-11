@@ -18,7 +18,8 @@ export const CA_DOCS = {
   external: `${PKI_DOCS}/ca/external-ca`,
   renewal: `${PKI_DOCS}/ca/ca-renewal`,
   crossSigned: `${PKI_DOCS}/ca/cross-signed-certificates`,
-  crl: `${PKI_DOCS}/ca/crl-distribution`
+  crl: `${PKI_DOCS}/ca/crl-distribution`,
+  zerossl: `${PKI_DOCS}/ca/zerossl`
 };
 
 export const RESTRICTED = "Your role doesn't allow this";

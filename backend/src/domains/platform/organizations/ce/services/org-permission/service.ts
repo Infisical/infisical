@@ -2,7 +2,7 @@ import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db
 import {
   Actor,
   ActorContextMemo,
-  TActorContext,
+  TActorContextBase,
   TActorRecord,
   TPrincipalActorKind
 } from "@app/domains/lib/actor-context";
@@ -16,10 +16,12 @@ import {
 
 import { OrgLevel } from "../../models/org-level";
 import { OrgPermission } from "../../models/org-permission";
+import { OrgRoles } from "../../models/org-roles";
 import { OrgPermissionSet } from "../../models/permissions/org-permission-set";
 
 export type TGetOrgPermissionInput = {
-  actor: TActorContext;
+  // Building a permission never reads the audit configuration, so a context built outside a request will do.
+  actor: TActorContextBase;
   // Defaults to the actor's org; any other org gets refused.
   orgId?: string;
   // Rejects sub-orgs for parent-only ops and root orgs for child-only ones.
@@ -42,6 +44,12 @@ export type TOrgPermissionService = {
     roles: string[];
     ignoreUnresolvedRoles?: boolean;
   }): Promise<TOrgRolePermission[]>;
+  // The roles a member or group already holds, for a privilege boundary's assertOutranks. A role deleted since it was
+  // assigned is left out rather than refused.
+  heldRolePermissions(orgId: string, roleSlugs: string[]): Promise<TOrgRolePermission[]>;
+  // The requested roles that need a privilege boundary, for assertCanGrant: none when every role is no-access, which
+  // grants nothing. Throws on an unknown slug.
+  boundedRolePermissions(orgId: string, roles: { role: string }[]): Promise<TOrgRolePermission[]>;
   // One permission per active org role/privilege the actor holds. The name fills `{{identity.*}}` placeholders.
   getGrantPermissions(input: {
     actor: TActorRecord<TPrincipalActorKind> & { name: string };
@@ -110,6 +118,16 @@ export class OrgPermissionService implements TOrgPermissionService {
       permission: OrgPermission.forGrant({ grant }),
       ...(role && { role: role.toJSON() })
     }));
+  }
+
+  heldRolePermissions(orgId: string, roleSlugs: string[]): Promise<TOrgRolePermission[]> {
+    return this.getOrgPermissionByRoles({ orgId, roles: roleSlugs, ignoreUnresolvedRoles: true });
+  }
+
+  async boundedRolePermissions(orgId: string, roles: { role: string }[]): Promise<TOrgRolePermission[]> {
+    const bounded = OrgRoles.rolesNeedingBounds(roles);
+    if (!bounded.length) return [];
+    return this.getOrgPermissionByRoles({ orgId, roles: bounded.map(({ role }) => role) });
   }
 
   async getGrantPermissions({
