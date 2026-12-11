@@ -405,6 +405,15 @@ export const buildGcpCasSubjectAltNames = (
     return { ...sans, [field]: [...(sans[field] ?? []), san.value] };
   }, {});
 
+// Called by the order API and on approval, so an unsupported name is a 400 rather than a failed job.
+export const validateGcpCasIssuanceInputs = ({
+  altNames
+}: {
+  altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }> | null;
+}) => {
+  buildGcpCasSubjectAltNames(altNames ?? []);
+};
+
 const GCP_CAS_TIER_WITH_ARTICLE: Record<GcpCasPoolTier, string> = {
   [GcpCasPoolTier.ENTERPRISE]: "an Enterprise",
   [GcpCasPoolTier.DEVOPS]: "a DevOps"
