@@ -21,7 +21,8 @@ import { TAgentVaultMcpGatewayToken } from "@app/hooks/api/agentVault/types";
 const cliCommand = (token: string, siteUrl: string) =>
   `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token} \\
 infisical agent-vault mcp-gateway \\
-  --domain ${siteUrl} --tls-enabled=false`;
+  --domain ${siteUrl} \\
+  --tls-enabled=false`;
 
 const systemdEnvFile = (token: string) => `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token}`;
 
@@ -44,7 +45,8 @@ const dockerCommand = (token: string, siteUrl: string) =>
   -p 17324:17324 \\
   -e INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token} \\
   infisical/cli agent-vault mcp-gateway \\
-  --domain ${siteUrl} --tls-enabled=false`;
+  --domain ${siteUrl} \\
+  --tls-enabled=false`;
 
 const kubernetesManifest = (token: string, siteUrl: string) =>
   `apiVersion: v1

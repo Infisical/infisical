@@ -84,7 +84,8 @@ const TABLE = "agentVaultMcpGatewaysTable";
 const cliCommand = (token: string, siteUrl: string) =>
   `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token} \\
 infisical agent-vault mcp-gateway \\
-  --domain ${siteUrl} --tls-enabled=false`;
+  --domain ${siteUrl} \\
+  --tls-enabled=false`;
 
 const systemdEnvFile = (token: string) => `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token}`;
 
@@ -107,7 +108,8 @@ const dockerCommand = (token: string, siteUrl: string) =>
   -p 17324:17324 \\
   -e INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token} \\
   infisical/cli agent-vault mcp-gateway \\
-  --domain ${siteUrl} --tls-enabled=false`;
+  --domain ${siteUrl} \\
+  --tls-enabled=false`;
 
 const kubernetesManifest = (token: string, siteUrl: string) =>
   `apiVersion: v1
@@ -729,6 +731,8 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
         onOpenChange={(open) => !open && !isConfirmPending && setConfirm(undefined)}
       >
         <AlertDialogContent
+          // A new key per confirm, so text typed to confirm one action never carries over to the next.
+          key={confirm ? `${confirm.kind}-${confirm.mcpGateway.id}` : undefined}
           tone={confirm?.kind === "rotate" ? "neutral" : "danger"}
           pending={isConfirmPending}
           confirmText={confirm && confirm.kind !== "rotate" ? confirm.kind : undefined}
