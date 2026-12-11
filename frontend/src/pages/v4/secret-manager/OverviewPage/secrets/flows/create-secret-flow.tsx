@@ -105,7 +105,9 @@ export function SecretEntryFields({
                 ? "The name is shared across environments. Rename it from the secret's row."
                 : undefined
             }
-            placeholder="Type your secret name"
+            placeholder={
+              onPaste ? "Type a secret name or paste SECRET=value" : "Type your secret name"
+            }
             autoComplete="off"
             spellCheck={false}
             invalid={Boolean(keyError)}

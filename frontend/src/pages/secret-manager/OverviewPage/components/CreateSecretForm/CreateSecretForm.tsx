@@ -768,7 +768,11 @@ export const CreateSecretForm = ({
                               field.onChange(val);
                             }}
                             onBlur={field.onBlur}
-                            placeholder="Type your secret name"
+                            placeholder={
+                              editSecret
+                                ? "Type your secret name"
+                                : "Type a secret name or paste SECRET=value"
+                            }
                             onPaste={(event) => handlePaste(event, index)}
                             autoComplete="off"
                             isError={Boolean(error)}
