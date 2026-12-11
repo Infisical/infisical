@@ -35,12 +35,21 @@ describe("Agent Vault sidebar", () => {
     ]);
   });
 
+  test("an admin sees Proxies and MCP gateways under Infrastructure, before Administration", () => {
+    expect(rowsOf(agentVaultSections(base)).map((section) => section.label)).toEqual([
+      "My resources",
+      "Infrastructure",
+      "Administration"
+    ]);
+    expect(rowsOf(agentVaultSections(base))[1].items).toEqual(["proxies", "mcp-gateways"]);
+  });
+
   test("All resources with one page left links to that page", () => {
-    const [, administration] = withoutNavItems(agentVaultSections(base), [
+    const administration = withoutNavItems(agentVaultSections(base), [
       "all-access-bundles",
       "all-skills"
-    ]);
-    expect(administration.items.find((item) => item.id === "all-resources")).toMatchObject({
+    ]).find((section) => section.label === "Administration");
+    expect(administration?.items.find((item) => item.id === "all-resources")).toMatchObject({
       path: `${base}/services`,
       search: { selectedTab: "all" },
       children: undefined

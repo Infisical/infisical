@@ -580,6 +580,23 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
     ]
   },
   {
+    label: "Infrastructure",
+    items: [
+      {
+        id: "proxies",
+        label: "Proxies",
+        icon: "server",
+        path: `${base}/proxies`
+      },
+      {
+        id: "mcp-gateways",
+        label: "MCP gateways",
+        icon: "globe",
+        path: `${base}/mcp-gateways`
+      }
+    ]
+  },
+  {
     label: "Administration",
     items: [
       {
@@ -626,18 +643,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         search: { selectedTab: AgentVaultVariableScope.Global }
       },
       { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
-      {
-        id: "proxies",
-        label: "Proxies",
-        icon: "server",
-        path: `${base}/proxies`
-      },
-      {
-        id: "mcp-gateways",
-        label: "MCP gateways",
-        icon: "globe",
-        path: `${base}/mcp-gateways`
-      },
       access(base),
       audit(base),
       settings(base, (tab) => [
