@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "./index";
+import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy, doesSingleClaimValueMatchPolicy } from "./index";
 
 describe("doesAudienceMatchPolicy", () => {
   describe("string audiences", () => {
@@ -63,6 +63,30 @@ describe("doesAudienceMatchPolicy", () => {
       expect(doesAudienceMatchPolicy(null, "infisical")).toBe(false);
       expect(doesAudienceMatchPolicy(undefined, "infisical")).toBe(false);
     });
+  });
+});
+
+describe("doesSingleClaimValueMatchPolicy", () => {
+  it("should match a single string value", () => {
+    expect(doesSingleClaimValueMatchPolicy("infisical", "infisical")).toBe(true);
+    expect(doesSingleClaimValueMatchPolicy("eng-platform", "eng-*")).toBe(true);
+    expect(doesSingleClaimValueMatchPolicy("api", "infisical")).toBe(false);
+  });
+
+  it("should match a single boolean or number", () => {
+    expect(doesSingleClaimValueMatchPolicy(true, "true")).toBe(true);
+    expect(doesSingleClaimValueMatchPolicy(42, "42")).toBe(true);
+  });
+
+  it("should reject an array even when an entry matches", () => {
+    expect(doesSingleClaimValueMatchPolicy(["infisical"], "infisical")).toBe(false);
+    expect(doesSingleClaimValueMatchPolicy(["api", "infisical"], "infisical")).toBe(false);
+  });
+
+  it("should reject a malformed value", () => {
+    expect(doesSingleClaimValueMatchPolicy({ sub: "infisical" }, "infisical")).toBe(false);
+    expect(doesSingleClaimValueMatchPolicy(null, "infisical")).toBe(false);
+    expect(doesSingleClaimValueMatchPolicy(undefined, "infisical")).toBe(false);
   });
 });
 
@@ -136,8 +160,8 @@ describe("doesClaimValueMatchPolicy", () => {
       expect(doesClaimValueMatchPolicy([], "infisical")).toBe(false);
     });
 
-    it("should match inside nested arrays", () => {
-      expect(doesClaimValueMatchPolicy([["infisical"]], "infisical")).toBe(true);
+    it("should reject a nested array rather than walk it", () => {
+      expect(doesClaimValueMatchPolicy([["infisical"]], "infisical")).toBe(false);
     });
 
     it("should never throw on a malformed object entry", () => {
