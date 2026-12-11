@@ -7,13 +7,11 @@ description: "Run an Agent Vault proxy and a non-root agent in each Vercel sandb
 
 import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
 
-If your agent runs in a [Vercel sandbox](https://vercel.com/docs/sandbox), it runs commands that a prompt can influence. Any API key you give the sandbox can leak through a [prompt injection](/documentation/platform/agent-vault/why-agent-vault).
+[Vercel sandboxes](https://vercel.com/docs/sandbox) are temporary, isolated virtual machines (VMs) you create from code to run an agent. The sandboxed agent runs commands that a prompt can influence, so any API key you give the sandbox can leak through a [prompt injection](/documentation/platform/agent-vault/why-agent-vault).
 
-With Agent Vault, you don't give the sandbox any API keys. Each Vercel sandbox is one virtual machine (VM), and the Agent Vault [proxy](/documentation/platform/agent-vault/proxies) runs in that VM with the agent:
+With Agent Vault, there are no API keys within the agent's environment. The Agent Vault [proxy](/documentation/platform/agent-vault/proxies) runs as root in the agent's sandbox. The agent runs as a separate Linux user that can't use `sudo`, so it can't read the proxy's token or the credentials the proxy fetched.
 
-- The proxy runs as root and attaches the real credential to requests for the APIs in the session's access bundle
-- The agent runs as a separate Linux user that can't use `sudo`, so it can't read the proxy's token or the credentials the proxy fetched
-- A firewall rule lets the agent's user connect only to the proxy, so every request the agent makes goes through the proxy
+A firewall rule lets the agent's user connect only to the proxy, so every request the agent makes goes through the proxy. The proxy attaches the real credential to requests for the APIs you allowed.
 
 ```mermaid
 flowchart LR
@@ -42,7 +40,8 @@ For each run, your code does the following:
 2. Creates a sandbox from a snapshot that has the [Infisical CLI](/cli/overview) and your agent installed
 3. Starts the proxy as root, then turns on the firewall rule for the agent's user
 4. Starts the agent as the agent's user, with the session token
-5. Revokes the session and deletes the sandbox when the agent finishes
+5. Stops the proxy when the agent finishes, so the proxy uploads the rest of the [session logs](/documentation/platform/agent-vault/session-logs)
+6. Revokes the session and deletes the sandbox
 
 You create the proxy in Infisical once. Every sandbox starts its own copy of the proxy from the same proxy token.
 
@@ -186,6 +185,11 @@ WAIT_FOR_PROXY = (
     "sleep 0.5; done; cat /root/proxy.log; exit 1"
 )
 
+STOP_PROXY = (
+    "pid=$(cat /root/proxy.pid); kill -TERM $pid; "
+    "for i in $(seq 30); do kill -0 $pid 2>/dev/null || exit 0; sleep 0.5; done; exit 1"
+)
+
 # The first line of stdin is the session token, and the rest is the prompt.
 START_AGENT = r"""
 IFS= read -r INFISICAL_AGENT_VAULT_SESSION_TOKEN
@@ -238,7 +242,7 @@ def run_agent(prompt: str) -> str:
                 "sh",
                 [
                     "-c",
-                    "exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
+                    "echo $$ > /root/proxy.pid; exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
                 ],
                 sudo=True,
                 env={
@@ -248,17 +252,21 @@ def run_agent(prompt: str) -> str:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            run_as_root(box, WAIT_FOR_PROXY)
-            run_as_root(box, FIREWALL)
+            try:
+                run_as_root(box, WAIT_FOR_PROXY)
+                run_as_root(box, FIREWALL)
 
-            # Any user in the sandbox can read a command's arguments, so the token goes on stdin.
-            agent = agent_user.create_command(
-                "sh", ["-c", START_AGENT], env=AGENT_ENV, stdin=subprocess.PIPE
-            )
-            stdout, stderr = agent.communicate(f"{session.token}\n{prompt}".encode())
-            if agent.returncode != 0:
-                raise RuntimeError(f"The agent failed:\n{stderr.decode()}")
-            return stdout.decode()
+                # Any user in the sandbox can read a command's arguments, so the token goes on stdin.
+                agent = agent_user.create_command(
+                    "sh", ["-c", START_AGENT], env=AGENT_ENV, stdin=subprocess.PIPE
+                )
+                stdout, stderr = agent.communicate(f"{session.token}\n{prompt}".encode())
+                if agent.returncode != 0:
+                    raise RuntimeError(f"The agent failed:\n{stderr.decode()}")
+                return stdout.decode()
+            finally:
+                # Lets the proxy upload the rest of the session logs before the sandbox is deleted.
+                run_as_root(box, STOP_PROXY)
     finally:
         infisical.agent_vault.sessions.revoke(session_id=session.id)
 ```
@@ -285,6 +293,10 @@ const WAIT_FOR_PROXY =
   "for i in $(seq 60); do " +
   "curl -fs http://127.0.0.1:17323/_agent-vault/ca > /dev/null && exit 0; " +
   "sleep 0.5; done; cat /root/proxy.log; exit 1";
+
+const STOP_PROXY =
+  "pid=$(cat /root/proxy.pid); kill -TERM $pid; " +
+  "for i in $(seq 30); do kill -0 $pid 2>/dev/null || exit 0; sleep 0.5; done; exit 1";
 
 // The first line of stdin is the session token, and the rest is the prompt.
 const START_AGENT = String.raw`
@@ -340,7 +352,7 @@ export async function runAgent(prompt: string): Promise<string> {
       cmd: "sh",
       args: [
         "-c",
-        "exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
+        "echo $$ > /root/proxy.pid; exec infisical agent-vault proxy --listen-host 127.0.0.1 --data-dir /root/agent-vault > /root/proxy.log 2>&1",
       ],
       sudo: true,
       detached: true,
@@ -349,24 +361,29 @@ export async function runAgent(prompt: string): Promise<string> {
         INFISICAL_DOMAIN: INFISICAL_URL,
       },
     });
-    await runAsRoot(sandbox, WAIT_FOR_PROXY);
-    await runAsRoot(sandbox, FIREWALL);
+    try {
+      await runAsRoot(sandbox, WAIT_FOR_PROXY);
+      await runAsRoot(sandbox, FIREWALL);
 
-    // Any user in the sandbox can read a command's arguments, so the token goes on stdin.
-    const agent = await agentUser.runCommand({
-      cmd: "sh",
-      args: ["-c", START_AGENT],
-      env: AGENT_ENV,
-      stdin: true,
-      detached: true,
-    });
-    await agent.writeStdin(`${session.token}\n${prompt}`);
-    await agent.closeStdin();
-    const finished = await agent.wait();
-    if (finished.exitCode !== 0) {
-      throw new Error(`The agent failed:\n${await finished.stderr()}`);
+      // Any user in the sandbox can read a command's arguments, so the token goes on stdin.
+      const agent = await agentUser.runCommand({
+        cmd: "sh",
+        args: ["-c", START_AGENT],
+        env: AGENT_ENV,
+        stdin: true,
+        detached: true,
+      });
+      await agent.writeStdin(`${session.token}\n${prompt}`);
+      await agent.closeStdin();
+      const finished = await agent.wait();
+      if (finished.exitCode !== 0) {
+        throw new Error(`The agent failed:\n${await finished.stderr()}`);
+      }
+      return await finished.stdout();
+    } finally {
+      // Lets the proxy upload the rest of the session logs before the sandbox is deleted.
+      await runAsRoot(sandbox, STOP_PROXY);
     }
-    return await finished.stdout();
   } finally {
     // Revoke first, so the session ends even if deleting the sandbox fails.
     try {
@@ -480,7 +497,7 @@ networkPolicy: { allow: ["app.infisical.com", "api.anthropic.com"] },
     If the proxy's traffic policy is **Service hosts only**, the proxy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
   </Accordion>
   <Accordion title="A command in the sandbox fails with a connection error">
-    If a tool ignores the `HTTPS_PROXY` environment variable, it can't connect, because the firewall rule lets the agent's user connect only to the proxy. Set the tool's own proxy setting to `http://127.0.0.1:17323`.
+    If a tool ignores the `HTTPS_PROXY` environment variable, it can't connect, because the firewall rule lets the agent's user connect only to the proxy. Set the tool's own proxy setting to `http://x-agent-vault:<session-token>@127.0.0.1:17323`.
   </Accordion>
 </AccordionGroup>
 
