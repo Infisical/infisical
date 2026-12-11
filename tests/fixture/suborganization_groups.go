@@ -61,7 +61,7 @@ func (s *SubOrg) LinkIdentity(tt *testing.T, identityID uuid.UUID, roles ...stri
 	raw, err := json.Marshal(map[string]any{"roles": items})
 	require.NoError(tt, err)
 
-	res, err := s.Admin.API.CreateOrganizationIdentityMembershipWithBodyWithResponse(tt.Context(), identityID.String(),
+	res, err := s.Admin.API.CreateOrganizationIdentityMembershipWithBodyWithResponse(tt.Context(), identityID,
 		"application/json", bytes.NewReader(raw))
 	require.NoErrorf(tt, err, "linking identity %s into %s", identityID, s.Slug)
 	require.Equalf(tt, http.StatusOK, res.StatusCode(), "linking identity %s into %s: %s", identityID, s.Slug, apierr.Body(res.Body))

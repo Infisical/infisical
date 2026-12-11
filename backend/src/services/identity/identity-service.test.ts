@@ -52,6 +52,12 @@ const createService = ({
 }: { identityOrgId?: string; hasDeleteProtection?: boolean; identityName?: string } = {}) => {
   const deleteAlertsForDeletedResource = vi.fn().mockResolvedValue(0);
   const removeIdentityFromOrg = vi.fn().mockResolvedValue(undefined);
+  const assertCanManageIdentity = vi.fn().mockResolvedValue(undefined);
+  const membershipRoleDAL = {
+    findRolesByMembershipIds: vi.fn().mockResolvedValue([{ role: "member" }]),
+    delete: vi.fn().mockResolvedValue([]),
+    create: vi.fn().mockResolvedValue({})
+  };
 
   const identityDAL = {
     transaction: vi.fn(async (cb: (tx: Knex) => Promise<unknown>) => cb(TX)),
@@ -77,7 +83,8 @@ const createService = ({
     identityOrgMembershipDAL: {} as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
     membershipIdentityService: { removeIdentityFromOrg },
-    membershipRoleDAL: {} as never,
+    orgMembershipService: { assertCanManageIdentity },
+    membershipRoleDAL: membershipRoleDAL as never,
     identityProjectDAL: { findByIdentityId: vi.fn() } as never,
     orgPermissionService: {
       getOrgPermission: vi
@@ -102,7 +109,14 @@ const createService = ({
     } as never
   });
 
-  return { service, identityDAL, deleteAlertsForDeletedResource, removeIdentityFromOrg };
+  return {
+    service,
+    identityDAL,
+    deleteAlertsForDeletedResource,
+    removeIdentityFromOrg,
+    assertCanManageIdentity,
+    membershipRoleDAL
+  };
 };
 
 describe("deleteIdentity sub-org removal", () => {
@@ -123,6 +137,66 @@ describe("deleteIdentity sub-org removal", () => {
     await service.deleteIdentity(buildDto());
 
     expect(removeIdentityFromOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe("link-identity on a root identity linked into a sub-org", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should check link-identity before unlinking an identity another org owns, and unlink nothing when refused", async () => {
+    // Setup
+    const { service, removeIdentityFromOrg, assertCanManageIdentity } = createService({ identityOrgId: ROOT_ORG_ID });
+    assertCanManageIdentity.mockRejectedValueOnce(
+      new Error("You are not allowed to link-identity on sub-organization")
+    );
+    const dto = buildDto();
+
+    // Action
+    const result = service.deleteIdentity(dto);
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertCanManageIdentity).toHaveBeenCalledWith({ actor: dto.actor, identityOrgId: ROOT_ORG_ID });
+    expect(removeIdentityFromOrg).not.toHaveBeenCalled();
+  });
+
+  test("should not check link-identity when deleting an identity the org owns", async () => {
+    // Setup
+    const { service, assertCanManageIdentity } = createService();
+
+    // Action
+    await service.deleteIdentity(buildDto());
+
+    // Assert
+    expect(assertCanManageIdentity).not.toHaveBeenCalled();
+  });
+
+  test("should check link-identity before changing a role, and change nothing when refused", async () => {
+    // Setup
+    const { service, assertCanManageIdentity, membershipRoleDAL } = createService({ identityOrgId: ROOT_ORG_ID });
+    assertCanManageIdentity.mockRejectedValueOnce(
+      new Error("You are not allowed to link-identity on sub-organization")
+    );
+    const dto = buildDto();
+
+    // Action
+    const result = service.updateIdentity({ ...dto, role: "admin" } as never);
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertCanManageIdentity).toHaveBeenCalledWith({ actor: dto.actor, identityOrgId: ROOT_ORG_ID });
+    expect(membershipRoleDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("should not check link-identity when the update changes no role", async () => {
+    // Setup
+    const { service, assertCanManageIdentity } = createService({ identityOrgId: ROOT_ORG_ID });
+
+    // Action
+    await service.updateIdentity({ ...buildDto(), hasDeleteProtection: true } as never);
+
+    // Assert
+    expect(assertCanManageIdentity).not.toHaveBeenCalled();
   });
 });
 

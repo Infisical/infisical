@@ -1203,6 +1203,10 @@ export const INSIGHTS = {
 } as const;
 
 export const ORG_IDENTITY_MEMBERSHIP = {
+  IDENTITY_MEMBERSHIP: {
+    identityOrgId:
+      "The ID of the organization that owns the machine identity. For an identity linked into a sub-organization, this is the root organization."
+  },
   CREATE_IDENTITY_MEMBERSHIP: {
     identityId: "The ID of the machine identity to create the membership for.",
     roles: {
@@ -1233,7 +1237,7 @@ export const ORG_IDENTITY_MEMBERSHIP = {
   LIST_IDENTITY_MEMBERSHIPS: {
     offset: "The offset to start from. If you enter 10, it will start from the 10th identity membership.",
     limit: "The number of identity memberships to return.",
-    identityName: "",
+    identityName: "The text that machine identity names are filtered by.",
     roles: "The role slugs to filter identity memberships by."
   },
   GET_IDENTITY_MEMBERSHIP_BY_ID: {

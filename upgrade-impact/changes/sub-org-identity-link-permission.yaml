@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Managing linked machine identities in sub-organizations needs link-identity
+description: Linking a root organization machine identity into a sub-organization, changing its roles there or unlinking it now requires the new link-identity permission on the caller's root organization role. The built-in admin role has it; users whose root role is a custom role can no longer do these until it is added.
+action: After upgrading, add Link Identity under Sub-Organizations to each custom root organization role that should manage linked machine identities in sub-organizations.

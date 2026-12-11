@@ -328,6 +328,25 @@ describe("OrgMembershipService identities", () => {
     expect(assertIdentity).not.toHaveBeenCalled();
   });
 
+  test("should refuse linking an identity without link-identity on the root before checking the identity", async () => {
+    // Setup
+    const { service, inSubOrg, subOrg, addUser, actorId } = await arrange({ actorRole: OrgMembershipRole.Member });
+    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
+    const assertIdentity = vi.fn();
+
+    // Action
+    const result = service.authorizeIdentityAdd({
+      actor: inSubOrg(),
+      identityId: randomUUID(),
+      roles: [member(OrgMembershipRole.Member)],
+      assertIdentity
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertIdentity).not.toHaveBeenCalled();
+  });
+
   test("should add an identity once and refuse it as a member the second time", async () => {
     // Setup
     const { service, inSubOrg, subOrg, addUser, actorId, memberOf, transactionRunner } = await arrange();
@@ -360,11 +379,46 @@ describe("OrgMembershipService identities", () => {
       roles: [
         { role: OrgMembershipRole.Member, isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: "now" }
       ],
-      assertIdentity: () => undefined
+      assertIdentity: () => undefined,
+      findIdentityOrgId: async () => undefined
     });
 
     // Assert
     await expect(result).rejects.toThrow("Identity must have at least one permanent role");
+  });
+
+  test("should refuse changing a linked identity's roles without link-identity on the root", async () => {
+    // Setup
+    const { service, inSubOrg, subOrg, root, addUser, actorId } = await arrange({
+      actorRole: OrgMembershipRole.Member
+    });
+    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
+
+    // Action
+    const result = service.authorizeIdentityUpdate({
+      actor: inSubOrg(),
+      identityId: randomUUID(),
+      roles: [member(OrgMembershipRole.Member)],
+      assertIdentity: () => undefined,
+      findIdentityOrgId: async () => root.id
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+  });
+
+  test("should refuse unlinking an identity without link-identity on the root before checking the identity", async () => {
+    // Setup
+    const { service, inSubOrg, subOrg, addUser, actorId } = await arrange({ actorRole: OrgMembershipRole.Member });
+    await addUser(subOrg.id, OrgMembershipRole.Admin, actorId);
+    const assertIdentity = vi.fn();
+
+    // Action
+    const result = service.authorizeIdentityRemoval({ actor: inSubOrg(), identityId: randomUUID(), assertIdentity });
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertIdentity).not.toHaveBeenCalled();
   });
 
   test("should refuse removing an identity that isn't a member", async () => {
@@ -380,7 +434,7 @@ describe("OrgMembershipService identities", () => {
     });
 
     // Assert
-    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Identity doesn't have membership" }));
+    await expect(result).rejects.toThrow(new EntityNotFoundError({ message: "Identity doesn't have membership" }));
   });
 });
 
