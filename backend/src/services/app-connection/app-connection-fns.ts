@@ -401,6 +401,7 @@ import {
 } from "./windmill";
 import { getWinRMConnectionListItem, validateWinRMConnectionCredentials, WinRMConnectionMethod } from "./winrm";
 import { getZabbixConnectionListItem, validateZabbixConnectionCredentials, ZabbixConnectionMethod } from "./zabbix";
+import { getZeroSslConnectionListItem, validateZeroSslConnectionCredentials, ZeroSslConnectionMethod } from "./zerossl";
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
@@ -439,6 +440,7 @@ const PKI_APP_CONNECTIONS = [
   AppConnection.DigiCert,
   AppConnection.F5BigIp,
   AppConnection.GoDaddy,
+  AppConnection.ZeroSSL,
   AppConnection.SSH,
   AppConnection.WinRM,
   AppConnection.LDAP,
@@ -582,6 +584,7 @@ export const listAppConnectionOptions = async (
     getOnaConnectionListItem(),
     getDigiCertConnectionListItem(),
     getGoDaddyConnectionListItem(),
+    getZeroSslConnectionListItem(),
     getTravisCIConnectionListItem(),
     getSalesforceConnectionListItem(),
     getSnowflakeConnectionListItem(),
@@ -892,6 +895,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.OVH]: validateOvhConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.DigiCert]: validateDigiCertConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.GoDaddy]: validateGoDaddyConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.ZeroSSL]: validateZeroSslConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Snowflake]: validateSnowflakeConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Datadog]: validateDatadogConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.F5BigIp]: validateF5BigIpConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -1054,6 +1058,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
     case DevinConnectionMethod.ApiKey:
     case DigiCertConnectionMethod.ApiKey:
     case GoDaddyConnectionMethod.ApiKey:
+    case ZeroSslConnectionMethod.ApiKey:
     case TriggerDevConnectionMethod.ApiKey:
     case DatadogConnectionMethod.ApiKey:
     case NutanixPrismCentralConnectionMethod.ApiKey:
@@ -1312,6 +1317,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Datadog]: platformManagedCredentialsNotSupported,
   [AppConnection.F5BigIp]: platformManagedCredentialsNotSupported,
   [AppConnection.GoDaddy]: platformManagedCredentialsNotSupported,
+  [AppConnection.ZeroSSL]: platformManagedCredentialsNotSupported,
   [AppConnection.Convex]: platformManagedCredentialsNotSupported,
   [AppConnection.Rundeck]: platformManagedCredentialsNotSupported,
   [AppConnection.Portainer]: platformManagedCredentialsNotSupported,

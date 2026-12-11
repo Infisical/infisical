@@ -5,6 +5,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { createDnsUpdateClient, DnsUpdateErrorReason } from "./dns-update-client";
 import { signDnsMessage, TsigAlgorithm, TsigError, verifyDnsReply } from "./dns-update-tsig";
 import {
+  buildCnameUpdateMessage,
   buildQueryMessage,
   buildTxtUpdateMessage,
   DnsRecordType,
@@ -408,5 +409,51 @@ describe("dns-update client", () => {
 
     const badSig = createClient(FIXTURES.refusedRoot.id, (request) => buildRejectedReply(request, TsigError.BadSig));
     await expect(badSig.client.checkKey()).rejects.toMatchObject({ tsigError: TsigError.BadSig });
+  });
+
+  it("builds RFC 2136 CNAME add and delete messages and rejects invalid targets", () => {
+    const addMsg = buildCnameUpdateMessage({
+      id: 0x2233,
+      zone: "example.com",
+      name: "_abc.example.com",
+      target: "def.comodoca.com",
+      ttl: 60,
+      action: "add"
+    });
+    expect(addMsg.readUInt16BE(0)).toBe(0x2233);
+    expect(addMsg.readUInt16BE(2)).toBe(0x2800);
+    expect(addMsg.readUInt16BE(4)).toBe(1);
+    expect(addMsg.readUInt16BE(8)).toBe(2);
+    expect(addMsg.includes(encodeDnsName("def.comodoca.com"))).toBe(true);
+
+    const delMsg = buildCnameUpdateMessage({
+      id: 0x2234,
+      zone: "example.com",
+      name: "_abc.example.com",
+      target: "def.comodoca.com",
+      ttl: 60,
+      action: "delete"
+    });
+    expect(delMsg.readUInt16BE(0)).toBe(0x2234);
+    expect(delMsg.readUInt16BE(8)).toBe(1);
+    expect(delMsg.includes(encodeDnsName("def.comodoca.com"))).toBe(true);
+
+    expect(addMsg.toString("hex")).toBe(
+      "223328000001000000020000076578616d706c6503636f6d0000060001045f616263076578616d706c6503636f6d00000500ff000000000000045f616263076578616d706c6503636f6d00000500010000003c00120364656608636f6d6f646f636103636f6d00"
+    );
+    expect(delMsg.toString("hex")).toBe(
+      "223428000001000000010000076578616d706c6503636f6d0000060001045f616263076578616d706c6503636f6d00000500fe0000000000120364656608636f6d6f646f636103636f6d00"
+    );
+
+    expect(() =>
+      buildCnameUpdateMessage({
+        id: 0x2235,
+        zone: "example.com",
+        name: "_abc.example.com",
+        target: "invalid host!",
+        ttl: 60,
+        action: "add"
+      })
+    ).toThrow(/not a valid DNS name/);
   });
 });

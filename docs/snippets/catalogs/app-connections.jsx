@@ -792,4 +792,12 @@ export const appConnections = [
       "Learn how to connect Buildkite to sync secrets from Infisical.",
     category: "CI/CD",
   },
+  {
+    name: "ZeroSSL",
+    slug: "zerossl",
+    path: "/integrations/app-connections/zerossl",
+    description:
+      "Connect ZeroSSL with an API access key to issue and manage SSL certificates.",
+    category: "Security",
+  },
 ];

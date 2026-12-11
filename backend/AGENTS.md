@@ -1101,9 +1101,10 @@ stored value. Renewal keeps the original certificate's algorithm, so don't route
 ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
 A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
 (`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
-canonical zone id, or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
+canonical zone id, and in `DNS_CNAME_RECORD_PROVIDERS` (`dns-providers/dns-cname-records.ts`, ZeroSSL CNAME
+validation), or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
 `configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
-`hasDigiCertCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
+`hasExternalCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 

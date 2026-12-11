@@ -622,6 +622,12 @@ import {
   TZabbixConnectionConfig,
   TZabbixConnectionInput
 } from "./zabbix";
+import {
+  TValidateZeroSslConnectionCredentialsSchema,
+  TZeroSslConnection,
+  TZeroSslConnectionConfig,
+  TZeroSslConnectionInput
+} from "./zerossl";
 
 export type TAppConnectionConfiguration = Record<string, unknown> | undefined;
 
@@ -699,6 +705,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
+  | TZeroSslConnection
   | TTravisCIConnection
   | TSalesforceConnection
   | TSnowflakeConnection
@@ -815,6 +822,7 @@ export type TAppConnectionInput = { id: string } & (
   | TOnaConnectionInput
   | TDigiCertConnectionInput
   | TGoDaddyConnectionInput
+  | TZeroSslConnectionInput
   | TTravisCIConnectionInput
   | TSalesforceConnectionInput
   | TSnowflakeConnectionInput
@@ -965,6 +973,7 @@ export type TAppConnectionConfig =
   | TOnaConnectionConfig
   | TDigiCertConnectionConfig
   | TGoDaddyConnectionConfig
+  | TZeroSslConnectionConfig
   | TTravisCIConnectionConfig
   | TSalesforceConnectionConfig
   | TSnowflakeConnectionConfig
@@ -1072,6 +1081,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateOnaConnectionCredentialsSchema
   | TValidateDigiCertConnectionCredentialsSchema
   | TValidateGoDaddyConnectionCredentialsSchema
+  | TValidateZeroSslConnectionCredentialsSchema
   | TValidateTravisCIConnectionCredentialsSchema
   | TValidateSalesforceConnectionCredentialsSchema
   | TValidateSnowflakeConnectionCredentialsSchema

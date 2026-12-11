@@ -41,6 +41,7 @@ export const CronJobName = {
   DigiCertRevocationSync: "digicert-revocation-sync",
   ScepIntuneRevocationSync: "scep-intune-revocation-sync",
   GoDaddyOrderPolling: "godaddy-order-polling",
+  ZeroSslOrderPolling: "zerossl-order-polling",
   CaCrlRotation: "ca-crl-rotation",
   SignerDailyAutoRenewal: "signer-daily-auto-renewal",
   SignerIssuancePolling: "signer-issuance-polling",

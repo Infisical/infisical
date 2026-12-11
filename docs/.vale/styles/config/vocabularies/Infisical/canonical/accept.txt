@@ -730,3 +730,4 @@ SOCKS5
 # --- Surfaced by the Agent Vault guide catalog ---
 Ashby
 Droplet
+ZeroSSL
