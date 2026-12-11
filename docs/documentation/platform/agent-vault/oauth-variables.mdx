@@ -3,6 +3,10 @@ title: "OAuth variables"
 description: "Sign in to an OAuth provider once and use the sign-in as the credential of any HTTP or MCP service in an Agent Vault project."
 ---
 
+<Warning>
+  Agent Vault is [retiring variables](/documentation/platform/agent-vault/moving-off-variables). You can still create OAuth variables for now. If a service is an MCP server, it can [sign in to the provider](/documentation/platform/agent-vault/mcp-servers#oauth) without an OAuth variable.
+</Warning>
+
 An OAuth variable is a [global variable](/documentation/platform/agent-vault/variables) that holds an OAuth sign-in instead of a value. You sign in once to a provider, such as Google or the provider behind an MCP server, and any [HTTP API](/documentation/platform/agent-vault/http-apis) or [MCP server](/documentation/platform/agent-vault/mcp-servers) service in the project can use the sign-in as its credential.
 
 Infisical stores the tokens the provider returns and renews the access token before it expires. The [proxy](/documentation/platform/agent-vault/proxies) sends the access token to the service's hosts as `Authorization: Bearer <access-token>`, and the agent never receives any token.
@@ -15,12 +19,14 @@ Use an OAuth variable when several services need the same sign-in, or when an HT
 
 ## Create an OAuth variable
 
+If you can't see any variables in your project, **Variables** doesn't appear in the project's sidebar. In that case, create the variable from a [service's **Credential** step](#use-an-oauth-variable-in-a-service).
+
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Variables**, select the **Global Variables** tab, and select **Add Global Variable**.
+    In your Agent Vault project, go to **Variables**, select the **Global Variables** tab, and select **Add OAuth Variable**.
   </Step>
   <Step>
-    Set **Type** to **OAuth**, then enter a **Key**, such as `GOOGLE_DRIVE`.
+    Enter a **Key**, such as `GOOGLE_DRIVE`.
   </Step>
   <Step>
     Enter the **Server URL**: an MCP server's URL, such as `https://mcp.linear.app/mcp`, or the provider's sign-in URL, such as `https://accounts.google.com`. Infisical looks up the provider's OAuth endpoints from this URL.
@@ -28,7 +34,7 @@ Use an OAuth variable when several services need the same sign-in, or when an HT
     If Infisical can't find the endpoints, the form asks you to enter the **Authorization URL**, the **Token URL**, and at least one scope yourself. Infisical fills in any endpoints it found, so check them against the provider's OAuth documentation.
 
     <Frame>
-      <img src="/images/platform/agent-vault/oauth-variable-create.png" alt="The Add Global Variable sheet with Type set to OAuth, NOTION as the key, https://mcp.notion.com/mcp as the Server URL, Automatic Setup as the OAuth App, and Authorize in the footer" />
+      <img src="/images/platform/agent-vault/oauth-variable-create.png" alt="The Create OAuth Variable sheet with NOTION as the key, https://mcp.notion.com/mcp as the Server URL, Automatic Setup as the OAuth App, and Authorize in the footer" />
     </Frame>
   </Step>
   <Step>
@@ -39,7 +45,7 @@ Use an OAuth variable when several services need the same sign-in, or when an HT
     3. Enter the app's **Client ID** and **Client Secret** (leave **Client Secret** empty if the app has no secret)
 
     <Frame>
-      <img src="/images/platform/agent-vault/oauth-variable-custom-app.png" alt="The Add Global Variable sheet for GDRIVE_SUPPORT with https://accounts.google.com as the Server URL, a Google Drive scope, Custom as the OAuth App, and the Redirect URI, Client ID, and hidden Client Secret fields" />
+      <img src="/images/platform/agent-vault/oauth-variable-custom-app.png" alt="The Create OAuth Variable sheet for GDRIVE_SUPPORT with https://accounts.google.com as the Server URL, a Google Drive scope, Custom as the OAuth App, and the Redirect URI, Client ID, and hidden Client Secret fields" />
     </Frame>
   </Step>
   <Step>
@@ -91,7 +97,7 @@ To make a service send the variable's access token:
 
 Every service that uses the same variable sends the same access token. If the provider stops accepting the sign-in, every one of those services stops working until you [reauthorize the variable](#reauthorize-a-variable).
 
-You can't use an OAuth variable in a field that takes a [variable reference](/documentation/platform/agent-vault/text-variables#use-a-variable-in-a-service), such as `{{GOOGLE_DRIVE}}` in a Bearer token.
+You can't use an OAuth variable in a field that takes a [variable reference](/documentation/platform/agent-vault/text-variables#fields-that-accept-variables), such as `{{GOOGLE_DRIVE}}` in a Bearer token.
 
 ## Check a variable's status
 
@@ -142,11 +148,13 @@ Changing the scopes keeps the current sign-in until you select **Save and Reauth
 
 ## Manage OAuth variables through the API
 
-Your backend can create OAuth variables and send people through the provider's sign-in, for example one variable for each user of your app. The person signs in on your OAuth app's consent screen and comes back to a page in your app.
+Your backend can create OAuth variables and send people through the provider's sign-in. The person signs in on your OAuth app's consent screen and comes back to a page in your app.
+
+To give each user of your own app their own sign-in, don't create a variable for each user. Store each user's tokens in your app and [send them with the user's sessions](/documentation/platform/agent-vault/moving-off-variables#sign-ins-for-the-users-of-your-app) instead.
 
 You need:
 
-- A machine identity with the **Admin** role in the Agent Vault project, and an access token for it (set it up and log in as the **API** tab of [Create a session](/documentation/platform/agent-vault/create-a-session#create-a-session-with-the-api) describes, but choose **Admin** in **Role**)
+- A machine identity with the **Admin** role in the Agent Vault project, and an access token for it (set it up and log in with the **API** tab of [Create a session](/documentation/platform/agent-vault/create-a-session#create-a-session-with-the-api), but choose **Admin** in **Role**)
 - An OAuth app with the provider, whose redirect URI points at a page of your app, such as `https://app.example.com/oauth/google/callback`
 
 <Warning>

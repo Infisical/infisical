@@ -54,8 +54,8 @@ export const AgentVaultVariablesPage = () => {
         title="Variables"
         description={
           tab === AgentVaultVariableScope.Personal
-            ? "Your own values, reused across every service you set up. Only you can read them."
-            : "Store values once and reference them from services in any access bundle."
+            ? "Your own values. Only you can read them."
+            : "Sign-ins and values shared by this project's services."
         }
       />
       {canReadGlobalVariables ? (

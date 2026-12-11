@@ -87,11 +87,7 @@ To set up your personal values:
     Select **Requires Setup** next to the service, or open the service's actions menu and select **Set Up My Personal Values**.
   </Step>
   <Step>
-    Enter each value. To use one of your [personal variables](/documentation/platform/agent-vault/text-variables#personal-variables), type `{{` or select the arrow at the end of the field, then pick a variable from the list.
-
-    <Frame>
-      <img src="/images/platform/agent-vault/personal-values.png" alt="The Set Up Personal Values for slack dialog, with a partly typed reference in the Slack token field and the SLACK_USER_TOKEN personal variable in the list" />
-    </Frame>
+    Enter each value.
 
     For an MCP service that uses OAuth, select **Connect Account** instead, then sign in to the provider in the pop-up window and approve access. When you approve, Infisical saves the connection, closes the dialog, and the service shows **Configured**.
 
@@ -113,4 +109,4 @@ Infisical keeps your personal values for a service while any access bundle grant
 - To change your personal values, open the service's actions menu, select **Update My Personal Values**, and enter the values you want to change
 - To delete your personal values, select **Remove** in the same dialog, then select **Remove Personal Values** (**Disconnect Account** for an OAuth service)
 
-A machine identity sets up its personal values with [the set personal values endpoint](/api-reference/endpoints/agent-vault-services/set-personal-values), and keeps its own personal variables with [the create variable endpoint](/api-reference/endpoints/agent-vault-variables/create). A machine identity can't connect an OAuth account. For an MCP service where each member connects their own account, have the machine identity create the session [on behalf of a user](/documentation/platform/agent-vault/sessions-on-behalf-of-users) who has connected theirs.
+A machine identity sets up its personal values with the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint. A machine identity can't connect an OAuth account. For an MCP service where each member connects their own account, have the machine identity create the session [on behalf of a user](/documentation/platform/agent-vault/sessions-on-behalf-of-users) who has connected theirs.

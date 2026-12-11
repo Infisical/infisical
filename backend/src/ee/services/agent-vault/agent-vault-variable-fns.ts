@@ -17,13 +17,18 @@ export const AGENT_VAULT_VARIABLE_KEY_MESSAGE =
 // Never quotes the offending text: it was cut from a secret field, and a 400's message is logged.
 export const AGENT_VAULT_MALFORMED_REFERENCE_MESSAGE = `Double braces are reserved for variable references, like {{GITHUB_TOKEN}}. ${AGENT_VAULT_VARIABLE_KEY_MESSAGE}`;
 
-export const AGENT_VAULT_TOO_MANY_REFERENCES_MESSAGE = `A value can use at most ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} variable references, and a reference that repeats counts each time. Combine some into one variable to use fewer.`;
+export const AGENT_VAULT_TOO_MANY_REFERENCES_MESSAGE = `A value can use at most ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} variable references, and a reference that repeats counts each time. Enter some of the values directly instead.`;
 
 export const AGENT_VAULT_SSH_KEY_VARIABLE_MESSAGE =
   "An SSH key credential can't use variables yet, so its username, key and certificate can't contain double braces, as in {{SSH_USER}}. Enter the values themselves.";
 
 export const AGENT_VAULT_INLINE_SERVICE_VARIABLE_MESSAGE =
-  "Services sent with a session can't use variables, so a value can't wrap text in double braces, as in {{GITHUB_TOKEN}}. Send the value itself, or add the service to an access bundle to use a variable.";
+  "Services sent with a session can't use variables, so a value can't wrap text in double braces, as in {{GITHUB_TOKEN}}. Send the value itself.";
+
+// Projects that have no text variable can't start using them: variables are being retired in favor of values entered
+// on the service itself.
+export const AGENT_VAULT_VARIABLES_RETIRED_MESSAGE =
+  "Variables are being retired, so a project without text variables can't add any. Enter the value directly in the service's credential or in your personal values instead. See https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables";
 
 // Every {{...}} counts as a reference, so a mistyped one fails the save instead of reaching a real host as
 // literal text.

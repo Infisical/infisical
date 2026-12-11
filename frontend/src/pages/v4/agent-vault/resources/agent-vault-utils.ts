@@ -24,6 +24,7 @@ export const AgentVaultDocs = {
   hooks: `${DOCS}/hooks`,
   memberProvidedValues: `${DOCS}/http-apis#member-provided-values`,
   variables: `${DOCS}/variables`,
+  movingOffVariables: `${DOCS}/moving-off-variables`,
   skills: `${DOCS}/skills`,
   proxies: `${DOCS}/proxies`
 } as const;

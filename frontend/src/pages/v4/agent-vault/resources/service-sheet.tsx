@@ -18,7 +18,6 @@ import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
-import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Switch } from "@infisical/cipher/ui/switch";
@@ -109,7 +108,7 @@ import { OAuthAuthorizeCard } from "./service-oauth";
 import { OAuthVariableField } from "./service-oauth-variable";
 import { ServiceTemplatePicker } from "./service-templates";
 import { McpToolsFields, type TLoadedMcpTools } from "./service-tools";
-import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
+import { StoredSecretInput, StoredVariableKeys } from "./variable-input";
 
 const STEP_FIELDS = {
   http: SERVICE_STEP_FIELDS,
@@ -179,31 +178,6 @@ const isMemberOAuthSetupError = (error: unknown) =>
 const isRegistrationRequired = (error: unknown) =>
   axios.isAxiosError<{ details?: { registrationRequired?: unknown } }>(error) &&
   error.response?.data?.details?.registrationRequired === true;
-
-const StoredSecretInput = ({
-  label,
-  value,
-  hasStored,
-  invalid,
-  multiline,
-  onChange
-}: {
-  label: string;
-  value: string | undefined;
-  hasStored: boolean;
-  invalid: boolean;
-  multiline?: boolean;
-  onChange: (value: string) => void;
-}) => (
-  <SecretInput
-    aria-label={label}
-    multiline={multiline}
-    placeholder={hasStored ? "Leave blank to keep the current value" : undefined}
-    value={value === UNCHANGED_SECRET ? "" : (value ?? "")}
-    invalid={invalid}
-    onChange={(next) => onChange(next === "" && hasStored ? UNCHANGED_SECRET : next)}
-  />
-);
 
 export const ServiceSheet = ({
   projectId,
@@ -847,9 +821,7 @@ export const ServiceSheet = ({
               : AgentVaultVariableReferenceField.CredentialUsername
           )
         : [];
-    const defaultDescription = allowsVariables
-      ? "Paste the value, or type {{ to use a variable."
-      : undefined;
+    const defaultDescription = allowsVariables ? "Paste the value." : undefined;
     return (
       <Field
         label={label}
@@ -864,12 +836,10 @@ export const ServiceSheet = ({
         actions={toggle}
         wide
       >
-        <VariableSecretInput
-          projectId={projectId}
+        <StoredSecretInput
           label={label}
           value={form[key]}
           hasStored={hasStored && form[key] !== ""}
-          allowsVariables={allowsVariables}
           invalid={Boolean(err(key))}
           trailing={
             form.credentialType === AgentVaultCredentialType.Basic &&
@@ -1031,8 +1001,8 @@ export const ServiceSheet = ({
       {!nativeType && (
         <>
           <Separator />
-          <CustomHeaderFields projectId={projectId} api={api} />
-          {kind === "http" && <SubstitutionFields projectId={projectId} api={api} />}
+          <CustomHeaderFields api={api} />
+          {kind === "http" && <SubstitutionFields api={api} />}
         </>
       )}
     </Stack>

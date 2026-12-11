@@ -31,6 +31,7 @@ import {
 import { agentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { AGENT_VAULT_MAX_SKILLS } from "@app/ee/services/agent-vault-skill/agent-vault-skill-fns";
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
+import { AGENT_VAULT_VARIABLES_RETIRED_MESSAGE } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
@@ -47,6 +48,7 @@ import {
   agentVaultRequester,
   createAgentVaultProject,
   deleteAgentVaultProject,
+  keepVariablesInUse,
   markAgentVaultProjectOriginal
 } from "e2e-test/testUtils/agent-vault";
 import { buildPermissionDomains } from "e2e-test/testUtils/domains";
@@ -297,6 +299,7 @@ describe("Agent Vault V1 Router", async () => {
       name: `agent-vault-e2e-${Date.now()}`
     });
     await markAgentVaultProjectOriginal({ orgId: seedData1.organization.id, projectId: agentVaultProjectId });
+    await keepVariablesInUse(agentVaultProjectId);
   });
 
   afterAll(async () => {
@@ -572,6 +575,7 @@ describe("Agent Vault V1 Router", async () => {
       const org = await createIsolatedOrgAndProject("av-cascade");
       try {
         const projectId = await createAgentVaultProject({ authToken: org.authToken, name: "cascade" });
+        await keepVariablesInUse(projectId);
         const asOrg = agentVaultRequester(org.authToken, () => projectId);
 
         const bundle = await asOrg("POST", "/api/v1/agent-vault/access-bundles", { name: "cascade-bundle" });
@@ -634,6 +638,7 @@ describe("Agent Vault V1 Router", async () => {
 
     beforeAll(async () => {
       secondProjectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-second-${Date.now()}` });
+      await keepVariablesInUse(secondProjectId);
     });
 
     afterAll(async () => {
@@ -2003,6 +2008,7 @@ describe("Agent Vault V1 Router", async () => {
       const variableIds = testDb("agent_vault_variables").where({ projectId: agentVaultProjectId }).select("id");
       await testDb("agent_vault_service_variable_references").whereIn("variableId", variableIds).del();
       await testDb("agent_vault_variables").where({ projectId: agentVaultProjectId }).del();
+      await keepVariablesInUse(agentVaultProjectId);
     });
 
     type TReference = {
@@ -2021,6 +2027,61 @@ describe("Agent Vault V1 Router", async () => {
 
     const referencesByField = (references: TReference[]) =>
       references.map((reference) => `${reference.field}:${reference.key}`).sort();
+
+    describe("while variables are being retired", async () => {
+      const withFreshProject = async (
+        run: (inFresh: ReturnType<typeof agentVaultRequester>, projectId: string) => Promise<void>
+      ) => {
+        const projectId = await createAgentVaultProject({
+          authToken: jwtAuthToken,
+          name: `av-retiring-${Date.now()}`
+        });
+        try {
+          await run(agentVaultRequester(jwtAuthToken, () => projectId), projectId);
+        } finally {
+          await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
+        }
+      };
+
+      test("a project with no text variables can't add global or personal ones, even with an OAuth one", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          const expectRefused = async (scope: string) => {
+            const refused = await inFresh("POST", variablesUrl, { scope, key: "NEW_TOKEN", value: "v" });
+            expect(refused.statusCode, refused.payload).toBe(400);
+            expect(refused.json().message).toBe(AGENT_VAULT_VARIABLES_RETIRED_MESSAGE);
+          };
+          await expectRefused("global");
+          await expectRefused("personal");
+
+          const oauth = await inFresh("POST", variablesUrl, {
+            scope: "global",
+            type: "oauth",
+            key: "DRIVE",
+            oauth: {
+              authorizationEndpoint: "https://auth.example.com/authorize",
+              tokenEndpoint: "https://auth.example.com/token",
+              clientId: "client-123",
+              scopes: ["read"]
+            }
+          });
+          expect(oauth.statusCode, oauth.payload).toBe(200);
+          await expectRefused("global");
+
+          expect(await testDb("agent_vault_variables").where({ projectId, type: "text" })).toHaveLength(0);
+        });
+      });
+
+      test("a project that has a text variable, whoever owns it, can still add global and personal ones", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          await keepVariablesInUse(projectId);
+
+          const global = await inFresh("POST", variablesUrl, { scope: "global", key: "NEW_TOKEN", value: "v" });
+          expect(global.statusCode, global.payload).toBe(200);
+          const personal = await inFresh("POST", variablesUrl, { scope: "personal", key: "MY_TOKEN", value: "v" });
+          expect(personal.statusCode, personal.payload).toBe(200);
+        });
+      });
+    });
 
     type TResolved = {
       services: {
@@ -3253,6 +3314,7 @@ describe("Agent Vault V1 Router", async () => {
         .select("id");
       await testDb("agent_vault_personal_value_references").whereIn("variableId", variableIds).del();
       await testDb("agent_vault_variables").whereIn("id", variableIds).del();
+      await keepVariablesInUse(agentVaultProjectId);
     });
 
     type TResolvedService = {

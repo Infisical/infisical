@@ -3,11 +3,15 @@ title: "Variables"
 description: "Values you store once and use in any service in an Agent Vault project."
 ---
 
+<Warning>
+  Agent Vault is retiring variables. Your existing variables keep working, and you can still create OAuth variables. A project can't add text variables unless it already has one. [Replace each text variable](/documentation/platform/agent-vault/moving-off-variables) with its value in the services that use it.
+</Warning>
+
 A global variable is a value that you store once and use in any [service](/documentation/platform/agent-vault/services) in an [Agent Vault project](/documentation/platform/agent-vault/projects), whichever [access bundle](/documentation/platform/agent-vault/access-bundles) the service is in.
 
 When an agent sends a request, the [proxy](/documentation/platform/agent-vault/proxies) fills in each variable the service uses.
 
-A global variable has one of two types, which you pick when you create it:
+A global variable has one of two types:
 
 <CardGroup cols={2}>
   <Card title="Text variables" icon="braces" href="/documentation/platform/agent-vault/text-variables">

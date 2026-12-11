@@ -146,8 +146,6 @@ type FormData = z.infer<ReturnType<typeof buildSchema>>;
 export type TVariableFormProps = {
   isOpen: boolean;
   variable?: TAgentVaultVariable | null;
-  /** A key to start a new variable from, as when it was named in a service before it existed. */
-  initialKey?: string;
   /** Fixes the type of a new variable, as for a picker that lists only OAuth variables. */
   type?: AgentVaultVariableType;
   /** A sign-in started from the variables list that needs more settings before it can go ahead. */
@@ -195,7 +193,6 @@ export const variableFormDescription = ({
 export const VariableForm = ({
   isOpen,
   variable,
-  initialKey,
   type: fixedType,
   signInStart,
   onCreated,
@@ -218,8 +215,8 @@ export const VariableForm = ({
   const isCreatedHere = !variable && Boolean(saved);
   const isUpdate = Boolean(saved);
   const usedByCount = saved?.usedByServices.length ?? 0;
-  // A text variable created from a reference, or a personal one, can only be text.
-  const canChooseType = !variable && !fixedType && !isPersonal && !initialKey;
+  // A personal variable can only be text.
+  const canChooseType = !variable && !fixedType && !isPersonal;
 
   const takenKeysRef = useRef<ReadonlySet<string>>(new Set());
   const schema = useMemo(
@@ -231,7 +228,7 @@ export const VariableForm = ({
     resolver: zodResolver(schema),
     defaultValues: {
       type: variable?.type ?? fixedType ?? AgentVaultVariableType.Text,
-      key: variable?.key ?? initialKey ?? "",
+      key: variable?.key ?? "",
       value: "",
       ...(variable ? oauthVariableFormValuesOf(variable.oauth) : BLANK_OAUTH_VARIABLE_FORM)
     }
@@ -241,7 +238,6 @@ export const VariableForm = ({
     handleSubmit,
     setError,
     clearErrors,
-    setFocus,
     trigger,
     getFieldState,
     getValues,
@@ -340,11 +336,6 @@ export const VariableForm = ({
     clearErrors
   ]);
   const isRenaming = Boolean(saved) && Boolean(key) && key !== saved?.key;
-
-  // A key that arrives filled in leaves the value as the one thing left to type.
-  useEffect(() => {
-    if (initialKey) setFocus("value");
-  }, [initialKey, setFocus]);
 
   const flagServerKeyError = (error: unknown) => {
     // The global request handler toasts every failure. A duplicate key is also shown on the field it concerns.
@@ -684,10 +675,6 @@ export const VariableFormSheet = ({
       <SheetContent
         size="form"
         isPending={isPending}
-        // The form focuses the value itself when the key arrives filled in.
-        onOpenAutoFocus={(event) => {
-          if (formProps.initialKey) event.preventDefault();
-        }}
         onCloseAutoFocus={(event) => {
           setIsPending(false);
           setIsDirty(false);

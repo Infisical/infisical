@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import slugify from "@sindresorhus/slugify";
@@ -69,17 +69,12 @@ import {
   useCreateAgentVaultService,
   useUpdateAgentVaultService
 } from "@app/hooks/api/agentVault";
-import {
-  TAgentVaultService,
-  TAgentVaultVariable,
-  TAgentVaultVariableReference
-} from "@app/hooks/api/agentVault/types";
+import { TAgentVaultService, TAgentVaultVariableReference } from "@app/hooks/api/agentVault/types";
 import { onRequestError } from "@app/hooks/api/reactQuery";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 
 import { NATIVE_SERVICE_META } from "../nativeServiceMeta";
 import { ServiceTemplateSelect } from "../ServiceTemplateSelect";
-import { VariableFormSheet } from "../VariableFormSheet";
 import { CredentialFields } from "./CredentialFields";
 import { DetailsFields } from "./DetailsFields";
 import { HookField } from "./HookField";
@@ -406,22 +401,6 @@ export const ServiceSheet = ({
   );
 
   const storedKeys = useMemo(() => storedVariableKeys(service), [service]);
-  // One dialog for every field. The request settles once the dialog has closed, not when the variable is
-  // saved: until then the dialog's focus trap would pull focus back from the field that asked.
-  const [newVariableKey, setNewVariableKey] = useState<string | null>(null);
-  const newVariableRequest = useRef<{
-    resolve: (variable: TAgentVaultVariable | null) => void;
-    created: TAgentVaultVariable | null;
-  } | null>(null);
-  const requestVariable = useCallback(
-    (key: string) =>
-      new Promise<TAgentVaultVariable | null>((resolve) => {
-        newVariableRequest.current?.resolve(null);
-        newVariableRequest.current = { resolve, created: null };
-        setNewVariableKey(key);
-      }),
-    []
-  );
 
   const [template, setTemplate] = useState<AgentVaultTemplate | null>(null);
 
@@ -491,10 +470,7 @@ export const ServiceSheet = ({
     [missing, oauthKeys]
   );
 
-  const serviceVariables = useMemo(
-    () => ({ missingKeys, storedKeys, requestVariable }),
-    [missingKeys, storedKeys, requestVariable]
-  );
+  const serviceVariables = useMemo(() => ({ missingKeys, storedKeys }), [missingKeys, storedKeys]);
 
   const discardActionRef = useRef<VoidFunction>(() => onOpenChange(false));
   const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
@@ -1243,25 +1219,6 @@ export const ServiceSheet = ({
             </form>
           )}
         </FormProvider>
-
-        <VariableFormSheet
-          isOpen={newVariableKey !== null}
-          onOpenChange={(open) => {
-            if (!open) setNewVariableKey(null);
-          }}
-          initialKey={newVariableKey ?? undefined}
-          onCreated={(variable) => {
-            if (newVariableRequest.current) newVariableRequest.current.created = variable;
-          }}
-          // The dialog opens from no trigger, so its default would drop focus on the body.
-          onCloseAutoFocus={(event) => {
-            const request = newVariableRequest.current;
-            if (!request) return;
-            event.preventDefault();
-            newVariableRequest.current = null;
-            request.resolve(request.created);
-          }}
-        />
 
         <AlertDialog
           open={Boolean(membersNotice)}

@@ -19,7 +19,7 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 
 import type { TServiceFormApi } from "./service-form";
-import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
+import { StoredSecretInput, StoredVariableKeys } from "./variable-input";
 
 import css from "./resources.module.css";
 
@@ -28,13 +28,7 @@ const SURFACES = Object.values(AgentVaultSubstitutionSurface);
 type THeader = TServiceForm["customHeaders"][number];
 type TSubstitution = TServiceForm["substitutions"][number];
 
-export const CustomHeaderFields = ({
-  projectId,
-  api
-}: {
-  projectId: string;
-  api: TServiceFormApi;
-}) => {
+export const CustomHeaderFields = ({ api }: { api: TServiceFormApi }) => {
   const { form, set, err } = api;
   const rows = form.customHeaders;
   const update = (index: number, change: Partial<THeader>) =>
@@ -103,12 +97,11 @@ export const CustomHeaderFields = ({
                   ) : undefined
                 }
               >
-                <VariableSecretInput
-                  projectId={projectId}
+                <StoredSecretInput
                   label={`Header ${index + 1} value`}
                   value={row.value}
                   hasStored={Boolean(row.id)}
-                  placeholder="Value, or type {{"
+                  placeholder="Value"
                   invalid={Boolean(valueError)}
                   onChange={(value) => update(index, { value })}
                 />
@@ -152,13 +145,7 @@ export const CustomHeaderFields = ({
   );
 };
 
-export const SubstitutionFields = ({
-  projectId,
-  api
-}: {
-  projectId: string;
-  api: TServiceFormApi;
-}) => {
+export const SubstitutionFields = ({ api }: { api: TServiceFormApi }) => {
   const { form, set, err } = api;
   const rows = form.substitutions;
   const update = (index: number, change: Partial<TSubstitution>) =>
@@ -211,12 +198,11 @@ export const SubstitutionFields = ({
                       ) : undefined
                     }
                   >
-                    <VariableSecretInput
-                      projectId={projectId}
+                    <StoredSecretInput
                       label={`Substitution ${index + 1} value`}
                       value={row.value}
                       hasStored={Boolean(row.id)}
-                      placeholder="Real value, or type {{"
+                      placeholder="Real value"
                       invalid={Boolean(err(`${path}.value`))}
                       onChange={(value) => update(index, { value })}
                     />

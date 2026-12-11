@@ -156,7 +156,7 @@ export const TransformationsFields = ({
                                 field={field}
                                 label="Header value"
                                 ariaLabel="Header value"
-                                placeholder="Enter the value, or type {{"
+                                placeholder="Enter the value"
                                 isError={Boolean(fieldState.error)}
                                 isUntouched={field.value === UNCHANGED_SECRET}
                                 hasStoredSecret={Boolean(getValues(`customHeaders.${index}.id`))}
@@ -257,7 +257,7 @@ export const TransformationsFields = ({
                                   field={field}
                                   label="Substitution value"
                                   ariaLabel="Substitution value"
-                                  placeholder="Enter the real value, or type {{"
+                                  placeholder="Enter the real value"
                                   isError={Boolean(fieldState.error)}
                                   isUntouched={field.value === UNCHANGED_SECRET}
                                   hasStoredSecret={Boolean(getValues(`substitutions.${index}.id`))}

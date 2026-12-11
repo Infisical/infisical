@@ -30,10 +30,8 @@ To add an HTTP service to an access bundle:
   <Step>
     Fill in the template's steps. Enter the API's credential on the **Credential** step.
 
-    To use a value that several services share, type `{{` in a [field that accepts variables](/documentation/platform/agent-vault/text-variables#use-a-variable-in-a-service) and select a variable from the list that opens.
-
     <Frame>
-      <img src="/images/platform/agent-vault/service-credential.png" alt="The Credential step of the github service, with a Bearer credential whose token uses the GITHUB_TOKEN variable, and the Sends preview showing the Authorization header" />
+      <img src="/images/platform/agent-vault/service-credential.png" alt="The Credential step of a new GitHub service, with a Basic Auth credential whose password holds the GitHub token, and the Sends preview showing the Authorization header" />
     </Frame>
   </Step>
   <Step>
@@ -222,7 +220,7 @@ If the service has a [hook](/documentation/platform/agent-vault/hooks), the prox
 Some APIs need a header alongside the credential, such as an organization ID or an API version. On the **Credential** step, under **Advanced Options**, select **Add Custom Header** and enter a name, an optional prefix, and a value. The proxy attaches it to every request to that service, whatever credential type the service uses.
 
 <Frame>
-  <img src="/images/platform/agent-vault/service-advanced-options.png" alt="The Credential step of a GitHub service with an X-GitHub-Api-Version custom header, and a substitution that replaces the placeholder the agent sends with the GITHUB_TOKEN variable in headers" />
+  <img src="/images/platform/agent-vault/service-advanced-options.png" alt="The Credential step of a GitHub service with an X-GitHub-Api-Version custom header, and a substitution that replaces a placeholder the agent sends with the real token in headers" />
 </Frame>
 
 Infisical won't save a custom header with the same name as the credential's header, because the proxy would overwrite it with the credential. Infisical also won't save a custom header that the proxy sets itself, such as `Host`, `Content-Length`, or `Connection`.

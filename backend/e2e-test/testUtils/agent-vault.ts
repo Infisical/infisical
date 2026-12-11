@@ -33,6 +33,22 @@ export const markAgentVaultProjectOriginal = async (dto: { orgId: string; projec
   await testDb("projects").where({ id: dto.projectId }).update({ isAgentVaultOriginal: true });
 };
 
+// Variables are being retired: only a project that already has a text variable can add more. This gives a project
+// one, owned by an identity no test signs in as, so it appears in no caller's list and counts against no one's cap.
+// Safe to repeat, as after a test deletes a project's variables.
+export const keepVariablesInUse = async (projectId: string) => {
+  const { orgId } = (await testDb("projects").where({ id: projectId }).first("orgId")) as { orgId: string };
+  const name = `av-variables-in-use-${projectId}`;
+  const owner =
+    ((await testDb("identities").where({ name, orgId }).first("id")) as { id: string } | undefined) ??
+    ((await testDb("identities").insert({ name, orgId }).returning("id")) as { id: string }[])[0];
+  await testDb("agent_vault_variables")
+    // Never read back: no one can see it, so it needs only to satisfy the column check, not to decrypt.
+    .insert({ projectId, identityId: owner.id, key: "IN_USE", type: "text", encryptedValue: Buffer.from("unread") })
+    .onConflict()
+    .ignore();
+};
+
 // The routes that act on a whole project rather than on one row, so they name the project themselves.
 const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/access-bundles",

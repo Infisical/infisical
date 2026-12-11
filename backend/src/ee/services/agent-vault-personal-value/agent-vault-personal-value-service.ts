@@ -397,7 +397,7 @@ export const agentVaultPersonalValueServiceFactory = ({
       const unknown = findVariableKeys(value).find((key) => !idOfKey.has(key));
       if (unknown) {
         throw new BadRequestError({
-          message: `Your ${name(field)} uses ${toVariableReference(unknown)}, but you have no personal variable named '${unknown}'. Add it as a personal variable, or correct the name.`
+          message: `Your ${name(field)} uses ${toVariableReference(unknown)}, but you have no personal variable named '${unknown}'. Correct the name, or enter the value itself.`
         });
       }
     });

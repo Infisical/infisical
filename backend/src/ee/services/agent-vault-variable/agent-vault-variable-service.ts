@@ -26,7 +26,11 @@ import {
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
 import { ownerOf, ownerOrNullOf, TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
-import { AGENT_VAULT_MAX_PERSONAL_VARIABLES, AGENT_VAULT_MAX_VARIABLES } from "../agent-vault/agent-vault-variable-fns";
+import {
+  AGENT_VAULT_MAX_PERSONAL_VARIABLES,
+  AGENT_VAULT_MAX_VARIABLES,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "../agent-vault/agent-vault-variable-fns";
 import {
   describeOauthVariableImportProblem,
   describeOauthVariableSettingsProblem,
@@ -419,6 +423,11 @@ export const agentVaultVariableServiceFactory = ({
         });
       }
     } else {
+      // Variables are being retired: a project that already has a text variable, any owner's, can still add global or
+      // personal ones, so scripts in projects that use them keep working, and no other project starts.
+      if (!(await agentVaultVariableDAL.hasTextVariable(rest.projectId))) {
+        throw new BadRequestError({ message: AGENT_VAULT_VARIABLES_RETIRED_MESSAGE });
+      }
       if (value === undefined) {
         throw new BadRequestError({ message: "A text variable needs a value.", details: { field: "value" } });
       }

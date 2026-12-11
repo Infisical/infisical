@@ -698,6 +698,12 @@ one as `{{KEY}}` in its token, username, password, a custom header value or a su
 one: a host pattern, method or path decides what a service can reach, so it stays literal. An OAuth variable holds a
 sign-in rather than text and is never expanded into a field; see [OAuth variables](#oauth-variables).
 
+- **Variables are being retired, so don't add a new way to create or reference them.** `createVariable` refuses a
+  text variable, global or personal, in a project with no text variable of any owner
+  (`AGENT_VAULT_VARIABLES_RETIRED_MESSAGE`), so only projects that already use them keep adding them. OAuth variables
+  stay open until services cover every OAuth setup they offer. Existing variables, references, edits and deletes must
+  keep working. Messages and UI copy point to entering values on the service or in personal values, never to a
+  variable.
 - **Sealed text names a variable by id, `{{<uuid>}}`, never by key.** The key form exists only at the API
   boundary: a service write maps keys to ids before it seals (`toStoredVariableReferences`), reading the
   primary, since a variable created a moment earlier may not be on a replica yet. So a rename is one row.
