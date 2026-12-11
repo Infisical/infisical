@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, ControllerRenderProps, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
@@ -48,7 +48,7 @@ import {
   useListAgentVaultVariables,
   useSetAgentVaultPersonalValues
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultService, TAgentVaultVariable } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { PersonalOAuthConnection } from "./PersonalOAuthConnection";
 import { SecretInput } from "./service-sheet/CredentialFields";
@@ -59,7 +59,6 @@ import {
   ServiceVariablesContext
 } from "./service-sheet/ServiceVariablesContext";
 import { VariableKeyChips } from "./service-sheet/VariableChips";
-import { VariableFormSheet } from "./VariableFormSheet";
 
 // The fields reuse the service sheet's secret input, which names them as the sheet does: a token or a basic
 // password is `secret`.
@@ -201,20 +200,6 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
 
   // One dialog for every field, settled once it has closed, as in the service sheet.
   const [isRemoveOpen, setIsRemoveOpen] = useState(false);
-  const [newVariableKey, setNewVariableKey] = useState<string | null>(null);
-  const newVariableRequest = useRef<{
-    resolve: (variable: TAgentVaultVariable | null) => void;
-    created: TAgentVaultVariable | null;
-  } | null>(null);
-  const requestVariable = useCallback(
-    (key: string) =>
-      new Promise<TAgentVaultVariable | null>((resolve) => {
-        newVariableRequest.current?.resolve(null);
-        newVariableRequest.current = { resolve, created: null };
-        setNewVariableKey(key);
-      }),
-    []
-  );
   const formValues = formMethods.watch();
   const referencedKeys = fields.flatMap((field) =>
     findVariableReferences(formValues[FORM_FIELD_OF[field]] ?? "")
@@ -225,16 +210,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
     return new Set(referencedKeys.filter((key) => !known.has(key)));
     // Keyed on the joined list, which is new on every render as an array.
   }, [variableKeys, referencedKeys.join(",")]);
-  const ownVariables = useMemo(
-    () => ({
-      missingKeys,
-      storedKeys: NO_STORED_KEYS,
-      requestVariable,
-      localVariables: variables,
-      isLocal: true
-    }),
-    [missingKeys, variables, requestVariable]
-  );
+  const ownVariables = useMemo(() => ({ missingKeys, storedKeys: NO_STORED_KEYS }), [missingKeys]);
 
   const hostPattern = service ? hostPatternOf(service) : null;
   const template = hostPattern ? findTemplateForHostPattern(hostPattern) : undefined;
@@ -396,13 +372,12 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
                               placeholder={
                                 savedFields.has(field)
                                   ? "Leave blank to keep your saved value"
-                                  : "Enter a value or choose a variable"
+                                  : "Enter a value"
                               }
                               isError={Boolean(fieldState.error)}
                               isUntouched={false}
                               hasStoredSecret={false}
                               canBeCleared={false}
-                              canInsertVariable
                             />
                             {savedFields.has(field) && storedKeys.length > 0 && (
                               <FieldDescription className="flex flex-wrap items-center gap-1">
@@ -459,7 +434,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
               <AlertDialogDescription>
                 {isOAuth
                   ? `Until you connect again, your sessions can't reach ${service?.name}.`
-                  : `Until you set them up again, your sessions can't reach ${service?.name}. Your variables are kept.`}
+                  : `Until you set them up again, your sessions can't reach ${service?.name}.${variables?.length ? " Your variables are kept." : ""}`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -477,25 +452,6 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-
-        <VariableFormSheet
-          scope={AgentVaultVariableScope.Personal}
-          isOpen={newVariableKey !== null}
-          onOpenChange={(open) => {
-            if (!open) setNewVariableKey(null);
-          }}
-          initialKey={newVariableKey ?? undefined}
-          onCreated={(variable) => {
-            if (newVariableRequest.current) newVariableRequest.current.created = variable;
-          }}
-          onCloseAutoFocus={(event) => {
-            const request = newVariableRequest.current;
-            if (!request) return;
-            event.preventDefault();
-            newVariableRequest.current = null;
-            request.resolve(request.created);
-          }}
-        />
       </DialogContent>
     </Dialog>
   );

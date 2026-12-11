@@ -2220,6 +2220,19 @@ export type TAgentVaultOauthVariableConnectedEvent = {
   properties: TAgentVaultEventBase & { variableId: string; method: string };
 };
 
+// Backend-owned: a machine identity's request to a variables route that succeeded. Finds the scripts that still read
+// or write variables before they are removed. operation: the route's operationId.
+export type TAgentVaultVariableApiCalledEvent = {
+  event: PostHogEventTypes.AgentVaultVariableApiCalled;
+  properties: TAgentVaultEventBase & { operation: string };
+};
+
+// Backend-owned: a text or personal variable create refused because its project has no text variables.
+export type TAgentVaultVariableCreateRefusedEvent = {
+  event: PostHogEventTypes.AgentVaultVariableCreateRefused;
+  properties: TAgentVaultEventBase & { scope: string };
+};
+
 export type TAgentVaultVariableUpdatedEvent = {
   event: PostHogEventTypes.AgentVaultVariableUpdated;
   properties: TAgentVaultEventBase & {
@@ -2436,6 +2449,8 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultVariableUpdatedEvent
   | TAgentVaultVariableDeletedEvent
   | TAgentVaultOauthVariableConnectedEvent
+  | TAgentVaultVariableApiCalledEvent
+  | TAgentVaultVariableCreateRefusedEvent
   | TAgentVaultSkillCreatedEvent
   | TAgentVaultSkillVersionPublishedEvent
   | TAgentVaultSkillDeletedEvent

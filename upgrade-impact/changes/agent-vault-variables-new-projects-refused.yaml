@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Agent Vault projects without text variables can't add them
+description: "POST /api/v1/agent-vault/variables returns a 400 for a text variable, global or personal, in an Agent Vault project that has no text variables yet. Projects that already have one keep working unchanged, and OAuth variables can still be created anywhere."
+action: "Before upgrading, change scripts that create text variables in new Agent Vault projects to set the value on each service's credential or in personal values instead. See https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables."

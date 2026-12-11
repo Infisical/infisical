@@ -289,6 +289,8 @@ export enum PostHogEventTypes {
   AgentVaultVariableUpdated = "Agent Vault Variable Updated",
   AgentVaultVariableDeleted = "Agent Vault Variable Deleted",
   AgentVaultOauthVariableConnected = "Agent Vault OAuth Variable Connected",
+  AgentVaultVariableApiCalled = "Agent Vault Variable API Called",
+  AgentVaultVariableCreateRefused = "Agent Vault Variable Create Refused",
   AgentVaultSkillCreated = "Agent Vault Skill Created",
   AgentVaultSkillVersionPublished = "Agent Vault Skill Version Published",
   AgentVaultSkillDeleted = "Agent Vault Skill Deleted",

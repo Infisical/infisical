@@ -785,7 +785,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       const missing = keys.find((key) => !idOfKey.has(key));
       if (missing) {
         throw new BadRequestError({
-          message: `${label} uses ${toVariableReference(missing)}, but there's no global variable named '${missing}'. Add it under Variables, or correct the name.`
+          message: `${label} uses ${toVariableReference(missing)}, but there's no global variable named '${missing}'. Correct the name, or enter the value itself.`
         });
       }
       const oauthKey = keys.find((key) => oauthKeys.has(key));
@@ -931,7 +931,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const variable = (await agentVaultVariableDAL.findKeys({ projectId, owner: null })).find((row) => row.key === key);
     if (!variable) {
       throw new BadRequestError({
-        message: `There's no global variable named '${key}'. Add it under Variables as an OAuth variable, or correct the name.`,
+        message: `There's no global variable named '${key}'. Create it as an OAuth variable first, or correct the name.`,
         details: { field: "credential.variable" }
       });
     }

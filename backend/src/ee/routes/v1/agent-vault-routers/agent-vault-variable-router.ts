@@ -1,11 +1,15 @@
 import { z } from "zod";
 
 import { AgentVaultVariableScope, AgentVaultVariableType } from "@app/ee/services/agent-vault/agent-vault-enums";
-import { AGENT_VAULT_VARIABLE_KEY_MAX_LENGTH } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
+import {
+  AGENT_VAULT_VARIABLE_KEY_MAX_LENGTH,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "@app/ee/services/agent-vault/agent-vault-variable-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
-import { AuthMode } from "@app/lib/auth/actor-types";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { BadRequestError } from "@app/lib/errors";
 import { readLimit, secretsLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { addNoCacheHeaders } from "@app/server/lib/caching";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
@@ -32,16 +36,31 @@ import {
 
 const AGENT_VAULT_LIST_MAX_KEYS = 100;
 
+const RETIRING =
+  "Variables are being retired: enter values directly in services instead. See [Moving off variables](https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables).";
+
 export const registerAgentVaultVariableRouter = async (server: FastifyZodProvider) => {
+  // Counts every successful call a machine identity makes here, reads included, to find the scripts that still use
+  // variables before they are removed.
+  server.addHook("onResponse", async (req, reply) => {
+    if (reply.statusCode >= 400 || req.actor?.type !== ActorType.IDENTITY) return;
+    const { operationId } = (req.routeOptions.schema ?? {}) as { operationId?: string };
+    if (!operationId) return;
+    emitAgentVaultTelemetry(server.services.telemetry, req, {
+      event: PostHogEventTypes.AgentVaultVariableApiCalled,
+      properties: { operation: operationId }
+    });
+  });
+
   server.route({
     method: "GET",
     url: "/",
     config: { rateLimit: readLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "listAgentVaultVariables",
-      description:
-        "List the Agent Vault variables you can see: your own personal ones, and the global ones if you're an admin",
+      description: `List the Agent Vault variables you can see: your own personal ones, and the global ones if you're an admin. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       querystring: z.object({
         projectId: AgentVaultProjectIdSchema,
@@ -86,9 +105,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "createAgentVaultVariable",
-      description:
-        "Create a global variable, or a personal one of your own. An OAuth variable is always global and starts out not connected, unless it is created with `tokens`. Send `signIn` to also start a sign-in.",
+      description: `Create a global variable, or a personal one of your own. An OAuth variable is always global and starts out not connected, unless it is created with \`tokens\`. Send \`signIn\` to also start a sign-in. A project with no text variables can't add text or personal ones. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       body: AgentVaultCreateVariableBodySchema,
       response: {
@@ -103,11 +122,21 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     handler: async (req) => {
       const { projectId: requestedProjectId, ...body } = req.body;
       const projectId = await resolveRequestedProjectId(req, requestedProjectId, "body");
-      const { variable, connected, signIn, signInError } = await server.services.agentVaultVariable.createVariable({
-        projectId,
-        ctx: actorContext(req),
-        ...body
-      });
+      const { variable, connected, signIn, signInError } = await server.services.agentVaultVariable
+        .createVariable({
+          projectId,
+          ctx: actorContext(req),
+          ...body
+        })
+        .catch((error: unknown) => {
+          if (error instanceof BadRequestError && error.message === AGENT_VAULT_VARIABLES_RETIRED_MESSAGE) {
+            emitAgentVaultTelemetry(server.services.telemetry, req, {
+              event: PostHogEventTypes.AgentVaultVariableCreateRefused,
+              properties: { scope: body.scope }
+            });
+          }
+          throw error;
+        });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -141,8 +170,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "updateAgentVaultVariable",
-      description: "Update a global variable, or a personal one of your own",
+      description: `Update a global variable, or a personal one of your own. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       params: z.object({
         variableId: z.string().uuid().describe(AGENT_VAULT.VARIABLE.variableId)
@@ -206,9 +236,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "createAgentVaultVariableAuthorization",
-      description:
-        "Start a sign-in for an OAuth variable and get the link to send the user to. The link works for 10 minutes, and only the caller who made it can complete it. When the variable needs more settings first, `authorization` is null and the response says which.",
+      description: `Start a sign-in for an OAuth variable and get the link to send the user to. The link works for 10 minutes, and only the caller who made it can complete it. When the variable needs more settings first, \`authorization\` is null and the response says which. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       params: z.object({
         variableId: z.string().uuid().describe(AGENT_VAULT.VARIABLE.variableId)
@@ -240,9 +270,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "completeAgentVaultVariableAuthorization",
-      description:
-        "Finish a sign-in for an OAuth variable with what the provider's redirect carried, and store its tokens on the variable. Only the caller who started the sign-in can finish it. Completing one that already finished returns the variable again. A provider refusal or a mismatch is a 400 with the reason, a missing or expired sign-in a 404, and a sign-in being completed, or for settings changed since it started, a 409.",
+      description: `Finish a sign-in for an OAuth variable with what the provider's redirect carried, and store its tokens on the variable. Only the caller who started the sign-in can finish it. Completing one that already finished returns the variable again. A provider refusal or a mismatch is a 400 with the reason, a missing or expired sign-in a 404, and a sign-in being completed, or for settings changed since it started, a 409. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       params: z.object({
         variableId: z.string().uuid().describe(AGENT_VAULT.VARIABLE.variableId)
@@ -278,9 +308,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: writeLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "deleteAgentVaultVariable",
-      description:
-        "Delete a global variable, or a personal one of your own. A variable in use, by a service or by your personal values, can't be deleted.",
+      description: `Delete a global variable, or a personal one of your own. A variable in use, by a service or by your personal values, can't be deleted. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       params: z.object({
         variableId: z.string().uuid().describe(AGENT_VAULT.VARIABLE.variableId)
@@ -329,9 +359,9 @@ export const registerAgentVaultVariableRouter = async (server: FastifyZodProvide
     config: { rateLimit: secretsLimit },
     schema: {
       hide: false,
+      deprecated: true,
       operationId: "getAgentVaultVariableValue",
-      description:
-        "Get the value of a global text variable, or a personal one of your own. An OAuth variable's tokens are never returned, so asking for one is a 400.",
+      description: `Get the value of a global text variable, or a personal one of your own. An OAuth variable's tokens are never returned, so asking for one is a 400. ${RETIRING}`,
       tags: [ApiDocsTags.AgentVaultVariables],
       params: z.object({
         variableId: z.string().uuid().describe(AGENT_VAULT.VARIABLE.variableId)

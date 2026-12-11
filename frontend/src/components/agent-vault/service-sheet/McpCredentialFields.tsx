@@ -210,7 +210,7 @@ export const McpCredentialFields = ({
                     field={field}
                     label="Token"
                     ariaLabel="Token"
-                    placeholder="Enter the token, or type {{"
+                    placeholder="Enter the token"
                     isError={Boolean(fieldState.error)}
                     isUntouched={secret === UNCHANGED_SECRET}
                     hasStoredSecret={hasStoredSecret}
