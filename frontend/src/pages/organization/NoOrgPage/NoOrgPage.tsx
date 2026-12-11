@@ -8,6 +8,11 @@ import { CreateOrgModal } from "@app/components/organization/CreateOrgModal";
 import { PageTitle } from "@app/components/PageTitle";
 import { PageLoader } from "@app/components/v3";
 import {
+  clearCreatedOrganizationListCache,
+  prepareCreatedOrganizationMfaHandoff
+} from "@app/helpers/organizationCreation";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
+import {
   fetchOrganizations,
   organizationKeys,
   useCreateOrg,
@@ -38,7 +43,7 @@ export const NoOrgPage = () => {
   const queryClient = useQueryClient();
 
   const { mutateAsync: createOrg } = useCreateOrg({ invalidate: false });
-  const { mutateAsync: selectOrg } = useSelectOrganization();
+  const { mutateAsync: selectOrg } = useSelectOrganization({ deferLoginRedirect: true });
 
   // Guards against React strict-mode's double-invoke (and re-renders) creating two orgs.
   const hasRun = useRef(false);
@@ -72,9 +77,21 @@ export const NoOrgPage = () => {
       }
 
       try {
-        await selectOrg({ organizationId: organization.id });
+        const result = await selectOrg({ organizationId: organization.id });
+        if (result.isMfaEnabled) {
+          navigate({
+            to: "/login/select-organization",
+            search: prepareCreatedOrganizationMfaHandoff(queryClient, organization.id, result)
+          });
+          return;
+        }
 
         localStorage.setItem("orgData.id", organization.id);
+        const continuation = consumeLoginRedirectUrl(organization.id);
+        if (continuation) {
+          window.location.assign(continuation);
+          return;
+        }
 
         navigate({
           to: "/organizations/$orgId/projects",
@@ -89,6 +106,7 @@ export const NoOrgPage = () => {
           type: "error"
         });
         await queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
+        clearCreatedOrganizationListCache(queryClient);
         navigate({ to: "/login/select-organization" });
       } finally {
         sessionStorage.removeItem(CREATION_STARTED_KEY);

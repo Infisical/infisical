@@ -5,12 +5,13 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { toast } from "@infisical/cipher/ui/sonner";
-import { useNavigate, useRouteContext, useRouter, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { addSeconds, format, formatISO } from "date-fns";
 
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
+import { resolveOrganizationLoginNavigation } from "@app/helpers/sessionStorage";
 import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
@@ -199,7 +200,6 @@ const SelectOrgView = ({
 
 const LiveSelectOrg = () => {
   const navigate = useNavigate();
-  const router = useRouter();
   const search = useSearch({ from: ROUTE_ID });
   const { autoSelectErrorMessage } = useRouteContext({ from: ROUTE_ID });
   const {
@@ -216,7 +216,7 @@ const LiveSelectOrg = () => {
   const mfaOrgInfo = useRef<{ rootOrg: TOrgWithSubOrgs; subOrgId?: string } | null>(null);
 
   const { data: orgs, isPending: orgsLoading } = useGetOrganizationsWithSubOrgs();
-  const selectOrg = useSelectOrganization();
+  const selectOrg = useSelectOrganization({ deferLoginRedirect: true });
   const { data: user, isPending: userLoading } = useGetUser();
   const logout = useLogoutUser();
 
@@ -266,10 +266,16 @@ const LiveSelectOrg = () => {
       return;
     }
 
-    await router.invalidate();
     const { token, isMfaEnabled, mfaMethod } = result;
+    const navigation = resolveOrganizationLoginNavigation({
+      organizationId: targetOrgId,
+      isMfaEnabled,
+      callbackPort,
+      needsFactorSetup,
+      redirectTo
+    });
 
-    if (isMfaEnabled) {
+    if (navigation.kind === "mfa") {
       SecurityClient.setMfaToken(token);
       if (mfaMethod) setRequiredMfaMethod(mfaMethod);
       setShouldShowMfa(true);
@@ -277,7 +283,7 @@ const LiveSelectOrg = () => {
       return;
     }
 
-    if (callbackPort) {
+    if (navigation.kind === "cli") {
       let error: string | null = null;
       if (!user?.email) error = "User email not found";
       if (!token) error = "No token found";
@@ -292,7 +298,7 @@ const LiveSelectOrg = () => {
           data: window.btoa(
             JSON.stringify({ JTWToken: token, email: user?.email, privateKey: "" })
           ),
-          callbackPort
+          callbackPort: navigation.callbackPort
         })
       );
       setAuthToken(token);
@@ -302,15 +308,19 @@ const LiveSelectOrg = () => {
 
     setAuthToken(token);
     toast.success("Successfully logged in");
-    if (needsFactorSetup) {
+    if (navigation.kind === "factor-setup") {
       navigate({ to: "/personal-settings", search: { selectedTab: "authentication" } });
       return;
     }
-    if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
-      navigate({ href: toV4Href(redirectTo) });
+    if (navigation.kind === "explicit") {
+      navigate({ href: toV4Href(navigation.href) });
       return;
     }
     localStorage.setItem("orgData.id", targetOrgId);
+    if (navigation.kind === "continuation") {
+      window.location.assign(navigation.href);
+      return;
+    }
     navigate({ to: v4Path("/organizations/$orgId/projects"), params: { orgId: targetOrgId } });
   };
 

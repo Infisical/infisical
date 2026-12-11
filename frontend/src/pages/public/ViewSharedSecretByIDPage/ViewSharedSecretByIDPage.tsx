@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { AxiosError } from "axios";
-import { addSeconds, formatISO } from "date-fns";
 
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { Card, CardContent, CardHeader, CardTitle, PageLoader } from "@app/components/v3";
-import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { storeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   useAccessSharedSecret,
   useGetSharedSecretBranding,
@@ -106,13 +105,7 @@ export const ViewSharedSecretByIDPage = () => {
   // Redirect to login for org-restricted secrets when not authenticated
   useEffect(() => {
     if (isUnauthorized && !isInvalidCredential) {
-      sessionStorage.setItem(
-        SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-        JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 60)),
-          data: window.location.href
-        })
-      );
+      storeLoginRedirectUrl();
 
       createNotification({
         type: "info",
