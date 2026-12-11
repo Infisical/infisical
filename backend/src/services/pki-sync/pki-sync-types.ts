@@ -1,9 +1,12 @@
 import { Job } from "bullmq";
 
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import { QueueJobs } from "@app/queue";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
+import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { ResourceMetadataDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
@@ -365,3 +368,11 @@ export type TPkiSyncRemoveCertificatesDTO = Job<
   void,
   QueueJobs.PkiSyncRemoveCertificates
 >;
+
+// What a check needs to read a linked certificate's private key, as a sync run does.
+export type TPkiSyncCertificateKeyDeps = {
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "primaryNode">;
+  certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
+};

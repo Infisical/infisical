@@ -1,6 +1,7 @@
 import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
@@ -23,23 +24,38 @@ export enum HostCommandVariable {
   CertificateFiles = "certificateFiles",
   CommonName = "commonName",
   ExportPassword = "exportPassword",
-  Pkcs12Password = "pkcs12Password"
+  Pkcs12Password = "pkcs12Password",
+  Thumbprint = "thumbprint"
 }
 
 const SINGLE_CERTIFICATE_HOST_COMMAND_VARIABLES: HostCommandVariable[] = [
   HostCommandVariable.CertificatePath,
-  HostCommandVariable.CommonName
+  HostCommandVariable.CommonName,
+  HostCommandVariable.Thumbprint
 ];
+
+// The SHA-1 thumbprint Windows shows for a certificate, in uppercase hex.
+export const getCertificateThumbprint = (certificatePem: string) =>
+  new crypto.nativeCrypto.X509Certificate(certificatePem).fingerprint.split(":").join("").toUpperCase();
+
+export const findCertificateThumbprint = (certificatePem: string | undefined) => {
+  try {
+    return certificatePem ? getCertificateThumbprint(certificatePem) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export type THostCommandContext = {
   certificatePath?: string;
   commonName?: string;
+  thumbprint?: string;
   certificateDirectory: string;
   certificateFiles: string[];
   pkcs12Password?: string;
 };
 
-export type THostCommandCertificate = { paths: string[]; commonName?: string };
+export type THostCommandCertificate = { paths: string[]; commonName?: string; thumbprint?: string };
 
 export const HOST_COMMAND_MAX_LENGTH = 8192;
 
@@ -101,7 +117,8 @@ export const formatHostCommandVariables = (variables: string[]): string =>
 const CERTIFICATE_DEPENDENT_HOST_COMMAND_VARIABLES: HostCommandVariable[] = [
   HostCommandVariable.CertificatePath,
   HostCommandVariable.CertificateFiles,
-  HostCommandVariable.CommonName
+  HostCommandVariable.CommonName,
+  HostCommandVariable.Thumbprint
 ];
 
 export const findCertificateDependentHostCommandVariables = (command?: string): HostCommandVariable[] => {
@@ -129,8 +146,11 @@ export const buildHostCommandContext = (args: {
   certificates: THostCommandCertificate[];
   certificateFiles?: string[];
   pkcs12Password?: string;
+  // Variables the destination's command schema rejects, so the error never suggests them.
+  unavailableVariables?: HostCommandVariable[];
 }): THostCommandContext => {
-  const { kind, command, destinationDirectory, certificates, certificateFiles, pkcs12Password } = args;
+  const { kind, command, destinationDirectory, certificates, certificateFiles, pkcs12Password, unavailableVariables } =
+    args;
 
   const singleCertificateVariables = findSingleCertificateHostCommandVariables(command);
   if (certificates.length > 1 && singleCertificateVariables.length > 0) {
@@ -140,7 +160,11 @@ export const buildHostCommandContext = (args: {
         singleCertificateVariables
       )}. A variable that names one certificate cannot be resolved for a run that ${delivered} ${
         certificates.length
-      } certificates. Narrow this sync's filters to one certificate, or use {{certificateFiles}} instead.`,
+      } certificates. Narrow this sync's filters to one certificate${
+        unavailableVariables?.includes(HostCommandVariable.CertificateFiles)
+          ? ""
+          : ", or use {{certificateFiles}} instead"
+      }.`,
       shouldRetry: false
     });
   }
@@ -150,6 +174,7 @@ export const buildHostCommandContext = (args: {
   return {
     certificatePath: onlyCertificate?.paths[0],
     commonName: onlyCertificate?.commonName,
+    thumbprint: onlyCertificate?.thumbprint,
     certificateDirectory: destinationDirectory,
     certificateFiles: certificateFiles ?? certificates.flatMap((certificate) => certificate.paths),
     pkcs12Password
@@ -178,7 +203,8 @@ export const renderHostCommandContext = (
       [HostCommandVariable.CertificateFiles, context.certificateFiles.join("\n")],
       [HostCommandVariable.CommonName, context.commonName],
       [HostCommandVariable.ExportPassword, context.pkcs12Password],
-      [HostCommandVariable.Pkcs12Password, context.pkcs12Password]
+      [HostCommandVariable.Pkcs12Password, context.pkcs12Password],
+      [HostCommandVariable.Thumbprint, context.thumbprint]
     ]),
     toShellLiteral
   );

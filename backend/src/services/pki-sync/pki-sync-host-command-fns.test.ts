@@ -4,9 +4,12 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { PkiSyncStatus } from "./pki-sync-enums";
 import {
+  buildHostCommandContext,
+  findCertificateThumbprint,
   HOST_COMMAND_TIMEOUT_MS,
   HostCommandFailure,
   HostCommandKind,
+  renderHostCommandContext,
   runHostCommand
 } from "./pki-sync-host-command-fns";
 
@@ -57,5 +60,35 @@ describe("runHostCommand classifies refusals", () => {
 
     expect(result.failure).toBe(HostCommandFailure.Rejected);
     expect(result.timedOut).toBe(false);
+  });
+});
+
+describe("{{thumbprint}}", () => {
+  test("is the delivered certificate's SHA-1 thumbprint in uppercase hex, and names one certificate", () => {
+    const context = buildHostCommandContext({
+      kind: HostCommandKind.PostSync,
+      command: "Set-RdpCertificate {{thumbprint}}",
+      destinationDirectory: "/etc/ssl",
+      certificates: [{ paths: ["/etc/ssl/a.pem"], thumbprint: "AB".repeat(20) }]
+    });
+    expect(renderHostCommandContext("Set-RdpCertificate {{thumbprint}}", context, (value) => `'${value}'`)).toBe(
+      `Set-RdpCertificate '${"AB".repeat(20)}'`
+    );
+    expect(() =>
+      buildHostCommandContext({
+        kind: HostCommandKind.PostSync,
+        command: "Set-RdpCertificate {{thumbprint}}",
+        destinationDirectory: "/etc/ssl",
+        certificates: [
+          { paths: ["/etc/ssl/a.pem"], thumbprint: "AB".repeat(20) },
+          { paths: ["/etc/ssl/b.pem"], thumbprint: "CD".repeat(20) }
+        ]
+      })
+    ).toThrow(/\{\{thumbprint\}\}/);
+  });
+
+  test("is left out for a certificate that can't be read", () => {
+    expect(findCertificateThumbprint("not a certificate")).toBeUndefined();
+    expect(findCertificateThumbprint(undefined)).toBeUndefined();
   });
 });

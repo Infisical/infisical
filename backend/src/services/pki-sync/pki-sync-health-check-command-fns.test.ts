@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { BadRequestError } from "@app/lib/errors";
 
-import { PkiSyncStatus } from "./pki-sync-enums";
+import { PkiSync, PkiSyncStatus } from "./pki-sync-enums";
 import { PemCertificateExtension, PkiSyncExportFormat } from "./pki-sync-export-fns";
 import {
   applyHealthCheckCommandUpdate,
@@ -455,8 +455,27 @@ describe("applyHealthCheckCommandUpdate", () => {
 
 describe("assertHealthCheckCommandIsTestable", () => {
   test.each(["{{exportPassword}}", "{{pkcs12Password}}"])("rejects %s because tests have no password", (variable) => {
-    expect(() => assertHealthCheckCommandIsTestable({ healthCheckCommand: `test -n ${variable}` })).toThrow(
-      BadRequestError
+    expect(() =>
+      assertHealthCheckCommandIsTestable({ healthCheckCommand: `test -n ${variable}` }, PkiSync.LinuxServer)
+    ).toThrow(BadRequestError);
+  });
+
+  test("suggests {{certificateDirectory}} when a sync with no certificates can use it", () => {
+    expect(() =>
+      assertHealthCheckCommandIsTestable({ healthCheckCommand: "test -n {{commonName}}" }, PkiSync.LinuxServer)
+    ).toThrow(
+      "A test cannot resolve {{commonName}} because this sync has no certificates to resolve them against. Link at least one certificate to the sync, or use {{certificateDirectory}} instead."
+    );
+  });
+
+  test("does not suggest {{certificateDirectory}} to a destination that rejects it", () => {
+    expect(() =>
+      assertHealthCheckCommandIsTestable(
+        { healthCheckCommand: "Write-Output {{commonName}}" },
+        PkiSync.WindowsCertificateStore
+      )
+    ).toThrow(
+      "A test cannot resolve {{commonName}} because this sync has no certificates to resolve them against. Link at least one certificate to the sync."
     );
   });
 });

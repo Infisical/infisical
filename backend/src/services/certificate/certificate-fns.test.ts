@@ -25,6 +25,7 @@ import {
   normalizeThumbprint,
   parseCertificateBody,
   parsePemCertificateChain,
+  Pkcs12KeyEncryption,
   resolveCertificateStatus,
   resolveCurrentCertificateStatus
 } from "./certificate-fns";
@@ -792,6 +793,66 @@ describe("generatePkcs12FromCertificate", () => {
 
     expect((await readWithPkijs(pfx, PASSWORD)).decryptKeyWithOpenSsl()).toEqual(leaf.pkcs8);
     await expect(readWithPkijs(pfx, "Wrong-Password-1")).rejects.toThrow();
+  });
+
+  test("encrypts the key with 3DES when asked, for Windows Server 2016 and earlier, and changes nothing else", async () => {
+    const ca = await makeCa("ec");
+    const leaf = await issueRsaLeaf(ca);
+    const params = {
+      certificate: leaf.pem,
+      certificateChain: ca.pem,
+      privateKey: leaf.privateKey,
+      password: PASSWORD,
+      alias: "leaf"
+    };
+
+    const pfxBytes = await generatePkcs12FromCertificate({ ...params, keyEncryption: Pkcs12KeyEncryption.TripleDes });
+
+    const legacy = await readWithPkijs(pfxBytes, PASSWORD);
+    expect(legacy.shroudedKey.encryptionAlgorithm.algorithmId, "pbeWithSHAAnd3-KeyTripleDES-CBC").toBe(
+      "1.2.840.113549.1.12.1.3"
+    );
+    const pbeParams = legacy.shroudedKey.encryptionAlgorithm.algorithmParams as asn1js.Sequence;
+    const [salt, iterations] = pbeParams.valueBlock.value as [asn1js.OctetString, asn1js.Integer];
+    expect(salt.valueBlock.valueHexView.byteLength).toBe(8);
+    expect(iterations.valueBlock.valueDec).toBe(2048);
+    expect(legacy.pfx.macData?.mac.digestAlgorithm.algorithmId).toBe(pkijs.id_sha1);
+    expect(legacy.pfx.macData?.iterations).toBe(2048);
+    expect(legacy.decryptKeyWithOpenSsl()).toEqual(leaf.pkcs8);
+
+    const current = await readWithPkijs(await generatePkcs12FromCertificate(params), PASSWORD);
+    expect(current.shroudedKey.encryptionAlgorithm.algorithmId).toBe("1.2.840.113549.1.5.13");
+    expect(legacy.certificateDers).toEqual([derOf(leaf.pem), derOf(ca.pem)]);
+    expect(legacy.certificateDers).toEqual(current.certificateDers);
+    expect(legacy.keyLocalKeyId).toEqual(current.keyLocalKeyId);
+    expect(legacy.keyFriendlyName).toBe("leaf");
+  });
+
+  test("a 3DES key bag and its MAC both take the password from node-forge, so a password UTF-8 can't carry still opens it", async () => {
+    const ca = await makeCa("rsa");
+    const leaf = await issueRsaLeaf(ca);
+    const password = "Passw0rd-\ud800-€";
+
+    const pfx = await generatePkcs12FromCertificate({
+      certificate: leaf.pem,
+      certificateChain: "",
+      privateKey: leaf.privateKey,
+      password,
+      alias: "",
+      keyEncryption: Pkcs12KeyEncryption.TripleDes
+    });
+
+    const p12 = forge.pkcs12.pkcs12FromAsn1(
+      forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary"))),
+      true,
+      password
+    );
+    const forgeKey = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[
+      forge.pki.oids.pkcs8ShroudedKeyBag
+    ]?.[0].key as forge.pki.rsa.PrivateKey;
+    expect(createPrivateKey(forge.pki.privateKeyToPem(forgeKey)).export({ format: "der", type: "pkcs8" })).toEqual(
+      leaf.pkcs8
+    );
   });
 
   test("can be read by node-forge when the password has an unpaired surrogate, which UTF-8 can't carry", async () => {
