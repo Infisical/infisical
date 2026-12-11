@@ -127,6 +127,11 @@ If your server has iLO 7, use a Redfish connection, because Infisical can't rota
                 Then select **Continue**.
             </Step>
             <Step>
+                Under **Alerts**, choose who Infisical notifies if a scheduled rotation fails after all of its retries. The [failure alert](/documentation/platform/secret-rotation/overview#get-alerted-when-a-rotation-fails) is on by default and emails the project's admins. To also notify Slack, a webhook, or PagerDuty, select **Add channel**. A manual rotation that fails shows its error right away and doesn't send an alert.
+
+                Then select **Continue**.
+            </Step>
+            <Step>
                 Review your HP iLO Local Account Rotation configuration, then select **Create secret rotation**.
 
                 ![Review and Create](/images/secret-rotations-v2/hp-ilo-local-account/hp-ilo-local-account-confirm.png)

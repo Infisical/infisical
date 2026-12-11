@@ -64,11 +64,13 @@ description: "Learn how to automatically rotate LiteLLM API keys."
         - **Name** – A slug-friendly name for this rotation configuration.
         - **Description** (optional) – Notes about this rotation.
 
-        7. Review your configuration, then click **Create Secret Rotation**.
+        7. On the **Alerts** step, choose who Infisical notifies if a scheduled rotation fails after all of its retries, then click **Continue**. The [failure alert](/documentation/platform/secret-rotation/overview#get-alerted-when-a-rotation-fails) is on by default and emails the project's admins. To also notify Slack, a webhook, or PagerDuty, select **Add channel**. A manual rotation that fails shows its error right away and doesn't send an alert.
+
+        8. Review your configuration, then click **Create Secret Rotation**.
 
         ![Rotation Review](/images/secret-rotations-v2/litellm/step-6.png)
 
-        8. Your **LiteLLM API Key** rotation is created. The current API key is available as a secret at the mapped path. Rotations will create a new key, switch the active secret to it, then revoke the previous key for zero-downtime rotation.
+        9. Your **LiteLLM API Key** rotation is created. The current API key is available as a secret at the mapped path. Rotations will create a new key, switch the active secret to it, then revoke the previous key for zero-downtime rotation.
 
         ![Rotation Created](/images/secret-rotations-v2/litellm/step-7.png)
     </Tab>
