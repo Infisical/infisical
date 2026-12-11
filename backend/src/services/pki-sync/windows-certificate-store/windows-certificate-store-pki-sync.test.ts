@@ -201,7 +201,7 @@ describe("Windows Server Certificate Store scripts", () => {
     expect(end).toBeGreaterThan(start);
     const putBack = install.slice(start, end);
     expect(putBack).toContain("Remove-WebBinding");
-    expect(putBack).toContain("'delete', 'sslcert'");
+    expect(putBack).toContain("$r = Remove-SslEntry $s.Key");
     expect(putBack).toMatch(/Set-SslCertificate \S+ \$s\.Previous\.Thumb/);
 
     const outside = [
@@ -210,12 +210,19 @@ describe("Windows Server Certificate Store scripts", () => {
       buildStoreRemoveScript({ retire: [{ thumbprint: "A".repeat(40), store: "My" }], server: "guid|web-01" })
     ].join("\n");
     const forbidden: [string, RegExp][] = [
-      ["unbind", /Remove-WebBinding|Clear-WebConfiguration|IIS:\\SslBindings|'delete', 'sslcert'|delete sslcert/i],
+      ["unbind", /Remove-WebBinding|Clear-WebConfiguration|IIS:\\SslBindings|Remove-SslEntry \$/i],
       ["restore", /Set-SslCertificate \S+ \$\w+\.Previous|Set-SslCertificate \S+ \$(?!Thumb\b)\w+ /],
       ["revoke", /RemoveAccessRule|PurgeAccessRules|SetAccessRuleProtection|icacls[^\n]*\/remove/i],
       ["rename", /\$(?!cert\b)\w+(\[\d+\])?\.FriendlyName\s*=/]
     ];
     expect(forbidden.filter(([, pattern]) => pattern.test(outside)).map(([name]) => name)).toEqual([]);
+    // HTTP.sys deletes an entry only in Remove-SslEntry, and in Set-SslCertificate where Windows Server 2016 sets it
+    // again straight after.
+    const deletes = [...install.matchAll(/\$HxApi::Delete\(/g)].map((match) => match.index ?? 0);
+    expect(deletes).toHaveLength(2);
+    expect(deletes[0]).toBeGreaterThan(install.indexOf("function Set-SslCertificate("));
+    expect(deletes[1]).toBeGreaterThan(install.indexOf("function Remove-SslEntry("));
+    expect(deletes[1]).toBeLessThan(install.indexOf("function Get-HttpsBindingsByEntry"));
   });
 
   test("passes every input as one JSON literal, with quotes doubled", () => {
@@ -242,7 +249,7 @@ describe("Windows Server Certificate Store scripts", () => {
     expect(script.length).toBeLessThan(WINDOWS_RUN_COMMAND_MAX_CHARS);
   });
 
-  test("bounds every wait in the verify step, so the rollback runs before the Gateway's 90-second limit", () => {
+  test("bounds every wait in the verify step, so the rollback runs inside the command's 90-second budget", () => {
     const script = buildStoreInstallScript(installInput);
     expect(script).toContain(".Wait(3000)");
     expect(script).toContain("$stream.ReadTimeout = 3000");
@@ -259,24 +266,25 @@ describe("Windows Server Certificate Store scripts", () => {
         1
     ).toBe(2);
     expect(script).toContain("$created = $true\n$PutBackSeconds += 2\n");
-    expect(script).toContain("if (-not $same) { $PutBackSeconds += 1.5 }\nif ($RunClock.Elapsed.TotalSeconds");
+    expect(script).toContain("if (-not $same) { $PutBackSeconds += 0.25 }\nif ($RunClock.Elapsed.TotalSeconds");
     expect(script).toContain("{ throw $OutOfTime }\nif ($same) { continue }");
     expect(script).not.toContain("$tcp.Connect(");
   });
 
-  test("stops switching and checking while putting back every binding it switched still ends inside the Gateway's limit", () => {
-    // The slowest each step took on a Windows Server 2025 server with two vCPUs, one of them busy with another
-    // process: an empty command through the Gateway, a switch (netsh update and show), the steps before a switch's
-    // check (Get-WebBinding, New-WebBinding, netsh show), one check (0.5 s pause, 3 s connect, 3 s read), and the
-    // put-back of an entry (netsh update and show) and of a binding the run created (Remove-WebBinding).
+  test("stops switching and checking while putting back every binding it switched still ends inside the command's budget", () => {
+    // The slowest each step took on a Windows Server 2025 server with two vCPUs: an empty command through the Gateway,
+    // a switch (an HTTP Server API update), the steps before a switch's check (Get-WebBinding, New-WebBinding and an
+    // entry read, measured with netsh show in place of the read, which the API does in 0.04 s), one check (0.5 s
+    // pause, 3 s connect, 3 s read), and the put-back of an entry (an update and the read that checks it) and of a
+    // binding the run created (Remove-WebBinding). The netsh and IIS steps ran with one vCPU busy.
     const measured = {
       startup: 6.85,
       report: 1,
-      switchEntry: 1.07,
+      switchEntry: 0.056,
       beforeCheck: 1.11,
       newBinding: 0.48,
       check: 6.5,
-      putBackEntry: 1.07,
+      putBackEntry: 0.097,
       putBackBinding: 1.38
     };
     const limit = WINDOWS_STORE_COMMAND_TIMEOUT_MS / 1000;
@@ -332,6 +340,18 @@ describe("Windows Server Certificate Store scripts", () => {
     );
     const worst = cases.reduce((a, b) => (b.end > a.end ? b : a));
     expect(worst.end, worst.at).toBeLessThanOrEqual(limit);
+  });
+
+  test("the put-back allowance alone never stops a run with as many existing bindings as the settings accept", () => {
+    const script = buildStoreInstallScript(installInput);
+    const deadline = Number(/\$Deadline = (\d+)/.exec(script)?.[1]);
+    // Each allowance covers the measured put-back of an entry (an update and its read, 0.097 s) more than twice over.
+    expect(WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS).toBeGreaterThanOrEqual(2 * 0.097);
+    expect(WINDOWS_STORE_PUT_BACK_BINDING_SECONDS).toBeGreaterThanOrEqual(1.38);
+    // Every binding the settings accept, switched, leaves most of the deadline for switching and checking them.
+    expect(WINDOWS_CERTIFICATE_STORE_MAX_BINDINGS * WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS).toBeLessThanOrEqual(
+      deadline / 4
+    );
   });
 
   test("the key command reads the build before its input, and creates a key only on Windows Server 2016 or later", () => {
@@ -465,12 +485,23 @@ describe("Windows Server Certificate Store scripts", () => {
     );
   });
 
-  test("netsh output the script can't read stops the run instead of counting as no bindings", () => {
+  test("an HTTP.sys read that fails stops the run instead of counting as no bindings", () => {
     const remove = buildStoreRemoveScript({ retire: [] });
-    expect(remove).toContain(
-      "if ($r.Code -ne 0 -or $entries.Count -ne [regex]::Matches($r.Out, $HashLine).Count) { throw $UnreadableBindings }"
-    );
-    expect(remove).toContain("if (-not $entry -and $r.Out -match $HashLine) { throw $UnreadableBindings }");
+    const read = remove.slice(remove.indexOf("function Get-HxRecord("), remove.indexOf("function Read-HxEntry("));
+    // Only ERROR_FILE_NOT_FOUND (no such entry) and ERROR_NO_MORE_ITEMS (the end of the list) read as no entry.
+    expect(read).toContain("if ($r -eq 2 -or $r -eq 259) { return }");
+    expect(read).toContain("if ($r) { throw ('The HTTPS bindings could not be read from HTTP.sys: '");
+    expect(read.match(/\breturn\b/g)).toHaveLength(1);
+  });
+
+  test("an entry without a certificate hash reads as none, and every entry carries the fields the checks compare", () => {
+    const remove = buildStoreRemoveScript({ retire: [] });
+    const read = remove.slice(remove.indexOf("function Read-HxEntry("), remove.indexOf("function Get-AllSslEntries"));
+    expect(read).toContain("$n = $HxM::ReadInt32($o, $p)\nif (-not $n) { return }");
+    ["Key = ", "Thumb = ", "Store = $store", "AppId = ", "Raw = $o"].forEach((field) => expect(read).toContain(field));
+    expect(read).toContain("if (-not $store) { $store = 'My' }");
+    // Only the two kinds of entry an IIS binding uses are read; a Centralized Certificate Store entry has no hash.
+    expect(remove).toContain("foreach ($kind in 'ipport', 'hostnameport') {");
   });
 
   test("the install script reads every HTTP.sys entry only to check the bindings", () => {
@@ -537,7 +568,7 @@ describe("Windows Server Certificate Store scripts", () => {
     const install = buildStoreInstallScript(installInput);
     expect(install).toContain("$previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName");
     expect(install).toContain("Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store");
-    expect(install).toContain("('certstorename=' + $CertStore)");
+    expect(install).toContain("if ($Previous.Store -ne $CertStore) {");
     const remove = buildStoreRemoveScript({ retire: [] });
     expect(remove).toContain("$_.Thumb -eq $r.thumbprint -and $_.Store -eq $r.store");
   });
@@ -736,54 +767,95 @@ describe("Windows Server Certificate Store copies a certificate that can't insta
 });
 
 describe("Windows Server Certificate Store HTTP.sys settings", () => {
-  const settingDefaults: [string, string, string][] = [
-    ["Verify Client Certificate Revocation", "verifyclientcertrevocation", "Enabled"],
-    ["Verify Revocation Using Cached Client Certificate Only", "verifyrevocationwithcachedclientcertonly", "Disabled"],
-    ["Usage Check", "usagecheck", "Enabled"],
-    ["Revocation Freshness Time", "revocationfreshnesstime", "0"],
-    ["URL Retrieval Timeout", "urlretrievaltimeout", "0"],
-    ["Ctl Identifier", "sslctlidentifier", "(null)"],
-    ["Ctl Store Name", "sslctlstorename", "(null)"],
-    ["DS Mapper Usage", "dsmapperusage", "Disabled"],
-    ["Negotiate Client Certificate", "clientcertnegotiation", "Disabled"],
-    ["Reject Connections", "reject", "Disabled"],
-    ["Disable HTTP2", "disablehttp2", "Not Set"],
-    ["Disable QUIC", "disablequic", "Not Set"],
-    ["Disable TLS1.2", "disabletls12", "Not Set"],
-    ["Disable TLS1.3", "disabletls13", "Not Set"],
-    ["Disable OCSP Stapling", "disableocspstapling", "Not Set"],
-    ["Enable Token Binding", "enabletokenbinding", "Not Set"],
-    ["Log Extended Events", "logextendedevents", "Not Set"],
-    ["Disable Legacy TLS Versions", "disablelegacytls", "Not Set"],
-    ["Enable Session Ticket", "enablesessionticket", "Not Set"],
-    ["Disable Session ID", "disablesessionid", "Not Set"]
-  ];
+  const install = buildStoreInstallScript(installInput);
+  const setFn = install.slice(
+    install.indexOf("function Set-SslCertificate("),
+    install.indexOf("function Remove-SslEntry(")
+  );
 
-  test("every certificate change on an HTTP.sys entry goes through Set-SslCertificate, so none resets its settings", () => {
-    const script = buildStoreInstallScript(installInput);
-    const fn = script.slice(
-      script.indexOf("function Set-SslCertificate("),
-      script.indexOf("function Get-HttpsBindingsByEntry")
-    );
-    expect(fn).toContain("Invoke-Netsh (@('http', $verb, 'sslcert', $Key,");
-    const outside = script.replace(fn, "");
-    expect(outside).not.toMatch(/'http', '?\$?(add|update|verb)'?, 'sslcert'/);
-    expect(outside).toContain("$r = Set-SslCertificate $sslKey $Thumb $StoreName $previous");
-    expect(outside).toContain("$r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous");
-  });
-
-  test("maps every setting netsh can set to its parameter and the value netsh gives it by default", () => {
-    const script = buildStoreInstallScript(installInput);
-    settingDefaults.forEach(([label, parameter, value]) => {
-      expect(script).toContain(`'${label}' = '${parameter}', '${value}'`);
+  test("no script runs netsh or compiles code: HTTP.sys is reached through httpapi.dll, declared by reflection", () => {
+    const scripts = [
+      install,
+      buildStoreKeyScript({ keyName: "infisical-pki-sync-1", thumbprint: "A".repeat(40), store: "My" }),
+      buildStoreRemoveScript({ retire: [{ thumbprint: "A".repeat(40), store: "My" }], server: "guid|web-01" }),
+      buildStoreRemoveScript({ retire: [{ thumbprint: "A".repeat(40), store: "My" }], check: true })
+    ];
+    scripts.forEach((script) => {
+      expect(script).not.toMatch(/netsh|Add-Type|csc\.exe/i);
     });
-    expect(script).toContain("if (-not $p -or $v -eq $p[1]) { continue }");
+    [install, scripts[2]].forEach((script) => {
+      expect(script).toContain(
+        ".DefinePInvokeMethod(($HxN -replace 'Http|ServiceConfiguration'), 'httpapi.dll', $HxN,"
+      );
+      [
+        "HttpInitialize 3",
+        "HttpQueryServiceConfiguration 8",
+        "HttpSetServiceConfiguration 5",
+        "HttpUpdateServiceConfiguration 5",
+        "HttpDeleteServiceConfiguration 5"
+      ].forEach((entry) => expect(script).toContain(`'${entry}'`));
+      expect(script).toContain("if ([IntPtr]::Size -ne 8) { throw ");
+    });
   });
 
-  test("reads an entry's settings up to its extended properties", () => {
-    const script = buildStoreInstallScript(installInput);
-    expect(script).toContain("if ($line -match '^\\s*Extended Propert') { break }");
-    expect(script).toContain("Settings = $settings }");
+  test("every certificate change on an HTTP.sys entry goes through Set-SslCertificate or Remove-SslEntry", () => {
+    const fns = install.slice(
+      install.indexOf("function Set-SslCertificate("),
+      install.indexOf("function Get-HttpsBindingsByEntry")
+    );
+    expect(install.replace(fns, "")).not.toMatch(/\$HxApi::(Set|Update|Delete)\(/);
+    expect(install).toContain("$r = Set-SslCertificate $sslKey $Thumb $StoreName $previous");
+    expect(install).toContain("$r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous");
+  });
+
+  test("an update writes back the record it read with only the certificate hash and store changed, then leaves it as read", () => {
+    expect(setFn).toContain("$o = $Previous.Raw");
+    // Every write to the record: the hash's length and pointer, and the store's pointer. The application ID is
+    // written only into a new entry.
+    expect([...setFn.matchAll(/\$HxM::Write\w+\(\$o, ([^,]+),/g)].map((match) => match[1])).toEqual([
+      "$p + 32",
+      "$p",
+      "$p + 8"
+    ]);
+    expect(setFn).toContain("if ($Previous.Store -ne $CertStore) { $HxM::WriteIntPtr($o, $p + 32,");
+    const appId = setFn.indexOf("$HxM::Copy(([Guid]$IisAppId).ToByteArray(), 0, [IntPtr]::Add($o, $p + 16), 16)");
+    expect(appId).toBeGreaterThan(setFn.indexOf("if (-not $Previous) {"));
+    expect(appId).toBeLessThan(setFn.indexOf("$was = New-Object byte[] $n"));
+    // The record as read is copied before the first write and copied back after the update.
+    expect(setFn.indexOf("$HxM::Copy($o, $was, 0, $n)")).toBeLessThan(setFn.indexOf("$HxM::Write"));
+    expect(setFn.endsWith("$HxM::Copy($was, 0, $o, $n)\n$c\n}\n")).toBe(true);
+    expect(setFn).toContain("try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }");
+  });
+
+  test("where HttpUpdateServiceConfiguration is missing, as on Windows Server 2016, it deletes and sets the same record, and sets the original back if that fails", () => {
+    const order = [
+      "try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }",
+      "catch {",
+      "if ($_.Exception.GetBaseException() -isnot [EntryPointNotFoundException]) { throw }",
+      "$c = $HxApi::Delete(0, $d[0], $o, $n, 0)",
+      "if (-not $c) {",
+      "$c = $HxApi::Set(0, $d[0], $o, $n, 0)",
+      "if ($c) {",
+      "$HxM::Copy($was, 0, $o, $n)",
+      "[void]$HxApi::Set(0, $d[0], $o, $n, 0)"
+    ].map((step) => setFn.indexOf(step));
+    order.forEach((index) => expect(index).toBeGreaterThan(-1));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The update and the fallback both return their Win32 code, which the switch and the put-back check.
+    expect(install).toContain("if ($r) { throw ('HTTP.sys did not accept the certificate for binding '");
+    expect(install).toContain("if ($r -or (Get-SslEntry $s.Key).Thumb -ne $s.Previous.Thumb) { $restored = $false }");
+  });
+
+  test("no script sends a PowerShell comment, a blank line or padding", () => {
+    const scripts = [
+      install,
+      buildStoreKeyScript({ keyName: "infisical-pki-sync-1", thumbprint: "A".repeat(40), store: "My" }),
+      buildStoreRemoveScript({ retire: [{ thumbprint: "A".repeat(40), store: "My" }], server: "guid|web-01" })
+    ];
+    scripts.forEach((script) => {
+      expect(script).not.toContain("#");
+      script.split("\n").forEach((line) => expect(line, line).toMatch(/^\S(.*\S)?$/));
+    });
   });
 });
 
@@ -796,9 +868,7 @@ describe("Windows Server Certificate Store sync around a run", () => {
 
   test("a rollback checks each binding it restores and names the ones it could not", () => {
     const script = buildStoreInstallScript(installInput);
-    expect(script).toContain(
-      "if ($r.Code -ne 0 -or -not $r.After -or $r.After.Thumb -ne $s.Previous.Thumb) { $restored = $false }"
-    );
+    expect(script).toContain("if ($r -or (Get-SslEntry $s.Key).Thumb -ne $s.Previous.Thumb) { $restored = $false }");
     expect(script).toContain("Not everything could be put back the way it was. Check in IIS Manager: ");
     expect(script.indexOf("if ($notRestored.Count -gt 0)")).toBeLessThan(
       script.indexOf("Every binding was put back the way it was.")
