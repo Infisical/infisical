@@ -60,6 +60,7 @@ import { ScimService, TScimService } from "./services/scim/service";
 import { SsoMethodService, TSsoMethodService } from "./services/sso-methods/service";
 
 export { isValidLdapFilter } from "./clients/ldap/helpers";
+export { IdpMfaSignal } from "./models/idp-mfa-signal";
 export * from "./models/scim-event";
 export * from "./models/sso-config-fields";
 export { registerGithubOrgSyncConfigRouter } from "./router/github-org-sync-config-router";

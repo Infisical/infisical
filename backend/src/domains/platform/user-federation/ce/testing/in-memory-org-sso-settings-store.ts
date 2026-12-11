@@ -1,4 +1,4 @@
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 
 import { OrgSsoSettings, TOrgSsoSettingsRecord } from "../models/org-sso-settings";
 import { TOrgSsoSettingsStore } from "../services/dependencies";

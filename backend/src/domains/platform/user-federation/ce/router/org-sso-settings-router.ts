@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { ApiDocsTags, ORG_SSO_SETTINGS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 import { TOrgSsoSettingsRouterDeps } from "./types";
 

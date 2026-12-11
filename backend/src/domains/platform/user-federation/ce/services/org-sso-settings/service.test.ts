@@ -9,8 +9,8 @@ import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 import { buildUserFederation } from "../../testing/build-user-federation";
 

@@ -1,7 +1,7 @@
 import { TableName, TOrganizations } from "@app/db/schemas";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { DatabaseError } from "@app/lib/errors";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 import { OrgSsoSettings } from "../models/org-sso-settings";
 import { TOrgSsoSettingsStore } from "../services/dependencies";

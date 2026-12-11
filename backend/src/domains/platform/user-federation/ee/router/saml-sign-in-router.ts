@@ -19,8 +19,8 @@ import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
+import { IdpMfaSignal } from "../models/idp-mfa-signal";
 import { SamlAssertion } from "../models/saml-assertion";
 import { SamlProviders } from "../models/sso-config-fields";
 import { TSamlConfigLookup, TSamlSignIn } from "../services/saml-sign-in/service";
@@ -195,8 +195,7 @@ export const registerSamlSignInRouter = async (server: FastifyZodProvider, deps:
           const parsedAssertion = profile.getAssertion?.();
           await samlSignInService.consumeAssertion({ samlConfigId: ssoConfig.id, parsedAssertion });
 
-          const idpMfa = matchIdpMfaSignal({
-            kind: "saml",
+          const idpMfa = IdpMfaSignal.fromSaml({
             authnContextClassRefs: SamlAssertion.fromParsed(parsedAssertion).authnContextClassRefs,
             attributes: profile.attributes as Record<string, unknown> | undefined,
             config: ssoConfig

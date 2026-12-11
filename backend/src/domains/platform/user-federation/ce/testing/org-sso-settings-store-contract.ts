@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 import { OrgSsoSettings } from "../models/org-sso-settings";
 import { TOrgSsoSettingsStore } from "../services/dependencies";

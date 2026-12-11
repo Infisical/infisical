@@ -461,3 +461,11 @@ export type TManagedEmailPolicy = {
   // Why the address is managed elsewhere (SCIM, an org enforcing SSO on its verified domain), null when the user owns it.
   findManagedEmailReason(input: { userId: string; username: string }): Promise<string | null>;
 };
+
+// What an identity provider said about MFA on a login, as User Federation read it from the assertion or claims:
+// whether it counts, the values that made it count, and everything that was sent.
+export type TIdpMfaSignal = {
+  verified: boolean;
+  evidence: string[];
+  received: string[];
+};

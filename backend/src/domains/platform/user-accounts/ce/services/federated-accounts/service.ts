@@ -16,11 +16,11 @@ import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
 import { sanitizeEmail } from "@app/lib/validator";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { ExternalIdentity } from "../../models/external-identity";
 import { User, TUserRecord } from "../../models/user";
 import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-alias";
+import type { TIdpMfaSignal } from "../dependencies";
 import { TEmailDomainOwnership, TFederatedAccountStores, TUserAliasStore, TUserStore } from "../dependencies";
 import { mailVerificationCode } from "../helpers/email-verification";
 import { TOneTimeTokenService } from "../one-time-tokens/service";

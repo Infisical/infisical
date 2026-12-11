@@ -7,7 +7,6 @@ import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
-import type { AuthModeSignUpTokenPayload } from "@app/services/auth/auth-type";
 
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { OnboardingAnswers } from "../../models/onboarding-answers";
@@ -22,6 +21,7 @@ import {
 } from "../dependencies";
 import { TEmailDispatchService } from "../email-dispatch/service";
 import { mailVerificationCode } from "../helpers/email-verification";
+import type { AuthModeSignUpTokenPayload } from "../helpers/token-payloads";
 import { TOneTimeTokenService } from "../one-time-tokens/service";
 
 export type TSignupConfig = {

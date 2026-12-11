@@ -1,6 +1,12 @@
 import { SsoPolicy } from "@app/domains/platform/organizations/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
+
+// Whether an org lets its identity provider's word that a SAML or OIDC login passed MFA stand in for Infisical's own
+// challenge.
+export enum SsoMfaTrust {
+  None = "none",
+  Signal = "signal"
+}
 
 export type TMfaPolicyOrg = {
   id?: string;

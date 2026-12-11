@@ -12,8 +12,8 @@ import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-c
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
+import { ProviderAuthResult } from "../../models/provider-auth";
 import { UserAliasType } from "../../models/user-alias";
 import { buildUserAccounts } from "../../testing/build-user-accounts";
 import { signInAuditsOf } from "../sign-in/sign-in-audit";

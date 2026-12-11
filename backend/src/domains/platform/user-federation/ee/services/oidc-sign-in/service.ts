@@ -21,8 +21,8 @@ import {
   UserAliasType,
   withSignInAudits
 } from "@app/domains/platform/user-accounts/ce/module";
+import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";

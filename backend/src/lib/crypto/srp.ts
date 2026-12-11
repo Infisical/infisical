@@ -2,10 +2,14 @@ import argon2 from "argon2";
 import jsrp from "jsrp";
 
 import { TUserEncryptionKeys } from "@app/db/schemas";
-import { UserEncryption } from "@app/services/user/user-types";
 
 import { BadRequestError } from "../errors";
 import { crypto, SymmetricKeySize } from "./cryptography";
+
+export enum UserEncryption {
+  V1 = 1,
+  V2 = 2
+}
 
 export const generateSrpServerKey = async (salt: string, verifier: string) => {
   // eslint-disable-next-line new-cap

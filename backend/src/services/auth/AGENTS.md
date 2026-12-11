@@ -1,11 +1,11 @@
 # MFA for SSO logins
 
-Read before changing `ssoMfaTrust`, `idp-mfa-signal.ts`, the SAML or OIDC callbacks' MFA handling, or
+Read before changing `ssoMfaTrust`, `IdpMfaSignal`, the SAML or OIDC callbacks' MFA handling, or
 `MfaPolicy.trustsIdp`.
 
-`organizations.ssoMfaTrust` (`SsoMfaTrust` enum, `none` or `signal`) lets a SAML or OIDC login satisfy the
+`organizations.ssoMfaTrust` (`SsoMfaTrust` enum beside `MfaPolicy` in User Accounts, `none` or `signal`) lets a SAML or OIDC login satisfy the
 org's MFA enforcement with the MFA the IdP already performed. The SAML and OIDC callbacks derive one verdict
-per login with `matchIdpMfaSignal` (`services/auth/idp-mfa-signal.ts`): the OIDC claim named by
+per login with `IdpMfaSignal.fromSaml` / `fromOidc` (User Federation, `ee/models/idp-mfa-signal.ts`): the OIDC claim named by
 `oidc_configs.mfaClaimName` contains `mfa`, the SAML `AuthnContextClassRef` is a class whose definition asserts
 two factors (possession-only classes such as `Smartcard`, `SoftwarePKI` and `TimeSyncToken` are not defaults), or the
 attribute named by `saml_configs.mfaSignalAttribute` contains `mfa` or `multipleauthn`. A null attribute name

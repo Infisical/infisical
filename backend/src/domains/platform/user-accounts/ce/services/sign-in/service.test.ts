@@ -15,9 +15,9 @@ import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-c
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
 import { TokenType } from "../../models/one-time-token";
+import { ProviderAuthResult } from "../../models/provider-auth";
 import { buildUserAccounts, TEST_AUTH_SECRET } from "../../testing/build-user-accounts";
 import { AuditedSignInRefusal } from "./service";
 

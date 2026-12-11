@@ -7,6 +7,7 @@ import { TServiceTokens, TUsers } from "@app/db/schemas";
 import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
+import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
@@ -18,7 +19,6 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
-  AuthModeJwtTokenPayload,
   TAgentVaultProxyAccessTokenJwtPayload,
   TGatewayAccessTokenJwtPayload,
   TKmipServerAccessTokenJwtPayload,

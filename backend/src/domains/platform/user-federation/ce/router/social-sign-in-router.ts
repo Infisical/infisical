@@ -17,7 +17,7 @@ import { z } from "zod";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
-import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
+import { recordSignInAudits, ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";
 import { getConfig } from "@app/lib/config/env";
@@ -28,7 +28,6 @@ import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt }
 import { SsoProvider } from "@app/lib/types";
 import { authRateLimit } from "@app/server/config/rateLimiter";
 import { addAuthOriginDomainCookie, setRefreshTokenCookie } from "@app/server/lib/cookie";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { PostHogEventTypes, SignupAttributionType, SignupSource } from "@app/services/telemetry/telemetry-types";
 
 import { TSocialSignInRouterDeps } from "./types";

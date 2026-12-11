@@ -78,6 +78,9 @@ import { TUserEngagementService, UserEngagementService } from "./services/user-e
 import { TUserService, UserService } from "./services/users/service";
 
 export * from "./models/mfa-policy";
+export * from "./models/provider-auth";
+export type * from "./services/helpers/token-payloads";
+export type { TIdpMfaSignal } from "./services/dependencies";
 export { UserAliasType } from "./models/user-alias";
 export * from "./models/mfa-session";
 export * from "./models/email-dispatch";

@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { TableName } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 
 import { describeOrgSsoSettingsStoreContract } from "../testing/org-sso-settings-store-contract";
 import { OrgSsoSettingsStore } from "./org-sso-settings-store";

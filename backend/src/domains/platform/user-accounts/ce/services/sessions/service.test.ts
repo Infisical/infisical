@@ -17,9 +17,9 @@ import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types"
 import { OauthDelegationMode } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
-import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { buildUserAccounts, TEST_AUTH_SECRET } from "../../testing/build-user-accounts";
+import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "../helpers/token-payloads";
 
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }

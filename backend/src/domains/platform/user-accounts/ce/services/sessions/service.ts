@@ -11,7 +11,6 @@ import { userPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getMinExpiresIn } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "@app/services/auth/auth-type";
 
 import { Session } from "../../models/session";
 import {
@@ -22,6 +21,7 @@ import {
   TSessionStores,
   TUserStore
 } from "../dependencies";
+import type { AuthModeJwtTokenPayload, AuthModeRefreshJwtTokenPayload } from "../helpers/token-payloads";
 
 export type TSessionConfig = {
   // AUTH_SECRET: signs and verifies session tokens.

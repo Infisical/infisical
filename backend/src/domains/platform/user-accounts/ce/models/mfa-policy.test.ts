@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
-import { MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "./mfa-policy";
+import { SsoMfaTrust, MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "./mfa-policy";
 
 describe("MfaPolicy.isProofAccepted", () => {
   test("accepts only a factor the action would itself challenge", () => {

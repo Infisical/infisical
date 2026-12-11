@@ -349,7 +349,7 @@ and passes every org's enforcement. `selectOrganization` audits the refusal
 
 #### MFA for SSO logins
 
-**Before changing `ssoMfaTrust`, `idp-mfa-signal.ts`, the SSO callbacks' MFA handling or `MfaPolicy.trustsIdp`,
+**Before changing `ssoMfaTrust`, `IdpMfaSignal`, the SSO callbacks' MFA handling or `MfaPolicy.trustsIdp`,
 read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `MfaPolicy.trustsIdp`
 (User Accounts) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).

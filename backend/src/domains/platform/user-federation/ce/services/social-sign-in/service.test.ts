@@ -5,11 +5,10 @@ import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/modul
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { UserAliasType, ProviderAuthResult } from "@app/domains/platform/user-accounts/ce/module";
 import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
 
 import { SocialSignInService, TSocialSignInInput } from "./service";
 

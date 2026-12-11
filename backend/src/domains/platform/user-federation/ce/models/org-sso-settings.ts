@@ -1,7 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { asDate } from "@app/lib/fn/dates";
 import { SsoProvider } from "@app/lib/types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 export type TOrgSsoSettingsRecord = {
   orgId: string;

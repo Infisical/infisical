@@ -6,8 +6,7 @@ import { Knex } from "knex";
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { ProviderAuthResult, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 import { TTestSmtpService } from "../../mocks/smtp";
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { UserEncryption } from "@app/lib/crypto/srp";
 import { PasswordPolicySchema } from "@app/lib/validator/password-policy";
 import { authRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
 import {
@@ -10,7 +11,6 @@ import {
 } from "@app/server/lib/cookie";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
-import { UserEncryption } from "@app/services/user/user-types";
 
 import { TCredentialService } from "../services/credentials/service";
 import { emailKeyedSmtpRateLimit } from "./helpers/email-rate-limit";

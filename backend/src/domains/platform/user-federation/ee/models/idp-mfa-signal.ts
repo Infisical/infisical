@@ -31,14 +31,6 @@ const DEFAULT_SAML_MFA_ATTRIBUTE_VALUES = ["mfa", "http://schemas.microsoft.com/
 const MAX_SIGNAL_VALUES = 50;
 const MAX_SIGNAL_VALUE_LENGTH = 512;
 
-// `evidence` is what matched the accepted values and decided `verified`; `received` is everything the IdP sent in
-// the fields that were read, so an admin can see why a login was not trusted and which value to accept.
-export type TIdpMfaSignal = {
-  verified: boolean;
-  evidence: string[];
-  received: string[];
-};
-
 type TSamlMfaSignalConfig = {
   authProvider?: string | null;
   mfaSignalAttribute?: string | null;
@@ -50,19 +42,6 @@ type TOidcMfaSignalConfig = {
   mfaClaimName?: string | null;
   mfaAmrValues?: string[] | null;
 };
-
-type TIdpMfaSignalInput =
-  | {
-      kind: "saml";
-      authnContextClassRefs: string[];
-      attributes?: Record<string, unknown> | null;
-      config?: TSamlMfaSignalConfig | null;
-    }
-  | {
-      kind: "oidc";
-      claims: Record<string, unknown>;
-      config?: TOidcMfaSignalConfig | null;
-    };
 
 const toStringList = (value: unknown): string[] => {
   const raw = Array.isArray(value) ? value : [value];
@@ -83,36 +62,61 @@ const findKey = (record: Record<string, unknown>, name: string) => {
   return Object.keys(record).find((key) => key.toLowerCase() === wanted);
 };
 
-export const matchIdpMfaSignal = (input: TIdpMfaSignalInput): TIdpMfaSignal => {
-  if (input.kind === "oidc") {
-    const claimName = input.config?.mfaClaimName?.trim() || DEFAULT_MFA_CLAIM_NAME;
-    const claimKey = findKey(input.claims, claimName);
-    const accepted = [...DEFAULT_OIDC_MFA_CLAIM_VALUES, ...(input.config?.mfaAmrValues ?? [])];
-    const received = claimKey ? toStringList(input.claims[claimKey]) : [];
+// Whether an identity provider said a login passed multi-factor authentication. `evidence` is what matched the
+// accepted values and decided `verified`; `received` is everything the IdP sent in the fields that were read, so an
+// admin can see why a login was not trusted and which value to accept.
+export class IdpMfaSignal {
+  private constructor(
+    readonly verified: boolean,
+    readonly evidence: string[],
+    readonly received: string[]
+  ) {}
+
+  static fromOidc({
+    claims,
+    config
+  }: {
+    claims: Record<string, unknown>;
+    config?: TOidcMfaSignalConfig | null;
+  }): IdpMfaSignal {
+    const claimName = config?.mfaClaimName?.trim() || DEFAULT_MFA_CLAIM_NAME;
+    const claimKey = findKey(claims, claimName);
+    const accepted = [...DEFAULT_OIDC_MFA_CLAIM_VALUES, ...(config?.mfaAmrValues ?? [])];
+    const received = claimKey ? toStringList(claims[claimKey]) : [];
     const evidence = matchingValues(received, accepted);
-    return { verified: evidence.length > 0, evidence, received };
+    return new IdpMfaSignal(evidence.length > 0, evidence, received);
   }
 
-  const acceptedContexts = [...DEFAULT_SAML_MFA_AUTHN_CONTEXTS, ...(input.config?.mfaAuthnContexts ?? [])];
-  const receivedContexts = toStringList(input.authnContextClassRefs);
-  const evidence = matchingValues(receivedContexts, acceptedContexts);
+  static fromSaml({
+    authnContextClassRefs,
+    attributes: assertedAttributes,
+    config
+  }: {
+    authnContextClassRefs: string[];
+    attributes?: Record<string, unknown> | null;
+    config?: TSamlMfaSignalConfig | null;
+  }): IdpMfaSignal {
+    const acceptedContexts = [...DEFAULT_SAML_MFA_AUTHN_CONTEXTS, ...(config?.mfaAuthnContexts ?? [])];
+    const receivedContexts = toStringList(authnContextClassRefs);
+    const evidence = matchingValues(receivedContexts, acceptedContexts);
 
-  const attributes = input.attributes ?? {};
-  const attributeName =
-    input.config?.mfaSignalAttribute?.trim() ||
-    SAML_PROVIDER_MFA_SIGNAL_ATTRIBUTES[input.config?.authProvider ?? ""] ||
-    DEFAULT_MFA_CLAIM_NAME;
-  const attributeKey = findKey(attributes, attributeName);
-  const receivedAttributeValues = attributeKey ? toStringList(attributes[attributeKey]) : [];
-  const acceptedAttributeValues = [...DEFAULT_SAML_MFA_ATTRIBUTE_VALUES, ...(input.config?.mfaAttributeValues ?? [])];
-  matchingValues(receivedAttributeValues, acceptedAttributeValues).forEach((value) => {
-    evidence.push(`${attributeKey}=${value}`);
-  });
+    const attributes = assertedAttributes ?? {};
+    const attributeName =
+      config?.mfaSignalAttribute?.trim() ||
+      SAML_PROVIDER_MFA_SIGNAL_ATTRIBUTES[config?.authProvider ?? ""] ||
+      DEFAULT_MFA_CLAIM_NAME;
+    const attributeKey = findKey(attributes, attributeName);
+    const receivedAttributeValues = attributeKey ? toStringList(attributes[attributeKey]) : [];
+    const acceptedAttributeValues = [...DEFAULT_SAML_MFA_ATTRIBUTE_VALUES, ...(config?.mfaAttributeValues ?? [])];
+    matchingValues(receivedAttributeValues, acceptedAttributeValues).forEach((value) => {
+      evidence.push(`${attributeKey}=${value}`);
+    });
 
-  const received = [...receivedContexts, ...receivedAttributeValues.map((value) => `${attributeKey}=${value}`)].slice(
-    0,
-    MAX_SIGNAL_VALUES
-  );
+    const received = [...receivedContexts, ...receivedAttributeValues.map((value) => `${attributeKey}=${value}`)].slice(
+      0,
+      MAX_SIGNAL_VALUES
+    );
 
-  return { verified: evidence.length > 0, evidence, received };
-};
+    return new IdpMfaSignal(evidence.length > 0, evidence, received);
+  }
+}

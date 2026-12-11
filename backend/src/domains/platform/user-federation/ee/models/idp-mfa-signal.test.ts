@@ -1,12 +1,12 @@
-import { matchIdpMfaSignal } from "./idp-mfa-signal";
+import { IdpMfaSignal } from "./idp-mfa-signal";
 
 const MULTIPLEAUTHN = "http://schemas.microsoft.com/claims/multipleauthn";
 const AUTHN_METHODS_REFERENCES = "http://schemas.microsoft.com/claims/authnmethodsreferences";
 
 const oidc = (claims: Record<string, unknown>, config?: { mfaClaimName?: string; mfaAmrValues?: string[] }) =>
-  matchIdpMfaSignal({ kind: "oidc", claims, config });
+  IdpMfaSignal.fromOidc({ claims, config });
 
-describe("matchIdpMfaSignal for OIDC", () => {
+describe("IdpMfaSignal.fromOidc", () => {
   test.each([
     ["Okta with a second factor", ["pwd", "mfa", "otp"]],
     ["Entra ID Authenticator push", ["pwd", "rsa", "mfa"]],
@@ -60,9 +60,9 @@ const saml = (
     mfaAuthnContexts?: string[];
     mfaAttributeValues?: string[];
   }
-) => matchIdpMfaSignal({ kind: "saml", authnContextClassRefs, attributes, config });
+) => IdpMfaSignal.fromSaml({ authnContextClassRefs, attributes, config });
 
-describe("matchIdpMfaSignal for SAML", () => {
+describe("IdpMfaSignal.fromSaml", () => {
   test.each([
     ["MobileTwoFactorContract", "urn:oasis:names:tc:SAML:2.0:ac:classes:MobileTwoFactorContract"],
     ["Entra ID passkey (SmartcardPKI)", "urn:oasis:names:tc:SAML:2.0:ac:classes:SmartcardPKI"],
@@ -163,7 +163,7 @@ describe("matchIdpMfaSignal for SAML", () => {
   });
 });
 
-describe("matchIdpMfaSignal received values", () => {
+describe("IdpMfaSignal received values", () => {
   test("keeps every value the OIDC claim carried, matched or not", () => {
     expect(oidc({ amr: ["pwd", "otp"] })).toEqual({ verified: false, evidence: [], received: ["pwd", "otp"] });
     expect(oidc({ amr: ["pwd", "mfa"] }).received).toEqual(["pwd", "mfa"]);

@@ -2,6 +2,7 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } from "@app/domains/domains";
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
+import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
@@ -48,7 +49,6 @@ import type {
   TUpdateAppConnectionDTO
 } from "@app/services/app-connection/app-connection-types";
 import type { TApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-policy-types";
-import type { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import type {
   CaCrlRegenerationTrigger,
   CaStatus

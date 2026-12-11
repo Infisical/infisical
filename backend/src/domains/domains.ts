@@ -197,7 +197,7 @@ export type { TBlocklistService } from "./platform/blocklist/ee/module";
 // User Federation's pure helper for the machine-identity LDAP code, which never imports ee/.
 export { isValidLdapFilter } from "./platform/user-federation/ee/module";
 // User Federation's SSO config enums and audit fields, for the SAML seed and the audit log catalog test.
-export { SamlProviders } from "./platform/user-federation/ee/module";
+export { IdpMfaSignal, SamlProviders } from "./platform/user-federation/ee/module";
 export type { TLdapConfigAuditFields, TSamlConfigAuditFields } from "./platform/user-federation/ee/module";
 // User Federation's EE routers, for the same reason as Organizations'.
 export {

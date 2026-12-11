@@ -1,6 +1,6 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
-import { SsoMfaTrust } from "@app/services/auth/auth-type";
 
 import { OrgSsoSettings, TOrgSsoSettingsRecord } from "./org-sso-settings";
 

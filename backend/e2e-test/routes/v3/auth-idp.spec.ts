@@ -5,7 +5,7 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
-import type { TDomains } from "@app/domains/domains";
+import { IdpMfaSignal, type TDomains } from "@app/domains/domains";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -14,9 +14,7 @@ import {
   SamlProviders
 } from "@app/domains/platform/user-federation/ee/models/sso-config-fields";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
-import { ProviderAuthResult } from "@app/services/auth/auth-type";
-import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
-import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { ProviderAuthResult, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 
 import { cleanupEmailDomains, seedVerifiedEmailDomain } from "../../testUtils/email-domains";
 import { addUserMembership } from "../../testUtils/users";
@@ -220,8 +218,7 @@ describe("Auth IdP Service-Level Tests", () => {
 
       const isPasskeyLoginTrusted = async () => {
         const config = await getDomains().userFederationEe.samlService.getConfig(actor.actor);
-        return matchIdpMfaSignal({
-          kind: "saml",
+        return IdpMfaSignal.fromSaml({
           authnContextClassRefs: ["urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport"],
           attributes: { amr: ["pwd", "swk"] },
           config
