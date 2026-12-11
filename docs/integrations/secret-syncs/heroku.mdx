@@ -54,10 +54,12 @@ description: "Learn how to configure a Heroku Sync for Infisical."
             - **Name**: The name of your sync. Must be slug-friendly.
             - **Description**: An optional description for your sync.
 
-        7. Review your Heroku Sync configuration, then click **Create Sync**.
+        7. On the **Alerts** step, choose who Infisical notifies if the sync fails after all of its retries, then select **Continue**. If you can edit secret syncs in this environment and path, the [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default and emails the project's admins. To also notify Slack, a webhook, or PagerDuty, select **Add channel**.
+
+        8. Review your Heroku Sync configuration, then click **Create Sync**.
         ![Confirm Configuration](/images/secret-syncs/heroku/heroku-review.png)
 
-        8. If enabled, your Heroku Sync will begin syncing your secrets to the destination endpoint.
+        9. If enabled, your Heroku Sync will begin syncing your secrets to the destination endpoint.
         ![Sync Secrets](/images/secret-syncs/heroku/heroku-created.png)
 
     </Tab>

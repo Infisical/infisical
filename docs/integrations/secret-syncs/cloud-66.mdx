@@ -70,10 +70,12 @@ description: "Learn how to configure a Cloud 66 Sync for Infisical."
             - **Name**: The name of your sync. Must be slug-friendly.
             - **Description**: An optional description for your sync.
 
-        8. Review your Cloud 66 Sync configuration, then click **Create Sync**.
+        8. On the **Alerts** step, choose who Infisical notifies if the sync fails after all of its retries, then select **Continue**. If you can edit secret syncs in this environment and path, the [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default and emails the project's admins. To also notify Slack, a webhook, or PagerDuty, select **Add channel**.
+
+        9. Review your Cloud 66 Sync configuration, then click **Create Sync**.
         ![Review Configuration](/images/secret-syncs/cloud66/step-8.png)
 
-        9. If enabled, your Cloud 66 Sync will begin syncing your secrets to the destination endpoint.
+        10. If enabled, your Cloud 66 Sync will begin syncing your secrets to the destination endpoint.
         ![Sync Created](/images/secret-syncs/cloud66/step-9.png)
 
     </Tab>

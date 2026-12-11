@@ -74,6 +74,9 @@ description: "Learn how to configure a Hasura Cloud Sync for Infisical."
                 - **Name**: The name of your sync. Must be slug-friendly.
                 - **Description**: An optional description for your sync.
             </Step>
+            <Step>
+                On the **Alerts** step, choose who Infisical notifies if the sync fails after all of its retries, then select **Continue**. If you can edit secret syncs in this environment and path, the [failure alert](/integrations/secret-syncs/overview#get-alerted-when-a-sync-fails) is on by default and emails the project's admins. To also notify Slack, a webhook, or PagerDuty, select **Add channel**.
+            </Step>
             <Step title="Sync created">
                 Review your Hasura Cloud Sync configuration and click **Create Sync**. Your sync will appear in the list and, if enabled, begin syncing your secrets to Hasura Cloud.
 
