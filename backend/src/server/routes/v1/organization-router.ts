@@ -9,6 +9,7 @@ import {
   OrgMembershipStatus,
   OrgRolesSchema
 } from "@app/db/schemas";
+import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { AuditLogEventClass } from "@app/ee/services/audit-log/audit-log-event-classes";
 import {
   AuditLogSettingsResponseSchema,
@@ -20,7 +21,7 @@ import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS, ORGANIZATIONS } from "@app
 import { ActorType, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";
 import { JobState } from "@app/queue/queue-service";
-import { aiPromptLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { aiPromptLimit, auditLogCountLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { GenericResourceNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -56,6 +57,87 @@ const commaSeparatedEnumList = <T extends z.EnumLike>(enumObj: T) => {
     .transform((val) => (val ? [...new Set(val.split(","))] : undefined))
     .pipe(z.nativeEnum(enumObj).array().max(values.length).optional());
 };
+
+const auditLogFilterFields = {
+  projectId: z.string().optional().describe(AUDIT_LOGS.EXPORT.projectId),
+  environment: z.string().optional().describe(AUDIT_LOGS.EXPORT.environment),
+  actorType: z.nativeEnum(ActorType).optional().describe(AUDIT_LOGS.EXPORT.actorType),
+  secretPath: z
+    .string()
+    .optional()
+    .transform((val) => (!val ? val : removeTrailingSlash(val)))
+    .describe(AUDIT_LOGS.EXPORT.secretPath),
+  secretKey: z.string().optional().describe(AUDIT_LOGS.EXPORT.secretKey),
+  eventType: commaSeparatedEnumList(EventType),
+  eventClass: commaSeparatedEnumList(AuditLogEventClass).describe(AUDIT_LOGS.EXPORT.eventClass),
+  userAgentType: z.nativeEnum(UserAgentType).optional().describe(AUDIT_LOGS.EXPORT.userAgentType),
+  eventMetadata: z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (!val) {
+        return undefined;
+      }
+
+      const pairs = val.split(",");
+
+      return pairs.reduce(
+        (acc, pair) => {
+          const eqIdx = pair.indexOf("=");
+          if (eqIdx > 0) {
+            const key = pair.slice(0, eqIdx);
+            const value = pair.slice(eqIdx + 1);
+            if (value) acc[key] = value;
+          }
+          return acc;
+        },
+        {} as Record<string, string>
+      );
+    })
+    .describe(AUDIT_LOGS.EXPORT.eventMetadata),
+  startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
+  endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
+  actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor),
+  certificate: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(new RE2("^[^\\x00-\\x1f\\x7f]+$"), "Certificate filter can't contain control characters")
+    .optional()
+    .describe(AUDIT_LOGS.EXPORT.certificate)
+};
+
+const withinAuditLogDateRange = (el: { startDate?: string; endDate?: string }, ctx: z.RefinementCtx) => {
+  if (el.endDate && el.startDate) {
+    const startDate = new Date(el.startDate);
+    const endDate = new Date(el.endDate);
+    if (endDate < startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date cannot be before start date"
+      });
+    }
+    if (endDate.getTime() - startDate.getTime() > MAX_AUDIT_LOG_RANGE_MS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "Dates must be within 3 months"
+      });
+    }
+  }
+};
+
+const auditLogFilterQuerySchema = z.object(auditLogFilterFields).superRefine(withinAuditLogDateRange);
+
+const auditLogListQuerySchema = z
+  .object({
+    ...auditLogFilterFields,
+    offset: z.coerce.number().default(0).describe(AUDIT_LOGS.EXPORT.offset),
+    limit: z.coerce.number().max(1000).default(20).describe(AUDIT_LOGS.EXPORT.limit)
+  })
+  .superRefine(withinAuditLogDateRange);
 
 export const registerOrgRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -158,78 +240,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       operationId: "listOrganizationAuditLogs",
       tags: [ApiDocsTags.AuditLogs],
       description: "Get all audit logs for an organization",
-      querystring: z
-        .object({
-          projectId: z.string().optional().describe(AUDIT_LOGS.EXPORT.projectId),
-          environment: z.string().optional().describe(AUDIT_LOGS.EXPORT.environment),
-          actorType: z.nativeEnum(ActorType).optional().describe(AUDIT_LOGS.EXPORT.actorType),
-          secretPath: z
-            .string()
-            .optional()
-            .transform((val) => (!val ? val : removeTrailingSlash(val)))
-            .describe(AUDIT_LOGS.EXPORT.secretPath),
-          secretKey: z.string().optional().describe(AUDIT_LOGS.EXPORT.secretKey),
-          eventType: commaSeparatedEnumList(EventType),
-          eventClass: commaSeparatedEnumList(AuditLogEventClass).describe(AUDIT_LOGS.EXPORT.eventClass),
-          userAgentType: z.nativeEnum(UserAgentType).optional().describe(AUDIT_LOGS.EXPORT.userAgentType),
-          eventMetadata: z
-            .string()
-            .optional()
-            .transform((val) => {
-              if (!val) {
-                return undefined;
-              }
-
-              const pairs = val.split(",");
-
-              return pairs.reduce(
-                (acc, pair) => {
-                  const eqIdx = pair.indexOf("=");
-                  if (eqIdx > 0) {
-                    const key = pair.slice(0, eqIdx);
-                    const value = pair.slice(eqIdx + 1);
-                    if (value) acc[key] = value;
-                  }
-                  return acc;
-                },
-                {} as Record<string, string>
-              );
-            })
-            .describe(AUDIT_LOGS.EXPORT.eventMetadata),
-          startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
-          endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
-          offset: z.coerce.number().default(0).describe(AUDIT_LOGS.EXPORT.offset),
-          limit: z.coerce.number().max(1000).default(20).describe(AUDIT_LOGS.EXPORT.limit),
-          actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor),
-          certificate: z
-            .string()
-            .trim()
-            .min(1)
-            .max(255)
-            .regex(new RE2("^[^\\x00-\\x1f\\x7f]+$"), "Certificate filter can't contain control characters")
-            .optional()
-            .describe(AUDIT_LOGS.EXPORT.certificate)
-        })
-        .superRefine((el, ctx) => {
-          if (el.endDate && el.startDate) {
-            const startDate = new Date(el.startDate);
-            const endDate = new Date(el.endDate);
-            if (endDate < startDate) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["endDate"],
-                message: "End date cannot be before start date"
-              });
-            }
-            if (endDate.getTime() - startDate.getTime() > MAX_AUDIT_LOG_RANGE_MS) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["endDate"],
-                message: "Dates must be within 3 months"
-              });
-            }
-          }
-        }),
+      querystring: auditLogListQuerySchema,
       response: {
         200: z.object({
           auditLogs: AuditLogsSchema.omit({
@@ -305,6 +316,43 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       }
 
       return { auditLogs };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/audit-logs/count",
+    config: {
+      rateLimit: auditLogCountLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "countOrganizationAuditLogs",
+      tags: [ApiDocsTags.AuditLogs],
+      description: `Count audit logs for an organization that match the same filters as the export. The count stops at ${AUDIT_LOG_MATCH_COUNT_CAP.toLocaleString("en-US")}.`,
+      querystring: auditLogFilterQuerySchema,
+      response: {
+        200: z.object({
+          count: z.number().describe(AUDIT_LOGS.COUNT.count),
+          truncated: z.boolean().describe(AUDIT_LOGS.COUNT.truncated)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      return server.services.auditLog.countAuditLogs({
+        filter: {
+          ...req.query,
+          endDate: req.query.endDate || new Date().toISOString(),
+          projectId: req.query.projectId,
+          startDate: req.query.startDate || getLastMidnightDateISO(),
+          auditLogActorId: req.query.actor,
+          actorType: req.query.actorType,
+          eventType: req.query.eventType,
+          eventClass: req.query.eventClass
+        },
+        actor: req.actor
+      });
     }
   });
 
