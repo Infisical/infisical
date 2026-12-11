@@ -280,7 +280,8 @@ export const ALERT_EVENT_TYPE_DESCRIPTIONS: Record<AlertEventType, string> = {
     "Notify when an access request under this policy is denied.",
   [AlertEventType.SecretAccessRequestBypassed]:
     "Notify when someone uses break-glass to get access under this policy without approval.",
-  [AlertEventType.SecretChangeRequested]: "Notify when someone opens a change request under this policy.",
+  [AlertEventType.SecretChangeRequested]:
+    "Notify when someone opens a change request under this policy.",
   [AlertEventType.SecretChangeRequestApproved]:
     "Notify when a change request under this policy has all the approvals it needs.",
   [AlertEventType.SecretChangeRequestRejected]:
