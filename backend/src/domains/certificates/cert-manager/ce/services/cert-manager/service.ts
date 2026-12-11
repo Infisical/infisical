@@ -5,7 +5,10 @@ import { TCertificateUsageStore, TPkiRootOrgUsage } from "../dependencies";
 export type TCertManagerService = {
   // No orgId = whole instance.
   countActiveCertificateQuota(orgId?: string): Promise<{ total: number; wildcard: number }>;
-  isCertificateQuotaKeyActive(orgId: string | undefined, quotaKey: string): Promise<boolean>;
+  isCertificateQuotaKeyActive(
+    orgId: string | undefined,
+    quotaKey: string
+  ): Promise<{ isActive: boolean; hasWildcard: boolean }>;
   getPkiUsageByRootOrg(): Promise<TPkiRootOrgUsage[]>;
   // Quota counts span the org tree, so their cache is keyed on the root.
   resolveRootOrgId(orgId: string): Promise<string>;

@@ -18,7 +18,11 @@ export type TPkiRootOrgUsage = {
 export type TCertificateUsageStore = {
   countInternalCas(orgId?: string, options?: TReadOptions): Promise<number>;
   countActiveCertificateQuotaKeys(orgId?: string, options?: TReadOptions): Promise<{ total: number; wildcard: number }>;
-  isCertificateQuotaKeyActive(orgId: string | undefined, quotaKey: string, options?: TReadOptions): Promise<boolean>;
+  isCertificateQuotaKeyActive(
+    orgId: string | undefined,
+    quotaKey: string,
+    options?: TReadOptions
+  ): Promise<{ isActive: boolean; hasWildcard: boolean }>;
   getInternalCaOrgBreakdown(orgId?: string, options?: TReadOptions): Promise<TOrgUnitCount[]>;
   getActiveCertificateOrgBreakdown(orgId?: string, options?: TReadOptions): Promise<TCertificateOrgUnitCount[]>;
   getPkiUsageByRootOrg(options?: TReadOptions): Promise<TPkiRootOrgUsage[]>;

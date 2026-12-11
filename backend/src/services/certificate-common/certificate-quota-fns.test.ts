@@ -12,6 +12,7 @@ const buildDeps = ({
   total = 0,
   wildcard = 0,
   activeKeys = [],
+  wildcardKeys = [],
   calls
 }: {
   instanceType: InstanceType;
@@ -20,6 +21,7 @@ const buildDeps = ({
   total?: number;
   wildcard?: number;
   activeKeys?: string[];
+  wildcardKeys?: string[];
   calls: { counted: (string | undefined)[]; activeChecked: (string | undefined)[] };
 }) => {
   const licenseService = new FakeLicenseService().setPlan("sub-org", { maxCertificates, maxWildcardCertificates });
@@ -35,7 +37,7 @@ const buildDeps = ({
       },
       isCertificateQuotaKeyActive: async (orgId: string | undefined, quotaKey: string) => {
         calls.activeChecked.push(orgId);
-        return activeKeys.includes(quotaKey);
+        return { isActive: activeKeys.includes(quotaKey), hasWildcard: wildcardKeys.includes(quotaKey) };
       }
     },
     keyStore: { getItem: async () => null, setItemWithExpiry: async () => "OK", deleteItem: async () => 1 }
@@ -113,6 +115,68 @@ describe("assertCertificateQuota scope", () => {
         deps: buildDeps({ instanceType: InstanceType.EnterpriseOnPrem, maxWildcardCertificates: 2, wildcard: 2, calls })
       })
     ).rejects.toThrow("active wildcard certificates");
+  });
+
+  test("applies the wildcard cap to a wildcard import stored under an active ordinary name", async () => {
+    const activeKeys = [buildCertificateQuotaKey({ commonName: "api.example.test" })];
+    await expect(
+      assertCertificateQuota({
+        orgId: "sub-org",
+        commonName: "api.example.test",
+        hasWildcard: true,
+        deps: buildDeps({ instanceType: InstanceType.Cloud, maxWildcardCertificates: 0, activeKeys, calls: newCalls() })
+      })
+    ).rejects.toThrow("Upgrade plan to issue wildcard certificates");
+    await expect(
+      assertCertificateQuota({
+        orgId: "sub-org",
+        commonName: "api.example.test",
+        hasWildcard: true,
+        deps: buildDeps({
+          instanceType: InstanceType.Cloud,
+          maxWildcardCertificates: 2,
+          wildcard: 2,
+          activeKeys,
+          calls: newCalls()
+        })
+      })
+    ).rejects.toThrow("active wildcard certificates");
+
+    const result = await assertCertificateQuota({
+      orgId: "sub-org",
+      commonName: "api.example.test",
+      hasWildcard: true,
+      deps: buildDeps({
+        instanceType: InstanceType.Cloud,
+        maxCertificates: 5,
+        total: 5,
+        maxWildcardCertificates: 2,
+        wildcard: 1,
+        activeKeys,
+        calls: newCalls()
+      })
+    });
+    expect(result).toMatchObject({ isNewQuotaKey: true, isWildcard: true });
+  });
+
+  test("lets a wildcard import through at the wildcard cap when its active key already counts as a wildcard", async () => {
+    const activeKeys = [buildCertificateQuotaKey({ commonName: "api.example.test" })];
+    const result = await assertCertificateQuota({
+      orgId: "sub-org",
+      commonName: "api.example.test",
+      hasWildcard: true,
+      deps: buildDeps({
+        instanceType: InstanceType.Cloud,
+        maxCertificates: 5,
+        total: 5,
+        maxWildcardCertificates: 2,
+        wildcard: 2,
+        activeKeys,
+        wildcardKeys: activeKeys,
+        calls: newCalls()
+      })
+    });
+    expect(result).toMatchObject({ isNewQuotaKey: false, isWildcard: true });
   });
 
   test.each([InstanceType.Cloud, InstanceType.OnPrem])(

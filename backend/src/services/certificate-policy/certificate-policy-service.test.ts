@@ -717,6 +717,22 @@ describe("CertificatePolicyService", () => {
       expect(isAllowed("xn--bcherabc-3ya.example")).toBe(false);
     });
 
+    it("spells a Unicode wildcard pattern the way requests are converted", () => {
+      const isDenied = (pattern: string, sanValue: string) =>
+        !service.validateRequestAgainstPolicy(
+          policyWith({
+            sans: [{ type: CertSubjectAlternativeNameType.DNS_NAME, allowed: ["*"], denied: [pattern] }]
+          }),
+          { subjectAlternativeNames: [dns(sanValue)] }
+        ).isValid;
+
+      expect(isDenied("*\u3002example.com", "a.example.com")).toBe(true);
+      expect(isDenied("*\uff0eexample.com", "a.example.com")).toBe(true);
+      expect(isDenied("x*e\u0301.example", "xn--xab-dma.example")).toBe(true);
+      expect(isDenied("b\u00fccher*.\uff11\uff12\uff13", "xn--bcher-shop-9db.123")).toBe(true);
+      expect(isDenied("*\u3002example.com", "a.other.com")).toBe(false);
+    });
+
     it("matches a domain component against a Unicode pattern holding a wildcard", () => {
       const policy = policyWith({
         subject: [{ type: CertSubjectAttributeType.DOMAIN_COMPONENT, denied: ["bücher*,example"] }]

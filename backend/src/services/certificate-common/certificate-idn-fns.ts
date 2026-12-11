@@ -218,9 +218,24 @@ export const nonAsciiSanError = (type: CertSubjectAlternativeNameType, value: st
 export const nonAsciiDomainComponentError = (value: string) =>
   nonAsciiNameError("The domain component", value, () => toAsciiDomain(value));
 
-/** A domain pattern with its Unicode labels in punycode; a label holding a wildcard or that can't be converted stays as written. */
+const withEmailDomain = (email: string, convert: (domain: string) => string) => {
+  const atIndex = email.lastIndexOf("@");
+  return atIndex === -1 ? email : `${email.slice(0, atIndex)}@${convert(email.slice(atIndex + 1))}`;
+};
+
+// A domain pattern spelled the way requests are converted (UTS46): "。" and "．" become ".", accents are
+// composed and full-width characters folded. A label holding a wildcard keeps its Unicode spelling, so
+// without this it would never line up with a converted name. Returned as written when it can't be mapped.
+const toMappedDomainPattern = (domainPattern: string): string => {
+  if (!hasNonAscii(domainPattern) || NON_DOMAIN_ASCII_REGEX.test(domainPattern)) return domainPattern;
+  const mapped = domainToUnicode(domainToASCII(`${domainPattern}${IPV4_GUARD_LABEL}`));
+  if (!mapped.endsWith(IPV4_GUARD_LABEL) || mapped.length === IPV4_GUARD_LABEL.length) return domainPattern;
+  return mapped.slice(0, -IPV4_GUARD_LABEL.length);
+};
+
+/** A domain pattern with its Unicode labels in punycode; a label holding a wildcard or that can't be converted stays in Unicode. */
 const toAsciiDomainPattern = (domainPattern: string) =>
-  domainPattern
+  toMappedDomainPattern(domainPattern)
     .split(".")
     .map((label) => {
       // Punycode encodes a wildcard as a character of the label, which would change what it matches.
@@ -242,11 +257,8 @@ export const toAsciiSanPattern = (type: string, pattern: string): string => {
   switch (type) {
     case CertSubjectAlternativeNameType.DNS_NAME:
       return toAsciiDomainPattern(pattern);
-    case CertSubjectAlternativeNameType.EMAIL: {
-      const atIndex = pattern.lastIndexOf("@");
-      if (atIndex === -1) return pattern;
-      return `${pattern.slice(0, atIndex)}@${toAsciiDomainPattern(pattern.slice(atIndex + 1))}`;
-    }
+    case CertSubjectAlternativeNameType.EMAIL:
+      return withEmailDomain(pattern, toAsciiDomainPattern);
     case CertSubjectAlternativeNameType.URI:
       try {
         return toAsciiUri(pattern, toAsciiDomainPattern);
@@ -259,22 +271,33 @@ export const toAsciiSanPattern = (type: string, pattern: string): string => {
 };
 
 /**
- * A policy pattern as written, except a URI's path, query and fragment, which are percent-encoded
- * like the URIs it is matched against. Matched against toUnicodeSanValue of a checked name.
+ * A policy pattern with its domain spelled the way requests are converted, and a URI's path, query and
+ * fragment percent-encoded like the URIs it is matched against. Matched against toUnicodeSanValue of a
+ * checked name.
  */
 export const toUnicodeSanPattern = (type: string, pattern: string): string => {
-  if (type !== CertSubjectAlternativeNameType.URI || !hasNonAscii(pattern)) return pattern;
-  try {
-    return toAsciiUri(pattern, (host) => host);
-  } catch {
-    return pattern;
+  if (!hasNonAscii(pattern)) return pattern;
+  switch (type) {
+    case CertSubjectAlternativeNameType.DNS_NAME:
+      return toMappedDomainPattern(pattern);
+    case CertSubjectAlternativeNameType.EMAIL:
+      return withEmailDomain(pattern, toMappedDomainPattern);
+    case CertSubjectAlternativeNameType.URI:
+      try {
+        return toAsciiUri(pattern, toMappedDomainPattern);
+      } catch {
+        return pattern;
+      }
+    default:
+      return pattern;
   }
 };
 
-const toUnicodeDomain = (domain: string): string =>
-  PUNYCODE_LABEL_REGEX.test(domain) && !NON_DOMAIN_ASCII_REGEX.test(domain)
-    ? domainToUnicode(domain) || domain
-    : domain;
+const toUnicodeDomain = (domain: string): string => {
+  if (!PUNYCODE_LABEL_REGEX.test(domain) || NON_DOMAIN_ASCII_REGEX.test(domain)) return domain;
+  const unicode = domainToUnicode(`${domain}${IPV4_GUARD_LABEL}`);
+  return unicode.endsWith(IPV4_GUARD_LABEL) ? unicode.slice(0, -IPV4_GUARD_LABEL.length) : domain;
+};
 
 /**
  * A checked name with its punycode domain labels in Unicode, to match against a policy pattern whose
@@ -284,11 +307,8 @@ export const toUnicodeSanValue = (type: string, value: string): string => {
   switch (type) {
     case CertSubjectAlternativeNameType.DNS_NAME:
       return toUnicodeDomain(value);
-    case CertSubjectAlternativeNameType.EMAIL: {
-      const atIndex = value.lastIndexOf("@");
-      if (atIndex === -1) return value;
-      return `${value.slice(0, atIndex)}@${toUnicodeDomain(value.slice(atIndex + 1))}`;
-    }
+    case CertSubjectAlternativeNameType.EMAIL:
+      return withEmailDomain(value, toUnicodeDomain);
     case CertSubjectAlternativeNameType.URI: {
       const authorityMatch = URI_AUTHORITY_REGEX.exec(value);
       if (!authorityMatch) return value;

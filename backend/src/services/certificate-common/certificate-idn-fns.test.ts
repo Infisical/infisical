@@ -170,6 +170,19 @@ describe("policy patterns", () => {
     expect(toAsciiSanPattern(CertSubjectAlternativeNameType.DNS_NAME, "*.１２３.example")).toBe("*.123.example");
   });
 
+  it("maps separators, accents and full-width characters before keeping a wildcard label", () => {
+    expect(toAsciiSanPattern(CertSubjectAlternativeNameType.DNS_NAME, "*\u3002b\u00fccher\uff0eexample")).toBe(
+      "*.xn--bcher-kva.example"
+    );
+    expect(toAsciiSanPattern(CertSubjectAlternativeNameType.DNS_NAME, "x*e\u0301.example")).toBe("x*\u00e9.example");
+    expect(toUnicodeSanPattern(CertSubjectAlternativeNameType.DNS_NAME, "x*e\u0301\u3002\uff11\uff12\uff13")).toBe(
+      "x*\u00e9.123"
+    );
+    expect(toUnicodeSanPattern(CertSubjectAlternativeNameType.EMAIL, "*@x*e\u0301\u3002example")).toBe(
+      "*@x*\u00e9.example"
+    );
+  });
+
   it("percent-encodes a URI pattern's path but keeps its host as written", () => {
     expect(toUnicodeSanPattern(CertSubjectAlternativeNameType.URI, "https://bücher*.example/bücher")).toBe(
       "https://bücher*.example/b%C3%BCcher"
@@ -187,6 +200,7 @@ describe("policy patterns", () => {
     expect(toUnicodeSanValue(CertSubjectAlternativeNameType.URI, "https://xn--bcher-kva.example/p%C3%BC")).toBe(
       "https://bücher.example/p%C3%BC"
     );
+    expect(toUnicodeSanValue(CertSubjectAlternativeNameType.DNS_NAME, "xn--bcher-kva.123")).toBe("bücher.123");
     expect(toUnicodeSanValue(CertSubjectAlternativeNameType.DNS_NAME, "API.Example.com")).toBe("API.Example.com");
   });
 });

@@ -97,16 +97,22 @@ describe("CertManagerModule usage counters", () => {
     const pki = await seedPkiOrgs(h.db, h.factories);
     const other = await seedPkiOrgs(h.db, h.factories);
     await pki.certificate(pki.subProject.id, "held.test");
+    await pki.certificate(pki.subProject.id, "*.held.test");
     const built = build();
 
     // Action
-    const [inTree, elsewhere] = await Promise.all([
+    const [inTree, elsewhere, wildcard] = await Promise.all([
       built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "held.test"),
-      built.module.certManagerService.isCertificateQuotaKeyActive(other.root.id, "held.test")
+      built.module.certManagerService.isCertificateQuotaKeyActive(other.root.id, "held.test"),
+      built.module.certManagerService.isCertificateQuotaKeyActive(pki.root.id, "*.held.test")
     ]);
 
     // Assert
-    expect([inTree, elsewhere]).toEqual([true, false]);
+    expect([inTree, elsewhere, wildcard]).toEqual([
+      { isActive: true, hasWildcard: false },
+      { isActive: false, hasWildcard: false },
+      { isActive: true, hasWildcard: true }
+    ]);
   });
 
   test("should attribute each active name to one org in the tree", async () => {

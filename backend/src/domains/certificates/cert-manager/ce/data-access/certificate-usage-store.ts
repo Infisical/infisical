@@ -105,18 +105,20 @@ export class CertificateUsageStore implements TCertificateUsageStore {
   }
 
   // Lets an org at its cap keep renewing, since reissuing names it already has can't raise the count.
+  // hasWildcard matches how the counts treat a key: wildcard if any of its active rows is.
   async isCertificateQuotaKeyActive(
     orgId: string | undefined,
     quotaKey: string,
     options?: TReadOptions
-  ): Promise<boolean> {
+  ): Promise<{ isActive: boolean; hasWildcard: boolean }> {
     try {
       const knex = this.connection.reader(options);
       const row = (await CertificateUsageStore.activeQuotaCertificates(knex, orgId)
         .where(`${TableName.Certificate}.quotaKey`, quotaKey)
-        .select(`${TableName.Certificate}.id`)
-        .first()) as { id?: string } | undefined;
-      return Boolean(row);
+        .select(knex.raw(`COUNT(*) > 0 as "isActive"`))
+        .select(knex.raw(`COALESCE(bool_or(??), false) as "hasWildcard"`, [`${TableName.Certificate}.hasWildcard`]))
+        .first()) as { isActive?: boolean; hasWildcard?: boolean } | undefined;
+      return { isActive: Boolean(row?.isActive), hasWildcard: Boolean(row?.hasWildcard) };
     } catch (error) {
       throw new DatabaseError({ error, name: "Check certificate quota key active for org" });
     }
