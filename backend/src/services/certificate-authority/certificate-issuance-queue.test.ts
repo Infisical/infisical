@@ -50,7 +50,8 @@ const orderFns = {
   [CaType.ADCS]: { orderCertificate: vi.fn() },
   [CaType.AWS_ACM_PUBLIC_CA]: { orderCertificate: vi.fn() },
   [CaType.AWS_PCA]: { orderCertificate: vi.fn() },
-  [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() }
+  [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() },
+  [CaType.GCP_CAS]: { orderCertificate: vi.fn() }
 };
 vi.mock("./acme/acme-certificate-authority-fns", () => ({
   AcmeCertificateAuthorityFns: () => acmeFns
@@ -68,6 +69,9 @@ vi.mock("./aws-pca/aws-pca-certificate-authority-fns", async (importOriginal) =>
 }));
 vi.mock("./venafi-tpp/venafi-tpp-certificate-authority-fns", () => ({
   VenafiTppCertificateAuthorityFns: () => orderFns[CaType.VENAFI_TPP]
+}));
+vi.mock("./gcp-cas/gcp-cas-certificate-authority-fns", () => ({
+  GcpCasCertificateAuthorityFns: () => orderFns[CaType.GCP_CAS]
 }));
 
 const CA_ID = "ca-1";
@@ -554,8 +558,63 @@ describe("certificate issuance queue, a request approved just before the job run
 
 const WAIT_LIMIT_MS = 60_000;
 const ARN = "arn:pca/certificate/1";
+const GCP_POOL = "projects/p/locations/l/caPools/pool";
+const GCP_CERTIFICATE_NAME = `${GCP_POOL}/certificates/infisical-${CERTIFICATE_REQUEST_ID}`;
 
 type TSubmit = (submission: object) => Promise<void>;
+
+const attachableDeps = () => ({ resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() } });
+
+// Keeps one request row. Reads return a copy of it, and saves change it as the DAL does: only while the request is
+// pending and the guarded metadata path holds the expected value, replacing each top-level metadata key the patch has.
+const fakeRequestRow = (
+  runJob: ReturnType<typeof buildQueue>,
+  {
+    metadata = {},
+    encryptedPrivateKey,
+    createdAt
+  }: { metadata?: Record<string, unknown>; encryptedPrivateKey?: Buffer; createdAt?: Date } = {}
+) => {
+  const row = { status: CertificateRequestStatus.PENDING, metadata, encryptedPrivateKey };
+  runJob.certificateRequestDAL.findById.mockImplementation(async () => ({
+    id: CERTIFICATE_REQUEST_ID,
+    status: row.status,
+    createdAt,
+    metadata: JSON.stringify(row.metadata),
+    encryptedPrivateKey: row.encryptedPrivateKey
+  }));
+  runJob.certificateRequestDAL.saveExternalCaResumeState.mockImplementation(
+    async (
+      _id: string,
+      save: {
+        metadataPatch: Record<string, unknown>;
+        encryptedPrivateKey?: Buffer;
+        onlyIfMetadataPath?: { path: string; is: string | null };
+      }
+    ) => {
+      if (row.status !== CertificateRequestStatus.PENDING) return null;
+      if (save.onlyIfMetadataPath) {
+        const stored = save.onlyIfMetadataPath.path
+          .split(".")
+          .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], row.metadata);
+        if ((stored ?? null) !== save.onlyIfMetadataPath.is) return null;
+      }
+      row.metadata = {
+        ...row.metadata,
+        ...(JSON.parse(JSON.stringify(save.metadataPatch)) as Record<string, unknown>)
+      };
+      if (save.encryptedPrivateKey) row.encryptedPrivateKey = save.encryptedPrivateKey;
+      return { id: CERTIFICATE_REQUEST_ID };
+    }
+  );
+  return row;
+};
+
+const issuesFromGcpCas = async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+  await onSubmitted({ sentToPool: GCP_POOL });
+  await onSubmitted({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+  return { certificateId: "issued-1" };
+};
 
 const EXTERNAL_CA_CASES = [
   {
@@ -575,6 +634,15 @@ const EXTERNAL_CA_CASES = [
     key: "azureAdCs",
     submissions: [{ privateKey: "PEM" }, { requestId: "42" }],
     saved: { requestId: "42" }
+  },
+  {
+    caType: CaType.GCP_CAS,
+    key: "gcpCas",
+    submissions: [
+      { privateKey: "PEM", sentToPool: GCP_POOL },
+      { sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME }
+    ],
+    saved: { sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME }
   }
 ];
 
@@ -589,8 +657,8 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
       waitLimitMs: WAIT_LIMIT_MS
     });
 
-  const setup = (caType: CaType, requestRow: Record<string, unknown> = {}) => {
-    const runJob = buildQueue();
+  const setup = (caType: CaType, requestRow: Record<string, unknown> = {}, extraDeps: Record<string, unknown> = {}) => {
+    const runJob = buildQueue(extraDeps);
     runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
       id: CA_ID,
       name: "external-ca",
@@ -716,6 +784,67 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
     );
   });
 
+  test("ends the job without failing the request when the save right before the Google Cloud CA Service create finds it cancelled", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    const row = fakeRequestRow(runJob);
+    const created = vi.fn();
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      row.status = CertificateRequestStatus.FAILED;
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      created();
+    });
+
+    await expect(run("lock-token")).rejects.toBeInstanceOf(UnrecoverableError);
+
+    expect(created).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("resends a Google Cloud CA Service create an earlier run sent, as the owner of that send", async () => {
+    const { runJob, order, run } = setup(
+      CaType.GCP_CAS,
+      savedRow("gcpCas", { sentToPool: GCP_POOL }, new Date()),
+      attachableDeps()
+    );
+    fakeRequestRow(runJob, {
+      metadata: { gcpCas: { sentToPool: GCP_POOL, waitStartedAt: new Date().toISOString() } },
+      encryptedPrivateKey: Buffer.from("enc:PEM")
+    });
+    order.mockImplementation(issuesFromGcpCas);
+
+    await run("lock-token");
+
+    expect(order).toHaveBeenCalledWith(
+      expect.objectContaining({ resume: { sentToPool: GCP_POOL, privateKey: "PEM" } })
+    );
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: "issued-1" })
+    );
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("starts the Google Cloud CA Service read-back wait when this run saves the certificate name, not when an earlier run sent the create", async () => {
+    const sentLongAgo = new Date(Date.now() - 2 * WAIT_LIMIT_MS);
+    const { runJob, order, run } = setup(CaType.GCP_CAS, savedRow("gcpCas", { sentToPool: GCP_POOL }, sentLongAgo));
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ sentToPool: GCP_POOL });
+      await onSubmitted({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+      throw stillPending();
+    });
+
+    await expect(run("lock-token")).rejects.toBeInstanceOf(DelayedError);
+
+    const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+      string,
+      { metadataPatch: Record<string, { waitStartedAt: string }> }
+    ][];
+    expect(Date.parse(saves.at(-1)![1].metadataPatch.gcpCas.waitStartedAt)).toBeGreaterThan(
+      sentLongAgo.getTime() + WAIT_LIMIT_MS
+    );
+    expect(runJob.moveToDelayed).toHaveBeenCalledWith(expect.any(Number), "lock-token");
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
   test("ends the job without failing the request when the save finds the request cancelled meanwhile", async () => {
     const { runJob, order, run } = setup(CaType.AWS_PCA);
     runJob.certificateRequestDAL.saveExternalCaResumeState.mockResolvedValue(null);
@@ -723,6 +852,285 @@ describe("certificate issuance queue, an external CA that has not issued yet", (
 
     await expect(run("lock-token")).rejects.toBeInstanceOf(UnrecoverableError);
 
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("certificate issuance queue, overlapping runs of one Google Cloud CA Service request", () => {
+  const order = orderFns[CaType.GCP_CAS].orderCertificate;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    order.mockReset();
+  });
+  afterEach(() => order.mockReset());
+
+  const OTHER_POOL = "projects/p/locations/europe-west1/caPools/other-pool";
+  const REQUESTED_AT = new Date("2026-12-01T10:00:00Z");
+  const TURNED_AWAY = "Google Cloud CA Service turned the certificate request away for now (HTTP 429).";
+  const NOT_CONFIRMED = "Google Cloud CA Service didn't confirm the certificate request (HTTP 503).";
+  const CLAIMED_BY_ANOTHER_RUN =
+    "Another attempt was already sending the certificate request to Google Cloud CA Service, so this attempt didn't send it.";
+
+  type TOrder = { resume?: { sentToPool?: string; privateKey?: string }; onSubmitted: TSubmit };
+
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+
+  // As gcpCasFns.orderCertificate does on an Enterprise pool: it refuses a create an earlier run sent to another pool,
+  // saves the claim before the create and the certificate name after it. Google keeps one certificate per pool for
+  // the certificateId Infisical derives from the request, so a second create in the same pool issues nothing new.
+  const orderAsGcpCasWould =
+    (pool: string, issuedIn: Set<string>) =>
+    async ({ resume, onSubmitted }: TOrder) => {
+      if (resume?.sentToPool && resume.sentToPool !== pool) {
+        throw new BadRequestError({
+          message: `An earlier attempt sent the certificate request to CA pool '${resume.sentToPool}'.`
+        });
+      }
+      await onSubmitted({ sentToPool: pool, ...(!resume?.privateKey && { privateKey: "PEM" }) });
+      issuedIn.add(pool);
+      await onSubmitted({
+        sentToPool: pool,
+        certificateName: `${pool}/certificates/infisical-${CERTIFICATE_REQUEST_ID}`
+      });
+      return { certificateId: "issued-1" };
+    };
+
+  const setup = ({ renewal = false }: { renewal?: boolean } = {}) => {
+    const runJob = buildQueue(attachableDeps());
+    runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: CA_ID,
+      name: "external-ca",
+      status: CaStatus.ACTIVE,
+      projectId: "project-1",
+      externalCa: { id: "external-ca-1", type: CaType.GCP_CAS }
+    });
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, commonName: "example.com" });
+    const row = fakeRequestRow(runJob, { createdAt: REQUESTED_AT });
+    const run = (token: string, attemptsMade = 0) =>
+      runJob(
+        {
+          caType: CaType.GCP_CAS,
+          isRenewal: renewal,
+          originalCertificateId: renewal ? ORIGINAL_CERTIFICATE_ID : undefined
+        },
+        token,
+        { attemptsMade, attempts: 3 }
+      );
+    return { runJob, row, run };
+  };
+
+  test("lets only one of two runs that read the request together send the create, and retries the other", async () => {
+    const { runJob, row, run } = setup();
+    const created = vi.fn();
+    order.mockImplementation(async ({ onSubmitted }: TOrder) => {
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      created();
+      await onSubmitted({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+      return { certificateId: "issued-1" };
+    });
+
+    const outcomes = await Promise.allSettled([run("lock-a"), run("lock-b")]);
+
+    expect(created, "Google is asked to issue once").toHaveBeenCalledTimes(1);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    const refused = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+    expect(refused?.reason, "the run that lost the claim retries later instead of ending the job").toBeInstanceOf(
+      RetryableCaError
+    );
+    expect(row.metadata.gcpCas).toMatchObject({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledTimes(1);
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("keeps the request pending when another run claimed the create first, so a later run finishes from that claim", async () => {
+    const { runJob, run } = setup();
+    const issuedIn = new Set<string>();
+    const lateRunRead = deferred();
+    const lateRunSaves = deferred();
+    const ownerClaimed = deferred();
+    const ownerSends = deferred();
+    const sentByLateRun = vi.fn();
+    order
+      .mockImplementationOnce(async ({ onSubmitted }: TOrder) => {
+        lateRunRead.resolve();
+        await lateRunSaves.promise;
+        await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+        sentByLateRun();
+        return { certificateId: "issued-2" };
+      })
+      .mockImplementationOnce(async ({ onSubmitted }: TOrder) => {
+        await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+        ownerClaimed.resolve();
+        await ownerSends.promise;
+        issuedIn.add(GCP_POOL);
+        throw new RetryableCaError(NOT_CONFIRMED);
+      })
+      .mockImplementationOnce(orderAsGcpCasWould(GCP_POOL, issuedIn));
+
+    const lateRun = run("lock-late").catch((caught: unknown) => caught);
+    await lateRunRead.promise;
+    const owner = run("lock-owner").catch((caught: unknown) => caught);
+    await ownerClaimed.promise;
+    lateRunSaves.resolve();
+    const lateRunFailure = await lateRun;
+
+    expect(sentByLateRun, "the run that lost the claim doesn't ask Google").not.toHaveBeenCalled();
+    expect(lateRunFailure).toBeInstanceOf(RetryableCaError);
+    expect(runJob.certificateRequestDAL.setPendingMessage).toHaveBeenCalledWith(
+      CERTIFICATE_REQUEST_ID,
+      `Retrying shortly: ${CLAIMED_BY_ANOTHER_RUN}`
+    );
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+
+    ownerSends.resolve();
+    expect(await owner).toBeInstanceOf(RetryableCaError);
+    await run("lock-retry", 1);
+
+    expect([...issuedIn]).toEqual([GCP_POOL]);
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: "issued-1" })
+    );
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("drops the claim when the run that made it clears it, so the next run sends the create again", async () => {
+    const { runJob, run } = setup();
+    const issuedIn = new Set<string>();
+    order
+      .mockImplementationOnce(async ({ onSubmitted }: TOrder) => {
+        await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+        await onSubmitted({});
+        throw new RetryableCaError(TURNED_AWAY);
+      })
+      .mockImplementationOnce(orderAsGcpCasWould(OTHER_POOL, issuedIn));
+
+    await expect(run("lock-a")).rejects.toThrow(TURNED_AWAY);
+    await run("lock-b", 1);
+
+    expect([...issuedIn], "nothing was issued, so the CA's new pool may issue").toEqual([OTHER_POOL]);
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: "issued-1" })
+    );
+  });
+
+  // The first run claims the create and Google turns every send away. Meanwhile a second delivery of the job starts
+  // from that claim, saves, sends, and Google issues without answering. The steps run in the order given.
+  type TOverlapStep = "ownerClears" | "resumedRunSaves" | "resumedRunSends";
+  const runOverlapping = async (
+    run: ReturnType<typeof setup>["run"],
+    row: ReturnType<typeof setup>["row"],
+    steps: TOverlapStep[] = ["resumedRunSaves", "resumedRunSends", "ownerClears"]
+  ) => {
+    const issuedIn = new Set<string>();
+    const ownerClaimed = deferred();
+    const resumedRunRead = deferred();
+    const go = { ownerClears: deferred(), resumedRunSaves: deferred(), resumedRunSends: deferred() };
+    const done = { ownerClears: deferred(), resumedRunSaves: deferred(), resumedRunSends: deferred() };
+    let markAfterSend: unknown;
+    order
+      .mockImplementationOnce(async ({ onSubmitted }: TOrder) => {
+        await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+        ownerClaimed.resolve();
+        await go.ownerClears.promise;
+        await onSubmitted({});
+        done.ownerClears.resolve();
+        throw new RetryableCaError(TURNED_AWAY);
+      })
+      .mockImplementationOnce(async ({ resume, onSubmitted }: TOrder) => {
+        resumedRunRead.resolve();
+        await go.resumedRunSaves.promise;
+        await onSubmitted({ sentToPool: resume?.sentToPool });
+        done.resumedRunSaves.resolve();
+        await go.resumedRunSends.promise;
+        issuedIn.add(resume!.sentToPool!);
+        markAfterSend = (row.metadata.gcpCas as { sentToPool?: string } | undefined)?.sentToPool;
+        done.resumedRunSends.resolve();
+        throw new RetryableCaError(NOT_CONFIRMED);
+      });
+
+    const owner = run("lock-a").catch((caught: unknown) => caught);
+    await ownerClaimed.promise;
+    const resumedRun = run("lock-b").catch((caught: unknown) => caught);
+    await resumedRunRead.promise;
+    for (const step of steps) {
+      go[step].resolve();
+      // eslint-disable-next-line no-await-in-loop
+      await done[step].promise;
+    }
+    expect(await resumedRun).toBeInstanceOf(RetryableCaError);
+    return { issuedIn, ownerFailure: await owner, markAfterSend };
+  };
+
+  test("gives the claim to the run that resumed it, so a run that read the request before the claim can't claim it again", async () => {
+    const { row, run } = setup();
+    const staleRunRead = deferred();
+    const staleRunSaves = deferred();
+    const sentByStaleRun = vi.fn();
+    order.mockImplementationOnce(async ({ onSubmitted }: TOrder) => {
+      staleRunRead.resolve();
+      await staleRunSaves.promise;
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      sentByStaleRun();
+      return { certificateId: "issued-2" };
+    });
+    const staleRun = run("lock-stale").catch((caught: unknown) => caught);
+    await staleRunRead.promise;
+
+    const { ownerFailure } = await runOverlapping(run, row);
+    staleRunSaves.resolve();
+
+    expect(ownerFailure).toBeInstanceOf(RetryableCaError);
+    expect(await staleRun).toBeInstanceOf(RetryableCaError);
+    expect(sentByStaleRun).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["before the resumed run saves", ["ownerClears", "resumedRunSaves", "resumedRunSends"]],
+    ["between the resumed run's save and its send", ["resumedRunSaves", "ownerClears", "resumedRunSends"]],
+    ["after the resumed run sent", ["resumedRunSaves", "resumedRunSends", "ownerClears"]]
+  ] as [string, TOverlapStep[]][])(
+    "keeps the claim a resumed run sent under when the run Google turned away clears %s, so a repointed CA issues no second certificate",
+    async (_label, steps) => {
+      const { row, run } = setup();
+
+      const { issuedIn, ownerFailure, markAfterSend } = await runOverlapping(run, row, steps);
+
+      expect(ownerFailure, "the first run ends with its own failure").toBeInstanceOf(RetryableCaError);
+      expect((ownerFailure as Error).message).toBe(TURNED_AWAY);
+      expect(markAfterSend, "the send that may have issued is marked").toBe(GCP_POOL);
+      expect(row.metadata.gcpCas).toMatchObject({ sentToPool: GCP_POOL });
+
+      order.mockImplementationOnce(orderAsGcpCasWould(OTHER_POOL, issuedIn));
+      await run("lock-c", 1).catch(() => undefined);
+
+      expect([...issuedIn], "Google holds one certificate for the request").toEqual([GCP_POOL]);
+      expect(row.metadata.gcpCas).toMatchObject({ sentToPool: GCP_POOL });
+    }
+  );
+
+  test("keeps the claim a later run sent under when the run Google turned away clears, so a renewal finishes though its original was renewed since", async () => {
+    const { runJob, row, run } = setup({ renewal: true });
+
+    const { issuedIn } = await runOverlapping(run, row);
+    runJob.certificateDAL.findById.mockImplementation(async (id: string) =>
+      id === ORIGINAL_CERTIFICATE_ID
+        ? { id, commonName: "example.com", renewedByCertificateId: "successor-1" }
+        : { id, createdAt: new Date(REQUESTED_AT.getTime() + 5_000) }
+    );
+    order.mockImplementationOnce(orderAsGcpCasWould(GCP_POOL, issuedIn));
+    await run("lock-c", 1);
+
+    expect([...issuedIn], "Google holds one certificate for the request").toEqual([GCP_POOL]);
+    expect(row.metadata.gcpCas).toMatchObject({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: "issued-1" })
+    );
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
   });
 });
@@ -914,8 +1322,8 @@ describe("certificate issuance queue, a temporary CA error", () => {
 describe("certificate issuance queue, a renewal retried after its original was deleted", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const setup = (caType: CaType, requestRow: Record<string, unknown> = {}) => {
-    const runJob = buildQueue();
+  const setup = (caType: CaType, requestRow: Record<string, unknown> = {}, extraDeps: Record<string, unknown> = {}) => {
+    const runJob = buildQueue(extraDeps);
     runJob.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
       id: CA_ID,
       name: "external-ca",
@@ -1122,6 +1530,133 @@ describe("certificate issuance queue, a renewal retried after its original was d
 
     expect(mayWrite).toBe(false);
     expect(pollOnly, "ACM is told never to send RenewCertificate again").toBe(true);
+  });
+
+  test("checks the original again right before Google Cloud CA Service would be asked to issue, and fails without saving", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    const created = vi.fn();
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, deletedAt: new Date() });
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      created();
+    });
+
+    await expect(run()).rejects.toThrow("was deleted");
+
+    expect(created).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestDAL.saveExternalCaResumeState).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  test("saves the certificate Google Cloud CA Service issued even after the original was deleted meanwhile", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID, deletedAt: new Date() });
+      await onSubmitted({ sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME });
+      throw new RetryableCaError("Google Cloud CA Service is unavailable");
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+      string,
+      { metadataPatch: Record<string, object> }
+    ][];
+    expect(saves.at(-1)![1].metadataPatch.gcpCas).toMatchObject({ certificateName: GCP_CERTIFICATE_NAME });
+  });
+
+  test("keeps reading back a certificate Google Cloud CA Service already issued after the original was deleted", async () => {
+    const { order, run } = setup(
+      CaType.GCP_CAS,
+      resumeRow("gcpCas", { sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME })
+    );
+    order.mockRejectedValue(new RetryableCaError("Google Cloud CA Service is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resume: { sentToPool: GCP_POOL, certificateName: GCP_CERTIFICATE_NAME, privateKey: "PEM" }
+      })
+    );
+  });
+
+  test("tells Google Cloud CA Service that an earlier run sent a create it never recorded an answer for", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS, resumeRow("gcpCas", { sentToPool: GCP_POOL }));
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockRejectedValue(new RetryableCaError("Google Cloud CA Service is unavailable"));
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    expect(order).toHaveBeenCalledWith(
+      expect.objectContaining({ resume: { sentToPool: GCP_POOL, privateKey: "PEM" } })
+    );
+  });
+
+  test("saves the mark that a Google Cloud CA Service create is about to be sent, and drops it on the next save", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    runJob.certificateDAL.findById.mockResolvedValue({ id: ORIGINAL_CERTIFICATE_ID });
+    order.mockImplementation(async ({ onSubmitted }: { onSubmitted: TSubmit }) => {
+      await onSubmitted({ privateKey: "PEM", sentToPool: GCP_POOL });
+      await onSubmitted({});
+      throw new RetryableCaError("Google Cloud CA Service is unavailable");
+    });
+
+    await expect(run()).rejects.toBeInstanceOf(RetryableCaError);
+
+    const saves = runJob.certificateRequestDAL.saveExternalCaResumeState.mock.calls as unknown as [
+      string,
+      { metadataPatch: Record<string, { sentToPool?: string }> }
+    ][];
+    expect(saves.map(([, { metadataPatch }]) => metadataPatch.gcpCas.sentToPool)).toEqual([GCP_POOL, undefined]);
+  });
+
+  const renewedSinceRequest = (runJob: ReturnType<typeof buildQueue>, savedOrder: object) => {
+    changedOriginal(runJob, { renewedByCertificateId: "successor-1" }, new Date("2026-12-01T10:00:05Z"));
+    runJob.certificateRequestDAL.findById.mockResolvedValue({
+      id: CERTIFICATE_REQUEST_ID,
+      status: CertificateRequestStatus.PENDING,
+      createdAt: REQUESTED_AT,
+      ...resumeRow("gcpCas", savedOrder)
+    });
+  };
+
+  test("finishes a Google Cloud CA Service renewal whose create an earlier run sent, though another request renewed the original since", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS, {}, attachableDeps());
+    renewedSinceRequest(runJob, { sentToPool: GCP_POOL });
+    order.mockImplementation(issuesFromGcpCas);
+
+    await run();
+
+    expect(runJob.certificateRequestService.attachCertificateToRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ certificateId: "issued-1" })
+    );
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).not.toHaveBeenCalled();
+  });
+
+  test("fails a DevOps Google Cloud CA Service renewal an earlier run sent with the warning that it may have issued, not the renewal check", async () => {
+    const { runJob, order, run } = setup(CaType.GCP_CAS);
+    renewedSinceRequest(runJob, { sentToPool: GCP_POOL });
+    const mayHaveIssued =
+      "An earlier attempt sent the certificate request to Google Cloud CA Service for CA pool 'pool' and didn't finish. It may have issued the certificate.";
+    order.mockRejectedValue(new CaOrderOutcomeUnknownError(mayHaveIssued));
+
+    await expect(run()).rejects.toThrow(mayHaveIssued);
+
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        errorMessage: `Certificate issuance failed: ${mayHaveIssued}`
+      })
+    );
   });
 
   test("keeps checking an order the CA already accepted", async () => {

@@ -35,6 +35,7 @@ Amazon
 Microsoft
 Google
 Google Workspace
+Google Cloud CA Service
 Kubernetes
 Docker
 Docker Compose

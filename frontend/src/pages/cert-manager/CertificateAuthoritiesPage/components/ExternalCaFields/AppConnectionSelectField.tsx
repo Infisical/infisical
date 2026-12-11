@@ -26,6 +26,7 @@ const CONNECTION_APPS: Partial<Record<FieldPath<FormData>, AppConnection>> = {
   "configuration.awsConnection": AppConnection.AWS,
   "configuration.dnsConnection": AppConnection.AWS,
   "configuration.digicertConnection": AppConnection.DigiCert,
+  "configuration.gcpConnection": AppConnection.GCP,
   "configuration.godaddyConnection": AppConnection.GoDaddy,
   "configuration.zerosslConnection": AppConnection.ZeroSSL,
   "configuration.venafiTppConnection": AppConnection.VenafiTpp

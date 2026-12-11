@@ -8,6 +8,7 @@ export enum CaType {
   AWS_ACM_PUBLIC_CA = "aws-acm-public-ca",
   VENAFI_TPP = "venafi-tpp",
   GODADDY = "godaddy",
+  GCP_CAS = "gcp-cas",
   ZEROSSL = "zerossl"
 }
 

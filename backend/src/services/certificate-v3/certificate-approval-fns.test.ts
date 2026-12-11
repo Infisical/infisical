@@ -215,6 +215,29 @@ describe("certificateApprovalService issuing an approved request", () => {
     expect(deps.internalCaService.signCertFromCa).not.toHaveBeenCalled();
   });
 
+  test("refuses an approved Google Cloud CA Service request with a UPN name without queueing it", async () => {
+    deps.certificateAuthorityDAL.findByIdWithAssociatedCa.mockResolvedValue({
+      id: "ca-id",
+      projectId: "project-id",
+      externalCa: { id: "external-ca-id", type: CaType.GCP_CAS }
+    });
+    deps.certificateIssuanceQueue = { queueCertificateIssuance: vi.fn() };
+    deps.certificateRequestDAL.findById.mockResolvedValue(
+      storedRequest({
+        ttl: "30d",
+        commonName: "example.com",
+        enrollmentType: EnrollmentType.API,
+        altNames: [{ type: "upn", value: "alice@corp.example" }]
+      })
+    );
+    const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
+
+    await expect(service.issueCertificate("request-id")).rejects.toThrow(
+      "can't request a UPN subject alternative name from Google Cloud CA Service"
+    );
+    expect(deps.certificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+  });
+
   test.each([
     { caType: CaType.ADCS, checkedTtl: undefined },
     { caType: CaType.AWS_PCA, checkedTtl: "1y" }

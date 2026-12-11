@@ -75,6 +75,7 @@ import { ZEROSSL_MAX_DNS_ZONES } from "./ExternalCaFields/constants";
 import { DigiCertFields } from "./ExternalCaFields/DigiCertFields";
 import { ExternalCaDnsZonesSection } from "./ExternalCaFields/ExternalCaDnsZonesSection";
 import { ExternalCaHeader } from "./ExternalCaFields/ExternalCaHeader";
+import { GcpCasFields } from "./ExternalCaFields/GcpCasFields";
 import { GoDaddyFields } from "./ExternalCaFields/GoDaddyFields";
 import { FormData, schema } from "./ExternalCaFields/schema";
 import { VenafiTppFields } from "./ExternalCaFields/VenafiTppFields";
@@ -106,6 +107,7 @@ type ExternalCaConfigurationPayload =
   | { azureAdcsConnectionId: string }
   | { appConnectionId: string; caName?: string }
   | { appConnectionId: string; certificateAuthorityArn: string; region: string }
+  | { appConnectionId: string; caPoolName: string }
   | {
       appConnectionId: string;
       organizationId: number;
@@ -175,6 +177,13 @@ const EXTERNAL_CA_OPTIONS: ExternalCaOption[] = [
     category: "AWS",
     description: "Issue publicly-trusted certificates via AWS Certificate Manager.",
     image: "Amazon Web Services.png"
+  },
+  {
+    type: CaType.GCP_CAS,
+    name: "Google Cloud CA Service",
+    category: "Google Cloud",
+    description: "Issue certificates from a CA pool in Google Cloud Certificate Authority Service.",
+    image: "Google Cloud Platform.png"
   },
   {
     type: CaType.DIGICERT,
@@ -357,6 +366,13 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             region: ""
           }
         };
+      case CaType.GCP_CAS:
+        return {
+          type: CaType.GCP_CAS,
+          name: "",
+          status: CaStatus.ACTIVE,
+          configuration: { gcpConnection: { id: "", name: "" }, caPoolName: "" }
+        };
       case CaType.DIGICERT:
         return {
           type: CaType.DIGICERT,
@@ -488,7 +504,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     AppConnection.GCP,
     currentProject.id,
     {
-      enabled: caType === CaType.ACME
+      enabled: caType === CaType.ACME || caType === CaType.GCP_CAS
     }
   );
 
@@ -549,6 +565,9 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     }
     if (caType === CaType.AWS_PCA || caType === CaType.AWS_ACM_PUBLIC_CA) {
       return availableAwsConnections || [];
+    }
+    if (caType === CaType.GCP_CAS) {
+      return availableGcpConnections || [];
     }
     if (caType === CaType.DIGICERT) {
       return availableDigiCertConnections || [];
@@ -637,6 +656,7 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
     (isAzurePending && caType === CaType.AZURE_AD_CS) ||
     (isAdcsPending && caType === CaType.ADCS) ||
     (isAwsPending && (caType === CaType.AWS_PCA || caType === CaType.AWS_ACM_PUBLIC_CA)) ||
+    (isGcpPending && caType === CaType.GCP_CAS) ||
     (isDigiCertPending && caType === CaType.DIGICERT) ||
     (isVenafiTppPending && caType === CaType.VENAFI_TPP) ||
     (isGoDaddyPending && caType === CaType.GODADDY) ||
@@ -782,6 +802,23 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
             },
             certificateAuthorityArn: ca.configuration.certificateAuthorityArn,
             region: ca.configuration.region
+          }
+        });
+      } else if (ca.type === CaType.GCP_CAS && availableConnections?.length) {
+        const selectedConnection = availableConnections?.find(
+          (connection) => connection.id === ca.configuration.appConnectionId
+        );
+
+        prefill({
+          type: ca.type,
+          name: ca.name,
+          status: ca.status,
+          configuration: {
+            gcpConnection: {
+              id: ca.configuration.appConnectionId,
+              name: selectedConnection?.name || ""
+            },
+            caPoolName: ca.configuration.caPoolName
           }
         });
       } else if (ca.type === CaType.DIGICERT && availableConnections?.length) {
@@ -988,6 +1025,11 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
         appConnectionId: formConfiguration.awsConnection.id,
         certificateAuthorityArn: formConfiguration.certificateAuthorityArn,
         region: formConfiguration.region
+      };
+    } else if (type === CaType.GCP_CAS && "gcpConnection" in formConfiguration) {
+      configPayload = {
+        appConnectionId: formConfiguration.gcpConnection.id,
+        caPoolName: formConfiguration.caPoolName
       };
     } else if (type === CaType.DIGICERT && "digicertConnection" in formConfiguration) {
       const purposeForPayload = formConfiguration.purpose ?? DigiCertCaPurpose.Ssl;
@@ -1283,6 +1325,14 @@ export const ExternalCaModal = ({ popUp, handlePopUpToggle, onComplete }: Props)
                     control={control}
                     availableConnections={availableConnections}
                     isPending={isPending}
+                  />
+                )}
+                {caType === CaType.GCP_CAS && (
+                  <GcpCasFields
+                    control={control}
+                    availableConnections={availableConnections}
+                    isPending={isPending}
+                    tier={ca?.type === CaType.GCP_CAS ? ca.configuration.tier : undefined}
                   />
                 )}
                 {caType === CaType.DIGICERT && (

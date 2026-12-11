@@ -92,7 +92,7 @@ export const CertificatesTab = ({
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
-  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId);
   const open = (cert: TCertificate) =>
     go(certificateHref(orgId, cert.id, { applicationName: application.name }));
 
@@ -241,7 +241,7 @@ export const CertificatesTab = ({
           renderMenu: (cert) => (
             <CertificateRowMenu
               cert={cert}
-              caType={caType(cert)}
+              ca={issuingCa(cert)}
               projectId={projectId}
               onView={() => open(cert)}
               onAction={(kind) => setAction({ kind, cert })}
@@ -287,7 +287,7 @@ export const CertificatesTab = ({
       {action && (
         <CertificateRowDialogs
           action={action}
-          caType={caType(action.cert)}
+          ca={issuingCa(action.cert)}
           projectId={projectId}
           applicationName={application.name}
           onClose={() => setAction(undefined)}

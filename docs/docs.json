@@ -519,6 +519,7 @@
                       "documentation/platform/pki/ca/azure-adcs",
                       "documentation/platform/pki/ca/aws-pca",
                       "documentation/platform/pki/ca/aws-acm-public-ca",
+                      "documentation/platform/pki/ca/gcp-cas",
                       "documentation/platform/pki/ca/venafi",
                       "documentation/platform/pki/ca/venafi-tpp"
                     ]
@@ -4902,6 +4903,16 @@
                             "group": "GoDaddy",
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/godaddy/create"
+                            ]
+                          },
+                          {
+                            "group": "Google Cloud CA Service",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/list",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/create",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/read",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/update",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
                             ]
                           },
                           {

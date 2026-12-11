@@ -1,5 +1,6 @@
 import {
   AcmeDnsProvider,
+  GcpCasTier,
   GoDaddyProductType,
   CaRenewalStatus,
   CaSigningConfigType,
@@ -177,6 +178,20 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
       certificateAuthorityArn:
         "arn:aws:acm-pca:us-east-1:123456789012:certificate-authority/9b2d4f6a-8c1e-4a3b-b5d7-e9f1a3c5b7d9",
       region: "us-east-1"
+    }
+  },
+  {
+    id: "4a8c2e6f-1b3d-4f57-9a0c-7e2b5d8f1c34",
+    projectId,
+    type: CaType.GCP_CAS,
+    status: CaStatus.ACTIVE,
+    name: "gcp-cas-prod",
+    enableDirectIssuance: true,
+    hasDeleteProtection: false,
+    configuration: {
+      appConnectionId: "gcp-prod",
+      caPoolName: "projects/pki-prod/locations/us-central1/caPools/issuing-pool",
+      tier: GcpCasTier.Enterprise
     }
   },
   {

@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { AcmeDnsProvider, CaStatus, CaType, GoDaddyProductType } from "@app/hooks/api/ca";
+import {
+  GCP_CAS_CA_POOL_NAME_FORMAT,
+  GCP_CAS_CA_POOL_NAME_REGEX
+} from "@app/hooks/api/ca/constants";
 import { DigiCertCaPurpose } from "@app/hooks/api/ca/types";
 import { slugSchema } from "@app/lib/schemas";
 
@@ -126,6 +130,21 @@ const awsPcaConfigurationSchema = z.object({
   region: z.string().min(1, "Region is required")
 });
 
+const gcpCasConfigurationSchema = z.object({
+  gcpConnection: z.object({
+    id: z.string().min(1, "GCP Connection is required"),
+    name: z.string()
+  }),
+  caPoolName: z
+    .string()
+    .trim()
+    .min(1, "CA Pool Name is required")
+    .regex(
+      GCP_CAS_CA_POOL_NAME_REGEX,
+      `Enter the full resource name: ${GCP_CAS_CA_POOL_NAME_FORMAT}`
+    )
+});
+
 const digicertConfigurationSchema = z
   .object({
     digicertConnection: z.object({
@@ -236,6 +255,10 @@ export const schema = z.discriminatedUnion("type", [
   baseSchema.extend({
     type: z.literal(CaType.AWS_PCA),
     configuration: awsPcaConfigurationSchema
+  }),
+  baseSchema.extend({
+    type: z.literal(CaType.GCP_CAS),
+    configuration: gcpCasConfigurationSchema
   }),
   baseSchema.extend({
     type: z.literal(CaType.DIGICERT),

@@ -3512,6 +3512,13 @@ export const CertificateAuthorities = {
       certificateAuthorityArn: `The ARN of the AWS Private Certificate Authority to use for issuing certificates.`,
       region: `The AWS region where the Private Certificate Authority is located.`
     },
+    GCP_CAS: {
+      appConnectionId:
+        "The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get on the CA pool to save the certificate authority, privateca.certificates.create to issue certificates, privateca.certificates.get to read a certificate back from an Enterprise tier pool after a retried request, and privateca.certificates.update to revoke them from an Enterprise tier pool.",
+      caPoolName:
+        "The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool whose issuance policy does not allow config-based issuance. It also refuses a pool whose tier differs from the tier the certificate authority was created on.",
+      tier: "The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a devops pool can't be revoked, because Google Cloud CA Service revokes only in Enterprise tier pools."
+    },
     AWS_ACM_PUBLIC_CA: {
       appConnectionId: `The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.`,
       dnsAppConnectionId: `The ID of the AWS App Connection to use for creating and managing Route 53 CNAME records required for ACM domain validation.`,

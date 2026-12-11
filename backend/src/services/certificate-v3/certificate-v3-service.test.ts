@@ -2760,6 +2760,22 @@ describe("CertificateV3Service", () => {
           })
         ).rejects.toThrow("path length between 0 and 3 is required");
       });
+
+      it("rejects an order for Google Cloud CA Service with a UPN name before anything is queued", async () => {
+        setupCa(CaType.GCP_CAS);
+
+        await expect(
+          service.orderCertificate({
+            profileId,
+            certificateOrder: {
+              ...mockCertificateOrder,
+              altNames: [{ type: CertSubjectAlternativeNameType.UPN, value: "alice@corp.example" }]
+            },
+            ...mockActorContext
+          })
+        ).rejects.toThrow("can't request a UPN subject alternative name from Google Cloud CA Service");
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
+      });
     });
 
     describe("external CA order TTL", () => {

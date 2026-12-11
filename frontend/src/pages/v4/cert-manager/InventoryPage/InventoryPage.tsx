@@ -401,7 +401,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const total = stats?.totals.total ?? totalCount;
-  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId);
   const open = (id: string) => go(certificateHref(orgId, id));
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
   const clear = () => {
@@ -490,7 +490,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
             renderMenu: (r) => (
               <CertificateRowMenu
                 cert={r}
-                caType={caType(r)}
+                ca={issuingCa(r)}
                 projectId={projectId}
                 onView={() => open(r.id)}
                 onAction={(kind) => setAction({ kind, cert: r })}
@@ -544,7 +544,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
       {action && (
         <CertificateRowDialogs
           action={action}
-          caType={caType(action.cert)}
+          ca={issuingCa(action.cert)}
           projectId={projectId}
           onClose={() => setAction(undefined)}
         />

@@ -34,11 +34,13 @@ import {
   useProjectPermission
 } from "@app/context";
 import { useGetPkiSubscriberCertificates } from "@app/hooks/api";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
+import { caSupportsCapability, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
+import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
+import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+import { BlockedActionTooltip } from "@app/pages/cert-manager/CertificatesPage/components/BlockedActionTooltip";
 
 type Props = {
   subscriberName: string;
@@ -68,13 +70,13 @@ export const PkiSubscriberCertificatesTable = ({ subscriberName, handlePopUpOpen
   // Fetch CA data to determine capabilities
   const { data: caData } = useListCasByProjectId();
 
-  // Create mapping from caId to CA type for capability checking
-  const caCapabilityMap = useMemo(() => {
+  // Create mapping from caId to CA for capability checking
+  const casById = useMemo(() => {
     if (!caData) return {};
 
-    const map: Record<string, CaType> = {};
+    const map: Partial<Record<string, TUnifiedCertificateAuthority>> = {};
     caData.forEach((ca) => {
-      map[ca.id] = ca.type;
+      map[ca.id] = ca;
     });
     return map;
   }, [caData]);
@@ -156,14 +158,15 @@ export const PkiSubscriberCertificatesTable = ({ subscriberName, handlePopUpOpen
                     </TableCell>
                     <TableCell variant="action">
                       {(() => {
-                        const caType = caCapabilityMap[certificate.caId];
+                        const ca = casById[certificate.caId];
                         const supportsRevocation =
-                          caType && caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES);
+                          ca && caSupportsCapability(ca.type, CaCapability.REVOKE_CERTIFICATES);
 
                         // Don't show dropdown for CAs that don't support revocation
                         if (!supportsRevocation) {
                           return null;
                         }
+                        const caRevokeBlockedReason = getCaRevokeBlockedReason(ca);
 
                         return (
                           <DropdownMenu>
@@ -183,18 +186,21 @@ export const PkiSubscriberCertificatesTable = ({ subscriberName, handlePopUpOpen
                                 a={ProjectPermissionSub.PkiSubscribers}
                               >
                                 {(isAllowed) => (
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      handlePopUpOpen &&
-                                      handlePopUpOpen("revokeCertificate", {
-                                        certificateId: certificate.id
-                                      })
-                                    }
-                                    isDisabled={!isAllowed}
-                                  >
-                                    <Trash2Icon />
-                                    Revoke Certificate
-                                  </DropdownMenuItem>
+                                  <BlockedActionTooltip reason={caRevokeBlockedReason}>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        handlePopUpOpen &&
+                                        handlePopUpOpen("revokeCertificate", {
+                                          certificateId: certificate.id
+                                        })
+                                      }
+                                      isDisabled={!isAllowed || Boolean(caRevokeBlockedReason)}
+                                      isDisabledFocusable={Boolean(caRevokeBlockedReason)}
+                                    >
+                                      <Trash2Icon />
+                                      Revoke Certificate
+                                    </DropdownMenuItem>
+                                  </BlockedActionTooltip>
                                 )}
                               </ProjectPermissionCan>
                             </DropdownMenuContent>

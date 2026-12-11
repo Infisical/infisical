@@ -20,6 +20,7 @@ import {
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
+import { validateGcpCasIssuanceInputs } from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
@@ -703,6 +704,11 @@ export const certificateApprovalServiceFactory = (
       commonName: certRequest.commonName ?? undefined,
       ttl
     });
+
+    if (caType === CaType.GCP_CAS) {
+      const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;
+      validateGcpCasIssuanceInputs({ altNames: csrDerived?.subjectAlternativeNames ?? altNames });
+    }
 
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 

@@ -41,7 +41,7 @@ import {
 } from "@app/hooks/api";
 import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
 import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
+import { caSupportsCapability, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
 import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
@@ -207,15 +207,16 @@ const Page = () => {
   );
 
   // CA capability check for revocation
-  const caType = caData?.find((ca) => ca.id === certificate?.caId)?.type;
-  const supportsRevocation =
-    Boolean(certificate?.caId) &&
-    (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES));
+  const certificateCa = caData?.find((ca) => ca.id === certificate?.caId);
+  const caType = certificateCa?.type;
+  const caRevokeBlockedReason = certificateCa && getCaRevokeBlockedReason(certificateCa);
+  const supportsRevocation = Boolean(certificate?.caId) && !caRevokeBlockedReason;
 
   const isDeleted = Boolean(certificate?.deletedAt);
   const isRevocableAfterDeletion = certificate ? canRevokeAfterDeletion(certificate, caType) : true;
   const canOfferRevoke =
-    supportsRevocation &&
+    Boolean(certificate?.caId) &&
+    (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES)) &&
     !isRevoked &&
     (!isDeleted || isRevocableAfterDeletion) &&
     !(isInventoryView && certificate?.applicationId);
@@ -309,7 +310,8 @@ const Page = () => {
   const revokeMenu = getCertificateActionMenuState({
     canAct: canRevokeCertificate,
     approval: revocation,
-    accessBlockedReason: applicationAccess?.revokeBlockedReason
+    accessBlockedReason: applicationAccess?.revokeBlockedReason,
+    unavailableReason: caRevokeBlockedReason
   });
   const deleteMenu = getCertificateActionMenuState({
     canAct: canDeleteCertificate,
