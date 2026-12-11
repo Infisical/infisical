@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
+import { Inset } from "@infisical/cipher/ui/inset";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Text } from "@infisical/cipher/ui/text";
 
@@ -71,28 +72,55 @@ const UpgradePrivilegeSystemDialog = ({
           {step === "info" ? (
             <Stack gap={12}>
               <Text>
-                <strong>Current system:</strong> users with higher privilege levels can modify
-                access for anyone below them, so specialized roles like team leads can&apos;t manage
-                their team&apos;s access without broader administrative powers.
+                We&apos;ve developed an improved privilege management system that enhances how
+                access controls work in your organization.
               </Text>
-              <Text>
-                <strong>New system:</strong> users need explicit permission to modify specific
-                access levels. After upgrading, grant the new Grant Privileges permission. At the
-                organization level it&apos;s on the{" "}
-                <DocLink path="organization-permissions#subject%3A-groups">Group</DocLink> and{" "}
-                <DocLink path="organization-permissions#subject%3A-identity">Identity</DocLink>{" "}
-                subjects, and at the project level on the{" "}
-                <DocLink path="project-permissions#subject%3A-member">Member</DocLink>,{" "}
-                <DocLink path="project-permissions#subject%3A-groups">Group</DocLink> and{" "}
-                <DocLink path="project-permissions#subject%3A-identity">Identity</DocLink> subjects.
-              </Text>
+              <Inset hang>
+                <Stack gap={12}>
+                  <Text>
+                    <strong>Current system:</strong> Users with higher privilege levels can modify
+                    access for anyone below them. This rigid hierarchy makes it difficult to
+                    implement precise access control policies, forcing you to either over-grant
+                    permissions or create complex workarounds when specialized roles (like team
+                    leads) need to manage their team&apos;s access without receiving broader
+                    administrative powers.
+                  </Text>
+                  <Text>
+                    <strong>New system:</strong> Users need explicit permission to modify specific
+                    access levels, providing targeted control. After upgrading, you&apos;ll need to
+                    grant the new &apos;Grant Privileges&apos; permission. At the organization
+                    level, this is available for the{" "}
+                    <DocLink path="organization-permissions#subject%3A-groups">Group</DocLink> and{" "}
+                    <DocLink path="organization-permissions#subject%3A-identity">Identity</DocLink>{" "}
+                    subjects while at the project level, this is available for the{" "}
+                    <DocLink path="project-permissions#subject%3A-member">Member</DocLink>,{" "}
+                    <DocLink path="project-permissions#subject%3A-groups">Group</DocLink>, and{" "}
+                    <DocLink path="project-permissions#subject%3A-identity">Identity</DocLink>{" "}
+                    subjects.
+                  </Text>
+                </Stack>
+              </Inset>
             </Stack>
           ) : (
             <Stack gap={16}>
+              <Text>
+                Your existing access control workflows will continue to function. However, actions
+                that involve modifying privileges or permissions will now use the new
+                permission-based system, requiring users to have explicit permission to modify given
+                resource.
+              </Text>
+              <Text>
+                This upgrade affects operations like updating roles, managing group memberships, and
+                modifying privileges across your organization and projects.
+              </Text>
               <Alert tone="warn" title="This upgrade is permanent">
-                Complete these preparations first.
+                Once upgraded, your organization cannot revert to the legacy privilege system.
+                Please ensure you&apos;ve completed all preparations before proceeding.
               </Alert>
               <Stack gap={12}>
+                <Text>
+                  <strong>Required preparation checklist:</strong>
+                </Text>
                 {CHECKS.map((label, index) => (
                   <Checkbox
                     key={label}
@@ -153,10 +181,14 @@ export const LegacyPrivilegeBanner = () => {
         title="Your organization is using legacy privilege management"
         actions={
           <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-            Upgrade
+            Learn more & upgrade
           </Button>
         }
-      />
+      >
+        We&apos;ve developed an improved privilege management system to better serve your security
+        needs. Upgrade to our new permission-based approach that allows you to explicitly designate
+        who can modify specific access levels, rather than relying on hierarchy comparisons.
+      </Alert>
       {open && <UpgradePrivilegeSystemDialog onOpenChange={setOpen} />}
     </>
   );
