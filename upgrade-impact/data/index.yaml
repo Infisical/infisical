@@ -1,5 +1,5 @@
 schemaVersion: 1
-generatedAt: 2026-12-11T15:48:26.243Z
+generatedAt: 2026-12-11T23:36:51.192Z
 versions:
   - version: v0.159.16
     releasedAt: 2026-04-17T17:49:54-03:00
@@ -286,3 +286,6 @@ versions:
   - version: v0.167.25
     releasedAt: 2026-12-11T19:57:30+05:30
     file: releases/v0.167.25.yaml
+  - version: v0.167.26
+    releasedAt: 2026-12-11T14:25:49-08:00
+    file: releases/v0.167.26.yaml
