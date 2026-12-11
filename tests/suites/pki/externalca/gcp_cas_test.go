@@ -11,29 +11,13 @@ import (
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
-
-// gcpCasProject is the Google Cloud project of every test's pools. Each connection
-// impersonates a service account of its own, which is what scopes the fake, so tests
-// sharing the project never see each other's pools.
-const gcpCasProject = "harness-project"
-
-func gcpCasPoolName() string {
-	return oauth.GCPCaPoolName(gcpCasProject, "us-central1", "pool-"+id.Short())
-}
-
-// newGcpCasConnection is a GCP connection of the tenant's and the CA Service its
-// service account reaches, with no pools yet.
-func newGcpCasConnection(t *testing.T, tn *harness.Tenant) (*fixture.AppConnection, *oauth.GCPControlPlane) {
-	t.Helper()
-	conn := fixture.NewAppConnection(t, tn, fixture.GCPServiceAccountAppConnection(tn))
-	return conn, oauth.OpenGCP(t, conn.FakenetAdmin(t), fixture.GCPServiceAccountEmail(tn, conn.Nonce()))
-}
 
 func seedGcpCasPool(t *testing.T, gcp *oauth.GCPControlPlane, pool oauth.GCPCaPool) {
 	t.Helper()
@@ -87,36 +71,16 @@ func gcpCasCAs(t *testing.T, tn *harness.Tenant) []string {
 	return names
 }
 
-// gcpCasCA is a Google Cloud CA Service CA on a pool of a new connection's own, with no
-// profile issuing from it.
-type gcpCasCA struct {
-	ID   uuid.UUID
-	Conn *fixture.AppConnection
-	GCP  *oauth.GCPControlPlane
-	Pool string
-}
-
-func newGcpCasCA(t *testing.T, tn *harness.Tenant, proj *pki.Project, policy *oauth.GCPIssuancePolicy) gcpCasCA {
+// newGcpCasCA is a Google Cloud CA Service CA on an Enterprise pool of a new connection's
+// own, with no profile issuing from it.
+func newGcpCasCA(t *testing.T, proj *pki.Project, policy *oauth.GCPIssuancePolicy) pki.GcpCasCA {
 	t.Helper()
-	return newGcpCasCAOn(t, tn, proj, oauth.GCPCaPool{Tier: oauth.GCPTierEnterprise, IssuancePolicy: policy})
+	return pki.NewGcpCasCA(t, proj, oauth.GCPCaPool{Tier: oauth.GCPTierEnterprise, IssuancePolicy: policy})
 }
 
-// newGcpCasCAOn is a gcpCasCA on a pool seeded as pool, under a name of its own.
-func newGcpCasCAOn(t *testing.T, tn *harness.Tenant, proj *pki.Project, pool oauth.GCPCaPool) gcpCasCA {
-	t.Helper()
-	conn, gcp := newGcpCasConnection(t, tn)
-	pool.Name = gcpCasPoolName()
-	seedGcpCasPool(t, gcp, pool)
-	res := createGcpCas(t, tn.Admin, gcpCasBody(proj, conn, pool.Name))
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "creating a Google Cloud CA Service CA: %s", apierr.Body(res.Body))
-	caID, err := uuid.Parse(decode(t, res.Body)["id"].(string))
-	require.NoError(t, err)
-	return gcpCasCA{ID: caID, Conn: conn, GCP: gcp, Pool: pool.Name}
-}
-
-// gcpCasRig is a gcpCasCA and a profile and application to order from it.
+// gcpCasRig is a pki.GcpCasCA and a profile and application to order from it.
 type gcpCasRig struct {
-	gcpCasCA
+	pki.GcpCasCA
 	o orderIssuer
 }
 
@@ -128,8 +92,8 @@ func newGcpCasRig(t *testing.T, tn *harness.Tenant, policy *oauth.GCPIssuancePol
 func newGcpCasRigOn(t *testing.T, tn *harness.Tenant, pool oauth.GCPCaPool) gcpCasRig {
 	t.Helper()
 	proj := pki.CertManager(t, tn)
-	ca := newGcpCasCAOn(t, tn, proj, pool)
-	return gcpCasRig{gcpCasCA: ca, o: newOrderIssuer(t, proj, pki.CA{ID: ca.ID})}
+	ca := pki.NewGcpCasCA(t, proj, pool)
+	return gcpCasRig{GcpCasCA: ca, o: newOrderIssuer(t, proj, ca.CA)}
 }
 
 func TestGcpCasCA_Manage(t *testing.T) {
@@ -142,8 +106,8 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
-		conn, gcp := newGcpCasConnection(t, tn)
-		pool := gcpCasPoolName()
+		conn, gcp := pki.NewGcpCasConnection(t, tn)
+		pool := pki.GcpCasPoolName()
 		seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool, Tier: oauth.GCPTierEnterprise})
 		body := gcpCasBody(proj, conn, pool)
 
@@ -170,8 +134,8 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
-		conn, gcp := newGcpCasConnection(t, tn)
-		pool := gcpCasPoolName()
+		conn, gcp := pki.NewGcpCasConnection(t, tn)
+		pool := pki.GcpCasPoolName()
 		seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool, Tier: oauth.GCPTierDevOps})
 
 		// Action
@@ -193,7 +157,7 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		r := newGcpCasRig(t, tn, nil)
-		other := gcpCasPoolName()
+		other := pki.GcpCasPoolName()
 		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: other, Tier: oauth.GCPTierEnterprise})
 
 		// Action
@@ -215,7 +179,7 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		tn := h.NewTenant(t)
 		r := newGcpCasRig(t, tn, nil)
 		before := readGcpCas(t, tn.Admin, r.ID)["configuration"]
-		other := gcpCasPoolName()
+		other := pki.GcpCasPoolName()
 		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: other, Tier: oauth.GCPTierDevOps})
 
 		// Action
@@ -233,7 +197,7 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		r := newGcpCasRig(t, tn, nil)
-		csrOnly := gcpCasPoolName()
+		csrOnly := pki.GcpCasPoolName()
 		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: csrOnly, IssuancePolicy: &oauth.GCPIssuancePolicy{
 			AllowedIssuanceModes: &oauth.GCPIssuanceModes{AllowCsrBasedIssuance: true},
 		}})
@@ -252,7 +216,7 @@ func TestGcpCasCA_Manage(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ca := newGcpCasCA(t, tn, pki.CertManager(t, tn), nil)
+		ca := newGcpCasCA(t, pki.CertManager(t, tn), nil)
 		calls := len(ca.GCP.CAService.Calls(t))
 
 		// Action
@@ -267,6 +231,148 @@ func TestGcpCasCA_Manage(t *testing.T) {
 		require.Empty(t, gcpCasCAs(t, tn))
 		require.Len(t, ca.GCP.CAService.Calls(t), calls)
 	})
+
+	t.Run("should store a new name and status without reading the pool at Google", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ca := newGcpCasCA(t, pki.CertManager(t, tn), nil)
+		calls := len(ca.GCP.CAService.Calls(t))
+		name := "gcp-cas-renamed-" + id.Short()
+
+		// Action
+		res := updateGcpCas(t, tn.Admin, ca.ID, map[string]any{"name": name, "status": "disabled"})
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		got := readGcpCas(t, tn.Admin, ca.ID)
+		require.Equal(t, name, got["name"])
+		require.Equal(t, "disabled", got["status"])
+		require.Equal(t, map[string]any{"appConnectionId": ca.Conn.ID.String(), "caPoolName": ca.Pool, "tier": "enterprise"}, got["configuration"])
+		require.Len(t, ca.GCP.CAService.Calls(t), calls)
+	})
+
+	t.Run("should not read the pool again when an update repeats the CA's connection and pool", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `An edit form sends the configuration back with every save, so a rename must not
+			depend on Google answering.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		ca := newGcpCasCA(t, pki.CertManager(t, tn), nil)
+		calls := len(ca.GCP.CAService.Calls(t))
+		name := "gcp-cas-renamed-" + id.Short()
+
+		// Action
+		res := updateGcpCas(t, tn.Admin, ca.ID, map[string]any{"name": name, "configuration": map[string]any{"appConnectionId": ca.Conn.ID, "caPoolName": ca.Pool}})
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, name, readGcpCas(t, tn.Admin, ca.ID)["name"])
+		require.Len(t, ca.GCP.CAService.Calls(t), calls)
+	})
+
+	t.Run("should refuse to delete the CA while a profile issues from it and keep both", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		name := readGcpCas(t, tn.Admin, r.ID)["name"].(string)
+
+		// Action
+		res, err := tn.Admin.API.DeleteGcpCasCertificateAuthorityV1WithResponse(t.Context(), r.ID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Cannot delete CA '"+name+"' as it is currently in use by the following certificate profiles: "+r.o.Profile.Slug+". Please remove this CA from these profiles before deleting it.", apierr.Message(res.Body))
+		require.Equal(t, []string{name}, gcpCasCAs(t, tn))
+		profile, err := tn.Admin.API.GetCertificateProfileWithResponse(t.Context(), r.o.Profile.ID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, profile.StatusCode(), "reading the profile: %s", apierr.Body(profile.Body))
+	})
+
+	t.Run("should list the CA among the project's certificate authorities with its type and status", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ca := newGcpCasCA(t, pki.CertManager(t, tn), nil)
+		name := readGcpCas(t, tn.Admin, ca.ID)["name"].(string)
+
+		// Action
+		res, err := tn.Admin.API.ListCertificateAuthoritiesV1GeneralWithResponse(t.Context(), nil)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "listing CAs: %s", apierr.Body(res.Body))
+		type listed struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Type   string `json:"type"`
+			Status string `json:"status"`
+		}
+		var body struct {
+			CertificateAuthorities []listed `json:"certificateAuthorities"`
+		}
+		require.NoError(t, json.Unmarshal(res.Body, &body))
+		require.Equal(t, []listed{{ID: ca.ID.String(), Name: name, Type: "gcp-cas", Status: "active"}}, body.CertificateAuthorities)
+	})
+}
+
+func TestGcpCasCA_AuditLog(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should record the CA's creation, update and deletion with the admin and the CA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ca := newGcpCasCA(t, pki.CertManager(t, tn), nil)
+		name := "gcp-cas-renamed-" + id.Short()
+
+		// Action
+		upd := updateGcpCas(t, tn.Admin, ca.ID, map[string]any{"name": name, "status": "disabled"})
+		require.Equalf(t, http.StatusOK, upd.StatusCode(), "updating the CA: %s", apierr.Body(upd.Body))
+		del, err := tn.Admin.API.DeleteGcpCasCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, del.StatusCode(), "deleting the CA: %s", apierr.Body(del.Body))
+
+		// Assert
+		fixture.RequireAuditedBy(t, tn, tn.Admin, "create-certificate-authority", "caId", ca.ID.String())
+		updated := fixture.RequireAuditedBy(t, tn, tn.Admin, "update-certificate-authority", "caId", ca.ID.String())
+		require.Equal(t, name, updated["name"])
+		require.Equal(t, "disabled", updated["status"])
+		fixture.RequireAuditedBy(t, tn, tn.Admin, "delete-certificate-authority", "caId", ca.ID.String())
+	})
+
+	t.Run("should record an order with the operator and its request, and a revocation with its reason", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+
+		// Action
+		reqID := r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId
+		got := r.o.Settled(t, reqID)
+		require.Equalf(t, api.GetCertificateRequest200JSONResponseBodyStatusIssued, got.JSON200.Status, "error: %v", got.JSON200.ErrorMessage)
+		certID := uuid.MustParse(*got.JSON200.CertificateId)
+		res := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
+
+		// Assert
+		ordered := fixture.RequireAuditedBy(t, tn, r.o.Operator, "order-certificate-from-profile", "certificateRequestId", reqID)
+		require.Equal(t, r.o.Profile.ID.String(), ordered["certificateProfileId"])
+		require.Equal(t, r.o.App.ID.String(), ordered["applicationId"])
+		require.Equal(t, "pending", ordered["status"])
+		revoked := fixture.RequireAuditedBy(t, tn, tn.Admin, "revoke-cert", "certId", certID.String())
+		require.Equal(t, string(api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE), revoked["revocationReason"])
+		require.Equal(t, pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate.SerialNumber, revoked["serialNumber"])
+	})
 }
 
 func TestGcpCasCA_Validate(t *testing.T) {
@@ -279,8 +385,8 @@ func TestGcpCasCA_Validate(t *testing.T) {
 		t.Helper()
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
-		conn, gcp := newGcpCasConnection(t, tn)
-		pool = gcpCasPoolName()
+		conn, gcp := pki.NewGcpCasConnection(t, tn)
+		pool = pki.GcpCasPoolName()
 		seed(gcp, pool)
 
 		res := createGcpCas(t, tn.Admin, gcpCasBody(proj, conn, pool))
@@ -300,7 +406,7 @@ func TestGcpCasCA_Validate(t *testing.T) {
 
 		// Setup + Action
 		pool, message := refused(t, func(gcp *oauth.GCPControlPlane, _ string) {
-			seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: gcpCasPoolName()})
+			seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pki.GcpCasPoolName()})
 		})
 
 		// Assert
@@ -320,7 +426,7 @@ func TestGcpCasCA_Validate(t *testing.T) {
 		})
 
 		// Assert
-		require.Contains(t, message, gcpCasProject)
+		require.Contains(t, message, pki.GcpCasProject)
 	})
 
 	t.Run("should refuse a pool in a project where the CA Service API is off", func(t *testing.T) {
@@ -329,11 +435,11 @@ func TestGcpCasCA_Validate(t *testing.T) {
 		// Setup + Action
 		_, message := refused(t, func(gcp *oauth.GCPControlPlane, pool string) {
 			seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool})
-			gcp.CAService.Seed(t, oauth.DisableGCPCAServiceAPI(gcpCasProject))
+			gcp.CAService.Seed(t, oauth.DisableGCPCAServiceAPI(pki.GcpCasProject))
 		})
 
 		// Assert
-		require.Contains(t, message, gcpCasProject)
+		require.Contains(t, message, pki.GcpCasProject)
 	})
 
 	t.Run("should refuse a pool whose issuance policy forbids config-based issuance", func(t *testing.T) {
@@ -350,13 +456,28 @@ func TestGcpCasCA_Validate(t *testing.T) {
 		require.Equal(t, "CA pool '"+pool+"' does not allow config-based issuance, which Infisical uses to request certificates. In the pool's issuance policy, allow certificate requests that use a config (allowConfigBasedIssuance), then try again.", message)
 	})
 
+	t.Run("should refuse a pool whose tier Google reports as unspecified, naming the tier", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google's API can answer TIER_UNSPECIFIED, which the fake never stores, so the pool
+			read is answered by a rule.`)
+
+		// Setup + Action
+		pool, message := refused(t, func(gcp *oauth.GCPControlPlane, pool string) {
+			seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool})
+			gcp.CAService.Fail(t, http.MethodGet, "/v1/"+pool, http.StatusOK, fakenet.Body(`{"name":"`+pool+`","tier":"TIER_UNSPECIFIED"}`))
+		})
+
+		// Assert
+		require.Equal(t, "Google Cloud CA Service returned tier 'TIER_UNSPECIFIED' for CA pool '"+pool+"'. Only Enterprise and DevOps tier pools are supported.", message)
+	})
+
 	t.Run("should refuse a pool name that is not a full resource name without calling Google", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
-		conn, gcp := newGcpCasConnection(t, tn)
+		conn, gcp := pki.NewGcpCasConnection(t, tn)
 
 		// Action
 		res := createGcpCas(t, tn.Admin, gcpCasBody(proj, conn, "pool-"+id.Short()))
@@ -388,8 +509,8 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
-		conn, gcp := newGcpCasConnection(t, tn)
-		pool := gcpCasPoolName()
+		conn, gcp := pki.NewGcpCasConnection(t, tn)
+		pool := pki.GcpCasPoolName()
 		seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool})
 
 		// Action
@@ -408,7 +529,7 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		r := newGcpCasRig(t, tn, nil)
-		other := gcpCasPoolName()
+		other := pki.GcpCasPoolName()
 		seedGcpCasPool(t, r.GCP, oauth.GCPCaPool{Name: other})
 
 		// Action

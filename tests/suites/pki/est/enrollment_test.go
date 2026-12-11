@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/oauth"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -223,6 +224,29 @@ func TestEstEnrollment_SimpleEnroll(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "Certificate request does not meet the certificate policy: dns_name SAN value 'x.denied.test' does not match allowed patterns: '*.allowed.test'.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, p.Project, p.Profile))
+	})
+
+	t.Run("should refuse a profile issuing from Google Cloud CA Service and ask Google for nothing", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca := pki.NewGcpCasCA(t, proj, oauth.GCPCaPool{})
+		policy := pki.NewPolicy(t, proj, pki.AllowAll(t))
+		profile := pki.NewProfile(t, proj, ca.CA, policy)
+		g := &pki.ApplicationGraph{Project: proj, CA: ca.CA, Policy: policy, Profile: profile, App: pki.NewApplication(t, proj, profile)}
+		p := enableEst(t, tn, g, api.SetPkiApplicationEstEnrollmentJSONRequestBody{})
+		calls := len(ca.GCP.CAService.Calls(t))
+
+		// Action
+		res := p.enroll(t, newCSR(t, newKey(t), id.Short()+".est.test"), enrollOpts{})
+
+		// Assert
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Equal(t, "Only internal CAs support CSR signing", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, p.Project, p.Profile))
+		require.Len(t, ca.GCP.CAService.Calls(t), calls)
 	})
 }
 
