@@ -1086,6 +1086,16 @@ the same transaction. Keys are released on CA delete, on project hard delete, an
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
 
+An internal CA doesn't sign a CSR request with the CSR's self-signature algorithm just because the CSR
+used it, because a CSR from another key family (an ECDSA CSR to an RSA CA) would be refused. A CSR
+request through a profile (`$signCertificateFromProfile` and ACME's approval branch) picks the algorithm
+with `resolveCsrSigningAlgorithm` (`services/certificate-common/certificate-issuance-utils.ts`), passing
+it `caKeySourceService.getRequiredSignatureAlgorithm`. The order is the key source's required
+algorithm, the profile's default, the CSR's algorithm when the CA key can produce it, then the CA key's
+default. Policy-check and store that result, not the CSR's algorithm: approval issuance signs with the
+stored value. Renewal keeps the original certificate's algorithm, so don't route it through
+`resolveCsrSigningAlgorithm`.
+
 ### DNS providers for CA domain validation
 
 ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
@@ -1233,6 +1243,18 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
+
+**An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
+`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
+(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
+`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
+different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
+is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
+needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
+If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
+in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
+attach a gateway they control could read credentials the API never returns.
 
 ### Recording Audit Logs
 

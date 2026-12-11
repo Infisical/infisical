@@ -38,7 +38,6 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import {
@@ -58,6 +57,7 @@ import { copyText } from "../../../clipboard";
 import { useV4Adapter } from "../../../data/adapters";
 import { CONNECTION_PRESETS } from "../../../data/integrations/connection-presets";
 import { AddConnectionSheet } from "../../../integrations/app-connection-dialogs";
+import { descriptionLine } from "../../resources/shared";
 
 const AWS_PRESET = CONNECTION_PRESETS[AppConnection.AWS];
 const RESTRICTED = "Your role doesn't allow this";
@@ -358,21 +358,19 @@ export const SessionLogConnectionsSheet = ({
       grow: true,
       text: (row) => row.name,
       render: (row) => (
-        <Stack gap={0}>
-          <NameLine
-            badges={
-              row.id === inUseId && (
-                <Badge tone="info" collapse>
-                  In use
-                </Badge>
-              )
-            }
-          >
-            {row.name}
-          </NameLine>
-          {row.description && <SmallText muted>{row.description}</SmallText>}
-        </Stack>
-      )
+        <NameLine
+          badges={
+            row.id === inUseId && (
+              <Badge tone="info" collapse>
+                In use
+              </Badge>
+            )
+          }
+        >
+          {row.name}
+        </NameLine>
+      ),
+      secondary: (row) => descriptionLine(row.description)
     },
     {
       id: "method",

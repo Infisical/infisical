@@ -207,6 +207,23 @@ func TestCertificate_Policy(t *testing.T) {
 			"Requested validity '90d' exceeds the policy's maximum of '30d'. Request a TTL of 30d or less.")
 	})
 
+	t.Run("should refuse an ECDSA CSR when the policy does not allow the algorithm the RSA CA signs it with", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		policy := pki.AllowAll(t)
+		policy.Algorithms.Signature = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsSignature{"SHA384-RSA"}
+		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
+		csr := newECDSACSR(t, id.Short()+".csr.test")
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, csrRequest(csr))
+
+		// Assert
+		requireRefused(t, g, res, "Certificate request does not meet the certificate policy: Signature algorithm 'RSA-SHA256' is not allowed by the policy. Allowed signature algorithms: RSA-SHA384.")
+	})
+
 	t.Run("should refuse a CSR naming a DNS name outside the allowed pattern", func(t *testing.T) {
 		t.Parallel()
 

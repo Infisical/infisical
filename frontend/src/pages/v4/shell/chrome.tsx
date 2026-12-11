@@ -35,6 +35,7 @@ import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { FeedbackCard, useFeedback } from "./feedback";
+import { useClassicSwitchInTopBar, V4WelcomeCard } from "./new-ui-rollout";
 import { ServerAdminsDialog } from "./server-admins";
 import { useSwitchToClassic } from "./switch-to-classic";
 
@@ -150,6 +151,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   };
   const switchToClassic = () =>
     toClassic(classicHrefOf(router.state.location.href), "account-menu");
+  const showClassicSwitch = useClassicSwitchInTopBar();
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",
@@ -276,7 +278,20 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   return {
     account,
     help,
-    versionBadge: version.badge,
+    topBarActions: (
+      <>
+        {showClassicSwitch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => toClassic(classicHrefOf(router.state.location.href), "top-bar")}
+          >
+            Back to Classic
+          </Button>
+        )}
+        {version.badge}
+      </>
+    ),
     announcements: latest && { unread, onClick: openAnnouncements },
     whatsNew:
       latest && unread > 0
@@ -309,6 +324,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
           onOpenChange={setServerAdminsOpen}
         />
         <FeedbackCard open={feedback.open} prompted={feedback.prompted} onClose={feedback.close} />
+        {!feedback.open && <V4WelcomeCard />}
       </>
     )
   };

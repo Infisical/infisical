@@ -55,7 +55,7 @@ import {
   TCustomExtensionRule
 } from "../certificate-common/certificate-extension-fns";
 import { toAsciiDomainComponents, toAsciiSans } from "../certificate-common/certificate-idn-fns";
-import { isSignatureAlgorithmCompatibleWithCaKey } from "../certificate-common/certificate-issuance-utils";
+import { assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey } from "../certificate-common/certificate-issuance-utils";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
 import {
   certificatePolicyNotFoundError,
@@ -146,11 +146,7 @@ const validateDefaultSignatureAlgorithmAgainstCa = async (
   // External CAs pick their own signing key, so there is nothing to check against here.
   if (!caKeyAlgorithm) return;
 
-  if (!isSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlgorithm)) {
-    throw new BadRequestError({
-      message: `Default signature algorithm '${signatureAlgorithm}' is not compatible with the certificate authority's ${caKeyAlgorithm} key. Choose a signature algorithm for a ${caKeyAlgorithm} key, or remove the default.`
-    });
-  }
+  assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey(signatureAlgorithm, caKeyAlgorithm);
 };
 
 const validateTemplateByExternalCaType = (

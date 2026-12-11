@@ -141,7 +141,7 @@ maxConcurrency: 5
 The value must be at least `1`, and a higher value sends more requests to Infisical at the same time. `maxConcurrency` is supported in chart version `0.11.15` and later.
 
 <Note>
-  `maxConcurrency` only applies to [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) and [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) resources. The operator still syncs every other resource type one at a time.
+  `maxConcurrency` currently only applies to [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd), [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd), and [InfisicalDynamicSecretLease](/integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd) resources. The operator still syncs every other resource type one at a time.
 </Note>
 
 ### Namespace isolation
@@ -160,6 +160,7 @@ With namespace isolation on, these references must be in the same namespace as t
 | [InfisicalConnection](/integrations/platforms/kubernetes/infisical-connection-crd) | The CA certificate secret in `tls.caCertificate` |
 | [InfisicalStaticSecret](/integrations/platforms/kubernetes/infisical-static-secret-crd) | `infisicalAuthRef` and every entry in `targets` |
 | [InfisicalStaticSecretPush](/integrations/platforms/kubernetes/infisical-static-secret-push-crd) | `infisicalAuthRef` and every entry in `sources.secrets` |
+| [InfisicalDynamicSecretLease](/integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd) | `infisicalAuthRef` and every entry in `targets` |
 
 If a reference points to another namespace, it fails validation, and the error shows in the resource's status. Isolation also has these effects:
 

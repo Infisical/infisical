@@ -62,6 +62,24 @@ func TestCertificate_Issue(t *testing.T) {
 		require.Equal(t, []string{name}, leaf.DNSNames)
 	})
 
+	t.Run("should sign an ECDSA CSR with RSA-SHA256 when the CA's key is RSA", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		csr := newECDSACSR(t, id.Short()+".csr.test")
+
+		// Action
+		got := g.Issue(t, csrRequest(csr))
+
+		// Assert
+		leaf := pki.ParseLeaf(t, got.Certificate)
+		require.Equal(t, x509.ECDSA, leaf.PublicKeyAlgorithm)
+		require.Equal(t, x509.SHA256WithRSA, leaf.SignatureAlgorithm)
+		verifyChain(t, leaf, got.Chain)
+	})
+
 	t.Run("should issue to a machine identity the application has as an operator", func(t *testing.T) {
 		t.Parallel()
 

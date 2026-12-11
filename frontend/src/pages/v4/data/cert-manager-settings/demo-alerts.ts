@@ -218,7 +218,8 @@ const syncAlerts = () => [
       config: {},
       recipients: [
         { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
-        { principalType: AlertPrincipalType.User, principalId: "u-sarah" }
+        { principalType: AlertPrincipalType.User, principalId: "u-sarah" },
+        { principalType: AlertPrincipalType.Email, principalId: "payments-oncall@acme.com" }
       ]
     },
     {
@@ -246,6 +247,31 @@ const syncAlerts = () => [
       recipients: []
     }
   ])
+];
+
+const rotationAlerts = () => [
+  alert({
+    id: "7da4f063-9051-4c3b-b8f2-4e1a0b3c5d73",
+    name: "Rotation failure alert",
+    eventType: AlertEventType.SecretRotationFailed,
+    resourceType: AlertResourceType.SecretRotation,
+    resourceId: "rotation-ledger-app-db-creds",
+    projectId: IDENTITY_PROJECT_ID,
+    condition: null,
+    channels: [
+      {
+        id: "c1a2b3c4-0301-4000-8000-000000000001",
+        name: "Email",
+        channelType: AlertChannelType.Email,
+        enabled: true,
+        config: {},
+        recipients: [
+          { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
+          { principalType: AlertPrincipalType.Email, principalId: "ledger-dba@acme.com" }
+        ]
+      }
+    ]
+  })
 ];
 
 const identityAlerts = () => [
@@ -563,6 +589,7 @@ const alerts = createFixtureStore<TAlert[]>([
   }),
   ...identityAlerts(),
   ...syncAlerts(),
+  ...rotationAlerts(),
   ...orgAlerts()
 ]);
 
