@@ -7,7 +7,7 @@ import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { AuthorizationCode } from "../models/authorization-code";
 import { TAuthorizationCodeCache } from "../services/dependencies";
 
-// An entry a pod of the previous release wrote has these fields and no others that matter.
+// Entries written by previous-release pods have these fields and nothing else that matters.
 const AuthorizationCodePayloadSchema = z.object({
   clientId: z.string(),
   orgId: z.string(),

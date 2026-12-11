@@ -253,8 +253,7 @@ export class Membership {
     this.record = { ...this.record, status: OrgMembershipStatus.Accepted };
   }
 
-  // The projects a user pinned in this org, kept on its own org membership. Only projects the user is a direct member
-  // of may be pinned; the caller filters to those.
+  // Only projects the user is a direct member of may be pinned; the caller filters to those.
   setProjectFavorites(projectIds: string[]): void {
     if (this.record.scope !== AccessScope.Organization) {
       throw new RuleViolationError({ message: "Only an organization membership holds project favorites" });

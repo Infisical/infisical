@@ -51,9 +51,7 @@ export type TUserStore = {
   saveAuthMethods(user: User): Promise<User>;
   // Writes isMfaEnabled and selectedMfaMethod.
   saveMfaActivation(user: User): Promise<User>;
-  // Writes isMfaEnabled only.
   saveMfaEnabled(user: User): Promise<User>;
-  // Writes selectedMfaMethod only.
   saveSelectedMfaMethod(user: User): Promise<User>;
   // Adds one to the failed MFA attempt counter in SQL, so concurrent failures all count. Null when the user is gone.
   incrementFailedMfaAttempts(userId: string): Promise<User | null>;
@@ -63,7 +61,6 @@ export type TUserStore = {
   resetMfaFailures(userId: string): Promise<void>;
   // Clears the counter and both kinds of lock.
   unlock(userId: string): Promise<void>;
-  // Only the password hash.
   savePassword(user: User): Promise<User>;
   // The password hash and the auth methods in one statement, since setting a password turns email sign-in on.
   savePasswordSetup(user: User): Promise<User>;
@@ -77,13 +74,11 @@ export type TUserStore = {
   saveSignupCompletion(user: User): Promise<User>;
   // isAccepted, isEmailVerified and the provider verification flags, written when a provider's signup completes.
   saveProviderVerification(user: User): Promise<User>;
-  // Only superAdmin.
   saveServerAdmin(user: User): Promise<User>;
   countServerAdmins(options?: TReadOptions): Promise<number>;
   listServerAdminIds(options?: TReadOptions): Promise<string[]>;
   // Every account with exactly this email, ghosts included.
   listByEmail(email: string, options?: TReadOptions): Promise<User[]>;
-  // Only the username.
   saveUsername(user: User): Promise<User>;
   // The rows as they were, for the ids that existed. Memberships, aliases and the user's other rows cascade.
   deleteByIds(userIds: string[]): Promise<User[]>;
@@ -291,7 +286,6 @@ export type TNewOneTimeToken = TOneTimeTokenKey & {
 export type TOneTimeTokenStore = {
   find(key: TOneTimeTokenKey, options?: TReadOptions): Promise<OneTimeToken | null>;
   insertMany(tokens: TNewOneTimeToken[]): Promise<void>;
-  // Returns what it deleted.
   delete(key: TOneTimeTokenKey): Promise<OneTimeToken[]>;
   // Keys with a null org are not matched: a composite IN skips NULLs.
   deleteMany(keys: (TOneTimeTokenKey & { orgId: string })[]): Promise<void>;
@@ -330,7 +324,6 @@ export type TTotpFactorStore = {
   findByUser(userId: string, options?: TReadOptions): Promise<TotpFactor | null>;
   hasVerifiedFactor(userId: string, options?: TReadOptions): Promise<boolean>;
   insert(factor: TNewTotpFactor): Promise<TotpFactor>;
-  // Writes isVerified only.
   saveVerified(factor: TotpFactor): Promise<TotpFactor>;
   delete(factor: TotpFactor): Promise<void>;
 };

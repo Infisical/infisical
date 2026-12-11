@@ -51,7 +51,7 @@ export type TOrganizationsService = {
   findRootOrganizationBySlug(slug: string): Promise<TOrganizationRow | null>;
   // The org's own row, root or sub-org. Null when it doesn't exist.
   findOrganizationRow(orgId: string): Promise<TOrganizationRow | null>;
-  // When the org was created. Null when it doesn't exist.
+  // Null when the org doesn't exist.
   findCreatedAt(orgId: string): Promise<Date | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org does not exist.
   findRootMfaSettings(orgId: string): Promise<TOrgMfaSettings | null>;

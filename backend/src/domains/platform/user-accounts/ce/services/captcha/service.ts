@@ -9,7 +9,7 @@ export type TCaptchaConfig = {
 };
 
 export type TCaptchaService = {
-  // After this many failed password attempts a sign-in has to solve a captcha, when the instance has one.
+  // Requires a captcha once a sign-in has enough failed password attempts, when the instance has one.
   verifyLoginCaptcha(consecutiveFailedPasswordAttempts?: number | null, captchaToken?: string): Promise<void>;
   // For the unauthenticated endpoints that mail a caller-chosen address: every request has to solve one.
   verifyPublicEmailCaptcha(captchaToken?: string): Promise<void>;

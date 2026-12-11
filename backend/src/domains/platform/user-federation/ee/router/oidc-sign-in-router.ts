@@ -165,7 +165,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
   await server.register(passport.initialize());
   await server.register(passport.secureSession());
 
-  // redirect to IDP for login
   server.route({
     url: "/login",
     method: "GET",
@@ -193,7 +192,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           throw new RuleViolationError({ message: "Missing domain or orgSlug query parameter" });
         }
 
-        // ensure fresh session state per login attempt
         await req.session.regenerate();
 
         req.session.set<any>("oidcIdentifier", identifier);
@@ -214,7 +212,6 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
     handler: () => {}
   });
 
-  // callback route after login from IDP
   server.route({
     url: "/callback",
     method: "GET",

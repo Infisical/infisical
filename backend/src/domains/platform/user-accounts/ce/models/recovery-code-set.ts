@@ -54,7 +54,6 @@ export class RecoveryCodeSet {
     return cipher.decrypt(this.record.encryptedRecoveryCodes).toString().split(",").filter(Boolean);
   }
 
-  // Spends the code, which then never matches again.
   consume(code: string, cipher: TRecoveryCodeCipher): void {
     const codes = this.codes(cipher);
     const remaining = codes.filter((candidate) => candidate !== code);

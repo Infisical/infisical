@@ -116,7 +116,6 @@ export type TOrganizationStore = {
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // Null when the org doesn't exist.
   deleteById(orgId: string): Promise<TOrganizationRow | null>;
-  // Null when the org doesn't exist.
   // Null unless the org is still on the old privilege system.
   markPrivilegeSystemUpgraded(
     orgId: string,

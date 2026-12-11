@@ -12,7 +12,6 @@ export type TWebAuthnCredentialRecord = {
   createdAt: Date;
 };
 
-// A passkey the user registered.
 export class WebAuthnCredential {
   private constructor(private record: TWebAuthnCredentialRecord) {}
 

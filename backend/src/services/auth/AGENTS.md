@@ -29,8 +29,9 @@ through `MfaPolicy.trustsIdp` (User Accounts domain), the only reader of the set
   personal `isMfaEnabled`: passing an enforced challenge turns that flag on (`Mfa.tsx` calls `activateMfa`), so
   honoring it would make the trust dead for anyone who ever logged in before it was enabled. Personal MFA in an
   org that does not enforce it is still prompted. Like the admin SSO bypass, the setting can be stored at any
-  time, before enforcement is on or before any SSO config exists; `updateOrg` only requires the plan to allow
-  MFA enforcement for `signal`, and like `authEnforced` it needs `Sso.Edit`, not just `Settings.Edit`.
+  time, before enforcement is on or before any SSO config exists; User Federation's
+  `orgSsoSettingsService.updateSignInSettings` only requires the plan to allow MFA enforcement for `signal`, and like
+  `authEnforced` it needs `Sso.Edit`, not just `Settings.Edit`.
 - `isMfaVerified` is never set from the IdP. It still means "proved a factor to Infisical", so step-up
   (`ensureStepUpMfa` in the User Accounts domain) and PAM MFA are unaffected. OAuth consent (`authorizeConsent`) re-derives the MFA
   requirement for the client's org and applies the same `MfaPolicy.trustsIdp` waiver, so a session that skipped

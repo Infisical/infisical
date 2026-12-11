@@ -8,8 +8,7 @@ import { SsoMfaTrust } from "@app/services/auth/auth-type";
 import { describeOrgSsoSettingsStoreContract } from "../testing/org-sso-settings-store-contract";
 import { OrgSsoSettingsStore } from "./org-sso-settings-store";
 
-// Polls until a session waits on a row lock, so the test knows the lock is contended rather than guessing with a
-// sleep.
+// Polls until a session waits on a row lock, so the test knows it's contended instead of guessing with a sleep.
 const waitForRowLockWaiter = async (db: Knex) => {
   for (let attempt = 0; attempt < 5000; attempt += 1) {
     // eslint-disable-next-line no-await-in-loop

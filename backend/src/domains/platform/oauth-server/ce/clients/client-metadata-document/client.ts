@@ -32,8 +32,6 @@ const ClientMetadataDocumentSchema = z
     "The client must support token_endpoint_auth_method 'none'."
   );
 
-// Fetched on every authorization request rather than cached: the user is in the flow, so a client that changed its
-// metadata takes effect at once, and the token endpoint never needs the document.
 export class ClientMetadataDocumentClient implements TClientMetadataDocumentClient {
   // eslint-disable-next-line class-methods-use-this
   async fetch(clientId: string): Promise<PublicOauthClient> {

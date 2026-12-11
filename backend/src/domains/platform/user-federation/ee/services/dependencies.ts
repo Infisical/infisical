@@ -23,7 +23,6 @@ export type TSamlConfigStore = {
   findById(id: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
   findActiveByOrgId(orgId: string, options?: TReadOptions): Promise<SamlConfig | null>;
-  // The given orgs whose config is active.
   listActiveOrgIds(orgIds: string[], options?: TReadOptions): Promise<string[]>;
   insert(config: SamlConfig): Promise<SamlConfig>;
   // Everything an admin sets, and lastUsed only when the change reset it: sign-ins write lastUsed concurrently. Null
@@ -325,9 +324,7 @@ export type TUserGroupMemberships = {
   // The changes in the order given, in one transaction, so a refused change undoes the ones before it.
   applyUserGroupChanges(changes: TUserGroupMembershipChange[]): Promise<void>;
   within(tx: TTransaction): {
-    // Returns the users added.
     addUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
-    // Returns the users removed.
     removeUsers(input: TUserGroupChange): Promise<{ id: string }[]>;
   };
 };

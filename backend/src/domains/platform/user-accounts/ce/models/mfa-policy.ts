@@ -49,7 +49,6 @@ export class MfaPolicy {
     return this.isEnforced || Boolean(user.isMfaEnabled);
   }
 
-  // Under enforcement the org's methods, else the user's own choice.
   allowedMethodsFor(user: TMfaPolicyUser): MfaMethod[] {
     return this.isEnforced ? this.allowedMethods : [(user.selectedMfaMethod as MfaMethod) ?? MfaMethod.EMAIL];
   }
@@ -106,12 +105,10 @@ export class MfaPolicy {
     return proven === RECOVERY_CODE_MFA_ASSURANCE || acceptedMethods.includes(proven as MfaMethod);
   }
 
-  // Picks the step-up method by the sign-in rule for this (session) org.
-  //
-  // Removing a factor challenges a substitute instead, since the removed one is usually lost. Every enforcing org that
-  // accepts the removed factor must accept the substitute too, or a weaker org's session could strip it and enroll its
-  // own to get into the stricter org. With no such substitute, the factor itself is challenged. `accepted` lists every
-  // factor a prior proof may carry for this action; only removals accept a substitute.
+  // Removing a factor challenges a substitute, since the removed one is usually lost. Every enforcing org that accepts
+  // the removed factor must accept the substitute too, or a weaker org's session could strip it and enroll its own to
+  // get into the stricter org. With no such substitute, the factor itself is challenged. `accepted` lists every factor
+  // a prior proof may carry for this action; only removals accept a substitute.
   stepUpChallenge({
     user,
     enrolledMethods,

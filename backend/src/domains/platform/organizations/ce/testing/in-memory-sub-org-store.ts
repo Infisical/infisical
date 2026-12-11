@@ -11,7 +11,6 @@ const toRecord = (row: ReturnType<InMemoryOrganizationStore["subOrgRows"]>[numbe
   updatedAt: row.updatedAt
 });
 
-// Reads from the in-memory org store.
 export class InMemorySubOrgStore implements TSubOrgStore {
   constructor(private readonly organizationStore: InMemoryOrganizationStore) {}
 

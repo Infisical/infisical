@@ -676,8 +676,7 @@ export const registerOauthRouter = async (
         })
       }
     },
-    // Token introspection for OAuth clients: accepts the delegated OAuth access token. Reaching the handler means
-    // injectIdentity already verified the signature and the underlying session.
+    // Reaching the handler means injectIdentity already verified the token's signature and session.
     onRequest: verifyAuth([AuthMode.OAUTH]),
     handler: () => ({ active: true as const })
   });

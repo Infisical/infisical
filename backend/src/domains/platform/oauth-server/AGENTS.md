@@ -31,7 +31,9 @@ outside `src/domains` reach it.
     `hasLostAuthority`, revoking and refusing when it changed). A withdrawal revokes only sessions that exist when its
     sweep runs, and the sweep runs after the withdrawal commits, so an exchange either created its session before the
     sweep (reaped) or re-reads the committed withdrawal. Keep both halves.
-  - **MCP connections are recorded in `oauth_authorizations`** (see "Recording connections" in `backend/AGENTS.md`).
+  - **MCP connections are recorded in `oauth_authorizations`** (organization, client, scopes, resource), because the
+    session row holds none of them and the connections list reads only this table. A new way to issue MCP tokens must
+    write the row too, or its connections can't be listed or revoked; REST grants and token exchange aren't recorded.
     An MCP consent creates its own session and the row in one transaction: the service's `run` hands `tx` to
     Accounts' `sessionService.within(tx).createSession`, the one place a session joins another domain's transaction,
     because the shared session lookup finds MCP sessions by this row, so a committed session without its row would be
@@ -40,7 +42,8 @@ outside `src/domains` reach it.
     passes over those `listRecordedSessionIds` finds here (primary, so a session seen on the replica always shows its
     row). A refresh of an MCP token (`aud` set) backfills the row with `insertIfMissing`, naming a
     public client by its host, and refuses with `InvalidToken` when the session or org is gone. Revoking deletes the
-    session through `sessionService.revokeSession` (the row cascades) and answers a 404 when nothing was deleted.
+    session through `sessionService.revokeSession` (the row cascades; deleting the row alone leaves the tokens
+    working) and answers a 404 when nothing was deleted.
   - A service never records audit: `exchangeSubjectToken` returns what the token exchange audit event records, and the
     router records it once the token is issued.
 - **Routers** (`router/`): `registerOauthRouter` (`/api/v1/oauth/*`, registered in `server/routes/v1/index.ts`) and

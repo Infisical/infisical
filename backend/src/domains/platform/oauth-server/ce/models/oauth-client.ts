@@ -41,8 +41,7 @@ export type TRegisterOauthClientInput = {
   clientSecretPrefix: string;
 };
 
-// What an admin supplies to change a client. A field left out stays as it is; `description` and
-// `tokenExchangeAudience` take null to clear.
+// A field left out stays as it is; `description` and `tokenExchangeAudience` take null to clear.
 export type TOauthClientChange = {
   name?: string;
   description?: string | null;
@@ -74,8 +73,7 @@ type TTokenExchangeTrust = {
   idpSatisfiesMfa?: boolean | null;
 };
 
-// An application an org admin registered: an OAuth client with a secret, redirect URIs, and the grants it may use. Each
-// grant makes a different subset of its fields meaningful (RFC 7591), which `register` and `reconfigure` enforce.
+// Each grant makes a different subset of the fields meaningful (RFC 7591), which `register` and `reconfigure` enforce.
 export class OauthClient extends AuthorizationClient {
   static readonly DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 86400;
 
@@ -87,8 +85,7 @@ export class OauthClient extends AuthorizationClient {
     super();
   }
 
-  // The caller hashes the secret (bcrypt is async) and passes the hash with its first characters, which the admin UI
-  // shows to tell secrets apart.
+  // The caller hashes the secret (bcrypt is async). The prefix is what the admin UI shows to tell secrets apart.
   static register(input: TRegisterOauthClientInput, now: Date = new Date()): OauthClient {
     OauthClient.assertValidGrantConfig({
       grantTypes: input.grantTypes,
@@ -134,7 +131,7 @@ export class OauthClient extends AuthorizationClient {
     });
   }
 
-  // Whether a token lifetime is within what the instance allows. A lifetime left out is the default, always within.
+  // A lifetime left out is the default, which is always within the limit.
   static assertAccessTokenTtlWithin(accessTokenTTL: number | undefined, instanceLimitSeconds: number): void {
     if (accessTokenTTL !== undefined && accessTokenTTL > instanceLimitSeconds) {
       throw new RuleViolationError({
@@ -143,7 +140,7 @@ export class OauthClient extends AuthorizationClient {
     }
   }
 
-  // Whether a new client of these grants establishes federation trust, which takes SSO permission to register.
+  // Federation trust, which takes SSO permission to register.
   static registersTokenExchange(grantTypes: OauthGrantType[]): boolean {
     return grantTypes.includes(OauthGrantType.TokenExchange);
   }
@@ -214,9 +211,8 @@ export class OauthClient extends AuthorizationClient {
     this.record = { ...this.record, clientSecretHash, clientSecretPrefix };
   }
 
-  // Whether the change establishes federation trust: a token exchange client being set up or having its audience or MFA
-  // declaration touched. Changing it takes SSO permission on top of the permission to edit the client, so the caller
-  // asks before `reconfigure`, which refuses an invalid configuration.
+  // Changing federation trust takes SSO permission on top of edit permission, so the caller asks before `reconfigure`,
+  // which refuses an invalid configuration.
   touchesTokenExchangeTrust(change: TOauthClientChange): boolean {
     const isTokenExchange = (change.grantTypes ?? this.record.grantTypes).includes(OauthGrantType.TokenExchange);
     return (
@@ -227,10 +223,8 @@ export class OauthClient extends AuthorizationClient {
     );
   }
 
-  // Applies a change to the grant configuration, and what the grants make meaningless goes with it: redirect URIs and
-  // PKCE when the client is not redirect-based, the audience and MFA declaration when it does not exchange tokens.
-  // Returns whether the change took back federation trust the client held, in which case the tokens issued under the
-  // old configuration have to go with it.
+  // Clears what the new grants make meaningless: redirect URIs and PKCE without the redirect flow, the audience and MFA
+  // declaration without token exchange. When it took back federation trust, the caller has to revoke the old tokens.
   reconfigure(change: TOauthClientChange): { withdrewTokenExchangeTrust: boolean } {
     const grantTypes = change.grantTypes ?? this.record.grantTypes;
     const wasTokenExchange = this.usesTokenExchange;
@@ -280,14 +274,10 @@ export class OauthClient extends AuthorizationClient {
     return { withdrewTokenExchangeTrust };
   }
 
-  // Whether this client, as an exchange authenticated it, has lost the authority it was granted since: deleted (no
-  // `current`), secret rotated, or the grant withdrawn. Comparing the stored hashes is enough, since a rotation writes
-  // a fresh bcrypt hash.
-  //
-  // Token exchange also compares the two fields carrying its federation trust: the audience is all that stands between
-  // the caller and any token the issuer signs, and the IdP-MFA flag is what lets an exchange skip an MFA requirement.
-  // The exchange reads both off a replica, so without this they'd survive the change for the length of the replication
-  // lag.
+  // Deleted (no `current`), secret rotated or grant withdrawn since authentication. Comparing hashes is enough, since a
+  // rotation writes a fresh bcrypt hash. Token exchange also compares its trust fields (the audience is all that stops
+  // any token the issuer signs, the IdP-MFA flag skips an MFA requirement): it reads them off a replica, so otherwise
+  // they'd survive a change for the replication lag.
   hasLostAuthority(current: OauthClient | null, grantType: OauthGrantType): boolean {
     if (!current) return true;
     if (current.record.clientSecretHash !== this.record.clientSecretHash) return true;
@@ -307,18 +297,14 @@ export class OauthClient extends AuthorizationClient {
     return { ...this.record, redirectUris: [...this.record.redirectUris], grantTypes: [...this.record.grantTypes] };
   }
 
-  // What leaves the domain: the record without the secret's hash.
   toSanitizedJSON(): TOauthClientView {
     const { clientSecretHash, ...view } = this.toJSON();
     return view;
   }
 
-  // Whether an update takes back federation trust the client already holds. An admin narrowing it is responding to a
-  // problem, so it has to reach the tokens already out there instead of waiting for them to expire.
-  //
-  // Any audience change counts, in either direction, since tokens issued under the old one were accepted on a basis that
-  // no longer holds. The MFA declaration only counts when switched off: turning it on widens what is exchangeable
-  // without invalidating anything already issued.
+  // An admin narrowing trust is responding to a problem, so it has to reach tokens already out there. Any audience
+  // change counts, since tokens issued under the old one no longer have a basis. The MFA declaration only counts when
+  // switched off: turning it on widens what's exchangeable without invalidating anything issued.
   private static hasWithdrawnTokenExchangeTrust(previous: TTokenExchangeTrust, next: TTokenExchangeTrust): boolean {
     if (!previous.isEnabled) return false;
     if (!next.isEnabled) return true;

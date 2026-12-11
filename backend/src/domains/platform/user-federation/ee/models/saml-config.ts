@@ -36,9 +36,8 @@ export class SamlConfig {
   private constructor(private record: TSamlConfigRecord) {}
 
   // hasCertificate: whether the certificate is non-empty, which only the caller can tell before encrypting. An inactive
-  // draft may lack one: the admin needs its ID for the ACS URL before the identity provider issues the certificate.
-  // Inactive drafts may omit the certificate: the UI creates one to get the config ID the ACS URL is built from, which
-  // the admin needs before their identity provider issues the certificate.
+  // draft may lack one: the UI creates it to get the config ID the ACS URL is built from, which the admin needs before
+  // their identity provider issues the certificate.
   static assertCertificateFor({ isActive, hasCertificate }: { isActive: boolean; hasCertificate: boolean }): void {
     if (isActive && !hasCertificate) throw new RuleViolationError({ message: CERTIFICATE_REQUIRED });
   }

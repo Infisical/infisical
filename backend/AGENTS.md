@@ -328,7 +328,7 @@ Token detection logic in `inject-identity.ts` checks `x-api-key` header first, t
 #### SSO session binding
 
 A session minted by a SAML, OIDC or LDAP login carries `issuingRootOrgId`, the root org whose IdP
-issued it (`processProviderCallback` sets it; own-credential sessions never have it). An org that
+issued it (User Accounts' `signInService.issueProviderSession` sets it; own-credential sessions never have it). An org that
 enforces SSO admits only sessions its own IdP issued. Enforcement is a property of the session, not a
 permission: `inject-actor-context.ts` asks the Organizations domain once per request
 (`actorContextService.forRequest`, which reads the org and its root's `authEnforced`,
@@ -349,9 +349,9 @@ and passes every org's enforcement. `selectOrganization` audits the refusal
 
 #### MFA for SSO logins
 
-**Before changing `ssoMfaTrust`, `idp-mfa-signal.ts`, the SSO callbacks' MFA handling or `isIdpMfaTrusted`,
-read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `isIdpMfaTrusted`
-(`auth-fns.ts`) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
+**Before changing `ssoMfaTrust`, `idp-mfa-signal.ts`, the SSO callbacks' MFA handling or `MfaPolicy.trustsIdp`,
+read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `MfaPolicy.trustsIdp`
+(User Accounts) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 
 #### One active SSO method per organization
@@ -364,9 +364,9 @@ changes `isActive` from false to true (not one that resends true, so a Terraform
 fails). A new SSO method must call it from both and be added to `SsoMethodSelection`, or API and Terraform clients
 can leave an org with two active.
 
-`orgAuthMethod` (computed in `org-dal.ts`, not a column) names that active method: `saml`, `oidc`, `ldap`, or
-empty. Check SCIM preconditions with `isScimCapableOrgAuthMethod` (`services/org/org-types.ts`), never with a
-truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
+`orgAuthMethod` (User Federation's `ssoMethodService.findOrgAuthMethods`, not a column) names that active method:
+`saml`, `oidc`, `ldap`, or empty. Check SCIM preconditions against `saml` and `oidc` explicitly (as
+`ScimUserService.createUser` does), never with a truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
 
 #### Delegated OAuth tokens
 
@@ -443,7 +443,7 @@ above rather than by its own exception. Two of those reasons still generalize, s
   is beside the point, so start any new route that writes a trust anchor (bound issuer, signing key, CA,
   cloud principal) first-party.
 - **Nor can a route that reissues the caller's session.** `DELETE /v2/organizations/:organizationId`
-  returns a fresh pair from `loginService.generateUserTokens`, which takes no delegation parameter, so a
+  returns a fresh pair from User Accounts' `signInService.issueUserTokens`, which takes no delegation parameter, so a
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both
@@ -459,13 +459,11 @@ subject token exchange) is the OAuth Server domain: read
 [`src/domains/platform/oauth-server/AGENTS.md`](src/domains/platform/oauth-server/AGENTS.md) before changing how a
 delegated token is issued, refreshed or revoked.
 
-**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`PublicOauthClient.isMetadataDocumentUrl`)
-is a public client such as Claude, described by an OAuth Client ID Metadata Document: no row, no secret, PKCE required,
-and it is granted the consenting session's org. A public client can only be granted the MCP endpoint, and the token
-carries the address the client asked for as `aud`. The endpoint has two addresses when `MCP_SERVER_URL` is set: that
-one, and `SITE_URL/api/mcp`, which stays valid so that clients connected before it was set keep working. Check a
-`resource` or `aud` with `oauthAuthorizationService.isMcpResource` and name the address with
-`oauthAuthorizationService.getServerUrls().mcpResource`, never by comparing to `SITE_URL`. MCP-only scopes (`OauthScopeRequest`) are only
+**Public clients and the MCP endpoint.** A public client (a `client_id` that is an https metadata document URL,
+such as Claude) can only be granted the MCP endpoint, and the token carries the address the client asked for as `aud`.
+Check a `resource` or `aud` with `oauthAuthorizationService.isMcpResource` and name the address with
+`oauthAuthorizationService.getServerUrls().mcpResource`, never by comparing to `SITE_URL`: with `MCP_SERVER_URL` set
+the endpoint has two addresses. MCP-only scopes (`OauthScopeRequest`) are only
 granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
@@ -479,17 +477,9 @@ product's scopes, so a connection only lists the tools of products it was grante
 `oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
 every tool needs.
 
-**Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in
-`oauth_authorizations` (the OAuth Server's `OauthAuthorizationStore`), because the session row holds none of them and the
-organization's MCP connections list reads only this table. MCP consent writes it in the transaction that creates the
-connection's session, and a refresh of an MCP token fills it in for sessions issued before the table existed (an
-organization's own app may share such a session with a REST grant, which revoking it ends too), so a new way to issue MCP
-tokens must write it too or its connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
-and a REST consent or token exchange that reuses one of an application's sessions skips MCP sessions
-(`findOrCreateSharedSession`), so a connection made since never shares its session with another grant. That skip finds MCP sessions by this row,
-so write the row with the session, never later. Revoke a connection by deleting its session through Accounts' `sessionService.revokeSession` once
-`findOneInOrg` has found it in the caller's org; the row cascades with it, while deleting the row alone leaves the
-tokens working.
+**Recording connections.** Every MCP grant records its organization, client, scopes and resource in
+`oauth_authorizations`, which the org's MCP connections list and revoke read; the OAuth Server owns the table and its
+rules (see its `AGENTS.md`).
 
 ### User Aliases: Provisioning Identifiers and IdP Profile Sync
 
@@ -888,24 +878,20 @@ Rules for code outside the consumer:
 - **Add or remove group members only through Access Control's `groupMemberService.within(tx)`**
   (`addMembers`, `removeMembers`), never the group membership DALs: it emits
   `com.infisical.organization.group-membership.removed.v1` and
-  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only thing that cleans up or shares keys. User members go
-  through User Accounts' EE `userGroupMembershipService` (`addUsers` / `removeUsers` for Org Management's group
-  member routes, `within(tx).addUsers` / `removeUsers` for SCIM and the SAML, OIDC, LDAP and GitHub syncs), which
-  decides pending versus accepted and the strict missing-member refusals; identity members go through `groupMemberService` from `group-service.ts`.
+  `com.infisical.access-control.group-membership.added.v1` in the caller's transaction, and those events are the only
+  thing that cleans up or shares keys. User members go through User Accounts' EE `userGroupMembershipService` (see its
+  `AGENTS.md` for which entry point each caller uses), which decides pending versus accepted; identity members go
+  through `groupMemberService` from `group-service.ts`.
 - **What a group exit takes away runs after commit**, in `ee/services/group-membership-cleanup/`: one consumer
-  each for privileges (folder grants included, across the org), legacy project keys, Agent Vault personal values,
-  alert recipients and PAM sessions, plus `group-join-project-key-share` for the add (skips, with a warn line,
-  a user without a public key, and fails the event for a project with no owner key or bot, which legacy refused
-  the add for). A removed member keeps those until the consumers run (seconds, up to the relay
-  interval), and one added back before then keeps them. Each consumer re-checks reach from the member's side
-  under the org-access locks (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new cleanup is
-  another consumer there, never a step back in the removal transaction.
-- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an
-  org membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
-  slots in projects they reach in no way at all. It does not see a member who still reaches the project but lost a
-  permission with the group (PAM launch rights, an Agent Vault bundle), nor legacy project keys, which grant nothing
-  without a membership and are what a re-add would share again. So the org removal event can be one the sweeper made
-  up for a member who is still in the org: its consumers must re-check access rather than trust it.
+  each for privileges (folder grants included), legacy project keys, Agent Vault personal values, alert recipients
+  and PAM sessions, plus `group-join-project-key-share` for the add. A removed member keeps those until the consumers
+  run (seconds), and one added back before then keeps them. Each consumer re-checks reach under the org-access locks
+  (`membershipService.within(tx).lockOrgAccess`), so a replay or either order of add and removal is safe. A new
+  cleanup is another consumer there, never a step back in the removal transaction.
+- The daily `group-exit-cleanup-sweep` cron is the backstop for an event the outbox gave up on: it re-emits an org
+  membership removal for each actor holding privileges, live PAM sessions, Agent Vault values or alert recipient
+  slots in projects they no longer reach at all, even when the actor is still in the org. So org removal consumers
+  must re-check access rather than trust the event.
 - Tests drain the consumers (`settleGroupMembershipConsumers` in `e2e-test/testUtils/groups.ts`, or
   `eventDeliveryService.drain` in integration tests); never sleep.
 - Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
@@ -1205,7 +1191,7 @@ Every row a tenant can create and every field a tenant can send needs an upper b
 
 Enterprise code lives in `src/ee/`:
 
-- `src/ee/services/` — service modules (access approval, audit log, dynamic secrets, external KMS, gateway, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
+- `src/ee/services/`: service modules (access approval, audit log, dynamic secrets, external KMS, gateway, KMIP, PAM, PKI, SCIM, secret approval/rotation/replication, etc.; SAML, OIDC, LDAP and GitHub org sync are User Federation's)
 - `src/ee/routes/v1/`, `src/ee/routes/v2/` — EE route files
 
 EE routes register before community routes so they can override/extend endpoints. Licensing lives in the License domain (`src/domains/platform/license/`, read its `AGENTS.md` first). For feature gating take `licenseService: TLicenseService` and call `getPlan(orgId)`: check with `plan.has(PlanFeature.Rbac)` or refuse with `plan.assert(PlanFeature.Rbac)`, which names the feature in the error, and check numeric limits through `plan.exceeds(PlanLimit.X, used)`, never by reading the field. For usage take `usageMeteringService: TUsageMeteringService`: `emit(orgId, Meter.X)` after a metered write commits, `syncSeats(orgId)` after a member change commits. License never joins your transaction: read `getSeatUsage(orgId)` before opening it and check with `seatUsage.assertAvailable(plan)` inside it.

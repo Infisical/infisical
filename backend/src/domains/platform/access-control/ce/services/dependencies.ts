@@ -236,7 +236,6 @@ export type TMembershipStore = {
   // Pending org invitations due a reminder at `now`: never reminded and sent between a week and 360 days ago, or last
   // reminded over a week ago and sent within the last 30 days. Users only. Read from the replica.
   listInvitationsDue(now: Date, options?: TReadOptions): Promise<TDueInvitation[]>;
-  // Stamps lastInvitedAt on these user org memberships.
   markInvited(input: { membershipIds: string[]; at: Date }): Promise<void>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
@@ -340,7 +339,6 @@ export type TGroupMemberStore = {
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;
-  // Returns the rows it deleted.
   removeMembers(input: { groupId: string; actors: Actor<TGroupMemberKind>[] }): Promise<GroupMember[]>;
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
@@ -449,11 +447,9 @@ export type TGroupManagementService = {
 // What SCIM does to a group inside its own transaction, so the group, its members, its name and the role mapping
 // that follows the name commit together. No network, no cache.
 export type TGroupManagementTransaction = {
-  // As createGroup, on the caller's transaction.
   createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
   // Refuses a name another group of the org uses. Returns the group as stored.
   renameGroup(input: { groupId: string; name: string }): Promise<TGroups>;
-  // As findOwnGroup, read in the caller's transaction.
   findOwnGroup(input: { orgId: string; groupId: string }): Promise<TGroups | null>;
   // The group the org owns with exactly this name, case included.
   findOwnGroupByName(input: { orgId: string; name: string }): Promise<TGroups | null>;

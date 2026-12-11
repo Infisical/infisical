@@ -49,7 +49,6 @@ export type TSocialSignIn = TProviderSession & {
 
 export type TSocialSignInConfig = { isCloud: boolean };
 
-// Sign-in through Google, GitHub or GitLab, on the federated account port.
 export type TSocialSignInService = {
   signIn(input: TSocialSignInInput): Promise<TSocialSignIn>;
 };

@@ -103,7 +103,6 @@ export class MfaFactorService implements TMfaFactorService {
     return priority.filter((_, index) => configured[index]);
   }
 
-  // A method can be selected only once the user has set that factor up.
   private async assertMethodConfigured(userId: string, method: MfaMethod): Promise<void> {
     if (method === MfaMethod.EMAIL) {
       if (!this.config.isSmtpConfigured) {

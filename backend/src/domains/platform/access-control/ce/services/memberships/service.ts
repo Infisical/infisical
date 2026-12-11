@@ -128,9 +128,7 @@ export type TMembershipService = {
   acceptUserInvitation(input: { userId: string; orgId: string; onlyIfInvited: boolean }): Promise<void>;
   // The actors' own memberships in the scope; groups are not followed.
   getMembersByActors(scope: TMembershipScope, actors: Actor[], options?: TReadOptions): Promise<Membership[]>;
-  // Pending user invitations to any org that are due a reminder now.
   listInvitationsDue(): Promise<TDueInvitation[]>;
-  // Records that these user org invitations were (re)sent now.
   markInvited(membershipIds: string[]): Promise<void>;
   // Of these users, those who can be granted something in the org now: an active direct membership, or none and an
   // active group holding one.

@@ -42,7 +42,6 @@ export type TUserService = {
   findUserByUsername(username: string, options?: TReadOptions): Promise<User | null>;
   // The users holding these exact usernames.
   listUsersByUsernames(usernames: string[]): Promise<User[]>;
-  // Saves the user's email as verified.
   markEmailVerified(user: User): Promise<User>;
   rename(input: { userId: string; firstName: string; lastName: string }): Promise<User>;
   changeAuthMethods(input: { userId: string; authMethods: AuthMethod[] }): Promise<User>;

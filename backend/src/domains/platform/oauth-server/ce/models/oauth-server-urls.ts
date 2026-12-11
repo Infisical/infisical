@@ -7,7 +7,7 @@ import { removeTrailingSlash } from "@app/lib/fn";
 export class OauthServerUrls {
   constructor(private readonly config: { siteUrl?: string; mcpServerUrl?: string }) {}
 
-  // The authorization server's issuer, which RFC 8414 metadata clients read names, and the base of its endpoints.
+  // The issuer RFC 8414 metadata names, and the base of the endpoints.
   get issuer(): string {
     return `${this.siteUrl}/api/v1/oauth`;
   }
@@ -30,12 +30,11 @@ export class OauthServerUrls {
     return normalized === this.mcpResource || normalized === this.siteMcpResource;
   }
 
-  // The protected resource metadata (RFC 9728) a 401 points to. A client refuses metadata naming a host other than the
-  // one it connected to, so a request on SITE_URL's host is pointed to the document for SITE_URL/api/mcp, and one on any
-  // other host to the document for the MCP server URL. When that URL is on SITE_URL's host too, its proxy already
-  // rewrote the path to /api/mcp, so the two look the same here and the MCP server URL is always chosen. The Host header
-  // only chooses between two addresses of this one server, so a forged one gains nothing. Both documents stay on
-  // SITE_URL, because clients find them through this header.
+  // The RFC 9728 metadata a 401 points to. Clients refuse metadata naming another host than the one they connected to,
+  // so SITE_URL's host gets the SITE_URL/api/mcp document and any other host the MCP server URL's. If that URL is on
+  // SITE_URL's host too, the proxy already rewrote the path, so the MCP server URL always wins. A forged Host header
+  // only picks between two addresses of this server. Both documents stay on SITE_URL, since clients find them via this
+  // header.
   mcpResourceMetadataFor(requestHost: string): string {
     const { siteUrl } = this;
     const { mcpServerUrl } = this.config;

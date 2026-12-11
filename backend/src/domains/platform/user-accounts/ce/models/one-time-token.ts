@@ -45,13 +45,10 @@ const POLICIES: Record<TokenType, TOneTimeTokenPolicy> = {
 
 export type TOneTimeTokenRecord = TAuthTokens;
 
-// What a failed guess does to the token.
 export enum FailedAttemptOutcome {
   // No more guesses: delete the token.
   Exhausted = "exhausted",
-  // One guess fewer.
   Decremented = "decremented",
-  // Guesses are not counted for this token.
   Unlimited = "unlimited"
 }
 

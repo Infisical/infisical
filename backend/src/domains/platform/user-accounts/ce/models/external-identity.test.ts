@@ -19,8 +19,8 @@ describe("ExternalIdentity.resolveAssertedProfileName", () => {
     });
   });
 
-  // The regression this function exists for: the composite name carries the surname already, so
-  // taking the surname from family_name as well rendered it twice ("Jane Doe Doe").
+  // The composite name already carries the surname, so also taking it from family_name rendered it twice
+  // ("Jane Doe Doe").
   test("removes the surname from the composite name when the given name is missing", () => {
     expect(ExternalIdentity.resolveAssertedProfileName({ familyName: "Doe", displayName: "Jane Doe" })).toEqual({
       firstName: "Jane",
@@ -181,8 +181,7 @@ describe("ExternalIdentity.resolveAliasUserIds", () => {
     expect(ambiguousIdentifiers).toEqual(["upn@example.com"]);
   });
 
-  // Counterpart to the test above: matching is exact, so case-variant aliases on two different
-  // people are two different subjects, not an ambiguity.
+  // Matching is exact, so case-variant aliases on two different people are two subjects, not an ambiguity.
   test("keeps case-variant aliases on different accounts distinct rather than ambiguous", () => {
     const { userIdByIdentifier, ambiguousIdentifiers } = ExternalIdentity.resolveAliasUserIds({
       identifiers: ["upn@example.com"],

@@ -22,8 +22,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   `listUsersByUsernames`, `markEmailVerified`), and `listUsersByIds` (ghosts left out) for domains that hold user
   ids from another owner. Project
   favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
-  `membershipService`; don't read `memberships` here. `userService` is no longer on `server.services`: the legacy
-  routes that needed it for MFA now call the MFA services below.
+  `membershipService`; don't read `memberships` here.
 - **Account deletion:** `userService` decides who may delete an account and deletes the rows; the legacy orchestrator
   (`services/user/user-deletion-service.ts`: `DELETE /api/v2/users/me` and `POST /api/v1/user/remove-duplicate-accounts`)
   and super-admin `deleteUser(s)` own the transaction. Call `getEligibility`, `authorizeSelfDeletion` (returns the
@@ -47,7 +46,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   not ghosts). Each call moves the user along the stages on the
   `SecretsActivation` model under a row lock (`findForUpdate`), so the read-modify-write never races.
 - **`userEngagementService.fileWish`** files an in-app wish with Pylon (`clients/pylon/`). Without `PYLON_API_KEY` it
-  refuses with `ExternalSystemError` "Pylon is not configured." (a 500, as before).
+  refuses with `ExternalSystemError` "Pylon is not configured." (a 500).
 - **`sessionService`** is the only runtime writer of `auth_token_sessions`, because every access token carries the session's
   `accessVersion` and every refresh token its `refreshVersion`. `authenticateAccessToken` is the per-request hot path
   (`inject-identity.ts`): keep it at 2 queries with no org, 4 for a root org and 5 for a sub-org
@@ -195,10 +194,10 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   haven't moved.
 - **Declared exception, readers of `users`:** these stores read the table directly until this domain exposes the
   reads they need: Secrets' `member-name-store` and `environment-store`, Projects' `project-store` and
-  `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`, and
-  Organizations' `billable-actor-store`.
-- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly.
-- **Deferred legacy writers of `users`:** `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
+  `project-identity-store`, Project Management EE's `project-template-store` and `project-privilege-lookup-store`,
+  Organizations' `billable-actor-store`, the OAuth Server's `oauth-authorization-store` and User Federation's
+  `scim-directory-store`.
+- **Deferred legacy writers:** `db/seeds/1-user.ts` inserts the seeded user's session directly. Of `users`: `user-dal.ts` callers in SCIM user changes, `org-service` and super-admin (`adminSignUp`
   and `bootstrapInstance` create the first admin inside a transaction shared with the org they create), and
   `announcement-service` (`lastSeenAnnouncementId`). `auth-signup-service.completeAccount` writes `users` and `user_aliases` through
   `signupService.within`, but still accepts the invited membership with `orgDAL.updateMembership` and creates the org

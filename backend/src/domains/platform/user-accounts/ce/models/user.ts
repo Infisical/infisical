@@ -394,7 +394,6 @@ export class User {
     }
   }
 
-  // Changing the password while signed in proves the current one first.
   async assertCanChangePassword(currentPassword: string | undefined): Promise<void> {
     if (!this.hasPassword) {
       throw new RuleViolationError({ message: "Unable to change password, no password is set" });

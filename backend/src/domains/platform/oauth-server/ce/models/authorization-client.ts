@@ -8,9 +8,8 @@ import { RedirectUri } from "./redirect-uri";
 
 const SESSION_USER_AGENT_PREFIX = "Infisical OAuth - ";
 
-// What the authorization code and refresh grants need from a client: an application an admin registered (`OauthClient`),
-// or a public client described by its metadata document (`PublicOauthClient`). A public client belongs to no org; the
-// user grants it the one they are signed in to.
+// A registered app (`OauthClient`) or a public client from its metadata document (`PublicOauthClient`). A public
+// client belongs to no org: the user grants it the one they're signed in to.
 export abstract class AuthorizationClient {
   // The longest client ID whose session label still fits auth_token_sessions.userAgent (varchar 255).
   static readonly MAX_CLIENT_ID_LENGTH = 255 - SESSION_USER_AGENT_PREFIX.length;
@@ -41,9 +40,8 @@ export abstract class AuthorizationClient {
 
   protected abstract get registeredRedirectUris(): string[];
 
-  // OAuth token sessions are tagged with this userAgent so they are distinguishable from first-party browser sessions
-  // and from other clients. Deleting a client revokes its sessions by this exact value, so the format must stay in
-  // sync between session creation and revocation.
+  // Tags the client's sessions so they're distinct from browser sessions and other clients. Deleting a client revokes
+  // its sessions by this exact value, so creation and revocation must agree on the format.
   get sessionUserAgent(): string {
     return `${SESSION_USER_AGENT_PREFIX}${this.clientId}`;
   }

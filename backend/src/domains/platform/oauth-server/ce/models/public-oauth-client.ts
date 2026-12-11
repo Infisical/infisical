@@ -8,9 +8,8 @@ export type TPublicOauthClientRecord = {
   redirectUris: string[];
 };
 
-// A client with no registration here (an MCP client such as Claude) that identifies itself with an https URL serving
-// its metadata (OAuth Client ID Metadata Documents). It has no secret: PKCE proves it started the flow it finishes, and
-// only it holds its refresh token. Its access tokens stay short, since no admin set a lifetime for them.
+// An unregistered client (e.g. an MCP client) whose client ID is an https URL serving its metadata (OAuth Client ID
+// Metadata Documents).
 export class PublicOauthClient extends AuthorizationClient {
   // No admin set a lifetime and there is no secret, so access tokens stay short; the refresh token keeps it signed in.
   static readonly ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
@@ -29,7 +28,7 @@ export class PublicOauthClient extends AuthorizationClient {
     }
   }
 
-  // The client described by its metadata document, which the caller has fetched and checked.
+  // The caller has already fetched and checked the document.
   static fromMetadataDocument(record: TPublicOauthClientRecord): PublicOauthClient {
     return new PublicOauthClient({ ...record, redirectUris: [...record.redirectUris] });
   }
@@ -48,7 +47,6 @@ export class PublicOauthClient extends AuthorizationClient {
     return this.record.name;
   }
 
-  // Nobody in an org described it.
   // eslint-disable-next-line class-methods-use-this
   get description(): null {
     return null;

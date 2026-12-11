@@ -1,9 +1,8 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
 
-// OAuth applications using the REST API have only ever been offered secrets:read. Scopes that serve only the MCP tools
-// are granted only to tokens bound to the MCP endpoint; offering them to every OAuth application is a separate
-// decision.
+// REST API applications have only ever been offered secrets:read. MCP-only scopes go only to tokens bound to the MCP
+// endpoint; offering them to every application is a separate decision.
 const SCOPE_CATALOG: Record<OauthScope, { description: string; mcpOnly: boolean }> = {
   [OauthScope.SecretsDescribe]: {
     description:
@@ -24,8 +23,7 @@ const SCOPE_CATALOG: Record<OauthScope, { description: string; mcpOnly: boolean 
 const isCatalogScope = (value: string): value is OauthScope =>
   Object.prototype.hasOwnProperty.call(SCOPE_CATALOG, value);
 
-// The scopes a client asked for: a space-delimited string (RFC 6749 section 3.3), split, de-duplicated and sorted into
-// the ones the catalog names and the ones it does not.
+// RFC 6749 section 3.3 space-delimited scopes, de-duplicated and split into catalog and unknown ones.
 export class OauthScopeRequest {
   private constructor(
     private readonly recognized: readonly OauthScope[],
@@ -57,9 +55,8 @@ export class OauthScopeRequest {
     return [...this.recognized];
   }
 
-  // Refuses a scope the catalog does not name (RFC 6749 invalid_scope) rather than silently dropping it and issuing a
-  // token narrower than the client expects, and a scope that serves only the MCP server when the token is not bound to
-  // it.
+  // Unknown scopes are refused (RFC 6749 invalid_scope) rather than dropped, which would issue a token narrower than
+  // the client expects.
   assertGrantable({ isBoundToMcp }: { isBoundToMcp: boolean }): void {
     if (this.unrecognized.length) {
       throw new RuleViolationError({ message: `Unsupported OAuth scope(s): ${this.unrecognized.join(", ")}` });

@@ -10,9 +10,8 @@ export type TOauthRouterDeps = {
   oauthClientService: TOauthClientService;
   oauthAuthorizationService: TOauthAuthorizationService;
   auditLogRecorderService: TAuditLogRecorderService;
-  // The audit-capable builder, which exists only once the server's services do. Consent and token exchange record on a
-  // context for the org the client was granted, which can differ from the session's, and an exchange has no request
-  // actor at all.
+  // Exists only once the server's services do. Consent and token exchange record audit events in the org the client
+  // was granted, which can differ from the session's, and an exchange has no request actor at all.
   actorContextService: Pick<TActorContextService<TActorContext>, "forPrincipal">;
 };
 

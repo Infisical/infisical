@@ -19,21 +19,18 @@ export type TAuthorizationCodeRecord = {
   redirectUri: string;
   codeChallenge?: string;
   codeChallengeMethod?: "S256";
-  // Granted, validated delegation scopes (recognized OauthScope values only). Resolved at consent time so the token
-  // exchange does not have to re-parse the original space-delimited request.
+  // Recognized OauthScope values only, resolved at consent so redemption doesn't re-parse the raw request.
   scopes?: string[];
   resource?: string;
 };
 
 export type TAuthorizationCodeIssue = Omit<TAuthorizationCodeRecord, "scopes"> & { scopes: string[] };
 
-// RFC 7636 section 4.1: the code_verifier is 43-128 unreserved characters (letters, digits, "-", ".", "_" and "~").
-// Enforcing this guarantees the verifier carries enough entropy that the challenge cannot be
-// brute-forced against the token endpoint.
+// RFC 7636 section 4.1: 43-128 unreserved characters, enough entropy that the challenge can't be brute-forced at the
+// token endpoint.
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 
-// What the user consented to, held until the client exchanges it for tokens: who, for which client, where the code was
-// sent, and the PKCE challenge only that client can answer. A code is single use: the cache hands it out once.
+// Held until the client exchanges it for tokens. Single use: the cache hands it out once.
 export class AuthorizationCode {
   private constructor(
     private readonly secret: string,
@@ -53,7 +50,7 @@ export class AuthorizationCode {
     return computePkceChallenge(codeVerifier);
   }
 
-  // The value the client presents at the token endpoint, and the key the code is stored under.
+  // Also the key the code is stored under.
   get code(): string {
     return this.secret;
   }
@@ -98,12 +95,9 @@ export class AuthorizationCode {
     return this.record.resource;
   }
 
-  // Checks what the client presented at the token endpoint against what the consent recorded, in the order the grant
-  // has always answered: whose code it is, where it was sent, then the PKCE proof. The redirect URI must match exactly,
-  // unlike the registered-URI check at authorize, which lets a loopback URI vary its port.
-  //
-  // A client that registered without PKCE and sent no challenge needs no proof; one that requires it (`clientRequiresPkce`)
-  // is refused a code that carries none.
+  // Checks in the order the grant has always answered: client, redirect URI, then PKCE. The redirect URI must match
+  // exactly, unlike at authorize, where a loopback URI may vary its port. A code without a challenge needs no proof
+  // unless the client requires PKCE (`clientRequiresPkce`), in which case it's refused.
   assertRedeemableBy({
     clientId,
     redirectUri,

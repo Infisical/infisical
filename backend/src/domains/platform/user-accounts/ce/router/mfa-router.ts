@@ -521,12 +521,9 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
     }
   });
 
-  // Enrolls a factor: proves possession of it in-request and persists it. Reachable before MFA (requireOrg: false) so
-  // the enforced-MFA onboarding flow can set up a factor at login; an account that already has one must prove it first.
-  // It never mints recovery codes: those are issued only after the org-required MFA is completed (the first successful
-  // verifyMfaToken, or POST /me/mfa/activate from a full session), so a password-only session cannot bootstrap them.
-  //
-  // Email is not enrollable here: it always works through the account email, so only TOTP and WebAuthn are enrolled.
+  // Reachable before MFA (requireOrg: false) so enforced-MFA onboarding can set up a factor at login; an account that
+  // already has one must prove it first. Never mints recovery codes (only the MFA-gated activate and rotate routes do),
+  // so a password-only session can't bootstrap them. Email isn't enrollable: it always works through the account email.
   server.route({
     method: "POST",
     url: "/me/mfa/enroll",
@@ -571,17 +568,11 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
     }
   });
 
-  // Enables MFA from a fully authenticated session (personal settings) with a fresh recovery code pool, returned once
-  // and invalidating any prior codes.
-  //
-  // Recovery codes bypass any org-required MFA method at login, so a session that has not itself proven a second factor
-  // must never be able to mint them. An org-scoped token alone is not enough: it may belong to an org that does not
-  // enforce MFA (isMfaVerified false), which would let a password-only attacker mint account-wide recovery codes
-  // through the weaker org and replay them against a stronger org's enforced challenge. So:
-  //   - an isMfaVerified token (login MFA already completed) enables directly;
-  //   - otherwise a fresh step-up challenge against the method being enabled is required first.
-  //
-  // An account with MFA already on is refused; rotating codes goes through the step-up gated POST /me/mfa/recovery-codes.
+  // Recovery codes bypass any org-required MFA method at login, so a session that hasn't proven a second factor must
+  // never mint them. An org-scoped token isn't enough: its org may not enforce MFA, which would let a password-only
+  // attacker mint codes through the weaker org and replay them against a stricter one. So an isMfaVerified token
+  // enables directly, anything else needs a step-up on the method being enabled first. Rotating codes goes through the
+  // step-up gated POST /me/mfa/recovery-codes.
   server.route({
     method: "POST",
     url: "/me/mfa/activate",

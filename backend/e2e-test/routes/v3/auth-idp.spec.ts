@@ -740,9 +740,8 @@ describe("Auth IdP Service-Level Tests", () => {
     });
   });
 
-  // The profile sync is unit-tested in isolation; these cover the wiring, that each provider's
-  // login actually calls it, after the alias has been promoted to verified, with the assertion's
-  // values rather than the stored ones.
+  // The profile sync has its own unit tests. These check that each provider's login calls it once the alias is
+  // verified, with the assertion's values rather than the stored ones.
   describe("SSO profile sync", () => {
     type TIdpLoginArgs = { externalId: string; email: string; firstName: string; lastName: string };
 

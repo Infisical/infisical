@@ -17,9 +17,8 @@ export type TStepUpDeps = {
   userService: TUserService;
 };
 
-// The step-up grace is scoped to the current login session (tokenVersionId), never the user, so proving MFA in one
-// session can't authorize another. Every step-up gated route is JWT-only, so the request always carries a session id;
-// this narrows req.auth to read it and rejects any other auth mode.
+// The step-up grace is scoped to the login session (tokenVersionId), never the user, so proving MFA in one session
+// can't authorize another. Every step-up gated route is JWT-only, so the request always carries a session id.
 export const getStepUpSessionId = (req: FastifyRequest): string => {
   if (req.auth.authMode !== AuthMode.JWT) {
     throw new AuthenticationRefusedError({ message: "This action requires a user session" });
@@ -27,17 +26,12 @@ export const getStepUpSessionId = (req: FastifyRequest): string => {
   return req.auth.tokenVersionId;
 };
 
-// Gates a sensitive action behind a fresh MFA challenge.
-//
-// A verified session lives for its TTL (5 min) and is tied to the resource and to the factor it proved, so it can't be
+// A verified session lives for its TTL (5 min) and is tied to the resource and the factor it proved, so it can't be
 // replayed on another action, or on one that would never have asked for that factor. Without a usable proof a pending
-// session is minted (emailing the code when that is the method) and SESSION_MFA_REQUIRED is thrown with the session id
-// and method, so the client runs the challenge and retries.
-//
-// The challenged method is what the current org context requires: the enforced method, else the user's preference.
-// `mfaMethod` overrides that when the action itself picks the factor (enabling MFA challenges the factor being
-// enabled). `excludeMfaMethod` is for removing a factor: the one being removed is never asked for, it is usually the one
-// that got lost.
+// session is minted (emailing the code when that's the method) and SESSION_MFA_REQUIRED is thrown so the client runs
+// the challenge and retries. The method is the org's enforced one, else the user's preference. `mfaMethod` overrides it
+// when the action picks the factor (enabling MFA), and `excludeMfaMethod` skips the factor being removed, since that's
+// usually the lost one.
 export const ensureStepUpMfa = async (
   { mfaFactorService, mfaSessionService, userService }: TStepUpDeps,
   {

@@ -6,7 +6,7 @@ Accounts; lint bans importing it from any domain (see "Wiring" in `../../AGENTS.
 
 It holds the settings, the configuration, the sign-in, the GitHub team sync and most of the SCIM protocol: the
 services and routers below. The SCIM writes listed under "Deferred legacy writers" are still in the legacy
-`ee/services/scim` and move here next, with their callers. The SSO configs' enums and audit fields are
+`ee/services/scim`. The SSO configs' enums and audit fields are
 `ee/models/sso-config-fields.ts`, which has no imports because a migration, the e2e tests and the gamma seed script
 import it directly.
 
@@ -176,7 +176,7 @@ import it directly.
     A refusal `@app/lib/validator` raises is passed through unchanged (it is the HTTP layer's 400 and a domain cannot
     name it, so `isRefusedRequest` in `ee/clients/ldap/errors.ts` recognises it), and a raw ldapjs or octokit error
     is not wrapped, because wrapping would change the 500 body.
-  - `isValidLdapFilter` is re-exported from `domains.ts` for the machine-identity LDAP router. The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
+  - The audit sanitizers the config routers use (`sanitizeLdapConfigAuditFields`,
     `sanitizeOidcConfigAuditUrls`) live in `ee/services/helpers/`, because a router may not import a client.
   - Tests: the LDAP client runs against a real OpenLDAP (`setupLdap`, `client.integration-test.ts`); the address
     checks run against sockets in `client.ssrf.test.ts`; GitHub against a fake Octokit factory.

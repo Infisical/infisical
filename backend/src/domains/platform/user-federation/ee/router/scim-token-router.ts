@@ -7,7 +7,7 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TScimTokenRouterDeps } from "./types";
 
-// Mounted at /api/v1/scim beside the legacy SCIM protocol routes, which identity providers call with these tokens.
+// Mounted at /api/v1/scim beside the SCIM protocol routes, which identity providers call with these tokens.
 export const registerScimTokenRouter = async (server: FastifyZodProvider, { scimService }: TScimTokenRouterDeps) => {
   server.route({
     url: "/scim-tokens",

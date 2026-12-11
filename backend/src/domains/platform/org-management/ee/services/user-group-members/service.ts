@@ -13,7 +13,6 @@ import { TGroupUserView, TOidcGroupSync, TUserGroupChange, TUserGroupMemberships
 
 export type TUserGroupMemberInput = { actor: TActorContext; groupId: string; username: string };
 
-// An admin adding or removing a user in one of the actor's org's groups, as the group member routes do it.
 export type TUserGroupMemberService = {
   addUserToGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: TGroups }>;
   removeUserFromGroup(input: TUserGroupMemberInput): Promise<{ user: TGroupUserView; group: TGroups }>;

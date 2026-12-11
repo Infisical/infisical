@@ -10,7 +10,7 @@ import { PublicOauthClient } from "../models/public-oauth-client";
 // edits the configuration must not undo each other. A save, delete or locked read returns nothing for a client that is
 // gone.
 export type TOauthClientStore = {
-  // The client an authorization request or a token request names. A client lives in one org, but its client ID is global.
+  // A client lives in one org, but its client ID is global.
   findByClientId(clientId: string, options?: TReadOptions): Promise<OauthClient | null>;
   // Another org's client reads as missing.
   findByIdInOrg(id: string, orgId: string, options?: TReadOptions): Promise<OauthClient | null>;
@@ -35,13 +35,11 @@ export type TAuthorizationCodeCache = {
 };
 
 export type TClientMetadataDocumentClient = {
-  // The public client its metadata document describes, refused when the document cannot be loaded or is not one for this
-  // client.
+  // Refused when the document can't be loaded or isn't for this client.
   fetch(clientId: string): Promise<PublicOauthClient>;
 };
 
-// A recorded grant with the session and user it belongs to, as the org's MCP connections list shows it. `id` is the
-// session's.
+// `id` is the session's.
 export type TOauthAuthorizationRow = {
   id: string;
   clientName: string;
@@ -73,7 +71,7 @@ export type TOauthAuthorizationStore = {
     query: { orgId: string; sessionId: string; resource: OauthAuthorizationResource },
     options?: TReadOptions
   ): Promise<OauthAuthorization | null>;
-  // Those of the sessions that have a row, whatever its org or resource. Takes a page of ids, not an unbounded list.
+  // Whatever the row's org or resource. Takes a page of ids, not an unbounded list.
   listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]>;
 };
 
