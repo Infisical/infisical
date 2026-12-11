@@ -5456,6 +5456,8 @@ export const AGENT_VAULT = {
     addSkippedServices: "The services in the request that were already in the access bundle. They're left as they are.",
     name: "The name of the service, unique in the Agent Vault project.",
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:
@@ -5467,9 +5469,9 @@ export const AGENT_VAULT = {
     requiresSetup:
       "true lists only the services that still need your personal values; false leaves them out. Leave it out to list both.",
     granted:
-      "true lists only services in access bundles granted to you, leaving out ones an admin reaches only through their role.",
+      "true lists only services granted to you, on the service itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role.",
     onBehalfOfUserId:
-      "List the services a session on behalf of this user could use: those in an access bundle granted to both the user and your machine identity. accessBundles then lists those shared bundles, and requiresSetup and personalValues refer to the user's personal values, which say only whether each value is set. Only a machine identity whose delegation covers the user can do this, and granted can't be combined with it. Set this or onBehalfOfUserEmail, not both.",
+      "List the services a session on behalf of this user could use: those granted to both the user and your machine identity, on the service itself or through the same access bundle. accessBundles then lists those shared bundles, isGranted says whether both hold a grant on the service itself, and requiresSetup and personalValues refer to the user's personal values, which say only whether each value is set. Only a machine identity whose delegation covers the user can do this, and granted can't be combined with it. Set this or onBehalfOfUserEmail, not both.",
     onBehalfOfUserEmail:
       "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     orderBy: "What to sort services by: name, type, or createdAt.",
@@ -5811,6 +5813,8 @@ export const AGENT_VAULT = {
     latestVersion: "The number of the skill's newest version.",
     accessBundles:
       "The access bundles the skill is in, ordered by name. A member sees only the bundles they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the skill itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of an access bundle the skill is in.",
     accessBundleName: "The name of the access bundle.",
     createdAt: "When the skill was added.",
@@ -5841,14 +5845,14 @@ export const AGENT_VAULT = {
     search: "Match skills whose name or description contains this text.",
     nameFilter: "Return only the skill with exactly this name.",
     granted:
-      "true lists only skills in access bundles granted to you, directly or through a group, leaving out ones an admin reaches only through their role. Can't be combined with onBehalfOfUserId or onBehalfOfUserEmail.",
+      "true lists only skills granted to you, on the skill itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role. Can't be combined with onBehalfOfUserId or onBehalfOfUserEmail.",
     limit: "The maximum number of skills to return. Defaults to 20.",
     offset: "How many skills to skip.",
     totalCount: "How many skills match the filters, across every page.",
     sessionSkills:
       "The latest version of each skill on the session's access bundle and of each project skill the session was created with, while the session's owner can still reach them, every skill sent with the session, and the built-in infisical-agent-vault skill unless includeBuiltin is false, ordered by name. When a skill sent with the session has the same name as a skill from the project, the project's skill is returned and the sent one is left out.",
     onBehalfOfUserId:
-      "List the skills a session on behalf of this user could use: those in an access bundle granted to both the user and your machine identity. accessBundles then lists those shared bundles. Only a machine identity whose delegation covers the user can do this. Set this or onBehalfOfUserEmail, not both.",
+      "List the skills a session on behalf of this user could use: those granted to both the user and your machine identity, on the skill itself or through the same access bundle. accessBundles then lists those shared bundles, and isGranted says whether both hold a grant on the skill itself. Only a machine identity whose delegation covers the user can do this. Set this or onBehalfOfUserEmail, not both.",
     onBehalfOfUserEmail:
       "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     includeBuiltin:
@@ -5894,7 +5898,7 @@ export const AGENT_VAULT = {
     totalCount: "How many hooks match the filters, across every page."
   },
   MEMBER: {
-    grantedAt: "When the access bundle was granted.",
+    grantedAt: "When the grant was made.",
     userId: "The ID of the user whose Agent Vault membership this is.",
     identityId: "The ID of the machine identity whose Agent Vault membership this is.",
     groupId: "The ID of the group whose Agent Vault membership this is.",
@@ -5941,6 +5945,38 @@ export const AGENT_VAULT = {
     search: "Match members by name, username or email address.",
     limit: "The maximum number of members to return.",
     offset: "How many members to skip."
+  },
+  SERVICE_MEMBER: {
+    userIds: "The IDs of the users to grant the service to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the service to.",
+    groupIds: "The IDs of the groups to grant the service to.",
+    revokeUserIds: "The IDs of the users to revoke the service from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the service from.",
+    revokeGroupIds: "The IDs of the groups to revoke the service from.",
+    skipped: "The requested grantees who already held a direct grant on the service and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the service, so nothing was revoked.",
+    otherAccess: "How the member can use the service apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every service.",
+    otherAccessBundles:
+      "The access bundles that hold the service and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the service."
+  },
+  SKILL_MEMBER: {
+    userIds: "The IDs of the users to grant the skill to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the skill to.",
+    groupIds: "The IDs of the groups to grant the skill to.",
+    revokeUserIds: "The IDs of the users to revoke the skill from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the skill from.",
+    revokeGroupIds: "The IDs of the groups to revoke the skill from.",
+    skipped: "The requested grantees who already held a direct grant on the skill and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the skill, so nothing was revoked.",
+    otherAccess: "How the member can use the skill apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every skill.",
+    otherAccessBundles:
+      "The access bundles that hold the skill and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the skill."
   },
   AVAILABLE_MEMBER: {
     actorTypeFilter: "List only users, only groups or only machine identities.",
@@ -6285,8 +6321,24 @@ export const AGENT_VAULT = {
       "The access bundles this user can use and the machine identity can't, so the machine identity can't start sessions over them on the user's behalf. For an Agent Vault admin, this is every access bundle the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     groupMissingAccessBundles:
       "The access bundles granted to this group, or every bundle if the group has the Admin role, that the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingServices:
+      "The services that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out services in missingAccessBundles. A session on behalf of a user can use a service only if both are granted it the same way, on the service itself or through the same access bundle. With all-members, this is every such service an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingServices:
+      "The services granted directly to this user that the machine identity can't use on the user's behalf, leaving out services in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingServices:
+      "The services granted directly to this group, or every service if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out services in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingSkills:
+      "The skills that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out skills in missingAccessBundles. With all-members, this is every such skill an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingSkills:
+      "The skills granted directly to this user that the machine identity can't use on the user's behalf, leaving out skills in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingSkills:
+      "The skills granted directly to this group, or every skill if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out skills in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
+    serviceId: "The ID of the service.",
+    serviceName: "The name of the service.",
+    skillId: "The ID of the skill.",
+    skillName: "The name of the skill.",
     createdAt: "When the delegation was set up.",
     updatedAt: "When the delegation was last saved.",
     limit: "The maximum number of delegations to return.",

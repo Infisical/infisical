@@ -40,7 +40,7 @@ Now you can [add services](/documentation/platform/agent-vault/services#add-a-se
 
 ## Manage access to access bundles
 
-Since access bundles provide authentication to external APIs, members of your Agent Vault project can't create sessions with them by default. They need explicit access for each bundle.
+Since access bundles provide authentication to external APIs, members of your Agent Vault project can't create sessions with them by default. They need explicit access for each bundle. To give someone a single service or skill without an access bundle, grant them the [service](/documentation/platform/agent-vault/services#direct-grants) or [skill](/documentation/platform/agent-vault/skills#direct-grants) directly.
 
 ### Grant access
 
@@ -108,7 +108,7 @@ If the provider stops accepting your login, the service shows **Requires Setup**
 
 Infisical never shows your personal values to anyone else, admins included.
 
-Infisical keeps your personal values for a service while any access bundle granted to you holds the service. If an admin removes the service from an access bundle, revokes your access to the access bundle, or deletes the access bundle, Infisical deletes your personal values for the service, unless another access bundle still gives you the service. Admins keep their personal values in all three cases.
+Infisical keeps your personal values for a service while you can use the service, through an access bundle granted to you or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on the service. Infisical deletes your personal values once you can no longer use the service, such as after an admin revokes your grant or removes the service from your access bundle. Admins keep their personal values, because they can use every service.
 
 - To change your personal values, open the service's actions menu, select **Update My Personal Values**, and enter the values you want to change
 - To delete your personal values, select **Remove** in the same dialog, then select **Remove Personal Values** (**Disconnect Account** for an OAuth service)

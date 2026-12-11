@@ -160,18 +160,18 @@ export class InMemoryGrantStore implements TGrantStore {
   async findResourceMembershipsForActor({
     actor,
     projectId,
-    resourceType
+    resourceTypes
   }: {
     actor: TPrincipalActor;
     projectId: string;
-    resourceType: string;
+    resourceTypes: string[];
   }): Promise<Membership[]> {
     return this.actorMemberships(actor)
       .filter(
         (membership) =>
           membership.scope === RESOURCE_SCOPE &&
           membership.scopeProjectId === projectId &&
-          membership.scopeResourceType === resourceType
+          resourceTypes.includes(membership.scopeResourceType ?? "")
       )
       .map((membership) => Membership.restore({ ...membership, roles: this.assignmentsOf(membership.id) }));
   }

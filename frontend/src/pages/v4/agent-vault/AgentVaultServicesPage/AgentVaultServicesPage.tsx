@@ -13,8 +13,12 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import {
+  canManageAgentVaultGrants,
+  canManageAgentVaultServices
+} from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
+import { AgentVaultGrantTargetType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
@@ -31,6 +35,7 @@ import {
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -66,6 +71,7 @@ const Services = ({
   const { requiresSetup } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
+  const canManageGrants = canManageAgentVaultGrants(permission);
   const onlyRequiringSetup = Boolean(requiresSetup);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -74,6 +80,7 @@ const Services = ({
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
+  const [managing, setManaging] = useState<TManageAccessTarget>();
   const [isStartingSession, setIsStartingSession] = useState(false);
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
 
@@ -119,7 +126,7 @@ const Services = ({
       media="bare"
       icon="proxy"
       title="No services granted to you"
-      description="Ask an admin to grant you an access bundle with the services you need."
+      description="Ask an admin to grant you the services you need, directly or through an access bundle."
     />
   );
   if (canManageServices && !isAll)
@@ -129,7 +136,7 @@ const Services = ({
         media="bare"
         icon="proxy"
         title="No services granted to you"
-        description="Services in the access bundles granted to you show up here."
+        description="Services granted to you, directly or through an access bundle, show up here."
         actions={
           <Button
             variant="outline"
@@ -193,8 +200,8 @@ const Services = ({
           title={isAll ? "All services" : "Services"}
           description={
             isAll
-              ? "Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it."
-              : "The services your agents can reach through the access bundles granted to you."
+              ? "Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it or grant it to members directly."
+              : "The services your agents can reach, granted to you directly or through access bundles."
           }
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
@@ -284,6 +291,16 @@ const Services = ({
           }
           onEdit={(service) => setSheet({ service })}
           onSetUp={setSettingUp}
+          onManageAccess={
+            canManageGrants
+              ? (service) =>
+                  setManaging({
+                    type: AgentVaultGrantTargetType.Service,
+                    id: service.id,
+                    name: service.name
+                  })
+              : undefined
+          }
         />
       </Stack>
       {canManageServices && sheet && (
@@ -298,6 +315,11 @@ const Services = ({
         projectId={projectId}
         service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
         onOpenChange={(open) => !open && setSettingUp(undefined)}
+      />
+      <ManageAccessSheet
+        projectId={projectId}
+        target={managing}
+        onOpenChange={(open) => !open && setManaging(undefined)}
       />
       {!isAll && (
         <CreateSessionSheet

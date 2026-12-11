@@ -80,6 +80,13 @@ export enum AgentVaultMemberType {
   Group = "group"
 }
 
+// What a grant is on: a whole access bundle, or one service or skill on its own.
+export enum AgentVaultGrantTargetType {
+  AccessBundle = "access-bundle",
+  Service = "service",
+  Skill = "skill"
+}
+
 export enum AgentVaultTrafficPolicy {
   AnyHost = "any-host",
   ServiceHosts = "service-hosts",

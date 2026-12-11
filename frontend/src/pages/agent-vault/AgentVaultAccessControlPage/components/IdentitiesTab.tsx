@@ -308,7 +308,7 @@ export const IdentitiesTab = () => {
         description={
           toRemove && isAgentVaultManaged(toRemove)
             ? "This machine identity is managed by Agent Vault. Deleting it removes the identity along with its access. This cannot be undone."
-            : "It loses access to this project, along with every access bundle granted to it. The machine identity won't be deleted because it isn't managed by Agent Vault."
+            : "It loses access to this project, along with every access bundle, service, and skill granted to it. The machine identity won't be deleted because it isn't managed by Agent Vault."
         }
         confirmKey={toRemove?.name ?? ""}
         confirmLabel={toRemove && isAgentVaultManaged(toRemove) ? "Delete" : "Remove"}

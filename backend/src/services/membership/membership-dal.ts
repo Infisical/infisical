@@ -237,6 +237,48 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  // The project memberships of these users, identities and groups, taken FOR SHARE and returned only while they still
+  // exist. A removal takes them FOR UPDATE in id order before it deletes them, so the caller's transaction waits for
+  // one in flight and then sees the row gone, and a removal that starts later waits for the caller. The user, identity
+  // and group rows are taken FOR KEY SHARE first, the lock a foreign key to them takes anyway: deleting one deletes
+  // that row before the cascade reaches its memberships, so locking in that order keeps the two from deadlocking.
+  const lockProjectMembershipsForActors = async (
+    {
+      projectId,
+      userIds,
+      identityIds,
+      groupIds
+    }: { projectId: string; userIds: string[]; identityIds: string[]; groupIds: string[] },
+    tx: Knex
+  ) => {
+    if (!userIds.length && !identityIds.length && !groupIds.length) return [];
+    try {
+      if (userIds.length) await tx(TableName.Users).whereIn("id", userIds).orderBy("id").forKeyShare().select("id");
+      if (identityIds.length) {
+        await tx(TableName.Identity).whereIn("id", identityIds).orderBy("id").forKeyShare().select("id");
+      }
+      if (groupIds.length) await tx(TableName.Groups).whereIn("id", groupIds).orderBy("id").forKeyShare().select("id");
+      return (await tx(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .where((actor) => {
+          if (userIds.length) void actor.orWhereIn(`${TableName.Membership}.actorUserId`, userIds);
+          if (identityIds.length) void actor.orWhereIn(`${TableName.Membership}.actorIdentityId`, identityIds);
+          if (groupIds.length) void actor.orWhereIn(`${TableName.Membership}.actorGroupId`, groupIds);
+        })
+        .orderBy(`${TableName.Membership}.id`)
+        .forShare()
+        .select(
+          `${TableName.Membership}.id`,
+          `${TableName.Membership}.actorUserId`,
+          `${TableName.Membership}.actorIdentityId`,
+          `${TableName.Membership}.actorGroupId`
+        )) as Pick<TMemberships, "id" | "actorUserId" | "actorIdentityId" | "actorGroupId">[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock project memberships for actors" });
+    }
+  };
+
   // Locks the row so a concurrent deactivation or removal of the same membership serializes behind the
   // caller. Always reads the primary, so it also bypasses the cached permission blob.
   const lockOrgMembershipForUser = async (
@@ -354,6 +396,7 @@ export const membershipDALFactory = (db: TDbClient) => {
     findResourceMembershipsForGroup,
     isUserProjectMember,
     lockUserProjectMemberships,
+    lockProjectMembershipsForActors,
     lockOrgMembershipForUser,
     lockResourceMembershipForActor
   };

@@ -45,7 +45,11 @@ export type TAgentVaultSkill = {
 
 export type TAgentVaultSkillBundleRef = { id: string; name: string };
 
-export type TAgentVaultSkillWithBundles = TAgentVaultSkill & { accessBundles: TAgentVaultSkillBundleRef[] };
+export type TAgentVaultSkillWithBundles = TAgentVaultSkill & {
+  accessBundles: TAgentVaultSkillBundleRef[];
+  // Whether the reader holds a grant on the skill itself, directly or through a group.
+  isGranted: boolean;
+};
 
 export type TAgentVaultSkillVersion = {
   id: string;

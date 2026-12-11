@@ -455,8 +455,8 @@ export const DeleteSkillDialog = ({
           <AlertDialogTitle>{`Delete ${skill?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>
             {bundles.length
-              ? "Deleting it removes it from every access bundle below and deletes every version. This cannot be undone."
-              : "This skill isn't in any access bundle. Every version of it is deleted. This cannot be undone."}
+              ? "Deleting it removes it from every access bundle below, revokes its direct grants and deletes every version. This cannot be undone."
+              : "This skill isn't in any access bundle. Its direct grants are revoked and every version of it is deleted. This cannot be undone."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {bundles.length > 0 && (
