@@ -180,7 +180,7 @@ Create a simple Private CA hierarchy with a root CA and intermediate CA.
 
     Next, install a certificate for the intermediate CA using one of the following methods:
 
-    The **Infisical CA** and **Manual** methods below end with the [Import certificate](/api-reference/endpoints/certificate-authorities/internal/import-cert) endpoint, which needs a plan that includes externally signed intermediate CAs, even when an Infisical CA signed the certificate. To chain the intermediate CA to an Infisical parent CA without that plan, sign and install its certificate in one request. The parent CA needs an installed certificate, and `notBefore` and `notAfter` must fall within that certificate's validity period:
+    The **Infisical CA** and **Manual** methods end with the [Import certificate](/api-reference/endpoints/certificate-authorities/internal/import-cert) endpoint, which needs a plan that includes externally signed intermediate CAs, even when an Infisical CA signed the certificate. To chain the intermediate CA to an Infisical parent CA without that plan, sign and install its certificate in one request. The parent CA needs an installed certificate, and `notBefore` and `notAfter` must fall within that certificate's validity period:
 
     ```bash Request
     curl --location --request POST 'https://app.infisical.com/api/v1/cert-manager/ca/internal/<intermediate-ca-id>/certificate' \
