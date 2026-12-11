@@ -60,17 +60,102 @@ const SERVER_IDENTITY = String.raw`
 $Server = ((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Cryptography' -ErrorAction SilentlyContinue).MachineGuid, $env:COMPUTERNAME -join '|').ToLower()
 `;
 
-// What every script reads with: HTTP.sys entries and IIS bindings, by the keys and names the scripts use.
+// What every script reads with: HTTP.sys entries, through the HTTP Server API, and IIS bindings, by the keys and names
+// the scripts use.
 const PRELUDE_READ = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $IisAppId = '${IIS_APP_ID}'
-
-function Invoke-Netsh([string[]]$NetshArgs) {
-  $saved = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  try { $out = (& netsh.exe @NetshArgs 2>&1 | Out-String) } finally { $ErrorActionPreference = $saved }
-  return @{ Code = $LASTEXITCODE; Out = $out.Trim() }
+# The offsets below are those of the API's structures in a 64-bit process.
+if ([IntPtr]::Size -ne 8) { throw 'The sync needs 64-bit PowerShell on the server.' }
+# Declared through reflection rather than Add-Type, which runs csc.exe, writes temporary files and takes about 0.6 s.
+# Every parameter is pointer-sized: in a 64-bit process an integer argument takes a whole register or stack slot, so
+# the API reads the same value.
+$HxM = [Runtime.InteropServices.Marshal]
+$HxT = [AppDomain]::CurrentDomain.DefineDynamicAssembly([Reflection.AssemblyName]'Hx', 'Run').DefineDynamicModule('Hx').DefineType('Hx', 'Public')
+# Each function is declared under its name without Http and ServiceConfiguration.
+foreach ($HxD in 'HttpInitialize 3', 'HttpQueryServiceConfiguration 8', 'HttpSetServiceConfiguration 5', 'HttpUpdateServiceConfiguration 5', 'HttpDeleteServiceConfiguration 5') {
+  $HxN, $HxS = $HxD.Split(' ')
+  $HxT.DefinePInvokeMethod(($HxN -replace 'Http|ServiceConfiguration'), 'httpapi.dll', $HxN, 'Public,Static,PinvokeImpl', 'Standard', [uint32], [Type[]](@([IntPtr]) * $HxS), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+}
+$HxApi = $HxT.CreateType()
+# Version 1.0, for configuration. A failure shows in the first query.
+[void]$HxApi::Initialize(1, 2, 0)
+# Each kind of entry's configuration ID, and the size of its key, which the entry's HTTP_SERVICE_CONFIG_SSL_PARAM
+# follows.
+$HxK = @{ ipport = 1, 8; hostnameport = 5, 136 }
+# Nothing allocated here is freed: the process ends with the command.
+function New-HxBuffer($n) {
+  $b = $HxM::AllocHGlobal($n)
+  $HxM::Copy((New-Object byte[] $n), 0, $b, $n)
+  $b
+}
+# Zeros with the key at offset 8, where a query takes it. The record HTTP.sys sets or deletes starts there. Keys come
+# from Get-SslKey, so an address is IPv4.
+function New-HxKey($Key) {
+  $m = [regex]::Match($Key, '^(\w+)=(.*):(\d+)$')
+  $p = $HxK[$m.Groups[1].Value][1]
+  $b = New-HxBuffer ($p + 88)
+  $sa = [IntPtr]::Add($b, 8)
+  $a = [Net.IPAddress]::Any
+  if ($p -eq 8) {
+    $sa = New-HxBuffer 128
+    $HxM::WriteIntPtr($b, 8, $sa)
+    $a = [Net.IPAddress]::Parse($m.Groups[2].Value)
+  } else { $HxM::WriteIntPtr($b, 136, $HxM::StringToHGlobalUni($m.Groups[2].Value)) }
+  $port = [int]$m.Groups[3].Value
+  # AF_INET, then the port in network byte order, then the address.
+  $HxM::Copy([byte[]](@(2, 0, ($port -shr 8), ($port -band 255)) + $a.GetAddressBytes()), 0, $sa, 8)
+  $b
+}
+# The record HTTP.sys holds for a query, or nothing when there is none. Any other error stops the run: taking it for no
+# bindings would let a certificate a site still serves be deleted. No record comes near 16 KB.
+function Get-HxRecord($Id, $Query, $Length) {
+  $o = $HxM::AllocHGlobal(16384)
+  $r = $HxApi::Query(0, $Id, $Query, $Length, $o, 16384, 0, 0)
+  if ($r -eq 2 -or $r -eq 259) { return }
+  if ($r) { throw ('The HTTPS bindings could not be read from HTTP.sys: ' + (New-Object ComponentModel.Win32Exception ([int]$r)).Message) }
+  $o
+}
+# A record without a certificate hash, such as a Centralized Certificate Store entry's, holds no certificate to keep or
+# replace, so it reads as no entry. An entry made without a store name serves from My. Raw is the record itself.
+function Read-HxEntry($o, $Kind) {
+  $p = $HxK[$Kind][1]
+  $n = $HxM::ReadInt32($o, $p)
+  if (-not $n) { return }
+  $sa = $o
+  if ($p -eq 8) {
+    $sa = $HxM::ReadIntPtr($o, 0)
+    $v6 = $HxM::ReadInt16($sa, 0) -eq 23
+    $a = New-Object byte[] (4 + 12 * $v6)
+    $HxM::Copy([IntPtr]::Add($sa, 4 + 4 * $v6), $a, 0, $a.Length)
+    $at = [string][Net.IPAddress]::new($a)
+    if ($v6) { $at = '[' + $at + ']' }
+  } else { $at = $HxM::PtrToStringUni($HxM::ReadIntPtr($o, 128)) }
+  $h = New-Object byte[] $n
+  $HxM::Copy($HxM::ReadIntPtr($o, $p + 8), $h, 0, $n)
+  $store = $HxM::PtrToStringUni($HxM::ReadIntPtr($o, $p + 32))
+  if (-not $store) { $store = 'My' }
+  @{ Key = $Kind + '=' + $at + ':' + ([int]$HxM::ReadByte($sa, 2) * 256 + $HxM::ReadByte($sa, 3)); Thumb = [BitConverter]::ToString($h).Replace('-', ''); Store = $store; AppId = '{' + $HxM::PtrToStructure([IntPtr]::Add($o, $p + 16), [type][Guid]) + '}'; Raw = $o }
+}
+function Get-AllSslEntries {
+  foreach ($kind in 'ipport', 'hostnameport') {
+    $d = $HxK[$kind]
+    $q = New-HxBuffer ($d[1] + 16)
+    $HxM::WriteInt32($q, 0, 1)
+    for ($t = 0; ; $t++) {
+      $HxM::WriteInt32($q, $d[1] + 8, $t)
+      $o = Get-HxRecord $d[0] $q ($d[1] + 16)
+      if ($null -eq $o) { break }
+      Read-HxEntry $o $kind
+    }
+  }
+}
+function Get-SslEntry([string]$Key) {
+  $kind = $Key.Split('=')[0]
+  $d = $HxK[$kind]
+  $o = Get-HxRecord $d[0] (New-HxKey $Key) ($d[1] + 16)
+  if ($null -ne $o) { Read-HxEntry $o $kind }
 }
 function Get-IpForBinding($b) { if ($b.ipAddress -eq '*') { return '0.0.0.0' } else { return $b.ipAddress } }
 function Get-SslKey($b) {
@@ -83,92 +168,53 @@ function Get-Label($b) {
   if ($b.hostname) { $name = $name + ' (' + $b.hostname + ')' }
   return $name + ' on site ''' + $b.siteName + ''''
 }
-# An entry made without a store name has none recorded, and HTTP.sys then serves from My.
-function ConvertTo-SslEntry([string]$Text) {
-  $hash = [regex]::Match($Text, 'Certificate Hash\s*:\s*([0-9a-fA-F]{40})')
-  if (-not $hash.Success) { return $null }
-  $store = [regex]::Match($Text, 'Certificate Store Name\s*:\s*(\S+)').Groups[1].Value
-  if (-not $store -or $store -eq '(null)') { $store = 'My' }
-  $where = [regex]::Match($Text, '(IP|Hostname):port\s*:\s*(\S+)')
-  $key = $null
-  if ($where.Success) { $key = $where.Groups[1].Value.ToLower() + 'port=' + $where.Groups[2].Value }
-  $app = [regex]::Match($Text, 'Application ID\s*:\s*(\{[0-9a-fA-F-]+\})').Groups[1].Value
-  $settings = [ordered]@{}
-  $inSettings = $false
-  foreach ($line in ($Text -split '\r?\n')) {
-    if ($line -match '^\s*Extended Propert') { break }
-    if ($inSettings -and $line -match '^\s*([^:]+?)\s*:\s*(.*?)\s*$') { $settings[$Matches[1]] = $Matches[2] }
-    elseif ($line -match '^\s*Certificate Store Name\s*:') { $inSettings = $true }
-  }
-  return @{ Thumb = $hash.Groups[1].Value.ToUpper(); Store = $store; Key = $key; AppId = $app; Settings = $settings }
-}
-# The labels netsh prints are read in English. Output that holds a certificate hash this could not read as an entry,
-# as on a server with another display language, stops the run: treating it as no bindings would let a certificate a
-# site still serves be deleted.
-$UnreadableBindings = 'The HTTPS bindings on ' + $env:COMPUTERNAME + ' could not be read from netsh, so the sync stopped. It reads netsh output in English.'
-$HashLine = '(?m):\s*[0-9a-fA-F]{40}\s*$'
-function Get-AllSslEntries {
-  $r = Invoke-Netsh @('http', 'show', 'sslcert')
-  $entries = @(($r.Out -split '(?=IP:port|Hostname:port|Central Certificate Store)') | ForEach-Object { ConvertTo-SslEntry $_ } | Where-Object { $_ })
-  if ($r.Code -ne 0 -or $entries.Count -ne [regex]::Matches($r.Out, $HashLine).Count) { throw $UnreadableBindings }
-  return $entries
-}
-function Get-SslEntry([string]$Key) {
-  $r = Invoke-Netsh @('http', 'show', 'sslcert', $Key)
-  if ($r.Code -ne 0) { return $null }
-  $entry = ConvertTo-SslEntry $r.Out
-  if (-not $entry -and $r.Out -match $HashLine) { throw $UnreadableBindings }
-  return $entry
-}
 function Get-WebBindingFor($b) {
   return Get-WebBinding -Name $b.siteName -Protocol https | Where-Object { $_.bindingInformation -eq (Get-BindingInfo $b) } | Select-Object -First 1
 }
 `;
 
-// What the install changes HTTP.sys entries with.
+// What the install changes HTTP.sys entries with. Each returns the Win32 error code, 0 on success.
 const PRELUDE_WRITE = String.raw`
-# The parameter that sets each setting netsh prints, and the value the setting takes when that parameter is left out.
-$SslSettingParams = @{
-  'Verify Client Certificate Revocation' = 'verifyclientcertrevocation', 'Enabled'
-  'Verify Revocation Using Cached Client Certificate Only' = 'verifyrevocationwithcachedclientcertonly', 'Disabled'
-  'Usage Check' = 'usagecheck', 'Enabled'
-  'Revocation Freshness Time' = 'revocationfreshnesstime', '0'
-  'URL Retrieval Timeout' = 'urlretrievaltimeout', '0'
-  'Ctl Identifier' = 'sslctlidentifier', '(null)'
-  'Ctl Store Name' = 'sslctlstorename', '(null)'
-  'DS Mapper Usage' = 'dsmapperusage', 'Disabled'
-  'Negotiate Client Certificate' = 'clientcertnegotiation', 'Disabled'
-  'Reject Connections' = 'reject', 'Disabled'
-  'Disable HTTP2' = 'disablehttp2', 'Not Set'
-  'Disable QUIC' = 'disablequic', 'Not Set'
-  'Disable TLS1.2' = 'disabletls12', 'Not Set'
-  'Disable TLS1.3' = 'disabletls13', 'Not Set'
-  'Disable OCSP Stapling' = 'disableocspstapling', 'Not Set'
-  'Enable Token Binding' = 'enabletokenbinding', 'Not Set'
-  'Log Extended Events' = 'logextendedevents', 'Not Set'
-  'Disable Legacy TLS Versions' = 'disablelegacytls', 'Not Set'
-  'Enable Session Ticket' = 'enablesessionticket', 'Not Set'
-  'Disable Session ID' = 'disablesessionid', 'Not Set'
-}
-# netsh http update sslcert resets every setting it is not given, so each setting of the entry that is not at its
-# default is passed again. One at its default is left out, because older Windows versions don't know every
-# parameter. A setting netsh has no parameter for is not kept. After is the entry as an update left it.
+# An update writes the record Get-SslEntry read back with only the certificate hash, and the store when it differs,
+# changed, so every other setting of the entry stays as it was. The record is then left as it was read, so a put-back
+# writes it back whole. A new entry gets IIS's application ID and every other setting at its default.
 function Set-SslCertificate([string]$Key, [string]$CertThumb, [string]$CertStore, $Previous) {
-  $verb = 'add'
-  $keep = @()
-  if ($Previous) {
-    $verb = 'update'
-    foreach ($l in @($Previous.Settings.Keys)) {
-      $p = $SslSettingParams[$l]
-      $v = $Previous.Settings[$l]
-      if (-not $p -or $v -eq $p[1]) { continue }
-      if (@('Enabled', 'Set') -contains $v) { $v = 'enable' } elseif (@('Disabled', 'Not Set') -contains $v) { $v = 'disable' }
-      $keep += $p[0] + '=' + $v
+  $d = $HxK[$Key.Split('=')[0]]
+  $p = $d[1]
+  $n = $p + 80
+  $o = $Previous.Raw
+  if (-not $Previous) {
+    $o = [IntPtr]::Add((New-HxKey $Key), 8)
+    $HxM::Copy(([Guid]$IisAppId).ToByteArray(), 0, [IntPtr]::Add($o, $p + 16), 16)
+  }
+  $was = New-Object byte[] $n
+  $HxM::Copy($o, $was, 0, $n)
+  if ($Previous.Store -ne $CertStore) { $HxM::WriteIntPtr($o, $p + 32, $HxM::StringToHGlobalUni($CertStore)) }
+  $h = $HxM::AllocHGlobal(20)
+  $HxM::Copy([byte[]]($CertThumb -replace '..', '0x$&,' -split ',' -ne ''), 0, $h, 20)
+  $HxM::WriteInt32($o, $p, 20)
+  $HxM::WriteIntPtr($o, $p + 8, $h)
+  if (-not $Previous) { return $HxApi::Set(0, $d[0], $o, $n, 0) }
+  try { $c = $HxApi::Update(0, $d[0], $o, $n, 0) }
+  catch {
+    # Windows Server 2016 has no HttpUpdateServiceConfiguration. There the entry is deleted and set again from the
+    # record, and set back as it was if that fails.
+    if ($_.Exception.GetBaseException() -isnot [EntryPointNotFoundException]) { throw }
+    $c = $HxApi::Delete(0, $d[0], $o, $n, 0)
+    if (-not $c) {
+      $c = $HxApi::Set(0, $d[0], $o, $n, 0)
+      if ($c) {
+        $HxM::Copy($was, 0, $o, $n)
+        [void]$HxApi::Set(0, $d[0], $o, $n, 0)
+      }
     }
   }
-  $r = Invoke-Netsh (@('http', $verb, 'sslcert', $Key, ('certhash=' + $CertThumb), ('appid=' + $IisAppId), ('certstorename=' + $CertStore)) + $keep)
-  if ($r.Code -eq 0 -and $Previous) { $r.After = Get-SslEntry $Key }
-  return $r
+  $HxM::Copy($was, 0, $o, $n)
+  $c
+}
+function Remove-SslEntry([string]$Key) {
+  $d = $HxK[$Key.Split('=')[0]]
+  $HxApi::Delete(0, $d[0], [IntPtr]::Add((New-HxKey $Key), 8), $d[1] + 80, 0)
 }
 `;
 
@@ -438,7 +484,7 @@ try {
     if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }
     if ($same) { continue }
     $r = Set-SslCertificate $sslKey $Thumb $StoreName $previous
-    if ($r.Code -ne 0) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + $r.Out) }
+    if ($r) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + (New-Object ComponentModel.Win32Exception ([int]$r)).Message) }
   }
   # Each check is bounded, so the rollback below starts in time to finish before the Gateway stops the script.
   foreach ($b in $Bindings) {
@@ -463,10 +509,10 @@ try {
     try {
       if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
         $r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous
-        if ($r.Code -ne 0 -or -not $r.After -or $r.After.Thumb -ne $s.Previous.Thumb) { $restored = $false }
+        if ($r -or (Get-SslEntry $s.Key).Thumb -ne $s.Previous.Thumb) { $restored = $false }
       } elseif (-not $s.Previous) {
-        $r = Invoke-Netsh @('http', 'delete', 'sslcert', $s.Key)
-        if ($r.Code -ne 0 -and (Get-SslEntry $s.Key)) { $restored = $false }
+        $r = Remove-SslEntry $s.Key
+        if ($r -and (Get-SslEntry $s.Key)) { $restored = $false }
       }
       if ($restored -and $s.Created) { Get-WebBindingFor $s.Binding | Remove-WebBinding }
     } catch { $restored = $false }

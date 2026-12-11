@@ -23,13 +23,15 @@ export const WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION = {
   minCertificateNameLength: WINDOWS_CERTIFICATE_NAMING.MIN_NAME_LENGTH
 } as const;
 
-// HTTP.sys and IIS's own application ID. netsh records it on every sslcert entry IIS owns.
+// HTTP.sys and IIS's own application ID. HTTP.sys records it on every SSL certificate entry IIS sets.
 export const IIS_APP_ID = "{4dc3e181-e14b-4a21-b022-59fc669b0914}";
 
 // The Gateway caps a run-command script at this many characters (maxWinrmCommandChars in the CLI).
 export const WINDOWS_RUN_COMMAND_MAX_CHARS = 32768;
 
-// The Gateway's ceiling for one run-command (maxWinrmCommandTimeout in the CLI).
+// The run-command timeout the backend asks the Gateway for, and the length the install's time budget is held to. The
+// Gateway doesn't stop a command at this time. Its own deadline for an operation, 120 s (see WINRM_RPC_TIMEOUT_MS), is
+// the limit, so the budget keeps 30 s in hand.
 export const WINDOWS_STORE_COMMAND_TIMEOUT_MS = 90_000;
 
 // Seconds into the install script, less the put-back allowances below for every binding switched so far, after which
@@ -39,8 +41,9 @@ export const WINDOWS_STORE_COMMAND_TIMEOUT_MS = 90_000;
 export const WINDOWS_STORE_SWITCH_DEADLINE_SECONDS = 60;
 
 // Time the put-back allows for each HTTP.sys entry it restores, and for each IIS binding the run created and removes.
-// On Windows Server 2025 with two vCPUs, one busy, netsh update and show took up to 1.07 s, Remove-WebBinding 1.38 s.
-export const WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS = 1.5;
+// On Windows Server 2025 with two vCPUs, an update through the HTTP Server API and the read that checks it took up to
+// 0.1 s, and Remove-WebBinding, with one vCPU busy, 1.38 s. Fifty entries then take 12.5 s of the deadline above.
+export const WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS = 0.25;
 export const WINDOWS_STORE_PUT_BACK_BINDING_SECONDS = 2;
 
 // The most the sealed .pfx and the intermediate CA certificates may take in the install script. The settings check
