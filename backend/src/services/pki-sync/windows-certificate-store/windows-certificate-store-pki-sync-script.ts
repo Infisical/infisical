@@ -353,6 +353,7 @@ if ($Bindings.Count -gt 0) {
   try { [void]$HxM::Prelink($HxApi.GetMethod('Update')) }
   catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync. Install the latest Windows updates on it, then sync again.') }
   try { Import-Module WebAdministration } catch { throw ('IIS is not installed on ' + $env:COMPUTERNAME + ', so the sync cannot bind the certificate to a site.') }
+  $Listen = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object OwningProcess -ne 4
   foreach ($b in $Bindings) {
     $label = Get-Label $b
     $site = Get-Website | Where-Object { $_.Name -eq $b.siteName } | Select-Object -First 1
@@ -360,7 +361,7 @@ if ($Bindings.Count -gt 0) {
     if ($site.State -ne 'Started') { throw ('Site ''' + $b.siteName + ''' is ' + $site.State + '. Start it in IIS Manager, then sync again.') }
     # A listener on any address counts: HTTP.sys listens on every address by default, so IIS can't serve a binding on
     # this port while another program holds it on one of them, and stops the site when it tries.
-    $owner = Get-NetTCPConnection -LocalPort ([int]$b.port) -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne 4 } | Select-Object -First 1
+    $owner = @($Listen | Where-Object LocalPort -eq $b.port)[0]
     if ($owner) {
       $process = (Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue).ProcessName
       throw ('Port ' + $b.port + ' is in use by ' + $process + ', not IIS, so binding ' + $label + ' cannot serve the certificate.')
