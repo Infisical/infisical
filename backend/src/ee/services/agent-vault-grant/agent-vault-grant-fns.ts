@@ -97,7 +97,15 @@ export const requestedGrantActors = (actorIds: TAgentVaultGrantActorIds) => {
   return [...requested.values()];
 };
 
-const grantActorOf = (row: TMemberships): TAgentVaultGrantActor | null => {
+const describeGrantActor = ({ actorColumn, actorId }: TAgentVaultGrantActor) => {
+  if (actorColumn === "actorUserId") return `user '${actorId}'`;
+  if (actorColumn === "actorIdentityId") return `machine identity '${actorId}'`;
+  return `group '${actorId}'`;
+};
+
+const grantActorOf = (
+  row: Pick<TMemberships, "actorUserId" | "actorIdentityId" | "actorGroupId">
+): TAgentVaultGrantActor | null => {
   if (row.actorUserId) return { actorColumn: "actorUserId", actorId: row.actorUserId };
   if (row.actorIdentityId) return { actorColumn: "actorIdentityId", actorId: row.actorIdentityId };
   if (row.actorGroupId) return { actorColumn: "actorGroupId", actorId: row.actorGroupId };
@@ -105,7 +113,10 @@ const grantActorOf = (row: TMemberships): TAgentVaultGrantActor | null => {
 };
 
 export type TAgentVaultGrantFnsDeps = {
-  membershipDAL: Pick<TMembershipDALFactory, "find" | "findOne" | "insertMany" | "delete" | "transaction">;
+  membershipDAL: Pick<
+    TMembershipDALFactory,
+    "find" | "findOne" | "insertMany" | "delete" | "transaction" | "lockProjectMembershipsForActors"
+  >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -153,6 +164,32 @@ export const agentVaultGrantFnsFactory = ({
     },
     tx: Knex
   ) => {
+    // Each actor's project membership is held until commit. A removal already in flight is waited for and the actor is
+    // then refused; one that starts later waits, then deletes these grants along with the membership.
+    const idsOf = (column: TAgentVaultActorColumn) =>
+      actors.filter((actor) => actor.actorColumn === column).map((actor) => actor.actorId);
+    const held = await membershipDAL.lockProjectMembershipsForActors(
+      {
+        projectId,
+        userIds: idsOf("actorUserId"),
+        identityIds: idsOf("actorIdentityId"),
+        groupIds: idsOf("actorGroupId")
+      },
+      tx
+    );
+    const heldKeys = new Set(
+      held.flatMap((row) => {
+        const actor = grantActorOf(row);
+        return actor ? [grantActorKey(actor)] : [];
+      })
+    );
+    const gone = actors.find((actor) => !heldKeys.has(grantActorKey(actor)));
+    if (gone) {
+      throw new BadRequestError({
+        message: `The ${describeGrantActor(gone)} is no longer a member of this Agent Vault project. Add them under Access Control first.`
+      });
+    }
+
     const memberships = await membershipDAL.insertMany(
       actors.map(({ actorColumn, actorId }) => ({
         ...agentVaultGrantScope(projectId, resourceType, resourceId),
@@ -215,9 +252,9 @@ export const agentVaultGrantFnsFactory = ({
     if (membership) return;
 
     // Named, because a batch grant rejects on the first offender and the caller would otherwise have to bisect.
-    let actor = `group '${groupId}'`;
-    if (userId) actor = `user '${userId}'`;
-    else if (identityId) actor = `machine identity '${identityId}'`;
+    let actor = describeGrantActor({ actorColumn: "actorGroupId", actorId: groupId ?? "" });
+    if (userId) actor = describeGrantActor({ actorColumn: "actorUserId", actorId: userId });
+    else if (identityId) actor = describeGrantActor({ actorColumn: "actorIdentityId", actorId: identityId });
 
     if (!groupId && (await isInProjectThroughGroup({ projectId, userId, identityId }))) {
       throw new BadRequestError({

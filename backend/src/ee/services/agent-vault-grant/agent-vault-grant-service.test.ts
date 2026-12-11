@@ -52,7 +52,10 @@ const buildService = ({
       rows.map((row, index) => ({ id: `new-grant-${index}`, createdAt: new Date(), ...row }))
     ),
     delete: vi.fn(async () => []),
-    transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
+    transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+    lockProjectMembershipsForActors: vi.fn(async ({ userIds }: { userIds: string[] }) =>
+      userIds.map((actorUserId) => ({ id: `project-${actorUserId}`, actorUserId }))
+    )
   };
   const membershipRoleDAL = { insertMany: vi.fn(async () => []) };
   const agentVaultServiceDAL = {

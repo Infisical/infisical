@@ -11785,6 +11785,86 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
+    test("a group whose project role has expired no longer keeps a member's personal values when their own grant goes", async () => {
+      const service = await createLooseService("dg-expired-group", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const member = await createMemberUser("dg-expired-group");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-expired-group", ProjectMembershipRole.Member);
+      await testDb("user_group_membership").insert({ groupId: group.id, userId: member.userId });
+      const valueRows = () =>
+        testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
+      const grantOwn = async () =>
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+      const revokeOwn = async () =>
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { groupIds: [group.id] })).statusCode).toBe(200);
+        await grantOwn();
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        await revokeOwn();
+        expect(await valueRows()).toHaveLength(1);
+
+        await grantOwn();
+        const groupMembership = await testDb("memberships")
+          .where({ scope: AccessScope.Project, scopeProjectId: agentVaultProjectId, actorGroupId: group.id })
+          .first();
+        await testDb("membership_roles")
+          .where({ membershipId: groupMembership.id })
+          .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
+
+        await revokeOwn();
+        expect(await valueRows()).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await testDb("user_group_membership").where({ groupId: group.id }).delete();
+        await group.cleanup();
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a grant that reached the service after its member was removed refuses them instead of granting", async () => {
+      const service = await createLooseService("dg-grant-race", { type: "bearer", value: "sk-dg-grant-race" });
+      const member = await createMemberUser("dg-grant-race");
+      // Holding the service row stops the grant after its membership check, before it writes, while the removal runs.
+      const trx = await testDb.transaction();
+      let grant: ReturnType<typeof inject> | undefined;
+      try {
+        const { rows } = await trx.raw("select pg_backend_pid() as pid");
+        await trx("agent_vault_services").where({ id: service.id }).forUpdate().first();
+
+        grant = inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        await waitUntilBlockedBy(rows[0].pid);
+
+        const removed = await inject("DELETE", "/api/v1/agent-vault/members", { userIds: [member.userId] });
+        expect(removed.statusCode, removed.payload).toBe(200);
+        await trx.rollback();
+
+        const res = await grant;
+        expect(res.statusCode, res.payload).toBe(400);
+        expect(res.json().message).toBe(
+          `The user '${member.userId}' is no longer a member of this Agent Vault project. Add them under Access Control first.`
+        );
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+      } catch (err) {
+        if (!trx.isCompleted()) await trx.rollback();
+        await grant?.catch(() => undefined);
+        throw err;
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
     test("a member's personal variable lists a service granted to them on its own under Used By", async () => {
       const service = await createLooseService("dg-variable", {
         type: "bearer",

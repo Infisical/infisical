@@ -204,7 +204,7 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
   agentVaultHookDAL: Pick<TAgentVaultHookDALFactory, "findByNameInProject" | "findByNameForService" | "findNamesByIds">;
   membershipDAL: Pick<
     TMembershipDALFactory,
-    "findOne" | "find" | "insertMany" | "delete" | "deleteById" | "transaction"
+    "findOne" | "find" | "insertMany" | "delete" | "deleteById" | "transaction" | "lockProjectMembershipsForActors"
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers">;

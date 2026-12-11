@@ -242,9 +242,9 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
   };
 
   /**
-   * Clears what actors saved for services they no longer reach: through no grant, direct or through any group they are
-   * in, on the service itself or on any bundle the service is in now. So being given the service again starts from
-   * nothing. The services are
+   * Clears what actors saved for services they no longer reach: through no grant, direct or through a group they are
+   * in that still holds a live role in the project, on the service itself or on any bundle the service is in now. So
+   * being given the service again starts from nothing. The services are
    * those of `accessBundleId`, or `serviceIds`, or every service in the project. The actors are the ones named, or with
    * `everyActor` anyone who saved a value for those services. An admin reaches every service without a grant, so one
    * who is still a project admin, directly or through a group, keeps everything. Call it after the revoke, removal,
@@ -271,6 +271,20 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     if (!everyActor && !userIds.length && !identityIds.length) return 0;
     if (serviceIds?.length === 0) return 0;
     try {
+      // A group's grants count only while the group holds a live role in the project, as reach counts them.
+      const groupsWithLiveRole = () =>
+        tx(TableName.Membership)
+          .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, projectId)
+          .where(`${TableName.Membership}.isActive`, true)
+          .whereNotNull(`${TableName.Membership}.actorGroupId`)
+          .where((live) => {
+            void live
+              .where(`${TableName.MembershipRole}.isTemporary`, false)
+              .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", tx.fn.now());
+          })
+          .select(`${TableName.Membership}.actorGroupId`);
       // The value's owner holds the grant, directly or through a group they are in.
       const heldByValueOwner = (holder: Knex.QueryBuilder) => {
         void holder
@@ -280,12 +294,14 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
             `${TableName.Membership}.actorGroupId`,
             tx(TableName.UserGroupMembership)
               .whereRaw(`??.?? = ??.??`, [TableName.UserGroupMembership, "userId", table, "userId"])
+              .whereIn(`${TableName.UserGroupMembership}.groupId`, groupsWithLiveRole())
               .select("groupId")
           )
           .orWhereIn(
             `${TableName.Membership}.actorGroupId`,
             tx(TableName.IdentityGroupMembership)
               .whereRaw(`??.?? = ??.??`, [TableName.IdentityGroupMembership, "identityId", table, "identityId"])
+              .whereIn(`${TableName.IdentityGroupMembership}.groupId`, groupsWithLiveRole())
               .select("groupId")
           );
       };
