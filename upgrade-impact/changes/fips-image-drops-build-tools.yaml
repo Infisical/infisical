@@ -1,0 +1,5 @@
+category: deployment
+impactLevel: low
+title: FIPS image no longer ships build tools
+description: The infisical-fips image no longer includes compilers, make, python3, autotools or -dev packages. The FIPS provider and runtime behavior are unchanged.
+action: If anything runs those tools inside the FIPS container, install them in your own image layer on top of it before upgrading.
