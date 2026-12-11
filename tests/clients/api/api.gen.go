@@ -14660,6 +14660,39 @@ const (
 	ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClassManagement     ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass = "management"
 )
 
+// Defines values for CountOrganizationAuditLogsParamsActorType.
+const (
+	CountOrganizationAuditLogsParamsActorTypeAcmeAccount                    CountOrganizationAuditLogsParamsActorType = "acmeAccount"
+	CountOrganizationAuditLogsParamsActorTypeAcmeProfile                    CountOrganizationAuditLogsParamsActorType = "acmeProfile"
+	CountOrganizationAuditLogsParamsActorTypeAgentVaultProxy                CountOrganizationAuditLogsParamsActorType = "agentVaultProxy"
+	CountOrganizationAuditLogsParamsActorTypeEstAccount                     CountOrganizationAuditLogsParamsActorType = "estAccount"
+	CountOrganizationAuditLogsParamsActorTypeGateway                        CountOrganizationAuditLogsParamsActorType = "gateway"
+	CountOrganizationAuditLogsParamsActorTypeIdentity                       CountOrganizationAuditLogsParamsActorType = "identity"
+	CountOrganizationAuditLogsParamsActorTypeKmipClient                     CountOrganizationAuditLogsParamsActorType = "kmipClient"
+	CountOrganizationAuditLogsParamsActorTypeKmipServer                     CountOrganizationAuditLogsParamsActorType = "kmipServer"
+	CountOrganizationAuditLogsParamsActorTypeMicrosoftAutoenrollmentAccount CountOrganizationAuditLogsParamsActorType = "microsoftAutoenrollmentAccount"
+	CountOrganizationAuditLogsParamsActorTypePlatform                       CountOrganizationAuditLogsParamsActorType = "platform"
+	CountOrganizationAuditLogsParamsActorTypeRelay                          CountOrganizationAuditLogsParamsActorType = "relay"
+	CountOrganizationAuditLogsParamsActorTypeScepAccount                    CountOrganizationAuditLogsParamsActorType = "scepAccount"
+	CountOrganizationAuditLogsParamsActorTypeScimClient                     CountOrganizationAuditLogsParamsActorType = "scimClient"
+	CountOrganizationAuditLogsParamsActorTypeService                        CountOrganizationAuditLogsParamsActorType = "service"
+	CountOrganizationAuditLogsParamsActorTypeUnknownUser                    CountOrganizationAuditLogsParamsActorType = "unknownUser"
+	CountOrganizationAuditLogsParamsActorTypeUser                           CountOrganizationAuditLogsParamsActorType = "user"
+)
+
+// Defines values for CountOrganizationAuditLogsParamsUserAgentType.
+const (
+	CountOrganizationAuditLogsParamsUserAgentTypeCli                CountOrganizationAuditLogsParamsUserAgentType = "cli"
+	CountOrganizationAuditLogsParamsUserAgentTypeInfisicalNodeSDK   CountOrganizationAuditLogsParamsUserAgentType = "InfisicalNodeSDK"
+	CountOrganizationAuditLogsParamsUserAgentTypeInfisicalPythonSDK CountOrganizationAuditLogsParamsUserAgentType = "InfisicalPythonSDK"
+	CountOrganizationAuditLogsParamsUserAgentTypeK8Operator         CountOrganizationAuditLogsParamsUserAgentType = "k8-operator"
+	CountOrganizationAuditLogsParamsUserAgentTypeOther              CountOrganizationAuditLogsParamsUserAgentType = "other"
+	CountOrganizationAuditLogsParamsUserAgentTypeRemoteMcp          CountOrganizationAuditLogsParamsUserAgentType = "remote-mcp"
+	CountOrganizationAuditLogsParamsUserAgentTypeSlack              CountOrganizationAuditLogsParamsUserAgentType = "slack"
+	CountOrganizationAuditLogsParamsUserAgentTypeTerraform          CountOrganizationAuditLogsParamsUserAgentType = "terraform"
+	CountOrganizationAuditLogsParamsUserAgentTypeWeb                CountOrganizationAuditLogsParamsUserAgentType = "web"
+)
+
 // Defines values for CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
 const (
 	CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporaryFalse CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary = false
@@ -51940,17 +51973,17 @@ type ListOrganizationAuditLogsParams struct {
 	// EndDate The date to end the export at.
 	EndDate *time.Time `form:"endDate,omitempty" json:"endDate,omitempty"`
 
-	// Offset The offset to start from. If you enter 10, it will start from the 10th audit log.
-	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
-
-	// Limit The number of audit logs to return.
-	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
-
 	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
 	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
 
 	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
 	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
+
+	// Offset The offset to start from. If you enter 10, it will start from the 10th audit log.
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of audit logs to return.
+	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListOrganizationAuditLogsParamsActorType defines parameters for ListOrganizationAuditLogs.
@@ -51961,6 +51994,52 @@ type ListOrganizationAuditLogsParamsUserAgentType string
 
 // ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass defines parameters for ListOrganizationAuditLogs.
 type ListOrganizationAuditLogs200JSONResponseBodyAuditLogsEventClass string
+
+// CountOrganizationAuditLogsParams defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParams struct {
+	// ProjectId Optionally filter logs by project ID. If not provided, logs from the entire organization will be returned.
+	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
+
+	// Environment The environment to filter logs by. If not provided, logs from all environments will be returned. Note that the projectId parameter must also be provided.
+	Environment *string `form:"environment,omitempty" json:"environment,omitempty"`
+
+	// ActorType The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).
+	ActorType *CountOrganizationAuditLogsParamsActorType `form:"actorType,omitempty" json:"actorType,omitempty"`
+
+	// SecretPath The path of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretPath *string `form:"secretPath,omitempty" json:"secretPath,omitempty"`
+
+	// SecretKey The key of the secret to query audit logs for. Note that the projectId parameter must also be provided.
+	SecretKey *string `form:"secretKey,omitempty" json:"secretKey,omitempty"`
+	EventType *string `form:"eventType,omitempty" json:"eventType,omitempty"`
+
+	// EventClass Filter by event class, comma-separated for multiple values (management, authentication, authorization, data-access). Combined with eventType, only event types in both are returned. If the selected classes include secret events, the environment, secretPath, and secretKey filters drop every event whose metadata doesn't match, including events that aren't about secrets. If they don't, those filters are ignored.
+	EventClass *string `form:"eventClass,omitempty" json:"eventClass,omitempty"`
+
+	// UserAgentType Choose which consuming application to export audit logs for.
+	UserAgentType *CountOrganizationAuditLogsParamsUserAgentType `form:"userAgentType,omitempty" json:"userAgentType,omitempty"`
+
+	// EventMetadata Filter by event metadata key-value pairs. Formatted as `key1=value1,key2=value2`, with comma-separation.
+	EventMetadata *string `form:"eventMetadata,omitempty" json:"eventMetadata,omitempty"`
+
+	// StartDate The date to start the export from.
+	StartDate *time.Time `form:"startDate,omitempty" json:"startDate,omitempty"`
+
+	// EndDate The date to end the export at.
+	EndDate *time.Time `form:"endDate,omitempty" json:"endDate,omitempty"`
+
+	// Actor The ID of a specific actor to filter audit logs by. For user actors this is the userId; for identity actors this is the identityId. When filtering non-user actor types, the actorType parameter must also be provided.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Certificate Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals.
+	Certificate *string `form:"certificate,omitempty" json:"certificate,omitempty"`
+}
+
+// CountOrganizationAuditLogsParamsActorType defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParamsActorType string
+
+// CountOrganizationAuditLogsParamsUserAgentType defines parameters for CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsParamsUserAgentType string
 
 // CreateOrganizationIdentityMembershipJSONBody defines parameters for CreateOrganizationIdentityMembership.
 type CreateOrganizationIdentityMembershipJSONBody struct {
@@ -127113,12 +127192,46 @@ func (c *ClientWithResponses) ListOrganizationAuditLogsWithResponse(ctx context.
 		req.queryParam("eventMetadata", params.EventMetadata)
 		req.queryParam("startDate", params.StartDate)
 		req.queryParam("endDate", params.EndDate)
+		req.queryParam("actor", params.Actor)
+		req.queryParam("certificate", params.Certificate)
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListOrganizationAuditLogsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CountOrganizationAuditLogsResponse is the answer to CountOrganizationAuditLogs.
+type CountOrganizationAuditLogsResponse struct {
+	Response
+	JSON200 *struct {
+		// Count How many audit logs match the filters. This is at most 10,000.
+		Count float32 `json:"count"`
+
+		// Truncated Whether more than 10,000 audit logs match. When true, count is 10,000 and the exact total is higher.
+		Truncated bool `json:"truncated"`
+	}
+}
+
+// CountOrganizationAuditLogsWithResponse calls GET /api/v1/organization/audit-logs/count.
+func (c *ClientWithResponses) CountOrganizationAuditLogsWithResponse(ctx context.Context, params *CountOrganizationAuditLogsParams, reqEditors ...RequestEditorFn) (*CountOrganizationAuditLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/audit-logs/count")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+		req.queryParam("environment", params.Environment)
+		req.queryParam("actorType", params.ActorType)
+		req.queryParam("secretPath", params.SecretPath)
+		req.queryParam("secretKey", params.SecretKey)
+		req.queryParam("eventType", params.EventType)
+		req.queryParam("eventClass", params.EventClass)
+		req.queryParam("userAgentType", params.UserAgentType)
+		req.queryParam("eventMetadata", params.EventMetadata)
+		req.queryParam("startDate", params.StartDate)
+		req.queryParam("endDate", params.EndDate)
 		req.queryParam("actor", params.Actor)
 		req.queryParam("certificate", params.Certificate)
 	}
-	res := new(ListOrganizationAuditLogsResponse)
+	res := new(CountOrganizationAuditLogsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

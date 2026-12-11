@@ -2301,6 +2301,28 @@ export type TAgentVaultAccessBundleMemberRemovedEvent = {
   properties: TAgentVaultEventBase & { accessBundleId: string; memberType: AgentVaultMemberType };
 };
 
+// A grant of one service or skill, outside an access bundle. Weighed against the bundle member events to see which
+// way teams grant access.
+export type TAgentVaultServiceMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberAdded;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultServiceMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultServiceMemberRemoved;
+  properties: TAgentVaultEventBase & { serviceId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberAddedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberAdded;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
+export type TAgentVaultSkillMemberRemovedEvent = {
+  event: PostHogEventTypes.AgentVaultSkillMemberRemoved;
+  properties: TAgentVaultEventBase & { skillId: string; memberType: AgentVaultMemberType };
+};
+
 export type TAgentVaultSessionCreatedEvent = {
   event: PostHogEventTypes.AgentVaultSessionCreated;
   properties: TAgentVaultEventBase & {
@@ -2476,6 +2498,10 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultAccessBundleServiceRemovedEvent
   | TAgentVaultSkillsDeliveredEvent
   | TAgentVaultAccessBundleMemberAddedEvent
+  | TAgentVaultServiceMemberAddedEvent
+  | TAgentVaultServiceMemberRemovedEvent
+  | TAgentVaultSkillMemberAddedEvent
+  | TAgentVaultSkillMemberRemovedEvent
   | TAgentVaultAccessBundleMemberRemovedEvent
   | TAgentVaultSessionCreatedEvent
   | TAgentVaultSessionRevokedEvent

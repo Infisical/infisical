@@ -119,6 +119,9 @@ const useInvalidateMembers = (projectId: string) => {
   return () => {
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.members(orgId, projectId) });
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
+    // A removal takes the member's service and skill grants, and a role change moves their Admin badges.
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
   };
 };
 
@@ -492,6 +495,7 @@ export const agentVaultLive: AgentVaultAdapter = {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
         queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+        queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
       }
     });
   },

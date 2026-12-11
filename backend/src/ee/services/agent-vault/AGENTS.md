@@ -113,7 +113,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   `edit` and `revoke` reach only your own), `create-with-inline-services` on sessions, the `agent-vault-variables`
   subject (global variables), the project's `Settings` subject (session log settings, `read` to view and `edit` to
   change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
-  (a delegation's missing bundles), and `create`, `edit` and `delete` on members, groups or identities, for only the
+  (grants on bundles, services and skills, and what a delegation's subjects are missing), and `create`, `edit` and `delete` on members, groups or identities, for only the
   kinds a membership change names. Typing a global variable reference into a service or an MCP tool load also takes
   `read-value` on `agent-vault-variables`, checked before the key lookup so a missing key can't be told apart.
 - **Giving, changing or removing a member's role is bounded like Secrets Management's membership routes**
@@ -132,19 +132,33 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 
 ## Grants and reachability
 
-- A grant is a `memberships` row (`scope = resource`, `scopeResourceType = agent-vault-access-bundle`,
-  `scopeResourceId = <bundle id>`) with one `membership_roles` row, slug `consumer`. The slug is a label;
-  bundle access is decided in SQL, not CASL. Because it is the platform's table, the platform reaps grants
-  on project removal, org removal, SCIM and every FK cascade. Do not add an Agent Vault reaper.
-- `scopeResourceId` has no FK, so `deleteAccessBundle` deletes the grants itself, in the bundle delete's transaction,
-  and `addMembers` locks the bundle row (`lockByIdInProject`) before inserting. Every path takes these rows in one
-  order, bundle, services, grants, values, and a new one must too: the delete locks the bundle row and then its
-  services before deleting the grants and then the bundle, whose cascade takes only the links, then clears the values of
-  grantees who no longer reach those services. A personal values save takes its service and then the caller's grants,
-  and a removal deletes grants before values, so a delete that reached the grants before the services would deadlock
-  with a save.
-- Granting is batch: one POST carries `{ userIds, machineIdentityIds, groupIds }`. The bundle row lock is what
-  makes the dedupe read inside it authoritative, so an actor who already holds the bundle is returned in
+- A grant is a `memberships` row (`scope = resource`, `scopeResourceId = <id>`) on an access bundle, a service or a
+  skill (`scopeResourceType` `agent-vault-access-bundle`, `agent-vault-service` or `agent-vault-skill`), with one
+  `membership_roles` row, slug `consumer`. The slug is a label; access is decided in SQL, not CASL. Because it is the
+  platform's table, the platform reaps grants on project removal, org removal, SCIM and every FK cascade. Do not add
+  an Agent Vault reaper. Agent Vault's own members route (`revokeProductMembers`) deletes a removed actor's grants of
+  each type in `AGENT_VAULT_GRANT_RESOURCE_TYPES` (the Agent Vault domain's `ce/module.ts`), which reach reads too, so
+  add a new grantable type there, or a member removed from the project keeps its grants and its personal values.
+- **A service or skill is reached through a bundle that holds it or a grant on it**, and every path that decides
+  what someone reaches reads both: the lists and reads, mint's listed names, resolve and the skills fetch, personal
+  values, OAuth sign-ins, hooks' Used By, variables and delegations. Reach is `TAgentVaultReach` (`accessBundleIds`,
+  `grantedServiceIds`, `grantedSkillIds`, all null for a role that reaches everything); turn it into ids with
+  `serviceIdsReachedThrough` or `skillIdsReachedThrough` (`agent-vault-permission.ts`), never from `accessBundleIds`
+  alone, or a direct grant silently stops counting. A session's bundle and a bundle's overrides stay bundle-only.
+- **Every grant write goes through `agentVaultGrantFnsFactory`** (`agent-vault-grant/agent-vault-grant-fns.ts`):
+  `addGrants` and `revokeGrants` take the resource's row lock, dedupe under it, refuse an actor outside the project,
+  and name actors for the audit log. Bundle grants are `/access-bundles/:id/members`; service and skill grants are
+  `/services/:id/members` and `/skills/:id/members` (`agentVaultGrantService`, routes registered by
+  `registerAgentVaultGrantEndpoints`). All of them take `manage-members` on access bundles; there is no separate action.
+- `scopeResourceId` has no FK, so deleting a bundle, a service or a skill deletes its grants itself, in its own
+  transaction under the resource's row lock, and a grant takes that same lock before inserting. Every path takes these
+  rows in one order, bundle, services, grants, values, and a new one must too: the bundle delete locks the bundle row
+  and then its services before deleting the grants and then the bundle, whose cascade takes only the links, then
+  clears the values of grantees who no longer reach those services. A personal values save takes its service and then
+  the caller's grants, and a removal deletes grants before values, so a delete that reached the grants before the
+  services would deadlock with a save.
+- Granting is batch: one POST carries `{ userIds, machineIdentityIds, groupIds }`. The resource's row lock is what
+  makes the dedupe read inside it authoritative, so an actor who already holds the grant is returned in
   `skipped` rather than erroring; the unique index is only the backstop.
 - Member responses, for bundles and for the product, are the actor itself, flat (`type`, the actor's `id`,
   its profile) plus what the membership adds (`role`, `addedAt`, `grantedAt`). There is no membership id:
@@ -153,7 +167,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   failed lookup can't leave a committed change unaudited, and attach a name only to an actor already proven
   to be in the org: the lookup isn't org-scoped.
 - Reachability has one implementation, `accessBundlePermissionService.getAccessBundlePermission` (and
-  `getGrantedAccessBundlePermission`, `findReachableAccessBundleIds`, `intersectAccessBundleIds`), and mint,
+  `getGrantedAccessBundlePermission`, `intersectReach`), and mint,
   member-facing reads and resolve all call it. A group's grants count only while the group confers a live role.
   Write no group-expansion SQL here. To check an actor other than the request's (a session's owner, an on-behalf-of
   user, a member a delegation covers), build its context with `agentVaultActorContext`, never by hand.
@@ -262,9 +276,11 @@ is one `agent_vault_delegations` row per identity and project, with a scope of `
   shares, so neither can reach a bundle the other wouldn't). The identity gets the checks every owner gets. Any miss
   is a 401, like an actor removed from Agent Vault. Removing a delegation revokes nothing, so its sessions work again
   if it comes back; revoking is what ends one. Settled the same way as removal from Agent Vault.
-- **Reach is the intersection of the identity's and the user's** (`intersectAccessBundleIds`): a bundle needs both,
-  through the admin role or a grant, at mint and on every resolve. The user losing
-  a grant drops the bundle's services like an owner's lost grant, with no 401.
+- **Reach is the intersection of the identity's and the user's, kind by kind** (`intersectReach`): a bundle needs
+  both, through the admin role or a grant, and a service or skill listed by name needs both to reach it the same way,
+  through a bundle they share or a grant on it that each holds. One reaching it through a bundle and the other through
+  its own grant is refused at mint, because resolve reads a single reach for the session. This holds at mint and on
+  every resolve. The user losing a grant drops what it gave like an owner's lost grant, with no 401.
 - **Listing access bundles with `onBehalfOfUserId` or `onBehalfOfUserEmail` runs mint's delegation and user checks**
   (`agent-vault-on-behalf-of-fns.ts`, shared by both), then returns the bundles the user and the identity both reach,
   with setup state from the user's personal values, so an orchestrator can choose a bundle before it mints. The
@@ -273,11 +289,13 @@ is one `agent_vault_delegations` row per identity and project, with a scope of `
 - **Mint checks the delegation, then the identity's own bundles, then the user**, so an identity learns nothing about
   who is in the org until an admin has delegated it and granted it the bundle, and an unknown user gets the same message
   as an uncovered one. A request that names nothing, only inline skills, is refused before the user lookup when the
-  identity holds no bundle at all, as `findOnBehalfOfListScope` does for the lists; keep that guard for anything else a
-  member can send without a grant. Only a machine identity may send `onBehalfOf`. The user must be an active, accepted
+  identity holds no grant at all (`reachesNothing`), as `findOnBehalfOfListScope` does for the lists; keep that guard
+  for anything else a member can send without a grant. Only a machine identity may send `onBehalfOf`. The user must be an active, accepted
   org member, as resolve requires.
-- **The delegation read and write return `missingAccessBundles`**, per user and group and in total: the bundles they
-  can use and the identity can't. Users and the identity go through `accessBundlePermissionService.getAccessBundlePermission`, the call mint
+- **The delegation read and write return `missingAccessBundles`, `missingServices` and `missingSkills`**, per user and
+  group and in total: the bundles they can use and the identity can't, and the services and skills granted to them on
+  their own that a session on their behalf still couldn't use, leaving out any in a missing bundle so nothing is named
+  twice. Users and the identity go through `accessBundlePermissionService.getAccessBundlePermission`, the call mint
   uses, so the view can't disagree with mint; a group's reach is its own live role and grants, read directly since a
   group never holds a session. The list leaves it out, because it reads every covered user's access. The write works
   it out after its transaction commits and after the router writes the audit event, so a failure there can't leave a
@@ -347,8 +365,8 @@ keyed by the service, so a member sets them once however many bundles give them 
   Adding and removing a link take that lock too, so `updateService` can read a service's bundles and lock them.
   Deleting a bundle or a service drops its links by cascade without the lock, which only ever removes a link.
 - **Removing a service from a bundle keeps it in the project**, and clears the personal values of everyone who no longer
-  reaches it through any bundle (`clearPersonalValuesAfterRevoke` with `everyActor`), admins excepted. Deleting a
-  service cascades to its links and everyone's values.
+  reaches it through any bundle or a grant of its own (`clearPersonalValuesAfterRevoke` with `everyActor`), admins
+  excepted. Deleting a service cascades to its links and everyone's values, and deletes its grants.
 - `agent_vault_services.accessBundleId` and the `agent_vault_session_inline_services` table are kept for one release, so
   pods on the previous release keep resolving while this one rolls out. Nothing in this release reads them. Two writes
   keep an old pod from brokering a service a bundle no longer holds: removing a link clears a matching
@@ -419,20 +437,22 @@ Mint's `services` also takes a project service's name as a plain string, beside 
 inline objects. `agent_vault_session_services` links the session to each one with the `position` it was sent at, which
 inline services share, so reads (`withSessionServices`) return both kinds in the order sent.
 
-- **A listed service has to be in a bundle the owner could carry.** An admin (a role in
+- **A listed service has to be one the owner reaches.** An admin (a role in
   `AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE`) can list any project service, even one in no bundle; anyone else only a
-  service in a bundle granted to them, directly or through a group; an on-behalf-of session only one in a bundle both the
-  identity and the user reach. An unknown name and an unreachable one get the same 400, so mint never confirms a service
-  exists. Keep this rule identical to the access bundle's, or listing becomes a way round a bundle grant.
-- **Resolve re-checks it on every poll.** `findResolvableServices` returns a listed service only while a link to a bundle
-  in the owner's live reach holds it (no check when the reach is every bundle), so losing the bundle drops the service
-  and deleting the service drops it by cascade. A listed service resolves with `accessBundleId` and `accessBundleName`
+  service granted to them on its own or in a bundle granted to them, directly or through a group; an on-behalf-of
+  session only one both the identity and the user reach the same way. An unknown name and an unreachable one get the
+  same 400, so mint never confirms a service exists. Keep this on `serviceIdsReachedThrough`, or listing becomes a way
+  round a grant.
+- **Resolve re-checks it on every poll.** `findResolvableServices` returns a listed service only while the owner's live
+  reach holds it, through a link to a bundle in that reach or a grant on the service (no check when the reach is
+  everything), so losing either drops the service and deleting the service drops it by cascade. A listed service resolves with `accessBundleId` and `accessBundleName`
   null, like an inline one, so a null bundle never means a service was sent with the session; catalog names are unique
   per project, so the proxy's inline-first rule never has two candidates.
 - **A listed service brings its bundles' overrides.** An exact host beats a wildcard, so a bundle restricts or
   re-credentials one host of a wildcard service with a second service for that host. Listing the wildcard service alone
   would drop that, so `findOverridesOfServices` adds every service that a bundle in the owner's reach holding the
-  listed service uses for one of its hosts, and their own overrides in turn, read live on each resolve. They resolve with
+  listed service uses for one of its hosts, and their own overrides in turn, read live on each resolve. A service
+  reached only through its own grant brings none. They resolve with
   `isOverride`, credited to that bundle, and go out after inline services, so they only take a host no other service in
   the session names exactly. Not when the reach is every bundle: that owner could list the wildcard service alone
   anyway. Keep any new path that resolves a session's services on `findResolvableServices`, or listing becomes a way
@@ -459,9 +479,9 @@ each with one `agent_vault_skill_versions` row holding its files, so reads retur
   partial on `sessionId IS NULL`), so a project skill may share a name with a live inline skill, and inline skills
   don't count toward `AGENT_VAULT_MAX_SKILLS`.
 - **A listed skill follows the listed-service rule exactly** (`skillIdsReachedThrough`, shared with the skills list's
-  scope): admin any skill, member only skills in a bundle they reach, on-behalf-of only skills in a bundle both reach,
-  and an unknown name gets the same 400 as an unreachable one. `findSessionSkills` re-checks it on every fetch, so a
-  lost bundle or a deleted skill drops it from the next agent start.
+  scope): admin any skill, member only skills granted to them on their own or in a bundle they reach, on-behalf-of only
+  skills both reach the same way, and an unknown name gets the same 400 as an unreachable one. `findSessionSkills`
+  re-checks it on every fetch, so a lost bundle or grant, or a deleted skill, drops it from the next agent start.
 - **Inline skills are validated like an upload** (`prepareInlineSkills` runs `validateSkillFiles` and
   `assertSkillNameNotReserved`, prefixing each error with the skill) and sealed whole with the project's SecretManager
   key. At most 5 per session, and their files share the session create body limit (`AGENT_VAULT_SKILL_UPLOAD_BODY_LIMIT`,
@@ -877,20 +897,21 @@ personal values can reference.
 - **A save is a PATCH**: a field sent replaces that field's saved value, a field left out keeps it, and every
   member-provided field must be set once it's applied. The save takes the service row `FOR SHARE` and re-checks
   the fields it validated against, so an admin changing them either waits for it or makes it 409. It also takes
-  whatever grants the caller's reach `FOR SHARE`: their grants on the bundle, or for an admin without one, their
-  admin role rows. A revoke, removal or demotion then either waits for the save and clears it, or lands first and
+  whatever grants the caller's reach `FOR SHARE`: their grants on the service or a bundle that holds it, or for an
+  admin without one, their admin role rows. A revoke, removal or demotion then either waits for the save and clears it, or lands first and
   the save 404s.
 - **A service update deletes only the values that no longer apply**, in the same transaction that writes the
   service row: a credential type change deletes every member's values for the service, and taking a field back
   from members deletes that field's. Adding a member-provided field keeps what members saved, and they add only
   the new one.
 - **Losing a service through Agent Vault clears what an actor saved for it** (`clearPersonalValuesAfterRevoke`): a
-  value stays while its owner reaches the service through a grant on any bundle it is in, or is an admin. It runs on a bundle revoke, on removal from the project, on leaving it, and on a
-  demotion from admin, for the actors named and the members of a named group, after that change is written. It takes the project's
+  value stays while its owner reaches the service through a grant on the service or on any bundle it is in, or is an
+  admin. It runs on a bundle or service revoke, on removal from the project, on leaving it, and on a demotion from
+  admin, for the actors named and the members of a named group, after that change is written. It takes the project's
   `ClearAgentVaultPersonalValues` advisory lock last, after those writes, so of two changes that each leave the
   other's access in place (a demotion and the revoke of the last grant) the second checks against the first once
-  committed. It skips anyone who still reaches the service through another bundle, and anyone who is still a project
-  admin, since an admin reaches every bundle. Platform paths run it too: removal from the project through the generic
+  committed. It skips anyone who still reaches the service through another bundle or a grant of its own, and anyone
+  who is still a project admin, since an admin reaches every bundle. Platform paths run it too: removal from the project through the generic
   membership routes, leaving or deleting a group, and org exit (see [The project](#the-project)). A lapsed temporary
   role and a role change through the generic routes don't, so values can outlive the grant there and return with a
   later one. They are only ever the same actor's, and resolve still checks reach. Deleting a personal
@@ -1014,8 +1035,9 @@ an installed copy.
   response. The dashboard doesn't show the built-in skill; the docs point readers to this endpoint and to the copy
   `agent-vault run` installs.
 - Skills use the `agent-vault-skills` CASL subject. Members keep CASL `Read`, narrowed by reachability
-  (`getAccessBundlePermission`): they see only skills in a bundle they can reach, each with only those
-  bundles, and only the latest version's files. Anything else, an unreachable bundle's skill list included, is a 404.
+  (`getAccessBundlePermission`): they see only skills granted to them on their own or in a bundle they can reach,
+  each with only those bundles (`isGranted` says which they hold on their own), and only the latest version's files.
+  Deleting a skill deletes its grants. Anything else, an unreachable bundle's skill list included, is a 404.
   Listing versions checks `Edit`, so it is admin only. Creating, updating, restoring and deleting are admin only. Adding a skill to a bundle or removing it needs `Edit` on access bundles and `Read` on skills, and a
   bundle holds at most 25 skills (`AGENT_VAULT_MAX_SKILLS_PER_BUNDLE`, checked under the bundle lock). A project
   holds at most 250 skills (`AGENT_VAULT_MAX_SKILLS`, checked under a per-project advisory lock on create).

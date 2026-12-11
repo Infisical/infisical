@@ -37,7 +37,7 @@ export class FakeActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectFolderGrants(input);
   }
 
-  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceType: string }) {
+  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] }) {
     return this.grantStore.findResourceMembershipsForActor(input);
   }
 

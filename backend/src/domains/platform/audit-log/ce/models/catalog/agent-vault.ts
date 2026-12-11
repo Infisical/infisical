@@ -642,6 +642,66 @@ export interface AgentVaultAccessBundleMemberRemoveEvent {
   };
 }
 
+export interface AgentVaultServiceMemberAddEvent {
+  type: EventType.AGENT_VAULT_SERVICE_MEMBER_ADD;
+  metadata: {
+    serviceId: string;
+    serviceName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultServiceMemberRemoveEvent {
+  type: EventType.AGENT_VAULT_SERVICE_MEMBER_REMOVE;
+  metadata: {
+    serviceId: string;
+    serviceName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultSkillMemberAddEvent {
+  type: EventType.AGENT_VAULT_SKILL_MEMBER_ADD;
+  metadata: {
+    skillId: string;
+    skillName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultSkillMemberRemoveEvent {
+  type: EventType.AGENT_VAULT_SKILL_MEMBER_REMOVE;
+  metadata: {
+    skillId: string;
+    skillName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
 export interface AgentVaultSessionMintEvent {
   type: EventType.AGENT_VAULT_SESSION_MINT;
   metadata: {
@@ -878,6 +938,10 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultProductMemberRemoveEvent
   | AgentVaultAccessBundleMemberAddEvent
   | AgentVaultAccessBundleMemberRemoveEvent
+  | AgentVaultServiceMemberAddEvent
+  | AgentVaultServiceMemberRemoveEvent
+  | AgentVaultSkillMemberAddEvent
+  | AgentVaultSkillMemberRemoveEvent
   | AgentVaultSessionMintEvent
   | AgentVaultSessionUpdateEvent
   | AgentVaultSessionRevokeEvent

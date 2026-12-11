@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -18,15 +20,16 @@ import {
 } from "@app/hooks/api/pam";
 
 import { createFixtureStore } from "../../fixture-store";
+import { demoConnectionStore } from "../../integrations/demo";
 import { accessRequestStore } from "../../pam/demo";
 import type { PamAccessApprovalsAdapter } from "./contract";
 
 const JIRA_CONNECTION_ID = "c0000000-0000-4000-8000-000000000001";
 const DEMO_FOLDER_ID = "f0000000-0000-4000-8000-000000000001";
 
-const catalog: TAutoApprovalCatalog = {
+const seededCatalog: TAutoApprovalCatalog = {
   apps: [AppConnection.Jira],
-  fieldApps: [AppConnection.Jira],
+  fieldApps: [AppConnection.Jira, AppConnection.Linear],
   requesterApps: [],
   ai: {
     model: "claude-sonnet-4-5",
@@ -96,12 +99,67 @@ const catalog: TAutoApprovalCatalog = {
   ]
 };
 
+const linearIssueSubject: TAutoApprovalCatalog["connections"][number]["subjects"][number] = {
+  id: "submitted-issue",
+  label: "Linear issue",
+  input: { label: "Linear issue", placeholder: "ENG-123 or a link to the issue" },
+  constraints: [
+    {
+      id: "not-used-before",
+      label: "has not been used before",
+      value: AutoApprovalConstraintValue.None,
+      hasOptions: false
+    },
+    {
+      id: "assigned-to-requester",
+      label: "is assigned to the requester",
+      value: AutoApprovalConstraintValue.None,
+      hasOptions: false
+    },
+    {
+      id: "status",
+      label: "has status",
+      value: AutoApprovalConstraintValue.Many,
+      hasOptions: true
+    },
+    { id: "team", label: "is in team", value: AutoApprovalConstraintValue.Many, hasOptions: true }
+  ]
+};
+
+const createdConnectionSubjects: Partial<
+  Record<AppConnection, TAutoApprovalCatalog["connections"][number]["subjects"]>
+> = {
+  [AppConnection.Jira]: seededCatalog.connections[0].subjects.filter(({ input }) => input),
+  [AppConnection.Linear]: [linearIssueSubject]
+};
+
+const buildCatalog = (
+  created: ReturnType<typeof demoConnectionStore.get>
+): TAutoApprovalCatalog => ({
+  ...seededCatalog,
+  connections: [
+    ...seededCatalog.connections,
+    ...created.flatMap((connection) => {
+      const subjects = createdConnectionSubjects[connection.app as AppConnection];
+      if (!subjects || seededCatalog.connections.some(({ id }) => id === connection.id)) return [];
+      return [{ id: connection.id, name: connection.name, app: connection.app, subjects }];
+    })
+  ]
+});
+
+const currentCatalog = () => buildCatalog(demoConnectionStore.get());
+
 const OPTIONS: Record<string, TAutoApprovalOption[]> = {
   "project-is": [
     { value: "OPS", label: "Operations (OPS)" },
     { value: "SEC", label: "Security (SEC)" },
     { value: "INC", label: "Incidents (INC)" }
   ],
+  team: [
+    { value: "ENG", label: "Engineering (ENG)" },
+    { value: "SEC", label: "Security (SEC)" }
+  ],
+  status: ["Todo", "In Progress", "In Review", "Done"].map((label) => ({ value: label, label })),
   "status-in": ["To Do", "In Progress", "In Review", "Done"].map((label) => ({
     value: label,
     label
@@ -193,7 +251,7 @@ const configStore = createFixtureStore<Record<string, TPamApprovalConfig>>({
 });
 
 const subjectOf = (connectionId: string, subject: string) => {
-  const connection = catalog.connections.find(({ id }) => id === connectionId);
+  const connection = currentCatalog().connections.find(({ id }) => id === connectionId);
   return { connection, entry: connection?.subjects.find(({ id }) => id === subject) };
 };
 
@@ -353,12 +411,11 @@ export const pamAccessApprovalsDemo: PamAccessApprovalsAdapter = {
       error: null
     };
   },
-  useAutoApprovalCatalog: () => ({
-    data: catalog,
-    isPending: false,
-    error: null,
-    refetch: async () => catalog
-  }),
+  useAutoApprovalCatalog: () => {
+    const connections = demoConnectionStore.use();
+    const data = useMemo(() => buildCatalog(connections), [connections]);
+    return { data, isPending: false, error: null, refetch: async () => currentCatalog() };
+  },
   useAutoApprovalOptions: (params, enabled) => {
     const search = params.search?.toLowerCase() ?? "";
     return {

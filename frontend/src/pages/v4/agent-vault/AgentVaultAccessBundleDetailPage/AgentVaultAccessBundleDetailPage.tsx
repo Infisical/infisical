@@ -48,7 +48,7 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { canManageAgentVaultAccessBundles } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
+import { AgentVaultGrantTargetType, AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultBundleSkill, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
@@ -545,7 +545,15 @@ const AccessBundleDetail = ({
       />
       <ManageAccessSheet
         projectId={projectId}
-        accessBundle={managing ? accessBundle : undefined}
+        target={
+          managing
+            ? {
+                type: AgentVaultGrantTargetType.AccessBundle,
+                id: accessBundle.id,
+                name: accessBundle.name
+              }
+            : undefined
+        }
         onOpenChange={setManaging}
       />
       <CreateSessionSheet

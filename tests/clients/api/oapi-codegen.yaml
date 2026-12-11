@@ -467,6 +467,7 @@ output-options:
     - listHoneyTokenEvents
     - listIdentityFolderAccess
     - listOrgIdentityMemberships
+    - countOrganizationAuditLogs
     - listOrganizationAuditLogs
     - listOrganizationProjects
     - listPostgreSQLCredentialsRotations

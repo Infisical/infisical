@@ -34,18 +34,24 @@ const ctx = {
 const permissionServiceFor = ({
   rules,
   reachesEveryBundle = true,
-  grantedAccessBundleIds = []
+  grantedAccessBundleIds = [],
+  grantedServiceIds = [],
+  grantedSkillIds = []
 }: {
   rules: { action: string | string[]; subject: string; inverted?: boolean }[];
   reachesEveryBundle?: boolean;
   grantedAccessBundleIds?: string[];
+  grantedServiceIds?: string[];
+  grantedSkillIds?: string[];
 }) =>
   new FakeAccessBundlePermissionService().allow({
     actorId: ctx.principal.id,
     projectId: PROJECT_ID,
     rules: rules as unknown as TProjectRule[],
     reachesEveryBundle,
-    grantedAccessBundleIds
+    grantedAccessBundleIds,
+    grantedServiceIds,
+    grantedSkillIds
   });
 
 const VARIABLE_ID = "77777777-7777-4777-8777-777777777777";
@@ -276,6 +282,7 @@ const buildMintWithServices = ({
   isAdmin,
   canSendInline = false,
   grantedBundleIds = [],
+  grantedServiceIds = [],
   catalog = [GITHUB, LINEAR],
   bundlesOf = {},
   bundles = [],
@@ -289,6 +296,7 @@ const buildMintWithServices = ({
   deletedOnPrimary?: string[];
   overrides?: { name: string }[];
   grantedBundleIds?: string[];
+  grantedServiceIds?: string[];
   catalog?: TCatalogEntry[];
   bundlesOf?: Record<string, string[]>;
   bundles?: { id: string; name: string }[];
@@ -343,7 +351,8 @@ const buildMintWithServices = ({
     accessBundlePermissionService: permissionServiceFor({
       rules,
       reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+      grantedAccessBundleIds: grantedBundleIds,
+      grantedServiceIds
     }),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
@@ -393,8 +402,21 @@ describe("mintSession, services listed by name", () => {
 
     await expect(mintWith(service, ["github"])).resolves.toBeDefined();
     await expect(mintWith(service, ["linear"])).rejects.toThrow(
-      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
     );
+  });
+
+  test("a Member lists a service granted to them directly, with no access bundle at all", async () => {
+    const { service, insertListedServices } = buildMintWithServices({
+      isAdmin: false,
+      grantedServiceIds: [LINEAR.id],
+      bundlesOf: { [GITHUB.id]: ["bundle-1"], [LINEAR.id]: ["bundle-2"] }
+    });
+
+    await expect(mintWith(service, ["linear"])).resolves.toBeDefined();
+    const [listedRows] = insertListedServices.mock.calls[0] as [{ serviceId: string }[]];
+    expect(listedRows.map(({ serviceId }) => serviceId)).toEqual([LINEAR.id]);
+    await expect(mintWith(service, ["github"])).rejects.toThrow("You can't use a service called 'github'.");
   });
 
   test("an unknown name is refused like one out of reach, so it doesn't confirm what exists", async () => {
@@ -457,7 +479,7 @@ describe("mintSession, services listed by name", () => {
     const { service, insertListedServices } = buildMintWithServices({ isAdmin: true, deletedOnPrimary: [GITHUB.id] });
 
     await expect(mintWith(service, ["github"])).rejects.toThrow(
-      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
     );
     expect(insertListedServices).not.toHaveBeenCalled();
   });
@@ -844,12 +866,14 @@ const skillFolder = (name: string, body = "Body.") => ({
 const buildSkillService = ({
   isAdmin,
   grantedBundleIds = [],
+  grantedSkillIds = [],
   catalog = [CODE_REVIEW, RELEASE_NOTES],
   bundlesOf = {},
   canSendSkills = true
 }: {
   isAdmin: boolean;
   grantedBundleIds?: string[];
+  grantedSkillIds?: string[];
   catalog?: TSkillCatalogEntry[];
   bundlesOf?: Record<string, string[]>;
   canSendSkills?: boolean;
@@ -896,7 +920,8 @@ const buildSkillService = ({
     accessBundlePermissionService: permissionServiceFor({
       rules,
       reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+      grantedAccessBundleIds: grantedBundleIds,
+      grantedSkillIds
     }),
     kmsDataKeyService: {
       wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")),
@@ -962,8 +987,21 @@ describe("mintSession, skills", () => {
 
     await expect(mintSkills(service, ["code-review"])).resolves.toBeDefined();
     await expect(mintSkills(service, ["release-notes"])).rejects.toThrow(
-      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it."
     );
+  });
+
+  test("a Member lists a skill granted to them directly, with no access bundle at all", async () => {
+    const { service, insertListedSkills } = buildSkillService({
+      isAdmin: false,
+      grantedSkillIds: [RELEASE_NOTES.id],
+      bundlesOf: { [CODE_REVIEW.id]: ["bundle-1"], [RELEASE_NOTES.id]: ["bundle-2"] }
+    });
+
+    await expect(mintSkills(service, ["release-notes"])).resolves.toBeDefined();
+    const [listedRows] = insertListedSkills.mock.calls[0] as [{ skillId: string }[]];
+    expect(listedRows.map(({ skillId }) => skillId)).toEqual([RELEASE_NOTES.id]);
+    await expect(mintSkills(service, ["code-review"])).rejects.toThrow("You can't use a skill called 'code-review'.");
   });
 
   test("an unknown name is refused like one out of reach, so it doesn't confirm what exists", async () => {

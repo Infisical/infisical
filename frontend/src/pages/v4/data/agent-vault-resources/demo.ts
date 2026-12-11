@@ -4,6 +4,7 @@ import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
   AgentVaultCredentialType,
+  AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
@@ -19,6 +20,7 @@ import {
 import type {
   TAgentVaultActorIdsDTO,
   TAgentVaultBundleSkill,
+  TAgentVaultGrantTarget,
   TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultMemberProvidedField,
@@ -34,6 +36,7 @@ import type {
   TAgentVaultSkillFile,
   TAgentVaultVariable,
   TAgentVaultVariableReference,
+  TChangeAgentVaultGrantsDTO,
   TCreateAgentVaultHookDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
@@ -46,6 +49,7 @@ import {
   agentVaultDemoStore,
   demoBundleListItem,
   demoBundleServices,
+  demoGrantKey,
   demoProject,
   seedDemoProject,
   type TDemoBundle,
@@ -727,7 +731,17 @@ seedDemoProject("agent-platform", {
   variables: seedVariables,
   skills: seedSkills,
   proxies: seedProxies,
-  mcpGateways: seedMcpGateways
+  mcpGateways: seedMcpGateways,
+  directGrants: {
+    [demoGrantKey({ type: AgentVaultGrantTargetType.Service, id: serviceId(4) })]: [
+      member(actors[0], 6),
+      member(actors[7], 5)
+    ],
+    [demoGrantKey({ type: AgentVaultGrantTargetType.Skill, id: skillId(3) })]: [
+      member(actors[0], 4),
+      member(actors[6], 4)
+    ]
+  }
 });
 seedDemoProject("support-agents", { proxies: supportProxies, bundles: supportBundles });
 
@@ -863,9 +877,41 @@ const bundlesOf = (state: State, id: string) =>
     .filter((bundle) => bundle.serviceIds.includes(id))
     .map(({ id: bundleId, name }) => ({ id: bundleId, name }));
 
+// The members granted a bundle, or a service or skill on its own.
+const grantMembersOf = (state: State, target: TAgentVaultGrantTarget) =>
+  target.type === AgentVaultGrantTargetType.AccessBundle
+    ? (state.bundles.find((bundle) => bundle.id === target.id)?.members ?? [])
+    : (state.directGrants[demoGrantKey(target)] ?? []);
+
+// The demo holds no group memberships, so only bundles count.
+const withOtherAccess =
+  (state: State, target: TAgentVaultGrantTarget) =>
+  <T extends { type: AgentVaultMemberType; id: string }>(row: T) => {
+    if (target.type === AgentVaultGrantTargetType.AccessBundle) return row;
+    const accessBundles = state.bundles
+      .filter((bundle) =>
+        (target.type === AgentVaultGrantTargetType.Service
+          ? bundle.serviceIds
+          : bundle.skillIds
+        ).includes(target.id)
+      )
+      .filter((bundle) =>
+        bundle.members.some((granted) => granted.type === row.type && granted.id === row.id)
+      )
+      .map(({ id, name }) => ({ id, name }));
+    const isAdmin = actors.some(
+      (actor) => actor.type === row.type && actor.id === row.id && actor.role === "admin"
+    );
+    return { ...row, otherAccess: { isAdmin, accessBundles, groups: [] } };
+  };
+
+const isGrantedToViewer = (state: State, target: TAgentVaultGrantTarget) =>
+  grantMembersOf(state, target).some((granted) => granted.id === CURRENT_USER_ID);
+
 const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => ({
   ...service,
-  accessBundles: bundlesOf(state, service.id)
+  accessBundles: bundlesOf(state, service.id),
+  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id })
 });
 
 const servicesOf = demoBundleServices;
@@ -887,7 +933,8 @@ const skillWithBundles = (state: State, seed: TDemoSkill): TAgentVaultSkill => (
   accessBundles: state.bundles
     .filter((bundle) => bundle.skillIds.includes(seed.skill.id))
     .map(({ id, name }) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => a.name.localeCompare(b.name)),
+  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Skill, id: seed.skill.id })
 });
 
 const withUsedBy = (state: State, variable: TAgentVaultVariable): TAgentVaultVariable => ({
@@ -918,6 +965,11 @@ const memberName = (actor: TAgentVaultMember | TAgentVaultProductMember) =>
   actor.type === AgentVaultMemberType.User
     ? [actor.firstName, actor.lastName, actor.email].filter(Boolean).join(" ")
     : actor.name;
+
+const withoutDirectGrants = (state: State, target: TAgentVaultGrantTarget): State => {
+  const { [demoGrantKey(target)]: removed, ...directGrants } = state.directGrants;
+  return { ...state, directGrants };
+};
 
 const updateBundle = (state: State, id: string, change: (bundle: TDemoBundle) => TDemoBundle) => ({
   ...state,
@@ -1309,79 +1361,81 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       result
     };
   }),
-  useAccessBundleMembers: query(
-    "accessBundleMembers",
-    (state, _projectId: string, accessBundleId: string, params = {}) => {
-      const rows = (state.bundles.find((bundle) => bundle.id === accessBundleId)?.members ?? [])
+  useGrantMembers: query(
+    "grantMembers",
+    (state, _projectId: string, target: TAgentVaultGrantTarget, params = {}) => {
+      const rows = grantMembersOf(state, target)
         .filter((granted) => !params.actorType || granted.type === params.actorType)
         .filter((granted) => matches(params.search, memberName(granted)));
       return {
-        members: page(rows, params.limit, params.offset),
+        members: page(rows, params.limit, params.offset).map(withOtherAccess(state, target)),
         totalCount: rows.length
       };
     }
   ),
-  useAvailableAccessBundleMembers: query(
-    "availableAccessBundleMembers",
-    (state, _projectId: string, accessBundleId: string, params = {}) => {
-      const granted = new Set(
-        state.bundles.find((bundle) => bundle.id === accessBundleId)?.members.map(({ id }) => id)
-      );
+  useAvailableGrantMembers: query(
+    "availableGrantMembers",
+    (state, _projectId: string, target: TAgentVaultGrantTarget, params = {}) => {
+      const granted = new Set(grantMembersOf(state, target).map(({ id }) => id));
       const rows = actors
         .filter((actor) => !granted.has(actor.id))
         .filter((actor) => !params.actorType || actor.type === params.actorType)
         .filter((actor) => matches(params.search, memberName(actor)));
       return {
-        members: page(rows, params.limit ?? 50, params.offset),
+        members: page(rows, params.limit ?? 50, params.offset).map(withOtherAccess(state, target)),
         totalCount: rows.length
       };
     }
   ),
-  useAddAccessBundleMembers: mutation(
-    ({ accessBundleId, ...ids }: { accessBundleId: string } & TAgentVaultActorIdsDTO, state) => {
-      const wanted = actorIdsOf(ids);
-      const added = actors.filter((actor) => wanted.has(actor.id));
-      const grantedAt = new Date().toISOString();
-      return {
-        state: updateBundle(state, accessBundleId, (bundle) => ({
-          ...bundle,
-          members: [
-            ...bundle.members,
-            ...added
-              .filter((actor) => !bundle.members.some((existing) => existing.id === actor.id))
-              .map((actor) => ({ ...member(actor, 0), grantedAt }))
-          ]
-        })),
-        result: {
-          members: added.map((actor) => ({
-            type: actor.type,
-            id: actor.id,
-            grantedAt
-          })),
-          skipped: []
-        }
-      };
-    }
-  ),
-  useRevokeAccessBundleMembers: mutation(
-    ({ accessBundleId, ...ids }: { accessBundleId: string } & TAgentVaultActorIdsDTO, state) => {
-      const revoked = actorIdsOf(ids);
-      const bundle =
-        state.bundles.find((seed) => seed.id === accessBundleId) ?? notFound("Access bundle");
-      return {
-        state: updateBundle(state, accessBundleId, (seed) => ({
-          ...seed,
-          members: seed.members.filter((granted) => !revoked.has(granted.id))
-        })),
-        result: {
-          members: bundle.members
-            .filter((granted) => revoked.has(granted.id))
-            .map(({ type, id }) => ({ type, id })),
-          skipped: []
-        }
-      };
-    }
-  ),
+  useAddGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
+    const wanted = actorIdsOf(ids);
+    const existing = grantMembersOf(state, target);
+    const added = actors.filter(
+      (actor) => wanted.has(actor.id) && !existing.some((granted) => granted.id === actor.id)
+    );
+    const grantedAt = new Date().toISOString();
+    const members = [...existing, ...added.map((actor) => ({ ...member(actor, 0), grantedAt }))];
+    return {
+      state:
+        target.type === AgentVaultGrantTargetType.AccessBundle
+          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
+          : {
+              ...state,
+              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
+            },
+      result: {
+        members: added.map((actor) => ({ type: actor.type, id: actor.id, grantedAt })),
+        skipped: actors
+          .filter((actor) => wanted.has(actor.id) && !added.includes(actor))
+          .map(({ type, id }) => ({ type, id }))
+      }
+    };
+  }),
+  useRevokeGrants: mutation(({ target, ...ids }: TChangeAgentVaultGrantsDTO, state) => {
+    const revoked = actorIdsOf(ids);
+    if (
+      target.type === AgentVaultGrantTargetType.AccessBundle &&
+      !state.bundles.some((seed) => seed.id === target.id)
+    )
+      notFound("Access bundle");
+    const existing = grantMembersOf(state, target);
+    const members = existing.filter((granted) => !revoked.has(granted.id));
+    return {
+      state:
+        target.type === AgentVaultGrantTargetType.AccessBundle
+          ? updateBundle(state, target.id, (bundle) => ({ ...bundle, members }))
+          : {
+              ...state,
+              directGrants: { ...state.directGrants, [demoGrantKey(target)]: members }
+            },
+      result: {
+        members: existing
+          .filter((granted) => revoked.has(granted.id))
+          .map(({ type, id }) => ({ type, id })),
+        skipped: []
+      }
+    };
+  }),
 
   useServices: query("services", (state, _projectId: string, params = {}) => {
     const rows = state.services
@@ -1395,6 +1449,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       .filter(
         (service) =>
           !params.granted ||
+          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id }) ||
           state.bundles.some(
             (bundle) =>
               bundle.serviceIds.includes(service.id) &&
@@ -1449,7 +1504,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const service = state.services.find((seed) => seed.id === id) ?? notFound("Service");
     return {
       state: {
-        ...state,
+        ...withoutDirectGrants(state, { type: AgentVaultGrantTargetType.Service, id }),
         services: state.services.filter((seed) => seed.id !== id),
         bundles: state.bundles.map((bundle) => ({
           ...bundle,
@@ -1732,6 +1787,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       .filter(
         (seed) =>
           !params.granted ||
+          isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Skill, id: seed.skill.id }) ||
           state.bundles.some(
             (bundle) =>
               bundle.skillIds.includes(seed.skill.id) &&
@@ -1888,7 +1944,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     const seed = state.skills.find((entry) => entry.skill.id === id) ?? notFound("Skill");
     return {
       state: {
-        ...state,
+        ...withoutDirectGrants(state, { type: AgentVaultGrantTargetType.Skill, id }),
         skills: state.skills.filter((entry) => entry.skill.id !== id),
         bundles: state.bundles.map((bundle) => ({
           ...bundle,

@@ -1760,11 +1760,14 @@ const projectServiceAccessBundlesSchema = z
   .array()
   .describe(AGENT_VAULT.SERVICE.accessBundles);
 
-// A service in the project, with the access bundles it is in. Only reads carry the caller's own setup status, and only
-// an admin's carry variableReferences.
+const projectServiceIsGrantedSchema = z.boolean().optional().describe(AGENT_VAULT.SERVICE.isGranted);
+
+// A service in the project, with the access bundles it is in. Only reads carry the caller's own setup status and
+// whether they hold a grant on the service itself, and only an admin's carry variableReferences.
 export const AgentVaultProjectServiceSchema = agentVaultServiceResponseSchema(
   {
     accessBundles: projectServiceAccessBundlesSchema,
+    isGranted: projectServiceIsGrantedSchema,
     personalValues: AgentVaultPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }
@@ -1774,6 +1777,7 @@ export const AgentVaultProjectServiceSchema = agentVaultServiceResponseSchema(
 export const AgentVaultListedProjectServiceSchema = agentVaultServiceResponseSchema(
   {
     accessBundles: projectServiceAccessBundlesSchema,
+    isGranted: projectServiceIsGrantedSchema,
     personalValues: AgentVaultListedPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }
@@ -1912,6 +1916,17 @@ export const AgentVaultMemberRevokeIdsSchema = z
   )
   .refine((body) => namedCount(body) > 0, atLeastOne)
   .refine((body) => namedCount(body) <= AGENT_VAULT_MAX_GRANTEES, atMost("Revoke an access bundle from"));
+
+// A grant or revoke on one service or skill, worded for it. Built whole on each call, since nothing can be
+// extended after the refines.
+export const agentVaultGrantIdsSchema = (
+  docs: { userIds: string; machineIdentityIds: string; groupIds: string },
+  action: string
+) =>
+  z
+    .object(memberIdsShape(docs))
+    .refine((body) => namedCount(body) > 0, atLeastOne)
+    .refine((body) => namedCount(body) <= AGENT_VAULT_MAX_GRANTEES, atMost(action));
 
 const actorTypeSchema = <T extends AgentVaultMemberType>(type: T) =>
   z.literal(type).describe(AGENT_VAULT.MEMBER.actorType);
@@ -2087,6 +2102,39 @@ export const AgentVaultMemberSchema = z.discriminatedUnion("type", [
   groupActorSchema.extend({ grantedAt: grantedAtSchema })
 ]);
 
+// A member of a service's or skill's grant lists, with the other ways they reach it.
+export const agentVaultGrantMemberSchemas = (docs: {
+  otherAccess: string;
+  otherAccessIsAdmin: string;
+  otherAccessBundles: string;
+  otherAccessGroups: string;
+}) => {
+  const namedRef = z.object({ id: z.string().uuid(), name: z.string() });
+  const otherAccess = {
+    otherAccess: z
+      .object({
+        isAdmin: z.boolean().describe(docs.otherAccessIsAdmin),
+        accessBundles: namedRef.array().describe(docs.otherAccessBundles),
+        groups: namedRef.array().describe(docs.otherAccessGroups)
+      })
+      .describe(docs.otherAccess)
+  };
+  const [user, machineIdentity, group] = AgentVaultMemberSchema.options;
+  const [candidateUser, candidateMachineIdentity, candidateGroup] = AgentVaultProductMemberSchema.options;
+  return {
+    member: z.discriminatedUnion("type", [
+      user.extend(otherAccess),
+      machineIdentity.extend(otherAccess),
+      group.extend(otherAccess)
+    ]),
+    candidate: z.discriminatedUnion("type", [
+      candidateUser.extend(otherAccess),
+      candidateMachineIdentity.extend(otherAccess),
+      candidateGroup.extend(otherAccess)
+    ])
+  };
+};
+
 export const AgentVaultCreatedMemberSchema = z.discriminatedUnion("type", [
   actorRefSchemas.user.extend({ grantedAt: grantedAtSchema }),
   actorRefSchemas.machineIdentity.extend({ grantedAt: grantedAtSchema }),
@@ -2216,7 +2264,8 @@ export const AgentVaultSkillDetailSchema = AgentVaultSkillSchema.extend({
       name: z.string().describe(AGENT_VAULT.SKILL.accessBundleName)
     })
     .array()
-    .describe(AGENT_VAULT.SKILL.accessBundles)
+    .describe(AGENT_VAULT.SKILL.accessBundles),
+  isGranted: z.boolean().describe(AGENT_VAULT.SKILL.isGranted)
 });
 
 export const AgentVaultSkillVersionSchema = z.object({

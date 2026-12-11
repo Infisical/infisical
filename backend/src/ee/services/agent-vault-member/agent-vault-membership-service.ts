@@ -1,13 +1,7 @@
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  ProjectMembershipRole,
-  ProjectType,
-  RESOURCE_SCOPE,
-  ResourceType,
-  TMemberships
-} from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { AGENT_VAULT_GRANT_RESOURCE_TYPES } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermission,
@@ -840,8 +834,7 @@ export const agentVaultMembershipServiceFactory = ({
             {
               scope: RESOURCE_SCOPE,
               scopeProjectId: projectId,
-              scopeResourceType: ResourceType.AgentVaultAccessBundle,
-              $in: { [AGENT_VAULT_ACTOR_COLUMN[type]]: typeIds }
+              $in: { scopeResourceType: AGENT_VAULT_GRANT_RESOURCE_TYPES, [AGENT_VAULT_ACTOR_COLUMN[type]]: typeIds }
             },
             tx
           );
@@ -852,7 +845,7 @@ export const agentVaultMembershipServiceFactory = ({
       // an identity's delegation and the users and groups a delegation names.
       await membershipDAL.delete({ $in: { id: membershipIds } }, tx);
 
-      // Their bundle grants went above. Their own variables stay, as they would if they only lost a bundle.
+      // Their grants went above. Their own variables stay, as they would if they only lost a grant.
       await clearPersonalValuesAfterRevoke(
         { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
         {

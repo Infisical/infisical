@@ -211,7 +211,7 @@ export const AgentVaultIdentitiesTab = () => {
             <AlertDialogDescription>
               {managed
                 ? "This machine identity is managed by Agent Vault. Deleting it removes the identity along with its access. This cannot be undone."
-                : "It loses access to this project, along with every access bundle granted to it. The machine identity isn't deleted because Agent Vault doesn't manage it."}
+                : "It loses access to this project, along with every access bundle, service, and skill granted to it. The machine identity isn't deleted because Agent Vault doesn't manage it."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

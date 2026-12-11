@@ -26,6 +26,7 @@ import {
   AgentVaultSessionSource
 } from "../agent-vault/agent-vault-enums";
 import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
+import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
 import { getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import { fromMcpResource, toMcpResource } from "./agent-vault-mcp-endpoint-fns";
 
@@ -127,10 +128,11 @@ export const agentVaultMcpEndpointServiceFactory = ({
   // The session's permission in the MCP gateway's project: a member who may start sessions and see their own.
   const $getSessionPermission = async (ctx: TActorContext, projectId: string) => {
     try {
-      const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-        actor: ctx,
-        projectId
-      });
+      const { permission, accessBundleIds, grantedServiceIds } =
+        await accessBundlePermissionService.getAccessBundlePermission({
+          actor: ctx,
+          projectId
+        });
       const allowed =
         permission.can({
           action: ProjectPermissionAgentVaultSessionActions.Create,
@@ -140,7 +142,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
           action: ProjectPermissionAgentVaultSessionActions.Read,
           subject: ProjectPermissionSub.AgentVaultSessions
         });
-      return allowed ? { accessBundleIds } : null;
+      return allowed ? { reach: { accessBundleIds, grantedServiceIds } } : null;
     } catch (error) {
       if (isMembershipMissing(error)) return null;
       throw error;
@@ -148,8 +150,8 @@ export const agentVaultMcpEndpointServiceFactory = ({
   };
 
   // What the app will be able to use: the MCP services the user reaches, the same set resolve reads.
-  const $listServices = async (userId: string, projectId: string, accessBundleIds: string[] | null) => {
-    const rows = await agentVaultResolveDAL.findOwnerMcpServices({ projectId, accessBundleIds });
+  const $listServices = async (userId: string, projectId: string, reach: TAgentVaultServiceReach) => {
+    const rows = await agentVaultResolveDAL.findOwnerMcpServices({ projectId, ...reach });
     const personalValueRows = await agentVaultPersonalValueDAL.findForResolve({
       serviceIds: rows.filter((row) => row.memberProvidedFields?.length).map((row) => row.id),
       owner: { userId }
@@ -268,7 +270,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
       project: { id: proxy.projectId, name: proxy.projectName },
       proxy: { name: proxy.name, publicUrl: proxy.publicUrl },
       refusal: null,
-      services: await $listServices(userId, proxy.projectId, access.accessBundleIds)
+      services: await $listServices(userId, proxy.projectId, access.reach)
     };
   };
 

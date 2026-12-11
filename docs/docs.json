@@ -3014,6 +3014,7 @@
                     "group": "Audit logs",
                     "pages": [
                       "api-reference/endpoints/audit-logs/export-audit-log",
+                      "api-reference/endpoints/audit-logs/count-audit-logs",
                       "api-reference/endpoints/audit-logs/get-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/update-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/get-project-audit-log-settings",
@@ -5034,7 +5035,11 @@
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
-                      "api-reference/endpoints/agent-vault-services/delete-personal-values"
+                      "api-reference/endpoints/agent-vault-services/delete-personal-values",
+                      "api-reference/endpoints/agent-vault-services/list-members",
+                      "api-reference/endpoints/agent-vault-services/list-available-members",
+                      "api-reference/endpoints/agent-vault-services/add-members",
+                      "api-reference/endpoints/agent-vault-services/revoke-members"
                     ]
                   },
                   {
@@ -5061,7 +5066,11 @@
                       "api-reference/endpoints/agent-vault-skills/get-version",
                       "api-reference/endpoints/agent-vault-skills/update",
                       "api-reference/endpoints/agent-vault-skills/restore-version",
-                      "api-reference/endpoints/agent-vault-skills/list-session-skills"
+                      "api-reference/endpoints/agent-vault-skills/list-session-skills",
+                      "api-reference/endpoints/agent-vault-skills/list-members",
+                      "api-reference/endpoints/agent-vault-skills/list-available-members",
+                      "api-reference/endpoints/agent-vault-skills/add-members",
+                      "api-reference/endpoints/agent-vault-skills/revoke-members"
                     ]
                   },
                   {

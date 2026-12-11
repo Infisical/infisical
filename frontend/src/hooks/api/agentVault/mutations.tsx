@@ -5,8 +5,8 @@ import { apiRequest } from "@app/config/request";
 import { useOrganization } from "@app/context";
 
 import { ApiErrorTypes } from "../types";
-import { AgentVaultSessionErrorCode } from "./enums";
-import { agentVaultKeys } from "./queries";
+import { AgentVaultGrantTargetType, AgentVaultSessionErrorCode } from "./enums";
+import { agentVaultGrantMembersPath, agentVaultKeys } from "./queries";
 import {
   TAddAgentVaultMembersDTO,
   TAddAgentVaultProductMembersDTO,
@@ -17,6 +17,7 @@ import {
   TAgentVaultDelegation,
   TAgentVaultDelegationDetail,
   TAgentVaultGrantedMember,
+  TAgentVaultGrantTarget,
   TAgentVaultMcpTool,
   TAgentVaultMemberWriteResult,
   TAgentVaultMintedSession,
@@ -36,6 +37,7 @@ import {
   TAgentVaultVariable,
   TAgentVaultWrittenMember,
   TChangeAgentVaultDelegationSubjectsDTO,
+  TChangeAgentVaultGrantsDTO,
   TCompleteAgentVaultOauthAuthorizationDTO,
   TConnectAgentVaultPersonalOauthDTO,
   TCreateAgentVaultAccessBundleDTO,
@@ -393,6 +395,57 @@ export const useRevokeAgentVaultAccessBundleMembers = (projectId: string) => {
         queryKey: agentVaultKeys.services(currentOrg.id, projectId)
       });
     }
+  });
+};
+
+// A grant changes its target's members and which services or skills its holders reach. Each key prefixes its target's
+// own, so it covers the target's members too: invalidating both would refetch a bundle's member check twice, since it
+// can't be cancelled midway.
+const invalidateGrants = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  projectId: string,
+  { type }: TAgentVaultGrantTarget
+) => {
+  if (type === AgentVaultGrantTargetType.Skill)
+    return queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
+  // A grant changes which services the caller reaches and the bundles listed beside each one.
+  const services = queryClient.invalidateQueries({
+    queryKey: agentVaultKeys.services(orgId, projectId)
+  });
+  if (type === AgentVaultGrantTargetType.Service) return services;
+  return Promise.all([
+    services,
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) })
+  ]);
+};
+
+export const useAddAgentVaultGrants = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
+      const { data } = await apiRequest.post<
+        TAgentVaultMemberWriteResult<TAgentVaultGrantedMember>
+      >(agentVaultGrantMembersPath(target), params);
+      return data;
+    },
+    onSuccess: (_, { target }) => invalidateGrants(queryClient, currentOrg.id, projectId, target)
+  });
+};
+
+export const useRevokeAgentVaultGrants = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
+      const { data } = await apiRequest.delete<TAgentVaultMemberWriteResult<TAgentVaultActorRef>>(
+        agentVaultGrantMembersPath(target),
+        { data: params }
+      );
+      return data;
+    },
+    onSuccess: (_, { target }) => invalidateGrants(queryClient, currentOrg.id, projectId, target)
   });
 };
 

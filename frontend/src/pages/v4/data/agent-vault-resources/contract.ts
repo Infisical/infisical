@@ -1,7 +1,7 @@
 import type {
-  useAddAgentVaultAccessBundleMembers,
   useAddAgentVaultAccessBundleService,
   useAddAgentVaultAccessBundleSkill,
+  useAddAgentVaultGrants,
   useConnectAgentVaultPersonalOauth,
   useCreateAgentVaultOauthAuthorization,
   useCreateAgentVaultAccessBundle,
@@ -24,7 +24,7 @@ import type {
   useRemoveAgentVaultAccessBundleSkill,
   useRestoreAgentVaultSkillVersion,
   useRevealAgentVaultVariableValue,
-  useRevokeAgentVaultAccessBundleMembers,
+  useRevokeAgentVaultGrants,
   useRevokeAgentVaultMcpGatewayAccess,
   useRevokeAgentVaultProxyAccess,
   useRotateAgentVaultMcpGatewayToken,
@@ -45,7 +45,6 @@ import type {
   useGetAgentVaultOauthAuthorization,
   useGetAgentVaultSkill,
   useGetAgentVaultSkillVersion,
-  useListAgentVaultAccessBundleMembers,
   useListAgentVaultAccessBundles,
   useListAgentVaultHooks,
   useListAgentVaultAccessBundleSkills,
@@ -55,8 +54,9 @@ import type {
   useListAgentVaultServices,
   useListAgentVaultSkills,
   useListAgentVaultSkillVersions,
+  useListAgentVaultGrantMembers,
   useListAgentVaultVariables,
-  useListAvailableAgentVaultAccessBundleMembers
+  useListAvailableAgentVaultGrantMembers
 } from "@app/hooks/api/agentVault/queries";
 import type {
   TAgentVaultProxyCa,
@@ -93,10 +93,11 @@ export type AgentVaultResourcesAdapter = {
   useCreateAccessBundle: ProjectMutationOf<typeof useCreateAgentVaultAccessBundle>;
   useUpdateAccessBundle: ProjectMutationOf<typeof useUpdateAgentVaultAccessBundle>;
   useDeleteAccessBundle: ProjectMutationOf<typeof useDeleteAgentVaultAccessBundle>;
-  useAccessBundleMembers: QueryOf<typeof useListAgentVaultAccessBundleMembers>;
-  useAvailableAccessBundleMembers: QueryOf<typeof useListAvailableAgentVaultAccessBundleMembers>;
-  useAddAccessBundleMembers: ProjectMutationOf<typeof useAddAgentVaultAccessBundleMembers>;
-  useRevokeAccessBundleMembers: ProjectMutationOf<typeof useRevokeAgentVaultAccessBundleMembers>;
+  // The grants of an access bundle, or of a service or skill on its own.
+  useGrantMembers: QueryOf<typeof useListAgentVaultGrantMembers>;
+  useAvailableGrantMembers: QueryOf<typeof useListAvailableAgentVaultGrantMembers>;
+  useAddGrants: ProjectMutationOf<typeof useAddAgentVaultGrants>;
+  useRevokeGrants: ProjectMutationOf<typeof useRevokeAgentVaultGrants>;
 
   useServices: QueryOf<typeof useListAgentVaultServices>;
   useHooks: QueryOf<typeof useListAgentVaultHooks>;

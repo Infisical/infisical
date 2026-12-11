@@ -21,10 +21,12 @@ const DOCS = "https://infisical.com/docs/documentation/platform/agent-vault";
 export const AgentVaultDocs = {
   accessBundles: `${DOCS}/access-bundles`,
   services: `${DOCS}/services`,
+  serviceDirectGrants: `${DOCS}/services#grant-a-service-directly`,
   hooks: `${DOCS}/hooks`,
   memberProvidedValues: `${DOCS}/http-apis#member-provided-values`,
   variables: `${DOCS}/variables`,
   skills: `${DOCS}/skills`,
+  skillDirectGrants: `${DOCS}/skills#grant-a-skill-directly`,
   proxies: `${DOCS}/proxies`,
   mcpGateways: `${DOCS}/mcp-gateways`,
   appsGuide: `${DOCS}/guides/apps`

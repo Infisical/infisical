@@ -31,8 +31,10 @@ export type TFindAgentVaultVariablesDTO = { projectId: string; owners: (TAgentVa
   search?: string;
   keys?: string[];
   type?: AgentVaultVariableType;
-  // Counts only the services in these bundles toward serviceCount. Omit to count every one.
+  // Counts only the services in these bundles, and those in grantedServiceIds, toward serviceCount. Omit to count every
+  // one.
   accessBundleIds?: string[];
+  grantedServiceIds?: string[];
   orderBy: TAgentVaultVariableOrderBy;
   orderDirection: "asc" | "desc";
   limit: number;
@@ -121,6 +123,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
       keys,
       type,
       accessBundleIds,
+      grantedServiceIds = [],
       orderBy,
       orderDirection,
       limit,
@@ -166,10 +169,16 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
           .countDistinct("refs.serviceId as count")
           .groupBy("refs.variableId");
         if (accessBundleIds) {
-          void usageCounts.whereIn(
-            "refs.serviceId",
-            conn(TableName.AgentVaultAccessBundleService).whereIn("accessBundleId", accessBundleIds).select("serviceId")
-          );
+          void usageCounts.where((reached) => {
+            void reached
+              .whereIn(
+                "refs.serviceId",
+                conn(TableName.AgentVaultAccessBundleService)
+                  .whereIn("accessBundleId", accessBundleIds)
+                  .select("serviceId")
+              )
+              .orWhereIn("refs.serviceId", grantedServiceIds);
+          });
         }
 
         void pageQuery.leftJoin(usageCounts.as("uc"), function joinUsageCount() {

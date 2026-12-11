@@ -70,6 +70,9 @@ type TAgentVaultVariableServiceFactoryDep = {
 
 const AGENT_VAULT_VARIABLE_LIST_DEFAULT_LIMIT = 20;
 
+// What a member who doesn't reach every bundle reaches: the bundles and the services granted to them.
+type TMemberReach = { accessBundleIds: string[]; grantedServiceIds: string[] };
+
 type TVariableSignInStarted = Omit<TVariableSignInStart, "prepared"> & {
   authorization: Awaited<ReturnType<TAgentVaultOauthServiceFactory["saveVariableSignIn"]>> | null;
 };
@@ -203,10 +206,10 @@ export const agentVaultVariableServiceFactory = ({
     return { variable, scope: { projectId, owner: null } };
   };
 
-  // A member who lost a bundle keeps their personal variables, but not a view into the bundle: its services drop out
-  // of what they see. Global variables get null because only the admin role can read them, and it reaches every
-  // bundle; a role that could read them without that reach would need this filtered too.
-  const reachableBundleIdsOf = async ({
+  // A member who lost a bundle or a service keeps their personal variables, but not a view into the bundle: services
+  // they no longer reach drop out of what they see. Global variables get null because only the admin role can read
+  // them, and it reaches every bundle; a role that could read them without that reach would need this filtered too.
+  const memberReachOf = async ({
     projectId,
     ctx,
     owner
@@ -214,28 +217,31 @@ export const agentVaultVariableServiceFactory = ({
     projectId: string;
     ctx: TActorContext;
     owner: TAgentVaultOwner | null;
-  }) => {
+  }): Promise<TMemberReach | null> => {
     if (!owner) return null;
-    const { accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
+    const { accessBundleIds, grantedServiceIds } = await accessBundlePermissionService.getAccessBundlePermission({
       actor: ctx,
       projectId
     });
-    return accessBundleIds;
+    return accessBundleIds === null ? null : { accessBundleIds, grantedServiceIds: grantedServiceIds ?? [] };
   };
 
-  // A service is reached through any bundle it is in; null reach is an admin's, which is every service.
-  const isReachable = (service: TAgentVaultServiceUsingVariable, accessBundleIds: string[] | null) =>
-    !accessBundleIds || service.accessBundles.some((bundle) => accessBundleIds.includes(bundle.id));
+  // A service is reached through a grant on it or any bundle it is in; a null reach is an admin's, which is every
+  // service.
+  const isReachable = (service: TAgentVaultServiceUsingVariable, reach: TMemberReach | null) =>
+    !reach ||
+    reach.grantedServiceIds.includes(service.serviceId) ||
+    service.accessBundles.some((bundle) => reach.accessBundleIds.includes(bundle.id));
 
   const splitByReach = async (
     args: { projectId: string; ctx: TActorContext; owner: TAgentVaultOwner | null },
     services: TAgentVaultServiceUsingVariable[]
   ) => {
-    if (!services.length) return { reachable: services, unreachable: [], accessBundleIds: null };
-    const accessBundleIds = await reachableBundleIdsOf(args);
-    if (!accessBundleIds) return { reachable: services, unreachable: [], accessBundleIds };
-    const reachable = services.filter((service) => isReachable(service, accessBundleIds));
-    return { reachable, unreachable: services.filter((service) => !reachable.includes(service)), accessBundleIds };
+    if (!services.length) return { reachable: services, unreachable: [], reach: null };
+    const reach = await memberReachOf(args);
+    if (!reach) return { reachable: services, unreachable: [], reach };
+    const reachable = services.filter((service) => isReachable(service, reach));
+    return { reachable, unreachable: services.filter((service) => !reachable.includes(service)), reach };
   };
 
   // Values never leave through this projection; only the audited value endpoint returns one. A service's bundles are
@@ -243,7 +249,7 @@ export const agentVaultVariableServiceFactory = ({
   const projectVariable = (
     variable: TAgentVaultVariable,
     services: TAgentVaultServiceUsingVariable[],
-    accessBundleIds: string[] | null
+    reach: TMemberReach | null
   ) => ({
     id: variable.id,
     key: variable.key,
@@ -257,8 +263,8 @@ export const agentVaultVariableServiceFactory = ({
         name: service.serviceName,
         type: service.serviceType,
         hostPattern: service.hostPattern,
-        accessBundles: accessBundleIds
-          ? service.accessBundles.filter((bundle) => accessBundleIds.includes(bundle.id))
+        accessBundles: reach
+          ? service.accessBundles.filter((bundle) => reach.accessBundleIds.includes(bundle.id))
           : service.accessBundles
       })),
     createdAt: variable.createdAt,
@@ -310,19 +316,20 @@ export const agentVaultVariableServiceFactory = ({
     // A lookup by keys returns every key that exists unless the caller caps it, so a missing entry always means
     // the key doesn't exist.
     // The Used By sort counts only what the page will show.
-    const accessBundleIds = await reachableBundleIdsOf({ projectId, ctx, owner: personalOwner });
+    const reach = await memberReachOf({ projectId, ctx, owner: personalOwner });
     const { variables, totalCount } = await agentVaultVariableDAL.findForList({
       projectId,
       owners,
       ...query,
-      accessBundleIds: accessBundleIds ?? undefined,
+      accessBundleIds: reach?.accessBundleIds,
+      grantedServiceIds: reach?.grantedServiceIds,
       limit: limit ?? query.keys?.length ?? AGENT_VAULT_VARIABLE_LIST_DEFAULT_LIMIT
     });
     const services = await agentVaultVariableDAL.findServicesUsing(variables.map((variable) => variable.id));
-    const reachable = services.filter((service) => isReachable(service, accessBundleIds));
+    const reachable = services.filter((service) => isReachable(service, reach));
 
     return {
-      variables: variables.map((variable) => projectVariable(variable, reachable, accessBundleIds)),
+      variables: variables.map((variable) => projectVariable(variable, reachable, reach)),
       totalCount
     };
   };
@@ -656,9 +663,9 @@ export const agentVaultVariableServiceFactory = ({
       throw err;
     }
 
-    const { reachable, accessBundleIds } = await splitByReach({ ...rest, owner: scope.owner }, result.services);
+    const { reachable, reach } = await splitByReach({ ...rest, owner: scope.owner }, result.services);
     return {
-      variable: projectVariable(result.updated, reachable, accessBundleIds),
+      variable: projectVariable(result.updated, reachable, reach),
       previousKey: result.previous.key,
       // For an OAuth variable, whether this update cleared or replaced its tokens.
       valueReplaced: result.valueReplaced,
@@ -673,8 +680,8 @@ export const agentVaultVariableServiceFactory = ({
       ProjectPermissionAgentVaultVariableActions.Read
     );
     const services = await agentVaultVariableDAL.findServicesUsing([variable.id]);
-    const { reachable, accessBundleIds } = await splitByReach({ ...rest, owner: scope.owner }, services);
-    return { variable: projectVariable(variable, reachable, accessBundleIds) };
+    const { reachable, reach } = await splitByReach({ ...rest, owner: scope.owner }, services);
+    return { variable: projectVariable(variable, reachable, reach) };
   };
 
   const deleteVariable = async ({ variableId, ...rest }: TVariableByIdDTO) => {
@@ -682,9 +689,7 @@ export const agentVaultVariableServiceFactory = ({
       { variableId, ...rest },
       ProjectPermissionAgentVaultVariableActions.Delete
     );
-    const { accessBundleIds } = scope.owner
-      ? await accessBundlePermissionService.getAccessBundlePermission({ actor: rest.ctx, projectId: rest.projectId })
-      : { accessBundleIds: null };
+    const reach = await memberReachOf({ ...rest, owner: scope.owner });
 
     // The refusal here is the real check. The row lock waits for any save adding a reference to this variable, since
     // those take it FOR SHARE. The deferred foreign keys only back it up, and only raise at commit.
@@ -697,7 +702,7 @@ export const agentVaultVariableServiceFactory = ({
         if (!variable) throw notFound(variableId);
 
         const services = await agentVaultVariableDAL.findServicesUsing([variable.id], tx);
-        const blocking = services.filter((service) => isReachable(service, accessBundleIds));
+        const blocking = services.filter((service) => isReachable(service, reach));
         if (blocking.length) throw new ConflictError({ message: inUseMessage(variable.key, blocking, scope) });
 
         // What the owner saved for a service they no longer reach can't be edited or used, so it doesn't hold the

@@ -978,7 +978,13 @@ onDemoProjectIdentityChange(({ identityId, projectId, name, removed }) =>
 const delegations = createFixtureStore<Record<string, TAgentVaultDelegationDetail | null>>({});
 const delegationKey = (projectId: string, identityId: string) => `${projectId}:${identityId}`;
 const now = () => new Date().toISOString();
-const excluded = [{ id: uuid("b1", 2), name: "billing-apis" }];
+const NOTHING_MISSING = { missingAccessBundles: [], missingServices: [], missingSkills: [] };
+// A bundle the identity isn't granted, and a service the user holds on its own that the identity doesn't.
+const excluded = {
+  missingAccessBundles: [{ id: uuid("b1", 2), name: "billing-apis" }],
+  missingServices: [{ id: uuid("c2", 4), name: "zendesk" }],
+  missingSkills: []
+};
 
 const delegationSubjects = (
   members: DemoMember[],
@@ -1580,18 +1586,14 @@ export const agentVaultDemo: AgentVaultAdapter = {
         users:
           scope === AgentVaultDelegationScope.AllMembers
             ? []
-            : picked.users.map((user) => ({ ...user, addedAt: now(), missingAccessBundles: [] })),
+            : picked.users.map((user) => ({ ...user, addedAt: now(), ...NOTHING_MISSING })),
         groups:
           scope === AgentVaultDelegationScope.AllMembers
             ? []
-            : picked.groups.map((group) => ({
-                ...group,
-                addedAt: now(),
-                missingAccessBundles: []
-              })),
+            : picked.groups.map((group) => ({ ...group, addedAt: now(), ...NOTHING_MISSING })),
         createdAt: now(),
         updatedAt: now(),
-        missingAccessBundles: scope === AgentVaultDelegationScope.AllMembers ? excluded : []
+        ...(scope === AgentVaultDelegationScope.AllMembers ? excluded : NOTHING_MISSING)
       };
       delegations.update((all) => ({
         ...all,
@@ -1617,19 +1619,15 @@ export const agentVaultDemo: AgentVaultAdapter = {
         scope: AgentVaultDelegationScope.Selected,
         users: [
           ...(existing?.users ?? []),
-          ...picked.users.map((user) => ({
-            ...user,
-            addedAt: now(),
-            missingAccessBundles: excluded
-          }))
+          ...picked.users.map((user) => ({ ...user, addedAt: now(), ...excluded }))
         ],
         groups: [
           ...(existing?.groups ?? []),
-          ...picked.groups.map((group) => ({ ...group, addedAt: now(), missingAccessBundles: [] }))
+          ...picked.groups.map((group) => ({ ...group, addedAt: now(), ...NOTHING_MISSING }))
         ],
         createdAt: existing?.createdAt ?? now(),
         updatedAt: now(),
-        missingAccessBundles: []
+        ...NOTHING_MISSING
       };
       delegations.update((all) => ({ ...all, [key]: detail }));
       return detail;
