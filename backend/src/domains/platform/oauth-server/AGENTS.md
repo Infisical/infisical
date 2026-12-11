@@ -11,10 +11,11 @@ outside `src/domains` reach it.
     `updateClient`, `deleteClient`, `rotateClientSecret`). It keeps the legacy checks: `OauthClients` permission for
     every call, plus SSO edit for anything that establishes or hands out token exchange trust, and an org that cannot
     verify subject tokens (no live OIDC config) refuses a token exchange client up front. Revocation of a client's
-    sessions runs through Accounts' `sessionService.revokeSessionsByUserAgent` **after** the client write commits, for
-    every change that takes back what the client could do (delete, rotation of a token exchange client, a withdrawal
-    `reconfigure` reports). `updateClient` reapplies the change to the row read under lock, because
-    `saveConfiguration` writes every configuration column.
+    sessions runs through Accounts' `sessionService.within(tx).revokeSessionsByUserAgent` **in the transaction that
+    writes the client**, after that write, for every change that takes back what the client could do (delete, rotation
+    of a token exchange client, a withdrawal `reconfigure` reports), since a retry would find nothing left to revoke
+    for. `updateClient` reapplies the change to the row read under lock, because `saveConfiguration` writes every
+    configuration column.
   - `oauthAuthorizationService`: `getAuthorizeInfo` and `assertAuthorizationRedirect` (the authorize step),
     `authorizeConsent`, the grants (`redeemAuthorizationCode`, `refreshTokens`, `exchangeSubjectToken`),
     `assertOrgMcpAccess` (every MCP tool call; memoized per actor context through `ActorContextMemo`),
@@ -29,15 +30,16 @@ outside `src/domains` reach it.
     membership itself, as must any future non-interactive way of minting a user token.
   - **The exchange re-reads the client after creating its session** (`findForUpdate`, on the primary, then
     `hasLostAuthority`, revoking and refusing when it changed). A withdrawal revokes only sessions that exist when its
-    sweep runs, and the sweep runs after the withdrawal commits, so an exchange either created its session before the
-    sweep (reaped) or re-reads the committed withdrawal. Keep both halves.
+    sweep runs, and the sweep runs after the withdrawal's write has locked the client row, so an exchange either
+    created its session before the sweep (reaped) or waits on that lock and re-reads the committed withdrawal. Keep
+    both halves, and keep the sweep after the write.
   - **MCP connections are recorded in `oauth_authorizations`** (organization, client, scopes, resource), because the
     session row holds none of them and the connections list reads only this table. A new way to issue MCP tokens must
     write the row too, or its connections can't be listed or revoked; REST grants and token exchange aren't recorded.
     An MCP consent creates its own session and the row in one transaction: the service's `run` hands `tx` to
-    Accounts' `sessionService.within(tx).createSession`, the one place a session joins another domain's transaction,
-    because the shared session lookup finds MCP sessions by this row, so a committed session without its row would be
-    reused by a REST grant. A REST consent and the token exchange reuse a session only through
+    Accounts' `sessionService.within(tx).createSession` (with the revocation above, the only session writes that join
+    this domain's transaction), because the shared session lookup finds MCP sessions by this row, so a committed
+    session without its row would be reused by a REST grant. A REST consent and the token exchange reuse a session only through
     `findOrCreateSharedSession`, which pages the device's sessions from Accounts' `pageSessionsByDevice` (replica) and
     passes over those `listRecordedSessionIds` finds here (primary, so a session seen on the replica always shows its
     row). A refresh of an MCP token (`aud` set) backfills the row with `insertIfMissing`, naming a
@@ -103,8 +105,8 @@ outside `src/domains` reach it.
   - `TokenLifetimes`: the client TTL capped by `JWT_AUTH_LIFETIME` and the org's session length at issuance, since
     either can be lowered after a client is saved.
 - **`OauthGrantRefusedError`** is a `RuleViolationError` for the refusals whose RFC 6749 code is not the one a rule
-  violation answers (`invalid_request`): a code issued to another client, a redirect URI or PKCE mismatch, a grant the
-  client is not registered for, bad client credentials. It carries `code`. Any caller other than the token endpoint sees
+  violation answers (`invalid_request`): a redirect URI or PKCE mismatch, a grant the client is not registered for, bad
+  client credentials. It carries `code`. Any caller other than the token endpoint sees
   an ordinary 400 with the same message. A refusal that is already `invalid_request` stays a plain `RuleViolationError`.
 - **`ClientMetadataDocumentClient`** fetches a public client's metadata document on every authorization request
   (never cached, so a change takes effect at once) through `safeRequest` with `requirePublicAddress` and

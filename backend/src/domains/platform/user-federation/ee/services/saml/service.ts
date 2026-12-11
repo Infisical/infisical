@@ -15,6 +15,7 @@ import { SamlConfig } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
 import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
+import { toSamlConfigView } from "../helpers/saml-config-view";
 import { SsoConfigGuards } from "../helpers/sso-config-guards";
 import { SsoConfigWrites } from "../helpers/sso-config-writes";
 
@@ -100,26 +101,7 @@ export class SamlService implements TSamlService {
     });
     permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
 
-    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
-    const record = config.toJSON();
-
-    return {
-      id: record.id,
-      organization: record.orgId,
-      orgId: record.orgId,
-      authProvider: record.authProvider,
-      isActive: record.isActive,
-      entryPoint: decrypt(record.encryptedSamlEntryPoint),
-      issuer: decrypt(record.encryptedSamlIssuer),
-      cert: decrypt(record.encryptedSamlCertificate),
-      lastUsed: record.lastUsed ?? null,
-      enableGroupSync: record.enableGroupSync,
-      mfaSignalAttribute: record.mfaSignalAttribute,
-      mfaAuthnContexts: record.mfaAuthnContexts,
-      mfaAttributeValues: record.mfaAttributeValues,
-      acsUrl: `${this.siteUrl}/api/v1/sso/saml2/${record.id}`,
-      spEntityId: this.siteUrl || ""
-    };
+    return toSamlConfigView(this.kmsDataKeyService, config, this.siteUrl);
   }
 
   async createConfig({

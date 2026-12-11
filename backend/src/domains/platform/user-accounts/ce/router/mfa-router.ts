@@ -8,19 +8,13 @@ import { authRateLimit, readLimit, writeLimit } from "@app/server/config/rateLim
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedUserSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { MfaSessionStatus } from "../models/mfa-session";
+import { MfaSessionStatus, MfaStepUpResource } from "../models/mfa-session";
 import { TMfaFactorService } from "../services/mfa-factors/service";
 import { TMfaLockoutService } from "../services/mfa-lockout/service";
 import { TMfaSessionService } from "../services/mfa-session/service";
 import { TPasskeyService } from "../services/passkeys/service";
 import { TUserService } from "../services/users/service";
-import {
-  ensureFactorEnrollmentStepUpMfa,
-  ensureStepUpMfa,
-  getStepUpSessionId,
-  MfaStepUpResource,
-  TStepUpDeps
-} from "./helpers/step-up";
+import { ensureFactorEnrollmentStepUpMfa, ensureStepUpMfa, getStepUpSessionId, TStepUpDeps } from "./helpers/step-up";
 
 export type TMfaRouterDeps = {
   mfaFactorService: TMfaFactorService;

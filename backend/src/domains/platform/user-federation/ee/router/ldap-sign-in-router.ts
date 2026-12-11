@@ -116,7 +116,6 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
           }
 
           const externalId = ldapConfig.uniqueUserAttribute ? user[ldapConfig.uniqueUserAttribute] : user.uidNumber;
-          const username = ldapConfig.uniqueUserAttribute ? externalId : user.uid;
 
           const callbackPort =
             typeof fastifyReq?.body === "object"
@@ -131,7 +130,6 @@ export const registerLdapSignInRouter = async (server: FastifyZodProvider, deps:
 
           const loginResult = await ldapLogin({
             externalId,
-            username,
             ldapConfigId: ldapConfig.id,
             firstName: assertedName?.firstName ?? "",
             lastName: assertedName?.lastName ?? "",

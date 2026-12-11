@@ -15,6 +15,7 @@ import {
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
+import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
   TLdapClient,
   TLdapConfigStore,
@@ -64,7 +65,6 @@ export type TLdapLoginOptions = {
 export type TLdapSignInInput = {
   ldapConfigId: string;
   externalId: string;
-  username: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -299,12 +299,11 @@ export class LdapSignInService implements TLdapSignInService {
     const groupMaps = await this.ldapGroupMapStore.listByConfigId(ldapConfigId, { readFrom: ReadFrom.Primary });
     const mappedGroupIds = new Set(groupMaps.map((groupMap) => groupMap.groupId));
 
-    // cn equality in LDAP is case-insensitive (caseIgnoreMatch).
-    const userLdapGroupCns = new Set(groups.map((group) => group.cn.toLowerCase()));
     const groupIdsToBePartOf = new Set(
-      groupMaps
-        .filter((groupMap) => userLdapGroupCns.has(groupMap.ldapGroupCN.toLowerCase()))
-        .map((groupMap) => groupMap.groupId)
+      LdapGroupMap.groupIdsFor(
+        groupMaps,
+        groups.map((group) => group.cn)
+      )
     );
 
     const orgGroupsById = new Map<string, { id: string; orgId: string; slug: string }>(

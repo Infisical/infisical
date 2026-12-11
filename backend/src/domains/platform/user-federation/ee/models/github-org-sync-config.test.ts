@@ -9,17 +9,6 @@ const config = () =>
   });
 
 describe("GithubOrgSyncConfig", () => {
-  test("should name its GitHub organization regardless of case", () => {
-    // Setup
-    const syncConfig = config();
-
-    // Action
-    const results = [syncConfig.namesOrganization("acme"), syncConfig.namesOrganization("acme-corp")];
-
-    // Assert
-    expect(results).toEqual([true, false]);
-  });
-
   test("should keep the name and token an empty change leaves out, and need no access check", () => {
     // Setup
     const syncConfig = config();

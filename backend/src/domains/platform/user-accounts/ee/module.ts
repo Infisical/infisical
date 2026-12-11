@@ -9,14 +9,6 @@ import { UserStore } from "../ce/data-access/user-store";
 import { TUserGroupMembershipStores } from "./services/dependencies";
 import { TUserGroupMembershipService, UserGroupMembershipService } from "./services/user-group-memberships/service";
 
-export type { TUserGroupMembershipService } from "./services/user-group-memberships/service";
-export type {
-  TUserGroupChange,
-  TUserGroupMembershipChange,
-  TUserGroupMembershipTransaction,
-  TUserGroupRef
-} from "./services/user-group-memberships/user-group-membership-transaction";
-
 export type TUserAccountsEeDeps = {
   db: TDbClient;
   groupMemberService: TGroupMemberService;

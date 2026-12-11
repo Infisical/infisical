@@ -54,10 +54,10 @@ const arrange = (settings: TSettings | ((orgId: string) => TSettings) = {}) => {
   organizationStore.add(org);
   organizationStore.setDefaultMembershipRole(org.id, OrgMembershipRole.Member);
 
-  const addMember = (userId: string, overrides: { status?: string; role?: string } = {}) => {
+  const addMember = (userId: string, overrides: { status?: string; role?: string; orgId?: string } = {}) => {
     return accessControl.seed.membership({
       scope: AccessScope.Organization,
-      orgId: org.id,
+      orgId: overrides.orgId ?? org.id,
       actor: { userId },
       status: overrides.status ?? OrgMembershipStatus.Accepted,
       roles: [{ role: overrides.role ?? OrgMembershipRole.Member }]
@@ -434,6 +434,23 @@ describe("SocialSignInService.signIn", () => {
       // Assert
       expect(login.orgId).toBe("");
       expect(accounts.orgMembershipOf(user.id)).toMatchObject({ status: OrgMembershipStatus.Invited });
+    });
+
+    test("should leave the organization out when the slug names a sub-organization", async () => {
+      // Setup
+      const accounts = arrange();
+      const subOrg = actorOrg({ rootOrgId: accounts.org.id, parentOrgId: accounts.org.id });
+      accounts.organizationStore.add(subOrg);
+      const user = accounts.userStore.add({ username: "bob@corp.com", email: "bob@corp.com" });
+      await accounts.addMember(user.id, { orgId: subOrg.id });
+
+      // Action
+      const login = await accounts.socialSignInService.signIn(
+        googleLogin({ email: "bob@corp.com", orgSlug: `org-${subOrg.id}` })
+      );
+
+      // Assert
+      expect(login.orgId).toBe("");
     });
 
     test("should leave the organization out when no organization has the slug", async () => {

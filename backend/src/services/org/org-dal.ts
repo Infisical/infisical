@@ -11,7 +11,6 @@ import {
   RESOURCE_SCOPE,
   TableName,
   TMemberships,
-  TMembershipsInsert,
   TMembershipsUpdate,
   TOrganizations,
   TUserEncryptionKeys
@@ -186,21 +185,6 @@ export const orgDALFactory = (db: TDbClient) => {
       return org;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find org by id" });
-    }
-  };
-
-  const findOrgBySlug = async (orgSlug: string) => {
-    try {
-      const org = (await db
-        .replicaNode()(TableName.Organization)
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .where({ [`${TableName.Organization}.slug` as "slug"]: orgSlug })
-        .select(selectAllTableCols(TableName.Organization))
-        .first()) as TOrganizations;
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by slug" });
     }
   };
 
@@ -556,15 +540,6 @@ export const orgDALFactory = (db: TDbClient) => {
 
   // MEMBERSHIP OPERATIONS
   // --------------------
-
-  const createMembership = async (data: TMembershipsInsert, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership).insert(data).returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create org membership" });
-    }
-  };
 
   const updateMembership = async (filter: Partial<TMemberships>, data: TMembershipsUpdate, tx?: Knex) => {
     try {
@@ -958,7 +933,6 @@ export const orgDALFactory = (db: TDbClient) => {
     countAllOrgMembers,
     countSecretManagerProjectMembers,
     findOrgById,
-    findOrgBySlug,
     findOrgsWhereUserIsLastMember,
     lockOrgTreeAccessForDeletion,
     findOrganizationsByFilter,
@@ -971,7 +945,6 @@ export const orgDALFactory = (db: TDbClient) => {
     findActorsWithActiveOrgAccess,
     findOrphanedProjectActors,
     lockActorsForOrgAccess,
-    createMembership,
     updateMembership,
     findIdentityOrganization,
     findRootOrgDetails,

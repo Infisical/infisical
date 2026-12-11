@@ -194,12 +194,15 @@ export class MfaFactorService implements TMfaFactorService {
     return (await this.userStore.saveSelectedMfaMethod(user)).toJSON();
   }
 
-  async resolveMethodAfterRemoval(userId: string, removedMethod: MfaMethod): Promise<MfaMethod | null> {
+  private async findReselection(
+    userId: string,
+    removedMethod: MfaMethod
+  ): Promise<{ user: User; method: MfaMethod } | null> {
     const user = await this.userStore.findById(userId);
     if (!user || user.selectedMfaMethod !== removedMethod) return null;
 
-    const replacement = (await this.getEnrolledMethods(user)).find((method) => method !== removedMethod) ?? null;
-    if (replacement) return replacement;
+    const replacement = (await this.getEnrolledMethods(user)).find((method) => method !== removedMethod);
+    if (replacement) return { user, method: replacement };
 
     if (user.isMfaEnabled) {
       throw new RuleViolationError({
@@ -207,7 +210,11 @@ export class MfaFactorService implements TMfaFactorService {
           "Cannot remove your only usable two-factor method while two-factor authentication is enabled. Set up a passkey or authenticator app first, or disable two-factor authentication."
       });
     }
-    return MfaMethod.EMAIL;
+    return { user, method: MfaMethod.EMAIL };
+  }
+
+  async resolveMethodAfterRemoval(userId: string, removedMethod: MfaMethod): Promise<MfaMethod | null> {
+    return (await this.findReselection(userId, removedMethod))?.method ?? null;
   }
 
   async assertFactorRemovable(userId: string, method: MfaMethod): Promise<void> {
@@ -225,13 +232,12 @@ export class MfaFactorService implements TMfaFactorService {
     reselect: boolean;
     deleteFactor: (stores: TMfaStores) => Promise<void>;
   }): Promise<void> {
-    const replacement = reselect ? await this.resolveMethodAfterRemoval(userId, method) : null;
-    const user = replacement ? await this.userStore.findById(userId) : null;
+    const reselection = reselect ? await this.findReselection(userId, method) : null;
     await this.transactionRunner.run(async ({ stores }) => {
       await deleteFactor(stores);
-      if (replacement && user) {
-        user.selectMfaMethod(replacement);
-        await stores.userStore.saveSelectedMfaMethod(user);
+      if (reselection) {
+        reselection.user.selectMfaMethod(reselection.method);
+        await stores.userStore.saveSelectedMfaMethod(reselection.user);
       }
     });
   }
@@ -315,7 +321,7 @@ export class MfaFactorService implements TMfaFactorService {
   }
 
   async rotateRecoveryCodes({ userId }: { userId: string }): Promise<string[]> {
-    const user: User | null = await this.userStore.findById(userId);
+    const user = await this.userStore.findById(userId);
     if (!user?.isMfaEnabled) {
       throw new RuleViolationError({
         message: "Cannot regenerate recovery codes: MFA is not enabled for this account"

@@ -13,7 +13,7 @@ export type TSignInAuditDeps = {
 };
 
 // A sign-in has no request actor yet, so each audit is recorded on a context built for the org it names. Recording
-// never fails the sign-in, as legacy createAuditLog didn't.
+// never fails the sign-in.
 export const recordSignInAudits = async (
   { auditLogRecorderService, actorContextService }: TSignInAuditDeps,
   audits: TSignInAudit[]

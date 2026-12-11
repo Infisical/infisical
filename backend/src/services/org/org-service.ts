@@ -7,17 +7,14 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
-  FOREIGN_SSO_SESSION_ERROR_NAME,
   OrgPermissionActions,
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSecretShareAction,
   OrgPermissionSubjects,
-  TActorContextService,
   TOrganizationsService,
   TOrgMembershipService,
-  TOrgPermissionService,
-  TSsoSessionService
+  TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TSignInService } from "@app/domains/platform/user-accounts/ce/module";
 import { MfaPolicy } from "@app/domains/platform/user-accounts/ce/module";
@@ -68,7 +65,7 @@ import {
 
 type TOrgServiceFactoryDep = {
   orgMembershipService: TOrgMembershipService;
-  organizationsService: Pick<TOrganizationsService, "within" | "getOrganization">;
+  organizationsService: Pick<TOrganizationsService, "within">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
@@ -83,8 +80,6 @@ type TOrgServiceFactoryDep = {
   membershipRoleDAL: TMembershipRoleDALFactory;
   orgSsoSettingsService: Pick<TOrgSsoSettingsService, "authorizeScimToggle">;
   orgPermissionService: TOrgPermissionService;
-  actorContextService: TActorContextService;
-  ssoSessionService: TSsoSessionService;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   signInService: Pick<TSignInService, "issueUserTokens">;
@@ -109,8 +104,6 @@ export const orgServiceFactory = ({
   groupDAL,
   roleDAL,
   orgPermissionService,
-  actorContextService,
-  ssoSessionService,
   projectDAL,
   projectMembershipDAL,
   orgMembershipDAL,
@@ -127,39 +120,6 @@ export const orgServiceFactory = ({
   gatewayV2Service,
   eventBusService
 }: TOrgServiceFactoryDep) => {
-  // For token refresh: the session has no request context in its org.
-  const findOrganizationByIdForUser = async ({
-    userId,
-    authMethod,
-    orgId
-  }: {
-    userId: string;
-    authMethod: AuthMethod;
-    orgId: string;
-  }) => {
-    const user = await userDAL.findById(userId);
-    const actor = await actorContextService.forPrincipal({
-      principal: {
-        type: ActorType.USER,
-        id: userId,
-        username: user?.username ?? "",
-        email: user?.email ?? null,
-        authMethod,
-        isSuperAdmin: false
-      },
-      orgId
-    });
-    const organization = await organizationsService.getOrganization({ actor, orgId });
-    const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(actor);
-    if (ssoRefusal) {
-      throw new ForbiddenRequestError({
-        message: ssoRefusal.message,
-        ...(ssoRefusal.name === FOREIGN_SSO_SESSION_ERROR_NAME ? { name: FOREIGN_SSO_SESSION_ERROR_NAME } : {})
-      });
-    }
-    return organization;
-  };
-
   /*
    * Get all organization an identity is part of
    * */
@@ -216,15 +176,6 @@ export const orgServiceFactory = ({
     permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
     const groups = await groupDAL.findByOrgId(orgId);
     return groups;
-  };
-
-  const findOrgBySlug = async (slug: string) => {
-    const org = await orgDAL.findOrgBySlug(slug);
-    if (!org) {
-      throw new NotFoundError({ message: `Organization with slug '${slug}' not found` });
-    }
-
-    return org;
   };
 
   const findAllWorkspaces = async ({ actor, orgId }: TFindAllWorkspacesDTO) => {
@@ -701,7 +652,6 @@ export const orgServiceFactory = ({
   };
 
   return {
-    findOrganizationByIdForUser,
     findAllOrgMembers,
     listOrgUserAccess,
     findIdentityOrganization,
@@ -715,7 +665,6 @@ export const orgServiceFactory = ({
     updateOrgMembership,
     getOrgGroups,
     listProjectMembershipsByOrgMembershipId,
-    findOrgBySlug,
     bulkDeleteOrgMemberships
   };
 };

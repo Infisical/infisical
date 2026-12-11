@@ -42,6 +42,9 @@ const padResponseTime = async (startedAt: number) => {
 
 const invalidCode = (step: string) => new RuleViolationError({ message: "Invalid verification code", name: step });
 
+const userNotFound = (userId: string, step: string) =>
+  new EntityNotFoundError({ message: `User with ID '${userId}' not found`, name: step });
+
 export class EmailChangeService implements TEmailChangeService {
   constructor(
     private readonly userStore: TUserStore,
@@ -158,7 +161,7 @@ export class EmailChangeService implements TEmailChangeService {
       if (await stores.userStore.findByUsername(address.value)) throw unavailable();
 
       const user = await stores.userStore.findById(userId);
-      if (!user) throw this.notFound(userId, STEP_UPDATE);
+      if (!user) throw userNotFound(userId, STEP_UPDATE);
       user.changeEmail(address);
       await stores.userAliasStore.deleteByUserId(userId);
       try {
@@ -176,13 +179,8 @@ export class EmailChangeService implements TEmailChangeService {
 
   private async findUser(userId: string, step: string): Promise<User> {
     const user = await this.userStore.findById(userId, { readFrom: ReadFrom.Primary });
-    if (!user) throw this.notFound(userId, step);
+    if (!user) throw userNotFound(userId, step);
     return user;
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  private notFound(userId: string, step: string) {
-    return new EntityNotFoundError({ message: `User with ID '${userId}' not found`, name: step });
   }
 
   private async assertNotManaged(user: User, step: string) {

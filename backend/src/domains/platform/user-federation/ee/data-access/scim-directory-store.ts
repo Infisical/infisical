@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { applyScimComparison, generateKnexQueryFromScim, TScimAttributeResolver } from "@app/lib/knex/scim";
@@ -94,7 +94,7 @@ export class ScimDirectoryStore implements TScimDirectoryStore {
       const doc = (await this.memberQuery(knex, { orgId, aliasType, filter })
         .query.countDistinct(`${TableName.Membership}.id as count`)
         .first()) as { count?: string | number } | undefined;
-      return Number(doc?.count ?? 0);
+      return toCount(doc?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count membership with scim filter" });
     }

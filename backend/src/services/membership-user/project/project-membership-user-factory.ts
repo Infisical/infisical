@@ -1,9 +1,5 @@
-import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
-import {
-  isCustomProjectRole,
-  ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
+import { AccessScope, AccessScopeData, OrgMembershipStatus } from "@app/db/schemas";
+import { ProjectPermissionMemberActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { InternalServerError } from "@app/lib/errors";
@@ -34,7 +30,7 @@ export const newProjectMembershipUserFactory = ({
   smtpService,
   projectAccessRequestDAL
 }: TProjectMembershipUserScopeFactoryDep): TProjectMembershipUserScopeFactory => {
-  const getScopeField: TProjectMembershipUserScopeFactory["getScopeField"] = (dto) => {
+  const getScopeField = (dto: AccessScopeData) => {
     if (dto.scope === AccessScope.Project) {
       return { key: "projectId" as const, value: dto.projectId };
     }
@@ -47,8 +43,6 @@ export const newProjectMembershipUserFactory = ({
     }
     throw new InternalServerError({ message: "Invalid scope provided for the project factory" });
   };
-
-  const isCustomRole: TProjectMembershipUserScopeFactory["isCustomRole"] = (role) => isCustomProjectRole(role);
 
   // Only email users who can already sign in: accepted direct members and group-only members.
   const onCreateMembershipComplete: TProjectMembershipUserScopeFactory["onCreateMembershipComplete"] = async (
@@ -131,8 +125,6 @@ export const newProjectMembershipUserFactory = ({
     onCreateMembershipComplete,
     onListMembershipUserGuard,
     onGetMembershipUserByUserIdGuard,
-    getScopeField,
-    getScopeDatabaseFields,
-    isCustomRole
+    getScopeDatabaseFields
   };
 };

@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, TableName, TGroups } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -119,7 +119,7 @@ export class GroupStore implements TGroupStore {
       const doc = (await GroupStore.ownedByOrg(this.connection.reader(options), query)
         .count({ count: "*" })
         .first()) as { count?: string | number } | undefined;
-      return Number(doc?.count ?? 0);
+      return toCount(doc?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count groups" });
     }

@@ -151,7 +151,7 @@ export class UserService implements TUserService {
 
   recordAction({ userId, action }: { userId: string; action: string }): Promise<TUserActions> {
     return this.userActionTransactionRunner.run(async ({ stores }) => {
-      const existing = await stores.userActionStore.find({ userId, action }, { readFrom: ReadFrom.Primary });
+      const existing = await stores.userActionStore.find({ userId, action });
       return existing ?? stores.userActionStore.insert({ userId, action });
     });
   }

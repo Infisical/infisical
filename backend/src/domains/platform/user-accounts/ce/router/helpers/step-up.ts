@@ -8,9 +8,6 @@ import { TMfaFactorService } from "../../services/mfa-factors/service";
 import { TMfaSessionService } from "../../services/mfa-session/service";
 import { TUserService } from "../../services/users/service";
 
-export { MfaStepUpResource };
-export type { TMfaStepUpResource };
-
 export type TStepUpDeps = {
   mfaFactorService: TMfaFactorService;
   mfaSessionService: TMfaSessionService;

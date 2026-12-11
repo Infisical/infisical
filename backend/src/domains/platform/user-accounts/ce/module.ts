@@ -78,7 +78,7 @@ import { TUserEngagementService, UserEngagementService } from "./services/user-e
 import { TUserService, UserService } from "./services/users/service";
 
 export * from "./models/mfa-policy";
-export { ORG_SCOPED_USER_ALIAS_TYPES, UserAlias, UserAliasType } from "./models/user-alias";
+export { UserAliasType } from "./models/user-alias";
 export * from "./models/mfa-session";
 export * from "./models/email-dispatch";
 export * from "./models/one-time-token";
@@ -99,43 +99,22 @@ export {
 } from "./router/user-router";
 export { registerAuthRouter, registerSessionV2Router } from "./router/session-router";
 export { registerServerAdminUserRouter } from "./router/server-admin-router";
-export type { TServerAdminRouterDeps } from "./router/server-admin-router";
 export { registerSignupRouter } from "./router/signup-router";
-export type { TSignupOnboardingAnswers, TSignupRouterDeps, TSignupTelemetry } from "./router/signup-router";
 export { recordSignInAudits } from "./router/helpers/sign-in-audits";
 export type { TSignInAuditDeps } from "./router/helpers/sign-in-audits";
 export { registerSignInMfaRouter } from "./router/sign-in-mfa-router";
-export type { TSignInMfaRouterDeps } from "./router/sign-in-mfa-router";
 export { registerSignInRouter } from "./router/sign-in-router";
-export type { TGithubOrgSyncHook, TSignInRouterDeps, TSignInTelemetry } from "./router/sign-in-router";
+export type { TGithubOrgSyncHook } from "./router/sign-in-router";
 export { registerMfaSessionRouter, registerUserMfaRouter, registerUserMfaV2Router } from "./router/mfa-router";
-export type { TMfaRouterDeps } from "./router/mfa-router";
-export type { TSessionRouterDeps } from "./router/session-router";
-export type { TUserAccountsRouterDeps } from "./router/user-router";
-export type {
-  TEmailDomainOwnership,
-  TGoogleSsoLogins,
-  TManagedEmailPolicy,
-  TSessionDevice,
-  TSsoEnforcedDomains,
-  TUserAccount,
-  TUserAccountsDependents,
-  TUserProfile
-} from "./services/dependencies";
+export type { TEmailDomainOwnership, TSessionDevice } from "./services/dependencies";
 export type { TMfaFactorService } from "./services/mfa-factors/service";
 export type { TMfaLockoutService } from "./services/mfa-lockout/service";
 export type { TMfaSessionService } from "./services/mfa-session/service";
 export type {
   TExternalAccount,
-  TExternalAccountRef,
   TExternalAccountResolution,
-  TExternalSignIn,
   TFederatedAccountService,
-  TLinkedAccount,
-  TOrgMemberAccounts,
-  TProviderLink,
-  TResolveExternalAccountInput,
-  TSignInWithExternalAccountInput
+  TResolveExternalAccountInput
 } from "./services/federated-accounts/service";
 export { ExternalIdentity } from "./models/external-identity";
 export { signInAuditsOf, withSignInAudits } from "./services/sign-in/sign-in-audit";
@@ -143,37 +122,18 @@ export type { TCaptchaService } from "./services/captcha/service";
 export type { TCredentialService } from "./services/credentials/service";
 export type { TEmailChangeService } from "./services/email-change/service";
 export type { TEmailDispatchService } from "./services/email-dispatch/service";
-export type { TInviteeAccountService, TInviteeAccountTransaction } from "./services/invitee-accounts/service";
+export type { TInviteeAccountService } from "./services/invitee-accounts/service";
 export type { TOneTimeTokenService } from "./services/one-time-tokens/service";
 export type { TPasskeyService } from "./services/passkeys/service";
-export type { TSecretsActivationService, TSecretsActivationStatus } from "./services/secrets-activation/service";
+export type { TSecretsActivationService } from "./services/secrets-activation/service";
 export type { TServerAdminService } from "./services/server-admins/service";
-export type { TSignupConfig, TSignupService, TSignupTransaction } from "./services/signup/service";
-export type {
-  TAuthenticatedSession,
-  TDelegatedTokenClaims,
-  TDelegatedTokenSigning,
-  TRefreshRotation,
-  TSessionService,
-  TSessionTransaction,
-  TVerifiedRefreshToken
-} from "./services/sessions/service";
-export { AuditedSignInRefusal } from "./services/sign-in/service";
-export type {
-  TIssueProviderSessionInput,
-  TIssueUserTokensInput,
-  TProviderSession,
-  TSignInAudit,
-  TSignInConfig,
-  TSignInService,
-  TUserTokens
-} from "./services/sign-in/service";
+export type { TSignupService } from "./services/signup/service";
+export type { TSessionService, TVerifiedRefreshToken } from "./services/sessions/service";
+export type { TProviderSession, TSignInAudit, TSignInService } from "./services/sign-in/service";
 export type { TUserEngagementService } from "./services/user-engagement/service";
 export type { TUserService } from "./services/users/service";
-export type { TUserTransaction } from "./services/users/user-transaction";
 export { AccountDeletion } from "./models/account-deletion";
 export { UserDeletedEventV1 } from "./services/helpers/user-events";
-export type { TAccountDeletionRecord, TDeletionOrg } from "./models/account-deletion";
 
 export type TUserAccountsDeps = {
   db: TDbClient;

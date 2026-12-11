@@ -103,8 +103,9 @@ export type TSessionTokenClaims = {
 
 export type TUserTokens = { access: string; refresh: string; tokenVersionId: string };
 
-// Creating a session on the caller's transaction, for the OAuth Server, which records an MCP connection with the session
-// it creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together.
+// Session writes on the caller's transaction, for the OAuth Server. It records an MCP connection with the session it
+// creates: finding sessions to reuse skips MCP connections by that record, so the two must commit together. It revokes
+// a client's sessions with the change to the client that ends them.
 export type TSessionTransaction = {
   createSession(device: TSessionDevice): Promise<Session>;
   revokeSessionsByUserAgent(userAgent: string): Promise<void>;

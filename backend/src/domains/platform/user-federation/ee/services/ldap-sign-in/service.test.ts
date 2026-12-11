@@ -129,7 +129,6 @@ const loginConfig = (overrides: Partial<TLdapLoginConfig> = {}): TLdapLoginConfi
 const signInInput = (overrides: Partial<TLdapSignInInput> = {}): TLdapSignInInput => ({
   ldapConfigId: CONFIG_ID,
   externalId: "ext-1",
-  username: "alice",
   firstName: "Alice",
   lastName: "Smith",
   email: "Alice@Example.com",

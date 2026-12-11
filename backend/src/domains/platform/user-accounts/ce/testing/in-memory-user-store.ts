@@ -329,12 +329,18 @@ export class InMemoryUserStore implements TUserStore {
   }
 
   snapshot(): unknown {
-    return new Map([...this.rows].map(([id, row]) => [id, { ...row }]));
+    return {
+      rows: new Map([...this.rows].map(([id, row]) => [id, { ...row }])),
+      keys: new Map([...this.keys].map(([id, keys]) => [id, { ...keys }]))
+    };
   }
 
   restore(snapshot: unknown): void {
+    const { rows, keys } = snapshot as { rows: Map<string, TUsers>; keys: Map<string, TKeyMaterial> };
     this.rows.clear();
-    (snapshot as Map<string, TUsers>).forEach((row, id) => this.rows.set(id, { ...row }));
+    rows.forEach((row, id) => this.rows.set(id, { ...row }));
+    this.keys.clear();
+    keys.forEach((material, id) => this.keys.set(id, { ...material }));
   }
 
   private update(id: string, changes: Partial<TUsers>): User {

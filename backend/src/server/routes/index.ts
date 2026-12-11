@@ -626,7 +626,7 @@ export const registerRoutes = async (
   const { usageMeteringService, licenseService } = domains.license;
   const { kmsDataKeyService, kmsKeyService, kmsRootKeyService } = domains.kmsCore;
   const { instanceConfigService } = domains.instanceConfigCore;
-  const { organizationsService, orgPermissionService, ssoSessionService } = domains.organizations;
+  const { organizationsService, orgPermissionService } = domains.organizations;
   const { projectsService } = domains.projects;
   const { actorGrantsService } = domains.accessControl;
   const { projectPermissionService } = domains.projects;
@@ -1437,8 +1437,6 @@ export const registerRoutes = async (
     organizationsService,
     orgMembershipService: domains.organizations.orgMembershipService,
     orgPermissionService,
-    actorContextService,
-    ssoSessionService,
     userAliasDAL,
     secretV2BridgeDAL,
     licenseService,
@@ -5187,7 +5185,6 @@ export const registerRoutes = async (
   }
 
   server.decorate<FastifyZodProvider["store"]>("store", {
-    user: userDAL,
     kmipClient: kmipClientDAL
   });
 

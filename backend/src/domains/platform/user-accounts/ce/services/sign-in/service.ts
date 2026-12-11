@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipRole, TUsers } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
 import { Actor, TActorContextBase } from "@app/domains/lib/actor-context";
 import {
   AuthenticationRefusedError,
@@ -391,7 +391,7 @@ export class SignInService implements TSignInService {
 
     if (userAuthMethod === AuthMethod.GOOGLE) await this.googleSsoLogins().recordGoogleSsoLogin(rootOrg.id);
 
-    if (!isSubOrganization) {
+    if (!isSubOrganization && orgMembership.status !== OrgMembershipStatus.Accepted) {
       await this.membershipService.acceptUserInvitation({
         userId: user.id,
         orgId: organizationId,

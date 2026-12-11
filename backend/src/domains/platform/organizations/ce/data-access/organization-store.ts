@@ -208,7 +208,7 @@ export class OrganizationStore implements TOrganizationStore {
         | undefined;
       return row ?? null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find org with auth method" });
+      throw new DatabaseError({ error, name: "Find org row" });
     }
   }
 
@@ -256,7 +256,7 @@ export class OrganizationStore implements TOrganizationStore {
       const knex = this.connection.reader(options);
       return (await knex(TableName.Organization).where(inList(knex, "id", orgIds, "uuid"))) as TOrganizationRow[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "List orgs with auth method by ids" });
+      throw new DatabaseError({ error, name: "List org rows by ids" });
     }
   }
 

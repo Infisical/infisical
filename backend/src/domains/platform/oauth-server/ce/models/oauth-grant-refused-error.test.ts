@@ -14,13 +14,6 @@ describe("OauthGrantRefusedError", () => {
   });
 
   test("should hold the RFC 6749 section 5.2 codes the token endpoint answers with", () => {
-    expect(Object.values(OauthGrantRefusalCode)).toEqual([
-      "invalid_request",
-      "invalid_client",
-      "invalid_grant",
-      "unauthorized_client",
-      "invalid_scope",
-      "invalid_target"
-    ]);
+    expect(Object.values(OauthGrantRefusalCode)).toEqual(["invalid_client", "invalid_grant", "unauthorized_client"]);
   });
 });

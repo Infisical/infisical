@@ -19,7 +19,7 @@ built after this domain; something another domain needs stays here.
   consumers. An unscoped request's `org` throws when read. It builds `TActorContextBase` only: the top level wraps it
   (`server/lib/actor-context-builder.ts`) to add the audit configuration (`audit`), which needs the plan and projects,
   so every other caller gets a full `TActorContext` from the wrapper, never from this service.
-- **A request reads its org at most once.** The user session check (`validateTokenOrgScope`) reads it with
+- **A request reads its org at most once.** The user session check (`sessionService.resolveOrgScope`) reads it with
   `actorContextService.findActorOrg` and the auth plugin hands it to `forRequest` as `org`, so don't add a second
   org read to either. Every other actor's org comes from `ActorOrgCache` (per process, 10s, off in tests): the
   sign-in policy never applies to them, and a user's org is never served from it, so a policy change applies on

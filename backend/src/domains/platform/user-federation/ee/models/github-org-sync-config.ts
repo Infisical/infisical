@@ -59,11 +59,6 @@ export class GithubOrgSyncConfig {
     return this.record.encryptedGithubOrgAccessToken ?? null;
   }
 
-  // GitHub logins are case-insensitive, so this is how a fetched organization is checked against the configured name.
-  namesOrganization(login: string): boolean {
-    return login.toLowerCase() === this.record.githubOrgName.toLowerCase();
-  }
-
   // An empty name or token keeps the current one. Returns whether the organization or token changed, so the caller
   // must check the token can read that organization before saving.
   reconfigure(patch: Partial<TGithubOrgSyncSettings>): { mustVerifyAccess: boolean } {

@@ -295,21 +295,6 @@ describe("OauthAuthorizationService.authorizeConsent", () => {
     expect(verified.callbackUrl).toContain("code=");
   });
 
-  // A shared session would have one connection's refresh rotate the other's token, which then reads as reuse.
-  test("should give every MCP consent its own session, and share one for a REST consent", async () => {
-    // Setup
-    const { oauthAuthorizationService, consent, publicConsent, sessionStore, user } = await arrange();
-
-    // Action
-    await oauthAuthorizationService.authorizeConsent(publicConsent());
-    await oauthAuthorizationService.authorizeConsent(publicConsent());
-    await oauthAuthorizationService.authorizeConsent(consent());
-    await oauthAuthorizationService.authorizeConsent(consent());
-
-    // Assert
-    expect(await sessionStore.listByUser(user.id)).toHaveLength(3);
-  });
-
   test("should grant a public client the org the user consented from", async () => {
     // Setup
     const { oauthAuthorizationService, publicConsent, org } = await arrange();

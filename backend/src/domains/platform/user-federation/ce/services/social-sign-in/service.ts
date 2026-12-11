@@ -194,7 +194,7 @@ export class SocialSignInService implements TSocialSignInService {
     let orgId = defaultOrgId ?? "";
     let orgName: string | undefined;
     if (!orgId && orgSlug) {
-      const org = await this.organizationsService.findOrganizationBySlug(orgSlug);
+      const org = await this.organizationsService.findRootOrganizationBySlug(orgSlug);
       // Only an org the user actively belongs to, directly or through a group, is named in the session.
       if (
         org &&

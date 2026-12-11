@@ -1,7 +1,7 @@
 import { TSsoEnforcedDomains } from "../services/dependencies";
 
 export class FakeSsoEnforcedDomains implements TSsoEnforcedDomains {
-  readonly enforced = new Set<string>();
+  private readonly enforced = new Set<string>();
 
   enforce(domain: string): void {
     this.enforced.add(domain);

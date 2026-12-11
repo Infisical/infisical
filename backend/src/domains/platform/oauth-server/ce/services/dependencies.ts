@@ -87,12 +87,12 @@ export type TSubjectTokenVerifier = {
   // Why the org cannot verify subject tokens (no OIDC config, or a disabled one), in words for its admin; null when it
   // can.
   findSubjectTokenVerificationBlocker(orgId: string): Promise<string | null>;
-  // The token's subject and issuer. Refuses a token it will not accept (expired, wrong audience or issuer, bad
-  // signature) with `AuthenticationRefusedError`, and throws `ExternalSystemError` when the issuer cannot be reached or
-  // the org's config cannot verify anything.
+  // The token's subject. Refuses a token it will not accept (expired, wrong audience or issuer, bad signature) with
+  // `AuthenticationRefusedError`, and throws `ExternalSystemError` when the issuer cannot be reached or the org's
+  // config cannot verify anything.
   verifySubjectToken(input: {
     orgId: string;
     subjectToken: string;
     expectedAudience: string;
-  }): Promise<{ subject: string; issuer: string }>;
+  }): Promise<{ subject: string }>;
 };

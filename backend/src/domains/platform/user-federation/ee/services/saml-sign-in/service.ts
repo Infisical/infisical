@@ -28,7 +28,7 @@ import {
   TUserGroupMemberships,
   TVerifiedEmailDomains
 } from "../dependencies";
-import { orgCipher } from "../helpers/org-cipher";
+import { toSamlConfigView } from "../helpers/saml-config-view";
 import { assertAccountDomainOwned, beginSsoSignIn } from "../helpers/sso-sign-in";
 import { toUserGroupRef } from "../helpers/user-group-ref";
 import { TSamlConfigView } from "../saml/service";
@@ -146,26 +146,7 @@ export class SamlSignInService implements TSamlSignInService {
     }
     if (!config) throw new EntityNotFoundError({ message: `Failed to find SSO data` });
 
-    const { decrypt } = await orgCipher(this.kmsDataKeyService, config.orgId);
-    const record = config.toJSON();
-
-    return {
-      id: record.id,
-      organization: record.orgId,
-      orgId: record.orgId,
-      authProvider: record.authProvider,
-      isActive: record.isActive,
-      entryPoint: decrypt(record.encryptedSamlEntryPoint),
-      issuer: decrypt(record.encryptedSamlIssuer),
-      cert: decrypt(record.encryptedSamlCertificate),
-      lastUsed: record.lastUsed ?? null,
-      enableGroupSync: record.enableGroupSync,
-      mfaSignalAttribute: record.mfaSignalAttribute,
-      mfaAuthnContexts: record.mfaAuthnContexts,
-      mfaAttributeValues: record.mfaAttributeValues,
-      acsUrl: `${this.siteUrl}/api/v1/sso/saml2/${record.id}`,
-      spEntityId: this.siteUrl || ""
-    };
+    return toSamlConfigView(this.kmsDataKeyService, config, this.siteUrl);
   }
 
   async consumeAssertion({

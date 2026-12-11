@@ -209,7 +209,7 @@ export class SignupService implements TSignupService {
     const token = crypto
       .jwt()
       .sign({ authTokenType: AuthTokenType.SIGNUP_TOKEN, userId: user.id.toString() }, this.config.authSecret, {
-        expiresIn: this.config.signupTokenLifetime as never
+        expiresIn: this.config.signupTokenLifetime
       });
     return { user, token };
   }

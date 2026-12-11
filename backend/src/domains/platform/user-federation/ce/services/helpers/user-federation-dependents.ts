@@ -14,8 +14,8 @@ export class UserFederationDependents {
     this.registered = dependents;
   }
 
-  isRegistered(): boolean {
-    return this.registered !== null;
+  assertRegistered(): void {
+    this.require();
   }
 
   readonly ssoMethodDirectory: TSsoMethodDirectory = {

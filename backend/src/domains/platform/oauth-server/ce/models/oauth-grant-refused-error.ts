@@ -1,14 +1,11 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-// The RFC 6749 section 5.2 error codes (and `invalid_target` from RFC 8693 section 2.2.2) a refused grant can answer
-// with. `server_error` is absent on purpose: a refusal is never a fault of the server.
+// The RFC 6749 section 5.2 error codes a refused grant answers with. `invalid_request` is absent because a plain
+// `RuleViolationError` already answers it, and `server_error` because a refusal is never a fault of the server.
 export enum OauthGrantRefusalCode {
-  InvalidRequest = "invalid_request",
   InvalidClient = "invalid_client",
   InvalidGrant = "invalid_grant",
-  UnauthorizedClient = "unauthorized_client",
-  InvalidScope = "invalid_scope",
-  InvalidTarget = "invalid_target"
+  UnauthorizedClient = "unauthorized_client"
 }
 
 // A refusal whose OAuth error code is not the one its class implies (a bad redirect URI is `invalid_grant`, where a

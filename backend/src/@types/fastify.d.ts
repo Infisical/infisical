@@ -200,7 +200,6 @@ import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TSuperAdminServiceFactory } from "@app/services/super-admin/super-admin-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { TWebhookServiceFactory } from "@app/services/webhook/webhook-service";
 import { TWorkflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
@@ -524,7 +523,6 @@ declare module "fastify" {
   }
 
   interface FastifyStore {
-    user: Pick<TUserDALFactory, "findById">;
     kmipClient: Pick<TKmipClientDALFactory, "findByProjectAndClientId">;
   }
 }

@@ -57,7 +57,7 @@ Federation's (`SamlSignInService`, `OidcSignInService`, `LdapSignInService`, `So
   guarded by `RefreshGraceCache`: a pending entry before the swap, settled to the grace period after it, so a request
   that loses the race is a grace hit and a token with no entry is reuse (`TokenReuse`, the session is revoked). Grace
   entries are read from the key store primary. Sessions never join a caller's transaction: a caller revokes or
-  creates them after its own commit. The one exception is `within(tx)` (`TSessionTransaction`, only `createSession`),
+  creates them after its own commit. The one exception is `within(tx)` (`TSessionTransaction`: `createSession` and `revokeSessionsByUserAgent`),
   which the OAuth Server uses to create an MCP connection's session in the transaction that records its
   `oauth_authorizations` row; it takes no lock and makes no network call. `pageSessionsByDevice` lists a device's
   sessions by id for the OAuth Server's REST consent and token exchange, which pass over the ones it recorded as MCP

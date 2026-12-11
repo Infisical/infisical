@@ -6,15 +6,10 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 export interface TMembershipUserScopeReadFactory {
   onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
   onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;
-  getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
-  getScopeDatabaseFields: (scope: AccessScopeData) => {
-    scopeOrgId: string;
-    scopeProjectId?: string | null;
-  };
-  isCustomRole: (role: string) => boolean;
 }
 
 export interface TProjectMembershipUserScopeFactory extends TMembershipUserScopeReadFactory {
+  getScopeDatabaseFields: (scope: AccessScopeData) => { scopeOrgId: string; scopeProjectId: string };
   onCreateMembershipComplete: (
     arg: TCreateMembershipUserDTO,
     newMembers: { id: string; email?: string | null }[]

@@ -27,47 +27,11 @@ import {
 import { OauthAuthorizationService, TOauthAuthorizationService } from "./services/oauth-authorization/service";
 import { OauthClientService, TOauthClientService } from "./services/oauth-clients/service";
 
-export { AuthorizationClient } from "./models/authorization-client";
-export { AuthorizationCode } from "./models/authorization-code";
-export type { TAuthorizationCodeIssue, TAuthorizationCodeRecord } from "./models/authorization-code";
-export { OauthAuthorization, OauthAuthorizationResource } from "./models/oauth-authorization";
-export type { TOauthAuthorizationRecord } from "./models/oauth-authorization";
-export { OauthClient } from "./models/oauth-client";
-export type {
-  TOauthClientChange,
-  TOauthClientRecord,
-  TOauthClientView,
-  TRegisterOauthClientInput
-} from "./models/oauth-client";
-export { OauthGrantRefusalCode, OauthGrantRefusedError } from "./models/oauth-grant-refused-error";
-export { OauthIssuanceFailedError } from "./models/oauth-issuance-failed-error";
-export { OauthScopeRequest } from "./models/oauth-scope-request";
-export { PublicOauthClient } from "./models/public-oauth-client";
-export type { TPublicOauthClientRecord } from "./models/public-oauth-client";
-export { RedirectUri } from "./models/redirect-uri";
 export { registerMcpConnectionRouter } from "./router/mcp-connection-router";
 export { registerOauthRouter, registerOauthServerMetadataRouter } from "./router/oauth-router";
 export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./router/oauth-token-error";
-export type { TMcpConnectionRouterDeps, TOauthRouterDeps, TOauthServerMetadataRouterDeps } from "./router/types";
-export type {
-  TAuthorizationCodeCache,
-  TClientMetadataDocumentClient,
-  TOauthAuthorizationRow,
-  TOauthAuthorizationStore,
-  TOauthClientStore,
-  TSubjectTokenVerifier
-} from "./services/dependencies";
-export type {
-  TAuthorizeInfo,
-  TConsent,
-  TExchangedToken,
-  TIssuedTokens,
-  TListMcpConnectionsInput,
-  TMcpConnection,
-  TOauthAuthorizationService,
-  TOauthServerUrls
-} from "./services/oauth-authorization/service";
-export type { TOauthClientService, TOauthClientWithSecret } from "./services/oauth-clients/service";
+export type { TOauthAuthorizationService } from "./services/oauth-authorization/service";
+export type { TOauthClientService } from "./services/oauth-clients/service";
 
 export type TOauthServerDeps = {
   db: TDbClient;

@@ -8,8 +8,8 @@ import { emitOrgMembershipRemoved, toOrgMembershipActors } from "@app/services/o
 
 import { TGroupMembershipCleanupDALFactory, TOrphanedGroupExitActor } from "./group-membership-cleanup-dal";
 
-export const GROUP_EXIT_SWEEP_LIMIT = 5000;
-export const GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS = 3 * 60_000;
+const GROUP_EXIT_SWEEP_LIMIT = 5000;
+const GROUP_EXIT_SWEEP_STATEMENT_TIMEOUT_MS = 3 * 60_000;
 
 type TGroupExitSweepQueueDep = {
   cronJob: TCronJobFactory;
@@ -17,8 +17,6 @@ type TGroupExitSweepQueueDep = {
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findOutOfScopeUserRecipients">;
   eventEmitter: TEventEmitter;
 };
-
-export type TGroupExitSweepQueueFactory = ReturnType<typeof groupExitSweepQueueFactory>;
 
 // Backstop for events the outbox gave up on: finds actors with privileges, live PAM sessions, Agent Vault values or
 // alert recipient slots in projects they don't reach at all, and emits an org membership removal for each so the

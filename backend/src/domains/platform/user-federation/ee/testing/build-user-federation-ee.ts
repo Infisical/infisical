@@ -245,7 +245,6 @@ export const buildUserFederationEe = () => {
     metrics,
     setAbility,
     encryptFor,
-    ssoMethodService,
     orgGroups,
     addOrgAdmin,
     ldapClient,

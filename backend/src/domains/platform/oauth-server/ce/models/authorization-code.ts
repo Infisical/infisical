@@ -45,11 +45,6 @@ export class AuthorizationCode {
     return new AuthorizationCode(code, { ...record });
   }
 
-  // The S256 challenge of a verifier (RFC 7636 section 4.2).
-  static challengeFor(codeVerifier: string): string {
-    return computePkceChallenge(codeVerifier);
-  }
-
   // Also the key the code is stored under.
   get code(): string {
     return this.secret;
@@ -110,7 +105,6 @@ export class AuthorizationCode {
     clientRequiresPkce: boolean;
   }): void {
     if (this.record.clientId !== clientId) {
-      // Legacy answers this one with a plain 401, not an RFC 6749 body; clients may match on it.
       throw new AuthenticationRefusedError({ message: "Authorization code was not issued to this client" });
     }
 
@@ -125,7 +119,7 @@ export class AuthorizationCode {
           message: "Invalid PKCE code_verifier: must be 43-128 characters using only [A-Za-z0-9-._~]"
         });
       }
-      if (AuthorizationCode.challengeFor(codeVerifier) !== this.record.codeChallenge) {
+      if (computePkceChallenge(codeVerifier) !== this.record.codeChallenge) {
         throw new OauthGrantRefusedError(OauthGrantRefusalCode.InvalidGrant, "PKCE challenge mismatch.");
       }
     } else if (clientRequiresPkce) {

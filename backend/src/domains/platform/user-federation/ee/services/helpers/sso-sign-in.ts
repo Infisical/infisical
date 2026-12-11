@@ -32,7 +32,7 @@ export const assertEmailDomainOwned = async (
   verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">,
   { email, orgId }: { email: string; orgId: string }
 ): Promise<true> => {
-  if (!email.split("@")?.[1]) throw new RuleViolationError({ message: "Invalid email address" });
+  if (!email.split("@")[1]) throw new RuleViolationError({ message: "Invalid email address" });
   if (!(await verifiedEmailDomains.isEmailDomainOwnedBy({ email, orgId }))) {
     throw new RuleViolationError({
       message:

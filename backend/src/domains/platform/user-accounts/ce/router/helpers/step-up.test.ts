@@ -4,7 +4,8 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { MfaMethod } from "@app/lib/auth/actor-types";
 import { toHttpError } from "@app/server/lib/domain-errors";
 
-import { ensureFactorEnrollmentStepUpMfa, ensureStepUpMfa, MfaStepUpResource, TStepUpDeps } from "./step-up";
+import { MfaStepUpResource } from "../../models/mfa-session";
+import { ensureFactorEnrollmentStepUpMfa, ensureStepUpMfa, TStepUpDeps } from "./step-up";
 
 const USER_ID = "user-1";
 const ORG_ID = "org-1";

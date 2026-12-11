@@ -13,7 +13,6 @@ import { TSignupService } from "../services/signup/service";
 import { TUserEngagementService } from "../services/user-engagement/service";
 import { TUserService } from "../services/users/service";
 
-// What the routes need, handed in where they are mounted. Routes never read from server.services.
 export type TUserAccountsRouterDeps = {
   userService: TUserService;
   emailChangeService: TEmailChangeService;

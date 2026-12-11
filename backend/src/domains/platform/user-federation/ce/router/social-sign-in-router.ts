@@ -4,6 +4,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
+// All the any rules are disabled because passport typesense with fastify is really poor
+
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -15,7 +17,6 @@ import { z } from "zod";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import type { TOverridableEnvConfig } from "@app/domains/platform/instance-config-core/ce/module";
-// All the any rules are disabled because passport typesense with fastify is really poor
 import { recordSignInAudits } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { INFISICAL_PROVIDER_GITHUB_ACCESS_TOKEN } from "@app/lib/config/const";

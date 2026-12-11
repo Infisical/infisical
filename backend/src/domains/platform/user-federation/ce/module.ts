@@ -119,10 +119,6 @@ export class UserFederationModule {
   }
 
   start(): void {
-    if (!this.dependents.isRegistered()) {
-      throw new Error(
-        "User Federation's dependents were never registered. Call userFederation.register in createDomains before userFederation.start."
-      );
-    }
+    this.dependents.assertRegistered();
   }
 }

@@ -66,12 +66,9 @@ export class OauthTokenError extends Error {
 }
 
 const CODE_BY_REFUSAL: Record<OauthGrantRefusalCode, OauthTokenErrorCode> = {
-  [OauthGrantRefusalCode.InvalidRequest]: OauthTokenErrorCode.InvalidRequest,
   [OauthGrantRefusalCode.InvalidClient]: OauthTokenErrorCode.InvalidClient,
   [OauthGrantRefusalCode.InvalidGrant]: OauthTokenErrorCode.InvalidGrant,
-  [OauthGrantRefusalCode.UnauthorizedClient]: OauthTokenErrorCode.UnauthorizedClient,
-  [OauthGrantRefusalCode.InvalidScope]: OauthTokenErrorCode.InvalidScope,
-  [OauthGrantRefusalCode.InvalidTarget]: OauthTokenErrorCode.InvalidTarget
+  [OauthGrantRefusalCode.UnauthorizedClient]: OauthTokenErrorCode.UnauthorizedClient
 };
 
 // RFC 8693 section 2.2.2 overrides RFC 6749 for token exchange: a `subject_token` "invalid for any reason, or

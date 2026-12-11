@@ -387,7 +387,6 @@ export const buildScim = () => {
     resolutions,
     admissions: orgMembershipService.added,
     failures,
-    ownedDomains,
     seatSyncs,
     seedMember,
     seedGroup,

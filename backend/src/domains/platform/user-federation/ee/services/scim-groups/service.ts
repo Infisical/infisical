@@ -228,7 +228,7 @@ export class ScimGroupService implements TScimGroupService {
         userIds: orgMemberships.map((membership) => membership.actor.id),
         strict: false
       });
-      await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: created.name, membershipIds });
+      await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: created.name, orgMemberships });
       return { group: created, addedUserIds: added.map((user) => user.id) };
     });
 
@@ -385,7 +385,7 @@ export class ScimGroupService implements TScimGroupService {
         });
       await stores.externalGroupRoleMappingStore.renameGroup({ orgId, from: group.name, to: displayName });
     }
-    await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: stored.name, membershipIds });
+    await this.syncInvitedMemberRoles(stores, tx, { orgId, groupName: stored.name, orgMemberships });
     return stored;
   }
 
@@ -393,16 +393,18 @@ export class ScimGroupService implements TScimGroupService {
   private async syncInvitedMemberRoles(
     stores: TUserFederationEeStores,
     tx: TTransaction,
-    { orgId, groupName, membershipIds }: { orgId: string; groupName: string; membershipIds: string[] }
+    {
+      orgId,
+      groupName,
+      orgMemberships
+    }: { orgId: string; groupName: string; orgMemberships: { id: string; status: string | null }[] }
   ) {
-    if (!membershipIds.length) return;
+    const invited = orgMemberships.filter((membership) => membership.status === OrgMembershipStatus.Invited);
+    if (!invited.length) return;
     const mappings = await stores.externalGroupRoleMappingStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     const mapping = mappings.roleFor(groupName);
     if (!mapping) return;
 
-    const invited = (await this.findUserMemberships(tx, { orgId, membershipIds })).filter(
-      (membership) => membership.status === OrgMembershipStatus.Invited
-    );
     const memberships = this.membershipService.within(tx);
     const customRoleIds = new Map(mapping.roleId ? [[mapping.role, mapping.roleId]] : []);
     for (const { id: membershipId } of invited) {

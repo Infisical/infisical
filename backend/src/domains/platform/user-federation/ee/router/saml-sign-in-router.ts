@@ -4,6 +4,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
+// All the any rules are disabled because passport typesense with fastify is really poor
 import { Authenticator } from "@fastify/passport";
 import { requestContext } from "@fastify/request-context";
 import fastifySession from "@fastify/session";
@@ -12,7 +13,6 @@ import { AuthenticateOptions } from "@node-saml/passport-saml/lib/types";
 import { z } from "zod";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-// All the any rules are disabled because passport typesense with fastify is really poor
 import { recordSignInAudits, signInAuditsOf } from "@app/domains/platform/user-accounts/ce/module";
 import { SamlSso } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
