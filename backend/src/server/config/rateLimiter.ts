@@ -300,6 +300,13 @@ export const invalidateCacheLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
+export const auditLogCountLimit: RateLimitOptions = {
+  timeWindow: 60 * 1000,
+  hook: "preValidation",
+  max: 10,
+  keyGenerator: (req) => req.realIp
+};
+
 // Each request calls the organization's AI model, which bills the organization's own AI account
 export const aiPromptLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
