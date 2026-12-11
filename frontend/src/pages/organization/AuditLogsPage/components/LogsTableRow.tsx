@@ -1,5 +1,6 @@
 import { ChevronRight, InfoIcon } from "lucide-react";
 
+import { RelativeTime } from "@app/components/utilities/RelativeTime";
 import {
   Badge,
   ButtonGroup,
@@ -17,6 +18,7 @@ type Props = {
   auditLog: AuditLog;
   rowNumber: number;
   timezone: Timezone;
+  relativeTimestamp?: boolean;
   onClick: (auditLog: AuditLog) => void;
 };
 
@@ -50,7 +52,13 @@ const Tag = ({ label, value }: TagProps) => {
   );
 };
 
-export const LogsTableRow = ({ auditLog, rowNumber, timezone, onClick }: Props) => {
+export const LogsTableRow = ({
+  auditLog,
+  rowNumber,
+  timezone,
+  relativeTimestamp,
+  onClick
+}: Props) => {
   return (
     <TableRow
       role="button"
@@ -61,7 +69,13 @@ export const LogsTableRow = ({ auditLog, rowNumber, timezone, onClick }: Props) 
       }}
     >
       <TableCell className="text-muted">{rowNumber}</TableCell>
-      <TableCell>{formatDateTime({ timestamp: auditLog.createdAt, timezone })}</TableCell>
+      <TableCell>
+        {relativeTimestamp ? (
+          <RelativeTime date={auditLog.createdAt} timezone={timezone} />
+        ) : (
+          formatDateTime({ timestamp: auditLog.createdAt, timezone })
+        )}
+      </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Tag label="event" value={auditLog.event.type} />

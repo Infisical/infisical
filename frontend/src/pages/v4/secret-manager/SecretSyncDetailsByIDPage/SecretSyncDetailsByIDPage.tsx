@@ -32,6 +32,7 @@ import type { Actor, AuditLog } from "@app/hooks/api/auditLogs/types";
 import { SecretSync, SecretSyncStatus } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { RelativeTime } from "@app/pages/v4/components/relative-time";
 
 import { Dash } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
@@ -100,7 +101,11 @@ const logColumns: DataTableColumn<AuditLog>[] = [
     id: "time",
     header: "Time",
     width: 200,
-    render: (log) => <Meta>{formatDateTime(log.createdAt)}</Meta>
+    render: (log) => (
+      <Meta>
+        <RelativeTime date={log.createdAt} />
+      </Meta>
+    )
   },
   {
     id: "event",
@@ -270,7 +275,7 @@ const SyncDetails = ({
     ["Auto-sync", enabledText(sync.isAutoSyncEnabled)],
     [
       "Last synced",
-      sync.lastSyncedAt ? formatDateTime(String(sync.lastSyncedAt)) : <Dash key="last" />
+      sync.lastSyncedAt ? <RelativeTime key="last" date={sync.lastSyncedAt} /> : <Dash key="last" />
     ],
     ...(failure
       ? [

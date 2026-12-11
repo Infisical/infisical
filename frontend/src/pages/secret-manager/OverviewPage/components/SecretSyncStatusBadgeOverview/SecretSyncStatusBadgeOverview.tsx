@@ -3,6 +3,7 @@ import { useParams } from "@tanstack/react-router";
 import { AlertTriangleIcon, CheckIcon, RefreshCwIcon } from "lucide-react";
 
 import { SecretSyncStatusBadge } from "@app/components/secret-syncs";
+import { RelativeTime } from "@app/components/utilities/RelativeTime";
 import {
   Badge,
   Popover,
@@ -60,7 +61,11 @@ export const SecretSyncStatusBadgeOverview = ({ environmentSlugs }: Props) => {
     );
     const failed = filteredSyncs.filter((s) => s.syncStatus === SecretSyncStatus.Failed);
     const succeeded = filteredSyncs.filter((s) => s.syncStatus === SecretSyncStatus.Succeeded);
-    return { runningSyncs: running, failedSyncs: failed, succeededSyncs: succeeded };
+    return {
+      runningSyncs: running,
+      failedSyncs: failed,
+      succeededSyncs: succeeded
+    };
   }, [filteredSyncs]);
 
   const badgeState = useMemo((): BadgeState | null => {
@@ -126,6 +131,9 @@ export const SecretSyncStatusBadgeOverview = ({ environmentSlugs }: Props) => {
               <TableHead className="w-[85%] shadow-[inset_0_-1px_0_var(--color-border)]">
                 Name
               </TableHead>
+              <TableHead className="whitespace-nowrap shadow-[inset_0_-1px_0_var(--color-border)]">
+                Last Synced
+              </TableHead>
               <TableHead className="shadow-[inset_0_-1px_0_var(--color-border)]">Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -154,12 +162,14 @@ export const SecretSyncStatusBadgeOverview = ({ environmentSlugs }: Props) => {
                     </RowLink>
                   </div>
                 </TableCell>
+                <TableCell className="whitespace-nowrap text-muted">
+                  {sync.lastSyncedAt ? <RelativeTime date={sync.lastSyncedAt} /> : "-"}
+                </TableCell>
                 <TableCell>
                   {sync.syncStatus && (
                     <span data-row-interactive>
                       <SecretSyncStatusBadge
                         status={sync.syncStatus}
-                        lastSyncedAt={sync.lastSyncedAt}
                         lastSyncMessage={sync.lastSyncMessage}
                       />
                     </span>
