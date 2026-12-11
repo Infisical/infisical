@@ -79,19 +79,22 @@ export const assertCertificateQuota = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   orgId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  /** Set when the certificate holds names besides commonName and altNames (more than one CN). */
+  hasWildcard?: boolean;
   // quotaOrgId is the scope the cache is keyed on: the tree root, or PKI_INSTANCE_QUOTA_SCOPE when the
   // caps count the whole instance. Callers must pass it back to recordNewCertificateQuotaKey rather
   // than their own orgId.
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const quotaKey = buildCertificateQuotaKey({ commonName, altNames });
-  const isWildcard = certificateHasWildcard({ commonName, altNames });
+  const isWildcard = hasWildcard ?? certificateHasWildcard({ commonName, altNames });
   const plan = await deps.licenseService.getPlan(orgId);
   const unlimited = { quotaKey, isNewQuotaKey: false, quotaOrgId: orgId, isWildcard };
 
@@ -149,16 +152,18 @@ export const assertCertificateQuotaForProject = async ({
   commonName,
   altNames,
   deps,
-  isApprovedRequest = false
+  isApprovedRequest = false,
+  hasWildcard
 }: {
   projectId: string;
   commonName?: string | null;
   altNames?: string | null;
   deps: TCertificateQuotaDeps;
   isApprovedRequest?: boolean;
+  hasWildcard?: boolean;
 }): Promise<{ quotaKey: string; isNewQuotaKey: boolean; quotaOrgId: string; isWildcard: boolean }> => {
   const project = await deps.projectDAL.findById(projectId);
   if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
 
-  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest });
+  return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest, hasWildcard });
 };

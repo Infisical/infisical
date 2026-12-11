@@ -36,7 +36,10 @@ import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-
 import { TPowerDnsConnection } from "@app/services/app-connection/powerdns/powerdns-connection-types";
 import { TRfc2136Connection } from "@app/services/app-connection/rfc2136/rfc2136-connection-types";
 import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
+import { toAsciiSans } from "@app/services/certificate-common/certificate-idn-fns";
 import { toX509Certificate } from "@app/services/certificate-common/certificate-parse-utils";
 import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -54,7 +57,8 @@ import {
   CertKeyAlgorithm,
   CertKeyUsage,
   CertStatus,
-  CrlReason
+  CrlReason,
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
@@ -439,6 +443,70 @@ const registerSsrfSafeAcmeInterceptor = () =>
       ...(getConfig().SAFE_REQUEST_FORCE_DIRECT_EGRESS && { proxy: false as const })
     };
   });
+
+/**
+ * The CSR for an ACME order Infisical generates the key for. Subject values are written exactly as
+ * given (C as PrintableString, the rest as UTF8String), and SANs keep their types so the CA decides
+ * whether it accepts each one. The common name is added as a SAN when no SAN carries it.
+ */
+export const createAcmeOrderCsr = async ({
+  keys,
+  signingAlgorithm,
+  commonName,
+  altNames,
+  organization,
+  organizationalUnit,
+  country,
+  state,
+  locality
+}: {
+  keys: CryptoKeyPair;
+  signingAlgorithm: Algorithm;
+  commonName?: string | null;
+  altNames: TAltNameEntry[];
+  organization?: string | null;
+  organizationalUnit?: string | null;
+  country?: string | null;
+  state?: string | null;
+  locality?: string | null;
+}): Promise<string> => {
+  const sans = [...altNames];
+  if (commonName) {
+    // The SANs are already in punycode, so the common name is compared and added in that form.
+    const [commonNameSan] = toAsciiSans([
+      {
+        type: net.isIP(commonName)
+          ? CertSubjectAlternativeNameType.IP_ADDRESS
+          : CertSubjectAlternativeNameType.DNS_NAME,
+        value: commonName
+      }
+    ]);
+    if (!sans.some((san) => san.value === commonNameSan.value)) sans.unshift(commonNameSan);
+  }
+
+  const subject: x509.JsonAttributeAndObjectValue[] = [];
+  const pushAttribute = (type: string, value: string | null | undefined, isPrintable = false) => {
+    if (value) subject.push({ [type]: [isPrintable ? { printableString: value } : { utf8String: value }] });
+  };
+  pushAttribute("CN", commonName);
+  pushAttribute("C", country, true);
+  pushAttribute("ST", state);
+  pushAttribute("L", locality);
+  pushAttribute("O", organization);
+  pushAttribute("OU", organizationalUnit);
+
+  const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+    keys,
+    signingAlgorithm,
+    name: new x509.Name(subject),
+    extensions: [
+      // eslint-disable-next-line no-bitwise
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature | x509.KeyUsageFlags.keyEncipherment),
+      new x509.SubjectAlternativeNameExtension(toAltNameMappings(sans))
+    ]
+  });
+  return csr.toString("pem");
+};
 
 export const executeAcmeOrder = async (
   {

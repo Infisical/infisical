@@ -30,8 +30,10 @@ import {
   getCrlNumber,
   keyAlgorithmToAlgCfg,
   keyAlgorithmToDefaultSignatureAlgorithm,
+  normalizeSubjectValue,
   rebuildCaCrl,
   rebuildCaCrlAfterChange,
+  retypeSubjectName,
   signatureAlgorithmToAlgCfg
 } from "./certificate-authority-fns";
 
@@ -300,7 +302,7 @@ describe("buildCrlDistributionPointUrls", () => {
 describe("createDistinguishedName", () => {
   it("should build a DN with only the standard attributes", () => {
     const dn = createDistinguishedName({ commonName: "example.com", organization: "Acme" });
-    expect(dn).toBe("O=Acme, CN=example.com");
+    expect(dn.toString()).toBe("O=Acme, CN=example.com");
   });
 
   it("should encode the domain component chain root first, ahead of the other attributes", () => {
@@ -308,7 +310,7 @@ describe("createDistinguishedName", () => {
       commonName: "auth-AD-MANAGER02-CA",
       domainComponents: ["app", "example", "auth"]
     });
-    expect(dn).toBe("DC=auth, DC=example, DC=app, CN=auth-AD-MANAGER02-CA");
+    expect(dn.toString()).toBe("DC=auth, DC=example, DC=app, CN=auth-AD-MANAGER02-CA");
   });
 
   it("should skip empty domain component values", () => {
@@ -316,20 +318,144 @@ describe("createDistinguishedName", () => {
       commonName: "host",
       domainComponents: ["app", "", "auth"]
     });
-    expect(dn).toBe("DC=auth, DC=app, CN=host");
+    expect(dn.toString()).toBe("DC=auth, DC=app, CN=host");
   });
 
   it("should omit DC RDNs when no domain components are provided", () => {
     const dn = createDistinguishedName({ commonName: "host" });
-    expect(dn).toBe("CN=host");
+    expect(dn.toString()).toBe("CN=host");
   });
 
   it("should keep a value starting with # literal instead of decoding it as DER", () => {
     const hexDerOfWildcard = "#0c0d2a2e6578616d706c652e636f6d";
     const dn = createDistinguishedName({ commonName: hexDerOfWildcard, organization: "#Acme" });
-    const encoded = new x509.Name(new x509.Name(dn).toArrayBuffer());
+    const encoded = new x509.Name(dn.toArrayBuffer());
     expect(encoded.getField("CN")).toEqual([hexDerOfWildcard]);
     expect(encoded.getField("O")).toEqual(["#Acme"]);
+  });
+});
+
+describe("createDistinguishedName encoding", () => {
+  // The encoding signing used before: the DN text createDistinguishedName returned, parsed again.
+  const legacyEncoding = (parts: Record<string, string>) => {
+    const jsonName = Object.entries(parts).map(([type, value]) => ({
+      [type]: [value.startsWith("#") ? `\\${value}` : value]
+    }));
+    return Buffer.from(new x509.Name(new x509.Name(jsonName).toString()).toArrayBuffer()).toString("hex");
+  };
+  const encode = (name: x509.Name) => Buffer.from(name.toArrayBuffer()).toString("hex");
+
+  it.each([
+    [{ CN: "api.example.com" }, { commonName: "api.example.com" }],
+    [
+      { O: "Acme, Inc.", CN: "host" },
+      { organization: "Acme, Inc.", commonName: "host" }
+    ],
+    [
+      { O: "Acme\\, Inc.", CN: "host" },
+      { organization: "Acme\\, Inc.", commonName: "host" }
+    ],
+    [
+      { O: '"Acme, Inc."', CN: "host" },
+      { organization: '"Acme, Inc."', commonName: "host" }
+    ],
+    [
+      { O: "Société Générale", CN: "host" },
+      { organization: "Société Générale", commonName: "host" }
+    ],
+    [
+      { C: "US", ST: "California", L: "San Francisco" },
+      { country: "US", province: "California", locality: "San Francisco" }
+    ],
+    [
+      { DC: "com", CN: "host" },
+      { domainComponents: ["com"], commonName: "host" }
+    ],
+    [
+      { OU: "a+b=c;d<e>", CN: "host" },
+      { ou: "a+b=c;d<e>", commonName: "host" }
+    ]
+  ])("encodes ordinary values as signing did before (%o)", (legacyParts, parts) => {
+    expect(encode(createDistinguishedName(parts))).toBe(legacyEncoding(legacyParts));
+  });
+
+  it("keeps an escaped payload inside one attribute instead of adding a second common name", () => {
+    const name = new x509.Name(
+      createDistinguishedName({
+        organization: "Org\\0a\\0aCN=#0c0d2a2e6578616d706c652e636f6d",
+        commonName: "host"
+      }).toArrayBuffer()
+    );
+
+    expect(name.getField("CN")).toEqual(["host"]);
+    expect(name.getField("O")).toEqual(["Org\n\nCN=#0c0d2a2e6578616d706c652e636f6d"]);
+  });
+
+  it("signs a quoted section once, as the policy checks it", () => {
+    const name = createDistinguishedName({ commonName: 'workload-"admin.example.test"' });
+
+    expect(name.getField("CN")).toEqual(["admin.example.test"]);
+    expect(normalizeSubjectValue('workload-"admin.example.test"')).toBe("admin.example.test");
+  });
+
+  it("checks a value with an empty quoted section as sent, since x509 can't read it", () => {
+    expect(normalizeSubjectValue('a""b')).toBe('a""b');
+  });
+
+  it("refuses a non-ASCII domain component, which IA5String can't carry", () => {
+    expect(() => createDistinguishedName({ commonName: "host", domainComponents: ["bücher"] })).toThrow(
+      BadRequestError
+    );
+  });
+});
+
+describe("retypeSubjectName", () => {
+  it("encodes a CSR subject as parsing its DN text did, without reading the values again", async () => {
+    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const subject = new x509.Name([
+      { "2.5.4.10": [{ utf8String: "Acme, Inc." }] },
+      { "2.5.4.11": [{ utf8String: "Société" }] },
+      { "2.5.4.3": [{ utf8String: "api.example.com" }] }
+    ]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name: subject,
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+
+    const retyped = retypeSubjectName(csr.subjectName);
+
+    expect(Buffer.from(retyped.toArrayBuffer()).toString("hex")).toBe(
+      Buffer.from(new x509.Name(csr.subject).toArrayBuffer()).toString("hex")
+    );
+  });
+
+  it("keeps a quoted value as the CSR encodes it", async () => {
+    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+      name: new x509.Name([{ "2.5.4.3": [{ utf8String: 'workload-"admin.example.test"' }] }]),
+      keys,
+      signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+    });
+
+    expect(retypeSubjectName(csr.subjectName).getField("CN")).toEqual(['workload-"admin.example.test"']);
+  });
+
+  it("refuses a non-ASCII domain component but not a non-ASCII email address attribute", async () => {
+    const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const csrWith = (attribute: string, value: string) =>
+      x509.Pkcs10CertificateRequestGenerator.create({
+        name: new x509.Name([{ [attribute]: [{ utf8String: value }] }]),
+        keys,
+        signingAlgorithm: { name: "ECDSA", hash: "SHA-256" }
+      });
+
+    const emailCsr = await csrWith("1.2.840.113549.1.9.1", "josé@example.com");
+    expect(() => retypeSubjectName(emailCsr.subjectName)).not.toThrow();
+    const dcCsr = await csrWith("0.9.2342.19200300.100.1.25", "bücher");
+    expect(() => retypeSubjectName(dcCsr.subjectName)).toThrow(
+      "The domain component 'bücher' has non-ASCII characters, which a certificate can't carry. Issue the certificate again with it in punycode: 'xn--bcher-kva'."
+    );
   });
 });
 
@@ -359,9 +485,9 @@ describe("extractDnParts", () => {
 
   it("should round-trip a chain through createDistinguishedName", () => {
     const domainComponents = ["corp", "example", "com"];
-    expect(parse(createDistinguishedName({ commonName: "host", domainComponents })).domainComponents).toEqual(
-      domainComponents
-    );
+    expect(
+      parse(createDistinguishedName({ commonName: "host", domainComponents }).toString()).domainComponents
+    ).toEqual(domainComponents);
   });
 
   it("should leave domain components undefined when the DN carries none", () => {
@@ -1064,7 +1190,7 @@ describe("getActiveCaCertificate", () => {
     locality: "Example City",
     province: "Example State",
     country: "DE"
-  });
+  }).toString();
 
   let caCert: x509.X509Certificate;
   let caKeys: CryptoKeyPair;

@@ -17,6 +17,7 @@ import {
   createAdcsHttpClient,
   getAzureADCSConnectionCredentials
 } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   CaOrderOutcomeUnknownError,
@@ -38,7 +39,7 @@ import {
   CertKeyAlgorithm,
   CertKeyUsage,
   CertStatus,
-  TAltNameType
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { TPkiSubscriberProperties } from "@app/services/pki-subscriber/pki-subscriber-types";
@@ -56,7 +57,12 @@ import {
   externalCaNotSavedError,
   isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { importKeyPairFromPrivateKeyPem, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import {
+  createDistinguishedName,
+  importKeyPairFromPrivateKeyPem,
+  keyAlgorithmToAlgCfg,
+  toValidMicrosoftCaCommonName
+} from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TAzureAdCsCertificateAuthority,
@@ -155,21 +161,7 @@ type AzureCertificateResponse = {
 };
 
 const buildSubjectDN = (commonName: string, properties?: TPkiSubscriberProperties): string => {
-  // Validate and sanitize common name - it's required and cannot be empty
-  if (!commonName || !commonName.trim()) {
-    throw new BadRequestError({ message: "Common Name is required and cannot be empty" });
-  }
-
-  const trimmedCN = commonName.trim();
-
-  const invalidCharsRegex = new RE2("[,=+<>#;\\\\\\]]");
-  if (invalidCharsRegex.test(trimmedCN)) {
-    throw new BadRequestError({
-      message: "Common Name contains invalid characters: , = + < > # ; \\ ]"
-    });
-  }
-
-  let subject = `CN=${trimmedCN}`;
+  let subject = `CN=${toValidMicrosoftCaCommonName(commonName)}`;
 
   const validateComponent = (value: string | undefined, componentName: string): string | null => {
     if (!value || typeof value !== "string") return null;
@@ -1153,7 +1145,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
     caId: string;
     profileId?: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
@@ -1239,18 +1231,14 @@ export const AzureAdCsCertificateAuthorityFns = ({
       alg = keyAlgorithmToAlgCfg(keyAlgorithm);
     }
 
-    const subjectDN = buildSubjectDN(commonName);
-
-    let sanExtension = "";
-    if (altNames && altNames.length > 0) {
-      sanExtension = altNames.join(",");
-    }
+    const validCommonName = toValidMicrosoftCaCommonName(commonName);
 
     let skLeaf = resume?.privateKey;
-    let csrPem: string;
+    let csrPem = "";
     if (csr) {
       csrPem = new x509.Pkcs10CertificateRequest(csr).toString("pem");
-    } else {
+    } else if (!resume?.requestId) {
+      // An order Azure AD CS already accepted is only retrieved, so its CSR isn't built again.
       const leafKeys = skLeaf
         ? await importKeyPairFromPrivateKeyPem(skLeaf, alg)
         : await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
@@ -1258,16 +1246,11 @@ export const AzureAdCsCertificateAuthorityFns = ({
       skLeaf = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
 
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
-        name: subjectDN,
+        name: createDistinguishedName({ commonName: validCommonName }),
         keys: leafKeys,
         signingAlgorithm: alg,
-        ...(sanExtension && {
-          extensions: [
-            new x509.SubjectAlternativeNameExtension(
-              altNames.map((name) => ({ type: "dns" as TAltNameType, value: name })),
-              false
-            )
-          ]
+        ...(altNames.length > 0 && {
+          extensions: [new x509.SubjectAlternativeNameExtension(toAltNameMappings(altNames), false)]
         })
       });
 
@@ -1314,8 +1297,6 @@ export const AzureAdCsCertificateAuthorityFns = ({
       csr: csrPem,
       template: templateInput,
       attributes: {
-        subject: subjectDN,
-        ...(sanExtension && { subjectAlternativeName: sanExtension }),
         ...(validityPeriod && { validityPeriod })
       }
     };
@@ -1438,7 +1419,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
           projectId: ca.projectId,
           friendlyName: parsedFields.commonName ?? commonName,
           commonName: parsedFields.commonName ?? commonName,
-          altNames: parsedFields.altNames ?? altNames.join(","),
+          altNames: parsedFields.altNames ?? altNames.map((san) => san.value).join(","),
           keyUsages: parsedFields.keyUsages ?? keyUsages,
           extendedKeyUsages: parsedFields.extendedKeyUsages ?? extendedKeyUsages,
           keyAlgorithm: parsedFields.keyAlgorithm ?? keyAlgorithm,

@@ -1,6 +1,6 @@
 /* eslint-disable no-nested-ternary */
 import { AsnConvert } from "@peculiar/asn1-schema";
-import { CRLNumber, id_ce_cRLNumber } from "@peculiar/asn1-x509";
+import { AttributeValue, CRLNumber, id_ce_cRLNumber, Name as AsnName } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
@@ -25,7 +25,9 @@ import { ExecutionError, isLockHeldByAnotherOwner } from "@app/lib/red-lock";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 
-import { CERT_CLOCK_SKEW_MS } from "../certificate-common/certificate-constants";
+import { CERT_CLOCK_SKEW_MS, CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
+import type { TAltNameEntry } from "../certificate-common/certificate-constants";
+import { hasNonAscii, nonAsciiDomainComponentError } from "../certificate-common/certificate-idn-fns";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import {
   ECDSA_SIGNATURE_ALGORITHMS,
@@ -97,11 +99,33 @@ export const assertCaInProfileProject = (ca: { projectId: string }, profile: { p
 const escapeLeadingHash = (value: string) => (value.startsWith("#") ? `\\${value}` : value);
 
 /**
- * Create an RFC 4514 Distinguished Name string from parts.
- * Uses x509 library's Name class for escaping, except a leading # that escapeLeadingHash handles.
+ * The value a subject attribute built by createDistinguishedName is signed as: x509.Name keeps only
+ * the first "..." section and unescapes \0a, \0d, \0g and \X. Certificate policies check this form
+ * as well as the value as sent.
  */
-export const createDistinguishedName = (parts: TDNParts) => {
-  // Build JSON array for x509.Name - the library handles RFC 4514 escaping apart from a leading #
+export const normalizeSubjectValue = (value: string): string => {
+  try {
+    return new x509.Name([{ CN: [escapeLeadingHash(value)] }]).getField("CN")[0];
+  } catch {
+    // x509.Name throws on an empty quoted section (""). Such a value can't be built into a subject,
+    // and a CSR's own value is signed as decoded, so the value as sent is the only form to check.
+    return value;
+  }
+};
+
+// IA5String keeps only the low byte of each character, so "Ī" would be written as "*".
+const assertDomainComponentAscii = (value: string) => {
+  if (hasNonAscii(value)) {
+    throw nonAsciiDomainComponentError(value);
+  }
+};
+
+/**
+ * Builds the subject from parts. x509.Name reads each value once (see normalizeSubjectValue) and
+ * stores it typed, so never turn the result into text and parse it back for signing, which would
+ * read the values a second time.
+ */
+export const createDistinguishedName = (parts: TDNParts): x509.Name => {
   const jsonName: Array<{ [type: string]: string[] }> = [];
   const push = (type: string, value: string) => jsonName.push({ [type]: [escapeLeadingHash(value)] });
 
@@ -117,9 +141,61 @@ export const createDistinguishedName = (parts: TDNParts) => {
   if (parts.commonName) push("CN", parts.commonName);
   if (parts.locality) push("L", parts.locality);
 
-  // Create Name object from JSON and convert to properly escaped string
   const name = new x509.Name(jsonName);
-  return name.toString();
+  name.getField("DC").forEach(assertDomainComponentAscii);
+  return name;
+};
+
+// AD CS and Azure AD CS build the subject from the common name alone.
+export const toValidMicrosoftCaCommonName = (commonName: string): string => {
+  if (!commonName || !commonName.trim()) {
+    throw new BadRequestError({ message: "Common Name is required and cannot be empty" });
+  }
+
+  const trimmedCN = commonName.trim();
+
+  const invalidCharsRegex = new RE2("[,=+<>#;\\\\\\]]");
+  if (invalidCharsRegex.test(trimmedCN)) {
+    throw new BadRequestError({
+      message: "Common Name contains invalid characters: , = + < > # ; \\ ]"
+    });
+  }
+
+  return trimmedCN;
+};
+
+// The common name DigiCert and GoDaddy order with: the request's, or the first DNS SAN.
+export const getOrderCommonName = (commonName: string | undefined, altNames: TAltNameEntry[]): string =>
+  commonName?.trim() ||
+  altNames.find((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && san.value.trim())?.value.trim() ||
+  "";
+
+const DOMAIN_COMPONENT_RDN_KEYS = new Set(["DC", "0.9.2342.19200300.100.1.25"]);
+
+const EMAIL_ADDRESS_OID = "1.2.840.113549.1.9.1";
+
+/**
+ * A CSR's own subject, re-encoded with the string types x509.Name picks for text, as signing the
+ * subject's DN text used to produce, but without reading the decoded values a second time.
+ */
+export const retypeSubjectName = (name: x509.Name): x509.Name => {
+  const asnName = AsnConvert.parse(name.toArrayBuffer(), AsnName);
+  for (const rdn of asnName) {
+    for (const attribute of rdn) {
+      if (!attribute.value.anyValue) {
+        const value = attribute.value.toString();
+        if (DOMAIN_COMPONENT_RDN_KEYS.has(attribute.type) || attribute.type === EMAIL_ADDRESS_OID) {
+          if (DOMAIN_COMPONENT_RDN_KEYS.has(attribute.type)) assertDomainComponentAscii(value);
+          attribute.value = new AttributeValue({ ia5String: value });
+        } else {
+          attribute.value = new AttributeValue(
+            x509.Name.isPrintableString(value) ? { printableString: value } : { utf8String: value }
+          );
+        }
+      }
+    }
+  }
+  return new x509.Name(asnName);
 };
 
 /**
@@ -131,8 +207,6 @@ const getNameField = (name: x509.Name, field: string): string | undefined => {
   const values = name.getField(field);
   return values.length > 0 ? values[values.length - 1] : undefined;
 };
-
-const DOMAIN_COMPONENT_RDN_KEYS = new Set(["DC", "0.9.2342.19200300.100.1.25"]);
 
 /**
  * Reads a DC chain into display order, most specific component first. An RDNSequence is encoded

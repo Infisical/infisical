@@ -2,6 +2,7 @@ import * as x509 from "@peculiar/x509";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 
 import { CaType } from "../certificate-authority/certificate-authority-enums";
+import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
 import { TCertificateRequest, TPolicyValidationOptions } from "../certificate-policy/certificate-policy-types";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
@@ -11,6 +12,7 @@ import {
   certificateApprovalServiceFactory,
   TIssueCertificateFromApprovedRequestDeps
 } from "./certificate-approval-fns";
+import { TAltNameEntry } from "./certificate-v3-types";
 
 vi.mock("../certificate-common/certificate-issuance-utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../certificate-common/certificate-issuance-utils")>()),
@@ -88,8 +90,9 @@ describe("certificateApprovalService issuing an approved request", () => {
 
   const signInput = () =>
     deps.internalCaService.signCertFromCa.mock.calls[0][0] as {
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       altNames?: string;
+      altNameEntries?: TAltNameEntry[];
       ttl: string;
       notBefore?: string;
       notAfter?: string;
@@ -135,8 +138,12 @@ describe("certificateApprovalService issuing an approved request", () => {
       })
     );
 
-    expect(signInput().subjectOverride).toBe(`CN=${AD_NAME}`);
-    expect(signInput().altNames).toBe(AD_NAME);
+    expect(signInput().subjectOverride?.toString()).toBe(`CN=${AD_NAME}`);
+    expect(signInput().altNameEntries).toEqual([{ type: CertSubjectAlternativeNameType.DNS_NAME, value: AD_NAME }]);
+    const validationOptions = deps.certificatePolicyService.validateCertificateRequest.mock.calls[0][2] as
+      | TPolicyValidationOptions
+      | undefined;
+    expect(validationOptions?.encodedNames).toBeUndefined();
   });
 
   test("signs the extensions policy validation returns, which carry the issuer's", async () => {
@@ -178,7 +185,7 @@ describe("certificateApprovalService issuing an approved request", () => {
     expect(deps.certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
       "policy-id",
       expect.anything(),
-      { issuerAddedExtensions: [sidExtension] }
+      expect.objectContaining({ issuerAddedExtensions: [sidExtension] })
     );
   });
 
@@ -608,8 +615,9 @@ describe("certificateApprovalService issuing an approved request", () => {
       })
     );
 
-    expect(signInput().subjectOverride).toContain("CN=service.example.com");
+    expect(signInput().subjectOverride?.toString()).toContain("CN=service.example.com");
     expect(signInput().altNames).toBeUndefined();
+    expect(signInput().altNameEntries).toBeUndefined();
   });
 });
 

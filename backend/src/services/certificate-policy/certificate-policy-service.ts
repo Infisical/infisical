@@ -17,7 +17,9 @@ import { findTemplatePolicyProblem } from "@app/ee/services/microsoft-autoenroll
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { groupBy } from "@app/lib/fn";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { normalizeSubjectValue } from "@app/services/certificate-authority/certificate-authority-fns";
 
 import {
   CertPolicyState,
@@ -37,6 +39,7 @@ import {
   TCustomExtensionRule,
   validateCustomExtensionValue
 } from "../certificate-common/certificate-extension-fns";
+import { toAsciiSanPattern } from "../certificate-common/certificate-idn-fns";
 import { assertPkiResourceInActorOrg } from "../certificate-common/pki-org-scope-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TCertificatePolicyDALFactory } from "./certificate-policy-dal";
@@ -52,6 +55,8 @@ import {
   quotePolicyValues,
   isDomainComponentRule,
   isWildcardPattern,
+  matchesIpSanPattern,
+  matchesNamePattern,
   matchesNormalizedPattern,
   matchesSanRuleValue,
   normalizeUriForComparison,
@@ -87,6 +92,17 @@ const findDuplicates = (values: string[]): string[] => {
 };
 
 const NON_PRINTABLE_ASCII_REGEX = new RE2(/[^\x20-\x7E]/);
+
+// A subject value is checked as sent and in each form a CA can sign it in: interpreted the way
+// x509.Name reads text, and for the common name also trimmed, as AD CS and Azure AD CS trim it.
+const subjectValueForms = (type: string, value: string, isSubjectSigned?: boolean): string[] => {
+  if (isSubjectSigned) return [value];
+  const signed = normalizeSubjectValue(value);
+  return [...new Set([value, signed, ...(type === CertSubjectAttributeType.COMMON_NAME ? [signed.trim()] : [])])];
+};
+
+const describeSubjectValue = (value: string, form: string): string =>
+  form === value ? `'${value}'` : `'${value}' (signed as '${form}')`;
 
 export const certificatePolicyServiceFactory = ({
   certificatePolicyDAL,
@@ -318,32 +334,6 @@ export const certificatePolicyServiceFactory = ({
     }
   };
 
-  const validateValueAgainstConstraints = (
-    value: string,
-    allowedValues: string[],
-    fieldName: string,
-    isUri = false
-  ): { isValid: boolean; error?: string } => {
-    if (!allowedValues || allowedValues.length === 0) {
-      return { isValid: true };
-    }
-
-    const normalize = (input: string): string => (isUri ? normalizeUriForComparison(input) : input.toLowerCase());
-    const hasWildcards = allowedValues.some(isWildcardPattern);
-    const normalizedValue = normalize(value);
-
-    for (const allowedValue of allowedValues) {
-      if (matchesNormalizedPattern(normalizedValue, normalize(allowedValue))) {
-        return { isValid: true };
-      }
-    }
-
-    return {
-      isValid: false,
-      error: describeValueNotAllowed({ fieldName, value, allowedValues, hasPatterns: hasWildcards })
-    };
-  };
-
   const describeAllowedTypes = (label: string, allowed: string[]): string =>
     allowed.length > 0 ? `Allowed ${label}: ${[...new Set(allowed)].join(", ")}` : `The policy allows no ${label}`;
 
@@ -356,7 +346,8 @@ export const certificatePolicyServiceFactory = ({
     const warnings: string[] = [];
     let ttlExceedsMax = false;
 
-    // Validate subject attributes
+    // Validate subject attributes. Every value of every attribute is checked, from the request and
+    // from what a CSR or certificate encodes, each as sent and in the form it is signed in.
     const subjectPolicies = template.subject;
     const requestAttributes = new Map<string, string>();
     if (request.commonName) requestAttributes.set(CertSubjectAttributeType.COMMON_NAME, request.commonName);
@@ -369,10 +360,23 @@ export const certificatePolicyServiceFactory = ({
     if (request.state) requestAttributes.set(CertSubjectAttributeType.STATE, request.state);
     if (request.locality) requestAttributes.set(CertSubjectAttributeType.LOCALITY, request.locality);
 
+    const subjectValues = new Map<string, Set<string>>();
+    const addSubjectValue = (type: string, value: string) => {
+      const values = subjectValues.get(type) ?? new Set<string>();
+      values.add(value);
+      subjectValues.set(type, values);
+    };
+    requestAttributes.forEach((value, type) => addSubjectValue(type, value));
+    options?.encodedNames?.subjectAttributes.forEach(({ type, value }) => {
+      if (value) addSubjectValue(type, value);
+    });
+
     if (subjectPolicies) {
       const singleValuedPolicies = subjectPolicies.filter((attrPolicy) => !isDomainComponentRule(attrPolicy));
       for (const attrPolicy of singleValuedPolicies) {
         const requestValue = requestAttributes.get(attrPolicy.type);
+        const matchesAny = (form: string, patterns: string[]) =>
+          patterns.some((pattern) => matchesNormalizedPattern(form.toLowerCase(), pattern.toLowerCase()));
 
         if (!options?.skipRequired && attrPolicy.required && attrPolicy.required.length > 0) {
           if (!requestValue) {
@@ -380,55 +384,47 @@ export const certificatePolicyServiceFactory = ({
               `The request is missing the required ${attrPolicy.type} attribute. The policy requires a value matching: ${quotePolicyValues(attrPolicy.required)}`
             );
           } else {
-            const hasMatchingRequired = attrPolicy.required.some((requiredValue) => {
-              const validation = validateValueAgainstConstraints(requestValue, [requiredValue], attrPolicy.type);
-              return validation.isValid;
-            });
-            if (!hasMatchingRequired) {
+            const unmatchedForm = subjectValueForms(attrPolicy.type, requestValue, options?.isSubjectSigned).find(
+              (form) => !matchesAny(form, attrPolicy.required!)
+            );
+            if (unmatchedForm !== undefined) {
               errors.push(
-                `${attrPolicy.type} value '${requestValue}' does not match any required patterns: ${quotePolicyValues(attrPolicy.required)}`
+                `${attrPolicy.type} value ${describeSubjectValue(requestValue, unmatchedForm)} does not match any required patterns: ${quotePolicyValues(attrPolicy.required)}`
               );
             }
           }
         }
 
-        if (requestValue) {
-          let isValueDenied = false;
-          if (attrPolicy.denied && attrPolicy.denied.length > 0) {
-            const validation = validateValueAgainstConstraints(requestValue, attrPolicy.denied, attrPolicy.type);
-            if (validation.isValid) {
+        for (const value of subjectValues.get(attrPolicy.type) ?? []) {
+          const forms = subjectValueForms(attrPolicy.type, value, options?.isSubjectSigned);
+          const deniedForm =
+            attrPolicy.denied && attrPolicy.denied.length > 0
+              ? forms.find((form) => matchesAny(form, attrPolicy.denied!))
+              : undefined;
+          if (deniedForm !== undefined) {
+            errors.push(
+              `${attrPolicy.type} value ${describeSubjectValue(value, deniedForm)} is denied by the policy. Denied values: ${quotePolicyValues(attrPolicy.denied!)}`
+            );
+          } else if (attrPolicy.allowed && attrPolicy.allowed.length > 0) {
+            const permitted = [...(attrPolicy.required ?? []), ...attrPolicy.allowed];
+            const disallowedForm = forms.find((form) => !matchesAny(form, permitted));
+            if (disallowedForm !== undefined) {
               errors.push(
-                `${attrPolicy.type} value '${requestValue}' is denied by the policy. Denied values: ${quotePolicyValues(attrPolicy.denied)}`
+                describeValueNotAllowed({
+                  fieldName: attrPolicy.type,
+                  value,
+                  describedValue: describeSubjectValue(value, disallowedForm),
+                  allowedValues: attrPolicy.allowed,
+                  hasPatterns: attrPolicy.allowed.some(isWildcardPattern)
+                })
               );
-              isValueDenied = true;
-            }
-          }
-
-          if (!isValueDenied && attrPolicy.allowed && attrPolicy.allowed.length > 0) {
-            let satisfiesRequired = false;
-            if (attrPolicy.required && attrPolicy.required.length > 0) {
-              satisfiesRequired = attrPolicy.required.some((requiredValue) => {
-                const validation = validateValueAgainstConstraints(requestValue, [requiredValue], attrPolicy.type);
-                return validation.isValid;
-              });
-            }
-
-            if (!satisfiesRequired) {
-              const allowedValidation = validateValueAgainstConstraints(
-                requestValue,
-                attrPolicy.allowed,
-                attrPolicy.type
-              );
-              if (!allowedValidation.isValid && allowedValidation.error) {
-                errors.push(allowedValidation.error);
-              }
             }
           }
         }
       }
 
       // Check if any request attributes are not covered by template policies
-      for (const [attrType] of requestAttributes) {
+      for (const [attrType] of subjectValues) {
         const hasPolicy = subjectPolicies.some((policy) => policy.type === attrType);
         if (!hasPolicy) {
           errors.push(
@@ -444,13 +440,25 @@ export const certificatePolicyServiceFactory = ({
     const domainComponentPolicy = subjectPolicies?.find(isDomainComponentRule);
     const requestDomainComponents = request.domainComponents ?? [];
     if (domainComponentPolicy) {
-      errors.push(
-        ...validateDomainComponentsAgainstRule({
-          requestDomainComponents,
-          rule: domainComponentPolicy,
-          skipRequired: options?.skipRequired
-        })
-      );
+      const signedDomainComponents = requestDomainComponents.map(normalizeSubjectValue);
+      const sequences = [requestDomainComponents];
+      if (
+        !options?.isSubjectSigned &&
+        signedDomainComponents.some((component, index) => component !== requestDomainComponents[index])
+      ) {
+        sequences.push(signedDomainComponents);
+      }
+      // The signed form is only reported when the form as sent passes, so one violation isn't listed twice.
+      const sequenceErrors = sequences
+        .map((sequence) =>
+          validateDomainComponentsAgainstRule({
+            requestDomainComponents: sequence,
+            rule: domainComponentPolicy,
+            skipRequired: options?.skipRequired
+          })
+        )
+        .find((sequenceViolations) => sequenceViolations.length > 0);
+      errors.push(...(sequenceErrors ?? []));
     } else if (subjectPolicies && requestDomainComponents.length > 0) {
       // A subject policy is defined but has no domain_component rule, so DCs aren't
       // permitted. When no subject policy is defined at all, every subject attribute is allowed.
@@ -462,41 +470,52 @@ export const certificatePolicyServiceFactory = ({
       );
     }
 
+    // A CSR SAN is checked under its encoded type and the type inferred from its value, since the
+    // internal CA signs the inferred type and a CA given the CSR as it is signs the encoded one.
+    const requestSans = request.subjectAlternativeNames ?? [];
+    const checkedSans = [...requestSans];
+    const checkedSanKeys = new Set(requestSans.map((san) => `${san.type}:${san.value}`));
+    options?.encodedNames?.subjectAlternativeNames.forEach((san) => {
+      const key = `${san.type}:${san.value}`;
+      if (!checkedSanKeys.has(key)) {
+        checkedSanKeys.add(key);
+        checkedSans.push(san);
+      }
+    });
+
     // Validate Subject Alternative Names. An undefined SAN policy means no constraint (allow all);
     // an empty array means nothing is allowed, so every request SAN below is rejected as uncovered.
     const sansPolicies = template.sans;
     if (sansPolicies) {
-      const requestSansByType = new Map<string, string[]>();
-
-      // Group request SANs by type
-      if (request.subjectAlternativeNames) {
-        for (const san of request.subjectAlternativeNames) {
-          if (!requestSansByType.has(san.type)) {
-            requestSansByType.set(san.type, []);
-          }
-          requestSansByType.get(san.type)!.push(san.value);
-        }
-      }
+      const requestSansByType = groupBy(requestSans, (san) => san.type);
+      const checkedSansByType = groupBy(checkedSans, (san) => san.type);
 
       // Validate each SAN policy
       for (const sanPolicy of sansPolicies) {
-        const requestSans = requestSansByType.get(sanPolicy.type) || [];
+        const requestSanValues = (requestSansByType[sanPolicy.type] ?? []).map((san) => san.value);
+        const checkedSanValues = (checkedSansByType[sanPolicy.type] ?? []).map((san) => san.value);
 
         const isUriSan = sanPolicy.type === CertSubjectAlternativeNameType.URI;
+        const normalizeSanForMatch = (input: string) =>
+          isUriSan ? normalizeUriForComparison(input) : input.toLowerCase();
+        // SANs are checked in punycode, so the common name they are compared with is too.
+        const referenceCommonName = request.commonName && toAsciiSanPattern(sanPolicy.type, request.commonName);
         const matchesRuleValue = (sanValue: string, ruleValue: string) =>
           matchesSanRuleValue({
             sanType: sanPolicy.type,
             sanValue,
             ruleValue,
-            commonName: request.commonName,
+            commonName: referenceCommonName,
             matchesPattern: (value, pattern) =>
-              validateValueAgainstConstraints(value, [pattern], `${sanPolicy.type} SAN`, isUriSan).isValid
+              sanPolicy.type === CertSubjectAlternativeNameType.IP_ADDRESS
+                ? matchesIpSanPattern(value, pattern)
+                : matchesNamePattern({ type: sanPolicy.type, value, pattern, normalize: normalizeSanForMatch })
           });
 
         // Check REQUIRED values - at least one SAN must match each required pattern
         if (!options?.skipRequired && sanPolicy.required && sanPolicy.required.length > 0) {
           for (const requiredValue of sanPolicy.required) {
-            if (!requestSans.some((sanValue) => matchesRuleValue(sanValue, requiredValue))) {
+            if (!requestSanValues.some((sanValue) => matchesRuleValue(sanValue, requiredValue))) {
               errors.push(describeMissingRequiredSan(sanPolicy.type, requiredValue, request.commonName));
             }
           }
@@ -504,7 +523,7 @@ export const certificatePolicyServiceFactory = ({
 
         // Check DENIED values - no SAN should match denied patterns
         if (sanPolicy.denied && sanPolicy.denied.length > 0) {
-          for (const sanValue of requestSans) {
+          for (const sanValue of checkedSanValues) {
             const deniedValue = sanPolicy.denied.find((ruleValue) => matchesRuleValue(sanValue, ruleValue));
             if (deniedValue) {
               errors.push(describeDeniedSan(sanPolicy.type, sanValue, deniedValue));
@@ -513,12 +532,12 @@ export const certificatePolicyServiceFactory = ({
         }
 
         // Check ALLOWED values - if present, all SANs must match at least one allowed pattern
-        if (sanPolicy.allowed && sanPolicy.allowed.length > 0 && requestSans.length > 0) {
+        if (sanPolicy.allowed && sanPolicy.allowed.length > 0 && checkedSanValues.length > 0) {
           const permittedValues = [...(sanPolicy.required ?? []), ...sanPolicy.allowed];
           // A partial request (profile defaults) without a common name gets one at issuance, so a
           // "Same as common name" rule may still permit the SAN then.
           const isCommonNameDeferred = options?.skipRequired && !request.commonName;
-          const disallowedSans = requestSans.filter(
+          const disallowedSans = checkedSanValues.filter(
             (sanValue) =>
               !permittedValues.some(
                 (ruleValue) =>
@@ -533,7 +552,7 @@ export const certificatePolicyServiceFactory = ({
       }
 
       // Check if any request SANs are for types not covered by template policies
-      for (const [requestSanType] of requestSansByType) {
+      for (const requestSanType of Object.keys(checkedSansByType)) {
         const hasPolicy = sansPolicies.some((policy) => policy.type === requestSanType);
         if (!hasPolicy) {
           errors.push(
@@ -733,12 +752,19 @@ export const certificatePolicyServiceFactory = ({
     }
 
     if (template.allowWildcardCertificates === false) {
-      const wildcardDnsSans = (request.subjectAlternativeNames ?? [])
-        .filter((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && isWildcardPattern(san.value))
+      const commonNames = [...(subjectValues.get(CertSubjectAttributeType.COMMON_NAME) ?? [])];
+      const wildcardCommonNames = commonNames.filter((value) =>
+        subjectValueForms(CertSubjectAttributeType.COMMON_NAME, value, options?.isSubjectSigned).some(isWildcardPattern)
+      );
+      const dnsSans = checkedSans
+        .filter((san) => san.type === CertSubjectAlternativeNameType.DNS_NAME)
         .map((san) => san.value);
+      const wildcardDnsSans = dnsSans.filter(isWildcardPattern);
       const wildcardNames = [
-        ...(request.commonName && isWildcardPattern(request.commonName)
-          ? [`common name ${quotePolicyValues([request.commonName])}`]
+        ...(wildcardCommonNames.length
+          ? [
+              `${wildcardCommonNames.length > 1 ? "common names" : "common name"} ${quotePolicyValues(wildcardCommonNames)}`
+            ]
           : []),
         ...(wildcardDnsSans.length
           ? [`DNS ${wildcardDnsSans.length > 1 ? "SANs" : "SAN"} ${quotePolicyValues(wildcardDnsSans)}`]
@@ -753,12 +779,8 @@ export const certificatePolicyServiceFactory = ({
       // DNS SANs are encoded keeping only the low byte of each character, so "Ī" (U+012A) is signed as "*".
       // Refusing non-ASCII names stops them from turning into a wildcard after this check.
       const nonAsciiNames = [
-        ...(request.commonName && NON_PRINTABLE_ASCII_REGEX.test(request.commonName) ? [request.commonName] : []),
-        ...(request.subjectAlternativeNames ?? [])
-          .filter(
-            (san) => san.type === CertSubjectAlternativeNameType.DNS_NAME && NON_PRINTABLE_ASCII_REGEX.test(san.value)
-          )
-          .map((san) => san.value)
+        ...commonNames.filter((value) => NON_PRINTABLE_ASCII_REGEX.test(value)),
+        ...dnsSans.filter((value) => NON_PRINTABLE_ASCII_REGEX.test(value))
       ];
       if (nonAsciiNames.length > 0) {
         errors.push(

@@ -148,4 +148,21 @@ func TestScepEnrollment_Enroll(t *testing.T) {
 		require.Equal(t, "Certificate request does not meet the certificate policy: common_name value 'x.denied.test' does not match allowed patterns: '*.allowed.test'.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, proj, profile))
 	})
+	t.Run("should refuse with 400 naming the punycode form and issue nothing when the CSR has a non-ASCII DNS name", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		p := newScepProfile(t, tn, staticChallenge("testpassword123"))
+		signer := newDevice(t, "idn-device.example.com")
+		req := p.pkcsReqWithExtension(t, signer, "idn-device.example.com", "testpassword123", pki.RawDNSNames(t, "münchen.example"))
+
+		// Action
+		status, body := p.send(t, req.msg.Raw)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, status, "answered: %s", apierr.Body(body))
+		require.Equal(t, "The certificate signing request has names with non-ASCII characters: 'münchen.example' (use 'xn--mnchen-3ya.example'). Generate the request again with domain names in punycode (xn--) and email usernames in ASCII.", apierr.Message(body))
+		require.Zero(t, pki.Requests(t, p.project, p.profile))
+	})
 }

@@ -2,10 +2,13 @@ package certificates_test
 
 import (
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"net"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -208,5 +211,56 @@ func TestCertificate_Issue(t *testing.T) {
 		require.Equalf(t, http.StatusNotFound, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
 		require.Equal(t, "Certificate profile with ID '"+g.Profile.ID.String()+"' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
+	})
+
+	t.Run("should issue a non-ASCII DNS name in its punycode form when the request body names it", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		body := withSAN(pki.ServerCertificate(id.Short()+".idn.test"), "münchen.example")
+
+		// Action
+		got := g.Issue(t, body)
+
+		// Assert
+		require.Equal(t, []string{"xn--mnchen-3ya.example"}, pki.ParseLeaf(t, got.Certificate).DNSNames)
+	})
+
+	t.Run("should refuse a CSR with a non-ASCII DNS name, naming its punycode form", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "A caller's CSR is signed as it is, so Infisical cannot convert the name for it.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		csr, _ := newCSRFrom(t, x509.CertificateRequest{
+			Subject:         pkix.Name{CommonName: "xn--mnchen-3ya.example"},
+			ExtraExtensions: []pkix.Extension{pki.RawDNSNames(t, "münchen.example")},
+		})
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, csrRequest(csr))
+
+		// Assert
+		requireRefused(t, g, res, "The certificate signing request has names with non-ASCII characters: 'münchen.example' (use 'xn--mnchen-3ya.example'). Generate the request again with domain names in punycode (xn--) and email usernames in ASCII.")
+	})
+
+	t.Run("should issue an IPv6 address the policy's denied wildcard pattern does not cover", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn, pki.WithPolicy(allowIPsExcept(t, "fd00:*")))
+		body := withAltName(pki.ServerCertificate(id.Short()+".ipv6.test"), api.CreateCertificateJSONBodyAttributesAltNamesTypeIpAddress, "2001:db8::1")
+
+		// Action
+		got := g.Issue(t, body)
+
+		// Assert
+		ips := pki.ParseLeaf(t, got.Certificate).IPAddresses
+		require.Len(t, ips, 1)
+		require.True(t, net.ParseIP("2001:db8::1").Equal(ips[0]), "signed %s", ips[0])
 	})
 }

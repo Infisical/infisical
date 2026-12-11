@@ -24,7 +24,8 @@ import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authori
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   parseIssuedCustomExtensions,
@@ -33,6 +34,10 @@ import {
   TRequestCustomExtension,
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
+import {
+  toAsciiDomainComponents,
+  withAsciiDomainComponents
+} from "@app/services/certificate-common/certificate-idn-fns";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateRequest } from "@app/services/certificate-policy/certificate-policy-types";
@@ -106,7 +111,7 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  formatIssuerAltNames,
+  resolveSignedAltNameEntries,
   ttlFromValidityDates
 } from "./certificate-v3-fns";
 import { TAltNameEntry, TCertificateIssuanceResponse, TIssuerNameOverride } from "./certificate-v3-types";
@@ -223,7 +228,7 @@ const buildRevalidationRequest = ({
         profileDefaults
       );
 
-  const mappedRequest = mapEnumsForValidation(reconstructedRequest);
+  const mappedRequest = mapEnumsForValidation(withAsciiDomainComponents(reconstructedRequest));
   if (csr) {
     const { keyAlgorithm: csrKeyAlg, signatureAlgorithm: csrSigAlg } = extractAlgorithmsFromCSR(csr);
     mappedRequest.keyAlgorithm = csrKeyAlg;
@@ -454,6 +459,9 @@ export const certificateApprovalServiceFactory = (
       ),
       profile.defaults
     );
+    if (reconstructedRequest.domainComponents) {
+      reconstructedRequest.domainComponents = toAsciiDomainComponents(reconstructedRequest.domainComponents);
+    }
     const { keyAlgorithm: reconstructedKeyAlg, signatureAlgorithm: reconstructedSigAlg } = extractAlgorithmsFromCSR(
       csr || ""
     );
@@ -505,6 +513,8 @@ export const certificateApprovalServiceFactory = (
       profile.certificatePolicyId,
       mappedReconstructedRequest,
       {
+        // An issuer name override replaces the CSR's names, so they are never signed.
+        encodedNames: issuerNameOverride ? undefined : extractCsrEncodedNames(csr || ""),
         issuerAddedExtensions: readStoredCustomExtensions(certRequest.customExtensions).filter(
           (extension) => extension.issuerAdded
         )
@@ -536,8 +546,7 @@ export const certificateApprovalServiceFactory = (
       csr: csr || "",
       ttl,
       subjectOverride,
-      altNames: formatIssuerAltNames(issuerNameOverride),
-      altNameEntries,
+      altNameEntries: resolveSignedAltNameEntries(altNameEntries, issuerNameOverride),
       keyUsages: reconstructedRequest.keyUsages
         ? convertKeyUsageArrayToLegacy(reconstructedRequest.keyUsages)
         : undefined,
@@ -745,7 +754,8 @@ export const certificateApprovalServiceFactory = (
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
-      mappedReconstructedRequest
+      mappedReconstructedRequest,
+      certRequest.csr ? { encodedNames: extractCsrEncodedNames(certRequest.csr) } : undefined
     );
     if (!revalidationResult.isValid) {
       throw new BadRequestError({

@@ -496,6 +496,36 @@ describe("CertificateProfileService", () => {
       );
     });
 
+    it("checks internationalized default names in the punycode form issuance checks", async () => {
+      mockCertificatePolicyService.validateRequestAgainstPolicy.mockReturnValueOnce({
+        isValid: false,
+        errors: ["stop after the check"],
+        warnings: []
+      });
+
+      await expect(
+        service.createProfile({
+          ...mockActor,
+          projectId: "project-123",
+          data: {
+            ...validProfileData,
+            defaults: {
+              domainComponents: ["bücher", "example"],
+              subjectAltNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "bücher.example" }]
+            }
+          }
+        })
+      ).rejects.toThrow("stop after the check");
+      expect(mockCertificatePolicyService.validateRequestAgainstPolicy).toHaveBeenCalledWith(
+        samplePolicy,
+        expect.objectContaining({
+          domainComponents: ["xn--bcher-kva", "example"],
+          subjectAlternativeNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "xn--bcher-kva.example" }]
+        }),
+        { skipRequired: true }
+      );
+    });
+
     it("refuses a default SAN copying the common name when the policy allows no common name or no SAN of that type", async () => {
       const createUnderPolicy = (policy: object) => {
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, ...policy });

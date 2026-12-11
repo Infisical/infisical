@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Non-ASCII domain names in certificates are written in punycode
+description: Non-ASCII domain names in the DNS, email and URI SANs and domain components of a certificate request, or of a certificate being renewed, are now converted to punycode (xn--) before the policy check and issuance. A CSR with non-ASCII in those names, an email SAN with a non-ASCII username (including on renewal), and a request queued before the upgrade with a non-ASCII name now fail with an error asking for the ASCII form.
+action: Generate CSRs with internationalized domain names in punycode and use ASCII email usernames. Renew certificates whose email SANs have a non-ASCII username before they are due, replacing or removing that SAN in the renewal, since a renewal that keeps it fails; an internal CA or self-signed certificate whose private key Infisical holds can keep its key pair, and any other certificate needs a new key pair or a new CSR. Resubmit any queued request that fails this way.

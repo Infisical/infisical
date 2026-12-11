@@ -21,6 +21,10 @@ import {
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
+import {
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType
+} from "@app/services/certificate-common/certificate-constants";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 
 import { revocationReasonToCrlCode } from "./certificate-fns";
@@ -1360,7 +1364,42 @@ describe("certificateService.importCert with a CSR", () => {
     ).rejects.toThrow(/does not satisfy the policy of certificate profile 'web-servers'/);
     expect(certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
       "policy-1",
-      expect.objectContaining({ commonName: "web.example.com", validity: { ttl: "90d" } })
+      expect.objectContaining({ commonName: "web.example.com", validity: { ttl: "90d" } }),
+      expect.objectContaining({
+        encodedNames: {
+          subjectAttributes: [{ type: CertSubjectAttributeType.COMMON_NAME, value: "web.example.com" }],
+          subjectAlternativeNames: []
+        }
+      })
+    );
+    expect(certificateDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  it("checks a CSR SAN under the type it encodes as well as the type inferred from its value", async () => {
+    const { service, certificateDAL, certificatePolicyService } = buildImportService();
+    certificatePolicyService.validateCertificateRequest.mockResolvedValue({
+      isValid: false,
+      errors: ["stop after the check"],
+      warnings: []
+    });
+    const { certificatePem, csr } = await buildImportMaterial([
+      new x509.SubjectAlternativeNameExtension([{ type: "email", value: "web.example.com" }])
+    ]);
+
+    await expect(
+      service.importCert({ ...actor, projectId: "project-1", profileId: "profile-1", certificatePem, csr })
+    ).rejects.toThrow(/does not satisfy the policy/);
+    expect(certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+      "policy-1",
+      expect.anything(),
+      expect.objectContaining({
+        encodedNames: expect.objectContaining({
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.EMAIL, value: "web.example.com" },
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "web.example.com" }
+          ]
+        }) as unknown
+      })
     );
     expect(certificateDAL.transaction).not.toHaveBeenCalled();
   });
@@ -1420,7 +1459,8 @@ describe("certificateService.importCert with a CSR", () => {
         signatureAlgorithm: "RSA-SHA256",
         keyUsages: ["digital_signature"],
         extendedKeyUsages: ["server_auth"]
-      })
+      }),
+      expect.objectContaining({ encodedNames: expect.anything() as unknown })
     );
   });
 

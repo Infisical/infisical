@@ -47,6 +47,7 @@ import {
   TAppConnectionCredentialRotationSendNotificationJobPayload
 } from "@app/services/app-connection/credential-rotation/app-connection-credential-rotation-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
@@ -530,7 +531,7 @@ export type TQueueJobTypes = {
       profileId: string;
       caId: string;
       commonName?: string;
-      altNames?: Array<{ type: string; value: string }>;
+      altNames?: TAltNameEntry[];
       ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;

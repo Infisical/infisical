@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Certificate policies check every subject value, in the form it is signed in
+description: A subject value with double quotes, backslash escapes or surrounding spaces is now checked against the certificate policy both as sent and as signed, and every value of a repeated subject attribute in a CSR is checked, including ones the internal CA used to drop. A request whose signed form or extra value the policy doesn't allow is now refused with a 400.
+action: If requests start failing, add the signed form the error names to the policy's subject rule, or remove the extra subject value from the CSR.

@@ -247,8 +247,11 @@ export const applyIssuerNameOverride = (
       }
     : csrRequest;
 
-export const formatIssuerAltNames = (issuerNameOverride: TIssuerNameOverride | undefined) =>
-  issuerNameOverride?.altNames.map((altName) => altName.value).join(",");
+// The SANs the internal CA signs instead of the CSR's: the request's when set, else the issuer override's.
+export const resolveSignedAltNameEntries = (
+  altNameEntries: TAltNameEntry[] | undefined,
+  issuerNameOverride: TIssuerNameOverride | undefined
+) => altNameEntries ?? issuerNameOverride?.altNames;
 
 export const buildIssuanceSubject = (
   csr: string,
