@@ -115,12 +115,13 @@ export const secretSharingServiceFactory = ({
     secretOrgId: string,
     actorOrgId: string,
     actorId?: string,
-    actorType?: ActorType
+    actorType?: ActorType,
+    tx?: Knex
   ): Promise<void> => {
     if (secretOrgId === actorOrgId) return;
     const [actorRootOrg, secretRootOrg] = await Promise.all([
-      orgDAL.findRootOrgDetails(actorOrgId),
-      orgDAL.findRootOrgDetails(secretOrgId)
+      orgDAL.findRootOrgDetails(actorOrgId, tx),
+      orgDAL.findRootOrgDetails(secretOrgId, tx)
     ]);
     if (!actorRootOrg || !secretRootOrg || actorRootOrg.id !== secretRootOrg.id) {
       throw new ForbiddenRequestError({ message: "You do not have access to this secret" });
@@ -132,7 +133,8 @@ export const secretSharingServiceFactory = ({
       actorType,
       actorId,
       orgId: secretOrgId,
-      status: OrgMembershipStatus.Accepted
+      status: OrgMembershipStatus.Accepted,
+      tx
     });
     if (!membership || !membership.isActive) {
       throw new ForbiddenRequestError({ message: "You do not have access to this secret" });
@@ -519,7 +521,11 @@ export const secretSharingServiceFactory = ({
 
   // Checks if the authenticated user is in the authorizedEmails list (org members).
   // Returns true if no email restriction exists or user is authorized; false otherwise.
-  const $isAuthorizedEmailUser = async (sharedSecret: TSecretSharing, actorId?: string): Promise<boolean> => {
+  const $isAuthorizedEmailUser = async (
+    sharedSecret: TSecretSharing,
+    actorId?: string,
+    tx?: Knex
+  ): Promise<boolean> => {
     const hasAuthorizedEmails = sharedSecret.authorizedEmails && (sharedSecret.authorizedEmails as string[]).length > 0;
 
     if (!hasAuthorizedEmails) {
@@ -529,7 +535,9 @@ export const secretSharingServiceFactory = ({
 
     if (!actorId) return false;
 
-    const user = await requestMemoize(requestMemoKeys.userFindById(actorId), () => userDAL.findById(actorId));
+    const user = tx
+      ? await userDAL.findById(actorId, tx)
+      : await requestMemoize(requestMemoKeys.userFindById(actorId), () => userDAL.findById(actorId));
     if (!user || !user.email) return false;
 
     return (sharedSecret.authorizedEmails as string[]).includes(user.email);
@@ -633,11 +641,11 @@ export const secretSharingServiceFactory = ({
           throw new UnauthorizedError();
         }
         if (sharedSecret.orgId) {
-          await $assertOrgAccess(sharedSecret.orgId, orgId, actorId, actor);
+          await $assertOrgAccess(sharedSecret.orgId, orgId, actorId, actor, tx);
         }
       }
 
-      const isAuthorizedUser = await $isAuthorizedEmailUser(sharedSecret, actorId);
+      const isAuthorizedUser = await $isAuthorizedEmailUser(sharedSecret, actorId, tx);
       const hasExternalEmailAccess = $hasExternalEmailAccess(sharedSecret);
 
       if (!isAuthorizedUser && !hasExternalEmailAccess) {
@@ -689,10 +697,7 @@ export const secretSharingServiceFactory = ({
         sharedSecret.orgId === orgId &&
         sharedSecret.accessType === SecretSharingAccessType.Organization
       ) {
-        const sharedOrgId = sharedSecret.orgId;
-        organization = await requestMemoize(requestMemoKeys.orgFindOrgById(sharedOrgId), () =>
-          orgDAL.findOrgById(sharedOrgId)
-        );
+        organization = await orgDAL.findOrgById(sharedSecret.orgId, tx);
       }
 
       // decrement when we are sure the user will view secret.
