@@ -152,7 +152,7 @@ export const Navbar = () => {
   const { config: serverConfig } = useServerConfig();
   const switchToNewUi = useSwitchToNewUi("account-menu");
   const switchToNewUiFromTopBar = useSwitchToNewUi("top-bar");
-  const { isProminent: isV4SwitchProminent } = useV4Rollout();
+  const { isExposed: isV4SwitchExposed } = useV4Rollout();
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
@@ -550,7 +550,7 @@ export const Navbar = () => {
       </div>
 
       <VersionBadge />
-      {isV4SwitchProminent && (
+      {isV4SwitchExposed && (
         <Button
           variant="outline"
           size="xs"
