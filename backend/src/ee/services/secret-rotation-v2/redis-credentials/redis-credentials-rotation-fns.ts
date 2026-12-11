@@ -10,6 +10,7 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
+import { getTlsServerNameOptions } from "@app/lib/tls";
 
 import { verifyHostInputValidity } from "../../dynamic-secret/dynamic-secret-fns";
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../shared/utils";
@@ -51,7 +52,8 @@ export const redisCredentialsRotationFactory: TRotationFactory<
         ...(connection.credentials.sslEnabled && {
           tls: {
             rejectUnauthorized: connection.credentials.sslRejectUnauthorized,
-            ca: connection.credentials.sslCertificate
+            ca: connection.credentials.sslCertificate,
+            ...getTlsServerNameOptions(connection.credentials.host)
           }
         })
       });
@@ -88,7 +90,8 @@ export const redisCredentialsRotationFactory: TRotationFactory<
         ...(connection.credentials.sslEnabled && {
           tls: {
             rejectUnauthorized: connection.credentials.sslRejectUnauthorized,
-            ca: connection.credentials.sslCertificate
+            ca: connection.credentials.sslCertificate,
+            ...getTlsServerNameOptions(connection.credentials.host)
           }
         })
       });
