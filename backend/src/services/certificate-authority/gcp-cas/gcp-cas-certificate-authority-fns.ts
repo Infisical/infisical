@@ -16,7 +16,11 @@ import { TAppConnectionDALFactory } from "@app/services/app-connection/app-conne
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { isGcpServiceDisabledError, TGoogleApiError } from "@app/services/app-connection/gcp/gcp-connection-errors";
+import {
+  describeGoogleApiMessage,
+  isGcpServiceDisabledError,
+  TGoogleApiError
+} from "@app/services/app-connection/gcp/gcp-connection-errors";
 import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
 import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import {
@@ -90,22 +94,50 @@ import {
 
 export type TGcpCasOperation = "checkPool" | "issue" | "readCertificate" | "revoke";
 
-const GCP_CAS_OPERATIONS: Record<TGcpCasOperation, { action: string; resourceLabel: string; permission: string }> = {
-  checkPool: { action: "check", resourceLabel: "CA pool", permission: "privateca.caPools.get" },
+// A hint names only causes that can hold for its call. Every call but checkPool uses a pool name Google accepted when
+// the CA was saved, so only checkPool's hints question the name.
+const GCP_CAS_OPERATIONS: Record<
+  TGcpCasOperation,
+  {
+    action: string;
+    resourceLabel: "CA pool" | "certificate";
+    deniedHint: string;
+    notFoundHint: string;
+    // Follows a 403 or a refusal, after which the certificate still exists at Google with no copy in Infisical.
+    issuedNote?: string;
+  }
+> = {
+  checkPool: {
+    action: "check",
+    resourceLabel: "CA pool",
+    deniedHint:
+      "Check that the project and location in the CA pool name exist. Google answers this way when either doesn't. Also check that the connection's service account has privateca.caPools.get on the CA pool, and that no VPC Service Controls perimeter blocks Infisical.",
+    notFoundHint: "Check the project, location and pool ID in the CA pool name."
+  },
   issue: {
     action: "issue a certificate from",
     resourceLabel: "CA pool",
-    permission: "privateca.certificates.create"
+    deniedHint:
+      "Check that the connection's service account has privateca.certificates.create on the CA pool and that no VPC Service Controls perimeter blocks Infisical.",
+    notFoundHint:
+      "The pool may have been deleted since this certificate authority was saved. Update the certificate authority to use an existing CA pool."
   },
-  readCertificate: { action: "read", resourceLabel: "certificate", permission: "privateca.certificates.get" },
-  revoke: { action: "revoke", resourceLabel: "certificate", permission: "privateca.certificates.update" }
-};
-
-const GOOGLE_MESSAGE_MAX_LENGTH = 500;
-
-const describeGoogleMessage = (message: string) => {
-  const trimmed = message.trim().endsWith(".") ? message.trim().slice(0, -1) : message.trim();
-  return trimmed.length > GOOGLE_MESSAGE_MAX_LENGTH ? `${trimmed.slice(0, GOOGLE_MESSAGE_MAX_LENGTH)}...` : trimmed;
+  readCertificate: {
+    action: "read",
+    resourceLabel: "certificate",
+    deniedHint:
+      "Check that the connection's service account has privateca.certificates.get on the CA pool and that no VPC Service Controls perimeter blocks Infisical.",
+    notFoundHint: "It may have been deleted along with its CA pool.",
+    issuedNote:
+      "Google Cloud CA Service already issued this certificate. Revoke it there if you won't use it, then request the certificate again."
+  },
+  revoke: {
+    action: "revoke",
+    resourceLabel: "certificate",
+    deniedHint:
+      "Check that the connection's service account has privateca.certificates.update on the CA pool and that no VPC Service Controls perimeter blocks Infisical.",
+    notFoundHint: "It may have been deleted along with its CA pool."
+  }
 };
 
 const getGoogleErrorStatus = (error: unknown) =>
@@ -122,15 +154,17 @@ export const toGcpCasError = (error: unknown, operation: TGcpCasOperation, resou
     return error instanceof Error ? error : new InternalServerError({ error });
   }
 
-  const { action, resourceLabel, permission } = GCP_CAS_OPERATIONS[operation];
+  const { action, resourceLabel, deniedHint, notFoundHint, issuedNote } = GCP_CAS_OPERATIONS[operation];
   const target = `${resourceLabel} '${resourceName}'`;
+  const withIssuedNote = (message: string) => (issuedNote ? `${message} ${issuedNote}` : message);
   const status = error.response?.status;
   const body = error.response?.data as TGoogleApiError | undefined;
   const googleStatus = body?.error?.status;
-  const googleMessage = describeGoogleMessage(body?.error?.message || error.message || "No details returned");
+  const rawGoogleMessage = body?.error?.message || error.message || "No details returned";
+  const googleMessage = describeGoogleApiMessage(rawGoogleMessage);
 
   logger.warn(
-    { operation, resourceName, httpStatus: status, googleStatus, googleMessage, code: error.code },
+    { operation, resourceName, httpStatus: status, googleStatus, googleMessage: rawGoogleMessage, code: error.code },
     "Google Cloud CA Service request failed"
   );
 
@@ -164,21 +198,20 @@ export const toGcpCasError = (error: unknown, operation: TGcpCasOperation, resou
       });
     }
     return new BadRequestError({
-      message: `Google denied the GCP connection permission to ${action} ${target}: ${googleMessage}. Check that the connection's service account has ${permission} on the CA pool, that the location in the CA pool name is the pool's location (Google also answers this way for a pool it cannot find), and that no VPC Service Controls perimeter blocks Infisical.`
+      message: withIssuedNote(
+        `Google denied the GCP connection permission to ${action} ${target}: ${googleMessage}. ${deniedHint}`
+      )
     });
   }
 
   if (status === 404) {
-    return new BadRequestError({
-      message:
-        resourceLabel === "CA pool"
-          ? `Google Cloud CA Service has no ${target}. Check the project, location and pool ID in the CA pool name.`
-          : `Google Cloud CA Service has no ${target}. It may have been deleted along with its CA pool.`
-    });
+    return new BadRequestError({ message: `Google Cloud CA Service has no ${target}. ${notFoundHint}` });
   }
 
   return new BadRequestError({
-    message: `Google Cloud CA Service refused to ${action} ${target} (${googleStatus ?? `HTTP ${status}`}): ${googleMessage}.`
+    message: withIssuedNote(
+      `Google Cloud CA Service refused to ${action} ${target} (${googleStatus ?? `HTTP ${status}`}): ${googleMessage}.`
+    )
   });
 };
 
@@ -196,6 +229,17 @@ const classifyGcpCasFailure = (error: unknown): TGcpCasFailureKind => {
   if (isGcpCasAlreadyExistsError(error)) return "alreadyExists";
   return "refused";
 };
+
+const GCP_CAS_FAILURE_MAY_HAVE_ISSUED: Record<TGcpCasFailureKind, boolean> = {
+  neverSent: false,
+  throttled: false,
+  tlsVerification: false,
+  unanswered: true,
+  alreadyExists: true,
+  refused: false
+};
+
+const mayHaveIssued = (error: unknown) => GCP_CAS_FAILURE_MAY_HAVE_ISSUED[classifyGcpCasFailure(error)];
 
 type TGcpCasCreateOutcome = "retry" | "outcomeUnknown" | "tlsError" | "readBack" | "noCopy" | "refuse";
 
@@ -233,16 +277,24 @@ const describeGcpCasFailure = (error: unknown) => {
 const toGcpCasCreateError = (
   error: unknown,
   outcome: Exclude<TGcpCasCreateOutcome, "readBack">,
-  { caPoolName, certificateName }: { caPoolName: string; certificateName: string }
+  {
+    caPoolName,
+    certificateName,
+    earlierSendMayHaveIssued
+  }: { caPoolName: string; certificateName: string; earlierSendMayHaveIssued: boolean }
 ): Error => {
   const kind = classifyGcpCasFailure(error);
   const reason = describeGcpCasFailure(error);
+  const earlierSendNote = earlierSendMayHaveIssued
+    ? ` An earlier attempt may have issued certificate '${certificateName}'. Revoke it in Google Cloud CA Service if you won't use it.`
+    : "";
   if (outcome !== "refuse") {
     logger.warn(
       {
         caPoolName,
         kind,
         outcome,
+        earlierSendMayHaveIssued,
         httpStatus: isAxiosError(error) ? error.response?.status : undefined,
         googleStatus: getGoogleErrorStatus(error),
         code: (error as { code?: unknown } | null | undefined)?.code
@@ -255,12 +307,12 @@ const toGcpCasCreateError = (
     case "retry":
       if (kind === "neverSent") {
         return new RetryableCaError(
-          `Infisical could not reach Google Cloud CA Service (${reason}) to issue a certificate from CA pool '${caPoolName}'.`
+          `Infisical could not reach Google Cloud CA Service (${reason}) to issue a certificate from CA pool '${caPoolName}'.${earlierSendNote}`
         );
       }
       if (kind === "throttled") {
         return new RetryableCaError(
-          `Google Cloud CA Service turned the certificate request for CA pool '${caPoolName}' away for now (${reason}).`
+          `Google Cloud CA Service turned the certificate request for CA pool '${caPoolName}' away for now (${reason}).${earlierSendNote}`
         );
       }
       return new RetryableCaError(
@@ -271,18 +323,44 @@ const toGcpCasCreateError = (
         `Google Cloud CA Service didn't confirm the certificate request for CA pool '${caPoolName}' (${reason}). It may have issued the certificate, but a DevOps tier pool keeps no copy Infisical can read back, so Infisical didn't ask again in case that issued a second one. Request the certificate again if you still need it.`
       );
     case "tlsError":
+      if (earlierSendMayHaveIssued) {
+        return new BadRequestError({
+          message: `Infisical couldn't verify the HTTPS certificate of Google Cloud CA Service (${reason}) when it tried to send the certificate request for CA pool '${caPoolName}' again.${earlierSendNote}`
+        });
+      }
       return caTlsVerificationError("Google Cloud CA Service", error) ?? toGcpCasError(error, "issue", caPoolName);
     case "noCopy":
       return new BadRequestError({
         message: `Google Cloud CA Service may already have issued this certificate from CA pool '${caPoolName}', but a DevOps tier pool keeps no copy Infisical can read back. Request the certificate again.`
       });
-    case "refuse":
-      return toGcpCasError(error, "issue", caPoolName);
+    case "refuse": {
+      const refusal = toGcpCasError(error, "issue", caPoolName);
+      refusal.message += earlierSendNote;
+      return refusal;
+    }
     default: {
       const unhandled: never = outcome;
       return unhandled;
     }
   }
+};
+
+const gcpCasOrderInOtherPoolError = (
+  { sentToPool, certificateName }: { sentToPool: string; certificateName?: string },
+  { caPoolName, tier, certificateId }: { caPoolName: string; tier: GcpCasPoolTier; certificateId: string }
+) => {
+  if (certificateName) {
+    return new BadRequestError({
+      message: `This certificate authority now points to a different CA pool than the one certificate '${certificateName}' was issued from. Revoke it there if you won't use it, then request the certificate again.`
+    });
+  }
+  const sent = `An earlier attempt sent the certificate request to CA pool '${sentToPool}', but this certificate authority now points to CA pool '${caPoolName}'.`;
+  return new BadRequestError({
+    message:
+      tier === GcpCasPoolTier.ENTERPRISE
+        ? `${sent} If Google Cloud CA Service issued it, it's certificate '${sentToPool}/certificates/${certificateId}'. Revoke it there if you won't use it, then request the certificate again.`
+        : `${sent} Google Cloud CA Service may have issued the certificate there, but a DevOps tier pool keeps no copy Infisical can read back. Request the certificate again if you still need it.`
+  });
 };
 
 type TGcpCasReadBackOutcome = "wait" | "tlsError" | "refuse";
@@ -824,6 +902,7 @@ export const GcpCasCertificateAuthorityFns = ({
     certificateId,
     requestId,
     body,
+    resumesSentCreate,
     onSubmitted
   }: {
     accessToken: string;
@@ -832,25 +911,38 @@ export const GcpCasCertificateAuthorityFns = ({
     certificateId: string;
     requestId: string;
     body: ReturnType<typeof buildGcpCasCertificateRequestBody>;
+    resumesSentCreate: boolean;
     onSubmitted?: (submission: TGcpCasCertificateOrderResume) => Promise<void>;
   }) => {
     const certificateName = `${caPoolName}/certificates/${certificateId}`;
     const saveCertificateName = async () => {
-      if (tier === GcpCasPoolTier.ENTERPRISE && onSubmitted) await onSubmitted({ certificateName });
+      if (tier === GcpCasPoolTier.ENTERPRISE && onSubmitted) {
+        await onSubmitted({ sentToPool: caPoolName, certificateName });
+      }
     };
 
+    let earlierSendMayHaveIssued = resumesSentCreate;
     let issued: TGcpCasCertificate;
     try {
       ({ data: issued } = await request.post<TGcpCasCertificate>(gcpCasUrl(`${caPoolName}/certificates`), body, {
         ...gcpCasRequestConfig(accessToken),
         params: { certificateId, requestId },
-        "axios-retry": { retryCondition: gcpCasCreateRetryCondition(tier) }
+        "axios-retry": {
+          retryCondition: gcpCasCreateRetryCondition(tier),
+          onRetry: (_retryCount, resentAfter) => {
+            if (mayHaveIssued(resentAfter)) earlierSendMayHaveIssued = true;
+          }
+        }
       }));
     } catch (error) {
       const outcome = gcpCasCreateOutcome(error, tier);
-      // Google issued nothing, so the next run may send the create to a DevOps pool again.
-      if (outcome === "retry" && tier === GcpCasPoolTier.DEVOPS && onSubmitted) await onSubmitted({});
-      if (outcome !== "readBack") throw toGcpCasCreateError(error, outcome, { caPoolName, certificateName });
+      // Nothing sent for this request can have issued, so the next run may send the create as a first send.
+      if (outcome === "retry" && !earlierSendMayHaveIssued && !mayHaveIssued(error) && onSubmitted) {
+        await onSubmitted({});
+      }
+      if (outcome !== "readBack") {
+        throw toGcpCasCreateError(error, outcome, { caPoolName, certificateName, earlierSendMayHaveIssued });
+      }
 
       await saveCertificateName();
       logger.info(`Google Cloud CA Service already issued this certificate, reading it back [${certificateName}]`);
@@ -922,14 +1014,12 @@ export const GcpCasCertificateAuthorityFns = ({
     const { appConnectionId, caPoolName, tier } = gcpCasCa.configuration;
     const gcpCertificateId = buildGcpCasCertificateId(idempotencyKey);
 
-    if (resume?.certificateName && resume.certificateName !== `${caPoolName}/certificates/${gcpCertificateId}`) {
-      throw new BadRequestError({
-        message: `This certificate authority now points to a different CA pool than the one certificate '${resume.certificateName}' was issued from. Revoke it there if you won't use it, then request the certificate again.`
-      });
+    if (resume?.sentToPool && resume.sentToPool !== caPoolName) {
+      throw gcpCasOrderInOtherPoolError(resume, { caPoolName, tier, certificateId: gcpCertificateId });
     }
 
-    // The mark is saved only before a create to a DevOps pool, which would issue a second certificate if asked again.
-    if (resume?.createSent) {
+    // A DevOps pool would issue a second certificate if asked again.
+    if (resume?.sentToPool && tier === GcpCasPoolTier.DEVOPS) {
       throw new CaOrderOutcomeUnknownError(
         `An earlier attempt sent the certificate request to Google Cloud CA Service for CA pool '${caPoolName}' and didn't finish. It may have issued the certificate, but a DevOps tier pool keeps no copy Infisical can read back, so Infisical didn't ask again in case that issued a second one. Request the certificate again if you still need it.`
       );
@@ -991,13 +1081,9 @@ export const GcpCasCertificateAuthorityFns = ({
     if (resume?.certificateName) {
       issued = await readIssuedCertificate(accessToken, resume.certificateName);
     } else {
-      // The save refuses a request that is no longer pending, so it is also the last check before Google issues.
-      if (onSubmitted) {
-        await onSubmitted({
-          ...(isNewKey && { privateKey: skLeaf }),
-          ...(tier === GcpCasPoolTier.DEVOPS && { createSent: true })
-        });
-      }
+      // The save refuses a request that is no longer pending, and on a first send one whose create another run claimed
+      // meanwhile, so it is also the last check before Google issues.
+      if (onSubmitted) await onSubmitted({ sentToPool: caPoolName, ...(isNewKey && { privateKey: skLeaf }) });
       issued = await createCertificateInPool({
         accessToken,
         caPoolName,
@@ -1005,6 +1091,7 @@ export const GcpCasCertificateAuthorityFns = ({
         certificateId: gcpCertificateId,
         requestId: buildGcpCasIssueRequestId(idempotencyKey),
         body,
+        resumesSentCreate: Boolean(resume?.sentToPool),
         onSubmitted
       });
     }
@@ -1025,8 +1112,8 @@ export const GcpCasCertificateAuthorityFns = ({
       });
     }
 
-    // An earlier attempt's certificate carries the key saved through onSubmitted. It differs only when no key was
-    // saved (a job with no certificate request) or two runs of one job overlapped and each generated its own.
+    // An earlier attempt's certificate carries the key saved with the claim through onSubmitted. It differs only for a
+    // job with no certificate request, which has nowhere to save the key or the claim.
     if (!toSpkiDer(certObj.publicKey).equals(publicKeySpkiDer)) {
       throw new BadRequestError({
         message: `Google Cloud CA Service already issued ${issued.name ? `certificate '${issued.name}'` : "a certificate"} for this request with a different key pair, so Infisical can't use it. Request the certificate again.`

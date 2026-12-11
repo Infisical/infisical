@@ -241,6 +241,85 @@ func TestGcpCasCA_Issue(t *testing.T) {
 		require.Empty(t, state.Certificates)
 	})
 
+	t.Run("should fail a common name over 64 characters with Google's reason on one line", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google splits this refusal over two lines with the two characters backslash and n,
+			which every surface showing the request's error would print as written.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		domain := id.Short() + ".cas.test"
+		name := strings.Repeat("a", 64-len(domain)) + "." + domain
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(name)).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Len(t, name, 65)
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Equal(t, "Certificate issuance failed: Google Cloud CA Service refused to issue a certificate from CA pool '"+r.Pool+"' (INVALID_ARGUMENT): The CreateCertificateRequest proto is invalid: certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `64` specified in RFC 5280.", *got.JSON200.ErrorMessage)
+		require.NotContains(t, *got.JSON200.ErrorMessage, `\n`)
+		require.NotContains(t, *got.JSON200.ErrorMessage, "\n")
+		require.Nil(t, got.JSON200.Certificate)
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		require.Empty(t, state.Certificates)
+	})
+
+	t.Run("should fail the request naming the create permission, not the pool name, when Google denies the create", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		r.GCP.CAService.Seed(t, oauth.DenyGCPPermissions(oauth.GCPPermCertificatesCreate))
+		numberedPool := strings.TrimSuffix(oauth.GCPCertificateName(r.Pool, ""), "/certificates/")
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Equal(t, "Certificate issuance failed: Google denied the GCP connection permission to issue a certificate from CA pool '"+r.Pool+"': Permission 'privateca.certificates.create' denied on '"+numberedPool+"'. Check that the connection's service account has privateca.certificates.create on the CA pool and that no VPC Service Controls perimeter blocks Infisical.", *got.JSON200.ErrorMessage)
+		require.Nil(t, got.JSON200.Certificate)
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 1)
+		require.Equal(t, http.StatusForbidden, state.Creates[0].Status)
+		require.Empty(t, state.Certificates)
+	})
+
+	t.Run("should fail the request saying Google issued the certificate when Google denies reading it back", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Google keeps the certificate whose answer was lost, and the resend after the request
+			id expired gets ALREADY_EXISTS. With the read back denied, that certificate stays at Google
+			and Infisical has no copy of it, so the message has to say so.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newGcpCasRig(t, tn, nil)
+		r.GCP.CAService.Seed(t,
+			oauth.FailGCPCertificateCreates(oauth.GCPCASFailure{Count: 1, Code: http.StatusServiceUnavailable, AfterIssue: true}),
+			oauth.ExpireGCPRequestIDs(),
+			oauth.DenyGCPPermissions(oauth.GCPPermCertificatesGet))
+
+		// Action
+		got := r.o.Settled(t, r.o.order(t, pki.ServerCertificate(id.Short()+".cas.test")).JSON200.CertificateRequestId)
+
+		// Assert
+		state := r.GCP.CAService.State(t)
+		require.Len(t, state.Creates, 2)
+		require.Equal(t, http.StatusConflict, state.Creates[1].Status)
+		require.Len(t, state.Certificates, 1)
+		name := r.Pool + "/certificates/" + state.Creates[0].CertificateID
+		require.Equal(t, api.GetCertificateRequest200JSONResponseBodyStatusFailed, got.JSON200.Status)
+		require.NotNil(t, got.JSON200.ErrorMessage)
+		require.Equal(t, "Certificate issuance failed: Google denied the GCP connection permission to read certificate '"+name+"': Read access to project "+pki.GcpCasProject+" was denied. Check that the connection's service account has privateca.certificates.get on the CA pool and that no VPC Service Controls perimeter blocks Infisical. Google Cloud CA Service already issued this certificate. Revoke it there if you won't use it, then request the certificate again.", *got.JSON200.ErrorMessage)
+		require.Nil(t, got.JSON200.Certificate)
+	})
+
 	t.Run("should fail the request as disabled, without asking Google, when the CA was disabled", func(t *testing.T) {
 		t.Parallel()
 
@@ -554,7 +633,7 @@ func TestGcpCasCA_Lifecycle(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "revoking: %s", apierr.Body(res.Body))
-		require.NotContains(t, apierr.Message(res.Body), "Request failed with status code")
+		require.Equal(t, "Google denied the GCP connection permission to revoke certificate '"+name+"': Permission 'privateca.certificates.update' denied on '"+name+"'. Check that the connection's service account has privateca.certificates.update on the CA pool and that no VPC Service Controls perimeter blocks Infisical.", apierr.Message(res.Body))
 		require.Equal(t, "active", r.o.certificateStatus(t, certID))
 		state := r.GCP.CAService.State(t)
 		require.Nil(t, state.Certificates[name].RevocationDetails)

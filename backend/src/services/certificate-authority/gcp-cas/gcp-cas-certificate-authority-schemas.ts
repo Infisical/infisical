@@ -52,8 +52,9 @@ export const UpdateGcpCasCertificateAuthoritySchema = GenericUpdateCertificateAu
 
 export const GcpCasCertificateRequestMetadataSchema = z.object({
   gcpCas: z.object({
+    sentToPool: z.string().optional(),
+    claimedBy: z.string().optional(),
     certificateName: z.string().optional(),
-    createSent: z.boolean().optional(),
     waitStartedAt: z.string().datetime()
   })
 });
