@@ -257,6 +257,7 @@ Mailgun
 Mailhog
 Twilio
 Zoho
+Consul
 Tailscale
 1Password
 Cloudsmith
