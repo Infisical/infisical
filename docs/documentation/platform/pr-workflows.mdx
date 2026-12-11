@@ -20,11 +20,17 @@ This guide shows you how to create approval policies that require changes to sec
 
 <Steps>
   <Step title="Create a change policy">
-    Navigate to **Project → Approvals** in the Infisical dashboard and create a new policy.
+    Go to **Project → Approvals**, open the **Policies** tab, and select **Add Policy**. The form has five steps, and you can select any step in the list on the left to go straight to it:
 
-    Select **Change Policy** as the policy type. Other types include **Access Policy**, which creates policies for [Access Requests](/documentation/platform/access-controls/access-requests).
+    | Step | What you set |
+    |------|--------------|
+    | **Scope** | The policy type, name, environments, and secret path. Select **Change Policy** as the policy type. The other type, **Access Policy**, is for [access requests](/documentation/platform/access-controls/access-requests). |
+    | **Approvers** | The users and groups who review change requests, and how many approvals a request needs |
+    | **Settings** | Self approvals, bypass approvals, auto-approval, and approval for imported secrets. Each setting is described below. |
+    | **Alerts** | Optional [alerts](#alerts) that notify people other than the approvers |
+    | **Review** | A summary of the policy. Select **Add Policy** to create it. |
 
-    Choose the target environment (for example, `prod`) and assign one or more approvers.
+    To change a policy later, select **Edit Policy** on its row. The same steps appear as sections, and **Update Policy** saves your changes from any section.
 
     ![Create a change policy](../../images/platform/pr-workflows/create-change-policy.png)
 
@@ -88,7 +94,7 @@ An alert notifies your team about change requests under a policy through email, 
 | **Request Rejected** | `secret.change-policy.change-request-rejected` | An approver rejects a change request |
 | **Merged Without Approval** | `secret.change-policy.change-request-bypassed` | Someone [bypasses the approvals](#configure-bypass-approvals) to merge a change request |
 
-To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
+To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. Switch on each event you want to hear about, then select **Add channel** to choose the event's [notification channels](/documentation/platform/identities/machine-identities#notification-channels). If you switch an event off, its alert is disabled and keeps its channels. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
 
 If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.change-policy` as the resource type and the policy's ID as the resource ID.
 
