@@ -464,9 +464,10 @@ PKCE or redirect-URI mismatch, `invalid_scope`, `invalid_target`).
 **Public clients and the MCP endpoint.** A `client_id` that is an https URL (`isClientMetadataDocumentUrl`) is a
 public client such as Claude, described by an OAuth Client ID Metadata Document fetched through `safeRequest` on every
 authorization request: no row, no secret, PKCE required, and it is granted the consenting session's org. A public client
-can only be granted the MCP endpoint (`resource` = `getMcpOauthUrls().mcpResource`), and the token carries that
-resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it from
-`getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
+can only be granted the MCP endpoint, and the token carries the address the client asked for as `aud`. The endpoint
+has two addresses when `MCP_SERVER_URL` is set: that one, and `SITE_URL/api/mcp`, which stays valid so that clients
+connected before it was set keep working. Check a `resource` or `aud` with `isMcpResource` and name the address with
+`getMcpOauthUrls().mcpResource`, never by comparing to `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
 applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
@@ -1047,6 +1048,21 @@ approval policy holds the request (`cert-revocation` type). Only an approved req
 delete, DigiCert reissue), ones that record an upstream fact (the DigiCert revocation sync), and ones an
 outside system asks for through `revokeCertAsPlatform` (the Microsoft Intune revocation sync).
 
+### Who changed a certificate's status
+
+The certificate details page shows who revoked, renewed or deleted a certificate and how
+(`services/certificate-common/certificate-change-attribution.ts`), and nothing fills it in after the fact:
+- A revocation through `$completeRevocation` takes a required `revokedBy`. A path that writes `status: revoked`
+  itself (the DigiCert revocation sync) also writes `revokedByActorType` and `revokedVia`.
+- A revocation the CA reports it had already made is the CA's, not the requester's: pass the upstream result through
+  `$revocationAfterCa`, which credits the CA with reason Unspecified. A code signing revocation that waits for DigiCert's approval stores its requester on the signer
+  revocation row (`requestedBy*`) and completes with it.
+- A deletion passes `actorType` and `via` to `softDeleteCertificates`, and the name through `$softDeleteCertificate`.
+- A renewal records the requester on the certificate request that produces the replacement (`requestedBy` on
+  `createCertificateRequest`), because the link to the original is written in many places, often by a job with no
+  actor. A new renewal path that creates its request without `requestedBy` shows "Not recorded".
+- Resolve the actor's name (`toStoredCertificateChange`) before the transaction, never inside it.
+
 ### Internal CA key sources
 
 An internal CA's signing key lives in Infisical (`keySource: infisical`, encrypted private key) or
@@ -1069,6 +1085,16 @@ matters: a project hard delete cascades away project-scoped connections and the 
 the same transaction. Keys are released on CA delete, on project hard delete, and when CA creation
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
+
+An internal CA doesn't sign a CSR request with the CSR's self-signature algorithm just because the CSR
+used it, because a CSR from another key family (an ECDSA CSR to an RSA CA) would be refused. A CSR
+request through a profile (`$signCertificateFromProfile` and ACME's approval branch) picks the algorithm
+with `resolveCsrSigningAlgorithm` (`services/certificate-common/certificate-issuance-utils.ts`), passing
+it `caKeySourceService.getRequiredSignatureAlgorithm`. The order is the key source's required
+algorithm, the profile's default, the CSR's algorithm when the CA key can produce it, then the CA key's
+default. Policy-check and store that result, not the CSR's algorithm: approval issuance signs with the
+stored value. Renewal keeps the original certificate's algorithm, so don't route it through
+`resolveCsrSigningAlgorithm`.
 
 ### DNS providers for CA domain validation
 
@@ -1169,7 +1195,7 @@ Encryption (the root key, KMS keys, org and project data keys, HSM, external KMS
 
 **PAM**: Before working on any `pam-*` service or router, read [`src/ee/services/pam/AGENTS.md`](src/ee/services/pam/AGENTS.md) for a high-level map of the PAM backend — module layout, permission model, and non-obvious invariants. It is intentionally a concept map, not a spec: read the referenced code for implementation detail. If you add a feature, keep any addition there brief (a concept or invariant, not code mechanics).
 
-**Certificate request failures**: before changing how an issuance job, CA module or approved issuance fails a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
+**Certificate request failures and retries**: before changing how an issuance job, CA module or approved issuance fails, retries or resumes a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
 
 **Certificate discovery**: before working on `pki-discovery-*` or `pki-installation-*`, read [`src/ee/services/pki-discovery/AGENTS.md`](src/ee/services/pki-discovery/AGENTS.md). Linux Server discovery splits work between the backend and the gateway's certificate scanner in the CLI repo, and keystore passwords live on installations, not jobs.
 
@@ -1218,6 +1244,18 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 
 **Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
+
+**An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
+`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
+(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
+`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
+different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
+is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
+needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
+If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
+in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
+attach a gateway they control could read credentials the API never returns.
 
 ### Recording Audit Logs
 

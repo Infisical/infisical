@@ -959,6 +959,12 @@ export const SPIFFE_AUTH = {
 } as const;
 
 export const USERS = {
+  LIST_SESSIONS: {
+    offset: "The number of sessions to skip, for paging through the list.",
+    limit: "The number of sessions to return.",
+    sessions: "Your browser and CLI sessions on this page, most recently used first.",
+    totalCount: "The total number of sessions you have, across all pages."
+  },
   GET_DELETION_ELIGIBILITY: {
     canDelete:
       "Whether your account can be deleted now. False while you are the only server admin or the only admin of an organization that has other members.",
@@ -1879,6 +1885,21 @@ export const AUDIT_LOGS = {
       "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).",
     certificate:
       "Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals."
+  },
+  GENERATE_FILTER: {
+    prompt: "The question about the audit logs, in plain English.",
+    projectId:
+      "The ID of the Secrets Management project whose audit logs to search. If not provided, the filter searches the organization's audit logs.",
+    timezone: "The IANA time zone the question's dates and times are in, such as Europe/Berlin.",
+    currentFilters:
+      "The filters the search already has, so a question can refine them. Each is a property such as event, actor or secret_path, and its value.",
+    filter:
+      "The filter, with the same fields as the parameters of the endpoint that lists audit logs. A field that is null isn't set.",
+    actorName: "The email or name of the actor the filter's actor ID belongs to.",
+    relativeTimeRange:
+      "The period the question asked about, relative to now, such as 30d. Null when the period has fixed dates or the question named none.",
+    refinesCurrentSearch:
+      "Whether the question refines the current filters. If true, keep the current filters the response can't express, such as event class and project."
   }
 } as const;
 
@@ -2627,7 +2648,7 @@ export const CERTIFICATES = {
       "The ID of the certificate profile to issue through. The profile decides the certificate authority, the certificate policy and the defaults applied to missing attributes.",
     applicationId:
       "The ID of the application to issue through, when the profile is attached to applications. Required for a profile that is only attached to applications.",
-    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
+    csr: "A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An internal certificate authority signs the certificate with the profile's default signature algorithm when one is set. Without a default, it uses the csr's own signature algorithm when its key can produce it, and otherwise the default for its key, such as RSA-SHA256 for an RSA key. The certificate policy must allow the algorithm used; when it refuses it, set a default signature algorithm on the profile that the policy allows. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.",
     attributes: "The certificate fields to request. Anything omitted falls back to the profile's defaults.",
     removeRootsFromChain:
       "Whether to leave the root certificate out of the returned certificate chain. Defaults to false.",
@@ -2684,9 +2705,29 @@ export const CERTIFICATES = {
       "The ID of the newest certificate that has replaced this one through renewal, or null if no newer replacement is available. Revoked and deleted certificates are never named, so this is null when this certificate has never been renewed and also when every renewal of it has since been revoked or deleted. Use this to follow renewals without walking the chain one certificate at a time.",
     deletedAt:
       "When this certificate was deleted, or null if it has not been. A deleted certificate keeps its record, metadata and renewal history, but its certificate and private key are no longer available.",
-    deletedByActorType: "The type of actor that deleted this certificate: 'user' or 'identity'.",
+    deletedByActorType:
+      "Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.",
     deletedByActorId: "The ID of the user or machine identity that deleted this certificate.",
-    deletedByActorName: "The name of the user or machine identity that deleted this certificate, if it still exists."
+    deletedByActorName:
+      "The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.",
+    deletedVia:
+      "How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.",
+    revokedByActorType:
+      "Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.",
+    revokedByActorId: "The ID of the user or machine identity that revoked this certificate.",
+    revokedByActorName:
+      "The name of the user or machine identity that revoked this certificate, as it was when they revoked it.",
+    revokedVia:
+      "How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.",
+    renewedAt:
+      "When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.",
+    renewedByActorType:
+      "Who renewed this certificate: 'user' or 'identity', or 'platform' for auto-renewal. Null when this certificate hasn't been renewed, was renewed by an enrollment protocol client (see renewedVia), or was renewed before this was recorded.",
+    renewedByActorId: "The ID of the user or machine identity that renewed this certificate.",
+    renewedByActorName:
+      "The name of the user or machine identity that renewed this certificate, as it was when they renewed it.",
+    renewedVia:
+      "How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded."
   },
   GET_REQUEST: {
     applicationId:
@@ -3173,7 +3214,9 @@ export const PKI_APPLICATIONS = {
   LIST: {
     search: "Filter applications whose name or description contains this text.",
     orderBy: "The column to order applications by.",
-    orderDirection: "The direction to order applications in."
+    orderDirection: "The direction to order applications in.",
+    isMember: "Set to true to only list applications you are a member of, directly or through a group.",
+    isMemberField: "Whether you are a member of the application, directly or through a group."
   }
 };
 
@@ -4986,7 +5029,7 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:
@@ -5002,7 +5045,7 @@ export const SamlSso = {
     issuer: "The SAML provider issuer URL or entity ID.",
     cert: "The certificate to use for SAML authentication.",
     enableGroupSync:
-      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.",
+      "Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.",
     mfaSignalAttribute:
       "The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.",
     mfaAuthnContexts:

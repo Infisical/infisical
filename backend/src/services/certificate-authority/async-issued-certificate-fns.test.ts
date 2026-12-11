@@ -23,7 +23,8 @@ const buildDeps = () => {
     findPkiSyncIdsByCertificateId: vi.fn(async () => ["sync-1"]),
     addCertificates: vi.fn(async () => []),
     findByPkiSyncAndCertificate: vi.fn(async () => undefined),
-    updateSyncMetadata: vi.fn(async () => undefined)
+    updateSyncMetadata: vi.fn(async () => undefined),
+    primaryNode: vi.fn(() => "primary")
   };
   const pkiSyncQueue = {
     queuePkiSyncSyncCertificatesById: vi.fn(async () => undefined),
@@ -72,13 +73,32 @@ describe("applyAsyncIssuedCertificateSettings", () => {
     expect(certificateSyncDAL.addCertificates).toHaveBeenCalledWith(
       "sync-1",
       [expect.objectContaining({ certificateId: "new-cert" })],
-      undefined
+      "primary"
     );
     expect(pkiSyncQueue.queuePkiSyncSyncCertificatesById).toHaveBeenCalledWith({ syncId: "sync-1" });
     expect(pkiSyncQueue.queuePkiSyncLinkMatchingCertificates).toHaveBeenCalledWith({
       certificateId: "new-cert",
       applicationId: "app-1"
     });
+  });
+
+  test("leaves the application and sync links to the CA when it finalized the renewal itself", async () => {
+    const { deps, certificateDAL, certificateSyncDAL, pkiSyncQueue } = buildDeps();
+
+    const scopedApplicationId = await applyAsyncIssuedCertificateSettings(deps, {
+      issuedCertificateId: "new-cert",
+      isRenewal: true,
+      originalCertificateId: "original-cert",
+      profileId: "profile-1",
+      certificateRequestId: "request-1",
+      caFinalizedRenewal: { replacedCertificateId: "replaced-cert" }
+    });
+
+    expect(scopedApplicationId).toBeNull();
+    expect(certificateDAL.updateById).not.toHaveBeenCalledWith("new-cert", { applicationId: "app-1" });
+    expect(certificateSyncDAL.addCertificates).not.toHaveBeenCalled();
+    expect(certificateSyncDAL.findPkiSyncIdsByCertificateId).toHaveBeenCalledWith("new-cert", "primary");
+    expect(pkiSyncQueue.queuePkiSyncSyncCertificatesById).toHaveBeenCalledWith({ syncId: "sync-1" });
   });
 
   test("keeps the application and changes nothing when no certificate was issued", async () => {

@@ -245,6 +245,11 @@ import {
   validateKempLoadMasterConnectionCredentials
 } from "./kemp-loadmaster";
 import {
+  getKubernetesConnectionListItem,
+  KubernetesConnectionMethod,
+  validateKubernetesConnectionCredentials
+} from "./kubernetes";
+import {
   getLaravelForgeConnectionListItem,
   LaravelForgeConnectionMethod,
   validateLaravelForgeConnectionCredentials
@@ -440,7 +445,8 @@ const PKI_APP_CONNECTIONS = [
   AppConnection.WinRM,
   AppConnection.LDAP,
   AppConnection.NutanixPrismCentral,
-  AppConnection.MicrosoftIntune
+  AppConnection.MicrosoftIntune,
+  AppConnection.Kubernetes
 ];
 
 const DELEGATED_APPROVAL_POLICY_APP_CONNECTION_MAP = Object.fromEntries(
@@ -611,7 +617,8 @@ export const listAppConnectionOptions = async (
     getIncidentIoConnectionListItem(),
     getSentinelOneConnectionListItem(),
     getLinearConnectionListItem(),
-    getRfc2136ConnectionListItem()
+    getRfc2136ConnectionListItem(),
+    getKubernetesConnectionListItem()
   ]
     .filter((option) => isAppConnectionAllowedInProject(option.app, projectType))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -926,7 +933,8 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.IncidentIo]: validateIncidentIoConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.SentinelOne]: validateSentinelOneConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Linear]: validateLinearConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator
+    [AppConnection.Rfc2136]: validateRfc2136ConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.Kubernetes]: validateKubernetesConnectionCredentials as TAppConnectionCredentialsValidator
   };
 
   return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
@@ -1093,6 +1101,10 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
       return "Token";
     case ADCSConnectionMethod.Kerberos:
       return "Kerberos";
+    case KubernetesConnectionMethod.GatewayServiceAccount:
+      return "Gateway Service Account";
+    case KubernetesConnectionMethod.ServiceAccountToken:
+      return "Service Account Token";
     default:
       // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
       throw new Error(`Unhandled App Connection Method: ${method}`);
@@ -1330,7 +1342,8 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.IncidentIo]: platformManagedCredentialsNotSupported,
   [AppConnection.SentinelOne]: platformManagedCredentialsNotSupported,
   [AppConnection.Linear]: platformManagedCredentialsNotSupported,
-  [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported
+  [AppConnection.Rfc2136]: platformManagedCredentialsNotSupported,
+  [AppConnection.Kubernetes]: platformManagedCredentialsNotSupported
 };
 
 /** Narrows the pool members a connection's create or update validation may run on. */
@@ -1341,6 +1354,27 @@ export const getAppConnectionGatewayPoolFilter = (
   if (app === AppConnection.ADCS && method === ADCSConnectionMethod.Kerberos) return ADCS_KERBEROS_GATEWAY_POOL_FILTER;
   return undefined;
 };
+
+// Methods that authenticate as the connection's gateway and store no credentials of their own.
+export const isGatewayAuthenticatedConnectionMethod = (app: string, method: string) =>
+  app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.GatewayServiceAccount;
+
+// Methods whose stored credentials are handed to the gateway itself, such as the token a scan sends to it. Moving
+// such a connection to another gateway would hand that gateway the stored credentials, so the move needs them again.
+export const requiresCredentialsOnGatewayChange = (app: string, method: string) =>
+  app === AppConnection.Kubernetes && method === KubernetesConnectionMethod.ServiceAccountToken;
+
+type TGatewayRoute = { gatewayId?: string | null; gatewayPoolId?: string | null };
+
+export const isGatewayRouteDifferent = (from: TGatewayRoute, to: TGatewayRoute) =>
+  (from.gatewayId ?? null) !== (to.gatewayId ?? null) || (from.gatewayPoolId ?? null) !== (to.gatewayPoolId ?? null);
+
+// A method that authenticates as its gateway can't work without one. Every Kubernetes connection needs one too:
+// certificate discovery is the only feature that uses it, and its scans run on the gateway, so a Service Account Token
+// connection without one could be saved but never used. Relax the Kubernetes part for that method once a feature can
+// call the cluster from Infisical directly.
+export const requiresGateway = (app: string, method: string) =>
+  isGatewayAuthenticatedConnectionMethod(app, method) || app === AppConnection.Kubernetes;
 
 export const enterpriseAppCheck = async (
   licenseService: TLicenseService,

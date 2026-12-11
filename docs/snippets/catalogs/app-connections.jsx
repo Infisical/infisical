@@ -73,6 +73,13 @@ export const appConnections = [
     category: "Cloud Providers",
   },
   {
+    name: "Kubernetes",
+    slug: "kubernetes",
+    path: "/integrations/app-connections/kubernetes",
+    description: "Learn how to connect Infisical to a Kubernetes cluster.",
+    category: "DevOps Tools",
+  },
+  {
     name: "SSH",
     slug: "ssh",
     path: "/integrations/app-connections/ssh",

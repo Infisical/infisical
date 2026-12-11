@@ -34,7 +34,8 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  TableRows
 } from "@infisical/cipher/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { Textarea } from "@infisical/cipher/ui/textarea";
@@ -836,7 +837,7 @@ function ImportSecretsContent({
             </Alert>
           )}
           <ScrollArea className={styles.tableFrame}>
-            <Table className={styles.reviewTable}>
+            <Table className={styles.reviewTable} stickyHeader>
               <TableHeader>
                 <TableRow>
                   <TableHead className={styles.halfColumn}>
@@ -892,203 +893,207 @@ function ImportSecretsContent({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {reviewRows.map((row) => {
-                  if (row.type === "folder") {
-                    const { node } = row;
-                    const isExpanded = !collapsedFolders.has(node.path);
-                    return (
-                      <TableRow
-                        key={row.id}
-                        className={styles.folderRow}
-                        aria-expanded={isExpanded}
-                      >
-                        <TableCell>
-                          <div className={styles.keyCell} style={indent(row.depth)}>
-                            <button
-                              type="button"
-                              className={styles.folderButton}
-                              aria-label={`${isExpanded ? "Collapse" : "Expand"} ${node.name}`}
-                              data-expanded={isExpanded || undefined}
-                              onClick={() => toggleSet(setCollapsedFolders, node.path)}
+                <TableRows
+                  count={reviewRows.length}
+                  getKey={(index) => reviewRows[index].id}
+                  renderRow={(index) => {
+                    const row = reviewRows[index];
+                    if (row.type === "folder") {
+                      const { node } = row;
+                      const isExpanded = !collapsedFolders.has(node.path);
+                      return (
+                        <TableRow className={styles.folderRow} aria-expanded={isExpanded}>
+                          <TableCell>
+                            <div className={styles.keyCell} style={indent(row.depth)}>
+                              <button
+                                type="button"
+                                className={styles.folderButton}
+                                aria-label={`${isExpanded ? "Collapse" : "Expand"} ${node.name}`}
+                                data-expanded={isExpanded || undefined}
+                                onClick={() => toggleSet(setCollapsedFolders, node.path)}
+                              >
+                                <span className={styles.glyph}>
+                                  {isExpanded ? (
+                                    <Icon
+                                      name="folder-open"
+                                      size="var(--cipher-size-icon-small)"
+                                      {...kindTone("folder")}
+                                    />
+                                  ) : (
+                                    <>
+                                      <Icon
+                                        name="folder"
+                                        size="var(--cipher-size-icon-small)"
+                                        data-kind="folder"
+                                        className={`${kindTone("folder").className} ${styles.closedFolder}`}
+                                      />
+                                      <Icon
+                                        name="chev-right"
+                                        size="var(--cipher-size-icon-small)"
+                                        className={styles.chevron}
+                                      />
+                                    </>
+                                  )}
+                                </span>
+                                <span className={`${styles.truncate} ${styles.mono}`}>
+                                  {node.name}
+                                </span>
+                              </button>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className={`${styles.truncate} ${styles.mono} ${styles.muted}`}>
+                              {joinSecretPath(scope.path, node.path)}
+                            </div>
+                          </TableCell>
+                          <TableCell className={styles.actionColumn}>
+                            <Tooltip
+                              content={`${plural(node.secretCount, "secret")}, including subfolders`}
                             >
-                              <span className={styles.glyph}>
-                                {isExpanded ? (
+                              <button type="button" className={styles.countButton}>
+                                {plural(node.secretCount, "secret")}
+                              </button>
+                            </Tooltip>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+                    const { id, key, secretData } = row;
+                    const isVisible = visibleSecretKeys.has(id);
+                    const editedKey = keyOverrides[key] ?? key;
+                    return (
+                      <TableRow>
+                        <TableCell>
+                          <div
+                            className={styles.keyCell}
+                            style={folderTree ? indent(row.depth) : undefined}
+                          >
+                            <span className={styles.glyph}>
+                              <Icon name="key" size="var(--cipher-size-icon-small)" />
+                            </span>
+                            {secretData.isFileSecret ? (
+                              <Input
+                                className={styles.keyInput}
+                                aria-label={`Secret key for ${key}`}
+                                value={editedKey}
+                                invalid={!editedKey.trim()}
+                                placeholder="Secret key"
+                                autoComplete="off"
+                                spellCheck={false}
+                                onChange={(event) =>
+                                  setKeyOverrides((prev) => ({
+                                    ...prev,
+                                    [key]: event.target.value
+                                  }))
+                                }
+                              />
+                            ) : (
+                              <span className={`${styles.truncate} ${styles.mono}`}>{key}</span>
+                            )}
+                            {conflictEnvironments(id).length > 0 && (
+                              <Badge
+                                reason={
+                                  shouldOverwrite
+                                    ? `This key already exists in ${conflictEnvironments(id).join(", ")} and will be overwritten.`
+                                    : `This key already exists in ${conflictEnvironments(id).join(", ")}. Choose whether to overwrite or skip it when you upload.`
+                                }
+                                tone="warn"
+                              >
+                                {shouldOverwrite ? "Overwrite" : "Conflict"}
+                              </Badge>
+                            )}
+                            {secretData.comments.some(Boolean) && (
+                              <Tooltip
+                                content={
+                                  <span className={styles.preWrap}>
+                                    {secretData.comments.join("\n")}
+                                  </span>
+                                }
+                              >
+                                <span className={styles.glyph}>
                                   <Icon
-                                    name="folder-open"
+                                    icon={MessageSquareIcon}
                                     size="var(--cipher-size-icon-small)"
-                                    {...kindTone("folder")}
+                                    label="Comment"
                                   />
-                                ) : (
-                                  <>
-                                    <Icon
-                                      name="folder"
-                                      size="var(--cipher-size-icon-small)"
-                                      data-kind="folder"
-                                      className={`${kindTone("folder").className} ${styles.closedFolder}`}
-                                    />
-                                    <Icon
-                                      name="chev-right"
-                                      size="var(--cipher-size-icon-small)"
-                                      className={styles.chevron}
-                                    />
-                                  </>
-                                )}
-                              </span>
-                              <span className={`${styles.truncate} ${styles.mono}`}>
-                                {node.name}
-                              </span>
-                            </button>
+                                </span>
+                              </Tooltip>
+                            )}
+                            {Boolean(secretData.tagSlugs?.length) && (
+                              <Tooltip
+                                content={
+                                  <span className={`${styles.tooltipList} ${styles.mono}`}>
+                                    {secretData.tagSlugs?.map((slug) => (
+                                      <span key={slug}>{slug}</span>
+                                    ))}
+                                  </span>
+                                }
+                              >
+                                <span className={styles.glyph}>
+                                  <Icon
+                                    icon={TagsIcon}
+                                    size="var(--cipher-size-icon-small)"
+                                    label="Tags"
+                                  />
+                                </span>
+                              </Tooltip>
+                            )}
+                            {Boolean(secretData.secretMetadata?.length) && (
+                              <Tooltip
+                                content={
+                                  <span className={`${styles.tooltipList} ${styles.mono}`}>
+                                    {secretData.secretMetadata?.map((entry) => (
+                                      <span key={entry.key}>{`${entry.key}=${entry.value}`}</span>
+                                    ))}
+                                  </span>
+                                }
+                              >
+                                <span className={styles.glyph}>
+                                  <Icon
+                                    icon={CodeXmlIcon}
+                                    size="var(--cipher-size-icon-small)"
+                                    label="Metadata"
+                                  />
+                                </span>
+                              </Tooltip>
+                            )}
+                            {secretData.skipMultilineEncoding === true && (
+                              <Tooltip content="Multi-line encoding enabled">
+                                <span className={styles.glyph}>
+                                  <Icon
+                                    icon={WrapTextIcon}
+                                    size="var(--cipher-size-icon-small)"
+                                    label="Multi-line encoding"
+                                  />
+                                </span>
+                              </Tooltip>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <div className={`${styles.truncate} ${styles.mono} ${styles.muted}`}>
-                            {joinSecretPath(scope.path, node.path)}
+                          <div className={`${styles.truncate} ${styles.mono} ${styles.valueCell}`}>
+                            {isVisible
+                              ? secretData.value || <span className={styles.muted}>EMPTY</span>
+                              : mask}
                           </div>
                         </TableCell>
                         <TableCell className={styles.actionColumn}>
-                          <Tooltip
-                            content={`${plural(node.secretCount, "secret")}, including subfolders`}
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            iconOnly
+                            onClick={() => toggleSet(setVisibleSecretKeys, id)}
                           >
-                            <button type="button" className={styles.countButton}>
-                              {plural(node.secretCount, "secret")}
-                            </button>
-                          </Tooltip>
+                            {isVisible ? <Icon icon={EyeOffIcon} /> : <Icon name="eye" />}
+                            <span className={styles.srOnly}>
+                              {`${isVisible ? "Hide" : "Reveal"} ${key}`}
+                            </span>
+                          </Button>
                         </TableCell>
                       </TableRow>
                     );
-                  }
-                  const { id, key, secretData } = row;
-                  const isVisible = visibleSecretKeys.has(id);
-                  const editedKey = keyOverrides[key] ?? key;
-                  return (
-                    <TableRow key={id}>
-                      <TableCell>
-                        <div
-                          className={styles.keyCell}
-                          style={folderTree ? indent(row.depth) : undefined}
-                        >
-                          <span className={styles.glyph}>
-                            <Icon name="key" size="var(--cipher-size-icon-small)" />
-                          </span>
-                          {secretData.isFileSecret ? (
-                            <Input
-                              className={styles.keyInput}
-                              aria-label={`Secret key for ${key}`}
-                              value={editedKey}
-                              invalid={!editedKey.trim()}
-                              placeholder="Secret key"
-                              autoComplete="off"
-                              spellCheck={false}
-                              onChange={(event) =>
-                                setKeyOverrides((prev) => ({ ...prev, [key]: event.target.value }))
-                              }
-                            />
-                          ) : (
-                            <span className={`${styles.truncate} ${styles.mono}`}>{key}</span>
-                          )}
-                          {conflictEnvironments(id).length > 0 && (
-                            <Badge
-                              reason={
-                                shouldOverwrite
-                                  ? `This key already exists in ${conflictEnvironments(id).join(", ")} and will be overwritten.`
-                                  : `This key already exists in ${conflictEnvironments(id).join(", ")}. Choose whether to overwrite or skip it when you upload.`
-                              }
-                              tone="warn"
-                            >
-                              {shouldOverwrite ? "Overwrite" : "Conflict"}
-                            </Badge>
-                          )}
-                          {secretData.comments.some(Boolean) && (
-                            <Tooltip
-                              content={
-                                <span className={styles.preWrap}>
-                                  {secretData.comments.join("\n")}
-                                </span>
-                              }
-                            >
-                              <span className={styles.glyph}>
-                                <Icon
-                                  icon={MessageSquareIcon}
-                                  size="var(--cipher-size-icon-small)"
-                                  label="Comment"
-                                />
-                              </span>
-                            </Tooltip>
-                          )}
-                          {Boolean(secretData.tagSlugs?.length) && (
-                            <Tooltip
-                              content={
-                                <span className={`${styles.tooltipList} ${styles.mono}`}>
-                                  {secretData.tagSlugs?.map((slug) => (
-                                    <span key={slug}>{slug}</span>
-                                  ))}
-                                </span>
-                              }
-                            >
-                              <span className={styles.glyph}>
-                                <Icon
-                                  icon={TagsIcon}
-                                  size="var(--cipher-size-icon-small)"
-                                  label="Tags"
-                                />
-                              </span>
-                            </Tooltip>
-                          )}
-                          {Boolean(secretData.secretMetadata?.length) && (
-                            <Tooltip
-                              content={
-                                <span className={`${styles.tooltipList} ${styles.mono}`}>
-                                  {secretData.secretMetadata?.map((entry) => (
-                                    <span key={entry.key}>{`${entry.key}=${entry.value}`}</span>
-                                  ))}
-                                </span>
-                              }
-                            >
-                              <span className={styles.glyph}>
-                                <Icon
-                                  icon={CodeXmlIcon}
-                                  size="var(--cipher-size-icon-small)"
-                                  label="Metadata"
-                                />
-                              </span>
-                            </Tooltip>
-                          )}
-                          {secretData.skipMultilineEncoding === true && (
-                            <Tooltip content="Multi-line encoding enabled">
-                              <span className={styles.glyph}>
-                                <Icon
-                                  icon={WrapTextIcon}
-                                  size="var(--cipher-size-icon-small)"
-                                  label="Multi-line encoding"
-                                />
-                              </span>
-                            </Tooltip>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className={`${styles.truncate} ${styles.mono} ${styles.valueCell}`}>
-                          {isVisible
-                            ? secretData.value || <span className={styles.muted}>EMPTY</span>
-                            : mask}
-                        </div>
-                      </TableCell>
-                      <TableCell className={styles.actionColumn}>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          iconOnly
-                          onClick={() => toggleSet(setVisibleSecretKeys, id)}
-                        >
-                          {isVisible ? <Icon icon={EyeOffIcon} /> : <Icon name="eye" />}
-                          <span className={styles.srOnly}>
-                            {`${isVisible ? "Hide" : "Reveal"} ${key}`}
-                          </span>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                  }}
+                />
               </TableBody>
             </Table>
           </ScrollArea>

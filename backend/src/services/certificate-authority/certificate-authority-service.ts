@@ -37,6 +37,7 @@ import { TCertificateProfileDALFactory } from "../certificate-profile/certificat
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import {
   attachIssuedCertificate,
+  recordApprovedRenewalIssued,
   recordCertificateRequestFailure,
   TRecordCertificateRequestFailureDeps
 } from "../certificate-request/certificate-request-fns";
@@ -45,6 +46,7 @@ import {
   TAttachCertificateToRequestDTO,
   TUpdateCertificateRequestStatusDTO
 } from "../certificate-request/certificate-request-types";
+import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateAlertEventEmitter } from "../certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -117,6 +119,7 @@ import {
   TDeprecatedUpdateCertificateAuthorityDTO,
   TUpdateCertificateAuthorityDTO
 } from "./certificate-authority-types";
+import { DigiCertProcessorOutcome } from "./digicert/digicert-certificate-authority-enums";
 import {
   castDbEntryToDigiCertCertificateAuthority,
   DigiCertCertificateAuthorityFns
@@ -195,7 +198,15 @@ type TCertificateAuthorityServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "create" | "findById" | "findOne" | "findOneLiveFirst" | "primaryNode" | "transaction" | "updateById"
+    | "create"
+    | "findById"
+    | "findByIdForUpdate"
+    | "findCertificatesMatchingSyncFilters"
+    | "findOne"
+    | "findOneLiveFirst"
+    | "primaryNode"
+    | "transaction"
+    | "updateById"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
@@ -203,9 +214,16 @@ type TCertificateAuthorityServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   kmsKeyService: TKmsKeyService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById">;
-  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  certificateSyncDAL: Pick<
+    TCertificateSyncDALFactory,
+    | "findPkiSyncIdsByCertificateId"
+    | "addCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "updateSyncMetadata"
+    | "primaryNode"
+  >;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
-  certificateSyncDAL: TAsyncIssuedCertificateSettingsDeps["certificateSyncDAL"];
   pkiApplicationProfileDAL: NonNullable<TAsyncIssuedCertificateSettingsDeps["pkiApplicationProfileDAL"]>;
   apiEnrollmentConfigDAL: NonNullable<TAsyncIssuedCertificateSettingsDeps["apiEnrollmentConfigDAL"]>;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId" | "findById" | "findByIdWithConfigs">;
@@ -260,6 +278,7 @@ export const certificateAuthorityServiceFactory = ({
   instanceConfigService,
   kmsKeyService,
   pkiSubscriberDAL,
+  certificateSyncDAL,
   pkiSyncDAL,
   pkiSyncQueue,
   certificateProfileDAL,
@@ -281,7 +300,6 @@ export const certificateAuthorityServiceFactory = ({
   approvalPolicyDAL,
   approvalPolicyService,
   oidcIssuerService,
-  certificateSyncDAL,
   pkiApplicationProfileDAL,
   apiEnrollmentConfigDAL
 }: TCertificateAuthorityServiceFactoryDep) => {
@@ -374,6 +392,10 @@ export const certificateAuthorityServiceFactory = ({
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    resourceMetadataDAL,
+    keyStore,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -1579,44 +1601,39 @@ export const certificateAuthorityServiceFactory = ({
     caId: string;
     serialNumber: string;
     reason: CrlReason;
-  }) => {
+  }): Promise<{ alreadyRevoked: boolean }> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
 
     const caType = (ca.externalCa?.type as CaType) ?? CaType.INTERNAL;
 
     if (caType === CaType.AWS_PCA) {
-      await awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.DIGICERT) {
-      await digicertFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      const { alreadyRevoked } = await digicertFns.revokeCertificate({ caId, serialNumber, reason });
+      return { alreadyRevoked };
     }
 
     if (caType === CaType.GODADDY) {
-      await godaddyFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return godaddyFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.ZEROSSL) {
-      await zerosslFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return zerosslFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.AWS_ACM_PUBLIC_CA) {
-      await awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return awsAcmPublicCaFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.ADCS) {
       await adcsFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return { alreadyRevoked: false };
     }
 
     if (caType === CaType.ACME) {
-      await acmeFns.revokeCertificate({ caId, serialNumber, reason });
-      return;
+      return acmeFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     throw new BadRequestError({
@@ -1718,6 +1735,24 @@ export const certificateAuthorityServiceFactory = ({
             certificateRequestDAL
           },
           { certificateRequestId: id, certificateId }
+        ),
+      recordApprovedRenewalIssued: ({
+        certificateRequest: attachedRequest,
+        certificateId
+      }: {
+        certificateRequest: Parameters<typeof recordApprovedRenewalIssued>[1]["certificateRequest"];
+        certificateId: string;
+      }) =>
+        recordApprovedRenewalIssued(
+          {
+            auditLogService,
+            approvalRequestDAL,
+            approvalPolicyDAL,
+            certificateDAL,
+            certificateProfileDAL,
+            pkiApplicationDAL
+          },
+          { certificateRequest: attachedRequest, certificateId }
         )
     };
 
@@ -1752,12 +1787,14 @@ export const certificateAuthorityServiceFactory = ({
             kmsDataKeyService,
             certificateRequestDAL,
             certificateRequestService,
-            resourceMetadataDAL,
             digicertFns,
             projectDAL,
             telemetryService,
             pkiAlertV2Queue,
-            certificateAlertEventEmitter
+            certificateAlertEventEmitter,
+            certificateSyncDAL,
+            pkiSyncDAL,
+            pkiSyncQueue
           },
           certificateRequest
         ),
@@ -1806,8 +1843,21 @@ export const certificateAuthorityServiceFactory = ({
 
     const result = await runValidation();
 
+    let resolvedStatus: typeof result.status | CertificateRequestStatus = result.status;
+    if (externalCaType === CaType.DIGICERT && result.status === DigiCertProcessorOutcome.Skipped) {
+      const latestRequest = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
+      if (
+        latestRequest &&
+        (latestRequest.status === CertificateRequestStatus.ISSUED ||
+          latestRequest.status === CertificateRequestStatus.FAILED)
+      ) {
+        resolvedStatus = latestRequest.status;
+      }
+    }
+
     return {
       ...result,
+      status: resolvedStatus,
       projectId: certificateRequest.projectId,
       commonName: certificateRequest.commonName ?? null,
       applicationId: certificateRequest.applicationId ?? null,

@@ -18,6 +18,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import { toast } from "@infisical/cipher/ui/sonner";
 import { Meta } from "@infisical/cipher/ui/text";
@@ -32,10 +33,13 @@ import { formatSessionUserAgent } from "@app/lib/fn/string";
 
 import { failed } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import { usePageSize } from "../../components/use-page-size";
 import { usePersonalSettings } from "../../data/personal/contract";
 import { orgHref, v4Path } from "../../links";
 import { resolveV4Href } from "../../resolveV4Href";
 import { useSwitchToClassic } from "../../shell/switch-to-classic";
+
+const SESSION_PAGE_SIZES = [10, 20, 50];
 
 const nameSchema = z.string().trim().min(1, "Enter your name.");
 
@@ -131,7 +135,16 @@ const Sessions = () => {
   const navigate = useNavigate();
   const personal = usePersonalSettings();
   const signedOutHref = useSignedOutHref();
-  const { data: sessions = [], isPending, error, refetch } = personal.useSessions();
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = usePageSize("userSessionsTable", 10);
+  const { data, isPending, error, refetch } = personal.useSessions({
+    offset: (page - 1) * perPage,
+    limit: perPage
+  });
+  const sessions = data?.sessions ?? [];
+  const total = data?.totalCount ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / perPage));
+  if (page > pageCount && !isPending) setPage(pageCount);
   const revokeSession = personal.useRevokeSession();
   const revokeAll = personal.useRevokeAllSessions();
   const [revoking, setRevoking] = useState<TokenVersion | null>(null);
@@ -223,6 +236,23 @@ const Sessions = () => {
           </DropdownMenuItem>
         )
       }}
+      pagination={
+        total > 0 ? (
+          <Pagination
+            variant="compact"
+            page={page}
+            pageCount={pageCount}
+            total={total}
+            pageSize={perPage}
+            pageSizeOptions={SESSION_PAGE_SIZES}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPerPage(size);
+              setPage(1);
+            }}
+          />
+        ) : undefined
+      }
     />
   );
   if (error)
@@ -239,7 +269,7 @@ const Sessions = () => {
         Check your connection and try again.
       </Alert>
     );
-  else if (!isPending && sessions.length === 0)
+  else if (!isPending && total === 0)
     body = <EmptyState size="sm" media="bare" icon="monitor" title="No active sessions" />;
 
   return (

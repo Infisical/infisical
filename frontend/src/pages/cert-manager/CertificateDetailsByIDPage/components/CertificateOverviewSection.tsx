@@ -1,7 +1,7 @@
 /* eslint-disable no-nested-ternary */
 import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, HardDriveIcon, InfoIcon, UserIcon } from "lucide-react";
 
 import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
@@ -15,26 +15,71 @@ import {
   Detail,
   DetailGroup,
   DetailLabel,
-  DetailValue
+  DetailValue,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
+import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
 import {
   formatDateUTC,
   UtcDateWithLocalTooltip
 } from "@app/pages/cert-manager/components/UtcDateWithLocalTooltip";
 
 import {
-  getCertificateDeletedBySummary,
+  getCertificateChangeSummary,
   getCertificateDisplayStatus,
   getCertSourceLabel,
+  getCertValidUntilBadgeDetails,
   getProviderReference,
-  getCertValidUntilBadgeDetails
+  getRevokedAtNote
 } from "../../CertificatesPage/components/CertificatesTable.utils";
 import { CertificateMetadataSection } from "./CertificateMetadataSection";
 
 type Props = {
   certificateId: string;
   pendingActionBadges?: ReactNode;
+};
+
+const CertificateChangeValue = ({
+  change
+}: {
+  change: Parameters<typeof getCertificateChangeSummary>[0];
+}) => {
+  const summary = getCertificateChangeSummary(change);
+  if (!summary) return <span className="text-muted">Not recorded</span>;
+
+  const ActorIcon = summary.actorKind === "machine-identity" ? HardDriveIcon : UserIcon;
+  return (
+    <div className="flex flex-col">
+      <span className="flex items-center gap-1.5">
+        {summary.actorKind && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                aria-label={summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+              >
+                <ActorIcon className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <div className="flex flex-col">
+                <span>
+                  {summary.actorKind === "machine-identity" ? "Machine identity" : "User"}
+                </span>
+                {summary.actorId && <span className="font-mono text-xs">{summary.actorId}</span>}
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {summary.actor}
+      </span>
+      {summary.detail && <span className="text-xs text-muted">{summary.detail}</span>}
+    </div>
+  );
 };
 
 export const CertificateOverviewSection = ({ certificateId, pendingActionBadges }: Props) => {
@@ -64,6 +109,11 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
     certificate.notAfter
   );
   const displayStatus = getCertificateDisplayStatus(certificate);
+  const revocationReasonName =
+    certificate.revocationReason !== null && certificate.revocationReason !== undefined
+      ? crlReasonCodeToNameMap[certificate.revocationReason]
+      : undefined;
+  const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
   const providerReference = getProviderReference(certificate.externalMetadata);
@@ -119,11 +169,92 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                 </div>
               </DetailValue>
             </Detail>
+            {certificate.status === CertStatus.REVOKED && (
+              <>
+                <Detail>
+                  <DetailLabel>Revoked By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.revokedByActorType,
+                        actorId: certificate.revokedByActorId,
+                        actorName: certificate.revokedByActorName,
+                        via: certificate.revokedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.revokedAt && (
+                  <Detail>
+                    <DetailLabel>Revoked At</DetailLabel>
+                    <DetailValue>
+                      <div className="flex items-center gap-1.5">
+                        <UtcDateWithLocalTooltip date={certificate.revokedAt} />
+                        {revokedAtNote && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                className="inline-flex shrink-0 rounded-sm text-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                aria-label={revokedAtNote}
+                              >
+                                <InfoIcon className="size-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">{revokedAtNote}</TooltipContent>
+                          </Tooltip>
+                        )}
+                      </div>
+                    </DetailValue>
+                  </Detail>
+                )}
+                {revocationReasonName && (
+                  <Detail>
+                    <DetailLabel>Revocation Reason</DetailLabel>
+                    <DetailValue>{revocationReasonName}</DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
+            {certificate.renewedByCertificateId && (
+              <>
+                <Detail>
+                  <DetailLabel>Renewal Requested By</DetailLabel>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.renewedByActorType,
+                        actorId: certificate.renewedByActorId,
+                        actorName: certificate.renewedByActorName,
+                        via: certificate.renewedVia
+                      }}
+                    />
+                  </DetailValue>
+                </Detail>
+                {certificate.renewedAt && (
+                  <Detail>
+                    <DetailLabel>Renewed At</DetailLabel>
+                    <DetailValue>
+                      <UtcDateWithLocalTooltip date={certificate.renewedAt} />
+                    </DetailValue>
+                  </Detail>
+                )}
+              </>
+            )}
             {certificate.deletedAt && (
               <>
                 <Detail>
                   <DetailLabel>Deleted By</DetailLabel>
-                  <DetailValue>{getCertificateDeletedBySummary(certificate)}</DetailValue>
+                  <DetailValue>
+                    <CertificateChangeValue
+                      change={{
+                        actorType: certificate.deletedByActorType,
+                        actorId: certificate.deletedByActorId,
+                        actorName: certificate.deletedByActorName,
+                        via: certificate.deletedVia
+                      }}
+                    />
+                  </DetailValue>
                 </Detail>
                 <Detail>
                   <DetailLabel>Deleted At</DetailLabel>
@@ -277,7 +408,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
             )}
             {certificate.renewedByCertificateId && (
               <Detail>
-                <DetailLabel>Renewed By</DetailLabel>
+                <DetailLabel>Replaced By</DetailLabel>
                 <DetailValue>
                   <Link
                     to="/organizations/$orgId/cert-manager/certificates/$certificateId"

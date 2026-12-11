@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { BadRequestError } from "@app/lib/errors";
+import { toAiToolInputSchema } from "@app/services/ai/ai-structured-output-fns";
 import { TAiTool, TAiToolDeps, TAppConnectionAiTool } from "@app/services/ai/ai-types";
 
 import { AppConnection } from "./app-connection-enums";
@@ -25,15 +25,6 @@ export const listAppConnectionAiTools = (app: string) =>
     description: tool.description
   }));
 
-const toInputSchema = (schema: z.AnyZodObject) => {
-  const jsonSchema = zodToJsonSchema(schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<
-    string,
-    unknown
-  >;
-  delete jsonSchema.$schema;
-  return jsonSchema;
-};
-
 export const buildAppConnectionAiTools = (
   connections: TAppConnection[],
   deps: Omit<TAiToolDeps, "signal">
@@ -54,7 +45,7 @@ export const buildAppConnectionAiTools = (
     return Object.entries(tools).map(([toolName, tool]) => ({
       name: `${prefix}_${toolName}`,
       description: `${tool.description} Reads from the ${appName} connection '${connection.name}'.`,
-      inputSchema: toInputSchema(tool.inputSchema),
+      inputSchema: toAiToolInputSchema(tool.inputSchema),
       connectionId: connection.id,
       connectionName: connection.name,
       run: async (input: unknown, signal?: AbortSignal) => {

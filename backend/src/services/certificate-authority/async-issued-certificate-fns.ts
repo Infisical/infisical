@@ -15,7 +15,7 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
-  triggerAutoSyncForCertificate
+  syncRenewedCertificate
 } from "../pki-sync/pki-sync-utils";
 
 export type TAsyncIssuedCertificateSettingsDeps = {
@@ -25,7 +25,11 @@ export type TAsyncIssuedCertificateSettingsDeps = {
   apiEnrollmentConfigDAL?: Pick<TApiEnrollmentConfigDALFactory, "findById">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
-    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+    | "findPkiSyncIdsByCertificateId"
+    | "addCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "updateSyncMetadata"
+    | "primaryNode"
   >;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
@@ -48,7 +52,8 @@ export const applyAsyncIssuedCertificateSettings = async (
     originalCertificateId,
     profileId,
     ttl,
-    certificateRequestId
+    certificateRequestId,
+    caFinalizedRenewal
   }: {
     issuedCertificateId?: string | null;
     applicationId?: string | null;
@@ -57,15 +62,16 @@ export const applyAsyncIssuedCertificateSettings = async (
     profileId?: string | null;
     ttl?: string;
     certificateRequestId?: string;
+    caFinalizedRenewal?: { replacedCertificateId: string | null };
   }
 ): Promise<string | null> => {
   let scopedApplicationId: string | null = applicationId ?? null;
   try {
-    if (!scopedApplicationId && isRenewal && originalCertificateId) {
+    if (!scopedApplicationId && isRenewal && originalCertificateId && !caFinalizedRenewal) {
       const orig = await certificateDAL.findById(originalCertificateId);
       scopedApplicationId = orig?.applicationId ?? null;
     }
-    if (scopedApplicationId && issuedCertificateId) {
+    if (scopedApplicationId && issuedCertificateId && !caFinalizedRenewal) {
       await certificateDAL.updateById(issuedCertificateId, { applicationId: scopedApplicationId });
     }
   } catch (stampErr) {
@@ -107,21 +113,39 @@ export const applyAsyncIssuedCertificateSettings = async (
   }
 
   try {
-    if (isRenewal && originalCertificateId && issuedCertificateId) {
-      await addRenewedCertificateToSyncs(originalCertificateId, issuedCertificateId, { certificateSyncDAL });
-      await triggerAutoSyncForCertificate(issuedCertificateId, {
-        certificateSyncDAL,
-        pkiSyncDAL,
-        pkiSyncQueue
-      });
+    let replacedCertificateId: string | null = null;
+    if (caFinalizedRenewal) {
+      replacedCertificateId = caFinalizedRenewal.replacedCertificateId;
+    } else if (isRenewal) {
+      replacedCertificateId = originalCertificateId ?? null;
+    }
+
+    if (!caFinalizedRenewal && replacedCertificateId && issuedCertificateId) {
+      await addRenewedCertificateToSyncs(
+        replacedCertificateId,
+        issuedCertificateId,
+        { certificateSyncDAL },
+        certificateSyncDAL.primaryNode()
+      );
     }
 
     if (issuedCertificateId && scopedApplicationId) {
       await queueCertificateFilterReconcile(issuedCertificateId, scopedApplicationId, pkiSyncQueue);
+    }
 
-      if (isRenewal && originalCertificateId) {
-        await queueCertificateFilterReconcile(originalCertificateId, scopedApplicationId, pkiSyncQueue);
-      }
+    if (replacedCertificateId && issuedCertificateId) {
+      await syncRenewedCertificate(
+        {
+          renewedCertificateId: issuedCertificateId,
+          replacedCertificateId,
+          applicationId: scopedApplicationId
+        },
+        {
+          certificateSyncDAL,
+          pkiSyncDAL,
+          pkiSyncQueue
+        }
+      );
     }
   } catch (syncErr) {
     logger.warn(

@@ -669,12 +669,18 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
       const groupCount = channel.recipients.filter(
         (recipient) => recipient.principalType === AlertPrincipalType.Group
       ).length;
+      const unnamedCount = channel.recipients.filter(
+        (recipient) =>
+          recipient.principalType === AlertPrincipalType.User &&
+          !members.emailByUserId.has(recipient.principalId)
+      ).length;
       const labels = projectRecipientLabels();
       return [
         ...channel.recipients.flatMap(({ principalType }) =>
           labels[principalType] ? [labels[principalType]] : []
         ),
         ...toRecipientEmails(channel.recipients, members),
+        ...(unnamedCount ? [pluralize(unnamedCount, "member")] : []),
         ...(groupCount ? [pluralize(groupCount, "group")] : [])
       ].join(", ");
     }

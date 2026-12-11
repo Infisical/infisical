@@ -747,8 +747,18 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
 
     await expect(
       fns.revokeCertificate({ caId: CA_ID, serialNumber: SERIAL_NUMBER, reason: CrlReason.UNSPECIFIED })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ alreadyRevoked: true });
     expect(client.getCertificate).toHaveBeenCalledWith(ZEROSSL_CERT_ID);
+  });
+
+  test("revokeCertificate keeps the revocation as this request's when the revoke response was lost", async () => {
+    const { fns } = buildFns();
+    client.revokeCertificate.mockRejectedValueOnce(new Error("socket hang up"));
+    client.getCertificate.mockResolvedValueOnce({ id: ZEROSSL_CERT_ID, status: "REVOKED" });
+
+    await expect(
+      fns.revokeCertificate({ caId: CA_ID, serialNumber: SERIAL_NUMBER, reason: CrlReason.UNSPECIFIED })
+    ).resolves.toEqual({ alreadyRevoked: false });
   });
 
   test("revokeCertificate rethrows the mapped error when ZeroSSL still reports the certificate issued", async () => {

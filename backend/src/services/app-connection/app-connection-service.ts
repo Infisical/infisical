@@ -43,8 +43,12 @@ import {
   getAppConnectionGatewayPoolFilter,
   getAppConnectionMethodName,
   isAppConnectionAllowedInProject,
+  isGatewayAuthenticatedConnectionMethod,
   listAppConnectionOptions,
   PROJECT_TYPES_ENFORCING_APP_CONNECTION_TYPES,
+  isGatewayRouteDifferent,
+  requiresCredentialsOnGatewayChange,
+  requiresGateway,
   TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM,
   validateAppConnectionCredentials
 } from "@app/services/app-connection/app-connection-fns";
@@ -162,6 +166,7 @@ import { ValidateKeeperConnectionCredentialsSchema } from "./keeper";
 import { keeperConnectionService } from "./keeper/keeper-connection-service";
 import { ValidateKempLoadMasterConnectionCredentialsSchema } from "./kemp-loadmaster";
 import { kempLoadMasterConnectionService } from "./kemp-loadmaster/kemp-loadmaster-connection-service";
+import { ValidateKubernetesConnectionCredentialsSchema } from "./kubernetes";
 import { ValidateLaravelForgeConnectionCredentialsSchema } from "./laravel-forge";
 import { laravelForgeConnectionService } from "./laravel-forge/laravel-forge-connection-service";
 import { ValidateLdapConnectionCredentialsSchema } from "./ldap";
@@ -384,7 +389,8 @@ const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAp
   [AppConnection.IncidentIo]: ValidateIncidentIoConnectionCredentialsSchema,
   [AppConnection.SentinelOne]: ValidateSentinelOneConnectionCredentialsSchema,
   [AppConnection.Linear]: ValidateLinearConnectionCredentialsSchema,
-  [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema
+  [AppConnection.Rfc2136]: ValidateRfc2136ConnectionCredentialsSchema,
+  [AppConnection.Kubernetes]: ValidateKubernetesConnectionCredentialsSchema
 };
 
 export const appConnectionServiceFactory = ({
@@ -575,6 +581,14 @@ export const appConnectionServiceFactory = ({
   ) => {
     if (gatewayId && gatewayPoolId) {
       throw new BadRequestError({ message: "Cannot specify both a gateway and a gateway pool" });
+    }
+
+    if (requiresGateway(app, method) && !gatewayId && !gatewayPoolId) {
+      throw new BadRequestError({
+        message: isGatewayAuthenticatedConnectionMethod(app, method)
+          ? `${APP_CONNECTION_NAME_MAP[app]} Connections that use the ${getAppConnectionMethodName(method)} method authenticate as their gateway. Set gatewayId or gatewayPoolId.`
+          : `${APP_CONNECTION_NAME_MAP[app]} Connections need a gateway to reach the service they connect to. Set gatewayId or gatewayPoolId to a gateway that can reach it.`
+      });
     }
 
     const orgPermission = await orgPermissionService.getOrgPermission({ actor });
@@ -936,7 +950,35 @@ export const appConnectionServiceFactory = ({
     const { method } = appConnection as DiscriminativePick<TAppConnectionConfig, "app" | "method">;
     let validationGatewayIdForUpdate: string | null | undefined = effectiveGatewayIdForUpdate;
 
-    if (credentials) {
+    const isGatewayChanging = isGatewayRouteDifferent(appConnection, {
+      gatewayId: effectiveGatewayIdForUpdate,
+      gatewayPoolId: effectiveGatewayPoolIdForUpdate
+    });
+
+    let credentialsInput = credentials;
+    if (requiresGateway(app, method) && !effectiveGatewayIdForUpdate && !effectiveGatewayPoolIdForUpdate) {
+      throw new BadRequestError({
+        message: isGatewayAuthenticatedConnectionMethod(app, method)
+          ? `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' uses the ${getAppConnectionMethodName(method)} method, which authenticates as its gateway. Select another gateway or gateway pool instead of removing it.`
+          : `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' needs a gateway to reach the service it connects to. Select another gateway or gateway pool instead of removing it.`
+      });
+    }
+    if (isGatewayAuthenticatedConnectionMethod(app, method)) {
+      // The gateway is this connection's credential, so a different one has to pass validation like new credentials.
+      if (!credentialsInput && isGatewayChanging) credentialsInput = {} as TUpdateAppConnectionDTO["credentials"];
+    }
+    if (
+      requiresCredentialsOnGatewayChange(app, method) &&
+      isGatewayChanging &&
+      (effectiveGatewayIdForUpdate || effectiveGatewayPoolIdForUpdate) &&
+      !credentials
+    ) {
+      throw new BadRequestError({
+        message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' hands its credentials to its gateway, so moving it to another gateway or gateway pool needs them again. Send the credentials in the same request.`
+      });
+    }
+
+    if (credentialsInput) {
       // Only checked when the caller explicitly selects an app — merged-in existing credentials
       // (gitHubAppId undefined) keep already-configured connections editable.
       if (app === AppConnection.GitHub && method === GitHubConnectionMethod.App && appConnection.projectId) {
@@ -946,12 +988,12 @@ export const appConnectionServiceFactory = ({
         }
       }
 
-      let credentialsToValidate = credentials;
+      let credentialsToValidate = credentialsInput;
 
       if (
         app === AppConnection.GitHub &&
         method === GitHubConnectionMethod.App &&
-        (credentials as { gitHubAppId?: string | null }).gitHubAppId === undefined
+        (credentialsInput as { gitHubAppId?: string | null }).gitHubAppId === undefined
       ) {
         const existingCredentials = await decryptAppConnectionCredentials({
           orgId: appConnection.orgId,
@@ -961,7 +1003,7 @@ export const appConnectionServiceFactory = ({
         });
         const existingGitHubAppId = (existingCredentials as { gitHubAppId?: string | null }).gitHubAppId;
         if (existingGitHubAppId) {
-          credentialsToValidate = { ...credentials, gitHubAppId: existingGitHubAppId } as typeof credentials;
+          credentialsToValidate = { ...credentialsInput, gitHubAppId: existingGitHubAppId } as typeof credentialsInput;
         }
       }
 
@@ -1111,6 +1153,18 @@ export const appConnectionServiceFactory = ({
       }
 
       const updatedConnection = await appConnectionDAL.transaction(async (tx) => {
+        if (requiresCredentialsOnGatewayChange(app, method)) {
+          await appConnectionDAL.lockByIdForUpdate(connectionId, tx);
+          const currentConnection = await appConnectionDAL.findById(connectionId, tx);
+          if (!currentConnection) {
+            throw new NotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
+          }
+          if (isGatewayRouteDifferent(appConnection, currentConnection)) {
+            throw new BadRequestError({
+              message: `${APP_CONNECTION_NAME_MAP[app]} Connection '${appConnection.name}' moved to another gateway or gateway pool while this update was being saved. Send the update again.`
+            });
+          }
+        }
         if (credentials && existingRotation) {
           // Credential change with active rotation: tear down old rotation first
           await appConnectionCredentialRotationService.updateRotation(

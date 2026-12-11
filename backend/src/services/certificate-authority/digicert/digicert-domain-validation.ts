@@ -1,6 +1,5 @@
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
-import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 
@@ -22,10 +21,10 @@ import {
 const DOMAIN_VALIDATION_DEADLINE_MS = 2 * 60_000;
 const DOMAIN_VALIDATION_LOCK_TTL_MS = 10 * 60_000;
 const MAX_ZONES_VALIDATED_AT_ONCE = 3;
-const DCV_CHECK_MAX_ATTEMPTS = 6;
-const DCV_CHECK_INTERVAL_MS = 15_000;
-const DOMAIN_VALIDATION_HARD_STOP_GRACE_MS = DCV_CHECK_INTERVAL_MS;
+const DOMAIN_VALIDATION_HARD_STOP_GRACE_MS = 15_000;
 const PERSISTENT_TXT_RECORD_LABEL = "_validation-persist";
+export const DCV_RECHECK_INTERVAL_MS = 30_000;
+export const DCV_RECHECK_WINDOW_MS = 3 * 60_000;
 const HTTP_DCV_METHOD_PREFIX = "http";
 
 const doesValidationCoverName = (domain: TDigiCertDomain, name: string) => {
@@ -119,6 +118,7 @@ export const digiCertDomainValidationFactory = (
     names,
     organizationId,
     validationType,
+    recheckDomainId,
     shouldStop,
     abortSignal
   }: {
@@ -127,9 +127,10 @@ export const digiCertDomainValidationFactory = (
     names: string[];
     organizationId: number;
     validationType: DigiCertDomainValidationType;
+    recheckDomainId?: number;
     shouldStop: () => Promise<boolean>;
     abortSignal: AbortSignal;
-  }) => {
+  }): Promise<{ isValidated: boolean; domainId?: number }> => {
     const lock = await acquireDnsRecordLock(
       keyStore,
       KeyStorePrefixes.DigiCertDomainValidationLock(organizationId, zone.zoneName),
@@ -142,7 +143,13 @@ export const digiCertDomainValidationFactory = (
 
     try {
       const domains = await client.listDomains(organizationId, abortSignal);
-      if (names.every((name) => isNameCovered(domains, name, validationType))) return true;
+      if (names.every((name) => isNameCovered(domains, name, validationType))) return { isValidated: true };
+
+      if (recheckDomainId !== undefined && domains.some((domain) => domain.id === recheckDomainId)) {
+        if (await shouldStop()) return { isValidated: false, domainId: recheckDomainId };
+        const status = await client.validateDomainDcv(recheckDomainId);
+        return { isValidated: status === DigiCertDomainValidationStatus.Active, domainId: recheckDomainId };
+      }
 
       const existingDomain = domains.find((domain) => domain.name.toLowerCase() === zone.zoneName);
       let domainId: number | undefined;
@@ -178,19 +185,11 @@ export const digiCertDomainValidationFactory = (
       }
       await $writePersistentTxtRecord(zone, privacyUri, shouldStop, abortSignal);
 
-      for (let attempt = 1; attempt <= DCV_CHECK_MAX_ATTEMPTS; attempt += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        if (await shouldStop()) return false;
-        if (attempt > 1) {
-          // eslint-disable-next-line no-await-in-loop
-          await delay(DCV_CHECK_INTERVAL_MS);
-          // eslint-disable-next-line no-await-in-loop
-          if (await shouldStop()) return false;
-        }
-        // eslint-disable-next-line no-await-in-loop
-        if ((await client.validateDomainDcv(domainId)) === DigiCertDomainValidationStatus.Active) return true;
-      }
-      return false;
+      if (await shouldStop()) return { isValidated: false, domainId };
+      return {
+        isValidated: (await client.validateDomainDcv(domainId)) === DigiCertDomainValidationStatus.Active,
+        domainId
+      };
     } finally {
       await lock.release().catch((error: Error) => {
         logger.warn(
@@ -205,16 +204,19 @@ export const digiCertDomainValidationFactory = (
     client,
     dnsNames,
     onProgress,
-    isCancelled
+    isCancelled,
+    recheckDomainIds = {}
   }: {
     digicertCa: TDigiCertCertificateAuthority;
     client: TDigiCertApiClient;
     dnsNames: string[];
     onProgress: (message: string) => Promise<void>;
     isCancelled: () => Promise<boolean>;
-  }): Promise<string[]> => {
+    recheckDomainIds?: Record<string, number>;
+  }): Promise<{ failures: string[]; unconfirmedDomainIds: Record<string, number> }> => {
+    const unconfirmedDomainIds: Record<string, number> = {};
     const { dnsZones, organizationId, productNameId } = digicertCa.configuration;
-    if (!dnsZones?.length) return [];
+    if (!dnsZones?.length) return { failures: [], unconfirmedDomainIds };
 
     const namesByZone = new Map<string, { zone: TDigiCertDnsZone; names: string[] }>();
     new Set(dnsNames.map((name) => name.trim().toLowerCase())).forEach((dnsName) => {
@@ -224,7 +226,7 @@ export const digiCertDomainValidationFactory = (
       entry.names.push(dnsName);
       namesByZone.set(zone.zoneName, entry);
     });
-    if (!namesByZone.size) return [];
+    if (!namesByZone.size) return { failures: [], unconfirmedDomainIds };
 
     const validationType = DIGICERT_EV_PRODUCT_NAME_IDS.has(productNameId)
       ? DigiCertDomainValidationType.Ev
@@ -267,34 +269,52 @@ export const digiCertDomainValidationFactory = (
       logger.warn(
         `DigiCert domain listing failed, skipping automatic domain validation [caId=${digicertCa.id}]: ${(error as Error)?.message}`
       );
-      return [
-        `Couldn't check ${[...namesByZone.keys()].join(", ")} in DigiCert for automatic validation: ${(error as Error)?.message}`
-      ];
+      return {
+        failures: [
+          `Couldn't check ${[...namesByZone.keys()].join(", ")} in DigiCert for automatic validation: ${(error as Error)?.message}`
+        ],
+        unconfirmedDomainIds
+      };
     }
 
     const zonesToValidate = [...namesByZone.values()].filter(
       ({ names }) => !names.every((name) => isNameCovered(domains, name, validationType))
     );
-    if (!zonesToValidate.length || (await isCancelled())) return [];
+    if (!zonesToValidate.length || (await isCancelled())) return { failures: [], unconfirmedDomainIds };
 
+    const zoneNames = zonesToValidate.map(({ zone }) => zone.zoneName).join(", ");
     await onProgress(
-      `Validating ${zonesToValidate.map(({ zone }) => zone.zoneName).join(", ")} with DigiCert using a persistent DNS TXT record`
+      zonesToValidate.every(({ zone }) => recheckDomainIds[zone.zoneName] !== undefined)
+        ? `Checking whether DigiCert has confirmed the persistent DNS TXT record for ${zoneNames}`
+        : `Validating ${zoneNames} with DigiCert using a persistent DNS TXT record`
     );
 
     const validateZone = async ({ zone, names }: { zone: TDigiCertDnsZone; names: string[] }) => {
       try {
-        const isValidated = await raceHardStop((abortSignal) =>
-          $validateZoneApex({ client, zone, names, organizationId, validationType, shouldStop, abortSignal })
+        const { isValidated, domainId } = await raceHardStop((abortSignal) =>
+          $validateZoneApex({
+            client,
+            zone,
+            names,
+            organizationId,
+            validationType,
+            recheckDomainId: recheckDomainIds[zone.zoneName],
+            shouldStop,
+            abortSignal
+          })
         );
         if (isValidated) return undefined;
+        if (domainId !== undefined) unconfirmedDomainIds[zone.zoneName] = domainId;
         logger.warn(
           `DigiCert automatic domain validation didn't finish, the order will wait for DigiCert's recheck [caId=${digicertCa.id}] [domain=${zone.zoneName}]`
         );
-        return `Couldn't validate ${zone.zoneName} automatically: DigiCert didn't see the persistent DNS TXT record`;
+        return `DigiCert hadn't confirmed the persistent DNS TXT record for ${zone.zoneName} yet, so the order waits for DigiCert to recheck it`;
       } catch (error) {
         logger.warn(
           `DigiCert automatic domain validation failed [caId=${digicertCa.id}] [domain=${zone.zoneName}]: ${(error as Error)?.message}`
         );
+        const recheckDomainId = recheckDomainIds[zone.zoneName];
+        if (recheckDomainId !== undefined) unconfirmedDomainIds[zone.zoneName] = recheckDomainId;
         const reason = (error as Error)?.message ?? "Unknown error";
         return `Couldn't validate ${zone.zoneName} automatically: ${reason.endsWith(".") ? reason.slice(0, -1) : reason}`;
       }
@@ -322,7 +342,7 @@ export const digiCertDomainValidationFactory = (
     }
     const failures = results.filter((failure): failure is string => Boolean(failure));
 
-    return failures;
+    return { failures, unconfirmedDomainIds };
   };
 
   return { validateDomainsBeforeOrder };

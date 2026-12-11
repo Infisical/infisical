@@ -1,0 +1,31 @@
+@keyframes livePing {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+
+/* Badge renders its dot as the first, aria-hidden child; it has no class of its own to target. */
+.liveBadge > [aria-hidden="true"]:first-child {
+  position: relative;
+}
+
+/* Only transform and opacity animate: Badge clips overflow, and a currentColor shadow steps instead of easing. */
+.liveBadge > [aria-hidden="true"]:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  animation: livePing calc(var(--cipher-duration-slow) * 7) var(--cipher-ease-exit) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveBadge > [aria-hidden="true"]:first-child::after {
+    display: none;
+  }
+}

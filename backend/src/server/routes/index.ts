@@ -60,6 +60,7 @@ import { auditLogStreamOutboxQueueFactory } from "@app/ee/services/audit-log-str
 import { auditLogStreamOutboxServiceFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-service";
 import { auditLogStreamDALFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-dal";
 import { auditLogStreamServiceFactory } from "@app/ee/services/audit-log-stream/audit-log-stream-service";
+import { auditLogAiFilterServiceFactory } from "@app/ee/services/audit-log/audit-log-ai-filter-service";
 import { clickhouseAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-clickhouse-dal";
 import { auditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { auditLogQueueServiceFactory } from "@app/ee/services/audit-log/audit-log-queue";
@@ -4110,6 +4111,15 @@ export const registerRoutes = async (
     }) as TApprovalResourceRegistry[ApprovalPolicyType]
   };
 
+  const auditLogAiFilterService = auditLogAiFilterServiceFactory({
+    aiService,
+    orgPermissionService,
+    projectPermissionService,
+    projectEnvDAL,
+    membershipUserDAL,
+    membershipIdentityService
+  });
+
   const approvalPolicyService = approvalPolicyServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -4135,6 +4145,7 @@ export const registerRoutes = async (
     slackIntegrationDAL,
     kmsDataKeyService,
     slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL },
+    orgDAL,
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
@@ -4173,6 +4184,7 @@ export const registerRoutes = async (
     kmsKeyService,
     pkiSubscriberDAL,
     projectDAL,
+    certificateSyncDAL,
     pkiSyncDAL,
     pkiSyncQueue,
     certificateProfileDAL,
@@ -4193,7 +4205,6 @@ export const registerRoutes = async (
     approvalRequestDAL,
     approvalPolicyDAL,
     approvalPolicyService,
-    certificateSyncDAL,
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL
   });
@@ -4245,6 +4256,10 @@ export const registerRoutes = async (
     certificateDAL,
     certificateBodyDAL,
     certificateSecretDAL,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    resourceMetadataDAL,
+    keyStore,
     kmsDataKeyService,
     kmsKeyService,
     instanceConfigService,
@@ -4763,12 +4778,14 @@ export const registerRoutes = async (
     certificateAuthorityDAL,
     appConnectionDAL,
     kmsDataKeyService,
-    resourceMetadataDAL,
     digicertFns: digicertCaFns,
     projectDAL,
     telemetryService,
     pkiAlertV2Queue,
-    certificateAlertEventEmitter
+    certificateAlertEventEmitter,
+    certificateSyncDAL,
+    pkiSyncDAL,
+    pkiSyncQueue
   });
 
   const scepIntuneRevocationSyncQueue = scepIntuneRevocationSyncQueueFactory({
@@ -4933,6 +4950,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     certificateV3Service,
+    caKeySourceService,
     certificatePolicyService,
     certificateRequestService,
     certificateIssuanceQueue,
@@ -5002,7 +5020,8 @@ export const registerRoutes = async (
     gatewayV2DAL,
     gatewayPoolService,
     telemetryService,
-    keyStore
+    keyStore,
+    auditLogService
   });
 
   const pkiDiscoveryService = pkiDiscoveryServiceFactory({
@@ -5075,6 +5094,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     userDAL,
+    identityDAL,
     auditLogService
   });
 
@@ -5118,6 +5138,7 @@ export const registerRoutes = async (
     identityDAL,
     inAppNotificationService,
     smtpService,
+    orgDAL,
     slackIntegrationDAL,
     kmsDataKeyService,
     approvalResources
@@ -5360,6 +5381,7 @@ export const registerRoutes = async (
     saml: samlService,
     ldap: ldapService,
     auditLog: auditLogService,
+    auditLogAiFilter: auditLogAiFilterService,
     auditLogRecorderService: domains.auditLog.auditLogRecorderService,
     auditLogStream: auditLogStreamService,
     auditLogSettings: auditLogSettingsService,

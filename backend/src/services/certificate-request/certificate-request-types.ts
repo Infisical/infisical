@@ -1,4 +1,5 @@
 import { TActorInput } from "@app/lib/types";
+import { TStoredCertificateChange } from "@app/services/certificate-common/certificate-change-attribution";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { TCertificateIssuanceCaller } from "@app/services/certificate-common/certificate-permission-fns";
 
@@ -47,6 +48,8 @@ export type TCreateCertificateRequestDTO = {
   state?: string;
   locality?: string;
   domainComponents?: string[];
+  // Who asked for the certificate and how, shown on the certificate it renews.
+  requestedBy?: TStoredCertificateChange;
 } & (
   | { internal: true; actor?: undefined; enrollment?: undefined }
   | (TCertificateIssuanceCaller & { internal?: false })

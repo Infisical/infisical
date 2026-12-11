@@ -4,6 +4,7 @@ import { CaType } from "@app/hooks/api/ca/enums";
 
 import {
   CertExtendedKeyUsage,
+  CertificateChangeVia,
   CertificateIssuerKind,
   CertificateRenewalKeySource,
   CertificateRequestStatus,
@@ -88,6 +89,18 @@ export type TCertificate = {
   deletedByActorType?: ActorType | null;
   deletedByActorId?: string | null;
   deletedByActorName?: string | null;
+  deletedVia?: CertificateChangeVia | null;
+  revokedAt?: string | null;
+  revocationReason?: number | null;
+  revokedByActorType?: ActorType | null;
+  revokedByActorId?: string | null;
+  revokedByActorName?: string | null;
+  revokedVia?: CertificateChangeVia | null;
+  renewedAt?: string | null;
+  renewedByActorType?: ActorType | null;
+  renewedByActorId?: string | null;
+  renewedByActorName?: string | null;
+  renewedVia?: CertificateChangeVia | null;
 };
 
 export type TCertificateByIdResponse = {

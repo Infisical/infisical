@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: SAML group sync is turned off for providers other than Google
+description: SAML group membership mapping was only ever supported for Google SAML. A startup migration turns it off on SAML configurations that use another provider, and `PATCH /api/v1/sso/saml/config` now refuses to turn it on for them.
+action: No action required unless you turned on `enableGroupSync` through the API for another provider. In that case, manage group membership with SCIM after upgrading.

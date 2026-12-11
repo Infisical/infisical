@@ -2589,6 +2589,38 @@ const (
 	ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus = "success"
 )
 
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132AppKubernetes ListAppConnections200JSONResponseBodyAppConnections132App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132MethodGatewayServiceAccount ListAppConnections200JSONResponseBodyAppConnections132Method = "gateway-service-account"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133AppKubernetes ListAppConnections200JSONResponseBodyAppConnections133App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133MethodServiceAccountToken ListAppConnections200JSONResponseBodyAppConnections133Method = "service-account-token"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus = "success"
+)
+
 // Defines values for CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled.
 const (
 	CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabledFalse CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled = false
@@ -5402,6 +5434,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
@@ -5511,6 +5544,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "linear"
@@ -5627,6 +5661,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
@@ -5736,6 +5771,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
@@ -6117,6 +6153,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
@@ -6226,6 +6263,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "linear"
@@ -6342,6 +6380,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
@@ -6451,6 +6490,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
@@ -10760,6 +10800,25 @@ const (
 	GetCertificate200JSONResponseBodyCertificateDeletedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateDeletedByActorType = "user"
 )
 
+// Defines values for GetCertificate200JSONResponseBodyCertificateDeletedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApi                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateDeletedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateDeletedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateDeletedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCli                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateDeletedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaEst                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateDeletedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateDeletedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaScep                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaSdk                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaTerraform                 GetCertificate200JSONResponseBodyCertificateDeletedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaUi                        GetCertificate200JSONResponseBodyCertificateDeletedVia = "ui"
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata0RegionAfSouth1     GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region = "af-south-1"
@@ -10826,6 +10885,84 @@ const (
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 = 200
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApi                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRenewedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRenewedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRenewedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCli                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRenewedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaEst                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRenewedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRenewedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaScep                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaSdk                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRenewedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaUi                        GetCertificate200JSONResponseBodyCertificateRenewedVia = "ui"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApi                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRevokedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRevokedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRevokedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCli                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRevokedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaEst                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRevokedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRevokedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaScep                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaSdk                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRevokedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaUi                        GetCertificate200JSONResponseBodyCertificateRevokedVia = "ui"
 )
 
 // Defines values for RenewCertificateJSONBody1AttributesAltNamesType.
@@ -11005,6 +11142,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppJira                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "jira"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKeeper                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "keeper"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKempLoadmaster        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kemp-loadmaster"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKubernetes            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kubernetes"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLaravelForge          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "laravel-forge"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLdap                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "ldap"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLinear                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "linear"
@@ -11063,6 +11201,7 @@ const (
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
 const (
+	CreatePkiDiscoveryJSONBodyDiscoveryTypeKubernetes    CreatePkiDiscoveryJSONBodyDiscoveryType = "kubernetes"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeLinuxServer   CreatePkiDiscoveryJSONBodyDiscoveryType = "linux-server"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeNetwork       CreatePkiDiscoveryJSONBodyDiscoveryType = "network"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeWindowsServer CreatePkiDiscoveryJSONBodyDiscoveryType = "windows-server"
@@ -11130,6 +11269,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppJira                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "jira"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKeeper                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "keeper"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppKubernetes            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kubernetes"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLdap                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLinear                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
@@ -12394,6 +12534,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "linear"
@@ -12503,6 +12644,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "linear"
@@ -21656,6 +21798,7 @@ type UpdateAdminConfigJSONBody struct {
 		INFAPPCONNECTIONSTRIPEOAUTHAUTHORIZEURL           string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_AUTHORIZE_URL"`
 		INFAPPCONNECTIONSTRIPEOAUTHCLIENTID               string `json:"INF_APP_CONNECTION_STRIPE_OAUTH_CLIENT_ID"`
 		INFAPPCONNECTIONSTRIPESECRETKEY                   string `json:"INF_APP_CONNECTION_STRIPE_SECRET_KEY"`
+		V4ROLLOUTPERCENTAGE                               string `json:"V4_ROLLOUT_PERCENTAGE"`
 	} `json:"envOverrides,omitempty"`
 	GitHubAppConnectionClientId     *string `json:"gitHubAppConnectionClientId,omitempty"`
 	GitHubAppConnectionClientSecret *string `json:"gitHubAppConnectionClientSecret,omitempty"`
@@ -30361,6 +30504,133 @@ type ListAppConnections200JSONResponseBodyAppConnections131Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections132 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132 struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections132App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections132Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections132App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132App string
+
+// ListAppConnections200JSONResponseBodyAppConnections132Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections133 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections133App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// SslCertificate The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Verify the API server's TLS certificate.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Url The URL of the cluster's Kubernetes API server, for example https://k8s.example.com:6443.
+		Url string `json:"url"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections133Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections133App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133App string
+
+// ListAppConnections200JSONResponseBodyAppConnections133Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections133RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -40775,6 +41045,9 @@ type ListPkiApplicationsParams struct {
 	ApplicationIds *struct {
 		union json.RawMessage
 	} `form:"applicationIds,omitempty" json:"applicationIds,omitempty"`
+
+	// IsMember Set to true to only list applications you are a member of, directly or through a group.
+	IsMember *bool `form:"isMember,omitempty" json:"isMember,omitempty"`
 }
 
 // ListPkiApplicationsParamsOrderBy defines parameters for ListPkiApplications.
@@ -43910,7 +44183,7 @@ type CreateCertificateJSONBody struct {
 		Ttl *string `json:"ttl,omitempty"`
 	} `json:"attributes,omitempty"`
 
-	// Csr A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.
+	// Csr A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An internal certificate authority signs the certificate with the profile's default signature algorithm when one is set. Without a default, it uses the csr's own signature algorithm when its key can produce it, and otherwise the default for its key, such as RSA-SHA256 for an RSA key. The certificate policy must allow the algorithm used; when it refuses it, set a default signature algorithm on the profile that the policy allows. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.
 	Csr *string `json:"csr,omitempty"`
 
 	// Metadata Key-value pairs to attach to the issued certificate.
@@ -44182,6 +44455,9 @@ type GetCertificate200JSONResponseBodyCertificateCaType string
 // GetCertificate200JSONResponseBodyCertificateDeletedByActorType defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateDeletedByActorType string
 
+// GetCertificate200JSONResponseBodyCertificateDeletedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateDeletedVia string
+
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata0 defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata0 struct {
 	Arn              string                                                                        `json:"arn"`
@@ -44243,6 +44519,18 @@ type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDa
 type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata struct {
 	union json.RawMessage
 }
+
+// GetCertificate200JSONResponseBodyCertificateRenewedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRenewedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedVia string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedVia string
 
 // UpdateCertificateJSONBody defines parameters for UpdateCertificate.
 type UpdateCertificateJSONBody struct {
@@ -44461,12 +44749,12 @@ type CreatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -44483,6 +44771,9 @@ type CreatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -44527,12 +44818,12 @@ type UpdatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig *struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -44549,6 +44840,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -62042,7 +62336,7 @@ type UpdateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert *string `json:"cert,omitempty"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -62075,7 +62369,7 @@ type CreateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert string `json:"cert"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -62530,6 +62824,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
@@ -63656,6 +63951,15 @@ type DeactivateUserMfaJSONBody0 = interface{}
 // DeactivateUserMfaJSONBody1 defines parameters for DeactivateUserMfa.
 type DeactivateUserMfaJSONBody1 struct {
 	MfaSessionId *string `json:"mfaSessionId,omitempty"`
+}
+
+// ListUserSessionsParams defines parameters for ListUserSessions.
+type ListUserSessionsParams struct {
+	// Offset The number of sessions to skip, for paging through the list.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of sessions to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // CreateProjectRoleJSONBody defines parameters for CreateProjectRole.
@@ -70670,6 +70974,58 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections131 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections131
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections131(v ListAppConnections200JSONResponseBodyAppConnections131) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections132 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections132
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections132() (ListAppConnections200JSONResponseBodyAppConnections132, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections132
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections132 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections132
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections132(v ListAppConnections200JSONResponseBodyAppConnections132) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections132 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections132
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections132(v ListAppConnections200JSONResponseBodyAppConnections132) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections133 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections133
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections133() (ListAppConnections200JSONResponseBodyAppConnections133, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections133
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections133 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections133
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections133(v ListAppConnections200JSONResponseBodyAppConnections133) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections133 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections133
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections133(v ListAppConnections200JSONResponseBodyAppConnections133) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -106848,7 +107204,8 @@ type GetAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }
@@ -106916,7 +107273,8 @@ type UpdateAdminConfigResponse struct {
 					ValidationMessage        string   `json:"validationMessage"`
 				} `json:"requirements"`
 			} `json:"pkcs12PasswordPolicy"`
-			TrustLdapEmails *bool `json:"trustLdapEmails,omitempty"`
+			TrustLdapEmails     *bool `json:"trustLdapEmails,omitempty"`
+			V4RolloutPercentage *int  `json:"v4RolloutPercentage,omitempty"`
 		} `json:"config"`
 	}
 }
@@ -114059,11 +114417,14 @@ type ListPkiApplicationsResponse struct {
 			CreatedAt        time.Time          `json:"createdAt"`
 			Description      *string            `json:"description,omitempty"`
 			Id               openapi_types.UUID `json:"id"`
-			MemberCount      int                `json:"memberCount"`
-			Name             string             `json:"name"`
-			ProfileCount     int                `json:"profileCount"`
-			ProjectId        string             `json:"projectId"`
-			UpdatedAt        time.Time          `json:"updatedAt"`
+
+			// IsMember Whether you are a member of the application, directly or through a group.
+			IsMember     bool      `json:"isMember"`
+			MemberCount  int       `json:"memberCount"`
+			Name         string    `json:"name"`
+			ProfileCount int       `json:"profileCount"`
+			ProjectId    string    `json:"projectId"`
+			UpdatedAt    time.Time `json:"updatedAt"`
 		} `json:"applications"`
 		Total int `json:"total"`
 	}
@@ -114079,6 +114440,7 @@ func (c *ClientWithResponses) ListPkiApplicationsWithResponse(ctx context.Contex
 		req.queryParam("orderBy", params.OrderBy)
 		req.queryParam("orderDirection", params.OrderDirection)
 		req.queryParam("applicationIds", params.ApplicationIds)
+		req.queryParam("isMember", params.IsMember)
 	}
 	res := new(ListPkiApplicationsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -118432,12 +118794,15 @@ type GetCertificateResponse struct {
 			// DeletedByActorId The ID of the user or machine identity that deleted this certificate.
 			DeletedByActorId *openapi_types.UUID `json:"deletedByActorId,omitempty"`
 
-			// DeletedByActorName The name of the user or machine identity that deleted this certificate, if it still exists.
+			// DeletedByActorName The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.
 			DeletedByActorName *string `json:"deletedByActorName,omitempty"`
 
-			// DeletedByActorType The type of actor that deleted this certificate: 'user' or 'identity'.
+			// DeletedByActorType Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.
 			DeletedByActorType *GetCertificate200JSONResponseBodyCertificateDeletedByActorType `json:"deletedByActorType,omitempty"`
-			DiscoveryMetadata  interface{}                                                     `json:"discoveryMetadata,omitempty"`
+
+			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.
+			DeletedVia        *GetCertificate200JSONResponseBodyCertificateDeletedVia `json:"deletedVia,omitempty"`
+			DiscoveryMetadata interface{}                                             `json:"discoveryMetadata,omitempty"`
 
 			// EnrollmentType How the certificate was enrolled (for example 'api', 'acme', 'est', 'scep' or 'microsoft-autoenrollment'), falling back to its profile's enrollment method when no request is recorded. Null for imported or discovered certificates without a CA.
 			EnrollmentType    *string   `json:"enrollmentType,omitempty"`
@@ -118474,25 +118839,52 @@ type GetCertificateResponse struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
 			} `json:"metadata,omitempty"`
-			NotAfter                 time.Time           `json:"notAfter"`
-			NotBefore                time.Time           `json:"notBefore"`
-			OrderId                  *openapi_types.UUID `json:"orderId,omitempty"`
-			PathLength               *float32            `json:"pathLength,omitempty"`
-			PkiSubscriberId          *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
-			ProfileId                *openapi_types.UUID `json:"profileId,omitempty"`
-			ProfileName              *string             `json:"profileName,omitempty"`
-			ProjectId                string              `json:"projectId"`
-			RenewBeforeDays          *float32            `json:"renewBeforeDays,omitempty"`
-			RenewalError             *string             `json:"renewalError,omitempty"`
-			RenewedByCertificateId   *openapi_types.UUID `json:"renewedByCertificateId,omitempty"`
-			RenewedFromCertificateId *openapi_types.UUID `json:"renewedFromCertificateId,omitempty"`
-			RevocationReason         *float32            `json:"revocationReason,omitempty"`
-			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
-			SerialNumber             string              `json:"serialNumber"`
-			SignatureAlgorithm       *string             `json:"signatureAlgorithm,omitempty"`
-			Source                   *string             `json:"source,omitempty"`
-			Status                   string              `json:"status"`
-			Subject                  *struct {
+			NotAfter        time.Time           `json:"notAfter"`
+			NotBefore       time.Time           `json:"notBefore"`
+			OrderId         *openapi_types.UUID `json:"orderId,omitempty"`
+			PathLength      *float32            `json:"pathLength,omitempty"`
+			PkiSubscriberId *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
+			ProfileId       *openapi_types.UUID `json:"profileId,omitempty"`
+			ProfileName     *string             `json:"profileName,omitempty"`
+			ProjectId       string              `json:"projectId"`
+			RenewBeforeDays *float32            `json:"renewBeforeDays,omitempty"`
+			RenewalError    *string             `json:"renewalError,omitempty"`
+
+			// RenewedAt When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.
+			RenewedAt *time.Time `json:"renewedAt,omitempty"`
+
+			// RenewedByActorId The ID of the user or machine identity that renewed this certificate.
+			RenewedByActorId *openapi_types.UUID `json:"renewedByActorId,omitempty"`
+
+			// RenewedByActorName The name of the user or machine identity that renewed this certificate, as it was when they renewed it.
+			RenewedByActorName *string `json:"renewedByActorName,omitempty"`
+
+			// RenewedByActorType Who renewed this certificate: 'user' or 'identity', or 'platform' for auto-renewal. Null when this certificate hasn't been renewed, was renewed by an enrollment protocol client (see renewedVia), or was renewed before this was recorded.
+			RenewedByActorType       *GetCertificate200JSONResponseBodyCertificateRenewedByActorType `json:"renewedByActorType,omitempty"`
+			RenewedByCertificateId   *openapi_types.UUID                                             `json:"renewedByCertificateId,omitempty"`
+			RenewedFromCertificateId *openapi_types.UUID                                             `json:"renewedFromCertificateId,omitempty"`
+
+			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
+			RenewedVia       *GetCertificate200JSONResponseBodyCertificateRenewedVia `json:"renewedVia,omitempty"`
+			RevocationReason *float32                                                `json:"revocationReason,omitempty"`
+			RevokedAt        *time.Time                                              `json:"revokedAt,omitempty"`
+
+			// RevokedByActorId The ID of the user or machine identity that revoked this certificate.
+			RevokedByActorId *openapi_types.UUID `json:"revokedByActorId,omitempty"`
+
+			// RevokedByActorName The name of the user or machine identity that revoked this certificate, as it was when they revoked it.
+			RevokedByActorName *string `json:"revokedByActorName,omitempty"`
+
+			// RevokedByActorType Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedByActorType *GetCertificate200JSONResponseBodyCertificateRevokedByActorType `json:"revokedByActorType,omitempty"`
+
+			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedVia         *GetCertificate200JSONResponseBodyCertificateRevokedVia `json:"revokedVia,omitempty"`
+			SerialNumber       string                                                  `json:"serialNumber"`
+			SignatureAlgorithm *string                                                 `json:"signatureAlgorithm,omitempty"`
+			Source             *string                                                 `json:"source,omitempty"`
+			Status             string                                                  `json:"status"`
+			Subject            *struct {
 				CommonName         *string   `json:"commonName,omitempty"`
 				Country            *string   `json:"country,omitempty"`
 				DomainComponents   *[]string `json:"domainComponents,omitempty"`
@@ -118966,17 +119358,18 @@ func (c *ClientWithResponses) UpdatePkiDiscoveryWithBodyWithResponse(ctx context
 type GetPkiDiscoveryLatestScanResponse struct {
 	Response
 	JSON200 *struct {
-		CertificatesFoundCount  *float32           `json:"certificatesFoundCount,omitempty"`
-		CompletedAt             *time.Time         `json:"completedAt,omitempty"`
-		CreatedAt               time.Time          `json:"createdAt"`
-		DiscoveryConfigId       openapi_types.UUID `json:"discoveryConfigId"`
-		ErrorMessage            *string            `json:"errorMessage,omitempty"`
-		Id                      openapi_types.UUID `json:"id"`
-		InstallationsFoundCount *float32           `json:"installationsFoundCount,omitempty"`
-		StartedAt               time.Time          `json:"startedAt"`
-		Status                  string             `json:"status"`
-		TargetsScannedCount     *float32           `json:"targetsScannedCount,omitempty"`
-		UpdatedAt               time.Time          `json:"updatedAt"`
+		CertificatesFoundCount    *float32           `json:"certificatesFoundCount,omitempty"`
+		CompletedAt               *time.Time         `json:"completedAt,omitempty"`
+		CreatedAt                 time.Time          `json:"createdAt"`
+		DiscoveryConfigId         openapi_types.UUID `json:"discoveryConfigId"`
+		ErrorMessage              *string            `json:"errorMessage,omitempty"`
+		Id                        openapi_types.UUID `json:"id"`
+		InstallationsFoundCount   *float32           `json:"installationsFoundCount,omitempty"`
+		InstallationsRemovedCount *float32           `json:"installationsRemovedCount,omitempty"`
+		StartedAt                 time.Time          `json:"startedAt"`
+		Status                    string             `json:"status"`
+		TargetsScannedCount       *float32           `json:"targetsScannedCount,omitempty"`
+		UpdatedAt                 time.Time          `json:"updatedAt"`
 	}
 }
 
@@ -145417,22 +145810,32 @@ func (c *ClientWithResponses) RevokeAllUserSessionsWithResponse(ctx context.Cont
 // ListUserSessionsResponse is the answer to ListUserSessions.
 type ListUserSessionsResponse struct {
 	Response
-	JSON200 *[]struct {
-		AccessVersion  *float32           `json:"accessVersion,omitempty"`
-		CreatedAt      time.Time          `json:"createdAt"`
-		Id             openapi_types.UUID `json:"id"`
-		Ip             string             `json:"ip"`
-		LastUsed       time.Time          `json:"lastUsed"`
-		RefreshVersion *float32           `json:"refreshVersion,omitempty"`
-		UpdatedAt      time.Time          `json:"updatedAt"`
-		UserAgent      *string            `json:"userAgent,omitempty"`
-		UserId         openapi_types.UUID `json:"userId"`
+	JSON200 *struct {
+		// Sessions Your browser and CLI sessions on this page, most recently used first.
+		Sessions []struct {
+			AccessVersion  *float32           `json:"accessVersion,omitempty"`
+			CreatedAt      time.Time          `json:"createdAt"`
+			Id             openapi_types.UUID `json:"id"`
+			Ip             string             `json:"ip"`
+			LastUsed       time.Time          `json:"lastUsed"`
+			RefreshVersion *float32           `json:"refreshVersion,omitempty"`
+			UpdatedAt      time.Time          `json:"updatedAt"`
+			UserAgent      *string            `json:"userAgent,omitempty"`
+			UserId         openapi_types.UUID `json:"userId"`
+		} `json:"sessions"`
+
+		// TotalCount The total number of sessions you have, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
 // ListUserSessionsWithResponse calls GET /api/v2/users/me/sessions.
-func (c *ClientWithResponses) ListUserSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserSessionsResponse, error) {
+func (c *ClientWithResponses) ListUserSessionsWithResponse(ctx context.Context, params *ListUserSessionsParams, reqEditors ...RequestEditorFn) (*ListUserSessionsResponse, error) {
 	req := c.newRequest(http.MethodGet, "/api/v2/users/me/sessions")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
 	res := new(ListUserSessionsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }

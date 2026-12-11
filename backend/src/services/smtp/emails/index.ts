@@ -32,6 +32,7 @@ export * from "./OrganizationInvitationTemplate";
 export * from "./PamFolderAdminAccessTemplate";
 export * from "./PasswordResetTemplate";
 export * from "./PasswordSetupTemplate";
+export * from "./PkiApprovalRequestDecidedTemplate";
 export * from "./PkiApprovalRequestNeedsReviewTemplate";
 export * from "./PkiExpirationAlertTemplate";
 export * from "./ProjectAccessRequestTemplate";

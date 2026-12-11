@@ -4,6 +4,7 @@ import { ProjectMembershipRole } from "@app/db/schemas/models";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -150,6 +151,7 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     await resource.postApprovalRoutine!({
       id: "approval-1",
       organizationId: "org-1",
+      requesterId: "user-1",
       requestData: { requestData: { certificateRequestId: "cert-req-1", renewal, certificateRequest } }
     } as never);
 
@@ -157,7 +159,8 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
       certificateRequestId: "cert-req-1",
       organizationId: "org-1",
       renewal,
-      reviewedCertificateRequest: certificateRequest
+      reviewedCertificateRequest: certificateRequest,
+      requestedBy: { actorType: ActorType.USER, actorId: "user-1", via: CertificateChangeVia.ApprovalRequest }
     });
     expect(deps.certificateApprovalService.issueCertificate).not.toHaveBeenCalled();
   });
@@ -339,6 +342,91 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     expect(notification?.email?.subjectLine).toBe(expected.title);
     expect(notification?.email?.substitutions.title).toBe(expected.title);
     expect(notification?.email?.substitutions.requestType).toBe(expected.requestType);
+  });
+
+  it("tells the requester who rejected an issuance, quoting the comment as text rather than formatting", async () => {
+    const { resource } = setup(() => Promise.resolve());
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Rejected,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: {
+            certificateRequestId: "cert-req-1",
+            certificateRequest: { commonName: "payments.example.com" }
+          }
+        }
+      } as never,
+      decidedBy: "Alice Approver",
+      comment: "Max *90* days"
+    });
+
+    expect(notification?.inApp).toMatchObject({
+      title: "Certificate Request Rejected",
+      body: "**Alice Approver** rejected your request for the certificate 'payments.example.com'. Comment: \"Max \\*90\\* days\""
+    });
+    expect(notification?.email).toMatchObject({
+      subjectLine: "Certificate Request Rejected",
+      substitutions: {
+        decision: "rejected",
+        requestType: "certificate request",
+        requestDescription: "request for the certificate 'payments.example.com'",
+        comment: "Max *90* days",
+        requestUrl:
+          "https://app.example.com/organizations/org-1/cert-manager/approvals/approval-1?policyType=cert-request&from=root-requests"
+      }
+    });
+  });
+
+  it("shows only the start of a long comment in the bell, and all of it in the email", async () => {
+    const { resource } = setup(() => Promise.resolve());
+    const comment = "a".repeat(300);
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Rejected,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: { certificateRequestId: "cert-req-1", certificateRequest: { commonName: "a.com" } }
+        }
+      } as never,
+      decidedBy: "Alice Approver",
+      comment
+    });
+
+    expect(notification?.inApp?.body).toContain(`Comment: "${"a".repeat(280)}…"`);
+    expect(notification?.email?.substitutions.comment).toBe(comment);
+  });
+
+  it("names the certificate being renewed when a renewal is approved, and leaves the decider out when unknown", async () => {
+    const { resource } = setup(() => Promise.resolve());
+
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Approved,
+      request: {
+        id: "approval-1",
+        organizationId: "org-1",
+        type: "cert-request",
+        requestData: {
+          requestData: {
+            certificateRequestId: "cert-req-1",
+            renewal: { certificateId: "cert-1", certificateName: "old.example.com" },
+            certificateRequest: { commonName: "new.example.com" }
+          }
+        }
+      } as never
+    });
+
+    expect(notification?.inApp).toMatchObject({
+      title: "Certificate Renewal Approved",
+      body: "Your renewal request for the certificate 'old.example.com' was approved."
+    });
+    expect(notification?.email?.substitutions.decidedBy).toBeUndefined();
   });
 
   describe.each([

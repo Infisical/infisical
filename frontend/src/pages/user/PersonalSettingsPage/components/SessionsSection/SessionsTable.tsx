@@ -20,6 +20,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Pagination,
   Skeleton,
   Table,
   TableBody,
@@ -31,6 +32,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import {
+  getUserTablePreference,
+  PreferenceKey,
+  setUserTablePreference
+} from "@app/helpers/userTablePreferences";
+import { usePagination, useResetPageHelper } from "@app/hooks";
 import { useGetMySessions, useRevokeMySessionById } from "@app/hooks/api";
 import { timeAgo } from "@app/lib/fn/date";
 import { formatSessionUserAgent } from "@app/lib/fn/string";
@@ -47,14 +54,30 @@ const formatLocalDateTime = (date: Date): string => {
   });
 };
 
+const TABLE_PREFERENCE_NAME = "userSessionsTable";
+const PER_PAGE_OPTIONS = [10, 20, 50];
+
 export const SessionsTable = () => {
-  const { data, isPending, isError, refetch } = useGetMySessions();
+  const { page, setPage, perPage, setPerPage, offset } = usePagination("lastUsed", {
+    initPerPage: getUserTablePreference(TABLE_PREFERENCE_NAME, PreferenceKey.PerPage, 10)
+  });
+  const { data, isPending, isError, refetch } = useGetMySessions({ offset, limit: perPage });
+  const { sessions = [], totalCount = 0 } = data ?? {};
+  useResetPageHelper({ totalCount, offset, setPage });
+  // A page past the end is empty but has a count: show it as loading while the table steps back, not as "no sessions".
+  const isLoading = isPending || (sessions.length === 0 && totalCount > 0);
+
   const { mutateAsync: revokeMySessionById, isPending: isRevoking } = useRevokeMySessionById();
   const [sessionToRevoke, setSessionToRevoke] = useState<{
     id: string;
     ip: string;
     browser: string;
   } | null>(null);
+
+  const handlePerPageChange = (newPerPage: number) => {
+    setPerPage(newPerPage);
+    setUserTablePreference(TABLE_PREFERENCE_NAME, PreferenceKey.PerPage, newPerPage);
+  };
 
   const handleSignOut = async (sessionId: string) => {
     try {
@@ -87,7 +110,7 @@ export const SessionsTable = () => {
     );
   }
 
-  if (!isPending && data?.length === 0) {
+  if (!isLoading && totalCount === 0) {
     return (
       <Empty className="border">
         <EmptyHeader>
@@ -117,7 +140,7 @@ export const SessionsTable = () => {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {isPending &&
+          {isLoading &&
             Array.from({ length: 3 }).map((_, index) => (
               <TableRow key={`session-skeleton-${index + 1}`}>
                 {Array.from({ length: 4 }).map((__, cellIndex) => (
@@ -127,7 +150,7 @@ export const SessionsTable = () => {
                 ))}
               </TableRow>
             ))}
-          {data?.map(({ id, createdAt, lastUsed, ip, userAgent }) => {
+          {sessions.map(({ id, createdAt, lastUsed, ip, userAgent }) => {
             const { os, browser } = formatSessionUserAgent(userAgent);
             const lastUsedDate = new Date(lastUsed);
             const createdAtDate = new Date(createdAt);
@@ -199,6 +222,16 @@ export const SessionsTable = () => {
           })}
         </TableBody>
       </Table>
+      {!isLoading && totalCount > 0 && (
+        <Pagination
+          count={totalCount}
+          page={page}
+          perPage={perPage}
+          perPageList={PER_PAGE_OPTIONS}
+          onChangePage={setPage}
+          onChangePerPage={handlePerPageChange}
+        />
+      )}
 
       <AlertDialog
         open={sessionToRevoke !== null}

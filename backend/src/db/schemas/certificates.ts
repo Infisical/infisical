@@ -61,7 +61,13 @@ export const CertificatesSchema = z.object({
   hsmKeyId: z.string().nullable().optional(),
   deletedAt: z.date().nullable().optional(),
   deletedByActorType: z.string().nullable().optional(),
-  deletedByActorId: z.string().uuid().nullable().optional()
+  deletedByActorId: z.string().uuid().nullable().optional(),
+  revokedByActorType: z.string().nullable().optional(),
+  revokedByActorId: z.string().uuid().nullable().optional(),
+  revokedByActorName: z.string().nullable().optional(),
+  revokedVia: z.string().nullable().optional(),
+  deletedByActorName: z.string().nullable().optional(),
+  deletedVia: z.string().nullable().optional()
 });
 
 export type TCertificates = z.infer<typeof CertificatesSchema>;

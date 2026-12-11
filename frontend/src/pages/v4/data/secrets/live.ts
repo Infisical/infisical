@@ -67,6 +67,7 @@ export const secretsLive: SecretsAdapter = {
           environment,
           {
             status,
+            refetch: query?.refetch,
             groups: (query?.data ?? []).map((group) => ({
               importId: group.importId,
               environment: group.environment,

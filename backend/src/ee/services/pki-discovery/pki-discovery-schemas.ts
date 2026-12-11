@@ -12,12 +12,16 @@ const LINUX_SERVER_MAX_CONNECTIONS = 100;
 const LINUX_SERVER_MAX_SEARCH_FOLDERS = 20;
 const LINUX_SERVER_MAX_SKIP_FOLDERS = 50;
 const WINDOWS_SERVER_MAX_CONNECTIONS = 100;
+const KUBERNETES_MAX_CONNECTIONS = 100;
+const KUBERNETES_MAX_NAMESPACES = 100;
+const KUBERNETES_MAX_NAMESPACE_LENGTH = 63;
 
 export const DEFAULT_WINDOWS_CERTIFICATE_STORES = [
   WindowsCertificateStore.Personal,
   WindowsCertificateStore.WebHosting
 ];
 
+const KUBERNETES_NAMESPACE = new RE2("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$");
 const FORBIDDEN_PATH_CHARACTERS = new RE2("[\\x00\\r\\n]");
 const PARENT_SEGMENT = new RE2("(^|/)\\.\\.(/|$)");
 
@@ -100,6 +104,33 @@ export const WindowsServerTargetConfigSchema = z
   })
   .strict();
 
+export const KubernetesTargetConfigSchema = z
+  .object({
+    connectionIds: z
+      .array(z.string().uuid())
+      .min(1, "Select at least one Kubernetes connection")
+      .max(KUBERNETES_MAX_CONNECTIONS)
+      .refine((ids) => new Set(ids).size === ids.length, "Each Kubernetes connection can be listed once")
+      .describe("IDs of the Kubernetes connections to scan, one per cluster. Each connection must use a gateway."),
+    namespaces: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .max(KUBERNETES_MAX_NAMESPACE_LENGTH)
+          .refine(
+            (value) => KUBERNETES_NAMESPACE.test(value),
+            "Namespace names use lowercase letters, numbers and hyphens, for example ingress-nginx"
+          )
+      )
+      .max(KUBERNETES_MAX_NAMESPACES)
+      .refine((namespaces) => new Set(namespaces).size === namespaces.length, "Each namespace can be listed once")
+      .default([])
+      .describe("Namespaces to scan. Leave empty to scan every namespace in each cluster.")
+  })
+  .strict();
+
 export const CA_ONLY_WINDOWS_STORES: readonly WindowsCertificateStore[] = [
   WindowsCertificateStore.IntermediateCertificationAuthorities,
   WindowsCertificateStore.TrustedRootCertificationAuthorities
@@ -116,18 +147,19 @@ export const selectsCaStoresWithoutImport = (config: {
 export const DiscoveryTargetConfigInputSchema = NetworkTargetConfigSchema.partial()
   .merge(LinuxServerTargetConfigSchema.partial())
   .merge(WindowsServerTargetConfigSchema.partial())
+  .merge(KubernetesTargetConfigSchema.partial())
   .extend({
     connectionIds: z
       .array(z.string().uuid())
       .min(1, "Select at least one connection")
-      .max(Math.max(LINUX_SERVER_MAX_CONNECTIONS, WINDOWS_SERVER_MAX_CONNECTIONS))
+      .max(Math.max(LINUX_SERVER_MAX_CONNECTIONS, WINDOWS_SERVER_MAX_CONNECTIONS, KUBERNETES_MAX_CONNECTIONS))
       .optional()
       .describe(
-        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server."
+        "SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster."
       )
   })
   .describe(
-    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates."
+    "Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces."
   );
 
 export const formatTargetConfigIssue = ({ path, message }: z.ZodIssue) =>

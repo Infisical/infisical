@@ -3406,6 +3406,13 @@ Inject secrets from Infisical into a process as environment variables. The CLI f
 
 Secrets override variables that are already set in your shell. Secrets named `HOME`, `PATH`, `PS1`, `PS2`, `PWD`, `EDITOR`, `XAUTHORITY`, `USER`, `TERM`, `TERMINFO`, `SHELL`, or `MAIL`, or starting with `XDG_` or `LC_`, are never injected.
 
+If you pass `--prefer-local-env`, the CLI keeps your shell's value for any secret with the same name instead of injecting the secret:
+
+- A variable set to an empty value counts as set, so your command gets the empty value
+- On Windows, names match regardless of case, so a shell variable named `Api_Key` keeps the secret `API_KEY` from being injected
+- If another secret [references](/documentation/platform/secret-reference#secret-referencing) a secret that your shell's value replaces, the reference still resolves to the Infisical value, so set the referencing secret in your shell too (if `DATABASE_URL` contains `${DB_HOST}`, set both)
+- With `--watch`, a change to a secret that your shell's value replaces doesn't restart the command
+
 ### Arguments
 
 - `command` (optional): The command to run, after `--`. Everything after `--` is passed to it unchanged. Required unless you pass `--command`.
@@ -3417,6 +3424,7 @@ Secrets override variables that are already set in your shell. Secrets named `HO
 - `--expand` (default `true`): Resolve secret references and shell parameter expansions in secret values before injecting them. Pass `--expand=false` to inject values exactly as stored.
 - `--include-imports` (default `true`): Include secrets imported into the environment from other environments or folders.
 - `--path <stringArray>` (default `/`): The folder to fetch secrets from. Repeat the flag to inject secrets from several folders. When a secret exists in more than one, the value from the last `--path` wins. Defaults to `INFISICAL_SECRET_PATH`, then the [default folder](/cli/project-config#set-the-folder) in `.infisical.yaml`, then `/`.
+- `--prefer-local-env`: Keep the value of a variable that's already set in your shell instead of injecting a secret with the same name.
 - `--project-config-dir <string>`: The directory that contains `.infisical.yaml`. Use it when the file isn't in the directory you run the command from, such as in a monorepo.
 - `--projectId <string>`: The project to fetch secrets from. Required when you authenticate with a machine identity. Can also be set with `INFISICAL_PROJECT_ID`.
 - `--recursive`: Also inject the secrets in every subfolder of each `--path`.
@@ -3438,6 +3446,12 @@ Use another environment and two folders
 
 ```bash
 infisical secrets-manager run --env=prod --path=/shared --path=/backend -- node server.js
+```
+
+Keep a local value over a secret
+
+```bash
+DATABASE_URL=postgres://localhost:5432/dev infisical secrets-manager run --prefer-local-env -- npm run dev
 ```
 
 Run in CI with a machine identity

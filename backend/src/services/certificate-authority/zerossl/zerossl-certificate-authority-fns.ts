@@ -995,7 +995,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     caId: string;
     serialNumber: string;
     reason: CrlReason;
-  }) => {
+  }): Promise<{ alreadyRevoked: boolean }> => {
     const { client } = await getZeroSslClientForCa({
       caId,
       certificateAuthorityDAL,
@@ -1028,10 +1028,11 @@ export const ZeroSslCertificateAuthorityFns = ({
         return null;
       });
       if (current?.status?.toLowerCase() === ZeroSslCertificateStatus.Revoked) {
+        const alreadyRevoked = error instanceof ZeroSslApiError && error.code !== undefined;
         logger.info(
-          `ZeroSSL certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [zerosslCertificateId=${certificateId}]`
+          `ZeroSSL certificate revoked upstream after a failed revoke, treating as success [caId=${caId}] [certificateId=${cert.id}] [zerosslCertificateId=${certificateId}] [alreadyRevoked=${alreadyRevoked}]`
         );
-        return;
+        return { alreadyRevoked };
       }
       if (error instanceof ZeroSslApiError) {
         throw mapZeroSslRevokeError(error, certificateId);
@@ -1042,6 +1043,7 @@ export const ZeroSslCertificateAuthorityFns = ({
     logger.info(
       `ZeroSSL certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [zerosslCertificateId=${certificateId}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   return {

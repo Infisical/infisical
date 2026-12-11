@@ -39,6 +39,10 @@ import {
 import { DiscoveryJobSheet } from "./job-sheet";
 
 const scopeItems = (discovery: TPkiDiscovery) => {
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
+    const namespaces = discovery.targetConfig.namespaces ?? [];
+    return namespaces.length ? namespaces : ["All namespaces"];
+  }
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer)
     return (discovery.targetConfig.certificateStores ?? []).map(
       (store) => WindowsCertificateStoreLabels[store] ?? store
