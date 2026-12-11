@@ -654,12 +654,16 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findPendingIdsWithDcvRecordsOnConnection = async (connectionId: string, tx?: Knex): Promise<string[]> => {
+  const findPendingIdsWithDcvRecordsOnConnection = async (
+    connectionId: string,
+    { limit, tx }: { limit: number; tx?: Knex }
+  ): Promise<string[]> => {
     try {
       const rows = (await (tx || db)(TableName.CertificateRequests)
         .where("status", CertificateRequestStatus.PENDING_VALIDATION)
         .whereLike("metadata", `%${sanitizeSqlLikeString(connectionId)}%`)
-        .select("id", "metadata")) as { id: string; metadata: string | null }[];
+        .select("id", "metadata")
+        .limit(limit)) as { id: string; metadata: string | null }[];
       return rows
         .filter(({ metadata }) => {
           try {

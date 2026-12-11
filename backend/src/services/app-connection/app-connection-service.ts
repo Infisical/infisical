@@ -286,6 +286,8 @@ export type TAppConnectionServiceFactoryDep = {
 
 export type TAppConnectionServiceFactory = ReturnType<typeof appConnectionServiceFactory>;
 
+const PENDING_DCV_REQUESTS_SHOWN = 3;
+
 const VALIDATE_APP_CONNECTION_CREDENTIALS_MAP: Record<AppConnection, TValidateAppConnectionCredentialsSchema> = {
   [AppConnection.AWS]: ValidateAwsConnectionCredentialsSchema,
   [AppConnection.GitHub]: ValidateGitHubConnectionCredentialsSchema,
@@ -1353,11 +1355,12 @@ export const appConnectionServiceFactory = ({
 
         const pendingRequestIds = await certificateRequestDAL.findPendingIdsWithDcvRecordsOnConnection(
           appConnection.id,
-          tx
+          { limit: PENDING_DCV_REQUESTS_SHOWN + 1, tx }
         );
         if (pendingRequestIds.length) {
+          const shownIds = pendingRequestIds.slice(0, PENDING_DCV_REQUESTS_SHOWN).join(", ");
           throw new BadRequestError({
-            message: `Cannot delete this App Connection because ${pendingRequestIds.length === 1 ? "a pending certificate request still has" : `${pendingRequestIds.length} pending certificate requests still have`} DNS validation records created through it (${pendingRequestIds.slice(0, 3).join(", ")}${pendingRequestIds.length > 3 ? ", ..." : ""}). Wait for them to be issued or fail, or cancel them, then try again.`
+            message: `Cannot delete this App Connection because ${pendingRequestIds.length === 1 ? "a pending certificate request still has" : "pending certificate requests still have"} DNS validation records created through it (${shownIds}${pendingRequestIds.length > PENDING_DCV_REQUESTS_SHOWN ? ", and more" : ""}). Wait for them to be issued or fail, or cancel them, then try again.`
           });
         }
 

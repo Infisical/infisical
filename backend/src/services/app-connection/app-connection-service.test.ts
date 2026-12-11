@@ -446,7 +446,10 @@ describe("deleteAppConnection", () => {
     await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor)).rejects.toThrow(
       /a pending certificate request still has DNS validation records created through it \(request-1\)/
     );
-    expect(findPendingIdsWithDcvRecordsOnConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+    expect(findPendingIdsWithDcvRecordsOnConnection).toHaveBeenCalledWith(CONNECTION_ID, {
+      limit: 4,
+      tx: connectionRowTx
+    });
     expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
   });
 
