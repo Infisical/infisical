@@ -854,7 +854,7 @@ const ChannelCard = ({
             {...fieldProps}
             name="webhookUrl"
             label="Webhook URL"
-            placeholder="https://<tenant>.webhook.office.com/webhookb2/..."
+            placeholder="https://..."
             hasSaved={isExisting && Boolean(channel.hasWebhookUrl)}
           />
         )}

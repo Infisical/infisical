@@ -781,6 +781,14 @@ describe("MicrosoftTeamsChannelConfigSchema", () => {
     ).toBe(false);
   });
 
+  test("accepts an uppercase HTTPS scheme", () => {
+    expect(
+      MicrosoftTeamsChannelConfigSchema.safeParse({
+        webhookUrl: "HTTPS://contoso.webhook.office.com/webhookb2/x"
+      }).success
+    ).toBe(true);
+  });
+
   test("accepts an https URL from any host", () => {
     expect(
       MicrosoftTeamsChannelConfigSchema.safeParse({

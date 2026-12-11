@@ -250,11 +250,7 @@ export const ChannelCard = ({
           <FieldContent>
             <ChannelSecretInput
               id={`${channelPath}-webhookUrl`}
-              placeholder={
-                isExisting && channel?.hasWebhookUrl
-                  ? KEEP_PLACEHOLDER
-                  : "https://<tenant>.webhook.office.com/webhookb2/..."
-              }
+              placeholder={isExisting && channel?.hasWebhookUrl ? KEEP_PLACEHOLDER : "https://..."}
               isError={Boolean(channelErrors?.webhookUrl)}
               registration={register(`${channelPath}.webhookUrl`)}
             />

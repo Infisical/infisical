@@ -302,7 +302,13 @@ export const MicrosoftTeamsChannelConfigSchema = z.object({
     .string()
     .max(2048)
     .url()
-    .refine((url) => url.startsWith("https://"), "Microsoft Teams webhook URL must use HTTPS")
+    .refine((url) => {
+      try {
+        return new URL(url).protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "Microsoft Teams webhook URL must use HTTPS")
 });
 
 export const MAX_SLACK_APP_CHANNELS = 20;
