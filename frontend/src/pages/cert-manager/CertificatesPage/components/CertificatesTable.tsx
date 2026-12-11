@@ -67,7 +67,8 @@ import { useSlashFocusSearch } from "@app/hooks";
 import { useUpdateRenewalConfig } from "@app/hooks/api";
 import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
 import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
-import { caCanRevoke } from "@app/hooks/api/ca/constants";
+import { caSupportsCapability, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
+import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
 import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
@@ -991,14 +992,17 @@ export const CertificatesTable = ({
                   });
                   const certificateCa = casById[certificate.caId];
                   const certificateCaType = certificateCa?.type;
-                  const canRevokeCertificate =
-                    Boolean(certificate.caId) && (!certificateCa || caCanRevoke(certificateCa));
+                  const caRevokeBlockedReason =
+                    certificateCa && getCaRevokeBlockedReason(certificateCa);
+                  const canRevokeCertificate = Boolean(certificate.caId) && !caRevokeBlockedReason;
                   const isRevocableAfterDeletion = canRevokeAfterDeletion(
                     certificate,
                     certificateCaType
                   );
                   const canOfferRevoke =
-                    canRevokeCertificate &&
+                    Boolean(certificate.caId) &&
+                    (!certificateCaType ||
+                      caSupportsCapability(certificateCaType, CaCapability.REVOKE_CERTIFICATES)) &&
                     !isRevoked &&
                     certificate.source !== CertSource.Discovered &&
                     (!isDeleted || isRevocableAfterDeletion) &&
@@ -1435,7 +1439,8 @@ export const CertificatesTable = ({
                                 const revokeMenu = getCertificateActionMenuState({
                                   canAct: hasRevokePermission,
                                   approval: revocation,
-                                  accessBlockedReason: rowApplicationAccess?.revokeBlockedReason
+                                  accessBlockedReason: rowApplicationAccess?.revokeBlockedReason,
+                                  unavailableReason: caRevokeBlockedReason
                                 });
 
                                 return (

@@ -395,8 +395,19 @@ const issuerOf = (cert: TCertificate, org: string) =>
     cert.discoveryMetadata?.issuerCommonName || "None"
   );
 
+const resourceNameOf = ({ externalMetadata }: TCertificate) =>
+  externalMetadata?.type === CaType.GCP_CAS ? externalMetadata.certificateName : undefined;
+
 const issuanceItems = (cert: TCertificate, org: string): DataListItem[] => [
   ["Certificate authority", issuerOf(cert, org)],
+  ...when(resourceNameOf(cert), [
+    "Resource name",
+    <TruncatedValue
+      key="resource-name"
+      value={resourceNameOf(cert) ?? ""}
+      copyLabel="Copy resource name to clipboard"
+    />
+  ]),
   ...when(!cert.caId && cert.discoveryMetadata?.issuerOrganization, [
     "Issuer organization",
     cert.discoveryMetadata?.issuerOrganization

@@ -249,12 +249,16 @@ export type TCertificateActionApproval = ReturnType<typeof getCertificateActionA
 export const getCertificateActionMenuState = ({
   canAct,
   approval,
-  accessBlockedReason
+  accessBlockedReason,
+  unavailableReason
 }: {
   canAct: boolean;
   approval: TCertificateActionApproval;
   accessBlockedReason?: string;
+  unavailableReason?: string;
 }) => {
+  if (unavailableReason)
+    return { isDisabled: true, isDisabledFocusable: true, reason: unavailableReason };
   const blockedReason = approval.blockedReason ?? accessBlockedReason;
   return {
     isDisabled: !canAct || Boolean(approval.blockedReason),

@@ -28,7 +28,7 @@ import {
 } from "@app/helpers/certManagerActiveProject";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { ApprovalRequestStatus } from "@app/hooks/api/approvalRequests/types";
-import { caCanRevoke } from "@app/hooks/api/ca/constants";
+import { CA_CANNOT_REVOKE_REASON, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import { crlReasons } from "@app/hooks/api/certificates/constants";
 import { CertSource, CertStatus, CrlReason } from "@app/hooks/api/certificates/enums";
@@ -194,8 +194,9 @@ const revokeBlock = (
 ) => {
   if (cert.status === CertStatus.REVOKED) return "Already revoked";
   if (revocation?.revokeBlockedReason) return revocation.revokeBlockedReason;
-  if (!cert.caId || (ca && !caCanRevoke(ca)))
-    return "Its certificate authority cannot revoke certificates";
+  if (!cert.caId) return CA_CANNOT_REVOKE_REASON;
+  const caBlockedReason = ca && getCaRevokeBlockedReason(ca);
+  if (caBlockedReason) return caBlockedReason;
   if (cert.deletedAt && !canRevokeAfterDeletion(cert, ca?.type))
     return "This certificate can't be revoked after deletion";
   if (isInventoryView && cert.applicationId) return "Revoke it from its application";
@@ -398,7 +399,7 @@ export const DeleteCertificateDialog = ({
     applicationId: cert?.applicationId,
     isEnabled: Boolean(cert)
   });
-  const canRevoke = Boolean(cert?.caId && (!ca || caCanRevoke(ca)));
+  const canRevoke = Boolean(cert?.caId && !(ca && getCaRevokeBlockedReason(ca)));
   return (
     <AlertDialog open={Boolean(cert)} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent tone="danger" confirmText="delete">

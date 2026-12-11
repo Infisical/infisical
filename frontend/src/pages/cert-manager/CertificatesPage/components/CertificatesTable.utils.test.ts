@@ -484,6 +484,22 @@ describe("getCertificateActionMenuState", () => {
       reason: "You need the Admin role on payments to delete this certificate."
     });
   });
+
+  it("blocks the action with the reason it can't happen, even for a user who could act", () => {
+    const unavailableReason =
+      "Google Cloud CA Service can't revoke certificates issued from a DevOps tier pool";
+
+    expect(
+      getCertificateActionMenuState({
+        canAct: true,
+        approval: getCertificateActionApproval({
+          policyType: ApprovalPolicyType.CertRevocation,
+          certificate
+        }),
+        unavailableReason
+      })
+    ).toEqual({ isDisabled: true, isDisabledFocusable: true, reason: unavailableReason });
+  });
 });
 
 describe("getCertificateDeletionToast", () => {

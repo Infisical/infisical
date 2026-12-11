@@ -1,5 +1,8 @@
+import { EXTERNAL_CA_TYPE_NAME_MAP } from "../ca/constants";
+import { CaType } from "../ca/enums";
 import { EnrollmentType } from "../certificateProfiles/types";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage, CrlReason } from "./enums";
+import type { TCertificateExternalMetadata } from "./types";
 
 export const enrollmentTypeToNameMap: Record<`${EnrollmentType}`, string> = {
   [EnrollmentType.API]: "API",
@@ -213,3 +216,46 @@ export const SIGNATURE_ALGORITHMS_OPTIONS = [
   { value: "ML-DSA-65", label: "ML-DSA-65" },
   { value: "ML-DSA-87", label: "ML-DSA-87" }
 ] as const;
+
+export type TCertificateProviderReference = {
+  provider: string;
+  references: { label: string; value: string; copyLabel?: string }[];
+};
+
+type TExternalMetadataType = TCertificateExternalMetadata["type"];
+
+type TProviderReferencesOf<T extends TExternalMetadataType> = (
+  metadata: Extract<TCertificateExternalMetadata, { type: T }>
+) => TCertificateProviderReference["references"];
+
+const PROVIDER_REFERENCES: { [T in TExternalMetadataType]: TProviderReferencesOf<T> } = {
+  [CaType.DIGICERT]: ({ orderId, certificateId }) => [
+    { label: "Order ID", value: String(orderId) },
+    ...(certificateId !== undefined
+      ? [{ label: "DigiCert Certificate ID", value: String(certificateId) }]
+      : [])
+  ],
+  [CaType.GODADDY]: ({ certificateId }) => [{ label: "Certificate ID", value: certificateId }],
+  [CaType.AWS_ACM_PUBLIC_CA]: ({ arn }) => [{ label: "Certificate ARN", value: arn }],
+  [CaType.GCP_CAS]: ({ certificateName }) => [
+    {
+      label: "Certificate Resource Name",
+      value: certificateName,
+      copyLabel: "Copy certificate resource name"
+    }
+  ]
+};
+
+export const getCertificateProviderReference = (
+  metadata?: TCertificateExternalMetadata | null
+): TCertificateProviderReference | null => {
+  if (!metadata) return null;
+  const referencesOf = PROVIDER_REFERENCES[metadata.type] as
+    | TProviderReferencesOf<TExternalMetadataType>
+    | undefined;
+  if (!referencesOf) return null;
+  return {
+    provider: EXTERNAL_CA_TYPE_NAME_MAP[metadata.type],
+    references: referencesOf(metadata)
+  };
+};

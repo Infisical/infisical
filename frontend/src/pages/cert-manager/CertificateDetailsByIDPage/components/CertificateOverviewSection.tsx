@@ -21,9 +21,10 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { CertSource, CertStatus, useGetCertificateById } from "@app/hooks/api";
-import { CaType } from "@app/hooks/api/ca/enums";
-import { crlReasonCodeToNameMap } from "@app/hooks/api/certificates/constants";
-import { TCertificateExternalMetadata } from "@app/hooks/api/certificates/types";
+import {
+  crlReasonCodeToNameMap,
+  getCertificateProviderReference
+} from "@app/hooks/api/certificates/constants";
 import {
   formatDateUTC,
   UtcDateWithLocalTooltip
@@ -41,35 +42,6 @@ import { CertificateMetadataSection } from "./CertificateMetadataSection";
 type Props = {
   certificateId: string;
   pendingActionBadges?: ReactNode;
-};
-
-const getProviderReference = (metadata?: TCertificateExternalMetadata | null) => {
-  if (!metadata) return null;
-
-  switch (metadata.type) {
-    case CaType.DIGICERT:
-      return {
-        provider: "DigiCert CertCentral",
-        references: [
-          { label: "Order ID", value: String(metadata.orderId) },
-          ...(metadata.certificateId !== undefined
-            ? [{ label: "DigiCert Certificate ID", value: String(metadata.certificateId) }]
-            : [])
-        ]
-      };
-    case CaType.GODADDY:
-      return {
-        provider: "GoDaddy",
-        references: [{ label: "Certificate ID", value: metadata.certificateId }]
-      };
-    case CaType.AWS_ACM_PUBLIC_CA:
-      return {
-        provider: "AWS ACM Public CA",
-        references: [{ label: "Certificate ARN", value: metadata.arn }]
-      };
-    default:
-      return null;
-  }
 };
 
 const CertificateChangeValue = ({
@@ -146,7 +118,7 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
   const revokedAtNote = getRevokedAtNote(certificate.revokedVia);
 
   const showCaLink = certificate.caId && certificate.caName && certificate.caType === "internal";
-  const providerReference = getProviderReference(certificate.externalMetadata);
+  const providerReference = getCertificateProviderReference(certificate.externalMetadata);
 
   return (
     <div className="flex w-full flex-col gap-5 lg:max-w-[24rem]">
@@ -391,7 +363,14 @@ export const CertificateOverviewSection = ({ certificateId, pendingActionBadges 
                 {providerReference.references.map((reference) => (
                   <Detail key={reference.label}>
                     <DetailLabel>{reference.label}</DetailLabel>
-                    <DetailValue className="font-mono">{reference.value}</DetailValue>
+                    {reference.copyLabel ? (
+                      <DetailValue className="flex items-center gap-2 font-mono text-xs">
+                        {reference.value}
+                        <CopyButton value={reference.value} ariaLabel={reference.copyLabel} />
+                      </DetailValue>
+                    ) : (
+                      <DetailValue className="font-mono">{reference.value}</DetailValue>
+                    )}
                   </Detail>
                 ))}
               </>
