@@ -41,7 +41,7 @@ import {
 
 import { failed, toast } from "../../access/toast";
 import { AutoApprovalOutcome, LinkedRecord } from "../../components/auto-approval-outcome";
-import { ProviderIcon } from "../../components/provider-icon";
+import { ProviderLogo } from "../../components/provider-logo";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import {
@@ -142,7 +142,7 @@ const RequestBody = ({
     <SheetContent size="xl" pending={Boolean(decision) || revoking}>
       <SheetAside
         mainLabel="Request"
-        media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+        media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
         title={request.accountName ?? "Access request"}
         description={`Request from ${request.requesterName}`}
         badges={
@@ -215,8 +215,12 @@ const RequestBody = ({
                 variant="accent"
                 icon="check"
                 loading={decision === PamAccessRequestDecision.Approved}
-                disabled={Boolean(decision)}
-                disabledReason={isOwnRequest ? "You cannot approve your own request" : undefined}
+                disabledReason={
+                  (isOwnRequest && "You can't approve your own request") ||
+                  (decision === PamAccessRequestDecision.Rejected &&
+                    "Wait for the denial to finish") ||
+                  undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Approved)}
               >
                 Approve
@@ -225,7 +229,11 @@ const RequestBody = ({
                 variant="outline"
                 icon="x"
                 loading={decision === PamAccessRequestDecision.Rejected}
-                disabled={Boolean(decision)}
+                disabledReason={
+                  decision === PamAccessRequestDecision.Approved
+                    ? "Wait for the approval to finish"
+                    : undefined
+                }
                 onClick={() => handleReview(PamAccessRequestDecision.Rejected)}
               >
                 Deny

@@ -84,7 +84,6 @@ import {
   certKeyAlgorithmToNameMap,
   getEnrollmentTypeName,
   isCompositeAlgorithm,
-  NON_PQC_KEY_ALGORITHMS,
   PQC_KEY_ALGORITHMS
 } from "@app/hooks/api/certificates/constants";
 import { CertKeyAlgorithm, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
@@ -250,8 +249,8 @@ export const CertificatesTable = ({
         {
           id: "sv-non-pqc",
           field: "keyAlgorithm",
-          operator: "in",
-          value: [...NON_PQC_KEY_ALGORITHMS]
+          operator: "notIn",
+          value: [...PQC_KEY_ALGORITHMS]
         }
       ];
     }
@@ -408,6 +407,7 @@ export const CertificatesTable = ({
     includeDeleted,
     profileIds: filterSearchParams.profileIds as string[] | undefined,
     keyAlgorithm: filterSearchParams.keyAlgorithm,
+    excludeKeyAlgorithm: filterSearchParams.excludeKeyAlgorithm,
     keySizes: filterSearchParams.keySizes,
     caIds: filterSearchParams.caIds,
     enrollmentTypes: filterSearchParams.enrollmentTypes,
@@ -573,8 +573,8 @@ export const CertificatesTable = ({
           {
             id: "sv-non-pqc",
             field: "keyAlgorithm",
-            operator: "in",
-            value: [...NON_PQC_KEY_ALGORITHMS]
+            operator: "notIn",
+            value: [...PQC_KEY_ALGORITHMS]
           }
         ]);
       } else {
@@ -639,6 +639,14 @@ export const CertificatesTable = ({
             field: "keyAlgorithm",
             operator: "in",
             value: algoValue
+          });
+        }
+        if (customFilters.excludeKeyAlgorithm && customFilters.excludeKeyAlgorithm.length > 0) {
+          rules.push({
+            id: "cv-algo-exclude",
+            field: "keyAlgorithm",
+            operator: "notIn",
+            value: customFilters.excludeKeyAlgorithm
           });
         }
         if (customFilters.keySizes && customFilters.keySizes.length > 0) {

@@ -513,7 +513,10 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    if (enableGroupSync && authProvider && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
+    const isGroupSyncSupported = GROUP_SYNC_SUPPORTED_PROVIDERS.includes(
+      authProvider ?? (existingCfg.authProvider as SamlProviders)
+    );
+    if (enableGroupSync && !isGroupSyncSupported) {
       throw new BadRequestError({
         message: "Group sync is not supported for this SAML provider."
       });
@@ -587,7 +590,10 @@ export const samlConfigServiceFactory = ({
     }
 
     const ssoConfig = await samlConfigDAL.transaction(async (tx) => {
-      const [cfg] = await samlConfigDAL.update({ orgId }, updateQuery, tx);
+      let [cfg] = await samlConfigDAL.update({ orgId }, updateQuery, tx);
+      if (cfg.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(cfg.authProvider as SamlProviders)) {
+        [cfg] = await samlConfigDAL.update({ orgId }, { enableGroupSync: false }, tx);
+      }
       if (shouldDisableEnforcement) {
         await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
       }

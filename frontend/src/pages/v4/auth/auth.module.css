@@ -303,7 +303,7 @@
   display: flex;
   flex-direction: column;
   margin: 0;
-  color: var(--cipher-ink);
+  color: var(--cipher-title);
   font-family: var(--cipher-type-display-font-family);
   font-size: var(--cipher-type-display-font-size);
   font-weight: var(--cipher-type-display-font-weight);

@@ -21,13 +21,14 @@ export const PkiSyncDestinationPicker = ({
   return (
     <Stack gap={24}>
       <TilePicker
+        mediaStyle="logo"
         items={(options ?? []).map(({ destination }) => {
           const { name, image, category } = PKI_SYNC_MAP[destination];
           return {
             value: destination,
             title: name,
             eyebrow: category,
-            media: <ProviderIcon icon={image} alt="" size="md" />,
+            media: <ProviderIcon icon={image} alt="" size="fill" />,
             keywords: [destination]
           };
         })}

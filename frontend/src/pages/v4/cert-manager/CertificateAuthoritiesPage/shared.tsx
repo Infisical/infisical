@@ -41,6 +41,9 @@ const statusTone = {
   [CaStatus.PENDING_CERTIFICATE]: "warn"
 } as const;
 
+export const caStatusLabel = (status: CaStatus) =>
+  status === CaStatus.PENDING_CERTIFICATE ? "Pending certificate" : caStatusToNameMap[status];
+
 export const CaStatusBadge = ({
   status,
   size = "sm"
@@ -49,7 +52,7 @@ export const CaStatusBadge = ({
   size?: "sm" | "control-sm";
 }) => (
   <Badge size={size} tone={statusTone[status]} dot collapse={size === "control-sm"}>
-    {status === CaStatus.PENDING_CERTIFICATE ? "Pending certificate" : caStatusToNameMap[status]}
+    {caStatusLabel(status)}
   </Badge>
 );
 
@@ -165,7 +168,7 @@ export const DeleteCaDialog = ({
           <AlertDialogTitle>{`Delete ${ca?.name ?? "certificate authority"}?`}</AlertDialogTitle>
           <AlertDialogDescription>
             {ca?.type === CaType.INTERNAL
-              ? `This also deletes the CAs and certificates below it in your CA hierarchy.${keyNote(ca)}`
+              ? `This also deletes the CAs and certificates below it in your CA hierarchy. CA certificate expiration alerts that target only this CA are deleted.${keyNote(ca)}`
               : "This also deletes the certificates issued through this CA from Infisical."}
           </AlertDialogDescription>
         </AlertDialogHeader>

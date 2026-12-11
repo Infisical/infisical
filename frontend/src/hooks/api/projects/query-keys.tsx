@@ -83,6 +83,7 @@ export const projectKeys = {
     metadataFilter,
     extendedKeyUsage,
     keyAlgorithm,
+    excludeKeyAlgorithm,
     signatureAlgorithm,
     keySizes,
     caIds,
@@ -112,6 +113,7 @@ export const projectKeys = {
     metadataFilter?: Array<{ key: string; value?: string }>;
     extendedKeyUsage?: string;
     keyAlgorithm?: string | string[];
+    excludeKeyAlgorithm?: string[];
     signatureAlgorithm?: string;
     keySizes?: number[];
     caIds?: string[];
@@ -143,6 +145,7 @@ export const projectKeys = {
         metadataFilter,
         extendedKeyUsage,
         keyAlgorithm,
+        excludeKeyAlgorithm,
         signatureAlgorithm,
         keySizes,
         caIds,

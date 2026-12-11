@@ -300,7 +300,9 @@ const (
 	TriggerAdminCronJobParamsJobNameSignerIssuancePolling                         TriggerAdminCronJobParamsJobName = "signer-issuance-polling"
 	TriggerAdminCronJobParamsJobNameSignerPendingRevocationSync                   TriggerAdminCronJobParamsJobName = "signer-pending-revocation-sync"
 	TriggerAdminCronJobParamsJobNameTelemetryAggregatedEvents                     TriggerAdminCronJobParamsJobName = "telemetry-aggregated-events"
+	TriggerAdminCronJobParamsJobNameTelemetryGatewayOrgUsage                      TriggerAdminCronJobParamsJobName = "telemetry-gateway-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryInstanceStats                        TriggerAdminCronJobParamsJobName = "telemetry-instance-stats"
+	TriggerAdminCronJobParamsJobNameTelemetryPamOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pam-org-usage"
 	TriggerAdminCronJobParamsJobNameTelemetryPkiOrgUsage                          TriggerAdminCronJobParamsJobName = "telemetry-pki-org-usage"
 )
 
@@ -2568,6 +2570,38 @@ const (
 const (
 	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131AppKubernetes ListAppConnections200JSONResponseBodyAppConnections131App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131MethodGatewayServiceAccount ListAppConnections200JSONResponseBodyAppConnections131Method = "gateway-service-account"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132AppKubernetes ListAppConnections200JSONResponseBodyAppConnections132App = "kubernetes"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132MethodServiceAccountToken ListAppConnections200JSONResponseBodyAppConnections132Method = "service-account-token"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus = "success"
 )
 
 // Defines values for CreateAnthropicAppConnectionJSONBodyIsAutoRotationEnabled.
@@ -5455,6 +5489,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
@@ -5563,6 +5598,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "linear"
@@ -5678,6 +5714,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
@@ -5786,6 +5823,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsKubernetes            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kubernetes"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
@@ -6166,6 +6204,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "linear"
@@ -6274,6 +6313,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "linear"
@@ -6389,6 +6429,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "linear"
@@ -6497,6 +6538,7 @@ const (
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKubernetes            GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kubernetes"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
 	GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLinear                GetSecretChangeApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "linear"
@@ -10954,6 +10996,25 @@ const (
 	GetCertificate200JSONResponseBodyCertificateDeletedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateDeletedByActorType = "user"
 )
 
+// Defines values for GetCertificate200JSONResponseBodyCertificateDeletedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApi                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateDeletedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateDeletedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateDeletedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCli                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateDeletedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaEst                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateDeletedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateDeletedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateDeletedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaScep                      GetCertificate200JSONResponseBodyCertificateDeletedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaSdk                       GetCertificate200JSONResponseBodyCertificateDeletedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaTerraform                 GetCertificate200JSONResponseBodyCertificateDeletedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateDeletedViaUi                        GetCertificate200JSONResponseBodyCertificateDeletedVia = "ui"
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata0RegionAfSouth1     GetCertificate200JSONResponseBodyCertificateExternalMetadata0Region = "af-south-1"
@@ -11005,6 +11066,84 @@ const (
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type.
 const (
 	GetCertificate200JSONResponseBodyCertificateExternalMetadata2TypeGodaddy GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type = "godaddy"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRenewedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRenewedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRenewedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApi                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRenewedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRenewedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRenewedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCli                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRenewedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaEst                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRenewedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRenewedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRenewedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaScep                      GetCertificate200JSONResponseBodyCertificateRenewedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaSdk                       GetCertificate200JSONResponseBodyCertificateRenewedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRenewedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRenewedViaUi                        GetCertificate200JSONResponseBodyCertificateRenewedVia = "ui"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedByActorType.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAcmeProfile                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "acmeProfile"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeAgentVaultProxy                GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "agentVaultProxy"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeEstAccount                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "estAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeGateway                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "gateway"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeIdentity                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "identity"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeKmipServer                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "kmipServer"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeMicrosoftAutoenrollmentAccount GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "microsoftAutoenrollmentAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypePlatform                       GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "platform"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeRelay                          GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "relay"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScepAccount                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scepAccount"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeScimClient                     GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "scimClient"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeService                        GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "service"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUnknownUser                    GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "unknownUser"
+	GetCertificate200JSONResponseBodyCertificateRevokedByActorTypeUser                           GetCertificate200JSONResponseBodyCertificateRevokedByActorType = "user"
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateRevokedVia.
+const (
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApi                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "api"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaApprovalRequest           GetCertificate200JSONResponseBodyCertificateRevokedVia = "approval-request"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaAutoRenewal               GetCertificate200JSONResponseBodyCertificateRevokedVia = "auto-renewal"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCertificateAuthority      GetCertificate200JSONResponseBodyCertificateRevokedVia = "certificate-authority"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCli                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "cli"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaCodeSigningCleanup        GetCertificate200JSONResponseBodyCertificateRevokedVia = "code-signing-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaEst                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "est"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaExpiredCertificateCleanup GetCertificate200JSONResponseBodyCertificateRevokedVia = "expired-certificate-cleanup"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaKubernetesOperator        GetCertificate200JSONResponseBodyCertificateRevokedVia = "kubernetes-operator"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftAutoenrollment   GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-autoenrollment"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaMicrosoftIntune           GetCertificate200JSONResponseBodyCertificateRevokedVia = "microsoft-intune"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaScep                      GetCertificate200JSONResponseBodyCertificateRevokedVia = "scep"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaSdk                       GetCertificate200JSONResponseBodyCertificateRevokedVia = "sdk"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaTerraform                 GetCertificate200JSONResponseBodyCertificateRevokedVia = "terraform"
+	GetCertificate200JSONResponseBodyCertificateRevokedViaUi                        GetCertificate200JSONResponseBodyCertificateRevokedVia = "ui"
 )
 
 // Defines values for RenewCertificateJSONBody1AttributesAltNamesType.
@@ -11196,6 +11335,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppJira                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "jira"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKeeper                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "keeper"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKempLoadmaster        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kemp-loadmaster"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKubernetes            ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kubernetes"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLaravelForge          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "laravel-forge"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLdap                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "ldap"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLinear                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "linear"
@@ -11253,6 +11393,7 @@ const (
 
 // Defines values for CreatePkiDiscoveryJSONBodyDiscoveryType.
 const (
+	CreatePkiDiscoveryJSONBodyDiscoveryTypeKubernetes    CreatePkiDiscoveryJSONBodyDiscoveryType = "kubernetes"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeLinuxServer   CreatePkiDiscoveryJSONBodyDiscoveryType = "linux-server"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeNetwork       CreatePkiDiscoveryJSONBodyDiscoveryType = "network"
 	CreatePkiDiscoveryJSONBodyDiscoveryTypeWindowsServer CreatePkiDiscoveryJSONBodyDiscoveryType = "windows-server"
@@ -11320,6 +11461,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppJira                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "jira"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKeeper                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "keeper"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppKubernetes            GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kubernetes"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLdap                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLinear                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
@@ -12581,6 +12723,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "linear"
@@ -12689,6 +12832,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionJira                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "jira"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKeeper                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "keeper"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kemp-loadmaster"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKubernetes            ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kubernetes"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "ldap"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "linear"
@@ -30488,6 +30632,133 @@ type ListAppConnections200JSONResponseBodyAppConnections130Method string
 // ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections130RotationRotationStatus string
 
+// ListAppConnections200JSONResponseBodyAppConnections131 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131 struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections131App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections131Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections131App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131App string
+
+// ListAppConnections200JSONResponseBodyAppConnections131Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections131RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections132 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections132App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// SslCertificate The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Verify the API server's TLS certificate.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Url The URL of the cluster's Kubernetes API server, for example https://k8s.example.com:6443.
+		Url string `json:"url"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections132Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections132App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132App string
+
+// ListAppConnections200JSONResponseBodyAppConnections132Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections132RotationRotationStatus string
+
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
 	union json.RawMessage
@@ -39587,13 +39858,13 @@ type GetSumoLogicAuditLogStream200JSONResponseBodyAuditLogStreamProvider string
 
 // AttachAlicloudAuthJSONBody defines parameters for AttachAlicloudAuth.
 type AttachAlicloudAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39658,13 +39929,13 @@ type LoginWithAlicloudAuth200JSONResponseBodyTokenType string
 
 // AttachAwsAuthJSONBody defines parameters for AttachAwsAuth.
 type AttachAwsAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39705,13 +39976,13 @@ type LoginWithAwsAuth200JSONResponseBodyTokenType string
 
 // AttachAzureAuthJSONBody defines parameters for AttachAzureAuth.
 type AttachAzureAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39744,13 +40015,13 @@ type LoginWithAzureAuth200JSONResponseBodyTokenType string
 
 // AttachGcpAuthJSONBody defines parameters for AttachGcpAuth.
 type AttachGcpAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39792,13 +40063,13 @@ type UpdateJwtAuthJSONBody struct {
 
 // UpdateJwtAuthJSONBody0 defines parameters for UpdateJwtAuth.
 type UpdateJwtAuthJSONBody0 struct {
-	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The new lifetime for an access token in seconds.
+	// AccessTokenTTL The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The new IPs or CIDR ranges that access tokens can be used from.
@@ -39836,13 +40107,13 @@ type UpdateJwtAuthJSONBody0ConfigurationType string
 
 // UpdateJwtAuthJSONBody1 defines parameters for UpdateJwtAuth.
 type UpdateJwtAuthJSONBody1 struct {
-	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The new lifetime for an access token in seconds.
+	// AccessTokenTTL The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The new IPs or CIDR ranges that access tokens can be used from.
@@ -39885,13 +40156,13 @@ type AttachJwtAuthJSONBody struct {
 
 // AttachJwtAuthJSONBody0 defines parameters for AttachJwtAuth.
 type AttachJwtAuthJSONBody0 struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39929,13 +40200,13 @@ type AttachJwtAuthJSONBody0ConfigurationType string
 
 // AttachJwtAuthJSONBody1 defines parameters for AttachJwtAuth.
 type AttachJwtAuthJSONBody1 struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -39986,13 +40257,13 @@ type LoginWithJwtAuth200JSONResponseBodyTokenType string
 
 // AttachKubernetesAuthJSONBody defines parameters for AttachKubernetesAuth.
 type AttachKubernetesAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40055,13 +40326,13 @@ type AttachLdapAuthJSONBody struct {
 
 // AttachLdapAuthJSONBody0 defines parameters for AttachLdapAuth.
 type AttachLdapAuthJSONBody0 struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40099,13 +40370,13 @@ type AttachLdapAuthJSONBody0 struct {
 
 // AttachLdapAuthJSONBody1 defines parameters for AttachLdapAuth.
 type AttachLdapAuthJSONBody1 struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40170,13 +40441,13 @@ type LoginWithLdapAuth200JSONResponseBodyTokenType string
 
 // AttachOciAuthJSONBody defines parameters for AttachOciAuth.
 type AttachOciAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40216,13 +40487,13 @@ type LoginWithOciAuth200JSONResponseBodyTokenType string
 
 // AttachOidcAuthJSONBody defines parameters for AttachOidcAuth.
 type AttachOidcAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40270,13 +40541,13 @@ type LoginWithOidcAuth200JSONResponseBodyTokenType string
 
 // AttachSpiffeAuthJSONBody defines parameters for AttachSpiffeAuth.
 type AttachSpiffeAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40373,13 +40644,13 @@ type LoginWithSpiffeAuth200JSONResponseBodyTokenType string
 
 // AttachTlsCertAuthJSONBody defines parameters for AttachTlsCertAuth.
 type AttachTlsCertAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40417,13 +40688,13 @@ type LoginWithTlsCertAuth200JSONResponseBodyTokenType string
 
 // AttachTokenAuthJSONBody defines parameters for AttachTokenAuth.
 type AttachTokenAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used.
 	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds.
+	// AccessTokenTTL The lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The IPs or CIDR ranges that access tokens can be used from.
@@ -40470,7 +40741,7 @@ type RevokeIdentityAccessTokenJSONBody struct {
 
 // UpdateUniversalAuthJSONBody defines parameters for UpdateUniversalAuth.
 type UpdateUniversalAuthJSONBody struct {
-	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds.
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
@@ -40479,7 +40750,7 @@ type UpdateUniversalAuthJSONBody struct {
 	// AccessTokenPeriod The new period for an access token in seconds.
 	AccessTokenPeriod *int `json:"accessTokenPeriod,omitempty"`
 
-	// AccessTokenTTL The new lifetime for an access token in seconds.
+	// AccessTokenTTL The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps The new list of IPs or CIDR ranges that access tokens can be used from.
@@ -40507,7 +40778,7 @@ type UpdateUniversalAuthJSONBody struct {
 
 // AttachUniversalAuthJSONBody defines parameters for AttachUniversalAuth.
 type AttachUniversalAuthJSONBody struct {
-	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. This value will be referenced at renewal time.
+	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 for no maximum: the token can be renewed indefinitely.
 	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
 
 	// AccessTokenNumUsesLimit The maximum number of times that an access token can be used; a value of 0 implies infinite number of uses.
@@ -40516,7 +40787,7 @@ type AttachUniversalAuthJSONBody struct {
 	// AccessTokenPeriod The period for an access token in seconds. This value will be referenced at renewal time. Default value is 0.
 	AccessTokenPeriod *int `json:"accessTokenPeriod,omitempty"`
 
-	// AccessTokenTTL The lifetime for an access token in seconds. This value will be referenced at renewal time.
+	// AccessTokenTTL The lifetime for an access token in seconds. This value will be referenced at renewal time. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
 	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
 
 	// AccessTokenTrustedIps A list of IPs or CIDR ranges that access tokens can be used from. You can use 0.0.0.0/0, to allow usage from any network address.
@@ -40901,6 +41172,9 @@ type ListPkiApplicationsParams struct {
 	ApplicationIds *struct {
 		union json.RawMessage
 	} `form:"applicationIds,omitempty" json:"applicationIds,omitempty"`
+
+	// IsMember Set to true to only list applications you are a member of, directly or through a group.
+	IsMember *bool `form:"isMember,omitempty" json:"isMember,omitempty"`
 }
 
 // ListPkiApplicationsParamsOrderBy defines parameters for ListPkiApplications.
@@ -42399,13 +42673,14 @@ type CreateCertificateInventoryViewJSONBody struct {
 	ApplicationId *openapi_types.UUID                              `json:"applicationId,omitempty"`
 	Columns       *[]CreateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters       *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *CreateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -42451,13 +42726,14 @@ type CreateCertificateInventoryViewJSONBody_Filters_Source struct {
 type UpdateCertificateInventoryViewJSONBody struct {
 	Columns *[]UpdateCertificateInventoryViewJSONBodyColumns `json:"columns,omitempty"`
 	Filters *struct {
-		ApplicationIds  *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
-		CaIds           *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
-		EnrollmentTypes *[]string                                                    `json:"enrollmentTypes,omitempty"`
-		IncludeDeleted  *bool                                                        `json:"includeDeleted,omitempty"`
-		KeyAlgorithm    *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
-		KeySizes        *[]int                                                       `json:"keySizes,omitempty"`
-		Metadata        *[]struct {
+		ApplicationIds      *[]openapi_types.UUID                                        `json:"applicationIds,omitempty"`
+		CaIds               *[]openapi_types.UUID                                        `json:"caIds,omitempty"`
+		EnrollmentTypes     *[]string                                                    `json:"enrollmentTypes,omitempty"`
+		ExcludeKeyAlgorithm *[]string                                                    `json:"excludeKeyAlgorithm,omitempty"`
+		IncludeDeleted      *bool                                                        `json:"includeDeleted,omitempty"`
+		KeyAlgorithm        *UpdateCertificateInventoryViewJSONBody_Filters_KeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		KeySizes            *[]int                                                       `json:"keySizes,omitempty"`
+		Metadata            *[]struct {
 			Key   string  `json:"key"`
 			Value *string `json:"value,omitempty"`
 		} `json:"metadata,omitempty"`
@@ -42585,6 +42861,9 @@ type CreateCertificatePolicyJSONBody struct {
 		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		Signature *[]CreateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
+
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
 
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
@@ -42965,6 +43244,9 @@ type UpdateCertificatePolicyJSONBody struct {
 		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s, MLDSA87-ECDSA-P384-SHA512, MLDSA65-ECDSA-P256-SHA512, MLDSA44-ECDSA-P256-SHA256, MLDSA65-RSA3072-PSS-SHA512, MLDSA65-Ed25519-SHA512, MLDSA44-Ed25519-SHA512.
 		Signature *[]UpdateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
+
+	// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+	AllowWildcardCertificates *bool `json:"allowWildcardCertificates,omitempty"`
 
 	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
@@ -44144,6 +44426,9 @@ type SearchCertificatesJSONBody struct {
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]SearchCertificatesJSONBodyEnrollmentTypes `json:"enrollmentTypes,omitempty"`
 
+	// ExcludeKeyAlgorithm List of key algorithms to leave out, for example ['ML-DSA-65']. Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
+
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
 
@@ -44240,6 +44525,9 @@ type GetCertificate200JSONResponseBodyCertificateCaType string
 // GetCertificate200JSONResponseBodyCertificateDeletedByActorType defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateDeletedByActorType string
 
+// GetCertificate200JSONResponseBodyCertificateDeletedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateDeletedVia string
+
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata0 defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata0 struct {
 	Arn              string                                                                        `json:"arn"`
@@ -44280,6 +44568,18 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
 type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata struct {
 	union json.RawMessage
 }
+
+// GetCertificate200JSONResponseBodyCertificateRenewedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRenewedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRenewedVia string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedByActorType defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedByActorType string
+
+// GetCertificate200JSONResponseBodyCertificateRevokedVia defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateRevokedVia string
 
 // UpdateCertificateJSONBody defines parameters for UpdateCertificate.
 type UpdateCertificateJSONBody struct {
@@ -44340,7 +44640,7 @@ type RenewCertificateJSONBody1 struct {
 		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
 		Country *string `json:"country,omitempty"`
 
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, a value and an optional critical flag (defaults to false unless fixed by a preset or policy).
 		CustomExtensions *[]struct {
 			// Critical Whether to mark the extension critical.
 			Critical *bool `json:"critical,omitempty"`
@@ -44349,7 +44649,7 @@ type RenewCertificateJSONBody1 struct {
 			Oid string `json:"oid"`
 
 			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Value string `json:"value"`
 		} `json:"customExtensions,omitempty"`
 
 		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
@@ -44498,12 +44798,12 @@ type CreatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]CreatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -44520,6 +44820,9 @@ type CreatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -44564,12 +44867,12 @@ type UpdatePkiDiscoveryJSONBody struct {
 	// ScanIntervalDays Interval in days between automatic scans
 	ScanIntervalDays *float32 `json:"scanIntervalDays,omitempty"`
 
-	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates.
+	// TargetConfig Target configuration. Network jobs use domains, ipRanges and ports. Linux Server jobs use connectionIds, searchFolderPaths, skipFolderPaths, maxFolderDepth, maxFileSizeKb and importStandaloneCaCertificates. Windows Server jobs use connectionIds, certificateStores and importStandaloneCaCertificates. Kubernetes jobs use connectionIds and namespaces.
 	TargetConfig *struct {
 		// CertificateStores LocalMachine certificate stores to read. CA and Root can be selected only when importStandaloneCaCertificates is true.
 		CertificateStores *[]UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores `json:"certificateStores,omitempty"`
 
-		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server.
+		// ConnectionIds SSH connections for Linux Server jobs or Windows (WinRM) connections for Windows Server jobs, one per server. Kubernetes connections for Kubernetes jobs, one per cluster.
 		ConnectionIds *[]openapi_types.UUID `json:"connectionIds,omitempty"`
 
 		// Domains Domains to scan (Network jobs).
@@ -44586,6 +44889,9 @@ type UpdatePkiDiscoveryJSONBody struct {
 
 		// MaxFolderDepth How many levels below each search folder to go.
 		MaxFolderDepth *int `json:"maxFolderDepth,omitempty"`
+
+		// Namespaces Namespaces to scan. Leave empty to scan every namespace in each cluster.
+		Namespaces *[]string `json:"namespaces,omitempty"`
 
 		// Ports Comma-separated ports or ranges (Network jobs).
 		Ports *string `json:"ports,omitempty"`
@@ -58050,6 +58356,9 @@ type UpdateProjectJSONBody struct {
 	// AutoCapitalization Disable or enable auto-capitalization for the project.
 	AutoCapitalization *bool `json:"autoCapitalization,omitempty"`
 
+	// DefaultMembershipRoleSlug The slug of the role new users get when they are added to the project without a role. Only Secrets Management projects support this.
+	DefaultMembershipRoleSlug *string `json:"defaultMembershipRoleSlug,omitempty"`
+
 	// Description An optional description label for the project.
 	Description *string `json:"description,omitempty"`
 
@@ -58161,6 +58470,9 @@ type SearchProjectCertificatesJSONBody struct {
 
 	// EnrollmentTypes Filter by enrollment types (e.g. 'api', 'est', 'acme', 'scep').
 	EnrollmentTypes *[]string `json:"enrollmentTypes,omitempty"`
+
+	// ExcludeKeyAlgorithm Leave out certificates with these key algorithms (e.g. ['ML-DSA-65']). Certificates with no recorded key algorithm are kept.
+	ExcludeKeyAlgorithm *[]string `json:"excludeKeyAlgorithm,omitempty"`
 
 	// ExtendedKeyUsage Filter by extended key usage. Only certificates containing this EKU will be returned (e.g. 'codeSigning', 'serverAuth').
 	ExtendedKeyUsage *string `json:"extendedKeyUsage,omitempty"`
@@ -58388,7 +58700,7 @@ type InviteProjectMembersJSONBody struct {
 	// Emails A list of organization member emails to invite to the project.
 	Emails *[]openapi_types.Email `json:"emails,omitempty"`
 
-	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the Member role.
+	// RoleSlugs A list of role slugs to assign to the newly created project membership. If nothing is provided, it will default to the project's default role, which is Member unless changed.
 	RoleSlugs *[]string `json:"roleSlugs,omitempty"`
 
 	// Usernames A list of usernames to invite to the project.
@@ -62073,7 +62385,7 @@ type UpdateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert *string `json:"cert,omitempty"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -62106,7 +62418,7 @@ type CreateSamlConfigJSONBody struct {
 	// Cert The certificate to use for SAML authentication.
 	Cert string `json:"cert"`
 
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups. Only supported when the provider is Google SAML.
 	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
 
 	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
@@ -62561,6 +62873,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
@@ -70676,6 +70989,58 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections130 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections130
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections130(v ListAppConnections200JSONResponseBodyAppConnections130) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections131 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections131
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections131() (ListAppConnections200JSONResponseBodyAppConnections131, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections131
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections131 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections131
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections131(v ListAppConnections200JSONResponseBodyAppConnections131) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections131 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections131
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections131(v ListAppConnections200JSONResponseBodyAppConnections131) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections132 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections132
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections132() (ListAppConnections200JSONResponseBodyAppConnections132, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections132
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections132 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections132
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections132(v ListAppConnections200JSONResponseBodyAppConnections132) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections132 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections132
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections132(v ListAppConnections200JSONResponseBodyAppConnections132) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -112404,6 +112769,9 @@ type GetTokenAuthTokensResponse struct {
 			SubOrganizationId        *openapi_types.UUID `json:"subOrganizationId,omitempty"`
 			UpdatedAt                time.Time           `json:"updatedAt"`
 		} `json:"tokens"`
+
+		// TotalCount The number of tokens the machine identity has, across all pages.
+		TotalCount float32 `json:"totalCount"`
 	}
 }
 
@@ -113740,11 +114108,14 @@ type ListPkiApplicationsResponse struct {
 			CreatedAt        time.Time          `json:"createdAt"`
 			Description      *string            `json:"description,omitempty"`
 			Id               openapi_types.UUID `json:"id"`
-			MemberCount      int                `json:"memberCount"`
-			Name             string             `json:"name"`
-			ProfileCount     int                `json:"profileCount"`
-			ProjectId        string             `json:"projectId"`
-			UpdatedAt        time.Time          `json:"updatedAt"`
+
+			// IsMember Whether you are a member of the application, directly or through a group.
+			IsMember     bool      `json:"isMember"`
+			MemberCount  int       `json:"memberCount"`
+			Name         string    `json:"name"`
+			ProfileCount int       `json:"profileCount"`
+			ProjectId    string    `json:"projectId"`
+			UpdatedAt    time.Time `json:"updatedAt"`
 		} `json:"applications"`
 		Total int `json:"total"`
 	}
@@ -113760,6 +114131,7 @@ func (c *ClientWithResponses) ListPkiApplicationsWithResponse(ctx context.Contex
 		req.queryParam("orderBy", params.OrderBy)
 		req.queryParam("orderDirection", params.OrderDirection)
 		req.queryParam("applicationIds", params.ApplicationIds)
+		req.queryParam("isMember", params.IsMember)
 	}
 	res := new(ListPkiApplicationsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -116724,7 +117096,10 @@ type ListCertificatePoliciesResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                               `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116800,7 +117175,10 @@ type CreateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116875,7 +117253,10 @@ type DeleteCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -116945,7 +117326,10 @@ type GetCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *GetCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                          `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -117018,7 +117402,10 @@ type UpdateCertificatePolicyResponse struct {
 				KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
 				Signature    *[]string `json:"signature,omitempty"`
 			} `json:"algorithms,omitempty"`
-			BasicConstraints *struct {
+
+			// AllowWildcardCertificates Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.
+			AllowWildcardCertificates bool `json:"allowWildcardCertificates"`
+			BasicConstraints          *struct {
 				IsCA          *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyBasicConstraintsIsCA `json:"isCA,omitempty"`
 				MaxPathLength *int                                                                             `json:"maxPathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
@@ -118116,12 +118503,15 @@ type GetCertificateResponse struct {
 			// DeletedByActorId The ID of the user or machine identity that deleted this certificate.
 			DeletedByActorId *openapi_types.UUID `json:"deletedByActorId,omitempty"`
 
-			// DeletedByActorName The name of the user or machine identity that deleted this certificate, if it still exists.
+			// DeletedByActorName The name of the user or machine identity that deleted this certificate, as it was when they deleted it. For a certificate deleted before names were recorded, their current name, or null if they no longer exist.
 			DeletedByActorName *string `json:"deletedByActorName,omitempty"`
 
-			// DeletedByActorType The type of actor that deleted this certificate: 'user' or 'identity'.
+			// DeletedByActorType Who deleted this certificate: 'user' or 'identity', or 'platform' when Infisical's expired certificate cleanup deleted it.
 			DeletedByActorType *GetCertificate200JSONResponseBodyCertificateDeletedByActorType `json:"deletedByActorType,omitempty"`
-			DiscoveryMetadata  interface{}                                                     `json:"discoveryMetadata,omitempty"`
+
+			// DeletedVia How the deletion reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a deletion approval request was approved, or 'expired-certificate-cleanup'. The client is read from the request's User-Agent header. Null for certificates deleted before this was recorded.
+			DeletedVia        *GetCertificate200JSONResponseBodyCertificateDeletedVia `json:"deletedVia,omitempty"`
+			DiscoveryMetadata interface{}                                             `json:"discoveryMetadata,omitempty"`
 
 			// EnrollmentType How the certificate was enrolled (for example 'api', 'acme', 'est', 'scep' or 'microsoft-autoenrollment'), falling back to its profile's enrollment method when no request is recorded. Null for imported or discovered certificates without a CA.
 			EnrollmentType    *string   `json:"enrollmentType,omitempty"`
@@ -118158,25 +118548,52 @@ type GetCertificateResponse struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
 			} `json:"metadata,omitempty"`
-			NotAfter                 time.Time           `json:"notAfter"`
-			NotBefore                time.Time           `json:"notBefore"`
-			OrderId                  *openapi_types.UUID `json:"orderId,omitempty"`
-			PathLength               *float32            `json:"pathLength,omitempty"`
-			PkiSubscriberId          *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
-			ProfileId                *openapi_types.UUID `json:"profileId,omitempty"`
-			ProfileName              *string             `json:"profileName,omitempty"`
-			ProjectId                string              `json:"projectId"`
-			RenewBeforeDays          *float32            `json:"renewBeforeDays,omitempty"`
-			RenewalError             *string             `json:"renewalError,omitempty"`
-			RenewedByCertificateId   *openapi_types.UUID `json:"renewedByCertificateId,omitempty"`
-			RenewedFromCertificateId *openapi_types.UUID `json:"renewedFromCertificateId,omitempty"`
-			RevocationReason         *float32            `json:"revocationReason,omitempty"`
-			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
-			SerialNumber             string              `json:"serialNumber"`
-			SignatureAlgorithm       *string             `json:"signatureAlgorithm,omitempty"`
-			Source                   *string             `json:"source,omitempty"`
-			Status                   string              `json:"status"`
-			Subject                  *struct {
+			NotAfter        time.Time           `json:"notAfter"`
+			NotBefore       time.Time           `json:"notBefore"`
+			OrderId         *openapi_types.UUID `json:"orderId,omitempty"`
+			PathLength      *float32            `json:"pathLength,omitempty"`
+			PkiSubscriberId *openapi_types.UUID `json:"pkiSubscriberId,omitempty"`
+			ProfileId       *openapi_types.UUID `json:"profileId,omitempty"`
+			ProfileName     *string             `json:"profileName,omitempty"`
+			ProjectId       string              `json:"projectId"`
+			RenewBeforeDays *float32            `json:"renewBeforeDays,omitempty"`
+			RenewalError    *string             `json:"renewalError,omitempty"`
+
+			// RenewedAt When the certificate that renewed this one was issued, or null if this certificate hasn't been renewed. See renewedByCertificateId for that certificate.
+			RenewedAt *time.Time `json:"renewedAt,omitempty"`
+
+			// RenewedByActorId The ID of the user or machine identity that renewed this certificate.
+			RenewedByActorId *openapi_types.UUID `json:"renewedByActorId,omitempty"`
+
+			// RenewedByActorName The name of the user or machine identity that renewed this certificate, as it was when they renewed it.
+			RenewedByActorName *string `json:"renewedByActorName,omitempty"`
+
+			// RenewedByActorType Who renewed this certificate: 'user' or 'identity', or 'platform' for auto-renewal. Null when this certificate hasn't been renewed, was renewed by an enrollment protocol client (see renewedVia), or was renewed before this was recorded.
+			RenewedByActorType       *GetCertificate200JSONResponseBodyCertificateRenewedByActorType `json:"renewedByActorType,omitempty"`
+			RenewedByCertificateId   *openapi_types.UUID                                             `json:"renewedByCertificateId,omitempty"`
+			RenewedFromCertificateId *openapi_types.UUID                                             `json:"renewedFromCertificateId,omitempty"`
+
+			// RenewedVia How the renewal reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a renewal approval request was approved, 'auto-renewal', or the enrollment protocol whose client renewed it ('est', 'scep', 'microsoft-autoenrollment'). Null when this certificate hasn't been renewed or was renewed before this was recorded.
+			RenewedVia       *GetCertificate200JSONResponseBodyCertificateRenewedVia `json:"renewedVia,omitempty"`
+			RevocationReason *float32                                                `json:"revocationReason,omitempty"`
+			RevokedAt        *time.Time                                              `json:"revokedAt,omitempty"`
+
+			// RevokedByActorId The ID of the user or machine identity that revoked this certificate.
+			RevokedByActorId *openapi_types.UUID `json:"revokedByActorId,omitempty"`
+
+			// RevokedByActorName The name of the user or machine identity that revoked this certificate, as it was when they revoked it.
+			RevokedByActorName *string `json:"revokedByActorName,omitempty"`
+
+			// RevokedByActorType Who revoked this certificate: 'user' or 'identity', or 'platform' when Infisical revoked it on behalf of another system (see revokedVia). Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedByActorType *GetCertificate200JSONResponseBodyCertificateRevokedByActorType `json:"revokedByActorType,omitempty"`
+
+			// RevokedVia How the revocation reached Infisical: the client that sent the request ('ui', 'api', 'terraform', 'cli', 'sdk', 'kubernetes-operator'), 'approval-request' when a revocation approval request was approved, 'microsoft-intune' for a revocation Intune asked for, 'certificate-authority' when the certificate authority had revoked it outside Infisical, or 'code-signing-cleanup' for a certificate issued for a code signing signer that never took it. The client is read from the request's User-Agent header. Null when the certificate isn't revoked or was revoked before this was recorded.
+			RevokedVia         *GetCertificate200JSONResponseBodyCertificateRevokedVia `json:"revokedVia,omitempty"`
+			SerialNumber       string                                                  `json:"serialNumber"`
+			SignatureAlgorithm *string                                                 `json:"signatureAlgorithm,omitempty"`
+			Source             *string                                                 `json:"source,omitempty"`
+			Status             string                                                  `json:"status"`
+			Subject            *struct {
 				CommonName         *string   `json:"commonName,omitempty"`
 				Country            *string   `json:"country,omitempty"`
 				DomainComponents   *[]string `json:"domainComponents,omitempty"`
@@ -118650,17 +119067,18 @@ func (c *ClientWithResponses) UpdatePkiDiscoveryWithBodyWithResponse(ctx context
 type GetPkiDiscoveryLatestScanResponse struct {
 	Response
 	JSON200 *struct {
-		CertificatesFoundCount  *float32           `json:"certificatesFoundCount,omitempty"`
-		CompletedAt             *time.Time         `json:"completedAt,omitempty"`
-		CreatedAt               time.Time          `json:"createdAt"`
-		DiscoveryConfigId       openapi_types.UUID `json:"discoveryConfigId"`
-		ErrorMessage            *string            `json:"errorMessage,omitempty"`
-		Id                      openapi_types.UUID `json:"id"`
-		InstallationsFoundCount *float32           `json:"installationsFoundCount,omitempty"`
-		StartedAt               time.Time          `json:"startedAt"`
-		Status                  string             `json:"status"`
-		TargetsScannedCount     *float32           `json:"targetsScannedCount,omitempty"`
-		UpdatedAt               time.Time          `json:"updatedAt"`
+		CertificatesFoundCount    *float32           `json:"certificatesFoundCount,omitempty"`
+		CompletedAt               *time.Time         `json:"completedAt,omitempty"`
+		CreatedAt                 time.Time          `json:"createdAt"`
+		DiscoveryConfigId         openapi_types.UUID `json:"discoveryConfigId"`
+		ErrorMessage              *string            `json:"errorMessage,omitempty"`
+		Id                        openapi_types.UUID `json:"id"`
+		InstallationsFoundCount   *float32           `json:"installationsFoundCount,omitempty"`
+		InstallationsRemovedCount *float32           `json:"installationsRemovedCount,omitempty"`
+		StartedAt                 time.Time          `json:"startedAt"`
+		Status                    string             `json:"status"`
+		TargetsScannedCount       *float32           `json:"targetsScannedCount,omitempty"`
+		UpdatedAt                 time.Time          `json:"updatedAt"`
 	}
 }
 
@@ -126132,6 +126550,7 @@ type ListOrganizationProjectsResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133574,6 +133993,7 @@ type ListProjectsResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133647,6 +134067,7 @@ type CreateProjectResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                               `json:"deleteAfter"`
@@ -133735,6 +134156,7 @@ type DeleteProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133779,6 +134201,7 @@ type GetProjectByIdResponse struct {
 			AuditLogsRetentionDays *float32  `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization     *bool     `json:"autoCapitalization,omitempty"`
 			CreatedAt              time.Time `json:"createdAt"`
+			DefaultMembershipRole  *string   `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct         *string   `json:"defaultProduct,omitempty"`
 			DeletedEnvironments    []struct {
 				DeleteAfter   time.Time                                                                `json:"deleteAfter"`
@@ -133832,6 +134255,7 @@ type UpdateProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -133950,6 +134374,7 @@ type UpdateProjectAuditLogsRetentionResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`
@@ -135259,6 +135684,7 @@ type RestoreProjectResponse struct {
 			AuditLogsRetentionDays                      *float32            `json:"auditLogsRetentionDays,omitempty"`
 			AutoCapitalization                          *bool               `json:"autoCapitalization,omitempty"`
 			CreatedAt                                   time.Time           `json:"createdAt"`
+			DefaultMembershipRole                       *string             `json:"defaultMembershipRole,omitempty"`
 			DefaultProduct                              *string             `json:"defaultProduct,omitempty"`
 			Description                                 *string             `json:"description,omitempty"`
 			EnforceEncryptedSecretManagerSecretMetadata *bool               `json:"enforceEncryptedSecretManagerSecretMetadata,omitempty"`

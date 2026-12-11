@@ -69,20 +69,28 @@ export const certSignatureAlgorithmToNameMap: Record<string, string> = {
   ...compositeKeyAlgorithmToNameMap
 };
 
+// Kept out of CertKeyAlgorithm so issuance pickers never offer SLH-DSA; discovery can still find it.
+export const SLH_DSA_KEY_ALGORITHMS = [
+  "SLH-DSA-SHA2-128f",
+  "SLH-DSA-SHA2-128s",
+  "SLH-DSA-SHA2-192f",
+  "SLH-DSA-SHA2-192s",
+  "SLH-DSA-SHA2-256f",
+  "SLH-DSA-SHA2-256s",
+  "SLH-DSA-SHAKE-128f",
+  "SLH-DSA-SHAKE-128s",
+  "SLH-DSA-SHAKE-192f",
+  "SLH-DSA-SHAKE-192s",
+  "SLH-DSA-SHAKE-256f",
+  "SLH-DSA-SHAKE-256s"
+] as const;
+
 export const PQC_KEY_ALGORITHMS = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
   CertKeyAlgorithm.ML_DSA_87,
-  ...COMPOSITE_KEY_ALGORITHMS
-] as const;
-
-export const NON_PQC_KEY_ALGORITHMS = [
-  CertKeyAlgorithm.RSA_2048,
-  CertKeyAlgorithm.RSA_3072,
-  CertKeyAlgorithm.RSA_4096,
-  CertKeyAlgorithm.ECDSA_P256,
-  CertKeyAlgorithm.ECDSA_P384,
-  CertKeyAlgorithm.ECDSA_P521
+  ...COMPOSITE_KEY_ALGORITHMS,
+  ...SLH_DSA_KEY_ALGORITHMS
 ] as const;
 
 export const isPqcAlgorithm = (label: string): boolean =>
@@ -135,6 +143,19 @@ export const crlReasonToNameMap: { [K in CrlReason]: string } = {
   // [CrlReason.REMOVE_FROM_CRL]: "Remove from CRL",
   [CrlReason.PRIVILEGE_WITHDRAWN]: "Privilege Withdrawn",
   [CrlReason.A_A_COMPROMISE]: "A/A Compromise"
+};
+
+// Certificates store the RFC 5280 reason code, not the name the revoke endpoint takes.
+export const crlReasonCodeToNameMap: Record<number, string> = {
+  0: crlReasonToNameMap[CrlReason.UNSPECIFIED],
+  1: crlReasonToNameMap[CrlReason.KEY_COMPROMISE],
+  2: crlReasonToNameMap[CrlReason.CA_COMPROMISE],
+  3: crlReasonToNameMap[CrlReason.AFFILIATION_CHANGED],
+  4: crlReasonToNameMap[CrlReason.SUPERSEDED],
+  5: crlReasonToNameMap[CrlReason.CESSATION_OF_OPERATION],
+  6: crlReasonToNameMap[CrlReason.CERTIFICATE_HOLD],
+  9: crlReasonToNameMap[CrlReason.PRIVILEGE_WITHDRAWN],
+  10: crlReasonToNameMap[CrlReason.A_A_COMPROMISE]
 };
 
 export const crlReasons = [

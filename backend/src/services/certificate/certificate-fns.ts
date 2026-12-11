@@ -10,10 +10,11 @@ import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
-import { pqcOidToName, resolveSpkiPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
+import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
   parseExternallyIssuedCustomExtensions,
@@ -489,6 +490,19 @@ export const ECDSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> 
   "SHA-512": CertSignatureAlgorithm.ECDSA_SHA512
 };
 
+// PQC names come from the OIDs because @peculiar/x509 only knows them once the PQC OpenSSL has loaded.
+const getPqcAlgorithmNames = (certObj: x509.X509Certificate) => {
+  try {
+    const cert = AsnConvert.parse(certObj.rawData, Certificate);
+    return {
+      keyAlgorithm: pqcOidToName(cert.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm),
+      signatureAlgorithm: pqcOidToName(cert.signatureAlgorithm.algorithm)
+    };
+  } catch {
+    return { keyAlgorithm: null, signatureAlgorithm: null };
+  }
+};
+
 // Import accepts certificates the issuance enums do not cover, such as Ed25519 and secp256k1, so an
 // unrecognised algorithm is recorded under its own name rather than rejected. The UI falls back to
 // the raw value when it is not one it has a label for.
@@ -500,6 +514,8 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     return {};
   }
 
+  const pqc = getPqcAlgorithmNames(certObj);
+
   const publicKeyAlgorithm = certObj.publicKey.algorithm as {
     name: string;
     modulusLength?: number;
@@ -508,11 +524,10 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   const signature = certObj.signatureAlgorithm as unknown as { name: string; hash?: { name: string } };
   const hashName = signature.hash?.name ?? "";
 
-  let keyAlgorithm: string =
-    resolveSpkiPqcAlgorithm(certObj.publicKey.rawData) ??
-    pqcOidToName(publicKeyAlgorithm.name) ??
-    publicKeyAlgorithm.name;
-  if (publicKeyAlgorithm.name.startsWith("RSA")) {
+  let keyAlgorithm: string = publicKeyAlgorithm.name;
+  if (pqc.keyAlgorithm) {
+    keyAlgorithm = pqc.keyAlgorithm;
+  } else if (publicKeyAlgorithm.name.startsWith("RSA")) {
     const bits = publicKeyAlgorithm.modulusLength;
     keyAlgorithm = (bits && RSA_KEY_ALGORITHMS[bits]) || (bits ? `RSA_${bits}` : "RSA");
   } else if (publicKeyAlgorithm.name === "ECDSA") {
@@ -520,8 +535,10 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     keyAlgorithm = EC_CURVE_KEY_ALGORITHMS[curve] ?? (curve ? `EC_${curve}` : "EC");
   }
 
-  let signatureAlgorithm: string = pqcOidToName(signature.name) ?? signature.name;
-  if (signature.name === "RSASSA-PKCS1-v1_5") {
+  let signatureAlgorithm: string = signature.name;
+  if (pqc.signatureAlgorithm) {
+    signatureAlgorithm = pqc.signatureAlgorithm;
+  } else if (signature.name === "RSASSA-PKCS1-v1_5") {
     signatureAlgorithm = RSA_SIGNATURE_ALGORITHMS[hashName] ?? `RSA-${hashName || "UNKNOWN"}`;
   } else if (signature.name === "ECDSA") {
     signatureAlgorithm = ECDSA_SIGNATURE_ALGORITHMS[hashName] ?? `ECDSA-${hashName || "UNKNOWN"}`;
@@ -728,7 +745,19 @@ export const assertCertificateMaterialAvailable = (certificate: TDeletableCertif
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 
 export const softDeleteCertificates = async (
-  { certificateIds, actorType, actorId }: { certificateIds: string[]; actorType: string; actorId?: string | null },
+  {
+    certificateIds,
+    actorType,
+    actorId,
+    actorName,
+    via
+  }: {
+    certificateIds: string[];
+    actorType: string;
+    actorId?: string | null;
+    actorName?: string | null;
+    via: CertificateChangeVia;
+  },
   {
     certificateDAL,
     certificateBodyDAL,
@@ -750,7 +779,13 @@ export const softDeleteCertificates = async (
 
   const deletedCertificates = await certificateDAL.update(
     { $in: { id: certificateIds }, deletedAt: null },
-    { deletedAt: new Date(), deletedByActorType: actorType, deletedByActorId: actorId ?? null },
+    {
+      deletedAt: new Date(),
+      deletedByActorType: actorType,
+      deletedByActorId: actorId ?? null,
+      deletedByActorName: actorName ?? null,
+      deletedVia: via
+    },
     tx
   );
   const deletedIds = deletedCertificates.map((cert) => cert.id);

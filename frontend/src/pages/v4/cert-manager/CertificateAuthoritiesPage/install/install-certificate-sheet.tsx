@@ -190,7 +190,11 @@ const ChosenMethod = ({
           {chosenIntegration?.name ?? chosenMethod?.name}
         </Heading>
       </Inline>
-      <Button variant="link" disabled={pending} onClick={onRestart}>
+      <Button
+        variant="link"
+        disabledReason={pending ? "Wait for the install to finish" : undefined}
+        onClick={onRestart}
+      >
         Change method
       </Button>
     </Inline>
@@ -373,7 +377,11 @@ const InstallFlow = ({
                 Back
               </Button>
             ) : (
-              <Button variant="outline" disabled={pending} onClick={requestDiscard}>
+              <Button
+                variant="outline"
+                disabledReason={pending ? "Wait for the install to finish" : undefined}
+                onClick={requestDiscard}
+              >
                 Cancel
               </Button>
             )}

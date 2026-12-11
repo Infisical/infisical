@@ -385,6 +385,7 @@ export type PolicyDraft = {
   customExtensions: ExtensionRule[];
   validity: { value: string; unit: DurationUnit };
   basicConstraints: { isCA: PolicyState; maxPathLength: string };
+  allowWildcardCertificates: boolean;
 };
 
 export const ruleKey = () => crypto.randomUUID();
@@ -488,7 +489,8 @@ export const emptyPolicyDraft = (name = ""): PolicyDraft => ({
   extendedKeyUsages: { required: [], allowed: [] },
   customExtensions: [],
   validity: { value: "365", unit: "days" },
-  basicConstraints: { isCA: "denied", maxPathLength: "" }
+  basicConstraints: { isCA: "denied", maxPathLength: "" },
+  allowWildcardCertificates: true
 });
 
 export const policyDraftOf = (policy: TCertificatePolicy): PolicyDraft => ({
@@ -538,7 +540,8 @@ export const policyDraftOf = (policy: TCertificatePolicy): PolicyDraft => ({
       policy.basicConstraints.maxPathLength === null
         ? ""
         : String(policy.basicConstraints.maxPathLength)
-  }
+  },
+  allowWildcardCertificates: policy.allowWildcardCertificates
 });
 
 const groupExtensions = (rows: ExtensionRule[]): TCustomExtensionRule[] => {
@@ -584,6 +587,7 @@ export type PolicyRules = Required<
     | "validity"
     | "basicConstraints"
     | "customExtensions"
+    | "allowWildcardCertificates"
   >
 >;
 
@@ -618,7 +622,8 @@ export const policyToApi = (draft: PolicyDraft): PolicyRules => {
           maxPathLength: isCA !== "denied" && pathLength ? Number(pathLength) : undefined
         } as NonNullable<PolicyRules["basicConstraints"]>)
       : null,
-    customExtensions: restrict.customExtensions ? groupExtensions(draft.customExtensions) : null
+    customExtensions: restrict.customExtensions ? groupExtensions(draft.customExtensions) : null,
+    allowWildcardCertificates: draft.allowWildcardCertificates
   };
 };
 
@@ -640,6 +645,8 @@ export const withUsageEffect = (
   return { required, allowed };
 };
 
+export const WILDCARD_BLOCKED_LABEL = "Wildcards blocked";
+
 export const hasEnforcement = (policy: TCertificatePolicy) =>
   Boolean(
     policy.subject ||
@@ -650,6 +657,7 @@ export const hasEnforcement = (policy: TCertificatePolicy) =>
     policy.algorithms?.keyAlgorithm?.length ||
     policy.validity?.max ||
     policy.basicConstraints?.isCA ||
+    policy.allowWildcardCertificates === false ||
     policy.customExtensions
   );
 

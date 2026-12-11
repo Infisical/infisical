@@ -645,6 +645,7 @@ const RenewWizard = ({
         {constraints.shouldShowSanSection && (
           <SubjectAltNamesField
             rows={draft.subjectAltNames}
+            allowsWildcards={policy?.allowWildcardCertificates !== false}
             onChange={(subjectAltNames) => patch({ subjectAltNames }, ["subjectAltNames"])}
             allowedTypes={[
               ...new Set<CertSubjectAlternativeNameType>([

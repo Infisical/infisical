@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -30,13 +31,14 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { DeleteHookDialog, HookFormSheet, HookUsedBy, HookViewSheet } from "../resources/hooks";
+import { descriptionLine } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/hooks");
 const TABLE = "agentVaultHooksTable";
@@ -90,7 +92,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       grow: true,
       minWidth: 240,
       text: (hook) => hook.name,
-      secondary: (hook) => hook.description,
+      secondary: (hook) => descriptionLine(hook.description),
       render: (hook) => (
         <Button
           variant="link"
@@ -204,17 +206,23 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             ) : undefined
           }
         />
-        <Input
-          icon="search"
-          aria-label="Search hooks"
-          placeholder="Search hooks..."
-          slashShortcut
-          maxLength={255}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+        <FilterBar
+          label="Hook filters"
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search hooks"
+              placeholder="Search hooks..."
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          }
         />
         <DataTable
           label="Hooks"
@@ -276,7 +284,14 @@ export const AgentVaultHooksPage = () => {
       {isPending || canRead ? (
         <Hooks key={projectId} orgId={orgId} projectId={projectId} />
       ) : (
-        <AccessRestricted />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionAgentVaultHookActions.Read,
+              ProjectPermissionSub.AgentVaultHooks
+            )
+          ]}
+        />
       )}
     </TooltipProvider>
   );

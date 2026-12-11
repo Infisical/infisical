@@ -45,7 +45,7 @@ import type { TRelayWithAuthMethod } from "@app/hooks/api/relays/types";
 import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { saved, toast } from "../../access/toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, EditDetailsButton, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -128,7 +128,11 @@ const EditHostDialog = ({
             type="submit"
             form="edit-relay-host"
             loading={updateRelay.isPending}
-            disabled={!trimmed || trimmed === relay.host}
+            disabledReason={
+              (!trimmed && "Enter a host first") ||
+              (trimmed === relay.host && "No changes to save") ||
+              undefined
+            }
           >
             Update
           </Button>
@@ -355,7 +359,12 @@ export const RelayDetailsByIDPage = () => {
 
   if (permissionPending || (canList && isPending))
     return <Loader size="page" label="Loading relay" />;
-  if (!canList) return <AccessRestricted requirement="list Relays" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)]}
+      />
+    );
   if (!relay)
     return (
       <EmptyState
@@ -402,8 +411,7 @@ export const RelayDetailsByIDPage = () => {
               {relay.canRevoke && (
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={!canRevoke}
-                  description={canRevoke ? undefined : RESTRICTED}
+                  disabledReason={canRevoke ? undefined : RESTRICTED}
                   onSelect={() => setDialog("revoke")}
                 >
                   <Icon icon={BanIcon} />
@@ -412,8 +420,7 @@ export const RelayDetailsByIDPage = () => {
               )}
               <DropdownMenuItem
                 variant="destructive"
-                disabled={!canDelete}
-                description={canDelete ? undefined : RESTRICTED}
+                disabledReason={canDelete ? undefined : RESTRICTED}
                 onSelect={() => setDialog("delete")}
               >
                 <Icon name="trash" />

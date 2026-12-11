@@ -4,6 +4,7 @@ import { ms } from "@app/lib/ms";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { isDecision } from "../approval-notification-fns";
 import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
 import {
   ApprovalAuditAction,
@@ -13,6 +14,8 @@ import {
 } from "../approval-policy-enums";
 import { TApprovalResource } from "../approval-policy-types";
 import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
+import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
+import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
 import {
   TCodeSigningGrantAttributes,
@@ -72,11 +75,24 @@ export const codeSigningApprovalResourceFactory = ({
     );
   },
 
-  buildNotification: async ({ event, request }) => {
+  buildNotification: async ({ event, request, decidedBy, comment }) => {
+    if (isDecision(event)) {
+      const { signerName } = (request.requestData as { requestData: TCodeSigningRequestData }).requestData;
+      return buildPkiDecisionNotification({
+        event,
+        request,
+        decidedBy,
+        comment,
+        title: "Code Signing Request",
+        requestType: "code signing request",
+        describeRequest: (quote) => `request to sign with ${quote(signerName)}`
+      });
+    }
+
     if (event !== ApprovalNotificationEvent.Requested) return null;
 
     const cfg = getConfig();
-    const approvalUrl = `${cfg.SITE_URL}/organizations/${request.organizationId}/cert-manager/approvals/${request.id}?policyType=${encodeURIComponent(request.type)}&from=root-requests`;
+    const approvalUrl = buildCertManagerApprovalUrl(request);
 
     return {
       inApp: {

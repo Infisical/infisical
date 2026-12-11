@@ -1,8 +1,8 @@
 import { useState } from "react";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
-import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 
 import {
@@ -103,17 +103,22 @@ const TeamsEditor = ({
     }
   };
 
+  let saveBlock: string | undefined;
+  if (!hasIntegrations)
+    saveBlock = "Connect a Microsoft Teams integration to your organization first";
+  else if (sameDraft(draft, initial)) saveBlock = "No changes to save";
+
   return (
     <SheetForm
       title={title}
       lead={lead}
       pending={pending}
-      saveDisabled={sameDraft(draft, initial) || !hasIntegrations}
+      saveDisabledReason={saveBlock}
       onSubmit={submit}
     >
       {hasIntegrations ? (
         <Field wide label="Microsoft Teams integration" error={integrationError}>
-          <Select
+          <Combobox
             label="Microsoft Teams integration"
             placeholder="Select an integration"
             value={draft.integrationId}
@@ -146,7 +151,7 @@ const TeamsEditor = ({
               {notification.enabled && (
                 <>
                   <Field wide label="Team" error={errors.team}>
-                    <Select
+                    <Combobox
                       label="Team"
                       placeholder={teams.isPending ? "Loading teams" : "Select a team"}
                       value={notification.teamId}

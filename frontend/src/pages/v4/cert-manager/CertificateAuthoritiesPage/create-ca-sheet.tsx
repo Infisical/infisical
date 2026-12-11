@@ -329,8 +329,8 @@ const KeyAlgorithmField = ({
   const keyType = getCaKeyType(draft.keyAlgorithm);
   return (
     <Field label="Key algorithm" error={errors.keyAlgorithm} wide>
-      <Select
-        aria-label="Key algorithm"
+      <Combobox
+        label="Key algorithm"
         value={draft.keyAlgorithm}
         invalid={Boolean(errors.keyAlgorithm)}
         options={getCaKeyAlgorithmOptions(draft.keySource, keyType).map(({ label, value }) => {

@@ -9,7 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
-import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
+import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import {
@@ -20,11 +20,12 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
-import { Meta, SmallText, StatusText } from "@infisical/cipher/ui/text";
+import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
@@ -33,7 +34,7 @@ import { readableFailure, saved } from "../../access/toast";
 import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { ServiceIcon } from "../resources/shared";
+import { NameList, ServiceIcon } from "../resources/shared";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
 import {
@@ -77,64 +78,6 @@ const ActorValue = ({ actor }: { actor: TAgentVaultSessionActor }) => {
 const SHOWN_NAMED_SERVICES = 2;
 const SHOWN_INLINE_SERVICES = 1;
 const SHOWN_SKILLS = 2;
-
-type TListedService = {
-  id: string;
-  name: string;
-  media: React.ReactNode;
-  tooltip: string;
-  detail: string | null;
-};
-
-const ServiceList = ({
-  label,
-  caption,
-  shown,
-  services
-}: {
-  label: string;
-  caption: string;
-  shown: number;
-  services: TListedService[];
-}) => {
-  const more = services.slice(shown);
-  return (
-    <Inline gap={16} align="center">
-      {services.slice(0, shown).map((service) => (
-        <Tooltip key={service.id} content={service.tooltip}>
-          <Inline gap={8} align="center" wrap={false} tabIndex={0} style={{ minWidth: 0 }}>
-            {service.media}
-            <span className="truncate">{service.name}</span>
-          </Inline>
-        </Tooltip>
-      ))}
-      {more.length > 0 && (
-        <HoverCard openDelay={150} closeDelay={100}>
-          <HoverCardTrigger asChild>
-            <Button variant="link" underline="hover">{`+${more.length} more`}</Button>
-          </HoverCardTrigger>
-          <HoverCardContent align="start">
-            <Stack gap={8}>
-              <SmallText muted>{caption}</SmallText>
-              <List label={label} variant="bare" size="sm">
-                {more.map((service) => (
-                  <ListRow
-                    key={service.id}
-                    value={service.id}
-                    label={service.name}
-                    title={service.name}
-                    description={service.detail ?? undefined}
-                    media={service.media}
-                  />
-                ))}
-              </List>
-            </Stack>
-          </HoverCardContent>
-        </HoverCard>
-      )}
-    </Inline>
-  );
-};
 
 const EditSessionDialog = ({
   orgId,
@@ -285,11 +228,11 @@ const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
         <Detail>
           <DetailLabel>Skills</DetailLabel>
           <DetailValue>
-            <ServiceList
+            <NameList
               label="Skills"
               caption="The project's skills, named when the session was created."
               shown={SHOWN_SKILLS}
-              services={namedSkills.map((skill) => ({
+              items={namedSkills.map((skill) => ({
                 id: skill.id,
                 name: skill.name,
                 media: <Icon name="book" />,
@@ -304,11 +247,11 @@ const SkillDetails = ({ session }: { session: TAgentVaultSession }) => {
         <Detail>
           <DetailLabel>Inline skills</DetailLabel>
           <DetailValue>
-            <ServiceList
+            <NameList
               label="Inline skills"
               caption="Sent with the session when it was created."
               shown={SHOWN_SKILLS}
-              services={inlineSkills.map((skill) => ({
+              items={inlineSkills.map((skill) => ({
                 id: skill.id,
                 name: skill.name,
                 media: <Icon name="book" />,
@@ -375,6 +318,7 @@ const SessionStrip = ({
                     "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
                   )}
                   params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
+                  search={allResourcesSearch}
                 >
                   <span className="truncate">{session.accessBundle.name}</span>
                 </Link>
@@ -389,11 +333,11 @@ const SessionStrip = ({
         <Detail>
           <DetailLabel>Services</DetailLabel>
           <DetailValue>
-            <ServiceList
+            <NameList
               label="Services"
               caption="The project's services, named when the session was created."
               shown={SHOWN_NAMED_SERVICES}
-              services={namedServices.map((service) => ({
+              items={namedServices.map((service) => ({
                 id: service.id,
                 name: service.name,
                 media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
@@ -410,11 +354,11 @@ const SessionStrip = ({
         <Detail>
           <DetailLabel>Inline services</DetailLabel>
           <DetailValue>
-            <ServiceList
+            <NameList
               label="Inline services"
               caption="Sent with the session when it was created."
               shown={SHOWN_INLINE_SERVICES}
-              services={inlineServices.map((service) => {
+              items={inlineServices.map((service) => {
                 const target = inlineServiceTarget(service);
                 const hookText = inlineServiceHookText(service);
                 return {

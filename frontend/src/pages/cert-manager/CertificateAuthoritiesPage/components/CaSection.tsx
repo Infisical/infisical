@@ -172,7 +172,7 @@ export const CaSection = () => {
         title={`Are you sure you want to remove the CA ${
           (popUp?.deleteCa?.data as { dn: string })?.dn || ""
         }?`}
-        description={`This action will delete other CAs and certificates below it in your CA hierarchy.${
+        description={`This action will delete other CAs and certificates below it in your CA hierarchy. CA certificate expiration alerts that target only this CA are deleted.${
           pendingDeleteHsmKeyLabel ? pendingDeleteHsmKeyNote : ""
         }${pendingDeleteAwsKmsKeyArn ? pendingDeleteAwsKmsKeyNote : ""}`}
         onOpenChange={(isOpen) => handlePopUpToggle("deleteCa", isOpen)}

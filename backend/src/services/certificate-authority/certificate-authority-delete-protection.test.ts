@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { PgSqlLock } from "@app/keystore/keystore";
 import { BadRequestError } from "@app/lib/errors";
 
 import { CaStatus, CaType } from "./certificate-authority-enums";
@@ -143,30 +144,38 @@ describe("listing internal certificate authorities", () => {
 });
 
 describe("deleteCaAndReleaseExternalKey", () => {
-  const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }) => {
+  const TX = { raw: vi.fn(async () => undefined) };
+  const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }, orphanedAlertIds: string[] = []) => {
     const actual = await vi.importActual<typeof import("./certificate-authority-fns")>("./certificate-authority-fns");
     const releaseKeys = vi.fn();
     const deleteCa = vi.fn(async () => deletedRows);
+    const findAlertIdsTargetingOnlyCaForUpdate = vi.fn(async () => orphanedAlertIds);
+    const deleteAlertsByIds = vi.fn(async () => orphanedAlertIds.length);
     const result = actual.deleteCaAndReleaseExternalKey({
       caId: CA_ID,
       caName: "root-ca",
+      projectId: "project-1",
       certificateAuthorityDAL: {
         delete: deleteCa,
         findById: vi.fn(async () => remainingCa),
-        primaryNode: vi.fn(() => PRIMARY)
+        primaryNode: vi.fn(() => PRIMARY),
+        transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(TX))
       },
       certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
-      caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) }
+      caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) },
+      certManagerCaAlertDAL: { findAlertIdsTargetingOnlyCaForUpdate },
+      alertService: { deleteAlertsByIds }
     } as never);
-    return { result, releaseKeys, deleteCa };
+    return { result, releaseKeys, deleteCa, findAlertIdsTargetingOnlyCaForUpdate, deleteAlertsByIds };
   };
 
-  test("refuses when protection was turned on after the check and keeps the key", async () => {
-    const { result, releaseKeys, deleteCa } = await run([]);
+  test("refuses when protection was turned on after the check, and keeps the key and the CA's alerts", async () => {
+    const { result, releaseKeys, deleteCa, deleteAlertsByIds } = await run([]);
 
     await expect(result).rejects.toThrow('Certificate authority "root-ca" has delete protection enabled');
-    expect(deleteCa).toHaveBeenCalledWith({ id: CA_ID, hasDeleteProtection: false });
+    expect(deleteCa).toHaveBeenCalledWith({ id: CA_ID, hasDeleteProtection: false }, TX);
     expect(releaseKeys).not.toHaveBeenCalled();
+    expect(deleteAlertsByIds).not.toHaveBeenCalled();
   });
 
   test("reports a CA another request already deleted as not found and keeps the key", async () => {
@@ -181,5 +190,18 @@ describe("deleteCaAndReleaseExternalKey", () => {
 
     await result;
     expect(releaseKeys).toHaveBeenCalledTimes(1);
+  });
+
+  test("deletes, in the delete transaction, the CA alerts this CA was the last live CA of", async () => {
+    const { result, findAlertIdsTargetingOnlyCaForUpdate, deleteAlertsByIds } = await run([{ id: CA_ID }], undefined, [
+      "alert-1"
+    ]);
+
+    await result;
+    expect(TX.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(?)", [
+      PgSqlLock.DeleteCertificateAuthority("project-1")
+    ]);
+    expect(findAlertIdsTargetingOnlyCaForUpdate).toHaveBeenCalledWith({ projectId: "project-1", caId: CA_ID }, TX);
+    expect(deleteAlertsByIds).toHaveBeenCalledWith(["alert-1"], TX);
   });
 });

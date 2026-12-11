@@ -1,4 +1,4 @@
-import { webcrypto } from "node:crypto";
+import { KeyObject, webcrypto } from "node:crypto";
 
 import { CertificationRequest, CertificationRequestInfo } from "@peculiar/asn1-csr";
 import { AsnConvert } from "@peculiar/asn1-schema";
@@ -16,7 +16,8 @@ import {
   assertCsrMatchesCertificate,
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
-  extractSubjectAltNames
+  extractSubjectAltNames,
+  isRequestKeyOfCertificate
 } from "./certificate-csr-utils";
 
 describe("composite CSR validation without PQC OpenSSL", () => {
@@ -295,6 +296,22 @@ describe("assertCsrMatchesCertificate", () => {
     } finally {
       x509.cryptoProvider.set(webcrypto as unknown as Crypto);
     }
+  });
+
+  it("tells whether a certificate carries the request's key, held as a private key or as a CSR", async () => {
+    const [keys, otherKeys] = await Promise.all([generateKeys(), generateKeys()]);
+    const [csr, otherCsr, certificate] = await Promise.all([
+      buildCsr(keys),
+      buildCsr(otherKeys),
+      buildCertificate(keys)
+    ]);
+    const toPem = (pair: CryptoKeyPair) =>
+      KeyObject.from(pair.privateKey).export({ format: "pem", type: "pkcs8" }) as string;
+
+    expect(isRequestKeyOfCertificate({ privateKeyPem: toPem(keys), csrPem: "" }, certificate)).toBe(true);
+    expect(isRequestKeyOfCertificate({ privateKeyPem: toPem(otherKeys), csrPem: "" }, certificate)).toBe(false);
+    expect(isRequestKeyOfCertificate({ csrPem: csr.toString("pem") }, certificate)).toBe(true);
+    expect(isRequestKeyOfCertificate({ csrPem: otherCsr.toString("pem") }, certificate)).toBe(false);
   });
 });
 

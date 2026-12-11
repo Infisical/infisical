@@ -219,6 +219,7 @@ export const certificatePolicyResponseSchema = z.object({
   algorithms: policyAlgorithmsSchema.optional(),
   validity: policyValiditySchema.optional(),
   basicConstraints: policyBasicConstraintsSchema.optional(),
+  allowWildcardCertificates: z.boolean().describe(CERTIFICATE_POLICIES.allowWildcardCertificates),
   customExtensions: z.array(policyCustomExtensionSchema).optional(),
   createdAt: z.date(),
   updatedAt: z.date()

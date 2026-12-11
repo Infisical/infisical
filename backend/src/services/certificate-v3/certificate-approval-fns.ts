@@ -713,7 +713,7 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    const queueTtl = ttl || "1y";
+    const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
@@ -733,7 +733,7 @@ export const certificateApprovalServiceFactory = (
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: toRequestCustomExtensions(certRequest.customExtensions),
       profileDefaults: profile.defaults,
-      ttl: caAllowsOrderWithoutTtl(caType) ? ttl : queueTtl,
+      ttl: queueTtl,
       isCsrSignedAsSent: caSignsCsrAsSent(caType)
     });
 

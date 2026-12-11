@@ -21,7 +21,7 @@ import { useFetchServerStatus } from "@app/hooks/api/serverDetails";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../access/ui";
 import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -209,7 +209,11 @@ export const SecurityTab = () => {
   return (
     <Stack gap={24}>
       <PageHeader scope={scope} title="Security" />
-      {!isPending && !canRead && <AccessRestricted requirement="Read SSO" />}
+      {!isPending && !canRead && (
+        <AccessRestricted
+          missing={[orgPermission(OrgPermissionSsoActions.Read, OrgPermissionSubjects.Sso)]}
+        />
+      )}
       {canRead && organization && (
         <>
           <MfaCard

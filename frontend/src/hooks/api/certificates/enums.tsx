@@ -77,6 +77,25 @@ export enum CertSource {
   Imported = "imported"
 }
 
+// How a revocation, deletion or renewal reached Infisical.
+export enum CertificateChangeVia {
+  Ui = "ui",
+  Api = "api",
+  Terraform = "terraform",
+  Cli = "cli",
+  KubernetesOperator = "kubernetes-operator",
+  Sdk = "sdk",
+  ApprovalRequest = "approval-request",
+  AutoRenewal = "auto-renewal",
+  ExpiredCertificateCleanup = "expired-certificate-cleanup",
+  MicrosoftIntune = "microsoft-intune",
+  CertificateAuthority = "certificate-authority",
+  CodeSigningCleanup = "code-signing-cleanup",
+  Est = "est",
+  Scep = "scep",
+  MicrosoftAutoenrollment = "microsoft-autoenrollment"
+}
+
 export enum CertificateRequestStatus {
   PENDING_APPROVAL = "pending_approval",
   PENDING = "pending",

@@ -1,13 +1,13 @@
 import { type HTMLAttributes, useId, useMemo, useState } from "react";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { type DataListItem, DataList } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetAside,
@@ -32,7 +32,7 @@ import {
   type TPamFieldDescriptor
 } from "@app/hooks/api/pam";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useOrgId } from "../../access/permissions";
 import { errorMessage, failed, saved } from "../../access/toast";
@@ -255,7 +255,7 @@ const AccountForm = ({
                   />
                 </Field>
                 <Field label="Folder" error={errors.folderId}>
-                  <Select
+                  <Combobox
                     label="Folder"
                     value={draft.folderId}
                     options={folders.map(({ id, name }) => ({ value: id, label: name }))}
@@ -263,7 +263,7 @@ const AccountForm = ({
                   />
                 </Field>
                 <Field label="Template" error={errors.templateId}>
-                  <Select
+                  <Combobox
                     label="Template"
                     value={draft.templateId}
                     options={templateOptions}
@@ -485,7 +485,7 @@ export const AccountSheet = ({
         <SheetContent size="xl" pending={update.isPending}>
           <SheetAside
             mainLabel="Account"
-            media={metadata && <ProviderIcon icon={metadata.icon} alt={metadata.name} size="md" />}
+            media={metadata && <ProviderLogo icon={metadata.icon} alt={metadata.name} />}
             title={account?.name ?? "Account"}
             description={account?.folderName}
             badges={

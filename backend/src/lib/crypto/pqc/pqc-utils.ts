@@ -20,7 +20,7 @@ const SLH_DSA_SHAKE_192F_OID = "2.16.840.1.101.3.4.3.29";
 const SLH_DSA_SHAKE_256S_OID = "2.16.840.1.101.3.4.3.30";
 const SLH_DSA_SHAKE_256F_OID = "2.16.840.1.101.3.4.3.31";
 
-const PQC_ALGORITHMS = new Set([
+export const PQC_KEY_ALGORITHMS: string[] = [
   CertKeyAlgorithm.ML_DSA_44,
   CertKeyAlgorithm.ML_DSA_65,
   CertKeyAlgorithm.ML_DSA_87,
@@ -37,10 +37,12 @@ const PQC_ALGORITHMS = new Set([
   CertKeyAlgorithm.SLH_DSA_SHAKE_256F,
   CertKeyAlgorithm.SLH_DSA_SHAKE_256S,
   ...Object.keys(COMPOSITE_COMBINATIONS)
-]);
+];
+
+const PQC_ALGORITHMS = new Set(PQC_KEY_ALGORITHMS);
 
 export const isPqcAlgorithm = (keyAlgorithm: string): boolean => {
-  return PQC_ALGORITHMS.has(keyAlgorithm as CertKeyAlgorithm);
+  return PQC_ALGORITHMS.has(keyAlgorithm);
 };
 
 const OID_TO_NAME: Record<string, string> = {

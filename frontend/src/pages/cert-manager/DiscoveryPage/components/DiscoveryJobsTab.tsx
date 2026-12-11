@@ -74,6 +74,10 @@ type Props = {
 const PAGE_SIZE = 25;
 
 const getScopeItems = (discovery: TPkiDiscovery) => {
+  if (discovery.discoveryType === PkiDiscoveryType.Kubernetes) {
+    const namespaces = discovery.targetConfig.namespaces ?? [];
+    return namespaces.length ? namespaces : ["All namespaces"];
+  }
   if (discovery.discoveryType === PkiDiscoveryType.WindowsServer) {
     return (discovery.targetConfig.certificateStores ?? []).map(
       (store) => WindowsCertificateStoreLabels[store] ?? store
@@ -89,7 +93,8 @@ const getScopeItems = (discovery: TPkiDiscovery) => {
 const getTargetItems = (discovery: TPkiDiscovery) => {
   if (
     discovery.discoveryType === PkiDiscoveryType.LinuxServer ||
-    discovery.discoveryType === PkiDiscoveryType.WindowsServer
+    discovery.discoveryType === PkiDiscoveryType.WindowsServer ||
+    discovery.discoveryType === PkiDiscoveryType.Kubernetes
   ) {
     return (discovery.connections ?? []).map((connection) => connection.name);
   }

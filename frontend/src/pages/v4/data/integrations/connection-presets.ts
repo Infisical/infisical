@@ -53,6 +53,11 @@ export const CONNECTION_GATEWAYS: Partial<Record<AppConnection, ConnectionGatewa
   [AppConnection.Jenkins]: { description: unreachable("Jenkins instance") },
   [AppConnection.Jira]: { description: unreachable("Jira instance") },
   [AppConnection.KempLoadMaster]: {},
+  [AppConnection.Kubernetes]: {
+    required: true,
+    description:
+      "A gateway inside the cluster, or for a service account token, a gateway that can reach the cluster's API server."
+  },
   [AppConnection.LDAP]: { planGated: true },
   [AppConnection.MsSql]: { planGated: true },
   [AppConnection.MySql]: { planGated: true },

@@ -43,7 +43,7 @@ export type TAnthropicTool = {
 export type TAnthropicMessageRequest = {
   model: string;
   max_tokens: number;
-  system?: string;
+  system?: string | { type: "text"; text: string; cache_control?: { type: "ephemeral" } }[];
   messages: TAnthropicMessage[];
   tools?: TAnthropicTool[];
   tool_choice?: { type: "auto" } | { type: "any" } | { type: "tool"; name: string };

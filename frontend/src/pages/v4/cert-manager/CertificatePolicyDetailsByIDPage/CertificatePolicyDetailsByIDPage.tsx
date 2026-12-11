@@ -26,12 +26,13 @@ import {
   ProjectPermissionCertificatePolicyActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -39,7 +40,7 @@ import { TruncatedValue } from "../../networking/truncated-value";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 import { DeletePolicyDialog } from "../components/delete-dialogs";
 import { ExtensionName } from "../components/extension-name";
-import { ConstraintList } from "../components/policy-constraints";
+import { ConstraintList, WildcardsBlockedBadge } from "../components/policy-constraints";
 import {
   CRITICALITY_LABELS,
   domainComponentChain,
@@ -175,7 +176,12 @@ const SanCard = ({ rules }: { rules: NonNullable<TCertificatePolicy["sans"]> }) 
           (rule) =>
             [
               SAN_LABELS[rule.type as SanType] ?? rule.type,
-              <ConstraintList key={rule.type} rule={rule} mono />
+              <ConstraintList
+                key={rule.type}
+                rule={rule}
+                format={formatRequestReferenceValue}
+                mono
+              />
             ] as const
         )}
       />
@@ -273,11 +279,25 @@ const Sections = ({ policy }: { policy: TCertificatePolicy }) => {
   const signatures = policy.algorithms?.signature ?? [];
   const keyAlgorithms = policy.algorithms?.keyAlgorithm ?? [];
   const usageItems = usageItemsOf(policy);
+  const blocksWildcards = policy.allowWildcardCertificates === false;
   return (
     <>
       {validityItems.length > 0 && (
         <Card variant="framed" title="Validity and constraints">
           <DataList variant="props" density="compact" items={validityItems} />
+        </Card>
+      )}
+      {blocksWildcards && (
+        <Card
+          variant="framed"
+          title="Wildcard certificates"
+          hint="A common name or DNS SAN containing *, such as *.example.com, is refused, even when a rule allows it."
+        >
+          <DataList
+            variant="props"
+            density="compact"
+            items={[["Common name and DNS SANs", <WildcardsBlockedBadge key="wildcards" />]]}
+          />
         </Card>
       )}
       {subjectRules && <SubjectCard rules={subjectRules} />}
@@ -362,8 +382,7 @@ const PolicyDetail = ({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
+                  disabledReason={deleteBlocked}
                   onSelect={() => setDeleting(true)}
                 >
                   <Icon name="trash" />
@@ -457,7 +476,16 @@ const Page = () => {
       subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name })
     )
   )
-    return <AccessRestricted requirement="Read certificate policies" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionCertificatePolicyActions.Read,
+            ProjectPermissionSub.CertificatePolicies
+          )
+        ]}
+      />
+    );
   return <PolicyDetail orgId={orgId} projectId={projectId} policy={policy} />;
 };
 
