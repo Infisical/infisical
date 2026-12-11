@@ -595,7 +595,8 @@ func (c *CAService) createLocked(r *http.Request, call *GCPCASCreateCall, in cas
 		return nil, nil, casInvalid("One of pem_csr or config must be set.")
 	}
 	if sc := in.Config.SubjectConfig; sc != nil && sc.Subject != nil && utf8.RuneCountInString(sc.Subject.CommonName) > casCommonNameMax {
-		return nil, nil, casInvalid("The CreateCertificateRequest proto is invalid:\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `%d` specified in RFC 5280", casCommonNameMax)
+		// Google's message holds the two characters backslash and n, not a line break.
+		return nil, nil, casInvalid("The CreateCertificateRequest proto is invalid:\\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `%d` specified in RFC 5280", casCommonNameMax)
 	}
 	lifetime, err := casDuration(in.Lifetime)
 	if err != nil {

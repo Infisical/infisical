@@ -551,7 +551,7 @@ func TestGCPFake_CAServiceAsGoogleAnswers(t *testing.T) {
 		require.Len(t, long, 65)
 		require.Equal(t, http.StatusBadRequest, refused)
 		require.Equal(t, "INVALID_ARGUMENT", casErrorOf(out)["status"])
-		require.Equal(t, "The CreateCertificateRequest proto is invalid:\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `64` specified in RFC 5280", casErrorOf(out)["message"])
+		require.Equal(t, "The CreateCertificateRequest proto is invalid:\\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `64` specified in RFC 5280", casErrorOf(out)["message"])
 		require.Equal(t, http.StatusOK, signed)
 		require.Len(t, cp.CAService.State(t).Certificates, 1)
 	})

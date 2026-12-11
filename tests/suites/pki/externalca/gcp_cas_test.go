@@ -417,16 +417,17 @@ func TestGcpCasCA_Validate(t *testing.T) {
 	t.Run("should refuse a pool the service account may not read", func(t *testing.T) {
 		t.Parallel()
 		spec.Why(t, `Google answers "Read access to project <p> was denied" without naming the
-			pool or the permission, so the message is only required to name the project.`)
+			pool or the permission, and answers 403 too for a project or location that doesn't
+			exist, so the message names the permission and asks to check both.`)
 
 		// Setup + Action
-		_, message := refused(t, func(gcp *oauth.GCPControlPlane, pool string) {
+		pool, message := refused(t, func(gcp *oauth.GCPControlPlane, pool string) {
 			seedGcpCasPool(t, gcp, oauth.GCPCaPool{Name: pool})
 			gcp.CAService.Seed(t, oauth.DenyGCPPermissions(oauth.GCPPermCaPoolsGet))
 		})
 
 		// Assert
-		require.Contains(t, message, pki.GcpCasProject)
+		require.Equal(t, "Google denied the GCP connection permission to check CA pool '"+pool+"': Read access to project "+pki.GcpCasProject+" was denied. Check that the project and location in the CA pool name exist. Google answers this way when either doesn't. Also check that the connection's service account has privateca.caPools.get on the CA pool, and that no VPC Service Controls perimeter blocks Infisical.", message)
 	})
 
 	t.Run("should refuse a pool in a project where the CA Service API is off", func(t *testing.T) {

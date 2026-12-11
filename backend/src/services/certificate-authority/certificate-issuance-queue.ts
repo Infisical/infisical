@@ -588,12 +588,12 @@ export const certificateIssuanceQueueFactory = ({
       const digicertDcvResume = DigiCertDcvRecheckMetadataSchema.safeParse(requestMetadata).data?.digicertDcv;
       if (externalCaResume) externalCaWaitStartedAt = new Date(externalCaResume.waitStartedAt);
 
-      const resumesSubmittedOrder = Boolean(
+      const savedUpstreamOrderId =
         venafiTppResume?.certificateDN ??
         awsPcaResume?.certificateArn ??
         azureAdCsResume?.requestId ??
-        gcpCasResume?.certificateName
-      );
+        gcpCasResume?.certificateName;
+      const resumesSubmittedOrder = Boolean(savedUpstreamOrderId ?? gcpCasResume?.sentToPool);
       const isAcmValidationRetry = Boolean(data.acmOrderAccepted);
       const assertOriginalUnchangedSinceRequest = async (originalCertificate: TCertificates) => {
         assertCertificateNotDeleted(originalCertificate);
@@ -650,22 +650,34 @@ export const certificateIssuanceQueueFactory = ({
       if (!externalCaResume) await setPending("Starting certificate issuance");
 
       const renewalLink = isRenewal && originalCertificateId ? { isRenewal: true, originalCertificateId } : {};
-      let upstreamOrderSaved = resumesSubmittedOrder;
+      let upstreamOrderSaved = Boolean(savedUpstreamOrderId);
+      const trySaveExternalCaResumeState = async (
+        buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
+        privateKey?: string,
+        upstreamOrderId?: string,
+        onlyIfMetadataPath?: { path: string; is: string | null }
+      ) => {
+        if (!certificateRequestId || !certificateRequestDAL) return true;
+        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
+        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
+        const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
+          metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
+          ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) }),
+          ...(onlyIfMetadataPath && { onlyIfMetadataPath })
+        });
+        if (!saved) return false;
+        externalCaWaitStartedAt = waitStartedAt;
+        if (upstreamOrderId) upstreamOrderSaved = true;
+        return true;
+      };
       const saveExternalCaResumeState = async (
         buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
         privateKey?: string,
         upstreamOrderId?: string
       ) => {
-        if (!certificateRequestId || !certificateRequestDAL) return;
-        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
-        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
-        const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
-          metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
-          ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) })
-        });
-        if (!saved) throw new CertificateRequestCancelledError();
-        externalCaWaitStartedAt = waitStartedAt;
-        if (upstreamOrderId) upstreamOrderSaved = true;
+        if (!(await trySaveExternalCaResumeState(buildMetadataPatch, privateKey, upstreamOrderId))) {
+          throw new CertificateRequestCancelledError();
+        }
       };
 
       if (ca.externalCa?.type === CaType.ACME) {
@@ -1137,6 +1149,7 @@ export const certificateIssuanceQueueFactory = ({
         }
       } else if (ca.externalCa?.type === CaType.GCP_CAS) {
         if (!externalCaResume) await setPending("Submitting the request to Google Cloud CA Service");
+        const gcpCasRunId = crypto.nativeCrypto.randomUUID();
         const gcpCasParams = {
           caId,
           profileId,
@@ -1159,27 +1172,54 @@ export const certificateIssuanceQueueFactory = ({
           basicConstraints,
           isCancelled,
           ...(gcpCasResume && {
-            resume: {
-              ...(gcpCasResume.certificateName && { certificateName: gcpCasResume.certificateName }),
-              ...(gcpCasResume.createSent && { createSent: true }),
-              ...(resumePrivateKey && { privateKey: resumePrivateKey })
-            }
+            resume: gcpCasResume.sentToPool
+              ? {
+                  privateKey: resumePrivateKey,
+                  sentToPool: gcpCasResume.sentToPool,
+                  certificateName: gcpCasResume.certificateName
+                }
+              : { privateKey: resumePrivateKey }
           }),
-          onSubmitted: async ({ certificateName, privateKey, createSent }: TGcpCasCertificateOrderResume) => {
-            if (!certificateName) {
-              const originalCertificate = await findOriginalCertificate();
-              if (originalCertificate) {
-                failureStage = CaOperationFailureStage.Infisical;
-                await assertOriginalUnchangedSinceRequest(originalCertificate);
-                failureStage = CaOperationFailureStage.Ca;
+          // A save with sentToPool marks the claim as this run's. A run releases the claim only while it still holds
+          // it, since a run that took it over may have sent the create.
+          onSubmitted: async ({ sentToPool, certificateName, privateKey }: TGcpCasCertificateOrderResume) => {
+            const gcpCasPatch = (waitStartedAt: string) => ({
+              gcpCas: {
+                sentToPool,
+                certificateName,
+                ...(sentToPool && { claimedBy: gcpCasRunId }),
+                waitStartedAt,
+                ...renewalLink
               }
+            });
+
+            if (!sentToPool) {
+              await trySaveExternalCaResumeState(gcpCasPatch, privateKey, certificateName, {
+                path: "gcpCas.claimedBy",
+                is: gcpCasRunId
+              });
+              return;
             }
-            await saveExternalCaResumeState(
-              (waitStartedAt) => ({
-                gcpCas: { certificateName, ...(createSent && { createSent }), waitStartedAt, ...renewalLink }
-              }),
-              privateKey,
-              certificateName
+            if (certificateName || gcpCasResume?.sentToPool) {
+              await saveExternalCaResumeState(gcpCasPatch, privateKey, certificateName);
+              return;
+            }
+
+            const originalCertificate = await findOriginalCertificate();
+            if (originalCertificate) {
+              failureStage = CaOperationFailureStage.Infisical;
+              await assertOriginalUnchangedSinceRequest(originalCertificate);
+              failureStage = CaOperationFailureStage.Ca;
+            }
+            const claimed = await trySaveExternalCaResumeState(gcpCasPatch, privateKey, certificateName, {
+              path: "gcpCas.claimedBy",
+              is: null
+            });
+            if (claimed) return;
+            if (await isCancelled()) throw new CertificateRequestCancelledError();
+            failureStage = CaOperationFailureStage.Infisical;
+            throw new RetryableCaError(
+              "Another attempt was already sending the certificate request to Google Cloud CA Service, so this attempt didn't send it."
             );
           }
         };
