@@ -81,9 +81,13 @@ const NumberField = ({
 const usesLabel = (used: number, limit: number) =>
   limit > 0 ? `${used} of ${limit} uses` : `${used} ${used === 1 ? "use" : "uses"}`;
 
-const expiryLabel = (createdAt: string, ttlSeconds: number) => {
-  if (ttlSeconds <= 0) return "never expires";
-  const end = new Date(new Date(createdAt).getTime() + ttlSeconds * 1000);
+const expiryLabel = (createdAt: string, ttlSeconds: number, maxTtlSeconds?: number) => {
+  if (ttlSeconds <= 0 && maxTtlSeconds === undefined) return "never expires";
+  const effectiveTtl =
+    maxTtlSeconds === undefined
+      ? ttlSeconds
+      : Math.min(ttlSeconds > 0 ? ttlSeconds : maxTtlSeconds, maxTtlSeconds);
+  const end = new Date(new Date(createdAt).getTime() + effectiveTtl * 1000);
   return `${end.getTime() < Date.now() ? "expired" : "expires"} ${formatDate(end)}`;
 };
 
@@ -431,6 +435,7 @@ export const AccessTokens = ({
   canRevoke: boolean;
 }) => {
   const access = useV4Adapter("access");
+  const maxTokenTtl = access.useIdentityAccessTokenMaxTtl();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const offset = (page - 1) * perPage;
@@ -515,7 +520,7 @@ export const AccessTokens = ({
             value={token.id}
             label={token.name || token.id}
             title={<code>{token.name || "Unnamed token"}</code>}
-            description={`${usesLabel(token.accessTokenNumUses, token.accessTokenNumUsesLimit)}, ${expiryLabel(token.createdAt, token.accessTokenTTL)}`}
+            description={`${usesLabel(token.accessTokenNumUses, token.accessTokenNumUsesLimit)}, ${expiryLabel(token.createdAt, token.accessTokenTTL, maxTokenTtl)}`}
             badge={token.isAccessTokenRevoked ? <Badge tone="outline">Revoked</Badge> : undefined}
             actions={
               token.isAccessTokenRevoked ? undefined : (
