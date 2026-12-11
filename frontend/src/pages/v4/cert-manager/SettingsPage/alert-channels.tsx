@@ -845,6 +845,15 @@ const ChannelCard = ({
             hasSaved={isExisting && Boolean(channel.hasWebhookUrl)}
           />
         )}
+        {channelType === AlertChannelType.MicrosoftTeams && (
+          <SavedSecretField
+            {...fieldProps}
+            name="webhookUrl"
+            label="Webhook URL"
+            placeholder="https://..."
+            hasSaved={isExisting && Boolean(channel.hasWebhookUrl)}
+          />
+        )}
         {channelType === AlertChannelType.Webhook && (
           <>
             <Field wide label="URL" error={error("url")}>

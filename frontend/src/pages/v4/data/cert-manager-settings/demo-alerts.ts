@@ -125,6 +125,9 @@ export const toStoredChannel = (
     [AlertChannelType.Slack]: () => ({
       hasWebhookUrl: savedFlag(config.webhookUrl, before.hasWebhookUrl)
     }),
+    [AlertChannelType.MicrosoftTeams]: () => ({
+      hasWebhookUrl: savedFlag(config.webhookUrl, before.hasWebhookUrl)
+    }),
     [AlertChannelType.Webhook]: () => {
       const urlChanged = Boolean(before.url) && before.url !== config.url;
       const keep = (field: string, flag: string) =>

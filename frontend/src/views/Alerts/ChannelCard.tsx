@@ -249,6 +249,21 @@ export const ChannelCard = ({
         </Field>
       )}
 
+      {channelType === AlertChannelType.MicrosoftTeams && (
+        <Field>
+          <FieldLabel htmlFor={`${channelPath}-webhookUrl`}>Webhook URL</FieldLabel>
+          <FieldContent>
+            <ChannelSecretInput
+              id={`${channelPath}-webhookUrl`}
+              placeholder={isExisting && channel?.hasWebhookUrl ? KEEP_PLACEHOLDER : "https://..."}
+              isError={Boolean(channelErrors?.webhookUrl)}
+              registration={register(`${channelPath}.webhookUrl`)}
+            />
+            <FieldError errors={[channelErrors?.webhookUrl]} />
+          </FieldContent>
+        </Field>
+      )}
+
       {channelType === AlertChannelType.Webhook && (
         <>
           <Field>
