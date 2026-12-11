@@ -34,8 +34,12 @@ import {
   authAttemptCounter,
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
-import { getValueByDot } from "@app/lib/template/dot-access";
-import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
+import { getRawValueByDot, getValueByDot } from "@app/lib/template/dot-access";
+import {
+  doesAudienceMatchPolicy,
+  doesClaimValueMatchPolicy,
+  doesSingleClaimValueMatchPolicy
+} from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher, safeRequest } from "@app/lib/validator";
 import {
   emitIdentityAuthMethodChanged,
@@ -396,7 +400,7 @@ export const identityOidcAuthServiceFactory = ({
       const verifiedTokenData: Record<string, string> = tokenData;
 
       if (identityOidcAuth.boundSubject) {
-        if (!doesClaimValueMatchPolicy(verifiedTokenData.sub, identityOidcAuth.boundSubject)) {
+        if (!doesSingleClaimValueMatchPolicy(verifiedTokenData.sub, identityOidcAuth.boundSubject)) {
           throw new ForbiddenRequestError({
             message: "Access denied: OIDC subject not allowed."
           });
@@ -424,9 +428,9 @@ export const identityOidcAuthServiceFactory = ({
       if (identityOidcAuth.boundClaims) {
         Object.keys(identityOidcAuth.boundClaims).forEach((claimKey) => {
           const claimValue = (identityOidcAuth.boundClaims as Record<string, string>)[claimKey];
-          const value = getValueByDot(verifiedTokenData, claimKey);
+          const value = getRawValueByDot(verifiedTokenData, claimKey);
 
-          if (!value) {
+          if (value === undefined || value === null) {
             throw new UnauthorizedError({
               message: `Access denied: token has no ${claimKey} field`,
               detail: {

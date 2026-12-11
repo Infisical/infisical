@@ -1,4 +1,28 @@
 /**
+ * Retrieves a raw value from a nested object using dot notation, arrays
+ * included, so a claim like `groups: ["devs"]` is reachable. Only an absent
+ * path yields `undefined`; `null`, `false`, `0` and `""` are values.
+ */
+export const getRawValueByDot = (obj: Record<string, unknown> | null | undefined, path: string): unknown => {
+  if (!obj) {
+    return undefined;
+  }
+
+  const parts = path.split(".");
+  let current: unknown = obj;
+
+  for (const part of parts) {
+    const isObject = typeof current === "object" && !Array.isArray(current) && current !== null;
+    if (!isObject || !Object.hasOwn(current as object, part)) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[part];
+  }
+
+  return current;
+};
+
+/**
  * Safely retrieves a value from a nested object using dot notation path
  */
 export const getValueByDot = (

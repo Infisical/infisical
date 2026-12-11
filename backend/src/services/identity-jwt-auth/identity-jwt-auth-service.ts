@@ -25,8 +25,12 @@ import {
   authAttemptCounter,
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
-import { getValueByDot } from "@app/lib/template/dot-access";
-import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
+import { getRawValueByDot } from "@app/lib/template/dot-access";
+import {
+  doesAudienceMatchPolicy,
+  doesClaimValueMatchPolicy,
+  doesSingleClaimValueMatchPolicy
+} from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher } from "@app/lib/validator";
 import {
   emitIdentityAuthMethodChanged,
@@ -261,7 +265,7 @@ export const identityJwtAuthServiceFactory = ({
           });
         }
 
-        if (!doesClaimValueMatchPolicy(tokenData.sub, identityJwtAuth.boundSubject)) {
+        if (!doesSingleClaimValueMatchPolicy(tokenData.sub, identityJwtAuth.boundSubject)) {
           throw new ForbiddenRequestError({
             message: "Access denied: subject not allowed"
           });
@@ -301,9 +305,9 @@ export const identityJwtAuthServiceFactory = ({
       if (identityJwtAuth.boundClaims) {
         Object.keys(identityJwtAuth.boundClaims).forEach((claimKey) => {
           const claimValue = (identityJwtAuth.boundClaims as Record<string, string>)[claimKey];
-          const value = getValueByDot(tokenData, claimKey);
+          const value = getRawValueByDot(tokenData, claimKey);
 
-          if (!value) {
+          if (value === undefined || value === null) {
             throw new UnauthorizedError({
               message: `Access denied: token has no ${claimKey} field`,
               detail: {
