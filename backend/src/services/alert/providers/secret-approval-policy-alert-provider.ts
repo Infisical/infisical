@@ -115,7 +115,11 @@ const secretApprovalPolicyAlertProviderFactory = (
         summary: event.describe(target),
         url: `${viewUrl}&requestId=${encodeURIComponent(target.requestId)}`,
         fields: [
-          { label: "Requester", value: `${target.requesterName} (${target.requesterEmail})` },
+          {
+            label: "Requester",
+            // A machine identity has no email.
+            value: target.requesterEmail ? `${target.requesterName} (${target.requesterEmail})` : target.requesterName
+          },
           { label: "Policy", value: target.policyName },
           { label: "Environment", value: target.environment },
           { label: "Secret Path", value: target.secretPath },

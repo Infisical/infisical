@@ -165,5 +165,22 @@ describe("secretChangePolicyAlertProviderFactory", () => {
     );
     expect(payload.summary).toBe("Alice Smith's change request for '/payments' in 'prod' was merged without approval");
     expect(payload.items[0].url).toBe("https://app.infisical.com/approvals&requestId=req-3");
+    expect(payload.items[0].fields?.[0]).toEqual({ label: "Requester", value: "Alice Smith (alice@example.com)" });
+
+    const fromIdentity = provider.buildPayload(
+      {
+        id: "alert-2",
+        name: "Change requested alert",
+        orgId: "org-1",
+        projectId: "proj-1",
+        resourceType: "secret.change-policy",
+        resourceId: POLICY_ID,
+        eventType: SecretChangeRequestEvent.Requested,
+        condition: null
+      },
+      [{ ...targets[0], requesterName: "ci-bot", requesterEmail: "" }],
+      "https://app.infisical.com/approvals"
+    );
+    expect(fromIdentity.items[0].fields?.[0]).toEqual({ label: "Requester", value: "ci-bot" });
   });
 });
