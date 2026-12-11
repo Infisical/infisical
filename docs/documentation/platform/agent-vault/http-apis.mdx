@@ -333,11 +333,17 @@ If the proxy can't mask a response, it doesn't send any of the response to the a
 - The response is larger than 32 MiB
 - An event in a Server-Sent Events stream is larger than 8 MiB, which ends the stream
 - The API compressed the response with a format other than `gzip`
+- The response contains a JSON key you set a masking rule for, but isn't valid JSON
 
 If the agent gets this error for a large response, it can ask the API for less at once, such as a smaller page of results.
+
+The proxy can apply JSON key rules only to valid JSON. If a response contains a key you set a rule for but isn't valid JSON, such as JSON that contains `NaN`, the proxy refuses it rather than risk showing the key's value. To use the API anyway, mask the value with a pattern instead of a JSON key rule.
 
 ### Masking limitations
 
 - The proxy doesn't mask response headers
 - The proxy doesn't mask files such as images, audio, video, PDF files, and archives
+- The proxy doesn't decode values in other encodings, such as base64, URL encoding, or HTML entities
+- The proxy doesn't join a value that the API splits across fields or lines
+- An agent can still ask the API for masked data in another format, such as an export, so if an agent must never see some data, don't give the agent access to the service
 - If a proxy runs a version of the Infisical CLI without response masking, it refuses every request to a service with masking rules with an error that says the service doesn't allow the request's method (update the CLI on the proxy to use the service)
