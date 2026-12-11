@@ -526,6 +526,37 @@ func TestGcpCasCA_Refuse(t *testing.T) {
 		require.Empty(t, r.GCP.CAService.State(t).Creates)
 	})
 
+	t.Run("should refuse a UPN subject alternative name before asking Google", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `Infisical sends Google only DNS, IP address, email and URI names, so a UPN name could
+			never be issued. Refusing at submit keeps an approver from approving a request that can only fail.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := pki.CertManager(t, tn)
+		ca := newGcpCasCA(t, tn, proj, nil)
+		policy := pki.AllowAll(t)
+		sans := append(*policy.Sans, (*policy.Sans)[0])
+		sans[len(sans)-1].Type = "upn"
+		policy.Sans = &sans
+		o := orderIssuerOn(t, proj, pki.NewProfile(t, proj, pki.CA{ID: ca.ID}, pki.NewPolicy(t, proj, policy)))
+		body := pki.ServerCertificate(id.Short() + ".cas.test")
+		alt := append(*body.Attributes.AltNames, struct {
+			Type  api.CreateCertificateJSONBodyAttributesAltNamesType `json:"type"`
+			Value string                                              `json:"value"`
+		}{Type: "upn", Value: "alice@corp.example"})
+		body.Attributes.AltNames = &alt
+
+		// Action
+		res := pki.Request(t, o.Operator, o.App, o.Profile, body)
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Infisical can't request a UPN subject alternative name from Google Cloud CA Service. Use DNS names, IP addresses, email addresses or URIs.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, proj, o.Profile))
+		require.Empty(t, ca.GCP.CAService.State(t).Creates)
+	})
+
 	t.Run("should refuse a code signing signer on the CA", func(t *testing.T) {
 		t.Parallel()
 

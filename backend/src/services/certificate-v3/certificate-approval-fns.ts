@@ -20,6 +20,7 @@ import {
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
+import { validateGcpCasIssuanceInputs } from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
 import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
@@ -707,6 +708,11 @@ export const certificateApprovalServiceFactory = (
         altNames: csrDerived?.subjectAlternativeNames ?? altNames ?? undefined,
         commonName: csrDerived?.commonName ?? certRequest.commonName ?? undefined
       });
+    }
+
+    if (caType === CaType.GCP_CAS) {
+      const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;
+      validateGcpCasIssuanceInputs({ altNames: csrDerived?.subjectAlternativeNames ?? altNames });
     }
 
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";

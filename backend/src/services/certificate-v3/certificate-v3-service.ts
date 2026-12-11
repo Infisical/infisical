@@ -39,6 +39,7 @@ import {
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
+import { validateGcpCasIssuanceInputs } from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
 import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
@@ -2084,6 +2085,10 @@ export const certificateV3ServiceFactory = ({
 
     if (preflightCa?.externalCa?.type === CaType.AWS_PCA) {
       validateAwsPcaCaIssuanceInputs({ basicConstraints: certificateRequest.basicConstraints });
+    }
+
+    if (preflightCa?.externalCa?.type === CaType.GCP_CAS) {
+      validateGcpCasIssuanceInputs({ altNames: certificateRequest.subjectAlternativeNames });
     }
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
