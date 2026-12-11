@@ -16,7 +16,8 @@ export const AgentVaultGuides = ({ children }) => {
     Docker: "/images/agent-vault-agents/docker.svg",
     Modal: "/images/agent-vault-agents/modal.svg",
     Daytona: "/images/agent-vault-agents/daytona.svg",
-    E2B: "/images/agent-vault-agents/e2b.svg"
+    E2B: "/images/agent-vault-agents/e2b.svg",
+    boxd: "/images/agent-vault-agents/boxd.svg"
   };
 
   const DARK_LOGOS = {
