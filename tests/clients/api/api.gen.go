@@ -41482,7 +41482,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 		KeyAlgorithm ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -42428,7 +42428,7 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 		KeyAlgorithm CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -116322,7 +116322,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -116435,7 +116435,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -117123,7 +117123,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -117234,7 +117234,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -117345,7 +117345,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. A composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
+			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.
 			KeyAlgorithm UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.

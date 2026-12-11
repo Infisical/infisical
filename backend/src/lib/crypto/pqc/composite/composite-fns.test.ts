@@ -256,7 +256,7 @@ describe("composite ML-DSA signatures", () => {
     });
 
     expect(() => importCompositePrivateKey(combination, Buffer.from(AsnConvert.serialize(parsed)))).toThrow(
-      /parameters/
+      "parameters"
     );
   });
 });

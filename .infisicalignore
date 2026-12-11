@@ -233,3 +233,13 @@ tests/clients/api/api.gen.go:generic-api-key:9972
 tests/clients/api/api.gen.go:generic-api-key:9976
 tests/clients/api/api.gen.go:generic-api-key:9979
 tests/clients/api/api.gen.go:generic-api-key:9980
+backend/src/lib/crypto/pqc/index.ts:private-key:43
+backend/src/services/certificate/certificate-service.test.ts:generic-api-key:1423
+backend/src/services/certificate/certificate-service.test.ts:private-key:3342
+backend/src/services/certificate-authority/certificate-authority-fns.ts:generic-api-key:376
+backend/src/services/certificate-profile/certificate-profile-service.test.ts:generic-api-key:917
+backend/src/services/certificate-policy/certificate-policy-service.test.ts:generic-api-key:1943
+backend/src/services/certificate-policy/certificate-policy-service.test.ts:generic-api-key:2253
+backend/src/services/certificate-v3/certificate-v3-service.test.ts:generic-api-key:3406
+backend/src/services/certificate-v3/certificate-v3-service.test.ts:generic-api-key:5423
+docs/documentation/platform/pki/ca/private-ca.mdx:generic-api-key:366
