@@ -4,7 +4,7 @@ sidebarTitle: "MCP endpoint"
 description: "Let apps that you don't run, such as Claude and ChatGPT, use your members' MCP services through the proxy."
 ---
 
-A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint: one MCP server URL that apps such as Claude, Claude Code, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The proxy attaches each service's credential, so the app never holds it.
+A [proxy](/documentation/platform/agent-vault/proxies) can serve an MCP endpoint: one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The proxy attaches each service's credential, so the app never holds it.
 
 [Agents that you run yourself](/documentation/platform/agent-vault/how-it-works) send their requests through the proxy with a session token instead. To set up the MCP endpoint and connect an app step by step, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
 

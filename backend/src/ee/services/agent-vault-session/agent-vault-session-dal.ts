@@ -33,6 +33,8 @@ export type TAgentVaultSessionListRow = {
   oauthTokenSessionId: string | null;
   oauthClientId: string | null;
   oauthClientName: string | null;
+  // When the sign-in behind an MCP session was last refreshed or used. Null once it is deleted, and for a token session.
+  oauthSignInLastUsed: Date | null;
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
   expiresAt: Date | null;
@@ -84,7 +86,15 @@ const live = (qb: Knex.QueryBuilder) =>
         .orWhereNotNull(`${TableName.AgentVaultSession}.oauthTokenSessionId`);
     });
 
-const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus, now: Date) => {
+// Mirrors isStaleOauthSession. Only an MCP session has a sign-in, so a token session never matches.
+const staleSignIn = (signInCutoff: Date) => (qb: Knex.QueryBuilder) =>
+  void qb
+    .select(`${TableName.AuthTokenSession}.id`)
+    .from(TableName.AuthTokenSession)
+    .whereRaw(`?? = ??`, [`${TableName.AuthTokenSession}.id`, `${TableName.AgentVaultSession}.oauthTokenSessionId`])
+    .where(`${TableName.AuthTokenSession}.lastUsed`, "<", signInCutoff);
+
+const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus, now: Date, signInCutoff: Date) => {
   if (status === AgentVaultSessionStatus.Revoked) {
     void query.where((qb) => {
       void qb.whereNotNull(`${TableName.AgentVaultSession}.revokedAt`).orWhere(orphaned);
@@ -95,8 +105,9 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
     void query
       .whereNull(`${TableName.AgentVaultSession}.revokedAt`)
       .where(live)
-      .whereNotNull(`${TableName.AgentVaultSession}.expiresAt`)
-      .where(`${TableName.AgentVaultSession}.expiresAt`, "<=", now);
+      .where((qb) => {
+        void qb.where(`${TableName.AgentVaultSession}.expiresAt`, "<=", now).orWhereExists(staleSignIn(signInCutoff));
+      });
     return;
   }
   void query
@@ -106,7 +117,8 @@ const statusFilter = (query: Knex.QueryBuilder, status: AgentVaultSessionStatus,
       void qb
         .whereNull(`${TableName.AgentVaultSession}.expiresAt`)
         .orWhere(`${TableName.AgentVaultSession}.expiresAt`, ">", now);
-    });
+    })
+    .whereNotExists(staleSignIn(signInCutoff));
 };
 
 type TJoinedUser = {
@@ -212,6 +224,20 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     }
   };
 
+  // The session length of the org that owns the project, which sets how long an MCP session's sign-in can go unused.
+  const findOrgUserTokenExpiration = async (projectId: string, tx?: Knex) => {
+    try {
+      return (await (tx || db.replicaNode())(TableName.Project)
+        .join(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Project}.orgId`)
+        .where(`${TableName.Project}.id`, projectId)
+        .first(db.ref("userTokenExpiration").withSchema(TableName.Organization))) as
+        | { userTokenExpiration: string | null }
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault session org token expiration" });
+    }
+  };
+
   const findForList = async (
     {
       projectId,
@@ -221,6 +247,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
       sources,
       search,
       metadataFilter,
+      signInCutoff,
       limit,
       offset
     }: {
@@ -231,6 +258,8 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
       sources?: AgentVaultSessionSource[];
       search?: string;
       metadataFilter?: TAgentVaultSessionMetadataFilter;
+      // Before this, an MCP session's sign-in can no longer be refreshed. See isStaleOauthSession.
+      signInCutoff: Date;
       limit: number;
       offset: number;
     },
@@ -249,7 +278,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         if (statuses?.length) {
           void query.where((qb) => {
             statuses.forEach((status) => {
-              void qb.orWhere((sub) => statusFilter(sub, status, now));
+              void qb.orWhere((sub) => statusFilter(sub, status, now, signInCutoff));
             });
           });
         }
@@ -363,6 +392,11 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           `${TableName.AgentVaultSessionStats}.sessionId`,
           `${TableName.AgentVaultSession}.id`
         )
+        .leftJoin(
+          TableName.AuthTokenSession,
+          `${TableName.AuthTokenSession}.id`,
+          `${TableName.AgentVaultSession}.oauthTokenSessionId`
+        )
         .select(
           db.ref("id").withSchema(TableName.AgentVaultSession),
           db.ref("userId").withSchema(TableName.AgentVaultSession),
@@ -372,6 +406,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           db.ref("oauthTokenSessionId").withSchema(TableName.AgentVaultSession),
           db.ref("oauthClientId").withSchema(TableName.AgentVaultSession),
           db.ref("oauthClientName").withSchema(TableName.AgentVaultSession),
+          db.ref("lastUsed").withSchema(TableName.AuthTokenSession).as("oauthSignInLastUsed"),
           db.ref("expiresAt").withSchema(TableName.AgentVaultSession),
           db.ref("revokedAt").withSchema(TableName.AgentVaultSession),
           db.ref("createdAt").withSchema(TableName.AgentVaultSession),
@@ -405,6 +440,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
         oauthTokenSessionId: string | null;
         oauthClientId: string | null;
         oauthClientName: string | null;
+        oauthSignInLastUsed: Date | null;
         expiresAt: Date | null;
         revokedAt: Date | null;
         createdAt: Date;
@@ -443,6 +479,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
           oauthTokenSessionId: row.oauthTokenSessionId,
           oauthClientId: row.oauthClientId,
           oauthClientName: row.oauthClientName,
+          oauthSignInLastUsed: row.oauthSignInLastUsed,
           actor: toSessionActor(row),
           onBehalfOf:
             row.onBehalfOfUserName !== null
@@ -595,6 +632,7 @@ export const agentVaultSessionDALFactory = (db: TDbClient) => {
     findByTokenHash,
     findByTokenHashOnPrimary,
     findByOauthTokenSessionId,
+    findOrgUserTokenExpiration,
     findForList,
     revokeIfActive,
     updateLabel,

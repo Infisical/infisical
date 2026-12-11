@@ -10,7 +10,8 @@ type TApp = Pick<TAgentVaultMcpApp, "name" | "key">;
 
 export const McpAppIcon = ({ app, className }: { app: TApp; className?: string }) => {
   const [hasImageError, setHasImageError] = useState(false);
-  const image = app.key ? MCP_APP_MAP[app.key]?.image : undefined;
+  // An app Infisical doesn't recognize gets the generic MCP icon, so a self-chosen name never gets a vendor's logo.
+  const image = (app.key ? MCP_APP_MAP[app.key]?.image : undefined) ?? "MCP.png";
 
   return (
     <span
@@ -20,7 +21,7 @@ export const McpAppIcon = ({ app, className }: { app: TApp; className?: string }
         className
       )}
     >
-      {image && !hasImageError ? (
+      {!hasImageError ? (
         <ProviderIcon
           icon={image}
           alt=""

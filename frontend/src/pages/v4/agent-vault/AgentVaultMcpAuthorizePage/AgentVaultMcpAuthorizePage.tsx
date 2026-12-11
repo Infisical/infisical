@@ -7,17 +7,28 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { toast, Toaster } from "@infisical/cipher/ui/sonner";
+import { Toaster } from "@infisical/cipher/ui/sonner";
 import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import {
+  useLocation,
+  useNavigate,
+  useRouteContext,
+  useRouter,
+  useSearch
+} from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import { addSeconds, formatISO } from "date-fns";
 
 import { MCP_APP_UNAVAILABLE_REASONS } from "@app/components/agent-vault/mcpAppAvailability";
 import { SessionStorageKeys } from "@app/const";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import {
+  mcpAuthorizeHrefWithOrg,
+  readMcpAuthorizeOauth,
+  type TMcpAuthorizeOauth
+} from "@app/helpers/agentVaultMcpAuthorize";
 import {
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability
@@ -31,6 +42,7 @@ import type {
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
+import { failed } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
@@ -46,23 +58,18 @@ const VISIBLE_SERVICES = 5;
 // Long enough to pick an organization and pass its MFA or SSO before returning here.
 const ORG_SWITCH_RETURN_TTL_SECONDS = 300;
 
-type TSearch = {
-  client_id?: string;
-  redirect_uri?: string;
-  scope?: string;
-  resource?: string;
-  orgId?: string;
-};
-
 // Null when the link lacks what the server needs to check the app, which the page explains instead of asking.
-const toRequestParams = (search: TSearch): TGetAgentVaultMcpAuthorizationRequestDTO | null => {
-  if (!search.client_id || !search.redirect_uri || !search.resource) return null;
+const toRequestParams = (
+  oauth: TMcpAuthorizeOauth,
+  orgId?: string
+): TGetAgentVaultMcpAuthorizationRequestDTO | null => {
+  if (!oauth.client_id || !oauth.redirect_uri || !oauth.resource) return null;
   return {
-    clientId: search.client_id,
-    redirectUri: search.redirect_uri,
-    scope: search.scope,
-    resource: search.resource,
-    orgId: search.orgId
+    clientId: oauth.client_id,
+    redirectUri: oauth.redirect_uri,
+    scope: oauth.scope,
+    resource: oauth.resource,
+    orgId
   };
 };
 
@@ -114,15 +121,15 @@ const ServiceRow = ({
   } else if (needsMemberSetup(service)) {
     // The setup dialog needs a project route, which this page doesn't have, so it opens Services in a new tab.
     meta = setupHref ? (
-      <Button asChild variant="outline" size="xs">
+      <Badge tone="warn" icon="alert" asChild>
         <a href={setupHref} target="_blank" rel="noopener noreferrer">
-          Connect
+          Requires setup
         </a>
-      </Button>
+      </Badge>
     ) : (
-      <StatusText tone="warn" size="sm">
-        Requires your setup
-      </StatusText>
+      <Badge tone="warn" icon="alert">
+        Requires setup
+      </Badge>
     );
   }
   return (
@@ -142,7 +149,10 @@ const McpAuthorize = () => {
   const search = useSearch({ from: ROUTE });
   const { organizationId, organizations, accountEmail } = useRouteContext({ from: ROUTE });
   const navigate = useNavigate();
-  const params = toRequestParams(search);
+  const router = useRouter();
+  const location = useLocation();
+  const oauth = readMcpAuthorizeOauth(location);
+  const params = toRequestParams(oauth, search.orgId);
   const request = agentVault.useMcpAuthorizationRequest(organizationId ?? "", params);
   const createAuthorization = agentVault.useCreateMcpAuthorization();
   const denyAuthorization = agentVault.useDenyMcpAuthorization();
@@ -153,9 +163,9 @@ const McpAuthorize = () => {
   const refusal = data?.refusal ?? null;
   const appName = data ? mcpAppLabel(data.app) : "This app";
   const isPkceMissing =
-    !search.code_challenge ||
-    search.code_challenge.length < 43 ||
-    search.code_challenge_method !== "S256";
+    !oauth.code_challenge ||
+    oauth.code_challenge.length < 43 ||
+    oauth.code_challenge_method !== "S256";
   const isSwitch =
     refusal?.code === AgentVaultMcpAuthorizationRefusal.SwitchOrg ||
     refusal?.code === AgentVaultMcpAuthorizationRefusal.SubOrg;
@@ -168,13 +178,13 @@ const McpAuthorize = () => {
   };
 
   const handleAllow = async () => {
-    if (!data?.organization || !data.project || !params || !search.code_challenge) return;
+    if (!data?.organization || !data.project || !params || !oauth.code_challenge) return;
     try {
       const { callbackUrl } = await createAuthorization.mutateAsync({
         clientId: params.clientId,
         redirectUri: params.redirectUri,
-        state: search.state,
-        codeChallenge: search.code_challenge,
+        state: oauth.state,
+        codeChallenge: oauth.code_challenge,
         codeChallengeMethod: "S256",
         scope: params.scope,
         resource: params.resource,
@@ -183,7 +193,7 @@ const McpAuthorize = () => {
       });
       returnTo(callbackUrl, "allow");
     } catch (error) {
-      toast.error(serverMessage(error) ?? `Couldn't connect ${appName}. Try again.`);
+      failed(`Couldn't connect ${appName}. Try again.`, error);
     }
   };
 
@@ -193,11 +203,11 @@ const McpAuthorize = () => {
       const { callbackUrl } = await denyAuthorization.mutateAsync({
         clientId: params.clientId,
         redirectUri: params.redirectUri,
-        state: search.state
+        state: oauth.state
       });
       returnTo(callbackUrl, "deny");
     } catch (error) {
-      toast.error(serverMessage(error) ?? "Couldn't deny the request. Try again.");
+      failed("Couldn't deny the request. Try again.", error);
     }
   };
 
@@ -207,7 +217,7 @@ const McpAuthorize = () => {
     const target = organizations.find(({ id }) => id === organization.id);
     const ssoEnforcementError = target ? getSsoEnforcementError(target) : null;
     if (ssoEnforcementError) {
-      toast.error(ssoEnforcementError);
+      failed(ssoEnforcementError);
       return;
     }
     if (mode !== "live") return;
@@ -222,7 +232,7 @@ const McpAuthorize = () => {
   };
 
   const handleChooseOrganization = (organization: TAgentVaultMcpOrgRef) =>
-    navigate({ to: ROUTE, search: { ...search, orgId: organization.id }, replace: true });
+    router.history.replace(mcpAuthorizeHrefWithOrg(location, organization.id));
 
   if (redirectingTo && data) {
     return (
@@ -287,6 +297,7 @@ const McpAuthorize = () => {
         Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
     );
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
+    const servicesNeedingSetup = services.filter(needsMemberSetup);
     const setupHref =
       mode === "live" && data.organization && data.project
         ? orgHref(data.organization.id, `/projects/agent-vault/${data.project.id}/services`)
@@ -364,6 +375,13 @@ const McpAuthorize = () => {
                 No MCP services yet. Once your access bundles include one, {appName} can use it
                 without connecting again.
               </Text>
+            )}
+            {servicesNeedingSetup.length > 0 && (
+              <Meta mono={false}>
+                {servicesNeedingSetup.length === 1
+                  ? `You can allow now. ${appName} can use ${servicesNeedingSetup[0].name} once you set it up.`
+                  : `You can allow now. ${appName} can use these services once you set them up.`}
+              </Meta>
             )}
             {services.length > 0 && (
               <Meta mono={false}>

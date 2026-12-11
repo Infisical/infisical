@@ -19,7 +19,8 @@ export const SessionExpiry = ({ expiresAt, neverHint }: Props) => {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="text-sm">Never</span>
+          {/* An app session has no fixed expiry: it lasts while the app keeps using it, so "Never" would read wrong next to Expired. */}
+          <span className="text-sm">{neverHint ? <>&mdash;</> : "Never"}</span>
         </TooltipTrigger>
         <TooltipContent>
           {neverHint ?? "This session runs until someone revokes it."}

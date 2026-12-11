@@ -114,7 +114,7 @@ If you get a `404` with no JSON, the request reached the proxy, but the proxy ha
 ### Prerequisites
 
 - A user account that's a member of the Agent Vault project (machine identities can't connect apps)
-- An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers) (admins don't need one)
+- An [access bundle](/documentation/platform/agent-vault/access-bundles) granted to you that has at least one [MCP service](/documentation/platform/agent-vault/mcp-servers) (admins don't need an access bundle, since they get every MCP service in the project)
 - A proxy with the [MCP endpoint turned on](#set-up-the-mcp-endpoint)
 
 ### Step 1: Copy the MCP URL
@@ -237,17 +237,31 @@ Ask the app to use one of the services, such as listing your Linear issues. Each
 
 ## Troubleshooting
 
-- **The app can't connect or reports a 404:** check that you added the full MCP URL, ending in `/mcp` (if the proxy answers `Not found. The MCP URL is ...`, use the URL it names)
-- **"This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to":** check the URL you added to the app, and if it's right, ask an admin of the project to add you to it
-- **"You aren't a member of the Agent Vault project this MCP URL belongs to":** ask an admin of the project to add you to it
-- **"This MCP URL belongs to another of your organizations":** select **Switch to** with the organization's name, then allow the app
-- **"Apps connect in the parent organization, not a sub-organization":** switch to the parent organization, then allow the app
-- **"This proxy's MCP endpoint is turned off":** ask an admin of the project to turn on **MCP Endpoint** in the proxy's settings
-- **"This proxy's MCP URL changed while you were connecting":** copy the new MCP URL from the **Services** page, add it to the app, and connect again
-- **A service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [the MCP endpoint doesn't support](/documentation/platform/agent-vault/mcp-endpoint#services-you-cant-use)
-- **The app shows a `connect` tool for a service, such as `linear__connect`:** the service needs your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), which you set up on the **Services** page
-- **The app asks you to connect again:** the connection ended, such as when someone disconnected it on the **Sessions** page or the MCP URL changed, so connect the app again
-- **The app reports that the server is unavailable:** the proxy can't reach Infisical right now, so try again in a moment
+<AccordionGroup>
+  <Accordion title="The app can't connect or reports a 404">
+    Check that you added the full MCP URL, ending in `/mcp`. If the proxy answers `Not found. The MCP URL is ...`, use the URL it names.
+  </Accordion>
+  <Accordion title="The approval page shows an error">
+    Infisical shows the reason on the page:
+
+    - **"This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to":** check the URL you added to the app, and if it's right, ask an admin of the project to add you to it
+    - **"You aren't a member of the Agent Vault project this MCP URL belongs to":** ask an admin of the project to add you to it
+    - **"This MCP URL belongs to another of your organizations":** select **Switch to** with the organization's name, then allow the app
+    - **"Apps connect in the parent organization, not a sub-organization":** switch to the parent organization, then allow the app
+    - **"This proxy's MCP endpoint is turned off":** ask an admin of the project to turn on **MCP Endpoint** in the proxy's settings
+    - **"This proxy's MCP URL changed while you were connecting":** copy the new MCP URL from the **Services** page, add it to the app, and connect again
+  </Accordion>
+  <Accordion title="A service is missing from the app">
+    - **The service has a Not Available to Apps badge:** the service uses the older HTTP+SSE transport, which [the MCP endpoint doesn't support](/documentation/platform/agent-vault/mcp-endpoint#services-you-cant-use)
+    - **The app shows only a `connect` tool for the service, such as `linear__connect`:** the service needs your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), which you set up on the **Services** page
+  </Accordion>
+  <Accordion title="The app asks you to connect again">
+    The connection ended, for example because someone disconnected it on the **Sessions** page or the MCP URL changed. Connect the app again.
+  </Accordion>
+  <Accordion title="The app reports that the server is unavailable">
+    The proxy can't reach Infisical right now. Try again in a moment.
+  </Accordion>
+</AccordionGroup>
 
 ## Next steps
 

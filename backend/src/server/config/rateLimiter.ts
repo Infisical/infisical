@@ -146,7 +146,15 @@ export const gatewayMetricsReportLimit: RateLimitOptions = {
   }
 };
 
-// Keyed on the proxy identity, not the source IP, so many proxies behind one NAT do not share a bucket.
+type TRateLimitRequest = Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0];
+
+// The Agent Vault proxy routes key on the proxy the auth plugin authenticated (onRequest, before these preValidation
+// limiters run), not on the source IP, so many proxies behind one NAT or tunnel do not share a bucket.
+const agentVaultProxyKey = (req: TRateLimitRequest, name: string) => {
+  const { auth } = req as { auth?: { agentVaultProxyId?: string } };
+  return auth?.agentVaultProxyId ? `agent-vault-${name}:${auth.agentVaultProxyId}` : req.realIp;
+};
+
 // One resolve per live session per poll, so this covers 4,200 sessions at the default 60s poll and 700 at
 // the 10s floor. Deliberate: a proxy serving that many agents is far past what we expect, and a runaway
 // one blows through any budget. A throttled proxy reads a 429 as "Infisical unreachable" and drops its
@@ -155,33 +163,23 @@ export const agentVaultResolveLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 4200,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-resolve:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "resolve")
 };
 
 // The header a proxy's MCP endpoint sends instead of a session token, naming the app's access token.
 export const AGENT_VAULT_ACCESS_TOKEN_HEADER = "x-infisical-agent-vault-access-token";
 
-// The proxy calls made for its MCP endpoint get their own bucket per proxy, keyed on the proxy the auth plugin
-// authenticated (not on req.permission, which nothing sets for a proxy). Anyone on the internet can make a proxy's MCP
-// endpoint send tokens here, so a flood of them must not starve the proxy's agent sessions, and a proxy behind a
-// tunnel shares its address with others. Requests with a session token keep the limiter they had.
+// The proxy calls made for its MCP endpoint get their own bucket per proxy. Anyone on the internet can make a proxy's
+// MCP endpoint send tokens here, so a flood of them must not starve the proxy's agent sessions. Requests with a session
+// token keep the limiter they had.
 const withAgentVaultMcpEndpointBucket = (base: RateLimitOptions, name: string, mcpMax: number): RateLimitOptions => {
-  const proxyIdOf = (req: Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0]) => {
-    const { auth } = req as { auth?: { agentVaultProxyId?: string } };
-    return auth?.agentVaultProxyId;
-  };
-  const isMcpEndpointCall = (req: Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0]) =>
-    Boolean(req.headers[AGENT_VAULT_ACCESS_TOKEN_HEADER]);
+  const isMcpEndpointCall = (req: TRateLimitRequest) => Boolean(req.headers[AGENT_VAULT_ACCESS_TOKEN_HEADER]);
   return {
     ...base,
     // The limiters wrapped here all have a fixed max.
     max: (req) => (isMcpEndpointCall(req) ? mcpMax : (base.max as number)),
     keyGenerator: (req) => {
-      const proxyId = proxyIdOf(req);
-      if (isMcpEndpointCall(req)) return proxyId ? `agent-vault-mcp-${name}:${proxyId}` : req.realIp;
+      if (isMcpEndpointCall(req)) return agentVaultProxyKey(req, `mcp-${name}`);
       return base.keyGenerator ? base.keyGenerator(req) : req.realIp;
     }
   };
@@ -193,10 +191,7 @@ export const agentVaultCredentialRefreshLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 600,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-credential-refresh:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "credential-refresh")
 };
 
 // One resolve per signed-in app per poll, the same budget as sessions, in a bucket of its own.
@@ -212,22 +207,16 @@ export const agentVaultSessionLogChunkLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 600,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-session-log:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "session-log")
 };
 
 // Called once per proxy start, and per-sandbox sidecars start often from egress addresses shared with other
-// tenants, so this keys on the proxy like the other proxy routes rather than on the IP writeLimit uses.
+// tenants, so this keys on the proxy rather than on the IP writeLimit uses.
 export const agentVaultBootstrapLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.writeLimit,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-bootstrap:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "bootstrap")
 };
 
 // One report a minute per proxy, plus room for a backlog it resends after Infisical was unreachable.
@@ -235,20 +224,14 @@ export const agentVaultUsageLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 120,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-usage:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "usage")
 };
 
 export const agentVaultHeartbeatLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 30,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `agent-vault-heartbeat:${actorId}` : req.realIp;
-  }
+  keyGenerator: (req) => agentVaultProxyKey(req, "heartbeat")
 };
 
 // special endpoints

@@ -348,7 +348,7 @@ const ProxySettingsDialog = ({
       const message: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
       const status = isAxiosError(error) ? error.response?.status : undefined;
       if ((status === 400 || status === 409) && typeof message === "string") {
-        if (/url/i.test(message) && showsMcpPublicUrl)
+        if (/public URL/i.test(message) && showsMcpPublicUrl)
           setErrors((current) => ({ ...current, mcpPublicUrl: message }));
         else setFormError(message);
       } else {
@@ -802,7 +802,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
                   <Text tabIndex={0}>On</Text>
                 </Tooltip>
               ) : (
-                <Meta mono={false}>Off</Meta>
+                <Text muted>Off</Text>
               )
           } satisfies DataTableColumn<TAgentVaultProxy>
         ]

@@ -3,7 +3,11 @@ import { describe, expect, test } from "vitest";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { AgentVaultMemberType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import {
+  AgentVaultMemberType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus
+} from "../agent-vault/agent-vault-enums";
 import {
   agentVaultSessionLabelUpdateSchema,
   agentVaultSessionMetadataFilterSchema,
@@ -41,6 +45,48 @@ describe("agent vault session status", () => {
     };
     expect(isOrphanedSession(session)).toBe(false);
     expect(deriveSessionStatus(session)).toBe(AgentVaultSessionStatus.Active);
+  });
+
+  describe("an app session", () => {
+    const now = new Date("2026-06-01T00:00:00Z");
+    const signInCutoff = new Date("2026-03-01T00:00:00Z");
+    const appSession = {
+      ...live,
+      userId: "user-1",
+      identityId: null,
+      source: AgentVaultSessionSource.App,
+      oauthTokenSessionId: "sign-in-1"
+    };
+
+    test("reads as expired once its sign-in went unused since before the refresh token lifetime", () => {
+      const session = { ...appSession, oauthSignInLastUsed: new Date("2026-02-28T00:00:00Z") };
+      expect(deriveSessionStatus(session, now, signInCutoff)).toBe(AgentVaultSessionStatus.Expired);
+    });
+
+    test("is active while its sign-in was used within the refresh token lifetime", () => {
+      const session = { ...appSession, oauthSignInLastUsed: new Date("2026-05-31T00:00:00Z") };
+      expect(deriveSessionStatus(session, now, signInCutoff)).toBe(AgentVaultSessionStatus.Active);
+    });
+
+    test("reads as revoked when revoked, however long its sign-in went unused", () => {
+      const session = { ...appSession, revokedAt: now, oauthSignInLastUsed: new Date("2026-02-28T00:00:00Z") };
+      expect(deriveSessionStatus(session, now, signInCutoff)).toBe(AgentVaultSessionStatus.Revoked);
+    });
+
+    test("reads as revoked once its sign-in was deleted", () => {
+      const session = { ...appSession, oauthTokenSessionId: null, oauthSignInLastUsed: null };
+      expect(deriveSessionStatus(session, now, signInCutoff)).toBe(AgentVaultSessionStatus.Revoked);
+    });
+
+    test("a token session is never expired by the sign-in cutoff", () => {
+      const session = {
+        ...appSession,
+        source: AgentVaultSessionSource.Token,
+        oauthTokenSessionId: null,
+        oauthSignInLastUsed: new Date("2026-02-28T00:00:00Z")
+      };
+      expect(deriveSessionStatus(session, now, signInCutoff)).toBe(AgentVaultSessionStatus.Active);
+    });
   });
 });
 

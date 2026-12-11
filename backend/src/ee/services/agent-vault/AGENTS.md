@@ -583,7 +583,9 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   (load-bearing: no proxy id is stored, and a URL can move to another project's proxy) and owned by the token's user.
   The proxy's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
   policy (`findSsoSessionRefusal`) to the token's user itself. Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
-  refresh. Never decode an OAuth JWT in Agent Vault.
+  refresh. The exception is Infisical Cloud's blocklist: a blocked user or org gets the 403 `AccountBlocked` or
+  `OrganizationBlocked`, which the proxy treats like the free plan limit (credentials dropped at once, the server's
+  message shown, service back within seconds once the block is lifted), so a block is never mistaken for an outage. Never decode an OAuth JWT in Agent Vault.
 - **The public URL is unique per org** with no DB constraint (the proxy has no org column; one named `orgId` would
   shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through `createProxy` / `updateProxy`, under
   `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findByMcpPublicUrlInOrgs`)
@@ -603,8 +605,9 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   points apps at Agent Vault's `/authorize` and at core's token endpoint, which issues and refreshes the tokens
   (`agent-vault-mcp-oauth-router.ts`). That `/authorize` looks nothing up, so it never says which URLs belong to a
   customer: it sends the query on to the approval page (same-origin), which reports a bad client, redirect URI or
-  missing PKCE itself, so the browser never shows raw JSON. A `code_challenge_method` other than S256 is refused by
-  the route schema before that.
+  missing PKCE itself. A `response_type` other than `code`, a `redirect_uri` that isn't a URL, or a
+  `code_challenge_method` other than S256 is refused by the route schema with a JSON error before that, as core's
+  `/api/v1/oauth/authorize` does; only a broken app sends one.
 - Root orgs only, and turning it on needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
@@ -1054,7 +1057,7 @@ see [OAuth variables](#oauth-variables).
   browser; only an OAuth variable's sign-in may be started by a machine identity. It is single use: a save validates it, then claims it by deleting the Redis
   record, and only the save whose delete removed it proceeds. A save that fails after the claim puts the exact
   stored value back with its remaining TTL, so it can be retried; nothing runs after commit.
-- **Resolve sends an OAuth token in the bearer shape** with `source: "app"`, so a proxy that predates OAuth
+- **Resolve sends an OAuth token in the bearer shape** with `source: "oauth"`, so a proxy that predates OAuth
   injects it unchanged. The header is always `Authorization: Bearer` (the MCP authorization spec), so an OAuth
   credential stores no header name or prefix and its input is `authorizationId`, `variable` (an OAuth variable's key), or, when members sign in, `memberProvidedFields` with an optional admin-entered `clientId`, `clientSecret` or `registration: "dynamic"`. Resolve refreshes a token that expires before the next poll; the proxy calls
   `credential-refresh` after an upstream 401. A failing provider never fails resolve for other services: it costs

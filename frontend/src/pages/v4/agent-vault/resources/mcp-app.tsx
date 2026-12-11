@@ -1,4 +1,3 @@
-import { Avatar } from "@infisical/cipher/ui/avatar";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NameLine } from "@infisical/cipher/ui/name-line";
@@ -7,19 +6,15 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import type { TAgentVaultMcpApp } from "@app/hooks/api/agentVault/types";
 
+import { ProviderIcon } from "../../components/provider-icon";
 import { providerMedia } from "../../components/provider-label";
 
 type TApp = Pick<TAgentVaultMcpApp, "name" | "host" | "key">;
 
-/** The app's logo when Infisical recognizes it, otherwise its initial, so a self-chosen name never gets a vendor's icon. */
+/** The app's logo when Infisical recognizes it, otherwise the generic MCP icon, so a self-chosen name never gets a vendor's icon. */
 export const McpAppMedia = ({ app, size = "sm" }: { app: TApp; size?: "sm" | "md" | "xl" }) =>
   (app.key ? providerMedia("mcp-app", app.key, size) : undefined) ?? (
-    <Avatar
-      size={size === "xl" ? "lg" : "sm"}
-      name={app.name}
-      initials={app.name.trim().charAt(0).toUpperCase()}
-      aria-hidden
-    />
+    <ProviderIcon icon="MCP.png" alt="" size={size} aria-hidden />
   );
 
 export const SelfReportedBadge = () => (

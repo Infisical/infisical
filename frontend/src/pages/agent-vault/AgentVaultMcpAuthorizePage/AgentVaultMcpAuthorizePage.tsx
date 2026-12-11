@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import axios from "axios";
 import { addSeconds, formatISO } from "date-fns";
 import {
@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Loader2,
   ShieldAlertIcon,
+  TriangleAlertIcon,
   XCircleIcon
 } from "lucide-react";
 
@@ -38,6 +39,10 @@ import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import {
+  mcpAuthorizeHrefWithOrg,
+  readMcpAuthorizeOauth
+} from "@app/helpers/agentVaultMcpAuthorize";
 import {
   AgentVaultMcpAuthorizationRefusal,
   AgentVaultMcpAvailability,
@@ -117,12 +122,20 @@ const ServiceRow = ({
     );
   } else if (needsSetup && canConnect) {
     action = (
-      <Button variant="outline" size="xs" isPending={isConnecting} onClick={onConnect}>
-        Connect
-      </Button>
+      <Badge variant="warning" asChild>
+        <button type="button" disabled={isConnecting} onClick={onConnect}>
+          {isConnecting ? <Loader2 className="animate-spin" /> : <TriangleAlertIcon />}
+          Requires Setup
+        </button>
+      </Badge>
     );
   } else if (needsSetup) {
-    action = <span className="shrink-0 text-xs text-warning">Requires your setup</span>;
+    action = (
+      <Badge variant="warning">
+        <TriangleAlertIcon />
+        Requires Setup
+      </Badge>
+    );
   }
 
   return (
@@ -142,10 +155,12 @@ export const AgentVaultMcpAuthorizePage = () => {
   });
   const navigate = useNavigate();
   const router = useRouter();
+  const location = useLocation();
+  const oauth = readMcpAuthorizeOauth(location);
   const { user } = useUser();
   const implicitProjectId = useImplicitProjectId();
 
-  const params = toAuthorizationRequestParams(search);
+  const params = toAuthorizationRequestParams({ ...oauth, orgId: search.orgId });
   const {
     data: request,
     error: requestError,
@@ -193,20 +208,20 @@ export const AgentVaultMcpAuthorizePage = () => {
   // Once the server has accepted the client and redirect URI, Deny can always send the user back to the app.
   const canDeny = Boolean(request) && !redirectingTo;
   const isPkceMissing =
-    !search.code_challenge ||
-    search.code_challenge.length < 43 ||
-    search.code_challenge_method !== "S256";
+    !oauth.code_challenge ||
+    oauth.code_challenge.length < 43 ||
+    oauth.code_challenge_method !== "S256";
   const refusal = request?.refusal ?? null;
   const appName = request ? mcpAppLabel(request.app) : "This app";
 
   const handleAllow = async () => {
-    if (!request?.organization || !request.project || !params || !search.code_challenge) return;
+    if (!request?.organization || !request.project || !params || !oauth.code_challenge) return;
     try {
       const { callbackUrl } = await createAuthorization.mutateAsync({
         clientId: params.clientId,
         redirectUri: params.redirectUri,
-        state: search.state,
-        codeChallenge: search.code_challenge,
+        state: oauth.state,
+        codeChallenge: oauth.code_challenge,
         codeChallengeMethod: "S256",
         scope: params.scope,
         resource: params.resource,
@@ -226,7 +241,7 @@ export const AgentVaultMcpAuthorizePage = () => {
       const { callbackUrl } = await denyAuthorization.mutateAsync({
         clientId: params.clientId,
         redirectUri: params.redirectUri,
-        state: search.state
+        state: oauth.state
       });
       setRedirectingTo("deny");
       window.location.replace(callbackUrl);
@@ -255,13 +270,8 @@ export const AgentVaultMcpAuthorizePage = () => {
     navigate({ to: "/login/select-organization", search: { org_id: organization.id } });
   };
 
-  const handleChooseOrganization = (organization: TAgentVaultMcpOrgRef) => {
-    navigate({
-      to: "/agent-vault/mcp/authorize",
-      search: { ...search, orgId: organization.id },
-      replace: true
-    });
-  };
+  const handleChooseOrganization = (organization: TAgentVaultMcpOrgRef) =>
+    router.history.replace(mcpAuthorizeHrefWithOrg(location, organization.id));
 
   if (redirectingTo) {
     return (
@@ -393,6 +403,7 @@ export const AgentVaultMcpAuthorizePage = () => {
         Number(needsMemberSetup(b)) - Number(needsMemberSetup(a)) || a.name.localeCompare(b.name)
     );
     const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
+    const servicesNeedingSetup = services.filter(needsMemberSetup);
     const isSwitch =
       refusal?.code === AgentVaultMcpAuthorizationRefusal.SwitchOrg ||
       refusal?.code === AgentVaultMcpAuthorizationRefusal.SubOrg;
@@ -484,6 +495,13 @@ export const AgentVaultMcpAuthorizePage = () => {
               <p className="text-sm text-label">
                 No MCP services yet. Once your access bundles include one, {appName} can use it
                 without connecting again.
+              </p>
+            )}
+            {servicesNeedingSetup.length > 0 && (
+              <p className="text-xs text-accent">
+                {servicesNeedingSetup.length === 1
+                  ? `You can allow now. ${appName} can use ${servicesNeedingSetup[0].name} once you set it up.`
+                  : `You can allow now. ${appName} can use these services once you set them up.`}
               </p>
             )}
             {services.length > 0 && (
