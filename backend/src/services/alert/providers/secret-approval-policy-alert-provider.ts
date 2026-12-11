@@ -148,10 +148,10 @@ const secretApprovalPolicyAlertProviderFactory = (
     resourceId,
     actor
   }: TAlertPermissionInput): Promise<void> => {
-    if (!projectId || !resourceId) {
-      throw new BadRequestError({
-        message: `${config.policyLabel} alerts require a project ID and a ${config.policyLabel.toLowerCase()} ID`
-      });
+    // No resourceId is a channel test from the Add policy wizard, before the policy exists. The alert service
+    // still refuses to create one without a policy, since this provider doesn't support scope-wide alerts.
+    if (!projectId) {
+      throw new BadRequestError({ message: `${config.policyLabel} alerts require a project ID` });
     }
 
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });

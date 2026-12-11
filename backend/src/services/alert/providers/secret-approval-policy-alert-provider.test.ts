@@ -102,6 +102,19 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
     await expect(provider.assertPermission({ ...input, action: AlertPermissionAction.Create })).rejects.toThrow();
   });
 
+  test("checks a channel test for a policy not created yet against the project alone", async () => {
+    const input = { orgId: "org-1", projectId: "proj-1", resourceId: null, action: AlertPermissionAction.Edit };
+
+    await expect(
+      secretAccessPolicyAlertProviderFactory(buildDeps()).assertPermission({ ...input, actor: {} as never })
+    ).resolves.toBeUndefined();
+    await expect(
+      secretAccessPolicyAlertProviderFactory(
+        buildDeps([{ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval }])
+      ).assertPermission({ ...input, actor: {} as never })
+    ).rejects.toThrow();
+  });
+
   test("refuses a policy outside the alert's project", async () => {
     await expect(
       secretAccessPolicyAlertProviderFactory(buildDeps()).assertResourceInScope({

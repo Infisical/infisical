@@ -297,6 +297,8 @@ const ReviewDetail = ({ label, children }: { label: string; children: ReactNode 
   </Detail>
 );
 
+const onOff = (on?: boolean) => (on ? "On" : "Off");
+
 type Props = {
   isOpen?: boolean;
   initialPolicyType?: PolicyType;
@@ -569,26 +571,14 @@ const Form = ({
     policyType: PolicyType,
     alerts: TPolicyAlertForm[]
   ) => {
-    let savedCount = 0;
     try {
       for (const alert of alerts) {
-        const request = saveAlert(policyId, policyType, alert);
-        if (request) {
-          // One at a time, so a channel the server refuses is reported once rather than once per event.
-          // eslint-disable-next-line no-await-in-loop
-          await request;
-          savedCount += 1;
-        }
+        // One at a time, so a channel the server refuses is reported once rather than once per event.
+        // eslint-disable-next-line no-await-in-loop
+        await saveAlert(policyId, policyType, alert);
       }
     } catch {
-      let text =
-        "The policy was saved, but some of its alerts weren't. Try again from Edit Policy.";
-      if (!isEditMode) {
-        text = savedCount
-          ? "The policy was created, but some of its alerts weren't saved. You can add them from Edit Policy."
-          : "The policy was created, but its alerts weren't. You can add them from Edit Policy.";
-      }
-      createNotification({ type: "error", text });
+      // The policy is already saved, so the sheet still closes; the global mutation toast says why the alert failed.
     }
   };
 
@@ -1839,6 +1829,50 @@ const Form = ({
                         {watch(`sequenceApprovers.${index}.approvals`)})
                       </ReviewDetail>
                     ))}
+                </ReviewGroup>
+                <ReviewGroup title="Settings">
+                  {isAccessPolicyType && (
+                    <>
+                      <ReviewDetail label="Max. Time Period">
+                        {watch("maxTimePeriod") || "Permanent"}
+                      </ReviewDetail>
+                      <ReviewDetail label="Request Expiration">
+                        {watch("requestExpirationTime") || "Never"}
+                      </ReviewDetail>
+                      <ReviewDetail label="Require Justification">
+                        {onOff(watch("requireJustification"))}
+                      </ReviewDetail>
+                    </>
+                  )}
+                  {!isDelegatedMode && (
+                    <>
+                      <ReviewDetail label="Self Approvals">
+                        {onOff(allowedSelfApprovals)}
+                      </ReviewDetail>
+                      {!isAccessPolicyType && (
+                        <>
+                          <ReviewDetail label="Require Approval for Imported Secrets">
+                            {onOff(watch("enforceOnSecretImports"))}
+                          </ReviewDetail>
+                          <ReviewDetail label="Bypass Approval for Machine Identities">
+                            {onOff(watch("bypassForMachineIdentities"))}
+                          </ReviewDetail>
+                        </>
+                      )}
+                      <ReviewDetail label="Bypass Approvals">
+                        {onOff(enforcementLevel === EnforcementLevel.Soft)}
+                      </ReviewDetail>
+                      {enforcementLevel === EnforcementLevel.Soft && (
+                        <ReviewDetail label="Bypassers">
+                          {selectedPolicyBypassers.map(getApproverOptionLabel).join(", ") ||
+                            "Not selected"}
+                        </ReviewDetail>
+                      )}
+                      {!isAccessPolicyType && (
+                        <ReviewDetail label="Auto-Approval">{onOff(isAutoApprovalOn)}</ReviewDetail>
+                      )}
+                    </>
+                  )}
                 </ReviewGroup>
                 <ReviewGroup title="Alerts">
                   {reviewAlerts.length ? (

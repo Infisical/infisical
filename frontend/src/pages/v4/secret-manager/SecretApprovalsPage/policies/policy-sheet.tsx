@@ -1048,7 +1048,8 @@ const PolicyForm = ({
   };
 
   // Edit opens every step without validating it, so the primary button saves only on the last step and this one
-  // saves from the others; save checks every step and goes to the first that fails.
+  // saves from the others; save checks every step and goes to the first that fails. MultiStep locks the sheet only
+  // while its own final button saves, so while this one saves the sheet ignores close and blocks the final button.
   const saveFromAnyStep = isEdit && section < wizardSteps.length - 1 && (
     <Button
       type="button"
@@ -1057,8 +1058,11 @@ const PolicyForm = ({
       loading={saving}
       onClick={async () => {
         setSaving(true);
-        await save();
-        setSaving(false);
+        try {
+          await save();
+        } finally {
+          setSaving(false);
+        }
       }}
     >
       Save changes
@@ -1074,7 +1078,7 @@ const PolicyForm = ({
         navigable
         open={open}
         onOpenChange={(next) => {
-          if (!completed.current) onOpenChange(next);
+          if (!completed.current && !saving) onOpenChange(next);
         }}
         step={section}
         onStepChange={setSection}
@@ -1082,7 +1086,11 @@ const PolicyForm = ({
         completeLabel={isEdit ? "Save changes" : "Add policy"}
         onComplete={save}
         footerStart={saveFromAnyStep}
-        steps={isEdit ? wizardSteps.map((step) => ({ ...step, validate: undefined })) : wizardSteps}
+        steps={wizardSteps.map((step) => ({
+          ...step,
+          ...(isEdit && { validate: undefined }),
+          ...(saving && { disabledReason: "Saving changes" })
+        }))}
       />
     </FormProvider>
   );

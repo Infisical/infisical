@@ -984,14 +984,17 @@ export const secretAccessApprovalRequestServiceFactory = ({
       return;
     }
 
-    await eventEmitter.emit([
-      buildSecretAccessRequestEvent(
-        request.status === ApprovalRequestStatus.Approved
-          ? SecretAccessRequestEvent.Approved
-          : SecretAccessRequestEvent.Denied,
-        { ...request, policyId: request.policyId }
-      )
-    ]);
+    // A failed alert event must not cost the webhook below, which predates alerts.
+    await eventEmitter
+      .emit([
+        buildSecretAccessRequestEvent(
+          request.status === ApprovalRequestStatus.Approved
+            ? SecretAccessRequestEvent.Approved
+            : SecretAccessRequestEvent.Denied,
+          { ...request, policyId: request.policyId }
+        )
+      ])
+      .catch((error) => logger.error(error, `Failed to emit access request alert event [requestId=${requestId}]`));
 
     const [policy, project, requestedByUser] = await Promise.all([
       $findPolicyById(request.policyId, "The policy associated with this access request has been deleted."),

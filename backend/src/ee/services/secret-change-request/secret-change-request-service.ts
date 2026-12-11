@@ -726,6 +726,10 @@ export const secretChangeRequestServiceFactory = ({
       const $isFullyApproved = async () =>
         !$findUnmetStep(await approvalRequestDAL.findStepsByRequestId(locked.id, tx), eligibleByStepId);
       const wasFullyApproved = Boolean(locked.autoApprovedAt) || (await $isFullyApproved());
+      const previous = await approvalRequestApprovalsDAL.findOne(
+        { stepId: currentStep.id, approverUserId: actor.principal.id },
+        tx
+      );
 
       const upserted = await upsertApprovalRequestStepDecision(
         { stepId: currentStep.id, approverUserId: actor.principal.id, decision, comment },
@@ -739,7 +743,10 @@ export const secretChangeRequestServiceFactory = ({
 
       const request = { ...locked, policyId: policy.id };
       if (decision === ApprovalRequestApprovalDecision.Rejected) {
-        await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Rejected, request)], tx);
+        // Rejecting again, such as to change the comment, is not a new rejection.
+        if (previous?.decision !== ApprovalRequestApprovalDecision.Rejected) {
+          await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Rejected, request)], tx);
+        }
       } else if (!wasFullyApproved && (await $isFullyApproved())) {
         await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Approved, request)], tx);
       }

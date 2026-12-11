@@ -743,6 +743,27 @@ describe("secretChangeRequest reviewApproval", () => {
     ]);
   });
 
+  test("emits rejected again only when the reviewer's previous decision was not a rejection", async () => {
+    const reRejecting = buildService();
+    reRejecting.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
+      id: "approval-9",
+      decision: ApprovalRequestApprovalDecision.Rejected
+    });
+    await review(reRejecting.service, { status: ApprovalStatus.REJECTED, comment: "fix the typo first" });
+
+    const changingMind = buildService();
+    changingMind.deps.approvalRequestApprovalsDAL.findOne.mockResolvedValue({
+      id: "approval-9",
+      decision: ApprovalRequestApprovalDecision.Approved
+    });
+    await review(changingMind.service, { status: ApprovalStatus.REJECTED });
+
+    expect(reRejecting.deps.eventEmitter.emit).not.toHaveBeenCalled();
+    expect(changingMind.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [[{ type: SecretChangeRequestEvent.Rejected }], OWN_TX]
+    ]);
+  });
+
   test("lets a project admin, the committer and a group member review", async () => {
     const { service, deps, hasRole } = buildService();
 

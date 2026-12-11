@@ -9,6 +9,10 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 
 import {
+  ProjectPermissionActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
+import {
   ALERT_EVENT_TYPE_DESCRIPTIONS,
   ALERT_RESOURCE_EVENT_TYPES,
   ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES,
@@ -19,6 +23,7 @@ import {
 } from "@app/hooks/api/alerts/types";
 import { toChannelForm, toChannelInput } from "@app/hooks/api/alerts/utils";
 
+import { useProjectPermission } from "../../../access/permissions";
 import { toast } from "../../../access/toast";
 import { ChannelsStep } from "../../../cert-manager/SettingsPage/alert-channels";
 import { useAlertMembers } from "../../../cert-manager/SettingsPage/alert-members";
@@ -137,10 +142,16 @@ export const usePolicyAlerts = ({
     { resourceType, resourceId: policyId, projectId },
     { enabled: Boolean(policyId) }
   );
+  const { permission } = useProjectPermission(projectId);
+  const canEdit = permission.can(
+    ProjectPermissionActions.Edit,
+    ProjectPermissionSub.SecretApproval
+  );
   const [baseline, setBaseline] = useState<EventDrafts>();
   const [drafts, setDrafts] = useState<EventDrafts>({});
   const [errors, setErrors] = useState<Partial<Record<AlertEventType, TFieldErrors>>>({});
-  if (policyId && savedAlerts.data && !baseline) {
+  // A cached list can predate another admin's change, and saving on top of it would undo that change.
+  if (policyId && savedAlerts.isFetchedAfterMount && savedAlerts.data && !baseline) {
     const seeded = toDrafts(savedAlerts.data);
     setBaseline(seeded);
     setDrafts(seeded);
@@ -222,6 +233,13 @@ export const usePolicyAlerts = ({
   };
 
   const fields = () => {
+    if (!canEdit)
+      return (
+        <SmallText muted>
+          You can&apos;t set up alerts for this policy. That needs permission to edit approval
+          policies. Ask a project admin to add them.
+        </SmallText>
+      );
     if (policyId && savedAlerts.error)
       return (
         <Alert tone="bad" title="Couldn't load this policy's alerts">
