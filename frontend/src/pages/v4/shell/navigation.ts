@@ -580,23 +580,6 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
     ]
   },
   {
-    label: "Infrastructure",
-    items: [
-      {
-        id: "proxies",
-        label: "Proxies",
-        icon: "server",
-        path: `${base}/proxies`
-      },
-      {
-        id: "mcp-gateways",
-        label: "MCP gateways",
-        icon: "globe",
-        path: `${base}/mcp-gateways`
-      }
-    ]
-  },
-  {
     label: "Administration",
     items: [
       {
@@ -632,6 +615,26 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
             icon: "book",
             path: `${base}/skills`,
             search: allResourcesSearch
+          }
+        ]
+      },
+      {
+        id: "infrastructure",
+        label: "Infrastructure",
+        icon: "network",
+        path: `${base}/proxies`,
+        children: [
+          {
+            id: "proxies",
+            label: "Proxies",
+            icon: "server",
+            path: `${base}/proxies`
+          },
+          {
+            id: "mcp-gateways",
+            label: "MCP gateways",
+            icon: "globe",
+            path: `${base}/mcp-gateways`
           }
         ]
       },
