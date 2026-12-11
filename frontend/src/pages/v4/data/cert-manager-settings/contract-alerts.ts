@@ -17,7 +17,7 @@ import type { V4Mutation, V4QueryResult } from "../contract";
 export type CertManagerAlertsAdapter = {
   useAlerts: (
     dto: TListAlertsDTO,
-    options?: { enabled?: boolean }
+    options?: { enabled?: boolean; refetchOnMount?: "always" }
   ) => V4QueryResult<TAlert[]> & { isFetchedAfterMount: boolean };
   useCreateAlert: V4Mutation<TCreateAlertDTO, TAlert>;
   useUpdateAlert: V4Mutation<TUpdateAlertDTO, TAlert>;

@@ -140,7 +140,7 @@ export const usePolicyAlerts = ({
   const updateAlert = settings.useUpdateAlert();
   const savedAlerts = settings.useAlerts(
     { resourceType, resourceId: policyId, projectId },
-    { enabled: Boolean(policyId) }
+    { enabled: Boolean(policyId), refetchOnMount: "always" }
   );
   const { permission } = useProjectPermission(projectId);
   const canEdit = permission.can(
@@ -150,7 +150,8 @@ export const usePolicyAlerts = ({
   const [baseline, setBaseline] = useState<EventDrafts>();
   const [drafts, setDrafts] = useState<EventDrafts>({});
   const [errors, setErrors] = useState<Partial<Record<AlertEventType, TFieldErrors>>>({});
-  // A cached list can predate another admin's change, and saving on top of it would undo that change.
+  // A cached list can predate another admin's change, and saving on top of it would undo that change, so the
+  // query refetches on every open and the snapshot waits for that fetch.
   if (policyId && savedAlerts.isFetchedAfterMount && savedAlerts.data && !baseline) {
     const seeded = toDrafts(savedAlerts.data);
     setBaseline(seeded);
