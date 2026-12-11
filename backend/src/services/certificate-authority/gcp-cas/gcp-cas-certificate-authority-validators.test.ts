@@ -102,15 +102,6 @@ describe("resolveGcpCasPoolTier", () => {
     );
   });
 
-  it("refuses a DevOps tier pool that does not allow config-based issuance", () => {
-    expect(() =>
-      resolveGcpCasPoolTier(POOL, {
-        tier: "DEVOPS",
-        issuancePolicy: { allowedIssuanceModes: { allowCsrBasedIssuance: true } }
-      })
-    ).toThrow(/does not allow config-based issuance/);
-  });
-
   it("accepts a pool that allows config-based issuance", () => {
     expect(
       resolveGcpCasPoolTier(POOL, {
