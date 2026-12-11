@@ -405,14 +405,6 @@ export const buildGcpCasSubjectAltNames = (
     return { ...sans, [field]: [...(sans[field] ?? []), san.value] };
   }, {});
 
-const toStandardUsage = <T>(toStandard: (usage: string) => T, usage: string, label: string) => {
-  try {
-    return toStandard(usage);
-  } catch {
-    throw new BadRequestError({ message: `Unknown ${label} '${usage}'.` });
-  }
-};
-
 const oidToObjectIdPath = (oid: string) => oid.split(".").map((arc) => Number(arc));
 
 export type TGcpCasKeyUsage = {
@@ -430,15 +422,10 @@ export const buildGcpCasKeyUsage = ({
   extendedKeyUsages: string[];
 }): TGcpCasKeyUsage | undefined => {
   const baseKeyUsage = Object.fromEntries(
-    keyUsages.map((usage) => [
-      GCP_CAS_KEY_USAGE_OPTION[toStandardUsage(mapLegacyKeyUsageToStandard, usage, "key usage")],
-      true as const
-    ])
+    keyUsages.map((usage) => [GCP_CAS_KEY_USAGE_OPTION[mapLegacyKeyUsageToStandard(usage)], true as const])
   );
 
-  const standardExtendedKeyUsages = extendedKeyUsages.map((usage) =>
-    toStandardUsage(mapLegacyExtendedKeyUsageToStandard, usage, "extended key usage")
-  );
+  const standardExtendedKeyUsages = extendedKeyUsages.map(mapLegacyExtendedKeyUsageToStandard);
   const extendedKeyUsage = Object.fromEntries(
     standardExtendedKeyUsages.flatMap((usage) => {
       const option = GCP_CAS_EXTENDED_KEY_USAGE_OPTION[usage];

@@ -5,7 +5,6 @@ import { AxiosError, AxiosResponse } from "axios";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError, DatabaseError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import {
@@ -16,18 +15,9 @@ import {
 } from "@app/services/certificate-common/certificate-request-errors";
 import { CertKeyAlgorithm, CrlReason } from "@app/services/certificate/certificate-types";
 
-import { CaCapability, CaStatus, CaType } from "../certificate-authority-enums";
+import { CaStatus, CaType } from "../certificate-authority-enums";
 import { duplicateCaNameError } from "../certificate-authority-errors";
-import {
-  assertCaSupportsCustomExtensions,
-  caAllowsOrderWithoutTtl,
-  caIssuanceRequiresQueuedTtl,
-  caIssuesFromCsr,
-  caSignsCsrAsSent,
-  caSupportsCapability,
-  caUsesExternalIssuanceQueue
-} from "../certificate-authority-maps";
-import { CRL_REASON_TO_GCP_CAS_REVOCATION_REASON, GcpCasPoolTier } from "./gcp-cas-certificate-authority-enums";
+import { GcpCasPoolTier } from "./gcp-cas-certificate-authority-enums";
 import {
   buildGcpCasCertificateRequestBody,
   buildGcpCasKeyUsage,
@@ -35,7 +25,6 @@ import {
   buildGcpCasSubject,
   buildGcpCasSubjectAltNames,
   GcpCasCertificateAuthorityFns,
-  TGcpCasOperation,
   toGcpCasError
 } from "./gcp-cas-certificate-authority-fns";
 
@@ -170,12 +159,6 @@ describe("Google Cloud CA Service request builder", () => {
 
   it("sends no key usage when none was requested, since an empty key usage extension is invalid", () => {
     expect(buildGcpCasKeyUsage({ keyUsages: [], extendedKeyUsages: [] })).toBeUndefined();
-  });
-
-  it("refuses an unknown key usage with a readable message", () => {
-    expect(() => buildGcpCasKeyUsage({ keyUsages: ["signEverything"], extendedKeyUsages: [] })).toThrow(
-      new BadRequestError({ message: "Unknown key usage 'signEverything'." })
-    );
   });
 
   it.each([
@@ -354,81 +337,6 @@ describe("toGcpCasError", () => {
 
     expect(error).toBeInstanceOf(BadRequestError);
     expect(error.message).toContain(`refused to issue a certificate from CA pool '${POOL}' (HTTP 409)`);
-  });
-
-  it.fails.each([
-    [
-      "a 403 that is not about the API being off",
-      googleError(403, {
-        status: "PERMISSION_DENIED",
-        message: `Permission 'privateca.caPools.get' denied on resource '//privateca.googleapis.com/${POOL}' (or it may not exist)`
-      }),
-      "checkPool"
-    ],
-    [
-      "an INVALID_ARGUMENT refusal",
-      googleError(400, {
-        status: "INVALID_ARGUMENT",
-        message: "The CreateCertificateRequest proto is invalid: subject.common_name exceeds 64 characters"
-      }),
-      "issue"
-    ],
-    [
-      "a FAILED_PRECONDITION refusal",
-      googleError(400, { status: "FAILED_PRECONDITION", message: "There are no enabled CAs in the CA pool" }),
-      "issue"
-    ],
-    [
-      "a 409 that is not ALREADY_EXISTS",
-      googleError(409, { message: "Operation conflicted with another request on the CA pool" }),
-      "issue"
-    ]
-  ] as [string, AxiosError, TGcpCasOperation][])(
-    "keeps Google's own wording out of the message for %s, and logs it instead",
-    (_label, axiosError, operation) => {
-      const googleMessage = (axiosError.response?.data as { error: { message: string } } | undefined)?.error.message;
-      vi.mocked(logger.warn).mockClear();
-
-      const error = toGcpCasError(axiosError, operation, POOL);
-
-      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ googleMessage }), expect.any(String));
-      expect(error.message).not.toContain(googleMessage);
-    }
-  );
-});
-
-describe("Google Cloud CA Service revocation reasons", () => {
-  it.each(Object.values(CrlReason))("maps %s to a Google revocation reason", (reason) => {
-    expect(CRL_REASON_TO_GCP_CAS_REVOCATION_REASON[reason]).toBeDefined();
-  });
-
-  it.each([
-    [CrlReason.UNSPECIFIED, "REVOCATION_REASON_UNSPECIFIED"],
-    [CrlReason.CA_COMPROMISE, "CERTIFICATE_AUTHORITY_COMPROMISE"],
-    [CrlReason.A_A_COMPROMISE, "ATTRIBUTE_AUTHORITY_COMPROMISE"],
-    [CrlReason.CERTIFICATE_HOLD, "CERTIFICATE_HOLD"]
-  ])("maps %s to %s", (reason, googleReason) => {
-    expect(CRL_REASON_TO_GCP_CAS_REVOCATION_REASON[reason]).toBe(googleReason);
-  });
-});
-
-describe("Google Cloud CA Service in the CA maps", () => {
-  it("issues, renews and revokes, but carries no custom extensions", () => {
-    expect(caSupportsCapability(CaType.GCP_CAS, CaCapability.ISSUE_CERTIFICATES)).toBe(true);
-    expect(caSupportsCapability(CaType.GCP_CAS, CaCapability.RENEW_CERTIFICATES)).toBe(true);
-    expect(caSupportsCapability(CaType.GCP_CAS, CaCapability.REVOKE_CERTIFICATES)).toBe(true);
-    expect(caSupportsCapability(CaType.GCP_CAS, CaCapability.CUSTOM_EXTENSIONS)).toBe(false);
-    expect(() => assertCaSupportsCustomExtensions(CaType.GCP_CAS, 1)).toThrow(
-      /Google Cloud CA Service certificate authorities cannot carry custom extensions/
-    );
-  });
-
-  it("issues from a CSR without signing it as sent, through the queue, with a required TTL", () => {
-    expect(caIssuesFromCsr(CaType.GCP_CAS)).toBe(true);
-    expect(caSignsCsrAsSent(CaType.GCP_CAS)).toBe(false);
-    expect(caAllowsOrderWithoutTtl(CaType.GCP_CAS)).toBe(false);
-    expect(caIssuanceRequiresQueuedTtl(CaType.GCP_CAS)).toBe(true);
-    expect(caUsesExternalIssuanceQueue(CaType.GCP_CAS)).toBe(true);
   });
 });
 

@@ -71,10 +71,6 @@ type CAService struct {
 	DisabledProjects []string `json:"disabledProjects,omitempty"`
 	// FailCreates answers the next certificates.create calls with an error.
 	FailCreates *GCPCASFailure `json:"failCreates,omitempty"`
-	// RevokeRevokedSucceeds answers a revoke of a revoked certificate with the
-	// certificate as it stands instead of FAILED_PRECONDITION. Google does not document
-	// which of the two it does.
-	RevokeRevokedSucceeds bool `json:"revokeRevokedSucceeds,omitempty"`
 	// RequestIDsExpire makes every call arrive after Google's request ID window, about an
 	// hour: a repeated requestId is a new request, not a replay of the first answer.
 	RequestIDsExpire bool `json:"requestIdsExpire,omitempty"`
@@ -83,11 +79,10 @@ type CAService struct {
 	mux     *http.ServeMux
 	events  fakenet.Emitter
 	signers map[string]*casSigner
-	// created and revoked are what a call with a requestId answered, so a retry with the
-	// same id gets the first answer rather than a second certificate or revocation. A
-	// DevOps pool's creates are the exception.
+	// created is what a create with a requestId answered, so a retry with the same id
+	// gets the first answer rather than a second certificate. A DevOps pool's creates
+	// are the exception.
 	created map[string]*GCPCASCertificate
-	revoked map[string]*GCPCASCertificate
 }
 
 // GCPCaPool is a CA pool as a test seeds it: Google's fields, plus the state of the one
@@ -99,23 +94,17 @@ type GCPCaPool struct {
 
 	// CAState is the pool's CA's state; only ENABLED issues. Defaults to ENABLED.
 	CAState string `json:"caState,omitempty"`
-	// RootOnly makes the pool's CA a root that issues straight to leaves, so Google
-	// returns a chain of one. Otherwise it is an issuing CA under a root, a chain of two.
-	RootOnly bool `json:"rootOnly,omitempty"`
-	// CertificateAuthority is the CA's resource name, and CACertificates its chain from
-	// itself to the root. The fake sets both when the pool is seeded.
-	CertificateAuthority string   `json:"certificateAuthority,omitempty"`
-	CACertificates       []string `json:"caCertificates,omitempty"`
+	// CACertificates is the pool's CA's chain from itself to the root. The fake sets it
+	// when the pool is seeded.
+	CACertificates []string `json:"caCertificates,omitempty"`
 }
 
 // GCPIssuancePolicy is the part of a pool's issuance policy the fake enforces.
 type GCPIssuancePolicy struct {
 	// MaximumLifetime is a duration such as "86400s". A longer lifetime is shortened to
 	// it silently, as Google does.
-	MaximumLifetime      string                  `json:"maximumLifetime,omitempty"`
-	AllowedIssuanceModes *GCPIssuanceModes       `json:"allowedIssuanceModes,omitempty"`
-	IdentityConstraints  *GCPIdentityConstraints `json:"identityConstraints,omitempty"`
-	BaselineValues       *GCPX509Parameters      `json:"baselineValues,omitempty"`
+	MaximumLifetime      string            `json:"maximumLifetime,omitempty"`
+	AllowedIssuanceModes *GCPIssuanceModes `json:"allowedIssuanceModes,omitempty"`
 }
 
 // GCPIssuanceModes says which of the two request modes a pool accepts once set.
@@ -124,18 +113,11 @@ type GCPIssuanceModes struct {
 	AllowConfigBasedIssuance bool `json:"allowConfigBasedIssuance,omitempty"`
 }
 
-// GCPIdentityConstraints discard the requested subject or SANs when passthrough is off.
-type GCPIdentityConstraints struct {
-	AllowSubjectPassthrough         bool `json:"allowSubjectPassthrough,omitempty"`
-	AllowSubjectAltNamesPassthrough bool `json:"allowSubjectAltNamesPassthrough,omitempty"`
-}
-
 // GCPCertificateConfig is a config mode request: the identity and key to certify.
 type GCPCertificateConfig struct {
 	SubjectConfig *GCPSubjectConfig  `json:"subjectConfig,omitempty"`
 	PublicKey     *GCPPublicKey      `json:"publicKey,omitempty"`
 	X509Config    *GCPX509Parameters `json:"x509Config,omitempty"`
-	SubjectKeyID  json.RawMessage    `json:"subjectKeyId,omitempty"`
 }
 
 type GCPSubjectConfig struct {
@@ -144,23 +126,19 @@ type GCPSubjectConfig struct {
 }
 
 type GCPSubject struct {
-	CommonName         string          `json:"commonName,omitempty"`
-	CountryCode        string          `json:"countryCode,omitempty"`
-	Organization       string          `json:"organization,omitempty"`
-	OrganizationalUnit string          `json:"organizationalUnit,omitempty"`
-	Locality           string          `json:"locality,omitempty"`
-	Province           string          `json:"province,omitempty"`
-	StreetAddress      string          `json:"streetAddress,omitempty"`
-	PostalCode         string          `json:"postalCode,omitempty"`
-	RdnSequence        json.RawMessage `json:"rdnSequence,omitempty"`
+	CommonName         string `json:"commonName,omitempty"`
+	CountryCode        string `json:"countryCode,omitempty"`
+	Organization       string `json:"organization,omitempty"`
+	OrganizationalUnit string `json:"organizationalUnit,omitempty"`
+	Locality           string `json:"locality,omitempty"`
+	Province           string `json:"province,omitempty"`
 }
 
 type GCPSubjectAltNames struct {
-	DNSNames       []string        `json:"dnsNames,omitempty"`
-	URIs           []string        `json:"uris,omitempty"`
-	EmailAddresses []string        `json:"emailAddresses,omitempty"`
-	IPAddresses    []string        `json:"ipAddresses,omitempty"`
-	CustomSans     json.RawMessage `json:"customSans,omitempty"`
+	DNSNames       []string `json:"dnsNames,omitempty"`
+	URIs           []string `json:"uris,omitempty"`
+	EmailAddresses []string `json:"emailAddresses,omitempty"`
+	IPAddresses    []string `json:"ipAddresses,omitempty"`
 }
 
 // GCPPublicKey is a public key; Key is the PEM text, base64 encoded as JSON bytes are.
@@ -170,12 +148,8 @@ type GCPPublicKey struct {
 }
 
 type GCPX509Parameters struct {
-	KeyUsage             *GCPKeyUsage       `json:"keyUsage,omitempty"`
-	CaOptions            *GCPCaOptions      `json:"caOptions,omitempty"`
-	AdditionalExtensions []GCPX509Extension `json:"additionalExtensions,omitempty"`
-	PolicyIDs            json.RawMessage    `json:"policyIds,omitempty"`
-	AiaOcspServers       json.RawMessage    `json:"aiaOcspServers,omitempty"`
-	NameConstraints      json.RawMessage    `json:"nameConstraints,omitempty"`
+	KeyUsage  *GCPKeyUsage  `json:"keyUsage,omitempty"`
+	CaOptions *GCPCaOptions `json:"caOptions,omitempty"`
 }
 
 type GCPKeyUsage struct {
@@ -210,49 +184,19 @@ type GCPObjectID struct {
 }
 
 type GCPCaOptions struct {
-	IsCa                *bool `json:"isCa,omitempty"`
-	MaxIssuerPathLength *int  `json:"maxIssuerPathLength,omitempty"`
-}
-
-// GCPX509Extension is a custom extension; Value is base64 DER.
-type GCPX509Extension struct {
-	ObjectID GCPObjectID `json:"objectId"`
-	Critical bool        `json:"critical,omitempty"`
-	Value    string      `json:"value"`
+	IsCa *bool `json:"isCa,omitempty"`
 }
 
 // GCPCASCertificate is a certificate as the API returns it.
 type GCPCASCertificate struct {
-	Name                       string                     `json:"name"`
-	IssuerCertificateAuthority string                     `json:"issuerCertificateAuthority,omitempty"`
-	Lifetime                   string                     `json:"lifetime"`
-	SubjectMode                string                     `json:"subjectMode,omitempty"`
-	Config                     *GCPCertificateConfig      `json:"config,omitempty"`
-	PemCsr                     string                     `json:"pemCsr,omitempty"`
-	PemCertificate             string                     `json:"pemCertificate,omitempty"`
-	PemCertificateChain        []string                   `json:"pemCertificateChain,omitempty"`
-	CertificateDescription     *GCPCertificateDescription `json:"certificateDescription,omitempty"`
-	RevocationDetails          *GCPRevocationDetails      `json:"revocationDetails,omitempty"`
-	Labels                     map[string]string          `json:"labels,omitempty"`
-	CreateTime                 string                     `json:"createTime"`
-	UpdateTime                 string                     `json:"updateTime"`
-}
-
-type GCPCertificateDescription struct {
-	SubjectDescription GCPSubjectDescription `json:"subjectDescription"`
-	PublicKey          GCPPublicKey          `json:"publicKey"`
-	CertFingerprint    struct {
-		Sha256Hash string `json:"sha256Hash"`
-	} `json:"certFingerprint"`
-}
-
-type GCPSubjectDescription struct {
-	Subject         GCPSubject         `json:"subject"`
-	SubjectAltName  GCPSubjectAltNames `json:"subjectAltName"`
-	HexSerialNumber string             `json:"hexSerialNumber"`
-	Lifetime        string             `json:"lifetime"`
-	NotBeforeTime   string             `json:"notBeforeTime"`
-	NotAfterTime    string             `json:"notAfterTime"`
+	Name                string                `json:"name"`
+	Lifetime            string                `json:"lifetime"`
+	Config              *GCPCertificateConfig `json:"config,omitempty"`
+	PemCertificate      string                `json:"pemCertificate,omitempty"`
+	PemCertificateChain []string              `json:"pemCertificateChain,omitempty"`
+	RevocationDetails   *GCPRevocationDetails `json:"revocationDetails,omitempty"`
+	CreateTime          string                `json:"createTime"`
+	UpdateTime          string                `json:"updateTime"`
 }
 
 type GCPRevocationDetails struct {
@@ -265,12 +209,10 @@ type GCPCASCreateCall struct {
 	Parent        string `json:"parent"`
 	CertificateID string `json:"certificateId,omitempty"`
 	RequestID     string `json:"requestId,omitempty"`
-	ValidateOnly  bool   `json:"validateOnly,omitempty"`
-	// Mode is "config", "pemCsr", "both" or "none", by which of the two the body set.
+	// Mode is "config" when the body set a config, or "none".
 	Mode     string                `json:"mode"`
 	Lifetime string                `json:"lifetime,omitempty"`
 	Config   *GCPCertificateConfig `json:"config,omitempty"`
-	PemCsr   string                `json:"pemCsr,omitempty"`
 	// Status is what the call was answered with, and Certificate the name it returned.
 	Status      int    `json:"status"`
 	Certificate string `json:"certificate,omitempty"`
@@ -365,11 +307,6 @@ func FailGCPCertificateCreates(f GCPCASFailure) any {
 	return map[string]any{"failCreates": f}
 }
 
-// RevokeRevokedGCPCertificateSucceeds answers a second revoke with the certificate.
-func RevokeRevokedGCPCertificateSucceeds() any {
-	return map[string]any{"revokeRevokedSucceeds": true}
-}
-
 // ExpireGCPRequestIDs makes every call from now on arrive after Google's request ID
 // window, so a retry with the same requestId is answered as a new request.
 func ExpireGCPRequestIDs() any {
@@ -406,7 +343,7 @@ func newGCPCAService(events fakenet.Emitter) fakenet.Fake {
 		Pools: map[string]*GCPCaPool{}, Certificates: map[string]*GCPCASCertificate{},
 		Creates: []GCPCASCreateCall{}, Revokes: []GCPCASRevokeCall{},
 		events: events, signers: map[string]*casSigner{},
-		created: map[string]*GCPCASCertificate{}, revoked: map[string]*GCPCASCertificate{},
+		created: map[string]*GCPCASCertificate{},
 	}
 	c.mux = http.NewServeMux()
 	c.mux.HandleFunc("GET /v1/projects/{project}/locations/{location}/caPools/{pool}", c.getPool)
@@ -569,26 +506,11 @@ func (c *CAService) getCertificate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cert)
 }
 
-// casCertificateInput is every field Google accepts on a Certificate. The decoder
-// refuses any other, as Google does, so a misspelt field fails here as it would there.
+// casCertificateInput is the config mode subset of a Certificate that Infisical sends.
+// The decoder refuses any other field, so a misspelt one fails here as it would at Google.
 type casCertificateInput struct {
-	Lifetime               string                `json:"lifetime"`
-	PemCsr                 string                `json:"pemCsr"`
-	Config                 *GCPCertificateConfig `json:"config"`
-	SubjectMode            string                `json:"subjectMode"`
-	Labels                 map[string]string     `json:"labels"`
-	CertificateTemplate    string                `json:"certificateTemplate"`
-	RequestedNotBeforeTime string                `json:"requestedNotBeforeTime"`
-
-	// Output only, so ignored on create.
-	Name                       json.RawMessage `json:"name"`
-	IssuerCertificateAuthority json.RawMessage `json:"issuerCertificateAuthority"`
-	PemCertificate             json.RawMessage `json:"pemCertificate"`
-	PemCertificateChain        json.RawMessage `json:"pemCertificateChain"`
-	CertificateDescription     json.RawMessage `json:"certificateDescription"`
-	RevocationDetails          json.RawMessage `json:"revocationDetails"`
-	CreateTime                 json.RawMessage `json:"createTime"`
-	UpdateTime                 json.RawMessage `json:"updateTime"`
+	Lifetime string                `json:"lifetime"`
+	Config   *GCPCertificateConfig `json:"config"`
 }
 
 func (c *CAService) create(w http.ResponseWriter, r *http.Request) {
@@ -597,7 +519,6 @@ func (c *CAService) create(w http.ResponseWriter, r *http.Request) {
 		Parent:        GCPCaPoolName(r.PathValue("project"), r.PathValue("location"), r.PathValue("pool")),
 		CertificateID: q.Get("certificateId"),
 		RequestID:     q.Get("requestId"),
-		ValidateOnly:  q.Get("validateOnly") == "true",
 		Mode:          "none",
 	}
 	var in casCertificateInput
@@ -605,14 +526,9 @@ func (c *CAService) create(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	decodeErr := dec.Decode(&in)
 	if decodeErr == nil {
-		call.Lifetime, call.Config, call.PemCsr = in.Lifetime, in.Config, in.PemCsr
-		switch {
-		case in.Config != nil && in.PemCsr != "":
-			call.Mode = "both"
-		case in.Config != nil:
+		call.Lifetime, call.Config = in.Lifetime, in.Config
+		if in.Config != nil {
 			call.Mode = "config"
-		case in.PemCsr != "":
-			call.Mode = "pemCsr"
 		}
 	}
 
@@ -675,25 +591,15 @@ func (c *CAService) createLocked(r *http.Request, call *GCPCASCreateCall, in cas
 	if !ok {
 		return nil, nil, casNotFound(call.Parent)
 	}
-	switch call.Mode {
-	case "both":
-		return nil, nil, casInvalid("Only one of pem_csr and config may be set.")
-	case "none":
+	if call.Mode == "none" {
 		return nil, nil, casInvalid("One of pem_csr or config must be set.")
-	case "config":
-		if sc := in.Config.SubjectConfig; sc != nil && sc.Subject != nil && utf8.RuneCountInString(sc.Subject.CommonName) > casCommonNameMax {
-			return nil, nil, casInvalid("The CreateCertificateRequest proto is invalid:\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `%d` specified in RFC 5280", casCommonNameMax)
-		}
+	}
+	if sc := in.Config.SubjectConfig; sc != nil && sc.Subject != nil && utf8.RuneCountInString(sc.Subject.CommonName) > casCommonNameMax {
+		return nil, nil, casInvalid("The CreateCertificateRequest proto is invalid:\n  * certificate.config.subject_config.subject.common_name: Field `common_name` exceeds maximum length of `%d` specified in RFC 5280", casCommonNameMax)
 	}
 	lifetime, err := casDuration(in.Lifetime)
 	if err != nil {
 		return nil, nil, casInvalid("Invalid value at 'certificate.lifetime' (type.googleapis.com/google.protobuf.Duration), %q", in.Lifetime)
-	}
-	if in.CertificateTemplate != "" {
-		return nil, nil, casNotFound(in.CertificateTemplate)
-	}
-	if in.RequestedNotBeforeTime != "" {
-		return nil, nil, casFailedPrecondition("The CaPool's issuance policy does not allow requester specified not before time.")
 	}
 
 	certID := call.CertificateID
@@ -717,24 +623,18 @@ func (c *CAService) createLocked(r *http.Request, call *GCPCASCreateCall, in cas
 	if pool.CAState != "ENABLED" {
 		return nil, nil, casFailedPrecondition("There are no enabled CAs in the CaPool %s.", pool.Name)
 	}
-	if modes := pool.issuanceModes(); modes != nil {
-		if call.Mode == "config" && !modes.AllowConfigBasedIssuance {
-			return nil, nil, casFailedPrecondition("The CaPool %s does not allow config-based certificate issuance.", pool.Name)
-		}
-		if call.Mode == "pemCsr" && !modes.AllowCsrBasedIssuance {
-			return nil, nil, casFailedPrecondition("The CaPool %s does not allow CSR-based certificate issuance.", pool.Name)
-		}
+	if modes := pool.issuanceModes(); modes != nil && !modes.AllowConfigBasedIssuance {
+		return nil, nil, casFailedPrecondition("The CaPool %s does not allow config-based certificate issuance.", pool.Name)
 	}
 
-	req, e := casTemplate(in)
+	req, e := casTemplate(in.Config)
 	if e != nil {
 		return nil, nil, e
 	}
-	req.applyPolicy(pool.IssuancePolicy)
 	if max := pool.maximumLifetime(); max > 0 && lifetime > max {
 		lifetime = max
 	}
-	signer := c.signers[casSignerKey(pool)]
+	signer := c.signers[pool.Name]
 	now := time.Now().UTC().Truncate(time.Second)
 	if until := signer.cert.NotAfter.Sub(now) + time.Second; lifetime > until {
 		lifetime = until
@@ -746,22 +646,13 @@ func (c *CAService) createLocked(r *http.Request, call *GCPCASCreateCall, in cas
 
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	cert := &GCPCASCertificate{
-		Name:                       p.certificateName(certID),
-		IssuerCertificateAuthority: pool.CertificateAuthority,
-		Lifetime:                   in.Lifetime,
-		SubjectMode:                in.SubjectMode,
-		Config:                     in.Config,
-		PemCsr:                     in.PemCsr,
-		PemCertificate:             leafPEM,
-		PemCertificateChain:        slices.Clone(pool.CACertificates),
-		CertificateDescription:     casDescribe(leaf),
-		Labels:                     in.Labels,
-		CreateTime:                 stamp,
-		UpdateTime:                 stamp,
-	}
-	if call.ValidateOnly {
-		cert.PemCertificate, cert.PemCertificateChain = "", nil
-		return cert, nil, nil
+		Name:                p.certificateName(certID),
+		Lifetime:            in.Lifetime,
+		Config:              in.Config,
+		PemCertificate:      leafPEM,
+		PemCertificateChain: slices.Clone(pool.CACertificates),
+		CreateTime:          stamp,
+		UpdateTime:          stamp,
 	}
 	if pool.Tier == GCPTierEnterprise {
 		c.Certificates[cert.Name] = cert
@@ -828,26 +719,17 @@ func (c *CAService) revokeLocked(p casPath, name, reason, requestID string, deco
 		if id, err := uuid.Parse(requestID); err != nil || id == uuid.Nil {
 			return nil, nil, casInvalid("Invalid request_id %q: it must be a non-zero UUID.", requestID)
 		}
-		if first, ok := c.revoked[requestID]; ok && !c.RequestIDsExpire {
-			return first, nil, nil
-		}
 	}
 	cert, ok := c.Certificates[name]
 	if !ok {
 		return nil, nil, casNotFound(name)
 	}
 	if cert.RevocationDetails != nil {
-		if c.RevokeRevokedSucceeds {
-			return cert, nil, nil
-		}
 		return nil, nil, casFailedPrecondition("Certificate %s is already revoked.", name)
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	cert.RevocationDetails = &GCPRevocationDetails{RevocationState: reason, RevocationTime: now}
 	cert.UpdateTime = now
-	if requestID != "" {
-		c.revoked[requestID] = cert
-	}
 	return cert, &GCPCASCertificateRevoked{Name: name, Reason: reason}, nil
 }
 
@@ -879,11 +761,7 @@ func casDuration(s string) (time.Duration, error) {
 	return time.Duration(secs * float64(time.Second)), nil
 }
 
-func casFormatDuration(d time.Duration) string {
-	return strconv.FormatFloat(d.Seconds(), 'f', -1, 64) + "s"
-}
-
-// casRequest is what a create asks to be certified, before the pool's policy applies.
+// casRequest is what a create asks to be certified.
 type casRequest struct {
 	pub      crypto.PublicKey
 	subject  pkix.Name
@@ -891,33 +769,10 @@ type casRequest struct {
 	ips      []net.IP
 	emails   []string
 	uris     []*url.URL
-	params   *GCPX509Parameters
-	csrExts  []pkix.Extension
 	keyUsage *GCPKeyUsage
-	caOpts   *GCPCaOptions
 }
 
-var (
-	oidKeyUsage    = asn1.ObjectIdentifier{2, 5, 29, 15}
-	oidExtKeyUsage = asn1.ObjectIdentifier{2, 5, 29, 37}
-)
-
-func casTemplate(in casCertificateInput) (*casRequest, *casStatus) {
-	if in.PemCsr != "" {
-		csr, err := issuer.ParseCSR(in.PemCsr)
-		if err != nil {
-			return nil, casInvalid("The CSR could not be parsed: %v", err)
-		}
-		req := &casRequest{pub: csr.PublicKey, subject: csr.Subject, dns: csr.DNSNames, ips: csr.IPAddresses,
-			emails: csr.EmailAddresses, uris: csr.URIs}
-		for _, ext := range csr.Extensions {
-			if ext.Id.Equal(oidKeyUsage) || ext.Id.Equal(oidExtKeyUsage) {
-				req.csrExts = append(req.csrExts, ext)
-			}
-		}
-		return req, nil
-	}
-	cfg := in.Config
+func casTemplate(cfg *GCPCertificateConfig) (*casRequest, *casStatus) {
 	if cfg.SubjectConfig == nil {
 		return nil, casInvalid("config.subject_config is required.")
 	}
@@ -944,7 +799,7 @@ func casTemplate(in casCertificateInput) (*casRequest, *casStatus) {
 	if err != nil {
 		return nil, casInvalid("The public key could not be parsed: %v", err)
 	}
-	req := &casRequest{pub: pub, params: cfg.X509Config, keyUsage: cfg.X509Config.KeyUsage, caOpts: cfg.X509Config.CaOptions}
+	req := &casRequest{pub: pub, keyUsage: cfg.X509Config.KeyUsage}
 	if s := cfg.SubjectConfig.Subject; s != nil {
 		req.subject = s.name()
 	}
@@ -968,31 +823,6 @@ func casTemplate(in casCertificateInput) (*casRequest, *casStatus) {
 	return req, nil
 }
 
-// applyPolicy applies what a pool's issuance policy does to a request without refusing
-// it: discarding the identity it does not pass through and overwriting usages with its
-// baseline values.
-func (req *casRequest) applyPolicy(p *GCPIssuancePolicy) {
-	if p == nil {
-		return
-	}
-	if ic := p.IdentityConstraints; ic != nil {
-		if !ic.AllowSubjectPassthrough {
-			req.subject = pkix.Name{}
-		}
-		if !ic.AllowSubjectAltNamesPassthrough {
-			req.dns, req.ips, req.emails, req.uris = nil, nil, nil, nil
-		}
-	}
-	if b := p.BaselineValues; b != nil {
-		if b.KeyUsage != nil {
-			req.keyUsage, req.csrExts = b.KeyUsage, nil
-		}
-		if b.CaOptions != nil {
-			req.caOpts = b.CaOptions
-		}
-	}
-}
-
 func (s *GCPSubject) name() pkix.Name {
 	n := pkix.Name{CommonName: s.CommonName}
 	for _, f := range []struct {
@@ -1000,7 +830,7 @@ func (s *GCPSubject) name() pkix.Name {
 		dst *[]string
 	}{
 		{s.CountryCode, &n.Country}, {s.Organization, &n.Organization}, {s.OrganizationalUnit, &n.OrganizationalUnit},
-		{s.Locality, &n.Locality}, {s.Province, &n.Province}, {s.StreetAddress, &n.StreetAddress}, {s.PostalCode, &n.PostalCode},
+		{s.Locality, &n.Locality}, {s.Province, &n.Province},
 	} {
 		if f.v != "" {
 			*f.dst = []string{f.v}
@@ -1009,48 +839,8 @@ func (s *GCPSubject) name() pkix.Name {
 	return n
 }
 
-func casSubjectOf(n pkix.Name) GCPSubject {
-	first := func(v []string) string {
-		if len(v) == 0 {
-			return ""
-		}
-		return v[0]
-	}
-	return GCPSubject{
-		CommonName: n.CommonName, CountryCode: first(n.Country), Organization: first(n.Organization),
-		OrganizationalUnit: first(n.OrganizationalUnit), Locality: first(n.Locality), Province: first(n.Province),
-		StreetAddress: first(n.StreetAddress), PostalCode: first(n.PostalCode),
-	}
-}
-
-func casDescribe(leaf *x509.Certificate) *GCPCertificateDescription {
-	sans := GCPSubjectAltNames{DNSNames: leaf.DNSNames, EmailAddresses: leaf.EmailAddresses}
-	for _, ip := range leaf.IPAddresses {
-		sans.IPAddresses = append(sans.IPAddresses, ip.String())
-	}
-	for _, u := range leaf.URIs {
-		sans.URIs = append(sans.URIs, u.String())
-	}
-	spki, _ := x509.MarshalPKIXPublicKey(leaf.PublicKey)
-	d := &GCPCertificateDescription{
-		SubjectDescription: GCPSubjectDescription{
-			Subject:         casSubjectOf(leaf.Subject),
-			SubjectAltName:  sans,
-			HexSerialNumber: leaf.SerialNumber.Text(16),
-			Lifetime:        casFormatDuration(leaf.NotAfter.Sub(leaf.NotBefore) + time.Second),
-			NotBeforeTime:   leaf.NotBefore.UTC().Format(time.RFC3339),
-			NotAfterTime:    leaf.NotAfter.UTC().Format(time.RFC3339),
-		},
-		PublicKey: GCPPublicKey{Format: "PEM", Key: base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki}))},
-	}
-	sum := sha256.Sum256(leaf.Raw)
-	d.CertFingerprint.Sha256Hash = hex.EncodeToString(sum[:])
-	return d
-}
-
-// casSigner is a pool's CA: an issuing CA under a root of its own, or a root alone.
-// content is where Google publishes the CA's certificate and CRL, which every leaf
-// names.
+// casSigner is a pool's CA, an issuing CA under a root of its own. content is where
+// Google publishes the CA's certificate and CRL, which every leaf names.
 type casSigner struct {
 	key     *ecdsa.PrivateKey
 	cert    *x509.Certificate
@@ -1058,41 +848,12 @@ type casSigner struct {
 	content string
 }
 
-// casSignerKey keys a pool's CA by its shape too, so reseeding a pool as root-only or
-// back gives it the CA of that shape while each keeps its keys.
-func casSignerKey(pool *GCPCaPool) string {
-	if pool.RootOnly {
-		return pool.Name + "#root"
-	}
-	return pool.Name
-}
-
-func newCASSigner(pool string, rootOnly bool) (*casSigner, error) {
+func newCASSigner(pool string) (*casSigner, error) {
 	sum := sha256.Sum256([]byte(pool))
 	content := "http://privateca-content-" + hex.EncodeToString(sum[:4]) + ".storage.googleapis.com/" + hex.EncodeToString(sum[4:14])
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
-	}
-	if rootOnly {
-		tmpl := &x509.Certificate{
-			SerialNumber:          casSerial(),
-			Subject:               pkix.Name{CommonName: "Fake CAS Root CA", Organization: []string{pool}},
-			NotBefore:             time.Now().Add(-time.Hour),
-			NotAfter:              time.Now().AddDate(10, 0, 0),
-			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-			BasicConstraintsValid: true,
-			IsCA:                  true,
-		}
-		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-		if err != nil {
-			return nil, err
-		}
-		cert, err := x509.ParseCertificate(der)
-		if err != nil {
-			return nil, err
-		}
-		return &casSigner{key: key, cert: cert, chain: []string{issuer.PEM(der)}, content: content}, nil
 	}
 	root := issuer.New("Fake CAS Root CA")
 	tmpl := &x509.Certificate{
@@ -1135,7 +896,6 @@ func (s *casSigner) sign(req *casRequest, notBefore time.Time, lifetime time.Dur
 		NotBefore:             notBefore,
 		NotAfter:              notBefore.Add(lifetime - time.Second),
 		BasicConstraintsValid: true,
-		ExtraExtensions:       req.csrExts,
 		IssuingCertificateURL: []string{s.content + "/ca.crt"},
 	}
 	if crl {
@@ -1175,23 +935,6 @@ func (s *casSigner) sign(req *casRequest, notBefore time.Time, lifetime time.Dur
 			tmpl.UnknownExtKeyUsage = append(tmpl.UnknownExtKeyUsage, asn1.ObjectIdentifier(oid.ObjectIDPath))
 		}
 	}
-	if o := req.caOpts; o != nil && o.IsCa != nil && *o.IsCa {
-		tmpl.IsCA = true
-		if o.MaxIssuerPathLength != nil {
-			tmpl.MaxPathLen, tmpl.MaxPathLenZero = *o.MaxIssuerPathLength, *o.MaxIssuerPathLength == 0
-		} else {
-			tmpl.MaxPathLen = -1
-		}
-	}
-	if req.params != nil {
-		for _, ext := range req.params.AdditionalExtensions {
-			value, err := base64.StdEncoding.DecodeString(ext.Value)
-			if err != nil {
-				return nil, "", err
-			}
-			tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: asn1.ObjectIdentifier(ext.ObjectID.ObjectIDPath), Critical: ext.Critical, Value: value})
-		}
-	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, s.cert, req.pub, s.key)
 	if err != nil {
 		return nil, "", err
@@ -1207,28 +950,26 @@ func (c *CAService) Snapshot() ([]byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return json.Marshal(struct {
-		Pools                 map[string]*GCPCaPool         `json:"pools"`
-		Certificates          map[string]*GCPCASCertificate `json:"certificates"`
-		Creates               []GCPCASCreateCall            `json:"creates"`
-		Revokes               []GCPCASRevokeCall            `json:"revokes"`
-		Denied                []string                      `json:"denied,omitempty"`
-		DisabledProjects      []string                      `json:"disabledProjects,omitempty"`
-		FailCreates           *GCPCASFailure                `json:"failCreates,omitempty"`
-		RevokeRevokedSucceeds bool                          `json:"revokeRevokedSucceeds,omitempty"`
-		RequestIDsExpire      bool                          `json:"requestIdsExpire,omitempty"`
-	}{c.Pools, c.Certificates, c.Creates, c.Revokes, c.Denied, c.DisabledProjects, c.FailCreates, c.RevokeRevokedSucceeds, c.RequestIDsExpire})
+		Pools            map[string]*GCPCaPool         `json:"pools"`
+		Certificates     map[string]*GCPCASCertificate `json:"certificates"`
+		Creates          []GCPCASCreateCall            `json:"creates"`
+		Revokes          []GCPCASRevokeCall            `json:"revokes"`
+		Denied           []string                      `json:"denied,omitempty"`
+		DisabledProjects []string                      `json:"disabledProjects,omitempty"`
+		FailCreates      *GCPCASFailure                `json:"failCreates,omitempty"`
+		RequestIDsExpire bool                          `json:"requestIdsExpire,omitempty"`
+	}{c.Pools, c.Certificates, c.Creates, c.Revokes, c.Denied, c.DisabledProjects, c.FailCreates, c.RequestIDsExpire})
 }
 
 // Seed creates or replaces pools by name, adds denied permissions and disabled
-// projects, and sets the failures and revoke answer to come.
+// projects, and sets the failures to come.
 func (c *CAService) Seed(raw []byte) error {
 	var in struct {
-		Pools                 map[string]*GCPCaPool `json:"pools"`
-		Denied                []string              `json:"denied"`
-		DisabledProjects      []string              `json:"disabledProjects"`
-		FailCreates           *GCPCASFailure        `json:"failCreates"`
-		RevokeRevokedSucceeds bool                  `json:"revokeRevokedSucceeds"`
-		RequestIDsExpire      bool                  `json:"requestIdsExpire"`
+		Pools            map[string]*GCPCaPool `json:"pools"`
+		Denied           []string              `json:"denied"`
+		DisabledProjects []string              `json:"disabledProjects"`
+		FailCreates      *GCPCASFailure        `json:"failCreates"`
+		RequestIDsExpire bool                  `json:"requestIdsExpire"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -1261,15 +1002,14 @@ func (c *CAService) Seed(raw []byte) error {
 	defer c.mu.Unlock()
 	for name, pool := range in.Pools {
 		pool.Name = name
-		signer, ok := c.signers[casSignerKey(pool)]
+		signer, ok := c.signers[name]
 		if !ok {
 			var err error
-			if signer, err = newCASSigner(name, pool.RootOnly); err != nil {
+			if signer, err = newCASSigner(name); err != nil {
 				return err
 			}
-			c.signers[casSignerKey(pool)] = signer
+			c.signers[name] = signer
 		}
-		pool.CertificateAuthority = name + "/certificateAuthorities/fake-ca"
 		pool.CACertificates = slices.Clone(signer.chain)
 		c.Pools[name] = pool
 	}
@@ -1285,9 +1025,6 @@ func (c *CAService) Seed(raw []byte) error {
 	}
 	if in.FailCreates != nil {
 		c.FailCreates = in.FailCreates
-	}
-	if in.RevokeRevokedSucceeds {
-		c.RevokeRevokedSucceeds = true
 	}
 	if in.RequestIDsExpire {
 		c.RequestIDsExpire = true

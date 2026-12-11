@@ -5,7 +5,6 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -15,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	fakeissuer "github.com/Infisical/infisical/tests/fakes/internal/issuer"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -196,41 +194,19 @@ func TestGCPFake_CAServiceCreate(t *testing.T) {
 		})
 	})
 
-	t.Run("should sign a CSR's subject, names and key in pemCsr mode", func(t *testing.T) {
-		// Setup
-		call, _ := newCAService(t, GCPCaPool{})
-		csr := fakeissuer.TestCSR(t, "csr.test", "csr.test")
-
-		// Action
-		code, out := call("POST", casCreate("cert-1", ""), casJSON(t, map[string]any{"lifetime": "3600s", "pemCsr": csr}))
-
-		// Assert
-		require.Equal(t, http.StatusOK, code, "answered %v", out)
-		leaf := casLeaf(t, out)
-		parsed, err := fakeissuer.ParseCSR(csr)
-		require.NoError(t, err)
-		require.Equal(t, "csr.test", leaf.Subject.CommonName)
-		require.True(t, leaf.PublicKey.(*ecdsa.PublicKey).Equal(parsed.PublicKey))
-	})
-
-	t.Run("should refuse a body that sets both pemCsr and config, or neither, and sign nothing", func(t *testing.T) {
+	t.Run("should refuse a body without a config and sign nothing", func(t *testing.T) {
 		// Setup
 		call, cp := newCAService(t, GCPCaPool{})
-		both := casConfig(t, "3600s", "a.test")
-		both["pemCsr"] = fakeissuer.TestCSR(t, "a.test", "a.test")
 
 		// Action
-		bothCode, bothOut := call("POST", casCreate("cert-1", ""), casJSON(t, both))
-		noneCode, noneOut := call("POST", casCreate("cert-2", ""), `{"lifetime":"3600s"}`)
+		code, out := call("POST", casCreate("cert-1", ""), `{"lifetime":"3600s"}`)
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, bothCode)
-		require.Equal(t, "INVALID_ARGUMENT", casErrorOf(bothOut)["status"])
-		require.Equal(t, http.StatusBadRequest, noneCode)
-		require.Equal(t, "INVALID_ARGUMENT", casErrorOf(noneOut)["status"])
+		require.Equal(t, http.StatusBadRequest, code)
+		require.Equal(t, "INVALID_ARGUMENT", casErrorOf(out)["status"])
 		state := cp.CAService.State(t)
 		require.Empty(t, state.Certificates)
-		require.Equal(t, []string{"both", "none"}, []string{state.Creates[0].Mode, state.Creates[1].Mode})
+		require.Equal(t, "none", state.Creates[0].Mode)
 	})
 
 	t.Run("should refuse an Enterprise certificate without a certificateId Google accepts", func(t *testing.T) {
@@ -307,7 +283,6 @@ func TestGCPFake_CAServiceCreate(t *testing.T) {
 		require.Equal(t, http.StatusOK, code)
 		leaf := casLeaf(t, out)
 		require.Equal(t, 24*time.Hour, leaf.NotAfter.Sub(leaf.NotBefore)+time.Second)
-		require.Equal(t, "86400s", out["certificateDescription"].(map[string]any)["subjectDescription"].(map[string]any)["lifetime"])
 	})
 
 	t.Run("should refuse config mode when the pool allows only CSRs", func(t *testing.T) {
@@ -336,20 +311,6 @@ func TestGCPFake_CAServiceCreate(t *testing.T) {
 		require.Empty(t, cp.CAService.State(t).Certificates)
 	})
 
-	t.Run("should discard the subject and names a pool does not pass through", func(t *testing.T) {
-		// Setup
-		call, _ := newCAService(t, GCPCaPool{IssuancePolicy: &GCPIssuancePolicy{IdentityConstraints: &GCPIdentityConstraints{AllowSubjectAltNamesPassthrough: true}}})
-
-		// Action
-		code, out := call("POST", casCreate("cert-1", ""), casJSON(t, casConfig(t, "3600s", "a.test")))
-
-		// Assert
-		require.Equal(t, http.StatusOK, code)
-		leaf := casLeaf(t, out)
-		require.Equal(t, pkix.Name{}.String(), leaf.Subject.String())
-		require.Equal(t, []string{"a.test"}, leaf.DNSNames)
-	})
-
 	t.Run("should refuse a field Google does not know", func(t *testing.T) {
 		// Setup
 		call, cp := newCAService(t, GCPCaPool{})
@@ -367,21 +328,16 @@ func TestGCPFake_CAServiceCreate(t *testing.T) {
 		require.Empty(t, cp.CAService.State(t).Certificates)
 	})
 
-	t.Run("should keep a DevOps certificate or a validateOnly one out of storage", func(t *testing.T) {
+	t.Run("should keep a DevOps certificate out of storage", func(t *testing.T) {
 		// Setup
 		call, cp := newCAService(t, GCPCaPool{Tier: GCPTierDevOps})
-		enterprise := GCPCaPoolName("p1", "us-central1", "pool2")
-		cp.CAService.Seed(t, SeedGCPCaPool(GCPCaPool{Name: enterprise}))
 
 		// Action
 		devops, devopsOut := call("POST", casCertificates, casJSON(t, casConfig(t, "3600s", "a.test")))
-		dry, dryOut := call("POST", "/v1/"+enterprise+"/certificates?certificateId=cert-1&validateOnly=true", casJSON(t, casConfig(t, "3600s", "a.test")))
 
 		// Assert
 		require.Equal(t, http.StatusOK, devops)
 		require.NotEmpty(t, devopsOut["pemCertificate"])
-		require.Equal(t, http.StatusOK, dry)
-		require.Nil(t, dryOut["pemCertificate"])
 		require.Empty(t, cp.CAService.State(t).Certificates)
 	})
 
@@ -490,7 +446,7 @@ func TestGCPFake_CAServiceRevoke(t *testing.T) {
 		})
 	})
 
-	t.Run("should refuse a second revocation, unless configured to answer it with the certificate", func(t *testing.T) {
+	t.Run("should refuse a second revocation", func(t *testing.T) {
 		// Setup
 		call, cp := newCAService(t, GCPCaPool{})
 		name := issue(t, call)
@@ -498,14 +454,11 @@ func TestGCPFake_CAServiceRevoke(t *testing.T) {
 
 		// Action
 		refused, out := call("POST", "/v1/"+name+":revoke", `{"reason":"SUPERSEDED"}`)
-		cp.CAService.Seed(t, RevokeRevokedGCPCertificateSucceeds())
-		answered, again := call("POST", "/v1/"+name+":revoke", `{"reason":"SUPERSEDED"}`)
 
 		// Assert
 		require.Equal(t, http.StatusBadRequest, refused)
 		require.Equal(t, "FAILED_PRECONDITION", casErrorOf(out)["status"])
-		require.Equal(t, http.StatusOK, answered)
-		require.Equal(t, "KEY_COMPROMISE", again["revocationDetails"].(map[string]any)["revocationState"])
+		require.Equal(t, "KEY_COMPROMISE", cp.CAService.State(t).Certificates[name].RevocationDetails.RevocationState)
 	})
 
 	t.Run("should leave the certificate unrevoked when privateca.certificates.update is denied", func(t *testing.T) {
@@ -622,7 +575,7 @@ func TestGCPFake_CAServiceAsGoogleAnswers(t *testing.T) {
 
 	t.Run("should end a lifetime past the CA's on the CA's last second", func(t *testing.T) {
 		// Setup
-		call, cp := newCAService(t, GCPCaPool{RootOnly: true})
+		call, cp := newCAService(t, GCPCaPool{})
 
 		// Action
 		code, out := call("POST", casCreate("cert-1", ""), casJSON(t, casConfig(t, "319680000s", "a.test")))
@@ -653,24 +606,6 @@ func TestGCPFake_CAServiceAsGoogleAnswers(t *testing.T) {
 		require.True(t, strings.HasSuffix(entLeaf.CRLDistributionPoints[0], "/crl.crl"))
 		require.Len(t, devLeaf.IssuingCertificateURL, 1)
 		require.Empty(t, devLeaf.CRLDistributionPoints)
-	})
-
-	t.Run("should issue straight from a root-only pool's root, a chain of one", func(t *testing.T) {
-		// Setup
-		call, _ := newCAService(t, GCPCaPool{RootOnly: true})
-
-		// Action
-		code, out := call("POST", casCreate("cert-1", ""), casJSON(t, casConfig(t, "3600s", "a.test")))
-
-		// Assert
-		require.Equal(t, http.StatusOK, code)
-		chain, _ := out["pemCertificateChain"].([]any)
-		require.Len(t, chain, 1)
-		block, _ := pem.Decode([]byte(chain[0].(string)))
-		root, err := x509.ParseCertificate(block.Bytes)
-		require.NoError(t, err)
-		require.NoError(t, casLeaf(t, out).CheckSignatureFrom(root))
-		require.NoError(t, root.CheckSignatureFrom(root))
 	})
 
 	t.Run("should answer a requestId repeated after the window as a new request", func(t *testing.T) {
