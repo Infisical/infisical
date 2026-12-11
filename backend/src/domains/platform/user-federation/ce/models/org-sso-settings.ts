@@ -3,6 +3,12 @@ import { SsoMfaTrust } from "@app/domains/platform/user-accounts/ce/module";
 import { asDate } from "@app/lib/fn/dates";
 import { SsoProvider } from "@app/lib/types";
 
+const PROVIDER_LABELS: Record<SsoProvider, string> = {
+  [SsoProvider.Saml]: "SAML",
+  [SsoProvider.Oidc]: "OIDC",
+  [SsoProvider.Ldap]: "LDAP"
+};
+
 export type TOrgSsoSettingsRecord = {
   orgId: string;
   authEnforced: boolean;
@@ -46,9 +52,17 @@ export class OrgSsoSettings {
     return this.scimEnabled;
   }
 
-  // While it is, no SAML, OIDC or LDAP config may be activated.
   get isGoogleSsoEnforced(): boolean {
     return this.googleSsoAuthEnforced;
+  }
+
+  // Google SSO enforcement and an active SAML, OIDC or LDAP config can't coexist.
+  assertCanActivateConfig(provider: SsoProvider): void {
+    if (!this.googleSsoAuthEnforced) return;
+    const label = PROVIDER_LABELS[provider];
+    throw new RuleViolationError({
+      message: `You cannot enable ${label} SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable ${label} SSO.`
+    });
   }
 
   get allowsAdminBypass(): boolean {

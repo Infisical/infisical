@@ -35,6 +35,7 @@ export * from "./models/grant";
 export * from "./models/group";
 export * from "./models/group-member";
 export * from "./models/membership";
+export * from "./models/org-membership-state";
 export * from "./models/permission";
 export * from "./models/privilege";
 export * from "./models/project-member-grants";

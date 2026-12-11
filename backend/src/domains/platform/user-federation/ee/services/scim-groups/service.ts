@@ -1,10 +1,11 @@
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   Group,
+  Membership,
   TGroupManagementService,
   TGroupMemberService,
   TMembershipService
@@ -399,9 +400,9 @@ export class ScimGroupService implements TScimGroupService {
       orgId,
       groupName,
       orgMemberships
-    }: { orgId: string; groupName: string; orgMemberships: { id: string; status: string | null }[] }
+    }: { orgId: string; groupName: string; orgMemberships: Pick<Membership, "id" | "isPendingInvitation">[] }
   ) {
-    const invited = orgMemberships.filter((membership) => membership.status === OrgMembershipStatus.Invited);
+    const invited = orgMemberships.filter((membership) => membership.isPendingInvitation);
     if (!invited.length) return;
     const mappings = await stores.externalGroupRoleMappingStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     const mapping = mappings.roleFor(groupName);

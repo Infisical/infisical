@@ -88,6 +88,7 @@ export * from "./models/one-time-token";
 export * from "./models/secrets-activation";
 export * from "./models/session";
 export * from "./models/user";
+export { EmailAddress } from "./models/email-address";
 export {
   registerAccountRecoveryRouter,
   registerPasswordRouter,

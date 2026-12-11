@@ -94,9 +94,6 @@ const subjectTokenVerificationBlocker = (config: OidcConfig | null): string | nu
   return null;
 };
 
-const GOOGLE_SSO_ENFORCED =
-  "You cannot enable OIDC SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable OIDC SSO.";
-
 export class OidcService implements TOidcService {
   constructor(
     private readonly oidcConfigStore: TOidcConfigStore,
@@ -200,7 +197,7 @@ export class OidcService implements TOidcService {
     permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
 
     await this.guards.assertVerifiedEmailDomain(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Oidc);
     if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
     await this.assertEndpointsAllowed(settings);
 
@@ -245,7 +242,7 @@ export class OidcService implements TOidcService {
     // The primary: the write below is built from this read, and a replica may lag the last write.
     const config = await this.oidcConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Oidc);
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Oidc);
 
     const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);

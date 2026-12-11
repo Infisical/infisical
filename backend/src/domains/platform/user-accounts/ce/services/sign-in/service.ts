@@ -1,4 +1,4 @@
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, TUsers } from "@app/db/schemas";
 import { Actor, TActorContextBase } from "@app/domains/lib/actor-context";
 import {
   AuthenticationRefusedError,
@@ -7,7 +7,7 @@ import {
   RuleViolationError
 } from "@app/domains/lib/errors";
 import { sendMailOrThrow, SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import type { TAuditLogActorRecord } from "@app/domains/platform/audit-log/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { NotificationType, TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
@@ -25,8 +25,8 @@ import { crypto, generateSrpServerKey } from "@app/lib/crypto";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { AuthAttemptAuthMethod, AuthAttemptAuthResult, recordUserSignInAttempt } from "@app/lib/telemetry/metrics";
-import { sanitizeEmail } from "@app/lib/validator";
 
+import { EmailAddress } from "../../models/email-address";
 import { MfaPolicy, RECOVERY_CODE_MFA_ASSURANCE } from "../../models/mfa-policy";
 import { TokenType } from "../../models/one-time-token";
 import type { TProviderAuthCallback } from "../../models/provider-auth";
@@ -236,7 +236,7 @@ export class SignInService implements TSignInService {
     captchaToken?: string;
   }) {
     const startTime = performance.now();
-    const email = sanitizeEmail(unsanitizedEmail);
+    const email = EmailAddress.normalize(unsanitizedEmail);
     const invalidCredentials = () => new RuleViolationError({ message: "Invalid credentials" });
 
     try {
@@ -392,7 +392,7 @@ export class SignInService implements TSignInService {
 
     if (userAuthMethod === AuthMethod.GOOGLE) await this.googleSsoLogins().recordGoogleSsoLogin(rootOrg.id);
 
-    if (!isSubOrganization && orgMembership.status !== OrgMembershipStatus.Accepted) {
+    if (!isSubOrganization && !OrgMembershipState.of(orgMembership).isAccepted) {
       await this.membershipService.acceptUserInvitation({
         userId: user.id,
         orgId: organizationId,

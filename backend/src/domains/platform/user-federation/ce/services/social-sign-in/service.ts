@@ -1,7 +1,7 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   SignUpRefusal,
@@ -9,6 +9,7 @@ import {
 } from "@app/domains/platform/instance-config-core/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import {
+  EmailAddress,
   TExternalAccountResolution,
   TFederatedAccountService,
   TProviderSession,
@@ -17,7 +18,7 @@ import {
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, validateEmail } from "@app/lib/validator";
 
 import { resolveAndAdmitExternalAccount, TAccountAdmission } from "../helpers/account-admission";
 
@@ -101,7 +102,7 @@ export class SocialSignInService implements TSocialSignInService {
   }: TSocialSignInInput): Promise<TSocialSignIn> {
     const provider = SOCIAL_PROVIDERS[authMethod];
     if (!provider) throw new RuleViolationError({ message: `Unsupported OAuth auth method: ${authMethod}` });
-    const email = sanitizeEmail(assertedEmail);
+    const email = EmailAddress.normalize(assertedEmail);
     validateEmail(email);
     // A disposable address never creates or renames an account, and verifies only an account already on it.
     const isDisposableAddress = isDisposableEmail(email);
@@ -116,7 +117,7 @@ export class SocialSignInService implements TSocialSignInService {
     const wasInvited =
       !wasAcceptedBeforeLogin && user
         ? (await this.membershipService.listUserOrgMemberships(user.id)).some(
-            (membership) => membership.status === OrgMembershipStatus.Invited
+            (membership) => OrgMembershipState.of(membership).isPendingInvitation
           )
         : false;
 
@@ -215,7 +216,7 @@ export class SocialSignInService implements TSocialSignInService {
     // session as the account's owner. An already verified alias also heals an account that was never accepted.
     const isAliasVerified =
       isEmailVerifiedByProvider &&
-      (!isDisposableAddress || sanitizeEmail(resolution.user.email || resolution.user.username) === email);
+      (!isDisposableAddress || EmailAddress.normalize(resolution.user.email || resolution.user.username) === email);
 
     const {
       user: signedIn,

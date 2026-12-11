@@ -1,5 +1,5 @@
 /* eslint-disable no-await-in-loop */
-import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -266,7 +266,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
         { actorType: ActorType.USER },
         { readFrom: ReadFrom.Primary }
       )
-    ).filter((membership) => membership.status === OrgMembershipStatus.Accepted && membership.isActive);
+    ).filter((membership) => membership.isAccepted && membership.isActive);
     const accounts = await this.federatedAccountService.listLinkedAccounts(
       { userIds: activeMemberships.map((membership) => membership.actor.id), aliasType: UserAliasType.GITHUB },
       { readFrom: ReadFrom.Primary }

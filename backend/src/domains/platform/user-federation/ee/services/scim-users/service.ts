@@ -11,9 +11,9 @@ import { SmtpTemplates, TDomainMailer } from "@app/domains/lib/mail";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService, TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
-import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
+import { EmailAddress, TFederatedAccountService, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { SsoProvider } from "@app/lib/types";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
+import { validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { TOrgSsoSettingsStore, TSsoMethodDirectory } from "../../../ce/services/dependencies";
@@ -169,7 +169,7 @@ export class ScimUserService implements TScimUserService {
     if (!email) {
       throw new RuleViolationError({ message: "Invalid request. Missing email.", details: scimDetails() });
     }
-    const sanitizedEmail = sanitizeEmail(email);
+    const sanitizedEmail = EmailAddress.normalize(email);
     try {
       validateEmail(sanitizedEmail);
     } catch (error) {

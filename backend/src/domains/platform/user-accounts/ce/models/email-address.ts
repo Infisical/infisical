@@ -1,12 +1,17 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { isDisposableEmail, isValidEmailDomain, sanitizeEmail } from "@app/lib/validator";
+import { isDisposableEmail, isValidEmailDomain } from "@app/lib/validator";
 
 // An address as it is stored: trimmed and lowercased, with a domain and a user part.
 export class EmailAddress {
   private constructor(private readonly address: string) {}
 
+  // How every email and username is compared and stored. Doesn't check it is an address.
+  static normalize(raw: string): string {
+    return raw.toLowerCase().trim();
+  }
+
   static parse(raw: string): EmailAddress {
-    const address = sanitizeEmail(raw);
+    const address = EmailAddress.normalize(raw);
     const domain = address.slice(address.indexOf("@") + 1);
     if (!domain) throw new RuleViolationError({ message: "Missing email domain" });
     if (!isValidEmailDomain(domain)) throw new RuleViolationError({ message: "Invalid email domain" });

@@ -2,11 +2,12 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { LoginMethod, LoginPolicy, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Organization, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import {
+  EmailAddress,
   TExternalAccount,
   TFederatedAccountService,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
+import { validateEmail } from "@app/lib/validator/validate-email";
 
 import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { TVerifiedEmailDomains } from "../dependencies";
@@ -79,7 +80,7 @@ export const beginSsoSignIn = async (
   if (!loginPolicy.allows(loginMethod)) throw new PermissionDeniedError({ message: disabledMessage });
 
   const domainOwned = await assertEmailDomainOwned(deps.verifiedEmailDomains, { email, orgId });
-  const sanitizedEmail = sanitizeEmail(email);
+  const sanitizedEmail = EmailAddress.normalize(email);
   validateEmail(sanitizedEmail);
 
   const ref = { aliasType, externalId, orgId };

@@ -4,11 +4,12 @@ import { TOrganizationsService } from "@app/domains/platform/organizations/ce/mo
 import { SsoEmailDomainError } from "@app/ee/services/email-domain/email-domain-types";
 import { SsoProvider } from "@app/lib/types";
 
+import { OrgSsoSettings } from "../../../ce/models/org-sso-settings";
 import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { TVerifiedEmailDomains } from "../dependencies";
 import { TSsoMethodService } from "../sso-methods/service";
 
-export type TSsoConfigOrg = { name: string; isSsoEnforced: boolean; isGoogleSsoEnforced: boolean };
+export type TSsoConfigOrg = { name: string; ssoSettings: OrgSsoSettings };
 
 // The checks the SAML, OIDC and LDAP config services share before they write a config.
 export class SsoConfigGuards {
@@ -27,11 +28,7 @@ export class SsoConfigGuards {
       this.orgSsoSettingsStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary })
     ]);
     if (!organization || !settings) return null;
-    return {
-      name: organization.name,
-      isSsoEnforced: settings.isSsoEnforced,
-      isGoogleSsoEnforced: settings.isGoogleSsoEnforced
-    };
+    return { name: organization.name, ssoSettings: settings };
   }
 
   // Signing in through SSO makes the identity provider authoritative for addresses on the org's verified domains,

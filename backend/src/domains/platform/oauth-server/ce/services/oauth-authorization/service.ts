@@ -1,4 +1,4 @@
-import { OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { Actor, ActorContextMemo, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import {
@@ -8,7 +8,7 @@ import {
   PermissionDeniedError
 } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -847,7 +847,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       });
     }
 
-    if (membership.status === OrgMembershipStatus.Invited) {
+    if (OrgMembershipState.of(membership).isPendingInvitation) {
       throw new AuthenticationRefusedError({
         message:
           "The user this token identifies has been invited to this application's organization but has not joined it yet."

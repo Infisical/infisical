@@ -6,9 +6,9 @@ import { TMembershipService } from "@app/domains/platform/access-control/ce/modu
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
-import { sanitizeEmail } from "@app/lib/validator";
 import { BREACHED_PASSWORD_ERROR_NAME, BREACHED_PASSWORD_MESSAGE } from "@app/lib/validator/breached-password";
 
+import { EmailAddress } from "../../models/email-address";
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { TokenType } from "../../models/one-time-token";
 import { User } from "../../models/user";
@@ -197,7 +197,7 @@ export class CredentialService implements TCredentialService {
   }
 
   async verifyRecoveryEmail({ email: unsanitizedUsername, code }: { email: string; code: string }) {
-    const username = sanitizeEmail(unsanitizedUsername);
+    const username = EmailAddress.normalize(unsanitizedUsername);
     const user = await this.userStore.findByUsername(username);
 
     // A dummy id stands in when there is no account, so the work done is the same.
@@ -251,7 +251,7 @@ export class CredentialService implements TCredentialService {
     mailboxHash: string;
   }) {
     const purpose = EmailDispatchPurpose.AccountRecovery;
-    const user = await this.userStore.findByUsername(sanitizeEmail(unsanitizedUsername));
+    const user = await this.userStore.findByUsername(EmailAddress.normalize(unsanitizedUsername));
     if (!user) {
       this.emailDispatchMetrics.recordRequest({ purpose, email: unsanitizedUsername, outcome: "no-recipient" });
       throw new RuleViolationError({ message: "Failed to find user data" });

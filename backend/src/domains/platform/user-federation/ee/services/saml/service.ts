@@ -128,12 +128,7 @@ export class SamlService implements TSamlService {
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
     await this.guards.assertVerifiedEmailDomain(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) {
-      throw new RuleViolationError({
-        message:
-          "You cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
-      });
-    }
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Saml);
 
     // The certificate and active-method refusals come before the group sync ones, the order the legacy route answered in.
     SamlConfig.assertCertificateFor({ isActive: settings.isActive, hasCertificate: Boolean(idpCert) });
@@ -185,12 +180,7 @@ export class SamlService implements TSamlService {
     // The primary: the write below is built from this read, and a replica may lag the last write.
     const config = await this.samlConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) {
-      throw new RuleViolationError({
-        message:
-          "Cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
-      });
-    }
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Saml);
     if (settings.isActive && !config.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Saml);
 
     const { encryptOptional, decrypt } = await orgCipher(this.kmsDataKeyService, orgId);

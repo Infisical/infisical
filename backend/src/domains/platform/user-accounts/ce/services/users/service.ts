@@ -1,9 +1,9 @@
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { Group, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Group, OrgMembershipState, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
   OrgPermissionMemberActions,
@@ -249,7 +249,7 @@ export class UserService implements TUserService {
   // directly or through a group, in the org or any org under it.
   private async listOrgsWhereLastMember(userId: string): Promise<{ id: string; name: string }[]> {
     const signInOrgIds = (await this.membershipService.listUserOrgMemberships(userId, { readFrom: ReadFrom.Primary }))
-      .filter((membership) => membership.isActive && membership.status !== OrgMembershipStatus.Invited)
+      .filter((membership) => OrgMembershipState.of(membership).allowsSignIn)
       .map((membership) => membership.orgId);
     if (!signInOrgIds.length) return [];
     const trees = await this.organizationsService.listRootOrgTrees(signInOrgIds, { readFrom: ReadFrom.Primary });

@@ -20,6 +20,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
+  EmailAddress,
   TFederatedAccountService,
   TInviteeAccountService,
   TokenType,
@@ -34,7 +35,7 @@ import { delay } from "@app/lib/delay";
 import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { SsoProvider } from "@app/lib/types";
-import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, validateEmail } from "@app/lib/validator";
 
 import { InviteQuota } from "../../models/invite-quota";
 import {
@@ -146,7 +147,7 @@ export class InvitationService implements TInvitationService {
     // Read before any member is added, so a failed read can't leave them added and unmailed.
     const ssoLoginUrl = !isSubOrg && sso.isSsoEnforced ? await this.findSsoLoginUrl(org) : null;
     const { existingUsers, newUserEmails } = await this.resolveUsers(
-      usernames.map((username) => sanitizeEmail(username)),
+      usernames.map((username) => EmailAddress.normalize(username)),
       orgId,
       isSubOrg ? org.rootId : null
     );
@@ -250,7 +251,7 @@ export class InvitationService implements TInvitationService {
     if (!membership || !invitee) {
       throw new EntityNotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
     }
-    if (membership.status !== OrgMembershipStatus.Invited) {
+    if (!membership.isPendingInvitation) {
       throw new RuleViolationError({ message: "Organization invitation already accepted" });
     }
 
@@ -331,7 +332,7 @@ export class InvitationService implements TInvitationService {
     if (!membership?.isInScope({ scope: AccessScope.Organization, orgId })) {
       throw new EntityNotFoundError({ name: "Organization Membership", message: "Organization membership not found" });
     }
-    if (membership.status === OrgMembershipStatus.Accepted) {
+    if (membership.isAccepted) {
       throw new RuleViolationError({ message: "This user has already accepted their invitation." });
     }
     if (membership.actor.type !== ActorType.USER) {
@@ -376,8 +377,8 @@ export class InvitationService implements TInvitationService {
       { scope: AccessScope.Organization, orgId },
       Actor.user(user.id)
     );
-    if (membership?.status !== OrgMembershipStatus.Invited) {
-      if (membership?.status === OrgMembershipStatus.Accepted) {
+    if (!membership?.isPendingInvitation) {
+      if (membership?.isAccepted) {
         throw new RuleViolationError({ message: "User is already a member of this organization" });
       }
       throw new EntityNotFoundError({ message: "No pending invitation found" });
@@ -575,7 +576,7 @@ export class InvitationService implements TInvitationService {
       );
       const acceptedIds = new Set(
         rootMemberships
-          .filter((membership: Membership) => membership.status === OrgMembershipStatus.Accepted)
+          .filter((membership: Membership) => membership.isAccepted)
           .map((membership) => membership.actor.id)
       );
       const emails = newMembers

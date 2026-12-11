@@ -1,9 +1,9 @@
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { OrgMembershipState, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { isUserPrincipal } from "@app/lib/auth/principal";
@@ -161,7 +161,7 @@ export class OrganizationsService implements TOrganizationsService {
   async listMfaEnforcingOrgs(userId: string): Promise<TOrgMfaSettings[]> {
     const memberships = await this.membershipService.listOrgMembershipsReaching(Actor.user(userId));
     const orgIds = memberships
-      .filter(({ isActive, status }) => isActive && (status === null || status === OrgMembershipStatus.Accepted))
+      .filter((membership) => OrgMembershipState.of(membership).allowsSignIn)
       .map(({ orgId }) => orgId);
     return this.organizationStore.listMfaEnforcingRoots(unique(orgIds));
   }
@@ -245,7 +245,7 @@ export class OrganizationsService implements TOrganizationsService {
 
   async listUserOrganizations(userId: string): Promise<TUserOrganization[]> {
     const memberships = (await this.membershipService.listOrgMembershipsReaching(Actor.user(userId))).filter(
-      ({ viaGroupId, status }) => viaGroupId === null && status !== OrgMembershipStatus.Invited
+      (membership) => membership.viaGroupId === null && !OrgMembershipState.of(membership).isPendingInvitation
     );
     const orgs = await this.listOrgsById(memberships.map(({ orgId }) => orgId));
     return memberships.flatMap(({ orgId, roles, status, createdAt }) => {

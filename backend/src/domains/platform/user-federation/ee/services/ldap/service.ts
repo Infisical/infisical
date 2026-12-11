@@ -111,9 +111,6 @@ const configInOrgNotFound = (ldapConfigId: string, orgId: string) =>
 const orgLdapNotFound = (orgId: string) =>
   new EntityNotFoundError({ message: `Failed to find organization LDAP data in organization with ID '${orgId}'` });
 
-const GOOGLE_SSO_ENFORCED =
-  "You cannot enable LDAP SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable LDAP SSO.";
-
 const CONNECTION_FAILED =
   "Failed to establish connection to LDAP directory. Please verify that your credentials are correct.";
 
@@ -179,7 +176,7 @@ export class LdapService implements TLdapService {
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
     await this.guards.assertVerifiedEmailDomain(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Ldap);
     if (settings.isActive) await this.guards.assertCanActivate(orgId, SsoProvider.Ldap);
     await this.ldapClient.assertUrlAllowed(settings.url);
 
@@ -229,7 +226,7 @@ export class LdapService implements TLdapService {
 
     const org = await this.guards.findOrg(orgId);
     if (!org) throw orgNotFound(orgId);
-    if (org.isGoogleSsoEnforced && settings.isActive) throw new RuleViolationError({ message: GOOGLE_SSO_ENFORCED });
+    if (settings.isActive) org.ssoSettings.assertCanActivateConfig(SsoProvider.Ldap);
 
     // The primary: the write below is built from this read, and a replica may lag the last write.
     const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
@@ -264,7 +261,7 @@ export class LdapService implements TLdapService {
       { credentialsChanged }
     );
     // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
-    if (enforcementMustBeDisabled && org.isSsoEnforced) await this.assertSsoEditAllowed(actor);
+    if (enforcementMustBeDisabled && org.ssoSettings.isSsoEnforced) await this.assertSsoEditAllowed(actor);
     const server: TLdapServer = {
       url: config.url,
       bindDN: bindDN ?? current.bindDN,
@@ -294,7 +291,7 @@ export class LdapService implements TLdapService {
     const config = await this.ldapConfigStore.findByOrgId(orgId, { readFrom: ReadFrom.Primary });
     if (!config) throw configNotFound(orgId);
     const org = await this.guards.findOrg(orgId);
-    if (config.isActive && org?.isSsoEnforced) await this.assertSsoEditAllowed(actor);
+    if (config.isActive && org?.ssoSettings.isSsoEnforced) await this.assertSsoEditAllowed(actor);
 
     const deleted = await this.configWrites.delete(orgId, config.isActive, (stores) =>
       stores.ldapConfigStore.delete(config.id)

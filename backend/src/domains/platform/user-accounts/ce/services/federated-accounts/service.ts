@@ -15,8 +15,8 @@ import { TOrganizationsService } from "@app/domains/platform/organizations/ce/mo
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { sanitizeEmail } from "@app/lib/validator";
 
+import { EmailAddress } from "../../models/email-address";
 import { ExternalIdentity } from "../../models/external-identity";
 import { User, TUserRecord } from "../../models/user";
 import { TUserAliasRecord, UserAlias, UserAliasType } from "../../models/user-alias";
@@ -419,7 +419,7 @@ export class FederatedAccountService implements TFederatedAccountService {
     // Only an identifier that is already canonical can name the placeholder, whose username came from lowercasing the
     // provisioner's input. A differently cased identifier is a different subject (OIDC `sub` is case-sensitive), and
     // queryOrgMemberAccounts never folds when it looks the alias up again.
-    const shadowUsername = sanitizeEmail(externalId);
+    const shadowUsername = EmailAddress.normalize(externalId);
     if (!shadowUsername || shadowUsername !== externalId || shadowUsername === email) return null;
 
     const candidate = await this.userStore.findByUsername(shadowUsername);
@@ -488,7 +488,7 @@ export class FederatedAccountService implements TFederatedAccountService {
   ): Promise<User> {
     if (!alias.isEmailVerified) return user;
     const before = user.toJSON();
-    const assertedUsername = sanitizeEmail(email);
+    const assertedUsername = EmailAddress.normalize(email);
     const isEmailChanged = Boolean(assertedUsername) && assertedUsername !== before.username;
     const nameChanges: { firstName?: string; lastName?: string } = {};
     const firstName = assertedFirstName?.trim();

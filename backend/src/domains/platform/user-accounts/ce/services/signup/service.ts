@@ -6,8 +6,9 @@ import { SignUpRefusal, TInstanceConfigService } from "@app/domains/platform/ins
 import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
-import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, validateEmail } from "@app/lib/validator";
 
+import { EmailAddress } from "../../models/email-address";
 import { EmailDispatchPurpose } from "../../models/email-dispatch";
 import { OnboardingAnswers } from "../../models/onboarding-answers";
 import { User } from "../../models/user";
@@ -108,7 +109,7 @@ export class SignupService implements TSignupService {
       throw new PermissionDeniedError({ message: `Email with a domain (@${email.split("@")[1]}) is not supported` });
     }
 
-    const sanitizedEmail = sanitizeEmail(email);
+    const sanitizedEmail = EmailAddress.normalize(email);
     assertValidEmail(sanitizedEmail);
     const purpose = EmailDispatchPurpose.Signup;
 
@@ -184,7 +185,7 @@ export class SignupService implements TSignupService {
       throw new PermissionDeniedError({ message: "Signup's are disabled" });
     }
 
-    const sanitizedEmail = sanitizeEmail(email);
+    const sanitizedEmail = EmailAddress.normalize(email);
     assertValidEmail(sanitizedEmail);
 
     await this.oneTimeTokenService.consumeEmailSignupOtp(sanitizedEmail, code);

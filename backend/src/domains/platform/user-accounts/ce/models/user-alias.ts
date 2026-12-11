@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { asDate } from "@app/lib/fn/dates";
 
+import { EmailAddress } from "./email-address";
+
 export type TUserAliasRecord = {
   id: string;
   userId: string;
@@ -31,8 +33,6 @@ export const ORG_SCOPED_USER_ALIAS_TYPES: readonly UserAliasType[] = [
   UserAliasType.SAML,
   UserAliasType.LDAP
 ];
-
-const normalized = (email: string) => email.toLowerCase().trim();
 
 // A user's identity at an identity provider: the provider's stable id for them (externalId) and the addresses it
 // asserted. SSO aliases belong to the org whose provider issued them.
@@ -116,11 +116,11 @@ export class UserAlias {
   // it until the separate email verification does. A verified alias is trusted, so it is never stale.
   isStaleFor(account: { username: string; email: string | null }, assertedEmail: string): boolean {
     if (this.isEmailVerified) return false;
-    const asserted = assertedEmail ? normalized(assertedEmail) : "";
+    const asserted = assertedEmail ? EmailAddress.normalize(assertedEmail) : "";
     const known = new Set(
       [account.username, account.email, ...this.emails]
         .filter((email): email is string => Boolean(email))
-        .map(normalized)
+        .map((email) => EmailAddress.normalize(email))
     );
     return !asserted || !known.has(asserted);
   }

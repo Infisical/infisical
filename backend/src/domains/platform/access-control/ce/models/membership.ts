@@ -13,6 +13,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
+import { OrgMembershipState } from "./org-membership-state";
 import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
 import { TemporaryAccess, TTemporaryAccessRecord } from "./temporary-access";
 
@@ -281,6 +282,22 @@ export class Membership {
 
   get isActive(): boolean {
     return Boolean(this.record.isActive);
+  }
+
+  get isPendingInvitation(): boolean {
+    return this.state.isPendingInvitation;
+  }
+
+  get isAccepted(): boolean {
+    return this.state.isAccepted;
+  }
+
+  get allowsSignIn(): boolean {
+    return this.state.allowsSignIn;
+  }
+
+  private get state(): OrgMembershipState {
+    return OrgMembershipState.of({ status: this.status, isActive: this.isActive });
   }
 
   get resourceId(): string | null {
