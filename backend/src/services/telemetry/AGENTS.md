@@ -17,13 +17,22 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
   one publishes exactly that range again, so the events carry the same `uuid` and PostHog drops them as
   duplicates (eventually, and only when the timestamp falls on the same UTC day). Never fold an interrupted
   range into a larger one, and keep `uuid` and `timestamp` a function of the stream key, range end and group.
-- **The run stops itself.** It stops draining at `deadlineAt` (set by the cron handler, short of the handler
-  timeout and of the next fire, because a timed-out run is not retried and two runs draining one shard publish
-  it twice) and on the first batch PostHog refuses. In the second case `processAggregatedEvents` rejects, which
-  is what makes the cron retry. Either way every shard still gets its age trim and expiry refresh.
-- **A resolved `flush()` doesn't prove delivery.** The SDK also sends by itself once 20 events are queued, drops
-  a batch PostHog refuses there and only logs it, so the awaited `flush()` finds nothing left and resolves. The
-  run listens to the client's `error` event and no shard is trimmed after one fires.
+- **Each range is published through a client of its own** (`createRangeClient`), never the shared client, which
+  also carries live events, identify calls and other crons. Only then does every `error` the client reports
+  belong to that range. Keep `flushInterval` 0 so a dropped client leaves no timer, and keep `flushAt` at
+  `maxBatchSize`: the SDK raises `maxBatchSize` to `flushAt`, so a larger `flushAt` means one huge request.
+- **A refused range stops only its own shard.** The others keep draining, and `processAggregatedEvents` rejects at
+  the end so the cron retries. The run stops starting new ranges at `deadlineAt` (set by the cron handler, short
+  of the handler timeout and of the next fire, because a timed-out run is not retried and two runs draining one
+  shard publish it twice) and after `TELEMETRY_REFUSALS_BEFORE_HALT` refusals with none accepted in between,
+  which means PostHog itself is down. Either way every shard still gets its age trim and expiry refresh.
+- **A range PostHog keeps refusing is dropped, but never during an outage.** A refused range is counted
+  (`telemetry-agg-publish-attempts:<event>:<bucket>`) only in a run that delivered other ranges, and dropped as
+  `ProductAnalyticsDropReason.Rejected` after `TELEMETRY_RANGE_MAX_REFUSED_RUNS`. Counting runs that delivered
+  nothing would drop what the retention window is meant to keep through an outage.
+- **A resolved `flush()` doesn't prove delivery.** The SDK also sends by itself once a batch is queued, drops
+  a batch PostHog refuses there and only logs it, so the awaited `flush()` finds nothing left and resolves.
+  `drainShardRange` listens to its client's `error` event and doesn't trim the range after one fires.
 - **A range never outlasts its run.** `flush()` has no time limit, so `flushBeforeRunEnds` stops waiting
   `TELEMETRY_FLUSH_GRACE_MS` after `deadlineAt` and fails the run with the shard untrimmed. Keep that grace under
   the cron's margin before the next fire. The range marker is cleared with `deleteItemIfValue`, never a plain
@@ -31,13 +40,13 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
 - **Trim a shard only after `flush()` delivers.** `capture()` enqueues asynchronously, so the drain yields a
   macrotask (`settleCapturedEvents`) before `flush()`, otherwise flush sends nothing and the trim loses the
   batch. `telemetry-posthog-delivery.test.ts` guards this with a real client; a mocked client cannot.
-- **The PostHog queue evicts the oldest on overflow**, so the client gets `maxQueueSize` = collect ceiling
-  x `BUCKET_CONCURRENCY`. Do not switch to `captureImmediate` (one request per event, swallows errors).
-  The ceiling and `BUCKET_CONCURRENCY` multiply into that queue size, so raise neither casually. A shard
-  holding more than the ceiling is drained in several ranges, each flushed before the next is read.
-- **Uploads, not parsing, are most of a run.** The SDK sends one request at a time, so the client gets
-  `maxBatchSize` 1,000 (its default is 100), and the shards drained together share each `flush()`. Fewer shards
-  per round, or a smaller batch, means more round trips to PostHog and a proportionally longer run.
+- **The PostHog queue evicts the oldest on overflow**, so a range client gets a `maxQueueSize` that holds a whole
+  range (`TELEMETRY_RANGE_CLIENT_MAX_QUEUE_SIZE`, raise it with the collect ceiling). Do not switch to
+  `captureImmediate` (one request per event, swallows errors). A shard holding more than the ceiling is drained
+  in several ranges, each flushed before the next is read.
+- **Uploads, not parsing, are most of a run.** The SDK sends one request at a time per client, so a range client
+  gets `maxBatchSize` 1,000 (its default is 100), and the `BUCKET_CONCURRENCY` shards drained together upload in
+  parallel. Fewer shards per round, or a smaller batch, means more round trips to PostHog and a longer run.
 - **Two drops nobody reports are only visible as warnings.** PostHog discards an event over 1 MB with a 200, so
   `publishAggregatedEvents` warns at 512 KB. Redis drops the oldest entries of a full shard at write time, so
   `processBucketEvents` warns when a shard held `MAXLEN` entries, counting what it published plus the `XLEN` of
@@ -50,5 +59,5 @@ cron every 10 minutes, one Redis stream per (event type, bucket): `telemetry-agg
   the cron stops visiting. It must stay above the 60-minute retention, and the cron interval below it.
 - **Removing an event type, lowering the bucket count, or a rollback orphans live shards**; the TTL drops
   their entries. To hand off an event type cleanly, keep it in the list for one release.
-- All four limits emit `recordProductAnalytics*Metric` (labelled by event type only). Read them before
+- All the limits emit `recordProductAnalytics*Metric` (labelled by event type only). Read them before
   changing a limit; the operator view is `docs/self-hosting/guides/monitoring-telemetry.mdx`.

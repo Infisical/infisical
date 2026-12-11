@@ -31,14 +31,24 @@ vi.mock("@fastify/request-context", () => ({
   requestContext: { get: vi.fn(() => undefined) }
 }));
 
+const errorListeners = new Set<(error: unknown) => void>();
+
 const postHogClient = {
   capture: vi.fn(),
   groupIdentify: vi.fn(),
   identify: vi.fn(),
   flush: vi.fn(async () => undefined),
-  on: vi.fn(() => () => undefined),
+  on: vi.fn((event: string, listener: (error: unknown) => void) => {
+    if (event !== "error") return () => undefined;
+    errorListeners.add(listener);
+    return () => {
+      errorListeners.delete(listener);
+    };
+  }),
   shutdown: vi.fn(async () => undefined)
 };
+
+const emitClientError = (error: unknown) => errorListeners.forEach((listener) => listener(error));
 
 vi.mock("posthog-node", () => ({
   PostHog: vi.fn(() => postHogClient)
@@ -55,7 +65,7 @@ const metrics = vi.hoisted(() => ({
 
 vi.mock("@app/lib/telemetry/metrics", () => ({
   ...metrics,
-  ProductAnalyticsDropReason: { Retention: "retention", Unparseable: "unparseable" }
+  ProductAnalyticsDropReason: { Retention: "retention", Unparseable: "unparseable", Rejected: "rejected" }
 }));
 
 // eslint-disable-next-line import/first
@@ -83,6 +93,9 @@ const compareStreamIds = (a: string, b: string) => {
 
 const FIRST_SHARD = `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`;
 const publishingKeyOf = (streamKey: string) => streamKey.replace("telemetry-agg-stream:", "telemetry-agg-publishing:");
+const attemptsKeyOf = (streamKey: string) =>
+  streamKey.replace("telemetry-agg-stream:", "telemetry-agg-publish-attempts:");
+const LATER_SHARD = `telemetry-agg-stream:${PostHogEventTypes.MachineIdentityLogin}:bucket-07`;
 
 // The drain trim passes `inclusive`; the retention trim that runs on every shard does not.
 const drainTrims = (keyStore: { streamTrim: { mock: { calls: unknown[][] } } }) =>
@@ -103,7 +116,12 @@ const createHarness = () => {
   const streams = new Map<string, TStreamEntry[]>();
   const items = new Map<string, string>();
   const keyStore = {
-    incrementBy: vi.fn<(key: string, value: number) => Promise<number>>(async () => 1),
+    incrementBy: vi.fn<(key: string, value: number) => Promise<number>>(async (key, value) => {
+      const next = Number(items.get(key) ?? 0) + value;
+      items.set(key, String(next));
+      return next;
+    }),
+    deleteItem: vi.fn<(key: string) => Promise<number>>(async (key) => (items.delete(key) ? 1 : 0)),
     setItemWithExpiryNX: vi.fn<() => Promise<"OK" | null>>(async () => null),
     setExpiry: vi.fn<(key: string, expiryInSeconds: number) => Promise<number>>(async () => 1),
     streamAdd: vi.fn<
@@ -179,6 +197,9 @@ describe("telemetry aggregated event storage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     metrics.isTelemetryEnabled.mockReturnValue(true);
+    postHogClient.flush.mockReset();
+    postHogClient.flush.mockImplementation(async () => undefined);
+    errorListeners.clear();
   });
 
   test("appends an aggregated event to its shard stream instead of a per-event key", async () => {
@@ -305,27 +326,121 @@ describe("telemetry aggregated event storage", () => {
     seed(FIRST_SHARD, [pulledEvent()]);
     postHogClient.flush.mockRejectedValueOnce(new Error("posthog batch rejected"));
 
-    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("PostHog did not accept a batch");
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
 
     expect(postHogClient.capture).toHaveBeenCalledTimes(1);
     expect(drainTrims(keyStore)).toHaveLength(0);
   });
 
-  // Every shard waits out the SDK's retries before failing, so pushing on through an outage burns the
-  // whole run. Rejecting makes the cron retry.
-  test("stops draining once PostHog refuses a batch, but still ages every shard out", async () => {
+  // The SDK sends by itself once a batch is queued and only reports a refusal there through the client's error event.
+  test("leaves the shard untrimmed when its client reports a refusal the awaited flush did not see", async () => {
     const { keyStore, telemetryService, seed } = createHarness();
-    const laterShard = `telemetry-agg-stream:${PostHogEventTypes.MachineIdentityLogin}:bucket-07`;
 
     seed(FIRST_SHARD, [pulledEvent()]);
-    seed(laterShard, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
+    postHogClient.flush.mockImplementationOnce(async () => {
+      emitClientError(new Error("posthog batch rejected in the background"));
+    });
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
+
+    expect(drainTrims(keyStore)).toHaveLength(0);
+  });
+
+  // One refused range used to stop every shard after it, so a batch PostHog always rejects starved them all.
+  test("keeps draining the other shards when PostHog refuses one range, then rejects so the cron retries", async () => {
+    const { keyStore, telemetryService, seed } = createHarness();
+
+    seed(FIRST_SHARD, [pulledEvent()]);
+    const laterLastId = seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
+    postHogClient.flush.mockRejectedValueOnce(new Error("posthog batch rejected"));
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
+
+    expect(drainTrims(keyStore)).toEqual([[LATER_SHARD, laterLastId, true]]);
+    expect(retentionTrims(keyStore)).toHaveLength(SHARD_COUNT);
+    expect(keyStore.setExpiry).toHaveBeenCalledWith(expect.stringContaining("telemetry-agg-stream:"), KEY_TTL_SECONDS);
+  });
+
+  // Every refused range waits out the SDK's retries, so pushing on through an outage burns the whole run.
+  test("stops starting new ranges once several are refused with none accepted, but still ages every shard out", async () => {
+    const { keyStore, telemetryService, seed } = createHarness();
+    const shards = Array.from(
+      { length: BUCKET_CONCURRENCY + 1 },
+      (_, i) => `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-${i.toString().padStart(2, "0")}`
+    );
+    shards.forEach((shard) => seed(shard, [pulledEvent()]));
+    postHogClient.flush.mockRejectedValue(new Error("posthog down"));
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("stopped early");
+
+    expect(keyStore.streamRange.mock.calls.some(([key]) => key === shards[BUCKET_CONCURRENCY])).toBe(false);
+    expect(drainTrims(keyStore)).toHaveLength(0);
+    expect(retentionTrims(keyStore)).toHaveLength(SHARD_COUNT);
+    expect(keyStore.setExpiry.mock.calls.filter(([key]) => key.startsWith("telemetry-agg-stream:"))).toHaveLength(
+      SHARD_COUNT
+    );
+  });
+
+  test("counts a refused range only in a run that delivered other ranges", async () => {
+    const { telemetryService, seed, items } = createHarness();
+
+    seed(FIRST_SHARD, [pulledEvent()]);
+    seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
     postHogClient.flush.mockRejectedValueOnce(new Error("posthog batch rejected"));
 
     await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
 
-    expect(keyStore.streamRange.mock.calls.some(([key]) => key === laterShard)).toBe(false);
-    expect(retentionTrims(keyStore)).toHaveLength(SHARD_COUNT);
-    expect(keyStore.setExpiry).toHaveBeenCalledTimes(SHARD_COUNT);
+    expect(items.get(attemptsKeyOf(FIRST_SHARD))).toBe("1");
+    expect(items.has(attemptsKeyOf(LATER_SHARD))).toBe(false);
+  });
+
+  // Counting outage runs would drop ranges the retention window is meant to keep through the outage.
+  test("never counts a refusal in a run that delivered nothing", async () => {
+    const { telemetryService, seed, items } = createHarness();
+
+    seed(FIRST_SHARD, [pulledEvent()]);
+    postHogClient.flush.mockRejectedValue(new Error("posthog down"));
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow();
+
+    expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
+  });
+
+  test("drops a range PostHog kept refusing, counts it, and drains what came after", async () => {
+    const { keyStore, telemetryService, seed, items } = createHarness();
+
+    const refusedLastId = seed(FIRST_SHARD, [pulledEvent(), pulledEvent({ distinctId: "user-2" })]);
+    items.set(publishingKeyOf(FIRST_SHARD), refusedLastId);
+    items.set(attemptsKeyOf(FIRST_SHARD), "5");
+    const laterLastId = seed(FIRST_SHARD, [pulledEvent({ distinctId: "user-3" })]);
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured().map(({ distinctId }) => distinctId)).toEqual(["user-3"]);
+    expect(drainTrims(keyStore)).toEqual([
+      [FIRST_SHARD, refusedLastId, true],
+      [FIRST_SHARD, laterLastId, true]
+    ]);
+    expect(metrics.recordProductAnalyticsDroppedMetric).toHaveBeenCalledWith({
+      eventType: PostHogEventTypes.SecretPulled,
+      reason: "rejected",
+      count: 2
+    });
+    expect(items.has(publishingKeyOf(FIRST_SHARD))).toBe(false);
+    expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
+  });
+
+  test("clears the refusal count once the range is delivered", async () => {
+    const { telemetryService, seed, items } = createHarness();
+
+    const refusedLastId = seed(FIRST_SHARD, [pulledEvent()]);
+    items.set(publishingKeyOf(FIRST_SHARD), refusedLastId);
+    items.set(attemptsKeyOf(FIRST_SHARD), "2");
+
+    await telemetryService.processAggregatedEvents();
+
+    expect(captured()).toHaveLength(1);
+    expect(items.has(attemptsKeyOf(FIRST_SHARD))).toBe(false);
   });
 
   test("stops draining at the deadline without failing the run, and still ages every shard out", async () => {
@@ -499,7 +614,7 @@ describe("telemetry aggregated event storage", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const run = telemetryService.processAggregatedEvents({ deadlineAt: Date.now() + 1_000 });
-      const outcome = expect(run).rejects.toThrow("PostHog did not accept a batch");
+      const outcome = expect(run).rejects.toThrow("[timedOut=1]");
       while (postHogClient.flush.mock.calls.length === 0) {
         // eslint-disable-next-line no-await-in-loop
         await new Promise((resolve) => {
@@ -861,21 +976,38 @@ describe("telemetry aggregated event storage", () => {
     expect(drainTrims(keyStore)).toHaveLength(1);
   });
 
-  // The SDK defaults to 1000 queued events and drops the OLDEST on overflow, logged at info only.
-  test("sizes the client queue for what one drain cycle can enqueue", () => {
-    createHarness();
+  // A client of its own per range is what ties every error the client reports to that range.
+  test("publishes each range through a client of its own, leaving the shared client at the SDK defaults", async () => {
+    const { telemetryService, seed } = createHarness();
+    seed(FIRST_SHARD, [pulledEvent()]);
+    seed(LATER_SHARD, [pulledEvent({ event: PostHogEventTypes.MachineIdentityLogin })]);
+    const clientsBefore = vi.mocked(PostHog).mock.calls.length;
 
-    const [, options] = vi.mocked(PostHog).mock.calls[0] as [string, { maxQueueSize?: number }];
-    expect(options.maxQueueSize).toBeGreaterThanOrEqual(COLLECT_CEILING * BUCKET_CONCURRENCY);
+    await telemetryService.processAggregatedEvents();
+
+    const { calls } = vi.mocked(PostHog).mock;
+    expect(calls.length - clientsBefore).toBe(2);
+    const [, sharedOptions] = calls[0] as [string, Record<string, unknown>];
+    expect(sharedOptions).not.toHaveProperty("maxQueueSize");
+    expect(sharedOptions).not.toHaveProperty("maxBatchSize");
   });
 
-  // Uploads go one request at a time, so the SDK default of 100 per request means a round trip per
-  // hundred groups.
-  test("sends more events per request than the SDK default", () => {
-    createHarness();
+  // The SDK drops the OLDEST on overflow, logged at info only, and sends 100 per request by default, one request at a
+  // time. A timer would keep a dropped client alive until it fires.
+  test("sizes a range client for a whole range and leaves no timer behind", async () => {
+    const { telemetryService, seed } = createHarness();
+    seed(FIRST_SHARD, [pulledEvent()]);
 
-    const [, options] = vi.mocked(PostHog).mock.calls[0] as [string, { maxBatchSize?: number }];
+    await telemetryService.processAggregatedEvents();
+
+    const [, options] = vi.mocked(PostHog).mock.calls.at(-1) as [
+      string,
+      { maxQueueSize?: number; maxBatchSize?: number; flushAt?: number; flushInterval?: number }
+    ];
+    expect(options.maxQueueSize).toBeGreaterThanOrEqual(COLLECT_CEILING);
     expect(options.maxBatchSize).toBe(1_000);
+    expect(options.flushAt).toBe(options.maxBatchSize);
+    expect(options.flushInterval).toBe(0);
   });
 
   test("skips the backlog round trip when nothing will export it", async () => {

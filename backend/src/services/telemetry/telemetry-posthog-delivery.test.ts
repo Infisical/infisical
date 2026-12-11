@@ -15,8 +15,12 @@ import { PostHogEventTypes } from "./telemetry-types";
 // cannot see either, so an SDK upgrade that changes them would break delivery with every unit test
 // still green. These tests watch the wire instead.
 
-const received: { events: Record<string, unknown>[]; requests: number } = { events: [], requests: 0 };
+type TBatchEvent = Record<string, unknown>;
+
+const received: { events: TBatchEvent[]; requests: number } = { events: [], requests: 0 };
 let responseStatus = 200;
+// Decides per request, for tests that refuse or delay only some batches.
+let respondTo: ((batch: TBatchEvent[]) => { status: number; delayMs?: number }) | undefined;
 let server: Server;
 let host: string;
 
@@ -53,8 +57,11 @@ const pulledEvent = (distinctId: string) => ({
   organizationId: "org-1"
 });
 
-const createHarness = (payloads: Record<string, unknown>[]) => {
-  const trims: { deliveredEventsAtTrim: number }[] = [];
+const FIRST_SHARD = `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`;
+
+const createHarness = (payloadsOrShards: Record<string, unknown>[] | Record<string, Record<string, unknown>[]>) => {
+  const shards = Array.isArray(payloadsOrShards) ? { [FIRST_SHARD]: payloadsOrShards } : payloadsOrShards;
+  const trims: { key: string; deliveredEventsAtTrim: number }[] = [];
   const keyStore = {
     incrementBy: vi.fn(async () => 1),
     setItemWithExpiryNX: vi.fn(async () => null),
@@ -64,15 +71,17 @@ const createHarness = (payloads: Record<string, unknown>[]) => {
     getItemPrimary: vi.fn(async () => null),
     setItemWithExpiry: vi.fn(async () => "OK"),
     deleteItemIfValue: vi.fn(async () => true),
+    deleteItem: vi.fn(async () => 1),
     streamRange: vi.fn(async (key: string, start: string, _end: string, count?: number) => {
-      if (key !== `telemetry-agg-stream:${PostHogEventTypes.SecretPulled}:bucket-00`) return [];
+      const payloads = shards[key];
+      if (!payloads) return [];
       const offset = start === "-" ? 0 : Number(start.slice(1).split("-")[0]);
       return payloads
         .slice(offset, offset + (count ?? payloads.length))
         .map((p, i) => [`${offset + i + 1}-0`, ["data", JSON.stringify(p)]] as [string, string[]]);
     }),
-    streamTrim: vi.fn(async (_key: string, _minId: string, inclusive?: boolean) => {
-      if (inclusive) trims.push({ deliveredEventsAtTrim: received.events.length });
+    streamTrim: vi.fn(async (key: string, _minId: string, inclusive?: boolean) => {
+      if (inclusive) trims.push({ key, deliveredEventsAtTrim: received.events.length });
       return 0;
     })
   };
@@ -96,12 +105,14 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
       req.on("end", () => {
         const body = Buffer.concat(chunks);
         const raw = req.headers["content-encoding"] === "gzip" ? gunzipSync(body).toString() : body.toString();
+        const batch = (JSON.parse(raw) as { batch?: TBatchEvent[] }).batch ?? [];
+        const { status, delayMs = 0 } = respondTo?.(batch) ?? { status: responseStatus };
         received.requests += 1;
-        if (responseStatus === 200) {
-          received.events.push(...((JSON.parse(raw) as { batch: Record<string, unknown>[] }).batch ?? []));
-        }
-        res.writeHead(responseStatus, { "Content-Type": "application/json" });
-        res.end("{}");
+        setTimeout(() => {
+          if (status === 200) received.events.push(...batch);
+          res.writeHead(status, { "Content-Type": "application/json" });
+          res.end("{}");
+        }, delayMs);
       });
     });
 
@@ -122,6 +133,7 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
     received.events = [];
     received.requests = 0;
     responseStatus = 200;
+    respondTo = undefined;
     vi.clearAllMocks();
   });
 
@@ -138,13 +150,13 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
     await telemetryService.flushAll();
   });
 
-  // Once 20 events are queued the SDK starts sending by itself, drops a batch PostHog refuses and only logs
+  // Once a full batch is queued the SDK starts sending by itself, drops a batch PostHog refuses and only logs
   // it. The flush the drain awaits then finds an empty queue and resolves.
   test("keeps the shard when PostHog refuses a batch the SDK sent in the background", async () => {
-    const { telemetryService, trims } = createHarness(Array.from({ length: 50 }, (_, i) => pulledEvent(`user-${i}`)));
+    const { telemetryService, trims } = createHarness(Array.from({ length: 1500 }, (_, i) => pulledEvent(`user-${i}`)));
     responseStatus = 400;
 
-    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("PostHog did not accept a batch");
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
 
     expect(received.requests).toBeGreaterThan(0);
     expect(trims).toHaveLength(0);
@@ -178,6 +190,51 @@ describe("telemetry aggregated event delivery (real posthog-node)", () => {
 
     expect(received.events).toHaveLength(groups);
     expect(received.requests).toBeGreaterThan(1);
+    await telemetryService.flushAll();
+  });
+
+  // Live events share no client with the drain, so their failures say nothing about a range.
+  test("ignores a live event batch PostHog refuses while a range is being published", async () => {
+    const { telemetryService, trims } = createHarness([pulledEvent("user-1"), pulledEvent("user-2")]);
+    let liveBatchesRefused = 0;
+    respondTo = (batch) => {
+      if (batch.some((event) => event.event === PostHogEventTypes.UserSignedUp)) {
+        liveBatchesRefused += 1;
+        return { status: 400, delayMs: 20 };
+      }
+      return { status: 200, delayMs: 200 };
+    };
+
+    // 20 queued live events make the shared client send by itself; PostHog refuses that batch mid-run.
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        telemetryService.sendPostHogEvents({
+          event: PostHogEventTypes.UserSignedUp,
+          distinctId: `live-${i}`,
+          properties: {}
+        } as never)
+      )
+    );
+    await telemetryService.processAggregatedEvents();
+
+    expect(liveBatchesRefused).toBeGreaterThan(0);
+    expect(trims.map(({ key }) => key)).toEqual([FIRST_SHARD]);
+    expect(received.events.filter((event) => String(event.event).endsWith(" aggregated"))).toHaveLength(2);
+    await telemetryService.flushAll().catch(() => undefined);
+  });
+
+  test("delivers the other shards when PostHog refuses one range", async () => {
+    const laterShard = `telemetry-agg-stream:${PostHogEventTypes.MachineIdentityLogin}:bucket-07`;
+    const { telemetryService, trims } = createHarness({
+      [FIRST_SHARD]: [pulledEvent("poison")],
+      [laterShard]: [{ ...pulledEvent("healthy"), event: PostHogEventTypes.MachineIdentityLogin }]
+    });
+    respondTo = (batch) => ({ status: batch.some((event) => event.distinct_id === "poison") ? 400 : 200 });
+
+    await expect(telemetryService.processAggregatedEvents()).rejects.toThrow("[refused=1]");
+
+    expect(trims.map(({ key }) => key)).toEqual([laterShard]);
+    expect(received.events.map((event) => event.distinct_id)).toEqual(["healthy"]);
     await telemetryService.flushAll();
   });
 });

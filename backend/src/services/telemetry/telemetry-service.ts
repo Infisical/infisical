@@ -72,8 +72,15 @@ const BUCKET_CONCURRENCY = 4;
 const TELEMETRY_AGGREGATED_EVENT_ID_NAMESPACE = "b8c18b9f-79c8-4c8b-8a88-27c30fc54979";
 
 const ORG_GROUP_PROPERTIES_BATCH_SIZE = 1000;
-const TELEMETRY_POSTHOG_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * BUCKET_CONCURRENCY;
+// A range client holds one range: at most one event per collected entry, plus one groupIdentify per org.
+const TELEMETRY_RANGE_CLIENT_MAX_QUEUE_SIZE = TELEMETRY_EVENT_STREAM_COLLECT_CEILING * 2;
 const TELEMETRY_POSTHOG_MAX_BATCH_SIZE = 1_000;
+// Refusals in a row, with no range delivered in between, after which PostHog is taken to be down and the run stops
+// starting new ranges.
+const TELEMETRY_REFUSALS_BEFORE_HALT = 3;
+// Runs that delivered other ranges but had this one refused, after which the range is dropped so it stops blocking
+// its shard. Runs that delivered nothing don't count, so an outage never drops a range.
+const TELEMETRY_RANGE_MAX_REFUSED_RUNS = 5;
 const TELEMETRY_POSTHOG_EVENT_SIZE_WARN_BYTES = 512 * 1024;
 // How far past the run's deadline an upload may still finish. Has to stay under the cron's margin before the next
 // fire, or the next run starts on a shard this one is still publishing.
@@ -98,9 +105,23 @@ type TAggregationGroup = {
 type TAggregationRun = {
   orgsIdentifyAttempted: Set<string>;
   deadlineAt: number;
-  deliveryFailed: boolean;
+  refusedRanges: { eventType: string; bucketId: string }[];
+  timedOutRanges: number;
+  deliveredRanges: number;
+  refusalsSinceDelivery: number;
+  halted: boolean;
   shardsLeftUndrained: number;
 };
+
+class RangeNotDeliveredError extends Error {
+  constructor(
+    public readonly reason: "refused" | "timed-out",
+    message: string
+  ) {
+    super(message);
+    this.name = "RangeNotDeliveredError";
+  }
+}
 
 export type TTelemetryServiceFactory = ReturnType<typeof telemetryServiceFactory>;
 export type TTelemetryServiceFactoryDep = {
@@ -111,6 +132,7 @@ export type TTelemetryServiceFactoryDep = {
     | "getItemPrimary"
     | "setItemWithExpiry"
     | "setItemWithExpiryNX"
+    | "deleteItem"
     | "deleteItemIfValue"
     | "setExpiry"
     | "streamAdd"
@@ -205,12 +227,20 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   }
 
   const postHog = appCfg.TELEMETRY_ENABLED
-    ? new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
-        host: appCfg.POSTHOG_HOST,
-        maxQueueSize: TELEMETRY_POSTHOG_MAX_QUEUE_SIZE,
-        maxBatchSize: TELEMETRY_POSTHOG_MAX_BATCH_SIZE
-      })
+    ? new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, { host: appCfg.POSTHOG_HOST })
     : undefined;
+
+  // Each range is published through a client of its own, so every error that client reports belongs to that range.
+  // The shared client also carries live events, identify calls and other crons, whose failures say nothing about a
+  // range. flushInterval 0 leaves no timer behind, so a client is simply dropped after its range.
+  const createRangeClient = () =>
+    new PostHog(appCfg.POSTHOG_PROJECT_API_KEY, {
+      host: appCfg.POSTHOG_HOST,
+      flushAt: TELEMETRY_POSTHOG_MAX_BATCH_SIZE,
+      flushInterval: 0,
+      maxBatchSize: TELEMETRY_POSTHOG_MAX_BATCH_SIZE,
+      maxQueueSize: TELEMETRY_RANGE_CLIENT_MAX_QUEUE_SIZE
+    });
 
   // used for email marketting email sending purpose
   const sendLoopsEvent = async (email: string, firstName?: string, lastName?: string) => {
@@ -644,12 +674,13 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
   };
 
   const publishAggregatedEvents = async (
+    client: PostHog,
     eventType: string,
     groups: Map<string, TAggregationGroup>,
     range: { streamKey: string; endId: string },
     orgsIdentifyAttempted: Set<string>
   ) => {
-    if (!postHog || groups.size === 0) return;
+    if (groups.size === 0) return;
 
     const instanceId = await getInstanceId();
     const timestamp = new Date(Number(range.endId.split("-")[0]));
@@ -671,7 +702,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
           if (wasSet) {
             // eslint-disable-next-line no-await-in-loop
             const groupProperties = await getOrgGroupProperties(organizationId, group.organizationName);
-            postHog.groupIdentify({
+            client.groupIdentify({
               groupType: "organization",
               groupKey: organizationId,
               properties: groupProperties,
@@ -704,7 +735,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         );
       }
 
-      postHog.capture({
+      client.capture({
         event: `${eventType} aggregated`,
         distinctId,
         properties,
@@ -734,8 +765,6 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  // The range's last id is saved before publishing and cleared after the trim, so if a run dies in between, the next
-  // one re-sends exactly that range under the same ids.
   const flushBeforeRunEnds = async (client: PostHog, run: TAggregationRun) => {
     const flushBy = run.deadlineAt + TELEMETRY_FLUSH_GRACE_MS;
     if (!Number.isFinite(flushBy)) {
@@ -744,13 +773,16 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
 
     const flushed = client.flush();
-    // The SDK keeps sending after we stop waiting, and reports a failure through its error event.
+    // The SDK keeps sending after we stop waiting. The range's events carry the same ids when it is replayed.
     flushed.catch(() => {});
 
     let timer: NodeJS.Timeout | undefined;
     const ranOutOfTime = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new Error("PostHog did not confirm the upload before the run had to stop")),
+        () =>
+          reject(
+            new RangeNotDeliveredError("timed-out", "PostHog did not confirm the upload before the run had to stop")
+          ),
         Math.max(flushBy - Date.now(), 0)
       );
     });
@@ -762,11 +794,14 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
+  // The range's last id is saved before publishing and cleared after the trim, so if a run dies in between, the next
+  // one re-sends exactly that range under the same ids.
   const drainShardRange = async (eventType: string, bucketId: string, run: TAggregationRun) => {
-    if (!postHog) return { published: 0, hasMore: false };
+    if (!postHog) return { published: 0, hasMore: false, delivered: false };
 
     const streamKey = KeyStorePrefixes.TelemetryAggregatedEventStream(eventType, bucketId);
     const publishingKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishing(eventType, bucketId);
+    const attemptsKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishAttempts(eventType, bucketId);
 
     const interruptedEndId = await keyStore.getItemPrimary(publishingKey);
     const { groups, collected, folded, lastId } = await foldShardEvents(
@@ -779,10 +814,29 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     if (collected === 0 || !lastId) {
       if (interruptedEndId) {
         await keyStore.deleteItemIfValue(publishingKey, interruptedEndId);
-        return { published: 0, hasMore: true };
+        await keyStore.deleteItem(attemptsKey);
+        return { published: 0, hasMore: true, delivered: false };
       }
       recordProductAnalyticsBacklogMetric({ eventType, backlog: 0 });
-      return { published: 0, hasMore: false };
+      return { published: 0, hasMore: false, delivered: false };
+    }
+
+    if (interruptedEndId) {
+      const refusedRuns = Number((await keyStore.getItemPrimary(attemptsKey)) ?? 0);
+      if (refusedRuns >= TELEMETRY_RANGE_MAX_REFUSED_RUNS) {
+        await keyStore.streamTrim(streamKey, interruptedEndId, true);
+        await keyStore.deleteItemIfValue(publishingKey, interruptedEndId);
+        await keyStore.deleteItem(attemptsKey);
+        recordProductAnalyticsDroppedMetric({
+          eventType,
+          reason: ProductAnalyticsDropReason.Rejected,
+          count: collected
+        });
+        logger.error(
+          `Product analytics aggregation dropped ${collected} events from bucket ${bucketId} for ${eventType} [rangeEnd=${interruptedEndId}] [refusedRuns=${refusedRuns}]: PostHog refused them in every run that published other shards, so they were removed to let the shard drain`
+        );
+        return { published: 0, hasMore: true, delivered: false };
+      }
     }
 
     const endId = interruptedEndId ?? lastId;
@@ -790,24 +844,36 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
       await keyStore.setItemWithExpiry(publishingKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS, endId);
     }
 
-    await publishAggregatedEvents(eventType, groups, { streamKey, endId }, run.orgsIdentifyAttempted);
-
-    await settleCapturedEvents();
-
+    const client = createRangeClient();
+    let refusal: unknown;
+    // The SDK also sends by itself once a batch is queued, and drops a batch PostHog refuses there with only a log.
+    // The awaited flush() then finds nothing left and resolves, so the error event is the only signal.
+    const stopListening = client.on("error", (error: unknown) => {
+      refusal ??= error;
+    });
     try {
-      await flushBeforeRunEnds(postHog, run);
-    } catch (error) {
-      // eslint-disable-next-line no-param-reassign
-      run.deliveryFailed = true;
-      throw error;
+      await publishAggregatedEvents(client, eventType, groups, { streamKey, endId }, run.orgsIdentifyAttempted);
+      await settleCapturedEvents();
+      try {
+        await flushBeforeRunEnds(client, run);
+      } catch (error) {
+        if (error instanceof RangeNotDeliveredError && !refusal) throw error;
+        refusal ??= error;
+      }
+    } finally {
+      stopListening();
     }
-    if (run.deliveryFailed) {
-      throw new Error("PostHog refused a batch sent while this range was being published");
+    if (refusal) {
+      throw new RangeNotDeliveredError(
+        "refused",
+        `PostHog did not accept a batch from this range: ${refusal instanceof Error ? refusal.message : String(refusal)}`
+      );
     }
 
     await keyStore.streamTrim(streamKey, endId, true);
     // Only if it is still ours: a run that outlived its window may find a later run's range recorded here.
     await keyStore.deleteItemIfValue(publishingKey, endId);
+    if (interruptedEndId) await keyStore.deleteItem(attemptsKey);
 
     recordProductAnalyticsPublishedMetric({ eventType, count: folded });
     await recordShardBacklog(streamKey, eventType, bucketId);
@@ -815,7 +881,8 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     logger.info(`Processed ${folded} events from bucket ${bucketId} for ${eventType}`);
     return {
       published: folded,
-      hasMore: Boolean(interruptedEndId) || collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING
+      hasMore: Boolean(interruptedEndId) || collected >= TELEMETRY_EVENT_STREAM_COLLECT_CEILING,
+      delivered: true
     };
   };
 
@@ -847,7 +914,7 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     try {
       let hasMore = true;
       while (hasMore) {
-        if (run.deliveryFailed || Date.now() >= run.deadlineAt) {
+        if (run.halted || Date.now() >= run.deadlineAt) {
           // eslint-disable-next-line no-param-reassign
           run.shardsLeftUndrained += 1;
           stoppedEarly = true;
@@ -857,9 +924,29 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
         const range = await drainShardRange(eventType, bucketId, run);
         published += range.published;
         hasMore = range.hasMore;
+        if (range.delivered) {
+          /* eslint-disable no-param-reassign */
+          run.deliveredRanges += 1;
+          run.refusalsSinceDelivery = 0;
+          /* eslint-enable no-param-reassign */
+        }
       }
     } catch (error) {
       stoppedEarly = true;
+      /* eslint-disable no-param-reassign */
+      if (error instanceof RangeNotDeliveredError && error.reason === "refused") {
+        run.refusedRanges.push({ eventType, bucketId });
+        run.refusalsSinceDelivery += 1;
+        if (!run.halted && run.refusalsSinceDelivery >= TELEMETRY_REFUSALS_BEFORE_HALT) {
+          run.halted = true;
+          logger.warn(
+            `Product analytics aggregation stopped starting new shards after PostHog refused ${run.refusalsSinceDelivery} in a row with none accepted in between`
+          );
+        }
+      } else if (error instanceof RangeNotDeliveredError) {
+        run.timedOutRanges += 1;
+      }
+      /* eslint-enable no-param-reassign */
       logger.error(error, `Failed to process bucket ${bucketId} for ${eventType}`);
     }
 
@@ -910,33 +997,50 @@ To opt into telemetry, you can set "TELEMETRY_ENABLED=true" within the environme
     }
   };
 
-  // Rejects when PostHog refused a batch so the cron retries. Shards still get their age trim and expiry refresh
-  // after draining stops.
+  // A refused range only counts toward dropping it in a run that delivered other ranges, which shows PostHog was up.
+  const recordRefusedRuns = async (refusedRanges: TAggregationRun["refusedRanges"]) => {
+    for (const { eventType, bucketId } of refusedRanges) {
+      const attemptsKey = KeyStorePrefixes.TelemetryAggregatedEventStreamPublishAttempts(eventType, bucketId);
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.incrementBy(attemptsKey, 1);
+        // eslint-disable-next-line no-await-in-loop
+        await keyStore.setExpiry(attemptsKey, TELEMETRY_EVENT_STREAM_KEY_TTL_SECONDS);
+      } catch (error) {
+        logger.error(error, `Failed to count a refused range on bucket ${bucketId} for ${eventType}`);
+      }
+    }
+  };
+
+  // Rejects when a range was not delivered, so the cron retries. A refused range stops only its own shard; the run
+  // stops starting new ranges only once refusals pile up with nothing accepted. Shards still get their age trim and
+  // expiry refresh after draining stops.
   const processAggregatedEvents = async ({ deadlineAt = Number.POSITIVE_INFINITY }: { deadlineAt?: number } = {}) => {
     if (!postHog) return;
 
     const run: TAggregationRun = {
       orgsIdentifyAttempted: new Set<string>(),
       deadlineAt,
-      deliveryFailed: false,
+      refusedRanges: [],
+      timedOutRanges: 0,
+      deliveredRanges: 0,
+      refusalsSinceDelivery: 0,
+      halted: false,
       shardsLeftUndrained: 0
     };
 
-    // The SDK also sends by itself once enough events are queued, and drops a batch PostHog refuses there with
-    // only a log. The awaited flush() then finds nothing left and resolves, so the error event is the only signal.
-    const stopListening = postHog.on("error", () => {
-      run.deliveryFailed = true;
-    });
+    await drainAllShards(run);
 
-    try {
-      await drainAllShards(run);
-    } finally {
-      stopListening();
+    if (run.refusedRanges.length > 0 && run.deliveredRanges > 0) {
+      await recordRefusedRuns(run.refusedRanges);
     }
 
-    if (run.deliveryFailed) {
+    if (run.refusedRanges.length > 0 || run.timedOutRanges > 0) {
+      const cause = run.halted
+        ? "PostHog refused several batches in a row, so the run stopped early"
+        : "PostHog did not accept or confirm some batches";
       throw new Error(
-        `Product analytics aggregation stopped because PostHog did not accept a batch [shardsLeftUndrained=${run.shardsLeftUndrained}]. The events stay buffered and are published by a later run, unless they first age past the retention window`
+        `Product analytics aggregation could not publish every shard: ${cause} [refused=${run.refusedRanges.length}] [timedOut=${run.timedOutRanges}] [delivered=${run.deliveredRanges}] [shardsLeftUndrained=${run.shardsLeftUndrained}]. The events stay buffered and are published by a later run, unless they first age past the retention window`
       );
     }
 
