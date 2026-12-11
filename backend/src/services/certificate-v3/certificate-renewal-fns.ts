@@ -628,7 +628,7 @@ export const buildRenewalPreview = (requested: TOriginatingRenewalRequest, certi
   };
 };
 
-export const buildRenewalDistinguishedName = (certificateRequest: TCertificateRequest): string =>
+export const buildRenewalDistinguishedName = (certificateRequest: TCertificateRequest): x509.Name =>
   createDistinguishedName({
     commonName: certificateRequest.commonName,
     organization: certificateRequest.organization,

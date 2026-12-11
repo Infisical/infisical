@@ -101,9 +101,16 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames
 } from "../certificate-common/certificate-csr-utils";
 import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certificate-extension-fns";
+import {
+  toAsciiDomainComponents,
+  toAsciiNameFields,
+  toAsciiSans,
+  withAsciiDomainComponents
+} from "../certificate-common/certificate-idn-fns";
 import {
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
@@ -161,9 +168,9 @@ import {
   applyProfileDefaults,
   buildIssuanceSubject,
   describeExternalCaValidityRetry,
-  formatIssuerAltNames,
   getFixedDefaultSubjectAltNames,
   resolveEffectiveTtl,
+  resolveSignedAltNameEntries,
   toCommonNameDefaults
 } from "./certificate-v3-fns";
 import {
@@ -667,7 +674,7 @@ export const certificateV3ServiceFactory = ({
     );
 
     const profileDefaultedRequest = applyProfileDefaults(certificateRequest, profile.defaults);
-    const certificateRequestWithDefaults = {
+    const certificateRequestWithDefaults = toAsciiNameFields({
       ...profileDefaultedRequest,
       altNames: applyCommonNameDefaultSan({
         defaults: profile.defaults,
@@ -676,7 +683,7 @@ export const certificateV3ServiceFactory = ({
         subjectAlternativeNames: profileDefaultedRequest.altNames,
         requestedSubjectAlternativeNames: certificateRequest.altNames ?? []
       }).subjectAlternativeNames
-    };
+    });
 
     const quotaUsage = await validateCertificateRequestLicense({
       request: certificateRequestWithDefaults,
@@ -1399,6 +1406,10 @@ export const certificateV3ServiceFactory = ({
       })
     };
     const certificateRequest = applyProfileDefaults(requestedCertificate, profile.defaults);
+    // Domain components a profile supplies are written by Infisical, so they are converted like a request body's.
+    if (certificateRequest.domainComponents) {
+      certificateRequest.domainComponents = toAsciiDomainComponents(certificateRequest.domainComponents);
+    }
     const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
     const {
       subjectAlternativeNames: subjectAlternativeNamesWithCommonName,
@@ -1467,6 +1478,8 @@ export const certificateV3ServiceFactory = ({
       profile.certificatePolicyId,
       mappedCertificateRequest,
       {
+        // An issuer name override replaces the CSR's names, so they are never signed.
+        encodedNames: issuerNameOverride ? undefined : extractCsrEncodedNames(csr),
         profileCustomExtensions: profile.defaults?.customExtensions,
         issuerAddedExtensions: additionalExtensions?.map((extension) => ({
           oid: extension.oid,
@@ -1722,8 +1735,7 @@ export const certificateV3ServiceFactory = ({
         basicConstraints: caBasicConstraints,
         pathLength: effectiveBasicConstraints?.pathLength,
         ttl: effectiveTtl,
-        altNames: formatIssuerAltNames(issuerNameOverride),
-        altNameEntries: altNameEntriesWithCommonName,
+        altNameEntries: resolveSignedAltNameEntries(altNameEntriesWithCommonName, issuerNameOverride),
         notBefore: normalizeDateForApi(notBefore),
         notAfter: normalizeDateForApi(notAfter),
         keyUsages: certificateRequest.keyUsages
@@ -1969,6 +1981,14 @@ export const certificateV3ServiceFactory = ({
         : (certificateOrder.altNames ?? []),
       isCsrSignedAsSent: Boolean(certificateOrder.csr) && caSignsCsrAsSent(orderCaType)
     }).subjectAlternativeNames;
+    if (!certificateOrder.csr) {
+      if (certificateRequest.subjectAlternativeNames) {
+        certificateRequest.subjectAlternativeNames = toAsciiSans(certificateRequest.subjectAlternativeNames);
+      }
+      if (certificateRequest.domainComponents) {
+        certificateRequest.domainComponents = toAsciiDomainComponents(certificateRequest.domainComponents);
+      }
+    }
     if (preflightCa) {
       assertCaInProfileProject(preflightCa, profile);
     }
@@ -2008,7 +2028,10 @@ export const certificateV3ServiceFactory = ({
             profileDefaultTtlDays: profile.defaults?.ttlDays,
             flowDefaultTtl: ""
           });
-    const mappedCertificateRequest = mapEnumsForValidation(certificateRequest);
+    // Read before converting domain components: the merged request holds the CSR's own, and a
+    // non-ASCII one should get the signed-CSR error naming its punycode form, not a conversion error.
+    const orderEncodedNames = certificateOrder.csr ? extractCsrEncodedNames(certificateOrder.csr) : undefined;
+    const mappedCertificateRequest = mapEnumsForValidation(withAsciiDomainComponents(certificateRequest));
 
     if (certificateOrder.csr) {
       mappedCertificateRequest.keyAlgorithm = extractedKeyAlgorithm;
@@ -2029,7 +2052,10 @@ export const certificateV3ServiceFactory = ({
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       mappedCertificateRequest,
-      { profileCustomExtensions: profile.defaults?.customExtensions }
+      {
+        profileCustomExtensions: profile.defaults?.customExtensions,
+        ...(orderEncodedNames && { encodedNames: orderEncodedNames })
+      }
     );
 
     if (!validationResult.isValid) {

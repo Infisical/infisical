@@ -8,6 +8,7 @@ import {
   CertSubjectAlternativeNameType,
   TAltNameType
 } from "@app/services/certificate-common/certificate-constants";
+import { hasNonAscii, IA5_SAN_TYPES, nonAsciiSanError } from "@app/services/certificate-common/certificate-idn-fns";
 import { TImportExternalMetadata } from "@app/services/certificate-common/external-metadata-schemas";
 
 import { TCertificateSecretDALFactory } from "./certificate-secret-dal";
@@ -267,7 +268,14 @@ export type TAltNameMapping = {
 
 export const toAltNameMappings = (
   entries: { type: CertSubjectAlternativeNameType; value: string }[]
-): TAltNameMapping[] => entries.map(({ type, value }) => ({ type: mapSanTypeToX509Type(type), value }));
+): TAltNameMapping[] =>
+  entries.map(({ type, value }) => {
+    // IA5String keeps only the low byte of each character, so "Ī" would be written as "*".
+    if (IA5_SAN_TYPES.has(type) && hasNonAscii(value)) {
+      throw nonAsciiSanError(type, value);
+    }
+    return { type: mapSanTypeToX509Type(type), value };
+  });
 
 export enum ACMESANType {
   DNS = "dns",

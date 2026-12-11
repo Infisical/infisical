@@ -101,6 +101,20 @@ describe("assertCertificateQuota scope", () => {
     ).rejects.toThrow("this instance has since reached its plan limit of 2 active wildcard certificates");
   });
 
+  // An imported certificate with several common names is stored under one, so the caller says whether
+  // any of them is a wildcard.
+  test("counts a certificate as a wildcard when the caller says one of its names is", async () => {
+    const calls = newCalls();
+    await expect(
+      assertCertificateQuota({
+        orgId: "sub-org",
+        commonName: "api.example.test",
+        hasWildcard: true,
+        deps: buildDeps({ instanceType: InstanceType.EnterpriseOnPrem, maxWildcardCertificates: 2, wildcard: 2, calls })
+      })
+    ).rejects.toThrow("active wildcard certificates");
+  });
+
   test.each([InstanceType.Cloud, InstanceType.OnPrem])(
     "counts the root organization's tree on %s",
     async (instanceType) => {

@@ -1,0 +1,302 @@
+import { domainToASCII, domainToUnicode } from "node:url";
+
+import RE2 from "re2";
+import { z } from "zod";
+
+import { BadRequestError } from "@app/lib/errors";
+
+import type { TAltNameEntry } from "./certificate-constants";
+import {
+  buildAltNamesSchema,
+  CertSubjectAlternativeNameType,
+  domainComponentsSchema,
+  subjectAlternativeNameSchema
+} from "./certificate-constants";
+
+const NON_ASCII_REGEX = new RE2(/[\u0080-\u{10FFFF}]/u);
+const NON_ASCII_RUN_REGEX = new RE2(/[\u0080-\u{10FFFF}]+/gu);
+const URI_AUTHORITY_REGEX = new RE2(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#]*)([\s\S]*)$/);
+const URI_HOST_REGEX = new RE2(/^((?:[^@]*@)?)(\[[^\]]*\]|[^:]*)([\s\S]*)$/);
+// domainToASCII parses its input as a URL host, so it drops anything after / ? # or \, strips tabs and
+// newlines and decodes %XX. A domain holding any ASCII character outside these would come back changed.
+const NON_DOMAIN_ASCII_REGEX = new RE2(/[^a-zA-Z0-9.*_\-\u0080-\u{10FFFF}]/u);
+const PUNYCODE_LABEL_REGEX = new RE2(/(^|\.)xn--/i);
+
+export const hasNonAscii = (value: string) => NON_ASCII_REGEX.test(value);
+
+// DNS, email and URI SANs and DC are IA5String, which keeps only the low byte of each character
+// ("Ī" is written as "*"). RFC 5280 requires internationalized domain names as A-labels (punycode).
+export const IA5_SAN_TYPES = new Set<CertSubjectAlternativeNameType>([
+  CertSubjectAlternativeNameType.DNS_NAME,
+  CertSubjectAlternativeNameType.EMAIL,
+  CertSubjectAlternativeNameType.URI
+]);
+
+const invalidDomainError = (value: string) =>
+  new BadRequestError({
+    message: `'${value}' isn't a valid internationalized domain name, so it can't be written in punycode (xn--). Correct the name or supply it in punycode.`
+  });
+
+// domainToASCII reads a host whose last label is numeric as an IPv4 address ("１２３" becomes
+// "0.0.0.123"), so the domain is converted with an ASCII label after it, which is then removed.
+const IPV4_GUARD_LABEL = ".a";
+
+/** Punycode for a domain holding non-ASCII characters; an ASCII domain is returned as given. */
+const toAsciiDomain = (domain: string): string => {
+  if (!hasNonAscii(domain)) return domain;
+  const ascii = NON_DOMAIN_ASCII_REGEX.test(domain) ? "" : domainToASCII(`${domain}${IPV4_GUARD_LABEL}`);
+  if (!ascii.endsWith(IPV4_GUARD_LABEL) || ascii.length === IPV4_GUARD_LABEL.length) {
+    throw invalidDomainError(domain);
+  }
+  return ascii.slice(0, -IPV4_GUARD_LABEL.length);
+};
+
+const toAsciiEmail = (email: string): string => {
+  if (!hasNonAscii(email)) return email;
+  const atIndex = email.lastIndexOf("@");
+  const localPart = atIndex === -1 ? email : email.slice(0, atIndex);
+  if (atIndex === -1 || hasNonAscii(localPart)) {
+    throw new BadRequestError({
+      message: `The email SAN '${email}' needs an ASCII username before the @. Certificates can't carry non-ASCII email usernames.`
+    });
+  }
+  return `${localPart}@${toAsciiDomain(email.slice(atIndex + 1))}`;
+};
+
+const percentEncodeNonAscii = (uri: string, part: string) => {
+  try {
+    return part.replace(NON_ASCII_RUN_REGEX, (run) => encodeURIComponent(run));
+  } catch {
+    throw new BadRequestError({ message: `The URI SAN '${uri}' contains characters that aren't valid Unicode.` });
+  }
+};
+
+// Converts an IRI to a URI: the host to punycode and every other non-ASCII character percent-encoded
+// as UTF-8 (RFC 3987).
+const toAsciiUri = (uri: string, toAsciiHost = toAsciiDomain): string => {
+  if (!hasNonAscii(uri)) return uri;
+  const authorityMatch = URI_AUTHORITY_REGEX.exec(uri);
+  if (!authorityMatch) return percentEncodeNonAscii(uri, uri);
+  const [, scheme, authority, rest] = authorityMatch;
+  const [, userInfo, host, port] = URI_HOST_REGEX.exec(authority) ?? ["", "", authority, ""];
+  return `${scheme}${percentEncodeNonAscii(uri, userInfo)}${toAsciiHost(host)}${percentEncodeNonAscii(uri, port)}${percentEncodeNonAscii(uri, rest)}`;
+};
+
+const asciiFormOf = (convert: () => string): string | undefined => {
+  try {
+    return convert();
+  } catch {
+    return undefined;
+  }
+};
+
+/** The form Infisical writes a SAN in: internationalized names converted to ASCII, everything else as given. */
+const toAsciiSanValue = (type: CertSubjectAlternativeNameType, value: string): string => {
+  switch (type) {
+    case CertSubjectAlternativeNameType.DNS_NAME:
+      return toAsciiDomain(value);
+    case CertSubjectAlternativeNameType.EMAIL:
+      return toAsciiEmail(value);
+    case CertSubjectAlternativeNameType.URI:
+      return toAsciiUri(value);
+    default:
+      return value;
+  }
+};
+
+// Punycode is longer than the name it encodes, so converted names are held to the request limits again.
+const assertConvertedNamesFit = <T>(schema: z.ZodType<unknown>, original: T[], converted: T[]) => {
+  if (converted.every((value, index) => value === original[index])) return;
+  const result = schema.safeParse(converted);
+  if (!result.success) {
+    throw new BadRequestError({
+      message: `${result.error.issues[0].message} once internationalized domain names are written in punycode (xn--).`
+    });
+  }
+};
+
+/**
+ * The request body's SANs in the form they will be signed in, so the policy checks, the request row
+ * stores and the CA receives the same value.
+ */
+export const toAsciiSans = <T extends TAltNameEntry>(sans: T[]): T[] => {
+  const converted = sans.map((san) => {
+    const value = toAsciiSanValue(san.type, san.value);
+    return value === san.value ? san : { ...san, value };
+  });
+  assertConvertedNamesFit(buildAltNamesSchema(subjectAlternativeNameSchema), sans, converted);
+  return converted;
+};
+
+export const toAsciiDomainComponents = (domainComponents: string[]): string[] => {
+  const converted = domainComponents.map(toAsciiDomain);
+  assertConvertedNamesFit(domainComponentsSchema, domainComponents, converted);
+  return converted;
+};
+
+/** A request after profile defaults: the profile stores its default domain components as entered. */
+export const withAsciiDomainComponents = <T extends { domainComponents?: string[] | null }>(request: T): T =>
+  request.domainComponents
+    ? { ...request, domainComponents: toAsciiDomainComponents(request.domainComponents) }
+    : request;
+
+/** toAsciiSans and toAsciiDomainComponents for a request body's name fields. */
+export const toAsciiNameFields = <T extends { altNames?: TAltNameEntry[] | null; domainComponents?: string[] | null }>(
+  fields: T
+): T => ({
+  ...fields,
+  ...(fields.altNames && { altNames: toAsciiSans(fields.altNames) }),
+  ...(fields.domainComponents && { domainComponents: toAsciiDomainComponents(fields.domainComponents) })
+});
+
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
+
+// A CSR's IA5 strings are decoded one byte per character, but tools such as openssl write UTF-8
+// there, so a name is read back as UTF-8 when its bytes are valid UTF-8.
+const readIa5AsUtf8 = (value: string): string => {
+  if ([...value].some((char) => char.charCodeAt(0) > 0xff)) return value;
+  try {
+    return UTF8_DECODER.decode(Buffer.from(value, "latin1"));
+  } catch {
+    return value;
+  }
+};
+
+/**
+ * A caller's CSR is signed as it is, so Infisical can't convert its names. Refuses one holding
+ * non-ASCII in a DNS, email or URI SAN or a domain component, naming the form to use instead.
+ */
+export const assertCsrNamesAreAscii = ({
+  subjectAlternativeNames,
+  domainComponents
+}: {
+  subjectAlternativeNames: TAltNameEntry[];
+  domainComponents: string[];
+}) => {
+  const nonAsciiNames = [
+    ...subjectAlternativeNames
+      .filter((san) => IA5_SAN_TYPES.has(san.type) && hasNonAscii(san.value))
+      .map((san) => {
+        const value = readIa5AsUtf8(san.value);
+        return { value, convert: () => toAsciiSanValue(san.type, value) };
+      }),
+    ...domainComponents.filter(hasNonAscii).map((dc) => {
+      const value = readIa5AsUtf8(dc);
+      return { value, convert: () => toAsciiDomain(value) };
+    })
+  ];
+  if (nonAsciiNames.length === 0) return;
+
+  // A SAN is listed under its encoded type and its inferred type, so one name is described once,
+  // with the suggestion from whichever type can convert it.
+  const suggestions = new Map<string, string | undefined>();
+  nonAsciiNames.forEach(({ value, convert }) => {
+    if (!suggestions.get(value)) suggestions.set(value, asciiFormOf(convert));
+  });
+  const described = [...suggestions].map(([value, ascii]) => (ascii ? `'${value}' (use '${ascii}')` : `'${value}'`));
+  throw new BadRequestError({
+    message: `The certificate signing request has names with non-ASCII characters: ${described.join(", ")}. Generate the request again with domain names in punycode (xn--) and email usernames in ASCII.`
+  });
+};
+
+/**
+ * Refuses a stored name that was never converted, such as one on a request queued before names were
+ * written in punycode, so it isn't signed with only the low byte of each character.
+ */
+const nonAsciiNameError = (label: string, value: string, convert: () => string) => {
+  const ascii = asciiFormOf(convert);
+  return new BadRequestError({
+    message: ascii
+      ? `${label} '${value}' has non-ASCII characters, which a certificate can't carry. Issue the certificate again with it in punycode: '${ascii}'.`
+      : `${label} '${value}' has non-ASCII characters, which a certificate can't carry. Issue the certificate again with domain names in punycode (xn--) and email usernames in ASCII.`
+  });
+};
+
+export const nonAsciiSanError = (type: CertSubjectAlternativeNameType, value: string) =>
+  nonAsciiNameError("The SAN", value, () => toAsciiSanValue(type, value));
+
+export const nonAsciiDomainComponentError = (value: string) =>
+  nonAsciiNameError("The domain component", value, () => toAsciiDomain(value));
+
+/** A domain pattern with its Unicode labels in punycode; a label holding a wildcard or that can't be converted stays as written. */
+const toAsciiDomainPattern = (domainPattern: string) =>
+  domainPattern
+    .split(".")
+    .map((label) => {
+      // Punycode encodes a wildcard as a character of the label, which would change what it matches.
+      if (label.includes("*")) return label;
+      try {
+        return toAsciiDomain(label);
+      } catch {
+        return label;
+      }
+    })
+    .join(".");
+
+/**
+ * A policy pattern in the form requests are checked in, so a rule written with Unicode domain labels
+ * still matches the converted request. Labels holding a wildcard or that can't be converted stay as written.
+ */
+export const toAsciiSanPattern = (type: string, pattern: string): string => {
+  if (!hasNonAscii(pattern)) return pattern;
+  switch (type) {
+    case CertSubjectAlternativeNameType.DNS_NAME:
+      return toAsciiDomainPattern(pattern);
+    case CertSubjectAlternativeNameType.EMAIL: {
+      const atIndex = pattern.lastIndexOf("@");
+      if (atIndex === -1) return pattern;
+      return `${pattern.slice(0, atIndex)}@${toAsciiDomainPattern(pattern.slice(atIndex + 1))}`;
+    }
+    case CertSubjectAlternativeNameType.URI:
+      try {
+        return toAsciiUri(pattern, toAsciiDomainPattern);
+      } catch {
+        return pattern;
+      }
+    default:
+      return pattern;
+  }
+};
+
+/**
+ * A policy pattern as written, except a URI's path, query and fragment, which are percent-encoded
+ * like the URIs it is matched against. Matched against toUnicodeSanValue of a checked name.
+ */
+export const toUnicodeSanPattern = (type: string, pattern: string): string => {
+  if (type !== CertSubjectAlternativeNameType.URI || !hasNonAscii(pattern)) return pattern;
+  try {
+    return toAsciiUri(pattern, (host) => host);
+  } catch {
+    return pattern;
+  }
+};
+
+const toUnicodeDomain = (domain: string): string =>
+  PUNYCODE_LABEL_REGEX.test(domain) && !NON_DOMAIN_ASCII_REGEX.test(domain)
+    ? domainToUnicode(domain) || domain
+    : domain;
+
+/**
+ * A checked name with its punycode domain labels in Unicode, to match against a policy pattern whose
+ * Unicode labels hold a wildcard and so have no punycode form.
+ */
+export const toUnicodeSanValue = (type: string, value: string): string => {
+  switch (type) {
+    case CertSubjectAlternativeNameType.DNS_NAME:
+      return toUnicodeDomain(value);
+    case CertSubjectAlternativeNameType.EMAIL: {
+      const atIndex = value.lastIndexOf("@");
+      if (atIndex === -1) return value;
+      return `${value.slice(0, atIndex)}@${toUnicodeDomain(value.slice(atIndex + 1))}`;
+    }
+    case CertSubjectAlternativeNameType.URI: {
+      const authorityMatch = URI_AUTHORITY_REGEX.exec(value);
+      if (!authorityMatch) return value;
+      const [, scheme, authority, rest] = authorityMatch;
+      const [, userInfo, host, port] = URI_HOST_REGEX.exec(authority) ?? ["", "", authority, ""];
+      return `${scheme}${userInfo}${toUnicodeDomain(host)}${port}${rest}`;
+    }
+    default:
+      return value;
+  }
+};

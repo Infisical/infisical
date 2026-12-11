@@ -114,6 +114,7 @@ import {
   keyAlgorithmToAlgCfg,
   nextCrlNumber,
   rebuildCaCrlAfterChange,
+  retypeSubjectName,
   signatureAlgorithmToAlgCfg,
   validateImportedCertificate
 } from "../certificate-authority-fns";
@@ -482,7 +483,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       assertCaValidityDates(notAfter, notBefore);
     }
 
-    const dn = createDistinguishedName({
+    const subjectName = createDistinguishedName({
       commonName,
       organization,
       ou,
@@ -490,6 +491,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       province,
       locality
     });
+    const dn = subjectName.toString();
 
     // The composed DN is persisted in a varchar(255) column, so bounding each subject attribute on its
     // own is not enough — the escaped RFC 4514 string has to fit too.
@@ -575,8 +577,8 @@ export const internalCertificateAuthorityServiceFactory = ({
       let rootCertMaterial: { encryptedCertificate: Buffer; encryptedCertificateChain: Buffer } | undefined;
       if (type === InternalCaType.ROOT && notAfter) {
         const cert = await caSigner.createCertificate({
-          subject: dn,
-          issuer: dn,
+          subject: subjectName,
+          issuer: subjectName,
           serialNumber,
           notBefore: notBeforeDate,
           notAfter: notAfterDate,
@@ -604,7 +606,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
       const crlNumber = nextCrlNumber(0);
       const crlParams = await buildCaCrlParams({
-        issuer: dn,
+        issuer: subjectName,
         caPublicKey: caSigner.caPublicKey,
         crlNumber,
         crlValidityDays: resolvedCrlValidityDays,
@@ -1130,7 +1132,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         const intermediateCert = await parentSigner.createCertificate({
           serialNumber,
           subject: csrObj.subject,
-          issuer: parentCaCertObj.subject,
+          issuer: parentCaCertObj.subjectName,
           notBefore: notBeforeDate,
           notAfter: new Date(notAfter),
           publicKey: csrObj.publicKey,
@@ -1593,7 +1595,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     const intermediateCert = await signer.createCertificate({
       serialNumber,
       subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2270,7 +2272,10 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, leafDn.trim().length === 0);
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
+        altNamesArray,
+        leafDn.toString().trim().length === 0
+      );
       extensions.push(altNamesExtension);
     }
 
@@ -2291,8 +2296,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     const serialNumber = createSerialNumber();
     const leafCert = await signer.createCertificate({
       serialNumber,
-      subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      subject: leafDn,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2747,9 +2752,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       }
     }
 
-    const finalSubject = subjectOverride ?? csrObj.subject;
+    const finalSubject = subjectOverride ?? retypeSubjectName(csrObj.subjectName);
+    const isSubjectEmpty = finalSubject.toString().trim().length === 0;
 
-    if (finalSubject.trim().length === 0) {
+    if (isSubjectEmpty) {
       if (basicConstraintsExtension.ca) {
         throw new BadRequestError({
           message:
@@ -2766,10 +2772,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence.
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
-        altNamesArray,
-        finalSubject.trim().length === 0
-      );
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, isSubjectEmpty);
       extensions.push(altNamesExtension);
     }
 
@@ -2791,7 +2794,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     const leafCert = await signer.createCertificate({
       serialNumber,
       subject: finalSubject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,

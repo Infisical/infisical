@@ -40,8 +40,10 @@ import {
 import { ACME_SAN_TYPES, CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import {
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";
+import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
@@ -50,6 +52,7 @@ import { validateCertificateRequestLicense } from "@app/services/certificate-com
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { joinPolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
+import { TEncodedRequestNames } from "@app/services/certificate-policy/certificate-policy-types";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import {
   EnrollmentType,
@@ -1113,8 +1116,8 @@ export const pkiAcmeServiceFactory = ({
     // so forwarding a defaulted one would replace the identifier the client just validated.
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       policy.id,
-      applyProfileDefaults(updatedCertificateRequest, profile.defaults),
-      { profileCustomExtensions: profile.defaults?.customExtensions }
+      withAsciiDomainComponents(applyProfileDefaults(updatedCertificateRequest, profile.defaults)),
+      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames: extractCsrEncodedNames(csr) }
     );
     if (!validationResult.isValid) {
       throw new AcmeBadCSRError({ message: `Invalid CSR: ${joinPolicyViolations(validationResult.errors)}` });
@@ -1346,10 +1349,21 @@ export const pkiAcmeServiceFactory = ({
 
             // The CSR's own algorithms are spread in so a profile default cannot override what the
             // key actually is, which would fail a policy the CSR itself satisfies.
+            let encodedNames: TEncodedRequestNames;
+            try {
+              encodedNames = extractCsrEncodedNames(csr);
+            } catch (error) {
+              if (error instanceof BadRequestError) {
+                throw new AcmeBadCSRError({ message: `Invalid CSR: ${error.message}` });
+              }
+              throw error;
+            }
             const validationResult = await certificatePolicyService.validateCertificateRequest(
               policy.id,
-              applyProfileDefaults({ ...certificateRequest, ...extractAlgorithmsFromCSR(csr) }, profile.defaults),
-              { profileCustomExtensions: profile.defaults?.customExtensions }
+              withAsciiDomainComponents(
+                applyProfileDefaults({ ...certificateRequest, ...extractAlgorithmsFromCSR(csr) }, profile.defaults)
+              ),
+              { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames }
             );
             if (!validationResult.isValid) {
               throw new AcmeBadCSRError({ message: `Invalid CSR: ${joinPolicyViolations(validationResult.errors)}` });

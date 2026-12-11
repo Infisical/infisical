@@ -2,7 +2,7 @@ import { DelayedError, UnrecoverableError } from "bullmq";
 
 import { BadRequestError, DatabaseError, InternalServerError } from "@app/lib/errors";
 
-import { CaOperationFailureStage } from "../certificate-common/certificate-constants";
+import { CaOperationFailureStage, CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
   ExternalCaPendingError,
@@ -41,7 +41,8 @@ const orderFns = {
   [CaType.AWS_PCA]: { orderCertificate: vi.fn() },
   [CaType.VENAFI_TPP]: { orderCertificate: vi.fn() }
 };
-vi.mock("./acme/acme-certificate-authority-fns", () => ({
+vi.mock("./acme/acme-certificate-authority-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./acme/acme-certificate-authority-fns")>()),
   AcmeCertificateAuthorityFns: () => acmeFns
 }));
 vi.mock("./azure-ad-cs/azure-ad-cs-certificate-authority-fns", () => ({
@@ -181,7 +182,7 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
         caId: CA_ID,
         caType: CaType.DIGICERT,
         commonName: "example.com",
-        altNames: [{ type: "dns_name", value: "example.com" }],
+        altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" }],
         ttl: "90d",
         signatureAlgorithm: "RSA-SHA256",
         keyAlgorithm: "RSA_2048",
@@ -1133,6 +1134,24 @@ describe("certificate issuance queue, an order with no TTL", () => {
     const runJob = buildQueue();
 
     await runJob(newOrder).catch(() => undefined);
+
+    expect(digicertFns.orderCertificate).not.toHaveBeenCalled();
+    expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: CertificateRequestStatus.FAILED,
+        failureStage: CaOperationFailureStage.Infisical
+      })
+    );
+  });
+
+  it("fails a SAN stored before names were written in punycode as an Infisical failure, before calling the CA", async () => {
+    const runJob = buildQueue();
+
+    await runJob({
+      ...newOrder,
+      ttl: "90d",
+      altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "bücher.example" }]
+    }).catch(() => undefined);
 
     expect(digicertFns.orderCertificate).not.toHaveBeenCalled();
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(

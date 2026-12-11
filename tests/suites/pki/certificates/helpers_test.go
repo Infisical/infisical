@@ -64,13 +64,17 @@ func verifyChain(t *testing.T, leaf *x509.Certificate, chain string) {
 // because an RSA CA signs only RSA requests.
 func newCSR(t *testing.T, commonName string, dnsNames ...string) (string, *rsa.PublicKey) {
 	t.Helper()
+	return newCSRFrom(t, x509.CertificateRequest{Subject: pkix.Name{CommonName: commonName}, DNSNames: dnsNames})
+}
+
+// newCSRFrom is a PEM CSR on a fresh RSA-2048 key, signed with SHA-256, from a template
+// that sets anything newCSR cannot, such as a repeated subject attribute or a raw extension.
+func newCSRFrom(t *testing.T, tmpl x509.CertificateRequest) (string, *rsa.PublicKey) {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-		Subject:            pkix.Name{CommonName: commonName},
-		DNSNames:           dnsNames,
-		SignatureAlgorithm: x509.SHA256WithRSA,
-	}, key)
+	tmpl.SignatureAlgorithm = x509.SHA256WithRSA
+	der, err := x509.CreateCertificateRequest(rand.Reader, &tmpl, key)
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})), &key.PublicKey
 }
@@ -114,6 +118,16 @@ func withSAN(body api.CreateCertificateJSONRequestBody, names ...string) api.Cre
 			Value string                                              `json:"value"`
 		}{Type: api.CreateCertificateJSONBodyAttributesAltNamesTypeDnsName, Value: n})
 	}
+	body.Attributes.AltNames = &alt
+	return body
+}
+
+// withAltName adds a SAN of any type to the request's.
+func withAltName(body api.CreateCertificateJSONRequestBody, sanType api.CreateCertificateJSONBodyAttributesAltNamesType, value string) api.CreateCertificateJSONRequestBody {
+	alt := append(*body.Attributes.AltNames, struct {
+		Type  api.CreateCertificateJSONBodyAttributesAltNamesType `json:"type"`
+		Value string                                              `json:"value"`
+	}{Type: sanType, Value: value})
 	body.Attributes.AltNames = &alt
 	return body
 }

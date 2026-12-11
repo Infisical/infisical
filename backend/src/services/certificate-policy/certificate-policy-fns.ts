@@ -8,6 +8,12 @@ import { isValidIp } from "@app/lib/ip";
 import { isFQDN } from "@app/lib/validator/validate-url";
 
 import { CertSubjectAlternativeNameType, CertSubjectAttributeType } from "../certificate-common/certificate-constants";
+import {
+  hasNonAscii,
+  toAsciiSanPattern,
+  toUnicodeSanPattern,
+  toUnicodeSanValue
+} from "../certificate-common/certificate-idn-fns";
 import { TCertificatePolicy, TSubjectRule } from "./certificate-policy-types";
 
 // Policy durations read m as months of 30 days, unlike ms(), where m means minutes.
@@ -52,6 +58,27 @@ export const matchesNormalizedPattern = (value: string, pattern: string): boolea
   }
 };
 
+/**
+ * Matches a name, in the ASCII form requests are checked in, against a policy pattern that may be
+ * written with Unicode domain labels. Those are converted to punycode, except a label holding a
+ * wildcard, which has no punycode form, so the pattern is also matched as written against the name's
+ * Unicode spelling.
+ */
+export const matchesNamePattern = ({
+  type,
+  value,
+  pattern,
+  normalize
+}: {
+  type: string;
+  value: string;
+  pattern: string;
+  normalize: (input: string) => string;
+}): boolean =>
+  matchesNormalizedPattern(normalize(value), normalize(toAsciiSanPattern(type, pattern))) ||
+  (hasNonAscii(pattern) &&
+    matchesNormalizedPattern(normalize(toUnicodeSanValue(type, value)), normalize(toUnicodeSanPattern(type, pattern))));
+
 export const isDomainComponentRule = (rule: TSubjectRule): boolean =>
   rule.type === CertSubjectAttributeType.DOMAIN_COMPONENT;
 
@@ -70,7 +97,12 @@ const formatDomainComponentSequences = (sequences: string[][]): string =>
 const matchesDomainComponentSequence = (requestSequence: string[], policySequence: string[]): boolean =>
   requestSequence.length === policySequence.length &&
   requestSequence.every((component, index) =>
-    matchesNormalizedPattern(component.toLowerCase(), policySequence[index].toLowerCase())
+    matchesNamePattern({
+      type: CertSubjectAlternativeNameType.DNS_NAME,
+      value: component,
+      pattern: policySequence[index],
+      normalize: (input) => input.toLowerCase()
+    })
   );
 
 const matchesAnySequence = (requestSequence: string[], policySequences: string[][]): boolean =>
@@ -199,14 +231,30 @@ export const normalizeUriForComparison = (value: string): string => {
 
 const TRAILING_DOT_REGEX = new RE2("\\.$");
 
-const canonicalIp = (value: string): string => {
+const ENCODED_IPV4_REGEX = new RE2("^\\d{1,3}(\\.\\d{1,3}){3}$");
+
+// The SAN encoder reads each IPv4 octet as decimal, so a zero-padded octet encodes like the bare one.
+export const canonicalIp = (value: string): string => {
+  if (ENCODED_IPV4_REGEX.test(value)) return value.split(".").map(Number).join(".");
   if (!isIPv6(value)) return value.toLowerCase();
   try {
-    return new URL(`http://[${value}]`).hostname;
+    return new URL(`http://[${value}]`).hostname.slice(1, -1);
   } catch {
     return value.toLowerCase();
   }
 };
+
+// Each spelling of an IP address encodes to the same bytes, so an address is matched in its canonical
+// form. A wildcard IP pattern is not an address, so it keeps the spelling it was written in
+// (`010.0.0.*`, `2001:0db8:*`) and is also matched against the address as written.
+export const matchesIpSanPattern = (value: string, pattern: string): boolean =>
+  matchesNamePattern({ type: CertSubjectAlternativeNameType.IP_ADDRESS, value, pattern, normalize: canonicalIp }) ||
+  matchesNamePattern({
+    type: CertSubjectAlternativeNameType.IP_ADDRESS,
+    value,
+    pattern,
+    normalize: (input) => input.toLowerCase()
+  });
 
 const normalizeSanValue = (sanType: string, value: string): string => {
   if (sanType === CertSubjectAlternativeNameType.URI) return normalizeUriForComparison(value);
@@ -215,7 +263,7 @@ const normalizeSanValue = (sanType: string, value: string): string => {
   return value.toLowerCase();
 };
 
-const isSameSanValue = (sanType: string, value: string, other: string): boolean =>
+export const isSameSanValue = (sanType: string, value: string, other: string): boolean =>
   normalizeSanValue(sanType, value) === normalizeSanValue(sanType, other);
 
 type TSubjectAlternativeName = { type: CertSubjectAlternativeNameType; value: string };
@@ -292,20 +340,22 @@ export const describeDeniedSan = (sanType: string, sanValue: string, ruleValue: 
 export const describeValueNotAllowed = ({
   fieldName,
   value,
+  describedValue = quotePolicyValue(value),
   allowedValues,
   hasPatterns,
   formatValue = quotePolicyValue
 }: {
   fieldName: string;
   value: string;
+  describedValue?: string;
   allowedValues: string[];
   hasPatterns: boolean;
   formatValue?: (allowedValue: string) => string;
 }): string => {
   const allowed = allowedValues.map(formatValue).join(", ");
   return hasPatterns
-    ? `${fieldName} value '${value}' does not match allowed patterns: ${allowed}`
-    : `${fieldName} value '${value}' is not in the allowed values: ${allowed}`;
+    ? `${fieldName} value ${describedValue} does not match allowed patterns: ${allowed}`
+    : `${fieldName} value ${describedValue} is not in the allowed values: ${allowed}`;
 };
 
 // One violation per SAN type, so the allowed list is written once however many of the request's SANs it rejects.

@@ -46,7 +46,7 @@ import {
   CertKeyUsage,
   CertStatus,
   CertSubjectAlternativeNameType,
-  mapSanTypeToX509Type
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
@@ -730,12 +730,7 @@ export const VenafiTppCertificateAuthorityFns = ({
 
       const sanExtensions: x509.SubjectAlternativeNameExtension[] = [];
       if (altNames.length > 0) {
-        sanExtensions.push(
-          new x509.SubjectAlternativeNameExtension(
-            altNames.map((san) => ({ type: mapSanTypeToX509Type(san.type), value: san.value })),
-            false
-          )
-        );
+        sanExtensions.push(new x509.SubjectAlternativeNameExtension(toAltNameMappings(altNames), false));
       }
 
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({

@@ -3,7 +3,11 @@ import RE2 from "re2";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { isPqcAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { matchesNormalizedPattern, matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  matchesIpSanPattern,
+  matchesNamePattern,
+  matchesSanRuleValue
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -11,11 +15,13 @@ import { CertExtendedKeyUsage, CertKeyUsage } from "../certificate/certificate-t
 import {
   CertExtendedKeyUsageType,
   CertKeyUsageType,
+  CertSubjectAlternativeNameType,
   mapExtendedKeyUsageToLegacy,
   mapKeyUsageToLegacy,
   mapLegacyExtendedKeyUsageToStandard,
   mapLegacyKeyUsageToStandard
 } from "./certificate-constants";
+import { toAsciiSanPattern } from "./certificate-idn-fns";
 import { assertCertificateQuota, TCertificateQuotaDeps } from "./certificate-quota-fns";
 
 export const validatePqcLicense = async ({
@@ -222,8 +228,12 @@ export const buildSubjectAlternativeNamesFromTemplate = (
             sanType: san.type,
             sanValue: san.value,
             ruleValue,
-            commonName: request.commonName,
-            matchesPattern: (value, pattern) => matchesNormalizedPattern(value.toLowerCase(), pattern.toLowerCase())
+            // The SANs are in punycode, so Unicode rules and the common name are matched as the policy check matches them.
+            commonName: request.commonName && toAsciiSanPattern(san.type, request.commonName),
+            matchesPattern: (value, pattern) =>
+              san.type === CertSubjectAlternativeNameType.IP_ADDRESS
+                ? matchesIpSanPattern(value, pattern)
+                : matchesNamePattern({ type: san.type, value, pattern, normalize: (input) => input.toLowerCase() })
           })
         )
       );
