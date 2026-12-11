@@ -25,8 +25,9 @@ export const AGENT_VAULT_RESPONSE_MASKING_PRESET_PATTERNS: Record<AgentVaultResp
     String.raw`(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\b\d{2,4}[ .-])\d{3,4}[ .-]\d{3,4}\b`,
     String.raw`\+\d{10,15}\b`
   ],
+  // Visa, Mastercard, American Express, Diners Club, JCB, Discover and UnionPay, 13 to 19 digits in groups of four.
   [AgentVaultResponseMaskingPreset.CreditCard]: [
-    String.raw`\b(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))(?:[ -]?\d{4}){2}[ -]?\d{1,4}\b`,
+    String.raw`\b(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|3(?:0[0-5]\d|[4-9]\d{2})|6(?:011|2\d{2}|4[4-9]\d|5\d{2}))(?:[ -]?\d{4}){2}[ -]?\d{1,4}(?:[ -]?\d{1,3})?\b`,
     // American Express groups its 15 digits 4-6-5.
     String.raw`\b3[47]\d{2}[ -]?\d{6}[ -]?\d{5}\b`
   ],
