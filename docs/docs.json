@@ -994,6 +994,7 @@
             "pages": [
               "documentation/platform/organization",
               "documentation/platform/sub-organizations",
+              "documentation/platform/new-ui",
               {
                 "group": "Projects",
                 "pages": [
