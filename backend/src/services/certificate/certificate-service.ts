@@ -2814,7 +2814,12 @@ export const certificateServiceFactory = ({
       let compositeSigners;
       try {
         const privateKeyBlocks = x509.PemConverter.decodeWithHeaders(privateKeyPem);
-        if (privateKeyBlocks.length !== 1 || privateKeyBlocks[0].type !== "PRIVATE KEY") {
+        if (
+          privateKeyBlocks.length !== 1 ||
+          privateKeyBlocks[0].type !== "PRIVATE KEY" ||
+          privateKeyPem.replace(/\s+/g, "") !==
+            x509.PemConverter.encode(privateKeyBlocks[0].rawData, "PRIVATE KEY").replace(/\s+/g, "")
+        ) {
           throw new Error("Expected one PRIVATE KEY block");
         }
         compositeSigners = importCompositePrivateKey(compositeCombination, Buffer.from(privateKeyBlocks[0].rawData));

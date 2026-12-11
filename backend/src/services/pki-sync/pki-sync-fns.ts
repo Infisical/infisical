@@ -385,6 +385,189 @@ const findDeliveredPredecessor = async (
   return { isGone, ancestorIds, isWalkIncomplete };
 };
 
+type TSyncCertificatesDependencies = {
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById" | "update">;
+  kmsDataKeyService: TKmsDataKeyService;
+  certificateDAL: TCertificateDALFactory;
+  certificateSyncDAL: TCertificateSyncDALFactory;
+  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
+  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  instanceConfigService: TInstanceConfigService;
+};
+
+const syncCertificatesToDestination = async (
+  pkiSync: TPkiSyncWithCredentials,
+  certificateMap: TCertificateMap,
+  dependencies: TSyncCertificatesDependencies
+): Promise<TPkiSyncSyncResult> => {
+  switch (pkiSync.destination) {
+    case PkiSync.AzureKeyVault: {
+      checkPkiSyncDestination(pkiSync, PkiSync.AzureKeyVault as PkiSync);
+      const azureKeyVaultPkiSync = azureKeyVaultPkiSyncFactory({
+        appConnectionDAL: dependencies.appConnectionDAL,
+        kmsDataKeyService: dependencies.kmsDataKeyService,
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        oidcIssuerService: dependencies.oidcIssuerService,
+        instanceConfigService: dependencies.instanceConfigService
+      });
+      return azureKeyVaultPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.AwsCertificateManager: {
+      checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
+      const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
+        appConnectionDAL: dependencies.appConnectionDAL,
+        kmsDataKeyService: dependencies.kmsDataKeyService,
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        instanceConfigService: dependencies.instanceConfigService
+      });
+      return awsCertificateManagerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.AwsSecretsManager: {
+      checkPkiSyncDestination(pkiSync, PkiSync.AwsSecretsManager as PkiSync);
+      const awsSecretsManagerPkiSync = awsSecretsManagerPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        instanceConfigService: dependencies.instanceConfigService
+      });
+      return awsSecretsManagerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.Chef: {
+      checkPkiSyncDestination(pkiSync, PkiSync.Chef as PkiSync);
+      const chefPkiSync = chefPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return chefPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.AwsElasticLoadBalancer: {
+      checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
+      const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
+        appConnectionDAL: dependencies.appConnectionDAL,
+        kmsDataKeyService: dependencies.kmsDataKeyService,
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        instanceConfigService: dependencies.instanceConfigService
+      });
+      return awsElasticLoadBalancerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.CloudflareCustomCertificate: {
+      checkPkiSyncDestination(pkiSync, PkiSync.CloudflareCustomCertificate as PkiSync);
+      const cloudflareCustomCertificatePkiSync = cloudflareCustomCertificatePkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL
+      });
+      return cloudflareCustomCertificatePkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.NetScaler: {
+      checkPkiSyncDestination(pkiSync, PkiSync.NetScaler as PkiSync);
+      const netScalerPkiSync = netScalerPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return netScalerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.PaloAltoNetworks:
+    case PkiSync.PaloAltoNetworksSslTlsProfile: {
+      const paloAltoNetworksPkiSync = paloAltoNetworksPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return paloAltoNetworksPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.F5BigIp: {
+      checkPkiSyncDestination(pkiSync, PkiSync.F5BigIp as PkiSync);
+      const f5BigIpPkiSync = f5BigIpPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return f5BigIpPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.KempLoadMaster: {
+      checkPkiSyncDestination(pkiSync, PkiSync.KempLoadMaster as PkiSync);
+      const kempLoadMasterPkiSync = kempLoadMasterPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return kempLoadMasterPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.Imperva: {
+      checkPkiSyncDestination(pkiSync, PkiSync.Imperva as PkiSync);
+      const impervaPkiSync = impervaPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return impervaPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.LinuxServer: {
+      checkPkiSyncDestination(pkiSync, PkiSync.LinuxServer as PkiSync);
+      const linuxServerPkiSync = linuxServerPkiSyncFactory({
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        certificateDAL: dependencies.certificateDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService,
+        keyStore: dependencies.keyStore
+      });
+      return linuxServerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.WindowsServer: {
+      checkPkiSyncDestination(pkiSync, PkiSync.WindowsServer as PkiSync);
+      if (!dependencies.gatewayV2Service) {
+        throw new Error("Windows Server sync requires a gateway to reach the host.");
+      }
+      const windowsServerPkiSync = windowsServerPkiSyncFactory({
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        certificateDAL: dependencies.certificateDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService,
+        keyStore: dependencies.keyStore
+      });
+      return windowsServerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.NutanixPrismCentral: {
+      checkPkiSyncDestination(pkiSync, PkiSync.NutanixPrismCentral as PkiSync);
+      const nutanixPkiSync = nutanixPrismCentralPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gatewayV2Service: dependencies.gatewayV2Service,
+        gatewayPoolService: dependencies.gatewayPoolService
+      });
+      return nutanixPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    case PkiSync.GcpCertificateManager: {
+      checkPkiSyncDestination(pkiSync, PkiSync.GcpCertificateManager as PkiSync);
+      const gcpCertificateManagerPkiSync = gcpCertificateManagerPkiSyncFactory({
+        certificateDAL: dependencies.certificateDAL,
+        certificateSyncDAL: dependencies.certificateSyncDAL,
+        gcpAuthDeps: {
+          appConnectionDAL: dependencies.appConnectionDAL,
+          kmsDataKeyService: dependencies.kmsDataKeyService,
+          oidcIssuerService: dependencies.oidcIssuerService,
+          instanceConfigService: dependencies.instanceConfigService
+        }
+      });
+      return gcpCertificateManagerPkiSync.syncCertificates(pkiSync, certificateMap);
+    }
+    default:
+      throw new Error(`Unsupported certificate sync destination: ${String(pkiSync.destination)}`);
+  }
+};
+
 export const PkiSyncFns = {
   getCertificates: async (
     pkiSync: TPkiSyncWithCredentials,
@@ -471,252 +654,75 @@ export const PkiSyncFns = {
   syncCertificates: async (
     pkiSync: TPkiSyncWithCredentials,
     certificateMap: TCertificateMap,
-    dependencies: {
-      appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById" | "update">;
-      kmsDataKeyService: TKmsDataKeyService;
-      certificateDAL: TCertificateDALFactory;
-      certificateSyncDAL: TCertificateSyncDALFactory;
-      gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-      gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
-      keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
-      oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
-      instanceConfigService: TInstanceConfigService;
-    }
+    dependencies: TSyncCertificatesDependencies
   ): Promise<TPkiSyncSyncResult> => {
     const { syncableCertificateMap, skippedCertificates, skippedCertificateIds, canSkipCompositeCertificates } =
       excludeUnsupportedCompositeCertificates(pkiSync, certificateMap);
-    const isRetentionResolved = Boolean(pkiSync.retainedDestinationIdentifiers);
-    const syncRecords =
-      canSkipCompositeCertificates && !isRetentionResolved
-        ? await dependencies.certificateSyncDAL.findByPkiSyncId(pkiSync.id)
-        : [];
+    const syncRecords = canSkipCompositeCertificates
+      ? await dependencies.certificateSyncDAL.findByPkiSyncId(pkiSync.id)
+      : [];
     await markCompositeSkippedRecords(pkiSync.id, syncRecords, skippedCertificateIds, dependencies.certificateSyncDAL);
     (await findUndeliveredCompositeSlotHolderIds(certificateMap, syncRecords, dependencies.certificateDAL)).forEach(
       (id) => skippedCertificateIds.add(id)
     );
-    if (!isRetentionResolved && (skippedCertificates.length || skippedCertificateIds.size)) {
-      const syncRecordsByCertificateId = new Map(
-        syncRecords
-          .filter((record): record is typeof record & { certificateId: string } => Boolean(record.certificateId))
-          .map((record) => [record.certificateId, record])
-      );
-      const skippedRecords = syncRecords.filter(
-        (record) => record.certificateId && skippedCertificateIds.has(record.certificateId)
-      );
-      const deliveredPredecessors: { isGone: boolean; ancestorIds: string[]; isWalkIncomplete?: boolean }[] = [];
-      for (const record of skippedRecords) {
-        deliveredPredecessors.push(
-          record.externalIdentifier && !hasOwnDeliveredFiles(record.syncMetadata)
-            ? // eslint-disable-next-line no-await-in-loop
-              await findDeliveredPredecessor(
-                record.certificateId as string,
-                dependencies.certificateDAL,
-                syncRecordsByCertificateId
-              )
-            : { isGone: false, ancestorIds: [] }
-        );
-      }
-      const retainedDestinationIdentifiers = new Set<string>();
-      const retainedCertificateIds = new Set<string>();
-      const unretainedSkippedCertificateIds = new Set<string>();
-      skippedRecords.forEach((record, index) => {
-        if (deliveredPredecessors[index].isGone) {
-          if (record.certificateId) unretainedSkippedCertificateIds.add(record.certificateId);
-          return;
-        }
-        if (record.externalIdentifier) {
-          retainedDestinationIdentifiers.add(record.externalIdentifier);
-          if (record.certificateId) retainedCertificateIds.add(record.certificateId);
-          deliveredPredecessors[index].ancestorIds.forEach((id) => retainedCertificateIds.add(id));
-          if (deliveredPredecessors[index].isWalkIncomplete) {
-            syncRecords
-              .filter((slotRecord) => slotRecord.externalIdentifier === record.externalIdentifier)
-              .forEach(
-                (slotRecord) => slotRecord.certificateId && retainedCertificateIds.add(slotRecord.certificateId)
-              );
-          }
-        }
-        getOwnDeliveredFiles(record.syncMetadata).forEach((file) => retainedDestinationIdentifiers.add(file));
-      });
-      const result = await PkiSyncFns.syncCertificates(
-        { ...pkiSync, retainedDestinationIdentifiers, retainedCertificateIds, unretainedSkippedCertificateIds },
-        syncableCertificateMap,
-        dependencies
-      );
-      if (!skippedCertificates.length) return result;
-      return {
-        ...result,
-        skipped: result.skipped + skippedCertificates.length,
-        details: {
-          ...result.details,
-          skippedCertificates: [...(result.details?.skippedCertificates ?? []), ...skippedCertificates]
-        }
-      };
+    if (!skippedCertificates.length && !skippedCertificateIds.size) {
+      return syncCertificatesToDestination(pkiSync, certificateMap, dependencies);
     }
-    switch (pkiSync.destination) {
-      case PkiSync.AzureKeyVault: {
-        checkPkiSyncDestination(pkiSync, PkiSync.AzureKeyVault as PkiSync);
-        const azureKeyVaultPkiSync = azureKeyVaultPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          oidcIssuerService: dependencies.oidcIssuerService,
-          instanceConfigService: dependencies.instanceConfigService
-        });
-        return azureKeyVaultPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.AwsCertificateManager: {
-        checkPkiSyncDestination(pkiSync, PkiSync.AwsCertificateManager as PkiSync);
-        const awsCertificateManagerPkiSync = awsCertificateManagerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          instanceConfigService: dependencies.instanceConfigService
-        });
-        return awsCertificateManagerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.AwsSecretsManager: {
-        checkPkiSyncDestination(pkiSync, PkiSync.AwsSecretsManager as PkiSync);
-        const awsSecretsManagerPkiSync = awsSecretsManagerPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          instanceConfigService: dependencies.instanceConfigService
-        });
-        return awsSecretsManagerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.Chef: {
-        checkPkiSyncDestination(pkiSync, PkiSync.Chef as PkiSync);
-        const chefPkiSync = chefPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return chefPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.AwsElasticLoadBalancer: {
-        checkPkiSyncDestination(pkiSync, PkiSync.AwsElasticLoadBalancer as PkiSync);
-        const awsElasticLoadBalancerPkiSync = awsElasticLoadBalancerPkiSyncFactory({
-          appConnectionDAL: dependencies.appConnectionDAL,
-          kmsDataKeyService: dependencies.kmsDataKeyService,
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          instanceConfigService: dependencies.instanceConfigService
-        });
-        return awsElasticLoadBalancerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.CloudflareCustomCertificate: {
-        checkPkiSyncDestination(pkiSync, PkiSync.CloudflareCustomCertificate as PkiSync);
-        const cloudflareCustomCertificatePkiSync = cloudflareCustomCertificatePkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL
-        });
-        return cloudflareCustomCertificatePkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.NetScaler: {
-        checkPkiSyncDestination(pkiSync, PkiSync.NetScaler as PkiSync);
-        const netScalerPkiSync = netScalerPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return netScalerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.PaloAltoNetworks:
-      case PkiSync.PaloAltoNetworksSslTlsProfile: {
-        const paloAltoNetworksPkiSync = paloAltoNetworksPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return paloAltoNetworksPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.F5BigIp: {
-        checkPkiSyncDestination(pkiSync, PkiSync.F5BigIp as PkiSync);
-        const f5BigIpPkiSync = f5BigIpPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return f5BigIpPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.KempLoadMaster: {
-        checkPkiSyncDestination(pkiSync, PkiSync.KempLoadMaster as PkiSync);
-        const kempLoadMasterPkiSync = kempLoadMasterPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return kempLoadMasterPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.Imperva: {
-        checkPkiSyncDestination(pkiSync, PkiSync.Imperva as PkiSync);
-        const impervaPkiSync = impervaPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return impervaPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.LinuxServer: {
-        checkPkiSyncDestination(pkiSync, PkiSync.LinuxServer as PkiSync);
-        const linuxServerPkiSync = linuxServerPkiSyncFactory({
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
-          keyStore: dependencies.keyStore
-        });
-        return linuxServerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.WindowsServer: {
-        checkPkiSyncDestination(pkiSync, PkiSync.WindowsServer as PkiSync);
-        if (!dependencies.gatewayV2Service) {
-          throw new Error("Windows Server sync requires a gateway to reach the host.");
-        }
-        const windowsServerPkiSync = windowsServerPkiSyncFactory({
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          certificateDAL: dependencies.certificateDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService,
-          keyStore: dependencies.keyStore
-        });
-        return windowsServerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.NutanixPrismCentral: {
-        checkPkiSyncDestination(pkiSync, PkiSync.NutanixPrismCentral as PkiSync);
-        const nutanixPkiSync = nutanixPrismCentralPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gatewayV2Service: dependencies.gatewayV2Service,
-          gatewayPoolService: dependencies.gatewayPoolService
-        });
-        return nutanixPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      case PkiSync.GcpCertificateManager: {
-        checkPkiSyncDestination(pkiSync, PkiSync.GcpCertificateManager as PkiSync);
-        const gcpCertificateManagerPkiSync = gcpCertificateManagerPkiSyncFactory({
-          certificateDAL: dependencies.certificateDAL,
-          certificateSyncDAL: dependencies.certificateSyncDAL,
-          gcpAuthDeps: {
-            appConnectionDAL: dependencies.appConnectionDAL,
-            kmsDataKeyService: dependencies.kmsDataKeyService,
-            oidcIssuerService: dependencies.oidcIssuerService,
-            instanceConfigService: dependencies.instanceConfigService
-          }
-        });
-        return gcpCertificateManagerPkiSync.syncCertificates(pkiSync, certificateMap);
-      }
-      default:
-        throw new Error(`Unsupported certificate sync destination: ${String(pkiSync.destination)}`);
+    const syncRecordsByCertificateId = new Map(
+      syncRecords
+        .filter((record): record is typeof record & { certificateId: string } => Boolean(record.certificateId))
+        .map((record) => [record.certificateId, record])
+    );
+    const skippedRecords = syncRecords.filter(
+      (record) => record.certificateId && skippedCertificateIds.has(record.certificateId)
+    );
+    const deliveredPredecessors: { isGone: boolean; ancestorIds: string[]; isWalkIncomplete?: boolean }[] = [];
+    for (const record of skippedRecords) {
+      deliveredPredecessors.push(
+        record.externalIdentifier && !hasOwnDeliveredFiles(record.syncMetadata)
+          ? // eslint-disable-next-line no-await-in-loop
+            await findDeliveredPredecessor(
+              record.certificateId as string,
+              dependencies.certificateDAL,
+              syncRecordsByCertificateId
+            )
+          : { isGone: false, ancestorIds: [] }
+      );
     }
+    const retainedDestinationIdentifiers = new Set<string>();
+    const retainedCertificateIds = new Set<string>();
+    const unretainedSkippedCertificateIds = new Set<string>();
+    skippedRecords.forEach((record, index) => {
+      if (deliveredPredecessors[index].isGone) {
+        if (record.certificateId) unretainedSkippedCertificateIds.add(record.certificateId);
+        return;
+      }
+      if (record.externalIdentifier) {
+        retainedDestinationIdentifiers.add(record.externalIdentifier);
+        if (record.certificateId) retainedCertificateIds.add(record.certificateId);
+        deliveredPredecessors[index].ancestorIds.forEach((id) => retainedCertificateIds.add(id));
+        if (deliveredPredecessors[index].isWalkIncomplete) {
+          syncRecords
+            .filter((slotRecord) => slotRecord.externalIdentifier === record.externalIdentifier)
+            .forEach((slotRecord) => slotRecord.certificateId && retainedCertificateIds.add(slotRecord.certificateId));
+        }
+      }
+      getOwnDeliveredFiles(record.syncMetadata).forEach((file) => retainedDestinationIdentifiers.add(file));
+    });
+    const result = await syncCertificatesToDestination(
+      { ...pkiSync, retainedDestinationIdentifiers, retainedCertificateIds, unretainedSkippedCertificateIds },
+      syncableCertificateMap,
+      dependencies
+    );
+    if (!skippedCertificates.length) return result;
+    return {
+      ...result,
+      skipped: result.skipped + skippedCertificates.length,
+      details: {
+        ...result.details,
+        skippedCertificates: [...(result.details?.skippedCertificates ?? []), ...skippedCertificates]
+      }
+    };
   },
 
   runHealthCheck: async (

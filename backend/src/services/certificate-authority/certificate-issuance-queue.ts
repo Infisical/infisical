@@ -71,7 +71,8 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "../resource-metadata/resource-metadata-fns";
@@ -225,15 +226,7 @@ type TCertificateIssuanceQueueFactoryDep = {
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "findById" | "updateById">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById" | "findByIdWithConfigs">;
   certificateRequestService?: Pick<
     TCertificateRequestServiceFactory,

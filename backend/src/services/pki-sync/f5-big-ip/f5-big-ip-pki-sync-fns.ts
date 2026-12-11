@@ -906,7 +906,12 @@ export const f5BigIpPkiSyncFactory = ({
 
           const retainedNames = pkiSync.retainedDestinationIdentifiers;
           let isProfileCertificateRetained = false;
-          if (profileType === F5BigIpProfileType.ServerSsl && profileName && retainedNames?.size) {
+          if (
+            certificatesToUpload.length &&
+            profileType === F5BigIpProfileType.ServerSsl &&
+            profileName &&
+            retainedNames?.size
+          ) {
             const boundCertPath = await getServerSslProfileCertPath(session, partition, profileName);
             isProfileCertificateRetained = [...retainedNames].some(
               (name) => buildPartitionedPath(partition, name) === boundCertPath

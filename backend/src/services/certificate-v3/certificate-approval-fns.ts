@@ -69,7 +69,8 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import {
   linkRenewedCertificateWithSyncsAndMetadata,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -129,15 +130,7 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;

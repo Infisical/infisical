@@ -185,18 +185,20 @@ export const triggerSyncsForDeletedCertificate = async (
   }
 };
 
+export type TRenewedCertificateSyncDAL = Pick<
+  TCertificateSyncDALFactory,
+  | "findPkiSyncIdsByCertificateId"
+  | "addCertificates"
+  | "findByPkiSyncAndCertificate"
+  | "updateSyncMetadata"
+  | "clearSyncMetadataFlag"
+>;
+
 export const addRenewedCertificateToSyncs = async (
   oldCertificateId: string,
   newCertificateId: string,
   dependencies: {
-    certificateSyncDAL: Pick<
-      TCertificateSyncDALFactory,
-      | "findPkiSyncIdsByCertificateId"
-      | "addCertificates"
-      | "findByPkiSyncAndCertificate"
-      | "updateSyncMetadata"
-      | "clearSyncMetadataFlag"
-    >;
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
   },
   tx?: Knex,
   allowedPkiSyncIds?: Set<string>
@@ -271,14 +273,7 @@ export const addRenewedCertificateToInheritedSyncs = async (
     lockedApplicationSyncIds: Set<string>;
   },
   dependencies: {
-    certificateSyncDAL: Pick<
-      TCertificateSyncDALFactory,
-      | "findPkiSyncIdsByCertificateId"
-      | "addCertificates"
-      | "findByPkiSyncAndCertificate"
-      | "updateSyncMetadata"
-      | "clearSyncMetadataFlag"
-    >;
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
     certificateDAL: Pick<TCertificateDALFactory, "findCertificatesMatchingSyncFilters">;
   },
@@ -321,14 +316,7 @@ export const addRenewedCertificateToInheritedSyncs = async (
 
 type TLinkRenewedCertificateDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
 };
 

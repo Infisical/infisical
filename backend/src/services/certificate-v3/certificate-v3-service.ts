@@ -88,7 +88,8 @@ import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types
 import {
   linkRenewedCertificateWithSyncsAndMetadata,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -110,7 +111,7 @@ import { assertAwsPcaCustomExtensionLimit } from "../certificate-common/certific
 import {
   assertCaKeyCanSignWithAlgorithm,
   assertSelfSignedSignatureMatchesKey,
-  findSignatureMatchedKeyAlgorithm,
+  resolveIssuedKeyAlgorithm,
   calculateFinalRenewBeforeDays,
   extractCertificateFromBuffer,
   getEffectiveAlgorithms,
@@ -215,15 +216,7 @@ type TCertificateV3ServiceFactoryDep = {
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "resolveCsrSignatureAlgorithm">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -685,9 +678,11 @@ export const certificateV3ServiceFactory = ({
         subjectAlternativeNames: profileDefaultedRequest.altNames,
         requestedSubjectAlternativeNames: certificateRequest.altNames ?? []
       }).subjectAlternativeNames,
-      keyAlgorithm:
-        profileDefaultedRequest.keyAlgorithm ||
-        (profile.caId ? undefined : findSignatureMatchedKeyAlgorithm(profileDefaultedRequest.signatureAlgorithm))
+      keyAlgorithm: resolveIssuedKeyAlgorithm({
+        keyAlgorithm: profileDefaultedRequest.keyAlgorithm,
+        signatureAlgorithm: profileDefaultedRequest.signatureAlgorithm,
+        isSelfSigned: !profile.caId
+      })
     };
 
     const quotaUsage = await validateCertificateRequestLicense({

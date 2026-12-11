@@ -96,7 +96,7 @@ import {
   assertSelfSignedSignatureMatchesKey,
   detectSanType,
   extractCertificateFromBuffer,
-  findSignatureMatchedKeyAlgorithm,
+  resolveIssuedKeyAlgorithm,
   getEffectiveAlgorithms,
   isSelfSignedSignatureAllowed,
   isValidRenewalTiming,
@@ -146,6 +146,7 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
+  TRenewedCertificateSyncDAL,
   triggerAutoSyncForCertificate
 } from "../pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
@@ -211,15 +212,7 @@ type TCertificateRenewalServiceFactoryDep = {
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -996,8 +989,8 @@ export const certificateRenewalServiceFactory = ({
     const requestedTtl = mergedRequest.validity?.ttl || originalTtl;
     const ttl = maxTtlDays && ms(requestedTtl) > ms(`${maxTtlDays}d`) ? `${maxTtlDays}d` : requestedTtl;
     const derivedSelfSignedKeyAlgorithm =
-      isSelfSigned && !mergedRequest.keyAlgorithm && !originalKeyAlgorithm
-        ? findSignatureMatchedKeyAlgorithm(mergedRequest.signatureAlgorithm)
+      !mergedRequest.keyAlgorithm && !originalKeyAlgorithm
+        ? resolveIssuedKeyAlgorithm({ signatureAlgorithm: mergedRequest.signatureAlgorithm, isSelfSigned })
         : undefined;
     const renewalKeyAlgorithm = mergedRequest.keyAlgorithm || originalKeyAlgorithm || derivedSelfSignedKeyAlgorithm;
     const isInheritedSignatureUnusable =

@@ -917,8 +917,10 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
       requiredNonSigning.length &&
       draft.keyAlgorithms.length &&
       draft.keyAlgorithms.every((algorithm) => isPqcAlgorithm(algorithm))
-    )
-      errors.keyUsages = `This policy allows only post-quantum and composite key algorithms, which can only sign, but requires ${requiredNonSigning.map(usageLabel).join(", ")}, so no certificate could meet it. Stop requiring it, or allow a classical key algorithm on the Algorithms step.`;
+    ) {
+      const usages = requiredNonSigning.map(usageLabel).join(", ");
+      errors.keyUsages = `Post-quantum and composite keys can only sign, so no certificate can meet a policy that allows only those key algorithms and requires ${usages}. Stop requiring ${usages}, or allow a classical key algorithm on the Algorithms step.`;
+    }
   }
   if (step === 4 && draft.restrict.customExtensions) {
     if (draft.customExtensions.some((rule) => !rule.oid.trim()))

@@ -61,7 +61,7 @@ import {
 } from "../certificate-common/certificate-extension-fns";
 import {
   assertSelfSignedSignatureMatchesKey,
-  findSignatureMatchedKeyAlgorithm,
+  resolveIssuedKeyAlgorithm,
   isSignatureAlgorithmCompatibleWithCaKey
 } from "../certificate-common/certificate-issuance-utils";
 import { assertKeyIssuable } from "../certificate-common/certificate-utils";
@@ -176,7 +176,7 @@ const validateDefaultsAgainstCa = async (
 ) => {
   const explicitKeyUsages = keyAlgorithm ? keyUsages : undefined;
   if (!caId) {
-    const issuedKeyAlgorithm = keyAlgorithm || findSignatureMatchedKeyAlgorithm(signatureAlgorithm);
+    const issuedKeyAlgorithm = resolveIssuedKeyAlgorithm({ keyAlgorithm, signatureAlgorithm, isSelfSigned: true });
     assertKeyIssuable({
       keyAlgorithm: issuedKeyAlgorithm,
       keyUsages: issuedKeyAlgorithm ? keyUsages : undefined,
@@ -552,8 +552,11 @@ export const certificateProfileServiceFactory = ({
       keyUsages: defaults.keyUsages,
       extendedKeyUsages: defaults.extendedKeyUsages,
       signatureAlgorithm: defaults.signatureAlgorithm,
-      keyAlgorithm:
-        defaults.keyAlgorithm || (hasCa ? undefined : findSignatureMatchedKeyAlgorithm(defaults.signatureAlgorithm)),
+      keyAlgorithm: resolveIssuedKeyAlgorithm({
+        keyAlgorithm: defaults.keyAlgorithm,
+        signatureAlgorithm: defaults.signatureAlgorithm,
+        isSelfSigned: !hasCa
+      }),
       validity: defaults.ttlDays ? { ttl: `${defaults.ttlDays}d` } : undefined,
       basicConstraints: defaults.basicConstraints,
       // The profile's stored enrollment type is legacy; the enrollment method lives on the application.

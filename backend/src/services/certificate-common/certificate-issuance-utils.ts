@@ -7,7 +7,8 @@ import {
   getPqcCrypto,
   isCompositeAlgorithm,
   isPqcAlgorithm,
-  isPqcCryptoKey
+  isPqcCryptoKey,
+  ML_DSA_PROFILES
 } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
@@ -269,14 +270,7 @@ export const assertSelfSignedSignatureMatchesKey = (
   });
 };
 
-/**
- * Gets the effective algorithms with fallbacks
- */
-const SIGNATURE_MATCHED_KEY_ALGORITHMS = new Set<string>([
-  CertKeyAlgorithm.ML_DSA_44,
-  CertKeyAlgorithm.ML_DSA_65,
-  CertKeyAlgorithm.ML_DSA_87
-]);
+const SIGNATURE_MATCHED_KEY_ALGORITHMS = new Set<string>(ML_DSA_PROFILES.map(({ algorithm }) => algorithm));
 
 export const findSignatureMatchedKeyAlgorithm = (signatureAlgorithm: string | null | undefined) =>
   signatureAlgorithm &&
@@ -284,6 +278,21 @@ export const findSignatureMatchedKeyAlgorithm = (signatureAlgorithm: string | nu
     ? (signatureAlgorithm as CertKeyAlgorithm)
     : undefined;
 
+export const resolveIssuedKeyAlgorithm = ({
+  keyAlgorithm,
+  signatureAlgorithm,
+  isSelfSigned
+}: {
+  keyAlgorithm?: string | null;
+  signatureAlgorithm?: string | null;
+  isSelfSigned: boolean;
+}) =>
+  (keyAlgorithm as CertKeyAlgorithm | null | undefined) ||
+  (isSelfSigned ? findSignatureMatchedKeyAlgorithm(signatureAlgorithm) : undefined);
+
+/**
+ * Gets the effective algorithms with fallbacks
+ */
 export const getEffectiveAlgorithms = (
   requestSignatureAlgorithm?: CertSignatureAlgorithm,
   requestKeyAlgorithm?: CertKeyAlgorithm,
@@ -293,10 +302,11 @@ export const getEffectiveAlgorithms = (
 ): { signatureAlgorithm: CertSignatureAlgorithm; keyAlgorithm: CertKeyAlgorithm } => {
   const givenSignatureAlgorithm = requestSignatureAlgorithm || originalSignatureAlgorithm;
   const keyAlgorithm =
-    requestKeyAlgorithm ||
-    originalKeyAlgorithm ||
-    (isSelfSigned ? findSignatureMatchedKeyAlgorithm(givenSignatureAlgorithm) : undefined) ||
-    CertKeyAlgorithm.RSA_2048;
+    resolveIssuedKeyAlgorithm({
+      keyAlgorithm: requestKeyAlgorithm || originalKeyAlgorithm,
+      signatureAlgorithm: givenSignatureAlgorithm,
+      isSelfSigned
+    }) || CertKeyAlgorithm.RSA_2048;
   return {
     signatureAlgorithm:
       givenSignatureAlgorithm || findCompositeCaSignatureAlgorithm(keyAlgorithm) || CertSignatureAlgorithm.RSA_SHA256,

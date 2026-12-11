@@ -1,5 +1,5 @@
 category: breaking
 impactLevel: medium
 title: Approval-gated certificate requests need explicit algorithms
-description: When a certificate policy restricts key algorithms, signature algorithms or both, and the profile has no default for a restricted one, certificate requests that need approval are refused at submission and at approval unless each restricted algorithm (keyAlgorithm, signatureAlgorithm) is known when the request is submitted, from the request or the profile default, as direct issuance already requires. On a self-signed profile, an ML-DSA or composite signature also sets the key, and a composite key also sets the signature. Requests already pending without one fail when they are approved.
-action: Send each algorithm the policy restricts in these requests, or set a default for it on the profile. Reject and resubmit only pending requests missing a restricted algorithm, because approval checks the values stored on the request.
+description: Managed certificate requests that need approval are now refused at submission and at approval when the certificate policy restricts key or signature algorithms and the request neither sets nor implies the restricted one, as direct issuance already requires. Requests that submit a CSR are not affected. Pending requests without a restricted algorithm fail when they are approved.
+action: Send each algorithm the policy restricts (keyAlgorithm, signatureAlgorithm) in managed requests that need approval, then reject and resubmit pending requests that lack one.

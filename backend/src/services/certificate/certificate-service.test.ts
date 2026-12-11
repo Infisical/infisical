@@ -3340,7 +3340,8 @@ describe("certificateService composite ML-DSA certificates", () => {
       for (const privateKeyPem of [
         mislabeled,
         `-----BEGIN PRIVATE KEY-----\n${mislabeled}`,
-        `${wellLabeled}\n${wellLabeled}`
+        `${wellLabeled}\n${wellLabeled}`,
+        `${wellLabeled}\n-----BEGIN PRIVATE KEY-----\nnot-base64\n`
       ]) {
         // eslint-disable-next-line no-await-in-loop
         await expect(

@@ -59,7 +59,12 @@ describe("F5 BIG-IP buildManagedCertNamePattern (orphan cleanup detection)", () 
 describe("F5 BIG-IP Server SSL profile binding", () => {
   const SERVER_SSL_PROFILE_URL = "https://bigip.example.com:443/mgmt/tm/ltm/profile/server-ssl/~Common~upstream-mtls";
 
-  const runSync = async (retainedDestinationIdentifiers?: Set<string>) => {
+  const runSync = async (
+    retainedDestinationIdentifiers?: Set<string>,
+    certificateMap: Record<string, unknown> = {
+      classical: { cert: "classical-pem", privateKey: "key-pem", certificateId: "classical-cert" }
+    }
+  ) => {
     f5Request.mockReset();
     f5Request.mockImplementation(async ({ method, url }: { method: string; url: string }) => {
       if (url.endsWith("/mgmt/shared/authn/login")) return { token: { token: "token" } };
@@ -103,13 +108,16 @@ describe("F5 BIG-IP Server SSL profile binding", () => {
         },
         retainedDestinationIdentifiers
       } as never,
-      { classical: { cert: "classical-pem", privateKey: "key-pem", certificateId: "classical-cert" } } as never
+      certificateMap as never
     );
 
     const binds = f5Request.mock.calls
       .map((call) => call[0] as { method: string; url: string })
       .filter((req) => req.method === "PATCH" && req.url === SERVER_SSL_PROFILE_URL);
-    return { binds, result, updateById };
+    const profileReads = f5Request.mock.calls
+      .map((call) => call[0] as { method: string; url: string })
+      .filter((req) => req.method === "GET" && req.url === SERVER_SSL_PROFILE_URL);
+    return { binds, profileReads, result, updateById };
   };
 
   test("keeps the profile bound to a certificate retained for a skipped composite renewal", async () => {
@@ -127,6 +135,12 @@ describe("F5 BIG-IP Server SSL profile binding", () => {
       /not bound to the Server SSL profile "upstream-mtls"/
     );
     expect(updateById).toHaveBeenCalledWith("row-1", expect.objectContaining({ syncStatus: "failed" }));
+  });
+
+  test("skips the profile lookup when every certificate was skipped, so it can't block cleanup", async () => {
+    const { profileReads } = await runSync(new Set(["serving-cert"]), {});
+
+    expect(profileReads).toHaveLength(0);
   });
 
   test("binds the uploaded certificate when nothing is retained", async () => {

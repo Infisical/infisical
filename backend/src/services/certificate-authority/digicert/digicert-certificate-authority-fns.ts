@@ -27,7 +27,6 @@ import {
   DigiCertExternalMetadataSchema,
   TDigiCertExternalMetadata
 } from "@app/services/certificate-common/external-metadata-schemas";
-import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
@@ -41,7 +40,8 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { withPkiSyncFilterLock } from "@app/services/pki-sync/pki-sync-filter-reconcile-fns";
 import {
   addRenewedCertificateToInheritedSyncs,
-  findApplicationSyncIdsLinkedToCertificate
+  findApplicationSyncIdsLinkedToCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import {
@@ -118,14 +118,7 @@ type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnect
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "clearSyncMetadataFlag"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find" | "primaryNode">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;

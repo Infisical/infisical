@@ -136,7 +136,7 @@ Composite CAs and certificates follow these rules.
 
 - A composite intermediate CA needs a composite parent CA, including an external parent CA that signs its CSR
 - A composite intermediate CA can't be signed through an external CA provider such as Venafi or Active Directory Certificate Services, because those providers don't issue composite certificates
-- To sign a composite intermediate CA, use a composite internal CA, or download its CSR and sign it with your own composite root CA (importing a certificate signed outside Infisical needs a plan that includes externally signed intermediate CAs)
+- To sign a composite intermediate CA, use a composite internal CA, or download its CSR and sign it with your own composite root CA (importing the signed certificate needs a plan that includes externally signed intermediate CAs)
 - A composite CA signs its certificates, CRLs, and OCSP responses with composite signatures
 - A composite CA can't import a cross-signed certificate from a classical CA, because the classical issuer would add a classical link to the chain of every certificate the CA issues
 - Every CA in the chain you import with a composite intermediate CA's certificate must have a composite key, for the same reason
@@ -147,7 +147,8 @@ Composite CAs and certificates follow these rules.
 
 - Only a composite CA, or a self-signed certificate profile, can issue a certificate with a composite key
 - A composite CA can also issue RSA, ECDSA, and ML-DSA certificates if the [certificate policy](/documentation/platform/pki/settings/policies) allows those key algorithms and the CA's composite signature algorithm
-- If a profile on a composite CA has a default **Key Encipherment**, **Data Encipherment**, **Key Agreement**, **Encipher Only**, or **Decipher Only** usage, requests that use it must ask for a classical key, usually RSA for encipherment and ECDSA for key agreement, because post-quantum and composite keys can only sign (a request with no key algorithm, on a profile with no default key algorithm, gets a composite key from the CA and fails)
+- If a profile on a composite CA has a default **Key Encipherment**, **Data Encipherment**, **Key Agreement**, **Encipher Only**, or **Decipher Only** usage, requests that use it must ask for a classical key, because post-quantum and composite keys can only sign: RSA for **Key Encipherment** or **Data Encipherment**, and ECDSA for **Key Agreement**, including with **Encipher Only** or **Decipher Only**
+- On such a profile with no default key algorithm, a request that sets none gets a composite key from the CA and fails
 
 ### Export, enrollment, and syncs
 
@@ -156,4 +157,3 @@ Composite CAs and certificates follow these rules.
 - Only the [Linux server](/documentation/platform/pki/applications/certificate-syncs/linux-server), [Windows Server](/documentation/platform/pki/applications/certificate-syncs/windows-server), [AWS Secrets Manager](/documentation/platform/pki/applications/certificate-syncs/aws-secrets-manager), and [Chef](/documentation/platform/pki/applications/certificate-syncs/chef) certificate syncs deliver composite certificates, and only in PEM format
 - Certificate syncs treat every certificate with a composite certificate anywhere in its chain as a composite certificate, including RSA, ECDSA, and ML-DSA certificates, so other certificate syncs skip them
 - When a sync skips a renewal, the destination keeps the entry or files of the last certificate the sync delivered in that renewal chain until that certificate expires, is revoked, or is deleted, and certificate removal applies to every other certificate in the sync
-- Certificate removal controls only whether certificates and files are deleted, so a [GCP Certificate Manager](/documentation/platform/pki/applications/certificate-syncs/gcp-certificate-manager) sync with certificate map binding can still change which certificates its map entry serves when it uploads new ones
