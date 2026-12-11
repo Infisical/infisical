@@ -714,7 +714,7 @@ const SavedSecretField = ({
   placeholder,
   hasSaved
 }: TChannelFieldProps & {
-  name: "webhookUrl" | "integrationKey";
+  name: "webhookUrl" | "integrationKey" | "token";
   label: string;
   placeholder: string;
   hasSaved: boolean;
@@ -870,6 +870,27 @@ const ChannelCard = ({
             placeholder="32-character integration key"
             hasSaved={isExisting && Boolean(channel.hasIntegrationKey)}
           />
+        )}
+        {channelType === AlertChannelType.IncidentIo && (
+          <>
+            <Field wide label="URL" error={error("url")}>
+              <Input
+                mono
+                value={channel.url ?? ""}
+                onChange={(event) => onChange({ url: event.target.value })}
+                placeholder="https://api.incident.io/v2/alert_events/http/..."
+                invalid={Boolean(error("url"))}
+                autoComplete="off"
+              />
+            </Field>
+            <SavedSecretField
+              {...fieldProps}
+              name="token"
+              label="Token"
+              placeholder="Alert source token"
+              hasSaved={isExisting && Boolean(channel.hasToken) && !isWebhookUrlChanged(channel)}
+            />
+          </>
         )}
       </Stack>
     </Card>

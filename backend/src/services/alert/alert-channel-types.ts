@@ -18,7 +18,8 @@ export enum AlertChannelType {
   SLACK = "slack",
   SLACK_APP = "slack-app",
   WEBHOOK = "webhook",
-  PAGERDUTY = "pagerduty"
+  PAGERDUTY = "pagerduty",
+  INCIDENT_IO = "incident-io"
 }
 
 // Channel types that address individual principals and therefore cannot deliver without recipients.
@@ -327,4 +328,55 @@ export const PagerDutyChannelConfigSchema = z.object({
     .string()
     .max(256)
     .refine((val) => pagerDutyIntegrationKeyRegex.test(val), PAGERDUTY_INTEGRATION_KEY_ERROR)
+});
+
+export const INCIDENT_IO_SOURCE_URL_ERROR =
+  "Enter the HTTPS URL of an incident.io HTTP alert source, like https://api.incident.io/v2/alert_events/http/<source-id>";
+
+const INCIDENT_IO_SOURCE_PATH_PREFIX = "/v2/alert_events/http/";
+const incidentIoSourceIdRegex = new RE2("^[A-Za-z0-9]{1,64}$");
+
+const isIncidentIoSourceUrl = (value: string): boolean => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.hostname !== "api.incident.io") return false;
+  if (url.username || url.password || url.search || url.hash || url.port) return false;
+  if (!url.pathname.startsWith(INCIDENT_IO_SOURCE_PATH_PREFIX)) return false;
+  return incidentIoSourceIdRegex.test(url.pathname.slice(INCIDENT_IO_SOURCE_PATH_PREFIX.length));
+};
+
+export const IncidentIoChannelConfigSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2048, "The alert source URL cannot be longer than 2048 characters")
+    .superRefine((value, ctx) => {
+      let url: URL | undefined;
+      try {
+        url = new URL(value);
+      } catch {
+        url = undefined;
+      }
+      if (url?.searchParams.has("token")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Enter the alert source token in the Token field. Don't put it in the URL, because the URL is shown when the channel is read"
+        });
+        return;
+      }
+      if (!isIncidentIoSourceUrl(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: INCIDENT_IO_SOURCE_URL_ERROR });
+      }
+    }),
+  token: z
+    .string({ required_error: "Enter the alert source token" })
+    .trim()
+    .min(1, "Enter the alert source token")
+    .max(4096, "The token cannot be longer than 4096 characters")
+    .refine((value) => httpHeaderValueRegex.test(value), `The token ${UNSENDABLE_CHARACTER_MESSAGE}`)
 });

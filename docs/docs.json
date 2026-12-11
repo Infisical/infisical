@@ -623,6 +623,7 @@
                       "documentation/platform/pki/applications/alerting/email-alerts",
                       "documentation/platform/pki/applications/alerting/slack-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
+                      "documentation/platform/pki/applications/alerting/incident-io-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
                   },

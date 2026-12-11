@@ -8,6 +8,7 @@ import {
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   CertificateManagerAlertEventType,
+  normalizeWebhookUrl,
   SignerAlertEventType,
   type TAlert,
   type TAlertChannelEmbedded,
@@ -110,6 +111,11 @@ const toFilters = (condition: TAlert["condition"]) =>
 const savedFlag = (value: unknown, previous: unknown) =>
   value === null ? false : Boolean(value) || Boolean(previous);
 
+const isUrlChanged = (savedUrl: unknown, url: unknown) =>
+  typeof savedUrl === "string" &&
+  savedUrl !== "" &&
+  normalizeWebhookUrl(savedUrl) !== normalizeWebhookUrl(typeof url === "string" ? url : undefined);
+
 export const toStoredChannel = (
   input: TAlertChannelInput,
   previous?: TAlertChannelEmbedded
@@ -126,7 +132,7 @@ export const toStoredChannel = (
       hasWebhookUrl: savedFlag(config.webhookUrl, before.hasWebhookUrl)
     }),
     [AlertChannelType.Webhook]: () => {
-      const urlChanged = Boolean(before.url) && before.url !== config.url;
+      const urlChanged = isUrlChanged(before.url, config.url);
       const keep = (field: string, flag: string) =>
         config.authType === before.authType && !urlChanged
           ? savedFlag(config[field], before[flag])
@@ -149,7 +155,14 @@ export const toStoredChannel = (
     },
     [AlertChannelType.PagerDuty]: () => ({
       hasIntegrationKey: savedFlag(config.integrationKey, before.hasIntegrationKey)
-    })
+    }),
+    [AlertChannelType.IncidentIo]: () => {
+      const urlChanged = isUrlChanged(before.url, config.url);
+      return {
+        url: config.url,
+        hasToken: urlChanged ? Boolean(config.token) : savedFlag(config.token, before.hasToken)
+      };
+    }
   };
   return {
     id: input.id ?? crypto.randomUUID(),

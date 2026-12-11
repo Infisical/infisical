@@ -21,6 +21,7 @@ import {
   ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES,
   ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS,
   AlertChannelType,
+  isWebhookUrlChanged,
   SLACK_CHANNEL_TYPES,
   TAlertChannelRecipient,
   TChannelsForm,
@@ -286,6 +287,39 @@ export const ChannelCard = ({
             <FieldError errors={[channelErrors?.integrationKey]} />
           </FieldContent>
         </Field>
+      )}
+
+      {channelType === AlertChannelType.IncidentIo && (
+        <>
+          <Field>
+            <FieldLabel htmlFor={`${channelPath}-url`}>URL</FieldLabel>
+            <FieldContent>
+              <Input
+                id={`${channelPath}-url`}
+                placeholder="https://api.incident.io/v2/alert_events/http/..."
+                isError={Boolean(channelErrors?.url)}
+                {...register(`${channelPath}.url`)}
+              />
+              <FieldError errors={[channelErrors?.url]} />
+            </FieldContent>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${channelPath}-token`}>Token</FieldLabel>
+            <FieldContent>
+              <ChannelSecretInput
+                id={`${channelPath}-token`}
+                placeholder={
+                  isExisting && channel?.hasToken && !isWebhookUrlChanged(channel ?? {})
+                    ? KEEP_PLACEHOLDER
+                    : "Alert source token"
+                }
+                isError={Boolean(channelErrors?.token)}
+                registration={register(`${channelPath}.token`)}
+              />
+              <FieldError errors={[channelErrors?.token]} />
+            </FieldContent>
+          </Field>
+        </>
       )}
     </div>
   );

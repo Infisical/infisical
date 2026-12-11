@@ -405,7 +405,7 @@ export const pamFolderAlertProviderFactory = ({
     if (!plan.has(PlanFeature.PamEnterpriseAlerting)) {
       throw new BadRequestError({
         message:
-          "Your plan only allows email channels for PAM alerts. Upgrade to the Enterprise plan to use Slack, webhook, or PagerDuty channels."
+          "Your plan only allows email channels for PAM alerts. Upgrade to the Enterprise plan to use Slack, webhook, PagerDuty, or incident.io channels."
       });
     }
   };

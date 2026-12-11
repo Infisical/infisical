@@ -143,6 +143,8 @@ const describeChannel = (channel: TChannelForm) => {
       return channel.url;
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }

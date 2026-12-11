@@ -1,4 +1,4 @@
-import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon } from "lucide-react";
+import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon, SirenIcon } from "lucide-react";
 
 import { AlertChannelType } from "@app/hooks/api/alerts";
 
@@ -9,7 +9,8 @@ const CHANNEL_ICONS: Record<AlertChannelType, LucideIcon> = {
   [AlertChannelType.SlackApp]: HashIcon,
   [AlertChannelType.Slack]: HashIcon,
   [AlertChannelType.Webhook]: LinkIcon,
-  [AlertChannelType.PagerDuty]: AlertTriangleIcon
+  [AlertChannelType.PagerDuty]: AlertTriangleIcon,
+  [AlertChannelType.IncidentIo]: SirenIcon
 };
 
 export const getChannelIcon = (channelType: AlertChannelType): LucideIcon =>

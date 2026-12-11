@@ -208,3 +208,156 @@ func TestCertificateAlert_Manage(t *testing.T) {
 		}
 	})
 }
+
+const (
+	incidentIoSourceURL = "https://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66"
+	incidentIoOtherURL  = "https://api.incident.io/v2/alert_events/http/01HZXK4N8Q2M7V6C5B4A3D2E1F"
+	incidentIoToken     = "incident-source-token-9f3c1a"
+)
+
+func incidentIoAlertBody(url, token string) map[string]any {
+	config := map[string]any{"url": url}
+	if token != "" {
+		config["token"] = token
+	}
+	return map[string]any{
+		"name":         "on-call",
+		"resourceType": certManagerResource,
+		"eventType":    certManagerIssuance,
+		"channels": []map[string]any{{
+			"name": "incident-io", "channelType": "incident-io", "config": config,
+		}},
+	}
+}
+
+func TestCertificateAlert_IncidentIo(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should read back the source URL and hide the token", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+
+		// Action
+		alertID := fixture.NewAlert(t, tn.Admin, incidentIoAlertBody(incidentIoSourceURL, incidentIoToken))
+		res := requireAlert(t, tn.Admin, alertID)
+
+		// Assert
+		require.NotContains(t, string(res.Body), incidentIoToken)
+		require.Len(t, res.JSON200.Alert.Channels, 1)
+		config := res.JSON200.Alert.Channels[0].Config
+		require.Equal(t, incidentIoSourceURL, config["url"])
+		require.Equal(t, true, config["hasToken"])
+		require.NotContains(t, config, "token")
+	})
+
+	t.Run("should keep the saved token when an update leaves it out", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alertID := fixture.NewAlert(t, tn.Admin, incidentIoAlertBody(incidentIoSourceURL, incidentIoToken))
+		channelID := requireAlert(t, tn.Admin, alertID).JSON200.Alert.Channels[0].Id
+		raw, err := json.Marshal(map[string]any{
+			"channels": []map[string]any{{
+				"id": channelID, "name": "incident-io", "channelType": "incident-io",
+				"config": map[string]any{"url": incidentIoSourceURL},
+			}},
+		})
+		require.NoError(t, err)
+
+		// Action
+		res, err := tn.Admin.API.UpdateAlertWithBodyWithResponse(t.Context(), alertID, "application/json", bytes.NewReader(raw))
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "updating the alert: %s", apierr.Body(res.Body))
+		got := requireAlert(t, tn.Admin, alertID)
+		require.NotContains(t, string(got.Body), incidentIoToken)
+		config := got.JSON200.Alert.Channels[0].Config
+		require.Equal(t, incidentIoSourceURL, config["url"])
+		require.Equal(t, true, config["hasToken"])
+	})
+
+	t.Run("should refuse a URL change that does not include the token again, and keep the saved channel", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		alertID := fixture.NewAlert(t, tn.Admin, incidentIoAlertBody(incidentIoSourceURL, incidentIoToken))
+		channelID := requireAlert(t, tn.Admin, alertID).JSON200.Alert.Channels[0].Id
+		raw, err := json.Marshal(map[string]any{
+			"channels": []map[string]any{{
+				"id": channelID, "name": "incident-io", "channelType": "incident-io",
+				"config": map[string]any{"url": incidentIoOtherURL},
+			}},
+		})
+		require.NoError(t, err)
+
+		// Action
+		res, err := tn.Admin.API.UpdateAlertWithBodyWithResponse(t.Context(), alertID, "application/json", bytes.NewReader(raw))
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "updating the alert: %s", apierr.Body(res.Body))
+		require.Contains(t, apierr.Message(res.Body), "Enter the alert source token again")
+		got := requireAlert(t, tn.Admin, alertID)
+		config := got.JSON200.Alert.Channels[0].Config
+		require.Equal(t, incidentIoSourceURL, config["url"])
+		require.Equal(t, true, config["hasToken"])
+		require.NotContains(t, string(got.Body), incidentIoToken)
+	})
+
+	t.Run("should refuse a source URL or token the channel cannot send, and create nothing", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			name    string
+			url     string
+			token   string
+			message string
+		}{
+			{
+				name:    "http",
+				url:     "http://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66",
+				token:   incidentIoToken,
+				message: "HTTPS URL of an incident.io HTTP alert source",
+			},
+			{
+				name:    "other host",
+				url:     "https://example.com/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66",
+				token:   incidentIoToken,
+				message: "HTTPS URL of an incident.io HTTP alert source",
+			},
+			{
+				name:    "missing token",
+				url:     incidentIoSourceURL,
+				token:   "",
+				message: "Enter the alert source token",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				// Setup
+				tn := h.NewTenant(t)
+				before := certManagerAlerts(t, tn)
+				raw, err := json.Marshal(incidentIoAlertBody(tc.url, tc.token))
+				require.NoError(t, err)
+
+				// Action
+				res, err := tn.Admin.API.CreateAlertWithBodyWithResponse(t.Context(), "application/json", bytes.NewReader(raw))
+
+				// Assert
+				require.NoError(t, err)
+				require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "creating the alert: %s", apierr.Body(res.Body))
+				require.Contains(t, apierr.Message(res.Body), tc.message)
+				require.Equal(t, before, certManagerAlerts(t, tn))
+			})
+		}
+	})
+}
