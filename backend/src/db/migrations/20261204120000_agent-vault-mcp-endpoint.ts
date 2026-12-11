@@ -2,8 +2,9 @@ import { Knex } from "knex";
 
 import { TableName } from "../schemas";
 
-const PROXY_MCP_ENDPOINT_CHECK = "agent_vault_proxies_mcp_endpoint_url_check";
-const PROXY_MCP_PUBLIC_URL_INDEX = "agent_vault_proxies_mcp_public_url_idx";
+const PROXY_TYPE_CHECK = "agent_vault_proxies_type_check";
+const PROXY_TYPE_SHAPE_CHECK = "agent_vault_proxies_type_shape_check";
+const PROXY_PUBLIC_URL_INDEX = "agent_vault_proxies_public_url_idx";
 
 const SESSION_SOURCE_CHECK = "agent_vault_sessions_source_check";
 const SESSION_TOKEN_HASH_CHECK = "agent_vault_sessions_source_token_hash_check";
@@ -18,26 +19,32 @@ export async function up(knex: Knex): Promise<void> {
   // long-running transaction on that table. SET LOCAL also applies to later migrations in the same batch.
   await knex.raw("SET LOCAL lock_timeout = '10s'");
 
-  if (!(await knex.schema.hasColumn(TableName.AgentVaultProxy, "mcpEndpointEnabled"))) {
+  if (!(await knex.schema.hasColumn(TableName.AgentVaultProxy, "type"))) {
     await knex.schema.alterTable(TableName.AgentVaultProxy, (t) => {
-      t.boolean("mcpEndpointEnabled").notNullable().defaultTo(false);
+      // 'proxy' runs the forward proxy for agents, 'mcp-gateway' serves apps over MCP. Fixed at create.
+      t.string("type", 16).notNullable().defaultTo("proxy");
       // Canonical and origin only. Unique per org, which the service enforces under an advisory lock: the proxy has no
       // org column, and one named orgId would shadow projects.orgId in findByIdWithOrg.
-      t.string("mcpPublicUrl", 2048);
+      t.string("publicUrl", 2048);
     });
-    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (NOT "mcpEndpointEnabled" OR "mcpPublicUrl" IS NOT NULL)`, [
+    await knex.raw(`ALTER TABLE ?? ADD CONSTRAINT ?? CHECK ("type" IN ('proxy', 'mcp-gateway'))`, [
       TableName.AgentVaultProxy,
-      PROXY_MCP_ENDPOINT_CHECK
+      PROXY_TYPE_CHECK
     ]);
-    await knex.raw(`CREATE INDEX ?? ON ?? ("mcpPublicUrl") WHERE "mcpPublicUrl" IS NOT NULL`, [
-      PROXY_MCP_PUBLIC_URL_INDEX,
+    // An MCP gateway needs its public URL and never holds a CA; a proxy has no public URL.
+    await knex.raw(
+      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("type" = 'mcp-gateway' AND "publicUrl" IS NOT NULL AND "rootCaCertificate" IS NULL AND "encryptedRootCaPrivateKey" IS NULL) OR ("type" = 'proxy' AND "publicUrl" IS NULL))`,
+      [TableName.AgentVaultProxy, PROXY_TYPE_SHAPE_CHECK]
+    );
+    await knex.raw(`CREATE INDEX ?? ON ?? ("publicUrl") WHERE "publicUrl" IS NOT NULL`, [
+      PROXY_PUBLIC_URL_INDEX,
       TableName.AgentVaultProxy
     ]);
   }
 
   if (!(await knex.schema.hasColumn(TableName.AgentVaultSession, "source"))) {
     await knex.schema.alterTable(TableName.AgentVaultSession, (t) => {
-      // How the session was created: a minted agv_ token, or an app's sign-in to a proxy's MCP endpoint.
+      // How the session was created: a minted agv_ token, or an app's sign-in to an MCP gateway.
       t.string("source", 16).notNullable().defaultTo("token");
       // The sign-in behind an MCP session. Deleting it (revoke, sign out everywhere, a refused refresh) sets this to
       // NULL, which ends the session.
@@ -113,16 +120,18 @@ export async function down(knex: Knex): Promise<void> {
     await knex.raw(`ALTER TABLE ?? ALTER COLUMN "tokenHash" SET NOT NULL`, [TableName.AgentVaultSession]);
   }
 
-  if (await knex.schema.hasColumn(TableName.AgentVaultProxy, "mcpEndpointEnabled")) {
+  if (await knex.schema.hasColumn(TableName.AgentVaultProxy, "type")) {
     await knex.raw(`DROP VIEW IF EXISTS analytics.??`, [TableName.AgentVaultProxy]);
-    await knex.raw(`ALTER TABLE ?? DROP CONSTRAINT IF EXISTS ??`, [
-      TableName.AgentVaultProxy,
-      PROXY_MCP_ENDPOINT_CHECK
-    ]);
-    await knex.raw(`DROP INDEX IF EXISTS ??`, [PROXY_MCP_PUBLIC_URL_INDEX]);
+    for (const constraint of [PROXY_TYPE_CHECK, PROXY_TYPE_SHAPE_CHECK]) {
+      // eslint-disable-next-line no-await-in-loop
+      await knex.raw(`ALTER TABLE ?? DROP CONSTRAINT IF EXISTS ??`, [TableName.AgentVaultProxy, constraint]);
+    }
+    await knex.raw(`DROP INDEX IF EXISTS ??`, [PROXY_PUBLIC_URL_INDEX]);
+    // The previous release has no MCP gateways and would read one as a proxy without a CA.
+    await knex(TableName.AgentVaultProxy).where("type", "mcp-gateway").delete();
     await knex.schema.alterTable(TableName.AgentVaultProxy, (t) => {
-      t.dropColumn("mcpEndpointEnabled");
-      t.dropColumn("mcpPublicUrl");
+      t.dropColumn("type");
+      t.dropColumn("publicUrl");
     });
   }
 }

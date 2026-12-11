@@ -22,6 +22,7 @@ import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vaul
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { TAgentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { TAgentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { TAgentVaultPersonalValueServiceFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-service";
@@ -436,6 +437,7 @@ declare module "fastify" {
     agentVaultPersonalValue: TAgentVaultPersonalValueServiceFactory;
     agentVaultProxy: TAgentVaultProxyServiceFactory;
     agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
+    agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;

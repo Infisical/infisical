@@ -394,6 +394,7 @@ const agentVaultRoutes = route("/organizations/$orgId/projects/agent-vault/$proj
     route("/skills", "agent-vault/AgentVaultSkillsPage/route.tsx"),
     route("/hooks", "agent-vault/AgentVaultHooksPage/route.tsx"),
     route("/proxies", "agent-vault/AgentVaultProxiesPage/route.tsx"),
+    route("/mcp-gateways", "agent-vault/AgentVaultMcpGatewaysPage/route.tsx"),
     route("/settings", "agent-vault/AgentVaultSettingsPage/route.tsx"),
     route("/audit-logs", "project/AuditLogsPage/route-agent-vault.tsx"),
 

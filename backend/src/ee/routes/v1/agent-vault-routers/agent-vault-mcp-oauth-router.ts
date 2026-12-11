@@ -9,7 +9,7 @@ import { authRateLimit, publicJwksLimit } from "@app/server/config/rateLimiter";
 import { MAX_OAUTH_CLIENT_ID_LENGTH } from "@app/services/oauth-client/oauth-client-fns";
 import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
-// The authorization server a proxy's MCP endpoint names (RFC 9728), discovered at
+// The authorization server an MCP gateway names (RFC 9728), discovered at
 // /.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth (RFC 8414).
 export const registerAgentVaultMcpOauthServerMetadataRouter = async (server: FastifyZodProvider) => {
   server.route({

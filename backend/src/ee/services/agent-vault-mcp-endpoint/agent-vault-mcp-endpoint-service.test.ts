@@ -22,8 +22,7 @@ const proxyIn = (orgId: string, overrides: Record<string, unknown> = {}) => ({
   projectId: `project-${orgId}`,
   projectName: "Payments",
   orgId,
-  mcpEndpointEnabled: true,
-  mcpPublicUrl: PUBLIC_URL,
+  publicUrl: PUBLIC_URL,
   ...overrides
 });
 
@@ -39,11 +38,11 @@ const setup = ({
   lockedProxy = undefined as Record<string, unknown> | undefined,
   services = [] as Record<string, unknown>[]
 } = {}) => {
-  const findByMcpPublicUrlInOrgs = vi.fn(async ({ orgIds }: { orgIds: string[] }) =>
+  const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async ({ orgIds }: { orgIds: string[] }) =>
     proxies.filter((proxy) => orgIds.includes(proxy.orgId))
   );
   const createWithId = vi.fn(async () => ({}));
-  const findMcpSettingsForShare = vi.fn(async () => lockedProxy ?? proxies[0]);
+  const findMcpGatewayForShare = vi.fn(async () => lockedProxy ?? proxies[0]);
   const authorizeResourceConsent = vi.fn(async (dto: { recordConsent: (args: unknown) => Promise<void> }) => {
     await dto.recordConsent({ tx: "tx", tokenSessionId: "ts-1", clientId: CLAUDE, clientName: "Claude" });
     return {
@@ -69,8 +68,8 @@ const setup = ({
       authorizeResourceConsent: authorizeResourceConsent as never
     },
     agentVaultProxyDAL: {
-      findByMcpPublicUrlInOrgs,
-      findMcpSettingsForShare,
+      findMcpGatewaysByPublicUrlInOrgs,
+      findMcpGatewayForShare,
       findMemberRootOrgs: async () => userOrgs
     } as never,
     agentVaultSessionDAL: { createWithId } as never,
@@ -79,7 +78,7 @@ const setup = ({
     accessBundlePermissionService: { getAccessBundlePermission } as never,
     kmsDataKeyService: { wrapKey: async () => Buffer.from("wrapped") } as never
   });
-  return { service, findByMcpPublicUrlInOrgs, createWithId, authorizeResourceConsent, findMcpSettingsForShare };
+  return { service, findMcpGatewaysByPublicUrlInOrgs, createWithId, authorizeResourceConsent, findMcpGatewayForShare };
 };
 
 const request = (overrides: Record<string, unknown> = {}) => ({
@@ -92,7 +91,7 @@ const request = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("authorization request", () => {
-  test("names the project, proxy and services in the session's own org", async () => {
+  test("names the project, MCP gateway and services in the session's own org", async () => {
     const { service } = setup();
     const result = await service.getAuthorizationRequest(request());
     expect(result.refusal).toBeNull();
@@ -131,15 +130,15 @@ describe("authorization request", () => {
   });
 
   test("looks the URL up only in the user's orgs", async () => {
-    const { service, findByMcpPublicUrlInOrgs } = setup({ proxies: [proxyIn(ORG_B)] });
+    const { service, findMcpGatewaysByPublicUrlInOrgs } = setup({ proxies: [proxyIn(ORG_B)] });
     const result = await service.getAuthorizationRequest(request());
-    expect(findByMcpPublicUrlInOrgs).toHaveBeenCalledWith(expect.objectContaining({ orgIds: [ORG_A] }));
+    expect(findMcpGatewaysByPublicUrlInOrgs).toHaveBeenCalledWith(expect.objectContaining({ orgIds: [ORG_A] }));
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.NotInOrg);
     expect(JSON.stringify(result)).not.toContain("Payments");
   });
 
   test("a registered app is looked up only in its own org", async () => {
-    const { service, findByMcpPublicUrlInOrgs } = setup({
+    const { service, findMcpGatewaysByPublicUrlInOrgs } = setup({
       userOrgs: [
         { id: ORG_A, name: "Acme" },
         { id: ORG_B, name: "Beta" }
@@ -147,7 +146,7 @@ describe("authorization request", () => {
       clientOrgId: ORG_B
     });
     const result = await service.getAuthorizationRequest(request());
-    expect(findByMcpPublicUrlInOrgs).toHaveBeenCalledWith(expect.objectContaining({ orgIds: [ORG_B] }));
+    expect(findMcpGatewaysByPublicUrlInOrgs).toHaveBeenCalledWith(expect.objectContaining({ orgIds: [ORG_B] }));
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.NotInOrg);
   });
 
@@ -189,20 +188,13 @@ describe("authorization request", () => {
     expect(result).not.toHaveProperty("project");
   });
 
-  test("an endpoint that is off is refused", async () => {
-    const { service } = setup({ proxies: [proxyIn(ORG_A, { mcpEndpointEnabled: false })] });
-    const result = await service.getAuthorizationRequest(request());
-    expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.EndpointOff);
-    expect(result).not.toHaveProperty("services");
-  });
-
-  test("two proxies at the URL in one org pick neither", async () => {
+  test("two MCP gateways at the URL in one org pick neither", async () => {
     const { service } = setup({ proxies: [proxyIn(ORG_A), proxyIn(ORG_A, { id: "proxy-2" })] });
     const result = await service.getAuthorizationRequest(request());
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.NotInOrg);
   });
 
-  test("a session in a sub-org of the proxy's org is asked to switch to the parent", async () => {
+  test("a session in a sub-org of the MCP gateway's org is asked to switch to the parent", async () => {
     const { service } = setup();
     const result = await service.getAuthorizationRequest(request({ ctx: ctxIn("sub-org", ORG_A) }));
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.SubOrg);
@@ -224,14 +216,14 @@ describe("authorization", () => {
     ...overrides
   });
 
-  test("inserts an MCP session in core's transaction, after locking the proxy row", async () => {
-    const { service, createWithId, authorizeResourceConsent, findMcpSettingsForShare } = setup();
+  test("inserts an MCP session in core's transaction, after locking the MCP gateway's row", async () => {
+    const { service, createWithId, authorizeResourceConsent, findMcpGatewayForShare } = setup();
     const result = await service.submitAuthorization(submit());
     expect(result.callbackUrl).toContain("code=x");
     expect(authorizeResourceConsent).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "agent-vault-mcp", resourceUrl: RESOURCE, orgId: ORG_A })
     );
-    expect(findMcpSettingsForShare).toHaveBeenCalledWith(`proxy-${ORG_A}`, "tx");
+    expect(findMcpGatewayForShare).toHaveBeenCalledWith(`proxy-${ORG_A}`, "tx");
     expect(createWithId).toHaveBeenCalledWith(
       expect.objectContaining({
         source: "app",
@@ -247,12 +239,13 @@ describe("authorization", () => {
     );
   });
 
-  test("refuses when the endpoint was turned off or the URL moved before the transaction", async () => {
-    const off = setup({ lockedProxy: proxyIn(ORG_A, { mcpEndpointEnabled: false }) });
-    await expect(off.service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
-    expect(off.createWithId).not.toHaveBeenCalled();
+  test("refuses when the MCP gateway was deleted or its URL moved before the transaction", async () => {
+    const gone = setup();
+    gone.findMcpGatewayForShare.mockResolvedValueOnce(undefined as never);
+    await expect(gone.service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
+    expect(gone.createWithId).not.toHaveBeenCalled();
 
-    const moved = setup({ lockedProxy: proxyIn(ORG_A, { mcpPublicUrl: "https://other.example.com" }) });
+    const moved = setup({ lockedProxy: proxyIn(ORG_A, { publicUrl: "https://other.example.com" }) });
     await expect(moved.service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
     expect(moved.createWithId).not.toHaveBeenCalled();
   });
@@ -260,16 +253,16 @@ describe("authorization", () => {
   test("refuses when the URL now belongs to another project than the page showed", async () => {
     const { service, createWithId, authorizeResourceConsent } = setup();
     await expect(service.submitAuthorization(submit({ projectId: "project-shown" }))).rejects.toThrow(
-      "This proxy's MCP URL changed while you were connecting."
+      "This MCP gateway's URL changed while you were connecting."
     );
     expect(authorizeResourceConsent).not.toHaveBeenCalled();
     expect(createWithId).not.toHaveBeenCalled();
   });
 
   test("an org other than the session's is refused before any lookup", async () => {
-    const { service, findByMcpPublicUrlInOrgs } = setup();
+    const { service, findMcpGatewaysByPublicUrlInOrgs } = setup();
     await expect(service.submitAuthorization(submit({ orgId: ORG_B }))).rejects.toThrow(BadRequestError);
-    expect(findByMcpPublicUrlInOrgs).not.toHaveBeenCalled();
+    expect(findMcpGatewaysByPublicUrlInOrgs).not.toHaveBeenCalled();
   });
 
   test("a URL in another org is a 404 that names nothing", async () => {

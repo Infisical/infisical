@@ -1036,14 +1036,12 @@ const DEMO_MCP_SERVICES = [
 // The backend's exact refusal messages (agent-vault-mcp-endpoint-service.ts), so the demo reads like the product.
 const DEMO_MCP_REFUSALS: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotInOrg]:
-    "This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to. Check the URL you added to the app.",
+    "This MCP URL isn't an Agent Vault MCP gateway in any organization you belong to. Check the URL you added to the app.",
   [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization to connect this app in.",
   [AgentVaultMcpAuthorizationRefusal.SwitchOrg]:
     "This MCP URL belongs to another of your organizations. Switch to it to continue.",
   [AgentVaultMcpAuthorizationRefusal.NotAMember]:
     "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
-  [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
-    "This proxy's MCP endpoint is turned off. Ask an Agent Vault admin to turn it on in the proxy's settings.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
     "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
 };

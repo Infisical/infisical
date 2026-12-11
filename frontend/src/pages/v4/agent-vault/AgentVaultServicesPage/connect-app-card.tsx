@@ -24,12 +24,12 @@ import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 
-// One page of proxies covers any real project; the list is filtered on the server.
-const MAX_PROXIES = 20;
+// One page covers any real project: the server caps MCP gateways per project below this.
+const MAX_MCP_GATEWAYS = 20;
 
 /**
- * The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't
- * answer yet, so its URL isn't offered.
+ * The project's MCP gateways, for whoever can see proxies. One that has never connected can't answer yet, so its URL
+ * isn't offered.
  */
 export const useAgentVaultMcpEndpoints = (projectId: string) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -42,20 +42,20 @@ export const useAgentVaultMcpEndpoints = (projectId: string) => {
     ProjectPermissionAgentVaultProxyActions.Edit,
     ProjectPermissionSub.AgentVaultProxies
   );
-  const { data, isPending, error } = resources.useProxies(
+  const { data, isPending, error } = resources.useMcpGateways(
     projectId,
-    { mcpEndpointEnabled: true, orderBy: "name", orderDirection: "asc", limit: MAX_PROXIES },
+    { orderBy: "name", orderDirection: "asc", limit: MAX_MCP_GATEWAYS },
     { enabled: canReadProxies }
   );
-  const proxies = data?.proxies ?? [];
-  const endpoints = proxies.flatMap((proxy) =>
-    proxy.mcpEndpoint && proxy.heartbeat
-      ? [{ id: proxy.id, name: proxy.name, url: proxy.mcpEndpoint.url }]
+  const mcpGateways = data?.mcpGateways ?? [];
+  const endpoints = mcpGateways.flatMap((mcpGateway) =>
+    mcpGateway.heartbeat
+      ? [{ id: mcpGateway.id, name: mcpGateway.name, url: mcpGateway.mcpUrl }]
       : []
   );
-  const neverConnectedNames = proxies
-    .filter((proxy) => proxy.mcpEndpoint && !proxy.heartbeat)
-    .map((proxy) => proxy.name);
+  const neverConnectedNames = mcpGateways
+    .filter((mcpGateway) => !mcpGateway.heartbeat)
+    .map((mcpGateway) => mcpGateway.name);
   return {
     endpoints,
     neverConnectedNames,
@@ -70,9 +70,9 @@ type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 const notConnectedText = (names: string[]) =>
   `${names.length === 1 ? `${names[0]} hasn't` : `${names.join(", ")} haven't`} connected yet. Start ${
     names.length === 1 ? "it" : "them"
-  } with --mcp-port so members can connect apps.`;
+  } with infisical agent-vault mcp-gateway so members can connect apps.`;
 
-// Members see it once a proxy can take app sign-ins. Admins always do, so they can find out how to turn it on.
+// Members see it once an MCP gateway can take app sign-ins. Admins always do, so they can find out how to set one up.
 export const ConnectAppButton = ({
   endpoints,
   neverConnectedNames,
@@ -101,16 +101,16 @@ export const ConnectAppButton = ({
               <DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />
             </Inline>
             <DialogDescription>
-              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the
-              proxy.
+              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the MCP
+              gateway.
             </DialogDescription>
           </DialogHeader>
           {selected ? (
             <Stack gap={16}>
               {endpoints.length > 1 && (
-                <Field label="Proxy" wide>
+                <Field label="MCP gateway" wide>
                   <Combobox
-                    label="Proxy"
+                    label="MCP gateway"
                     options={endpoints.map((endpoint) => ({
                       value: endpoint.id,
                       label: endpoint.name
@@ -137,7 +137,7 @@ export const ConnectAppButton = ({
             <Text muted>
               {neverConnectedNames.length
                 ? notConnectedText(neverConnectedNames)
-                : "Turn on a proxy's MCP endpoint in Proxies so members can connect apps."}
+                : "Create an MCP gateway in MCP gateways so members can connect apps."}
             </Text>
           )}
         </DialogContent>

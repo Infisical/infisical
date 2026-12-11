@@ -47,7 +47,7 @@ describe("parseSessionLogRecords", () => {
   it("keeps how an app's request arrived and which app made it", () => {
     const appRecord = {
       ...record,
-      via: "mcp-endpoint",
+      via: "mcp-gateway",
       client: { id: "https://claude.ai/client", name: "Claude", host: "claude.ai", key: "claude" }
     };
     assert.deepEqual(parseSessionLogRecords([appRecord]), [appRecord]);

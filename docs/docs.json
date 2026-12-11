@@ -896,10 +896,10 @@
                     "root": "documentation/platform/agent-vault/proxies",
                     "pages": [
                       "documentation/platform/agent-vault/certificate-trust",
-                      "documentation/platform/agent-vault/socks5",
-                      "documentation/platform/agent-vault/mcp-endpoint"
+                      "documentation/platform/agent-vault/socks5"
                     ]
                   },
+                  "documentation/platform/agent-vault/mcp-gateways",
                   "documentation/platform/agent-vault/hooks",
                   "documentation/platform/agent-vault/service-discovery"
                 ]
@@ -5080,6 +5080,17 @@
                       "api-reference/endpoints/agent-vault-proxies/delete",
                       "api-reference/endpoints/agent-vault-proxies/rotate-token",
                       "api-reference/endpoints/agent-vault-proxies/revoke"
+                    ]
+                  },
+                  {
+                    "group": "MCP gateways",
+                    "pages": [
+                      "api-reference/endpoints/agent-vault-mcp-gateways/list",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/create",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/update",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/delete",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/rotate-token",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/revoke"
                     ]
                   },
                   {

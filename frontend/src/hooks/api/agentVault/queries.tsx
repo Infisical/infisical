@@ -44,6 +44,7 @@ import {
   TAgentVaultProductActor,
   TAgentVaultProductMember,
   TAgentVaultProductMemberOf,
+  TAgentVaultMcpGateway,
   TAgentVaultProxy,
   TAgentVaultProxyCa,
   TAgentVaultSession,
@@ -62,6 +63,7 @@ import {
   TAgentVaultVariable,
   TListAgentVaultAccessBundlesDTO,
   TListAgentVaultMembersDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TListAgentVaultProxiesDTO,
   TListAgentVaultSessionsDTO,
   TListAgentVaultHooksDTO,
@@ -136,6 +138,10 @@ export const agentVaultKeys = {
     [...agentVaultKeys.all(orgId, projectId), "proxies"] as const,
   proxyList: (orgId: string, projectId: string, params?: TListAgentVaultProxiesDTO) =>
     [...agentVaultKeys.proxies(orgId, projectId), params] as const,
+  mcpGateways: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "mcp-gateways"] as const,
+  mcpGatewayList: (orgId: string, projectId: string, params?: TListAgentVaultMcpGatewaysDTO) =>
+    [...agentVaultKeys.mcpGateways(orgId, projectId), params] as const,
   accessBundleMembers: (orgId: string, projectId: string, accessBundleId: string) =>
     [...agentVaultKeys.accessBundle(orgId, projectId, accessBundleId), "members"] as const,
   accessBundleMemberList: (
@@ -630,6 +636,33 @@ export const useListAgentVaultProxies = (
       const { data } = await apiRequest.get<TAgentVaultProxyList>("/api/v1/agent-vault/proxies", {
         params: { ...params, projectId }
       });
+      return data;
+    }
+  });
+};
+
+export type TAgentVaultMcpGatewayList = {
+  mcpGateways: TAgentVaultMcpGateway[];
+  totalCount: number;
+};
+
+export const useListAgentVaultMcpGateways = (
+  projectId: string,
+  params: TListAgentVaultMcpGatewaysDTO = {},
+  options?: Omit<UseQueryOptions<TAgentVaultMcpGatewayList>, "queryKey" | "queryFn">
+) => {
+  const { currentOrg } = useOrganization();
+
+  return useQuery({
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousInProject(projectId),
+    ...options,
+    queryKey: agentVaultKeys.mcpGatewayList(currentOrg.id, projectId, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TAgentVaultMcpGatewayList>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { params: { ...params, projectId } }
+      );
       return data;
     }
   });

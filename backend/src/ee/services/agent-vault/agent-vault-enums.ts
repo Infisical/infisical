@@ -103,7 +103,13 @@ export enum AgentVaultSessionScope {
   All = "all"
 }
 
-/** How a session was created: a minted `agv_` token, or an app's sign-in to a proxy's MCP endpoint. */
+/** What a row of agent_vault_proxies runs, fixed at create: the forward proxy agents use, or an MCP gateway apps connect to. */
+export enum AgentVaultProxyType {
+  Proxy = "proxy",
+  McpGateway = "mcp-gateway"
+}
+
+/** How a session was created: a minted `agv_` token, or an app's sign-in to an MCP gateway. */
 export enum AgentVaultSessionSource {
   Token = "token",
   App = "app"

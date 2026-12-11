@@ -15,7 +15,7 @@ import { TOauthClientServiceFactory } from "@app/services/oauth-client/oauth-cli
 import { OauthAuthorizationResource } from "@app/services/oauth-client/oauth-client-types";
 
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
-import { TAgentVaultMcpProxyMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
+import { TAgentVaultMcpGatewayMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
 import { toSetPersonalFields } from "../agent-vault-proxy/agent-vault-session-services-fns";
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
@@ -37,21 +37,20 @@ export enum AgentVaultMcpAuthorizationRefusal {
   ChooseOrg = "choose-org",
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
-  EndpointOff = "endpoint-off",
   SubOrg = "sub-org"
 }
 
 export enum AgentVaultMcpAvailability {
   Available = "available",
-  // A legacy HTTP+SSE server, which the MCP endpoint doesn't speak to.
+  // A legacy HTTP+SSE server, which an MCP gateway doesn't speak to.
   UnsupportedTransport = "unsupportedTransport"
 }
 
 const NOT_IN_ORG_MESSAGE =
-  "This MCP URL isn't an Agent Vault MCP endpoint in any organization you belong to. Check the URL you added to the app.";
+  "This MCP URL isn't an Agent Vault MCP gateway in any organization you belong to. Check the URL you added to the app.";
 
 const URL_CHANGED_MESSAGE =
-  "This proxy's MCP URL changed while you were connecting. Add the new URL to the app and connect again.";
+  "This MCP gateway's URL changed while you were connecting. Add the new URL to the app and connect again.";
 
 const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotInOrg]: NOT_IN_ORG_MESSAGE,
@@ -60,8 +59,6 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
     "This MCP URL belongs to another of your organizations. Switch to it to continue.",
   [AgentVaultMcpAuthorizationRefusal.NotAMember]:
     "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
-  [AgentVaultMcpAuthorizationRefusal.EndpointOff]:
-    "This proxy's MCP endpoint is turned off. Ask an Agent Vault admin to turn it on in the proxy's settings.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
     "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
 };
@@ -75,7 +72,7 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
   >;
   agentVaultProxyDAL: Pick<
     TAgentVaultProxyDALFactory,
-    "findByMcpPublicUrlInOrgs" | "findMcpSettingsForShare" | "findMemberRootOrgs"
+    "findMcpGatewaysByPublicUrlInOrgs" | "findMcpGatewayForShare" | "findMemberRootOrgs"
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
@@ -129,7 +126,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
   accessBundlePermissionService,
   kmsDataKeyService
 }: TAgentVaultMcpEndpointServiceFactoryDep) => {
-  // The session's permission in the proxy's project: a member who may start sessions and see their own.
+  // The session's permission in the MCP gateway's project: a member who may start sessions and see their own.
   const $getSessionPermission = async (ctx: TActorContext, projectId: string) => {
     try {
       const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
@@ -178,7 +175,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     });
   };
 
-  // Finds the proxy a URL names. A registered application belongs to one org and is looked up only there, the same pin
+  // Finds the MCP gateway a URL names. A registered application belongs to one org and is looked up only there, the same pin
   // core applies at consent; anything else is looked up in every root org the user belongs to, never beyond.
   const $findProxy = async ({
     userId,
@@ -193,7 +190,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
   }): Promise<
     | { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg }
     | { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg; organizations: TOrgRef[] }
-    | { refusal: null; organization: TOrgRef; proxy: TAgentVaultMcpProxyMatch }
+    | { refusal: null; organization: TOrgRef; proxy: TAgentVaultMcpGatewayMatch }
   > => {
     const publicUrl = fromMcpResource(resource);
     if (!publicUrl) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
@@ -202,17 +199,17 @@ export const agentVaultMcpEndpointServiceFactory = ({
     const candidates = userOrgs.filter(
       (org) => (!clientOrgId || org.id === clientOrgId) && (!orgId || org.id === orgId)
     );
-    const matches = await agentVaultProxyDAL.findByMcpPublicUrlInOrgs({
+    const matches = await agentVaultProxyDAL.findMcpGatewaysByPublicUrlInOrgs({
       orgIds: candidates.map((org) => org.id),
-      mcpPublicUrl: publicUrl
+      publicUrl
     });
 
-    const byOrg = new Map<string, TAgentVaultMcpProxyMatch[]>();
+    const byOrg = new Map<string, TAgentVaultMcpGatewayMatch[]>();
     matches.forEach((match) => byOrg.set(match.orgId, [...(byOrg.get(match.orgId) ?? []), match]));
-    // A URL is unique per org; if that ever fails, no proxy is picked over another.
+    // A URL is unique per org; if that ever fails, no gateway is picked over another.
     byOrg.forEach((orgMatches, matchOrgId) => {
       if (orgMatches.length > 1) {
-        logger.warn(`agentVaultMcpAuthorize: MCP public URL matches several proxies in one org [orgId=${matchOrgId}]`);
+        logger.warn(`agentVaultMcpAuthorize: public URL matches several MCP gateways in one org [orgId=${matchOrgId}]`);
         byOrg.delete(matchOrgId);
       }
     });
@@ -254,7 +251,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
     }
 
     const { organization, proxy } = found;
-    // Anything about the project, proxy or services is shown only inside the org the session is signed in to, where
+    // Anything about the project, MCP gateway or services is shown only inside the org the session is signed in to, where
     // that org's sign-in policy has been applied. The page switches orgs through the usual org switch.
     if (organization.id !== ctx.org.id) {
       const code =
@@ -267,24 +264,11 @@ export const agentVaultMcpEndpointServiceFactory = ({
     const access = await $getSessionPermission(ctx, proxy.projectId);
     if (!access) return refuse(AgentVaultMcpAuthorizationRefusal.NotAMember, { organization });
 
-    const details = {
+    return {
       ...base,
       organization,
       project: { id: proxy.projectId, name: proxy.projectName },
-      proxy: { name: proxy.name, publicUrl: proxy.mcpPublicUrl }
-    };
-    if (!proxy.mcpEndpointEnabled) {
-      return {
-        ...details,
-        refusal: {
-          code: AgentVaultMcpAuthorizationRefusal.EndpointOff,
-          message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.EndpointOff]
-        }
-      };
-    }
-
-    return {
-      ...details,
+      proxy: { name: proxy.name, publicUrl: proxy.publicUrl },
       refusal: null,
       services: await $listServices(userId, proxy.projectId, access.accessBundleIds)
     };
@@ -302,7 +286,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
   const submitAuthorization = async (dto: TSubmitAuthorizationDTO) => {
     const { ctx } = dto;
-    // The page switches to the proxy's org first, so the org's sign-in policy applies to the session that consents.
+    // The page switches to the MCP gateway's org first, so the org's sign-in policy applies to the session that consents.
     if (dto.orgId !== ctx.org.id) {
       throw new BadRequestError({
         message: "Switch to the organization this app is connecting to, then allow it again."
@@ -327,9 +311,6 @@ export const agentVaultMcpEndpointServiceFactory = ({
     if (!access) {
       throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
     }
-    if (!proxy.mcpEndpointEnabled) {
-      throw new BadRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.EndpointOff] });
-    }
 
     // Everything slow happens before core opens its transaction: the key is wrapped by the KMS, possibly remote.
     const sessionId = crypto.nativeCrypto.randomUUID();
@@ -337,10 +318,10 @@ export const agentVaultMcpEndpointServiceFactory = ({
       { projectId: proxy.projectId, sessionId, sessionLogKey: generateSessionLogKey() },
       kmsDataKeyService
     );
-    const publicUrl = proxy.mcpPublicUrl;
+    const { publicUrl } = proxy;
 
-    // Writes only, in core's transaction. The proxy row is read FOR SHARE so its endpoint can't be turned off or moved
-    // to another URL between the checks above and the session's insert.
+    // Writes only, in core's transaction. The gateway's row is read FOR SHARE so it can't be moved to another URL or
+    // deleted between the checks above and the session's insert.
     const recordConsent = async ({
       tx,
       tokenSessionId,
@@ -352,12 +333,9 @@ export const agentVaultMcpEndpointServiceFactory = ({
       clientId: string;
       clientName: string;
     }) => {
-      const locked = await agentVaultProxyDAL.findMcpSettingsForShare(proxy.id, tx);
-      if (!locked || locked.projectId !== proxy.projectId || locked.mcpPublicUrl !== publicUrl) {
+      const locked = await agentVaultProxyDAL.findMcpGatewayForShare(proxy.id, tx);
+      if (!locked || locked.projectId !== proxy.projectId || locked.publicUrl !== publicUrl) {
         throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
-      }
-      if (!locked.mcpEndpointEnabled) {
-        throw new BadRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.EndpointOff] });
       }
       await agentVaultSessionDAL.createWithId(
         {

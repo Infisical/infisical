@@ -12,9 +12,7 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
-import { Code } from "@infisical/cipher/ui/code";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import {
   DataTable,
@@ -39,14 +37,12 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
-import { Switch } from "@infisical/cipher/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
-import { Meta, Text } from "@infisical/cipher/ui/text";
+import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
-import { format, formatDistanceToNowStrict } from "date-fns";
-import { BanIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
+import { BanIcon, RefreshCwIcon } from "lucide-react";
 import { z } from "zod";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -56,14 +52,9 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { agentVaultDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostListIssues } from "@app/helpers/agentVaultHostPattern";
-import {
-  MCP_PUBLIC_URL_MAX_LENGTH,
-  parseMcpPublicUrl,
-  toMcpOrigin
-} from "@app/helpers/agentVaultMcpUrl";
 import { downloadTxtFile } from "@app/helpers/download";
 import { AgentVaultTrafficPolicy, isServiceHostsPolicy } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultProxy, TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
+import type { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { slugSchema } from "@app/lib/schemas";
@@ -71,11 +62,11 @@ import { slugSchema } from "@app/lib/schemas";
 import { CopyButton } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
-import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ProxyStatus } from "../resources/proxy-status";
 import { DateCell } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
@@ -83,18 +74,14 @@ import css from "../resources/resources.module.css";
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/proxies");
 const TABLE = "agentVaultProxiesTable";
 
-// The port apps reach the MCP endpoint on, when it's on. Any free port works; the docs use this one.
-const MCP_PORT = 8443;
-const mcpFlag = (mcp: boolean) => (mcp ? ` --mcp-port ${MCP_PORT} --mcp-tls-enabled=false` : "");
-
-const cliCommand = (token: string, siteUrl: string, mcp: boolean) =>
+const cliCommand = (token: string, siteUrl: string) =>
   `INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token} \\
 infisical agent-vault proxy \\
-  --domain ${siteUrl}${mcpFlag(mcp)}`;
+  --domain ${siteUrl}`;
 
 const systemdEnvFile = (token: string) => `INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token}`;
 
-const systemdUnit = (siteUrl: string, mcp: boolean) =>
+const systemdUnit = (siteUrl: string) =>
   `[Unit]
 Description=Infisical Agent Vault proxy
 After=network-online.target
@@ -102,21 +89,21 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/infisical/agent-vault-proxy.env
-ExecStart=/usr/local/bin/infisical agent-vault proxy --domain ${siteUrl}${mcpFlag(mcp)}
+ExecStart=/usr/local/bin/infisical agent-vault proxy --domain ${siteUrl}
 Restart=always
 
 [Install]
 WantedBy=multi-user.target`;
 
-const dockerCommand = (token: string, siteUrl: string, mcp: boolean) =>
+const dockerCommand = (token: string, siteUrl: string) =>
   `docker run -d --name agent-vault-proxy \\
-  -p 17323:17323 \\${mcp ? `\n  -p ${MCP_PORT}:${MCP_PORT} \\` : ""}
+  -p 17323:17323 \\
   -v agent-vault-proxy:/etc/infisical/agent-vault \\
   -e INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token} \\
   infisical/cli agent-vault proxy \\
-  --domain ${siteUrl}${mcpFlag(mcp)}`;
+  --domain ${siteUrl}`;
 
-const kubernetesManifest = (token: string, siteUrl: string, mcp: boolean) =>
+const kubernetesManifest = (token: string, siteUrl: string) =>
   `apiVersion: v1
 kind: Secret
 metadata:
@@ -142,12 +129,12 @@ spec:
       containers:
         - name: agent-vault-proxy
           image: infisical/cli
-          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"${mcp ? `, "--mcp-port", "${MCP_PORT}", "--mcp-tls-enabled=false"` : ""}]
+          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"]
           envFrom:
             - secretRef:
                 name: agent-vault-proxy
           ports:
-            - containerPort: 17323${mcp ? `\n            - containerPort: ${MCP_PORT}` : ""}`;
+            - containerPort: 17323`;
 
 const settingsSchema = z
   .object({
@@ -164,21 +151,9 @@ const settingsSchema = z
           .int("Poll interval must be a whole number of seconds")
           .min(10, "Poll interval must be at least 10 seconds")
           .max(300, "Poll interval must be at most 300 seconds")
-      ),
-    mcpEndpointEnabled: z.boolean(),
-    mcpPublicUrl: z.string().trim().max(MCP_PUBLIC_URL_MAX_LENGTH)
+      )
   })
   .superRefine((data, ctx) => {
-    const urlError = data.mcpPublicUrl ? parseMcpPublicUrl(data.mcpPublicUrl).error : undefined;
-    if (urlError) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mcpPublicUrl"], message: urlError });
-    } else if (data.mcpEndpointEnabled && !data.mcpPublicUrl) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["mcpPublicUrl"],
-        message: "Enter the address apps reach this proxy at."
-      });
-    }
     if (data.trafficPolicy !== AgentVaultTrafficPolicy.ServiceHosts) return;
     addHostListIssues(data.allowedHosts, ctx, ["allowedHosts"]);
   });
@@ -207,25 +182,6 @@ const allowedHostsOf = (proxy: TAgentVaultProxy) =>
 const truncateFingerprint = (fingerprint: string) =>
   `${fingerprint.split(":").slice(0, 5).join(":")}...`;
 
-const Status = ({ proxy }: { proxy: TAgentVaultProxy }) => {
-  if (!proxy.heartbeat)
-    return (
-      <Badge tone="soft" dot>
-        Not connected
-      </Badge>
-    );
-  const heartbeat = new Date(proxy.heartbeat);
-  return (
-    <Badge
-      reason={`Last seen ${formatDistanceToNowStrict(heartbeat)} ago, ${format(heartbeat, "MMM d, yyyy h:mm a")}`}
-      tone={proxy.isHealthy ? "ok" : "warn"}
-      dot
-    >
-      {proxy.isHealthy ? "Healthy" : "Unreachable"}
-    </Badge>
-  );
-};
-
 const TrafficPolicy = ({ proxy }: { proxy: TAgentVaultProxy }) => {
   const isServiceHostsOnly = isServiceHostsPolicy(proxy.trafficPolicy);
   const allowedHosts = isServiceHostsOnly ? allowedHostsOf(proxy) : [];
@@ -250,8 +206,6 @@ type TSettingsDraft = {
   trafficPolicy: AgentVaultTrafficPolicy;
   allowedHosts: string;
   pollInterval: string;
-  mcpEndpointEnabled: boolean;
-  mcpPublicUrl: string;
 };
 
 type TSettings = z.infer<typeof settingsSchema>;
@@ -264,7 +218,7 @@ const ProxySettingsDialog = ({
 }: {
   projectId: string;
   proxy?: TAgentVaultProxy;
-  onCreated: (token: TAgentVaultProxyWithToken) => void;
+  onCreated: (token: TAgentVaultProxyToken) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -278,9 +232,7 @@ const ProxySettingsDialog = ({
         ? AgentVaultTrafficPolicy.ServiceHosts
         : AgentVaultTrafficPolicy.AnyHost,
     allowedHosts: proxy?.allowedHosts ?? "",
-    pollInterval: String(proxy?.pollInterval ?? 60),
-    mcpEndpointEnabled: proxy?.mcpEndpointEnabled ?? false,
-    mcpPublicUrl: proxy?.mcpPublicUrl ?? ""
+    pollInterval: String(proxy?.pollInterval ?? 60)
   }));
   const [draft, setDraft] = useState(initialDraft);
   const isDirty = (Object.keys(draft) as (keyof TSettingsDraft)[]).some(
@@ -292,15 +244,11 @@ const ProxySettingsDialog = ({
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string>();
-  const [toConfirm, setToConfirm] = useState<TSettings>();
   const [pending, setPending] = useState(false);
-  const set = (key: Exclude<keyof TSettingsDraft, "mcpEndpointEnabled">) => (value: string) => {
+  const set = (key: keyof TSettingsDraft) => (value: string) => {
     setDraft((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
-  const savedMcpPublicUrl = proxy?.mcpPublicUrl ?? null;
-  // A saved URL stays on screen with the endpoint off, so it can be cleared.
-  const showsMcpPublicUrl = draft.mcpEndpointEnabled || Boolean(savedMcpPublicUrl);
   let saveDelayNote: string | undefined;
   if (proxy?.heartbeat)
     saveDelayNote = proxy.isHealthy
@@ -309,7 +257,6 @@ const ProxySettingsDialog = ({
 
   const save = async (data: TSettings) => {
     setFormError(undefined);
-    const mcpPublicUrl = data.mcpPublicUrl ? toMcpOrigin(data.mcpPublicUrl) : null;
     const settings = {
       trafficPolicy: data.trafficPolicy,
       allowedHosts: data.allowedHosts ? data.allowedHosts : null,
@@ -318,16 +265,11 @@ const ProxySettingsDialog = ({
     setPending(true);
     try {
       if (proxy) {
-        // Sent only when changed, so saving other settings never trips a check on the endpoint.
-        const isEnabledChanged = data.mcpEndpointEnabled !== (proxy.mcpEndpointEnabled ?? false);
-        const isUrlChanged = mcpPublicUrl !== (proxy.mcpPublicUrl ?? null);
         await update.mutateAsync({
           proxyId: proxy.id,
           name: data.name,
           description: data.description || null,
-          ...settings,
-          ...(isEnabledChanged && { mcpEndpointEnabled: data.mcpEndpointEnabled }),
-          ...(isUrlChanged && { mcpPublicUrl })
+          ...settings
         });
         saved(`Proxy ${data.name} updated`);
         onOpenChange(false);
@@ -335,22 +277,18 @@ const ProxySettingsDialog = ({
         const created = await create.mutateAsync({
           name: data.name,
           description: data.description || undefined,
-          ...settings,
-          ...(data.mcpEndpointEnabled && { mcpEndpointEnabled: true }),
-          ...(mcpPublicUrl ? { mcpPublicUrl } : {})
+          ...settings
         });
         saved(`Proxy ${data.name} created`);
         onOpenChange(false);
         onCreated(created);
       }
     } catch (error) {
-      // A 400 or 409 is about this form, such as a public URL another proxy uses, so it stays beside the fields.
+      // A 400 or 409 is about this form, such as a name another proxy uses, so it stays beside the fields.
       const message: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
       const status = isAxiosError(error) ? error.response?.status : undefined;
       if ((status === 400 || status === 409) && typeof message === "string") {
-        if (/public URL/i.test(message) && showsMcpPublicUrl)
-          setErrors((current) => ({ ...current, mcpPublicUrl: message }));
-        else setFormError(message);
+        setFormError(message);
       } else {
         failed(`Failed to ${proxy ? "update" : "create"} proxy`, error);
       }
@@ -359,29 +297,9 @@ const ProxySettingsDialog = ({
     }
   };
 
-  // Apps signed in through the saved URL stop working once it changes or the endpoint turns off, so both take a
-  // confirmation. A changed URL disconnects them for good, while turning off only pauses them, so it wins.
-  let confirmation: { title: string; description: string; action: string } | undefined;
-  if (toConfirm) {
-    const nextUrl = toConfirm.mcpPublicUrl ? toMcpOrigin(toConfirm.mcpPublicUrl) : null;
-    if (savedMcpPublicUrl && nextUrl !== savedMcpPublicUrl) {
-      const description = "Apps connected through the old URL stop working.";
-      confirmation = nextUrl
-        ? { title: "Change MCP URL?", description, action: "Change URL" }
-        : { title: "Clear MCP URL?", description, action: "Clear URL" };
-    } else {
-      const url = proxy?.mcpEndpoint?.url ?? savedMcpPublicUrl ?? "this proxy";
-      confirmation = {
-        title: "Turn off MCP endpoint?",
-        description: `Apps connected through ${url} stop working until you turn it back on.`,
-        action: "Turn off"
-      };
-    }
-  }
-
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && requestDiscard()}>
-      <DialogContent pending={pending && !toConfirm}>
+      <DialogContent pending={pending}>
         <DialogHeader>
           <DialogTitle>{proxy ? "Edit settings" : "Create proxy"}</DialogTitle>
         </DialogHeader>
@@ -400,14 +318,7 @@ const ProxySettingsDialog = ({
               setErrors(next);
               return;
             }
-            const { data } = result;
-            const nextUrl = data.mcpPublicUrl ? toMcpOrigin(data.mcpPublicUrl) : null;
-            const isTurningOff = Boolean(proxy?.mcpEndpointEnabled) && !data.mcpEndpointEnabled;
-            if (isTurningOff || (savedMcpPublicUrl && nextUrl !== savedMcpPublicUrl)) {
-              setToConfirm(data);
-              return;
-            }
-            await save(data);
+            await save(result.data);
           }}
         >
           <Stack gap={16}>
@@ -469,48 +380,6 @@ const ProxySettingsDialog = ({
                 onChange={(event) => set("pollInterval")(event.target.value)}
               />
             </Field>
-            <Switch
-              layout="row"
-              label="MCP endpoint"
-              description={
-                <>
-                  Lets apps like Claude and ChatGPT use your MCP services. Start the proxy with{" "}
-                  <Code>--mcp-port</Code>.
-                </>
-              }
-              checked={draft.mcpEndpointEnabled}
-              onCheckedChange={(checked) => {
-                setDraft((current) => ({
-                  ...current,
-                  mcpEndpointEnabled: checked,
-                  // Otherwise a URL typed before turning it off would be saved, or its error would block saving.
-                  mcpPublicUrl: !checked && !savedMcpPublicUrl ? "" : current.mcpPublicUrl
-                }));
-                if (!checked && !savedMcpPublicUrl)
-                  setErrors((current) => ({ ...current, mcpPublicUrl: undefined }));
-              }}
-            />
-            {showsMcpPublicUrl && (
-              <Field
-                label="Public URL"
-                description={
-                  draft.mcpEndpointEnabled
-                    ? "The address apps connect to, such as https://mcp.acme.com."
-                    : "Kept for when you turn it back on."
-                }
-                error={errors.mcpPublicUrl}
-              >
-                <Input
-                  mono
-                  value={draft.mcpPublicUrl}
-                  maxLength={MCP_PUBLIC_URL_MAX_LENGTH}
-                  placeholder="https://mcp.acme.com"
-                  spellCheck={false}
-                  invalid={Boolean(errors.mcpPublicUrl)}
-                  onChange={(event) => set("mcpPublicUrl")(event.target.value)}
-                />
-              </Field>
-            )}
             {saveDelayNote && <Alert tone="info">{saveDelayNote}</Alert>}
             {formError && <Alert tone="bad">{formError}</Alert>}
           </Stack>
@@ -530,33 +399,6 @@ const ProxySettingsDialog = ({
           </Button>
         </DialogFooter>
       </DialogContent>
-      <AlertDialog
-        open={Boolean(toConfirm)}
-        onOpenChange={(open) => !open && !pending && setToConfirm(undefined)}
-      >
-        <AlertDialogContent tone="danger" icon={UnplugIcon} pending={pending}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              loading={pending}
-              onClick={async (event) => {
-                // Kept open until the save settles, so the pending state shows and a failure stays beside the form.
-                event.preventDefault();
-                if (!toConfirm) return;
-                await save(toConfirm);
-                setToConfirm(undefined);
-              }}
-            >
-              {confirmation?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <DiscardChangesAlertDialog {...discardDialogProps} />
     </Dialog>
   );
@@ -566,11 +408,10 @@ const ProxyTokenDialog = ({
   proxyToken,
   onOpenChange
 }: {
-  proxyToken?: TAgentVaultProxyWithToken;
+  proxyToken?: TAgentVaultProxyToken;
   onOpenChange: (open: boolean) => void;
 }) => {
   const token = proxyToken?.proxyToken ?? "";
-  const mcp = Boolean(proxyToken?.proxy.mcpEndpointEnabled);
   const { protocol, hostname, port } = window.location;
   const siteUrl = `${protocol}//${hostname}${port && port !== "80" ? `:${port}` : ""}`;
   return (
@@ -596,7 +437,7 @@ const ProxyTokenDialog = ({
               <TabsTrigger value="kubernetes">Kubernetes</TabsTrigger>
             </TabsList>
             <TabsContent value="cli">
-              <CodeBlock code={cliCommand(token, siteUrl, mcp)} label="Command" />
+              <CodeBlock code={cliCommand(token, siteUrl)} label="Command" />
             </TabsContent>
             <TabsContent value="systemd">
               <Stack gap={8}>
@@ -605,24 +446,18 @@ const ProxyTokenDialog = ({
                   label="/etc/infisical/agent-vault-proxy.env (chmod 600)"
                 />
                 <CodeBlock
-                  code={systemdUnit(siteUrl, mcp)}
+                  code={systemdUnit(siteUrl)}
                   label="/etc/systemd/system/agent-vault-proxy.service"
                 />
               </Stack>
             </TabsContent>
             <TabsContent value="docker">
-              <CodeBlock code={dockerCommand(token, siteUrl, mcp)} label="Command" />
+              <CodeBlock code={dockerCommand(token, siteUrl)} label="Command" />
             </TabsContent>
             <TabsContent value="kubernetes">
-              <CodeBlock code={kubernetesManifest(token, siteUrl, mcp)} label="Manifest" />
+              <CodeBlock code={kubernetesManifest(token, siteUrl)} label="Manifest" />
             </TabsContent>
           </Tabs>
-          {mcp && (
-            <Meta mono={false}>
-              Serve TLS with <Code>--mcp-tls-cert</Code> and <Code>--mcp-tls-key</Code>, or put TLS
-              in front and pass <Code>--mcp-tls-enabled=false</Code>.
-            </Meta>
-          )}
         </Stack>
         <DialogFooter>
           <Button variant="primary" onClick={() => onOpenChange(false)}>
@@ -659,31 +494,18 @@ const CONFIRM_COPY = {
   }
 };
 
-const copyMcpUrl = async (url: string) => {
-  if (await copyText(url, "Couldn't copy the MCP URL")) saved("MCP URL copied");
-};
-
 const ProxyMenu = ({
-  proxy,
   canIssueTokens,
   canRevoke,
   canDelete,
   onConfirm
 }: {
-  proxy: TAgentVaultProxy;
   canIssueTokens: boolean;
   canRevoke: boolean;
   canDelete: boolean;
   onConfirm: (kind: TConfirm["kind"]) => void;
 }) => (
   <>
-    {proxy.mcpEndpoint && (
-      <DropdownMenuItem onSelect={() => proxy.mcpEndpoint && copyMcpUrl(proxy.mcpEndpoint.url)}>
-        <Icon name="copy" />
-        Copy MCP URL
-      </DropdownMenuItem>
-    )}
-    {proxy.mcpEndpoint && (canIssueTokens || canRevoke || canDelete) && <DropdownMenuSeparator />}
     {canIssueTokens && (
       <DropdownMenuItem onSelect={() => onConfirm("rotate")}>
         <Icon icon={RefreshCwIcon} />
@@ -729,7 +551,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [dialog, setDialog] = useState<{ proxy?: TAgentVaultProxy }>();
   const [confirm, setConfirm] = useState<TConfirm>();
-  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyWithToken>();
+  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyToken>();
   useAgentVaultCreateIntent(() => setDialog({}), canCreateProxies);
 
   const { data, isPending } = resources.useProxies(projectId, {
@@ -782,7 +604,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       id: "status",
       header: "Status",
       width: 136,
-      render: (proxy) => <Status proxy={proxy} />
+      render: (proxy) => <ProxyStatus proxy={proxy} />
     },
     ...(showsSettings
       ? [
@@ -791,19 +613,6 @@ const Proxies = ({ projectId }: { projectId: string }) => {
             header: "Traffic policy",
             width: 200,
             render: (proxy: TAgentVaultProxy) => <TrafficPolicy proxy={proxy} />
-          } satisfies DataTableColumn<TAgentVaultProxy>,
-          {
-            id: "mcpEndpoint",
-            header: "MCP endpoint",
-            width: 136,
-            render: (proxy: TAgentVaultProxy) =>
-              proxy.mcpEndpoint ? (
-                <Tooltip content={proxy.mcpEndpoint.url}>
-                  <Text tabIndex={0}>On</Text>
-                </Tooltip>
-              ) : (
-                <Text muted>Off</Text>
-              )
           } satisfies DataTableColumn<TAgentVaultProxy>
         ]
       : []),
@@ -854,14 +663,10 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       : [])
   ];
 
-  const hasMcpEndpoint = proxies.some((proxy) => proxy.mcpEndpoint);
   const rowActions: DataTableRowActions<TAgentVaultProxy> | undefined =
-    showsSettings || hasMenu || hasMcpEndpoint
+    showsSettings || hasMenu
       ? {
           menuLabel: "Proxy options",
-          // Someone who can only read proxies gets the menu for Copy MCP URL alone.
-          menuDisabledReason: (proxy) =>
-            hasMenu || proxy.mcpEndpoint ? undefined : "This proxy's MCP endpoint is off",
           inline: showsSettings
             ? [
                 {
@@ -871,18 +676,16 @@ const Proxies = ({ projectId }: { projectId: string }) => {
                 }
               ]
             : undefined,
-          renderMenu:
-            hasMenu || hasMcpEndpoint
-              ? (proxy) => (
-                  <ProxyMenu
-                    proxy={proxy}
-                    canIssueTokens={canIssueTokens}
-                    canRevoke={canRevokeProxies}
-                    canDelete={canDeleteProxies}
-                    onConfirm={(kind) => setConfirm({ kind, proxy })}
-                  />
-                )
-              : undefined
+          renderMenu: hasMenu
+            ? (proxy) => (
+                <ProxyMenu
+                  canIssueTokens={canIssueTokens}
+                  canRevoke={canRevokeProxies}
+                  canDelete={canDeleteProxies}
+                  onConfirm={(kind) => setConfirm({ kind, proxy })}
+                />
+              )
+            : undefined
         }
       : undefined;
 

@@ -228,7 +228,7 @@ export type AgentVaultAdapter = {
     TCompleteAgentVaultOauthAuthorizationDTO,
     TAgentVaultOauthAuthorization
   >;
-  /** What the MCP endpoint's approval page shows. Keyed by the org the session is signed in to, which decides the answer. */
+  /** What the MCP gateway's approval page shows. Keyed by the org the session is signed in to, which decides the answer. */
   useMcpAuthorizationRequest: (
     orgId: string,
     params: TGetAgentVaultMcpAuthorizationRequestDTO | null

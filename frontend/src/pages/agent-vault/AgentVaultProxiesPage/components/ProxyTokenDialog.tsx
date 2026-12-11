@@ -16,20 +16,16 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
 
-// The port apps reach the MCP endpoint on, when it's on. Any free port works; the docs use this one.
-const MCP_PORT = 8443;
-const mcpFlag = (mcp: boolean) => (mcp ? ` --mcp-port ${MCP_PORT} --mcp-tls-enabled=false` : "");
-
-const cliCommand = (token: string, siteUrl: string, mcp: boolean) =>
+const cliCommand = (token: string, siteUrl: string) =>
   `INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token} \\
 infisical agent-vault proxy \\
-  --domain ${siteUrl}${mcpFlag(mcp)}`;
+  --domain ${siteUrl}`;
 
 const systemdEnvFile = (token: string) => `INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token}`;
 
-const systemdUnit = (siteUrl: string, mcp: boolean) =>
+const systemdUnit = (siteUrl: string) =>
   `[Unit]
 Description=Infisical Agent Vault proxy
 After=network-online.target
@@ -37,21 +33,21 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/infisical/agent-vault-proxy.env
-ExecStart=/usr/local/bin/infisical agent-vault proxy --domain ${siteUrl}${mcpFlag(mcp)}
+ExecStart=/usr/local/bin/infisical agent-vault proxy --domain ${siteUrl}
 Restart=always
 
 [Install]
 WantedBy=multi-user.target`;
 
-const dockerCommand = (token: string, siteUrl: string, mcp: boolean) =>
+const dockerCommand = (token: string, siteUrl: string) =>
   `docker run -d --name agent-vault-proxy \\
-  -p 17323:17323 \\${mcp ? `\n  -p ${MCP_PORT}:${MCP_PORT} \\` : ""}
+  -p 17323:17323 \\
   -v agent-vault-proxy:/etc/infisical/agent-vault \\
   -e INFISICAL_AGENT_VAULT_PROXY_TOKEN=${token} \\
   infisical/cli agent-vault proxy \\
-  --domain ${siteUrl}${mcpFlag(mcp)}`;
+  --domain ${siteUrl}`;
 
-const kubernetesManifest = (token: string, siteUrl: string, mcp: boolean) =>
+const kubernetesManifest = (token: string, siteUrl: string) =>
   `apiVersion: v1
 kind: Secret
 metadata:
@@ -77,21 +73,20 @@ spec:
       containers:
         - name: agent-vault-proxy
           image: infisical/cli
-          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"${mcp ? `, "--mcp-port", "${MCP_PORT}", "--mcp-tls-enabled=false"` : ""}]
+          args: ["agent-vault", "proxy", "--domain", "${siteUrl}"]
           envFrom:
             - secretRef:
                 name: agent-vault-proxy
           ports:
-            - containerPort: 17323${mcp ? `\n            - containerPort: ${MCP_PORT}` : ""}`;
+            - containerPort: 17323`;
 
 type Props = {
-  proxyToken: TAgentVaultProxyWithToken | null;
+  proxyToken: TAgentVaultProxyToken | null;
   onOpenChange: (isOpen: boolean) => void;
 };
 
 export const ProxyTokenDialog = ({ proxyToken, onOpenChange }: Props) => {
   const token = proxyToken?.proxyToken ?? "";
-  const mcp = Boolean(proxyToken?.proxy.mcpEndpointEnabled);
   const { protocol, hostname, port } = window.location;
   const siteUrl = `${protocol}//${hostname}${port && port !== "80" ? `:${port}` : ""}`;
 
@@ -124,7 +119,7 @@ export const ProxyTokenDialog = ({ proxyToken, onOpenChange }: Props) => {
               <TabsTrigger value="kubernetes">Kubernetes</TabsTrigger>
             </TabsList>
             <TabsContent value="cli">
-              <CodeBlock value={cliCommand(token, siteUrl, mcp)} label="Command" />
+              <CodeBlock value={cliCommand(token, siteUrl)} label="Command" />
             </TabsContent>
             <TabsContent value="systemd" className="flex flex-col gap-4">
               <CodeBlock
@@ -132,25 +127,17 @@ export const ProxyTokenDialog = ({ proxyToken, onOpenChange }: Props) => {
                 label="/etc/infisical/agent-vault-proxy.env (chmod 600)"
               />
               <CodeBlock
-                value={systemdUnit(siteUrl, mcp)}
+                value={systemdUnit(siteUrl)}
                 label="/etc/systemd/system/agent-vault-proxy.service"
               />
             </TabsContent>
             <TabsContent value="docker">
-              <CodeBlock value={dockerCommand(token, siteUrl, mcp)} label="Command" />
+              <CodeBlock value={dockerCommand(token, siteUrl)} label="Command" />
             </TabsContent>
             <TabsContent value="kubernetes">
-              <CodeBlock value={kubernetesManifest(token, siteUrl, mcp)} label="Manifest" />
+              <CodeBlock value={kubernetesManifest(token, siteUrl)} label="Manifest" />
             </TabsContent>
           </Tabs>
-
-          {mcp && (
-            <p className="text-xs text-accent">
-              Serve TLS with <code className="font-mono">--mcp-tls-cert</code> and{" "}
-              <code className="font-mono">--mcp-tls-key</code>, or put TLS in front and pass{" "}
-              <code className="font-mono">--mcp-tls-enabled=false</code>.
-            </p>
-          )}
         </div>
 
         <DialogFooter>

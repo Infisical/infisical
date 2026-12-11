@@ -64,7 +64,7 @@ export const SESSION_SOURCE_LABELS: Record<AgentVaultSessionSource, string> = {
   [AgentVaultSessionSource.Token]: "Session token"
 };
 
-// Signed in from an app through a proxy's MCP endpoint rather than created with a session token.
+// Signed in from an app through an MCP gateway rather than created with a session token.
 export const appOf = (session: Pick<TAgentVaultSession, "source" | "client">) =>
   session.source === AgentVaultSessionSource.App ? session.client : null;
 

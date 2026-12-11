@@ -68,7 +68,7 @@ export type AuthModeJwtTokenPayload = {
   // The resource (RFC 8707) a delegated OAuth token is bound to: the Infisical MCP endpoint, or a product's resource
   // named by oauthResourceKind. Accepted nowhere else.
   aud?: string;
-  // Set on tokens for a product's resource (OauthAuthorizationResource), such as an Agent Vault proxy's MCP endpoint.
+  // Set on tokens for a product's resource (OauthAuthorizationResource), such as an Agent Vault MCP gateway.
   // The Infisical API refuses these outright.
   oauthResourceKind?: string;
   exp?: number;

@@ -27,6 +27,7 @@ import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/
 import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
 import { agentVaultMcpEndpointOauthResourceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-oauth-resource";
 import { agentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
+import { agentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { agentVaultMemberDALFactory } from "@app/ee/services/agent-vault-member/agent-vault-member-dal";
 import { agentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { agentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
@@ -2294,6 +2295,12 @@ export const registerRoutes = async (
     resourceAuthMethodService,
     agentVaultOauthService,
     oauthClientService
+  });
+
+  const agentVaultMcpGatewayService = agentVaultMcpGatewayServiceFactory({
+    agentVaultProxyDAL,
+    projectPermissionService,
+    resourceAuthMethodService
   });
 
   const agentVaultMcpEndpointService = agentVaultMcpEndpointServiceFactory({
@@ -5377,6 +5384,7 @@ export const registerRoutes = async (
     agentVaultHook: agentVaultHookService,
     agentVaultProxy: agentVaultProxyService,
     agentVaultMcpEndpoint: agentVaultMcpEndpointService,
+    agentVaultMcpGateway: agentVaultMcpGatewayService,
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     projectManagement: domains.projectManagement.projectManagementService,
     agentVaultUsageService: domains.agentVault.agentVaultUsageService,

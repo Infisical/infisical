@@ -1,8 +1,9 @@
 /** @vitest-environment-options {"env": {"SITE_URL": "http://localhost:8080"}} */
-// The MCP endpoint needs SITE_URL, which Infisical names as the endpoint's authorization server.
+// An MCP gateway needs SITE_URL, which Infisical names as the gateway's authorization server.
 import crypto from "node:crypto";
 
 import { seedData1 } from "@app/db/seed-data";
+import { AGENT_VAULT_SESSION_TOKEN_PREFIX } from "@app/ee/services/agent-vault-session/agent-vault-session-fns";
 import { AGENT_VAULT_ACCESS_TOKEN_HEADER } from "@app/server/config/rateLimiter";
 import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
@@ -22,8 +23,10 @@ const postToken = async (body: Record<string, string>) =>
     payload: new URLSearchParams(body).toString()
   });
 
-describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => {
+describe("An app's sign-in to an Agent Vault MCP gateway", async () => {
   let projectId: string;
+  let mcpGatewayId: string;
+  let mcpGatewayToken: string;
   let proxyToken: string;
   let client: { id: string; clientId: string };
   let clientSecret: string;
@@ -35,11 +38,16 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
     projectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: "e2e-mcp-endpoint" });
     const inject = agentVaultRequester(jwtAuthToken, () => projectId);
 
-    const proxy = await inject("POST", "/api/v1/agent-vault/proxies", {
-      name: "mcp-endpoint-proxy",
-      mcpEndpointEnabled: true,
-      mcpPublicUrl: PUBLIC_URL
+    const gateway = await inject("POST", "/api/v1/agent-vault/mcp-gateways", {
+      name: "mcp-gateway",
+      publicUrl: PUBLIC_URL
     });
+    expect(gateway.statusCode, gateway.payload).toBe(200);
+    expect(gateway.json().mcpGateway).toMatchObject({ publicUrl: PUBLIC_URL, mcpUrl: RESOURCE });
+    mcpGatewayId = gateway.json().mcpGateway.id as string;
+    mcpGatewayToken = gateway.json().mcpGatewayToken as string;
+
+    const proxy = await inject("POST", "/api/v1/agent-vault/proxies", { name: "agents-proxy" });
     expect(proxy.statusCode, proxy.payload).toBe(200);
     proxyToken = proxy.json().proxyToken as string;
 
@@ -82,7 +90,80 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
     expect(res.statusCode).toBe(422);
   });
 
-  test("core's /authorize still refuses a proxy's MCP URL", async () => {
+  test("bootstrap tells the MCP gateway its type, its MCP settings, and gives it no CA", async () => {
+    const res = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/agent-vault/proxy/bootstrap",
+      headers: { authorization: `Bearer ${mcpGatewayToken}` },
+      body: {}
+    });
+    expect(res.statusCode, res.payload).toBe(200);
+    expect(res.json()).toMatchObject({
+      proxyId: mcpGatewayId,
+      type: "mcp-gateway",
+      rootCa: null,
+      config: {
+        mcp: {
+          enabled: true,
+          publicUrl: PUBLIC_URL,
+          authorizationServer: "http://localhost:8080/api/v1/agent-vault/mcp/oauth"
+        }
+      }
+    });
+
+    const proxyStart = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/agent-vault/proxy/bootstrap",
+      headers: { authorization: `Bearer ${proxyToken}` },
+      body: {}
+    });
+    expect(proxyStart.statusCode, proxyStart.payload).toBe(200);
+    expect(proxyStart.json()).toMatchObject({ type: "proxy", config: { mcp: null } });
+    expect(proxyStart.json().rootCa).toHaveProperty("certificate");
+  });
+
+  test("the proxy routes never reach an MCP gateway", async () => {
+    const inject = agentVaultRequester(jwtAuthToken, () => projectId);
+    const listed = await inject("GET", "/api/v1/agent-vault/proxies");
+    expect(listed.statusCode, listed.payload).toBe(200);
+    expect((listed.json().proxies as { name: string }[]).map((proxy) => proxy.name)).toEqual(["agents-proxy"]);
+
+    const ca = await inject("GET", `/api/v1/agent-vault/proxies/${mcpGatewayId}/ca`);
+    expect(ca.statusCode).toBe(404);
+
+    const gateways = await inject("GET", "/api/v1/agent-vault/mcp-gateways");
+    expect(gateways.statusCode, gateways.payload).toBe(200);
+    expect((gateways.json().mcpGateways as { name: string }[]).map((gateway) => gateway.name)).toEqual(["mcp-gateway"]);
+  });
+
+  test("an MCP gateway refuses agent sessions and a proxy refuses apps' tokens", async () => {
+    const gatewayWithSession = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/agent-vault/proxy/resolve",
+      headers: {
+        authorization: `Bearer ${mcpGatewayToken}`,
+        "x-infisical-agent-session": `${AGENT_VAULT_SESSION_TOKEN_PREFIX}not-a-real-session`
+      }
+    });
+    expect(gatewayWithSession.statusCode).toBe(403);
+    expect(gatewayWithSession.json()).toMatchObject({
+      error: "AgentVaultProxyTypeMismatch",
+      message: "This MCP gateway serves apps only. Agents connect through a proxy."
+    });
+
+    const proxyWithApp = await testServer.inject({
+      method: "POST",
+      url: "/api/v1/agent-vault/proxy/resolve",
+      headers: { authorization: `Bearer ${proxyToken}`, [AGENT_VAULT_ACCESS_TOKEN_HEADER]: "not-a-real-token" }
+    });
+    expect(proxyWithApp.statusCode).toBe(403);
+    expect(proxyWithApp.json()).toMatchObject({
+      error: "AgentVaultProxyTypeMismatch",
+      message: "This proxy serves agents only. Apps connect through an MCP gateway."
+    });
+  });
+
+  test("core's /authorize still refuses an MCP gateway's URL", async () => {
     const res = await testServer.inject({ method: "GET", url: `/api/v1/oauth/authorize?${authorizeQuery()}` });
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toContain(`Unsupported resource '${RESOURCE}'`);
@@ -121,7 +202,7 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
       app: { id: client.clientId, name: "e2e-mcp-endpoint-app", host: null, key: null },
       organization: { id: seedData1.organization.id },
       project: { id: projectId },
-      proxy: { name: "mcp-endpoint-proxy", publicUrl: PUBLIC_URL },
+      proxy: { name: "mcp-gateway", publicUrl: PUBLIC_URL },
       refusal: null
     });
 
@@ -159,7 +240,7 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
       testServer.inject({
         method: "POST",
         url: "/api/v1/agent-vault/proxy/resolve",
-        headers: { authorization: `Bearer ${proxyToken}`, [AGENT_VAULT_ACCESS_TOKEN_HEADER]: accessToken }
+        headers: { authorization: `Bearer ${mcpGatewayToken}`, [AGENT_VAULT_ACCESS_TOKEN_HEADER]: accessToken }
       });
 
     const resolved = await resolve(tokens.access_token);
@@ -171,7 +252,7 @@ describe("An app's sign-in to an Agent Vault proxy's MCP endpoint", async () => 
     expect(session.source).toBe("app");
     expect(session.client).toEqual({ id: client.clientId, name: "e2e-mcp-endpoint-app", host: null, key: null });
 
-    // An app's token is for the proxy only, never the Infisical API.
+    // An app's token is for the MCP gateway only, never the Infisical API.
     const onApi = await testServer.inject({
       method: "GET",
       url: "/api/v1/agent-vault/sessions",

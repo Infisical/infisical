@@ -28,7 +28,7 @@ agent-vault-session/         mint, revoke, list, get, edit label and metadata
 agent-vault-proxy/           create/rotate (proxy token + CA), bootstrap, heartbeat, resolve, credential refresh, session skills
 agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: discovery, registration, authorizations, refresh
 agent-vault-session-log/     storage settings, chunk ingest, playback
-agent-vault-mcp-endpoint/    a proxy's MCP endpoint: public URL rules, the approval page API, the OAuth resource provider
+agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -558,16 +558,27 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
 - Resolve is not audited: once per poll per session would swamp the audit table. Bootstrap is not audited
   either, since a proxy run as a sidecar starts once per agent run.
 
-## MCP endpoint
+## MCP gateways
 
-A proxy can serve an MCP endpoint (`mcpEndpointEnabled`, `mcpPublicUrl`) that apps we don't run (Claude, ChatGPT, VS Code,
-Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Infisical Gateway is another product.
+An MCP gateway is a row in `agent_vault_proxies` with `type = 'mcp-gateway'`: an MCP endpoint at `publicUrl` that apps we
+don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth server. Always say "MCP gateway", never
+"gateway" alone: Infisical Gateway is another product.
+
+- **One table, a fixed `type`** (`proxy` or `mcp-gateway`, set at create and never changed), so token auth, heartbeat,
+  polling, resolve, credential refresh, usage, session logs and audit stay one implementation. DB checks keep the types
+  apart: a gateway has a `publicUrl` and no CA, a proxy has a CA and no `publicUrl`; traffic policy only applies to
+  proxies. `/proxies` and `/mcp-gateways` each read and write only their own type, and the per-project cap counts per
+  type. Both share the `AgentVaultProxies` permission.
+- **The server enforces the type, not the CLI**: bootstrap returns `type` (and no CA for a gateway) so the CLI can stop
+  early, and resolve, credential-refresh and missing-scopes refuse a session token from a gateway and an app access
+  token from a proxy with the 403 `AgentVaultProxyTypeMismatch`. Anything that serves agents only (the CA download, CA
+  fingerprints for sessions, DB/SSH) skips gateways. A new runtime route needs the same check.
 
 - **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'app'`, no `tokenHash`, the user as
   owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
   `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordConsent`
-  (`agent-vault-mcp-endpoint-service.ts`) inserts it in core's consent transaction after re-reading the proxy `FOR SHARE`,
-  and refuses if the endpoint went off or the URL changed. Do the KMS work and every read before core's transaction.
+  (`agent-vault-mcp-endpoint-service.ts`) inserts it in core's consent transaction after re-reading the gateway `FOR SHARE`,
+  and refuses if the gateway is gone or its URL changed. Do the KMS work and every read before core's transaction.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -577,30 +588,29 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   reserved for a service picker; until resolve reads its list, `$findSessionServices` gives any reach but `all` no
   services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
-  `x-infisical-agent-vault-access-token`. For the access token: endpoint off is a 403 named
-  `AgentVaultMcpEndpointDisabled`; then `oauthClientService.verifyResourceAccessToken` with the calling proxy's org and
-  `${mcpPublicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, in the proxy's project
-  (load-bearing: no proxy id is stored, and a URL can move to another project's proxy) and owned by the token's user.
-  The proxy's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
+  `x-infisical-agent-vault-access-token`. For the access token: `oauthClientService.verifyResourceAccessToken` with the
+  calling gateway's org and `${publicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, in the
+  gateway's project (load-bearing: no gateway id is stored, and a URL can move to another project's gateway) and owned
+  by the token's user. The gateway's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
   policy (`findSsoSessionRefusal`) to the token's user itself. Every refusal of the token is a plain 401 `UnauthorizedError`, never a 404, which the CLI reads as "service gone" on a
   refresh. The exception is Infisical Cloud's blocklist: a blocked user or org gets the 403 `AccountBlocked` or
-  `OrganizationBlocked`, which the proxy treats like the free plan limit (credentials dropped at once, the server's
+  `OrganizationBlocked`, which the CLI treats like the free plan limit (credentials dropped at once, the server's
   message shown, service back within seconds once the block is lifted), so a block is never mistaken for an outage. Never decode an OAuth JWT in Agent Vault.
-- **The public URL is unique per org** with no DB constraint (the proxy has no org column; one named `orgId` would
-  shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through `createProxy` / `updateProxy`, under
+- **The public URL is unique per org** with no DB constraint (the table has no org column; one named `orgId` would
+  shadow `projects.orgId` in `findByIdWithOrg`). Every write of it goes through the MCP gateway service's create and update, under
   `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findByMcpPublicUrlInOrgs`)
   names its orgs: the approval page only the user's root orgs (a registered app only its own), refresh only the token's
-  org. Never search URLs across orgs, and never name another org's proxy or project.
-- **Changing or clearing the URL, removing the owner from the project (directly and through every group), or deleting
-  the proxy or its project, reaps nothing**: old tokens fail `aud` at once, and the provider's `checkRefresh` refuses
-  the next refresh, which deletes the sign-in. Endpoint off keeps sessions and still allows refresh. URL lookups skip
+  org. Never search URLs across orgs, and never name another org's gateway or project.
+- **Changing the URL, removing the owner from the project (directly and through every group), or deleting the gateway
+  or its project, reaps nothing**: old tokens fail `aud` at once, and the provider's `checkRefresh` refuses the next
+  refresh, which deletes the sign-in. Revoking the gateway's access keeps sessions, which work again after a rotation. URL lookups skip
   deleted projects, which Agent Vault can't restore, so a deleted project's URL is free at once.
 - **Revoke** commits `revokeIfActive` first, so the revoke is always audited, then deletes core's sign-in
   (`revokeTokenSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
   only logged: resolve refuses the revoked session and its next refresh is refused. A sign-in that had already ended is
   not written over.
 - **The endpoint has its own authorization server entry**, so core's `/authorize` is untouched and still refuses a
-  proxy's URL. The proxy names `${SITE_URL}/api/v1/agent-vault/mcp/oauth` (`getAgentVaultMcpOauthUrls`) as its
+  gateway's URL. The gateway names `${SITE_URL}/api/v1/agent-vault/mcp/oauth` (`getAgentVaultMcpOauthUrls`) as its
   authorization server; its RFC 8414 metadata (`/.well-known/oauth-authorization-server/api/v1/agent-vault/mcp/oauth`)
   points apps at Agent Vault's `/authorize` and at core's token endpoint, which issues and refreshes the tokens
   (`agent-vault-mcp-oauth-router.ts`). That `/authorize` looks nothing up, so it never says which URLs belong to a
@@ -608,7 +618,7 @@ Codex) sign in to through Infisical's OAuth server. Never call it a gateway: Inf
   missing PKCE itself. A `response_type` other than `code`, a `redirect_uri` that isn't a URL, or a
   `code_challenge_method` other than S256 is refused by the route schema with a JSON error before that, as core's
   `/api/v1/oauth/authorize` does; only a broken app sends one.
-- Root orgs only, and turning it on needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
+- Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
 - Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds

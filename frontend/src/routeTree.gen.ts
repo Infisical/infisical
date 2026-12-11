@@ -236,6 +236,7 @@ import { Route as v4AgentVaultAgentVaultSettingsPageRouteImport } from './pages/
 import { Route as v4AgentVaultAgentVaultSessionsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSessionsPage/route'
 import { Route as v4AgentVaultAgentVaultServicesPageRouteImport } from './pages/v4/agent-vault/AgentVaultServicesPage/route'
 import { Route as v4AgentVaultAgentVaultProxiesPageRouteImport } from './pages/v4/agent-vault/AgentVaultProxiesPage/route'
+import { Route as v4AgentVaultAgentVaultMcpGatewaysPageRouteImport } from './pages/v4/agent-vault/AgentVaultMcpGatewaysPage/route'
 import { Route as v4AgentVaultAgentVaultHooksPageRouteImport } from './pages/v4/agent-vault/AgentVaultHooksPage/route'
 import { Route as v4ProjectAuditLogsPageAgentVaultRouteImport } from './pages/v4/project/AuditLogsPage/agent-vault/route'
 import { Route as v4ProjectAccessControlPageAgentVaultRouteImport } from './pages/v4/project/AccessControlPage/agent-vault/route'
@@ -390,6 +391,7 @@ import { Route as agentVaultAgentVaultSettingsPageRouteImport } from './pages/ag
 import { Route as agentVaultAgentVaultSessionsPageRouteImport } from './pages/agent-vault/AgentVaultSessionsPage/route'
 import { Route as agentVaultAgentVaultServicesPageRouteImport } from './pages/agent-vault/AgentVaultServicesPage/route'
 import { Route as agentVaultAgentVaultProxiesPageRouteImport } from './pages/agent-vault/AgentVaultProxiesPage/route'
+import { Route as agentVaultAgentVaultMcpGatewaysPageRouteImport } from './pages/agent-vault/AgentVaultMcpGatewaysPage/route'
 import { Route as agentVaultAgentVaultHooksPageRouteImport } from './pages/agent-vault/AgentVaultHooksPage/route'
 import { Route as certManagerInstallationDetailsByIDPageRouteImport } from './pages/cert-manager/InstallationDetailsByIDPage/route'
 import { Route as certManagerSignerDetailPageRouteImport } from './pages/cert-manager/SignerDetailPage/route'
@@ -2291,6 +2293,13 @@ const v4AgentVaultAgentVaultProxiesPageRouteRoute =
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
+const v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute =
+  v4AgentVaultAgentVaultMcpGatewaysPageRouteImport.update({
+    id: '/agent-vault/$projectId/mcp-gateways',
+    path: '/agent-vault/$projectId/mcp-gateways',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4AgentVaultAgentVaultHooksPageRouteRoute =
   v4AgentVaultAgentVaultHooksPageRouteImport.update({
     id: '/agent-vault/$projectId/hooks',
@@ -3604,6 +3613,13 @@ const agentVaultAgentVaultProxiesPageRouteRoute =
   agentVaultAgentVaultProxiesPageRouteImport.update({
     id: '/proxies',
     path: '/proxies',
+    getParentRoute: () => agentVaultLayoutRoute,
+  } as any)
+
+const agentVaultAgentVaultMcpGatewaysPageRouteRoute =
+  agentVaultAgentVaultMcpGatewaysPageRouteImport.update({
+    id: '/mcp-gateways',
+    path: '/mcp-gateways',
     getParentRoute: () => agentVaultLayoutRoute,
   } as any)
 
@@ -5963,6 +5979,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AgentVaultAgentVaultHooksPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': {
+      id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      path: '/agent-vault/$projectId/mcp-gateways'
+      fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      preLoaderRoute: typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': {
       id: '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
       path: '/agent-vault/$projectId/proxies'
@@ -7111,6 +7134,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof agentVaultAgentVaultHooksPageRouteImport
       parentRoute: typeof agentVaultLayoutImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways'
+      path: '/mcp-gateways'
+      fullPath: '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
+      preLoaderRoute: typeof agentVaultAgentVaultMcpGatewaysPageRouteImport
+      parentRoute: typeof agentVaultLayoutImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies'
       path: '/proxies'
@@ -8150,6 +8180,7 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectAccessControlPageAgentVaultRouteRoute: typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   v4ProjectAuditLogsPageAgentVaultRouteRoute: typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   v4AgentVaultAgentVaultHooksPageRouteRoute: typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute: typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   v4AgentVaultAgentVaultProxiesPageRouteRoute: typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   v4AgentVaultAgentVaultServicesPageRouteRoute: typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   v4AgentVaultAgentVaultSessionsPageRouteRoute: typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
@@ -8228,6 +8259,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectAuditLogsPageAgentVaultRouteRoute,
     v4AgentVaultAgentVaultHooksPageRouteRoute:
       v4AgentVaultAgentVaultHooksPageRouteRoute,
+    v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute:
+      v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute,
     v4AgentVaultAgentVaultProxiesPageRouteRoute:
       v4AgentVaultAgentVaultProxiesPageRouteRoute,
     v4AgentVaultAgentVaultServicesPageRouteRoute:
@@ -8671,6 +8704,7 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsAgentVaultP
 
 interface agentVaultLayoutRouteChildren {
   agentVaultAgentVaultHooksPageRouteRoute: typeof agentVaultAgentVaultHooksPageRouteRoute
+  agentVaultAgentVaultMcpGatewaysPageRouteRoute: typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   agentVaultAgentVaultProxiesPageRouteRoute: typeof agentVaultAgentVaultProxiesPageRouteRoute
   agentVaultAgentVaultServicesPageRouteRoute: typeof agentVaultAgentVaultServicesPageRouteRoute
   agentVaultAgentVaultSessionsPageRouteRoute: typeof agentVaultAgentVaultSessionsPageRouteRoute
@@ -8690,6 +8724,8 @@ interface agentVaultLayoutRouteChildren {
 const agentVaultLayoutRouteChildren: agentVaultLayoutRouteChildren = {
   agentVaultAgentVaultHooksPageRouteRoute:
     agentVaultAgentVaultHooksPageRouteRoute,
+  agentVaultAgentVaultMcpGatewaysPageRouteRoute:
+    agentVaultAgentVaultMcpGatewaysPageRouteRoute,
   agentVaultAgentVaultProxiesPageRouteRoute:
     agentVaultAgentVaultProxiesPageRouteRoute,
   agentVaultAgentVaultServicesPageRouteRoute:
@@ -10225,6 +10261,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
@@ -10383,6 +10420,7 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/cert-manager/code-signing/$signerId/': typeof certManagerSignerDetailPageRouteRoute
   '/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
@@ -10714,6 +10752,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
@@ -10853,6 +10892,7 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/cert-manager/code-signing/$signerId': typeof certManagerSignerDetailPageRouteRoute
   '/organizations/$orgId/cert-manager/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
@@ -11202,6 +11242,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management': typeof v4ProjectAccessControlPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs': typeof v4ProjectAuditLogsPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks': typeof v4AgentVaultAgentVaultHooksPageRouteRoute
+  '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways': typeof v4AgentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies': typeof v4AgentVaultAgentVaultProxiesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/services': typeof v4AgentVaultAgentVaultServicesPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions': typeof v4AgentVaultAgentVaultSessionsPageRouteRoute
@@ -11366,6 +11407,7 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/': typeof certManagerSignerDetailPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/discovery/installations/$installationId': typeof certManagerInstallationDetailsByIDPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks': typeof agentVaultAgentVaultHooksPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways': typeof agentVaultAgentVaultMcpGatewaysPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies': typeof agentVaultAgentVaultProxiesPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services': typeof agentVaultAgentVaultServicesPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions': typeof agentVaultAgentVaultSessionsPageRouteRoute
@@ -11711,6 +11753,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
@@ -11869,6 +11912,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/cert-manager/code-signing/$signerId/'
     | '/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/organizations/$orgId/projects/agent-vault/$projectId/sessions'
@@ -12199,6 +12243,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
@@ -12338,6 +12383,7 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/cert-manager/code-signing/$signerId'
     | '/organizations/$orgId/cert-manager/discovery/installations/$installationId'
     | '/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/organizations/$orgId/projects/agent-vault/$projectId/sessions'
@@ -12685,6 +12731,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks'
+    | '/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/services'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions'
@@ -12849,6 +12896,7 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/code-signing/$signerId/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/discovery/installations/$installationId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions'
@@ -13655,6 +13703,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-management",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/audit-logs",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks",
+        "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/services",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/sessions",
@@ -14274,6 +14323,10 @@ export const routeTree = rootRoute
     },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks": {
       "filePath": "v4/agent-vault/AgentVaultHooksPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways": {
+      "filePath": "v4/agent-vault/AgentVaultMcpGatewaysPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/proxies": {
@@ -15025,6 +15078,7 @@ export const routeTree = rootRoute
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId",
       "children": [
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/sessions",
@@ -15109,6 +15163,10 @@ export const routeTree = rootRoute
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/hooks": {
       "filePath": "agent-vault/AgentVaultHooksPage/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/mcp-gateways": {
+      "filePath": "agent-vault/AgentVaultMcpGatewaysPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout"
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/proxies": {

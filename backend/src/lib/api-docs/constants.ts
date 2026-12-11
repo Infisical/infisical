@@ -121,6 +121,7 @@ export enum ApiDocsTags {
   AgentVaultHooks = "Agent Vault Hooks",
   AgentVaultSessions = "Agent Vault Sessions",
   AgentVaultProxies = "Agent Vault Proxies",
+  AgentVaultMcpGateways = "Agent Vault MCP Gateways",
   AgentVaultMembers = "Agent Vault Members",
   AgentVaultDelegations = "Agent Vault Delegations",
   AgentVaultSessionLogs = "Agent Vault Session Logs",
@@ -5932,18 +5933,11 @@ export const AGENT_VAULT = {
   },
   PROXY: {
     proxyId: "The ID of the proxy.",
-    mcpEndpointEnabled:
-      "Whether the proxy serves an MCP endpoint that apps such as Claude and ChatGPT sign in to. Needs `mcpPublicUrl`.",
-    mcpPublicUrl:
-      "The public HTTPS address apps reach the proxy's MCP endpoint at, as an origin with no path, such as `https://mcp.example.com`. Apps connect to this address followed by `/mcp`. Unique within your organization.",
-    mcpEndpoint: "The proxy's MCP endpoint, which members paste into an app. Null when the endpoint is off.",
-    mcpEndpointUrl: "The MCP URL to paste into an app.",
+    type: "What the token is for: `proxy` for the forward proxy agents use, or `mcp-gateway` for an MCP gateway apps connect to.",
     accessToken:
-      "The access token an app sent to the proxy's MCP endpoint. Sent instead of a session token; send exactly one.",
+      "The access token an app sent to an MCP gateway. Sent instead of a session token; send exactly one. Only an MCP gateway may send it.",
     mcpConfig:
-      "The proxy's MCP endpoint settings: its public URL and the authorization server apps sign in at. Null while the endpoint is off.",
-    mcpEndpointEnabledFilter:
-      "Return only proxies whose MCP endpoint is on (`true`) or off (`false`). Leave it out to return every proxy.",
+      "An MCP gateway's settings: its public URL and the authorization server apps sign in at. Null for a proxy.",
     name: "The name of the proxy.",
     description: "A description of what this proxy is for.",
     orderBy: "What to sort proxies by: name or createdAt.",
@@ -5956,7 +5950,7 @@ export const AGENT_VAULT = {
     proxyToken:
       "The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.",
     rootCa:
-      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key.",
+      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key. Null for an MCP gateway, which has none.",
     rootCaCertificatePem: "The certificate authority's certificate, in PEM form.",
     ca: "The certificate authority the proxy serves, with its certificate in PEM form. Agents trust it to accept the proxy's certificates.",
     rootCaPrivateKey: "The certificate authority's private key, in PKCS#8 PEM form.",
@@ -5976,6 +5970,26 @@ export const AGENT_VAULT = {
     pollInterval: "How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.",
     sessionToken: "The session an agent is running with. A selector, not a second credential.",
     createdAt: "When the proxy was registered."
+  },
+  MCP_GATEWAY: {
+    mcpGatewayId: "The ID of the MCP gateway.",
+    name: "The name of the MCP gateway. Unique among the project's proxies and MCP gateways.",
+    description: "A description of what this MCP gateway is for.",
+    publicUrl:
+      "The public HTTPS address apps reach the MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization.",
+    mcpUrl: "The MCP URL members paste into an app: the public URL followed by `/mcp`.",
+    pollInterval: "How often, in seconds, the MCP gateway refreshes its settings. Between 10 and 300.",
+    orderBy: "What to sort MCP gateways by: name or createdAt.",
+    orderDirection: "Which way to sort: asc or desc.",
+    search: "Match MCP gateways by name or description.",
+    limit: "The maximum number of MCP gateways to return.",
+    offset: "How many MCP gateways to skip.",
+    heartbeat: "When the MCP gateway last checked in, or `null` if it never has.",
+    isHealthy: "Whether the MCP gateway has checked in recently enough to be considered up.",
+    mcpGatewayToken:
+      "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
+    createdAt: "When the MCP gateway was created.",
+    updatedAt: "When the MCP gateway was last changed."
   },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",
@@ -6058,11 +6072,11 @@ export const AGENT_VAULT = {
 
   SESSION: {
     source:
-      "How the session was created: `token` for a session minted with a session token, `app` for one an app signed in to through a proxy's MCP endpoint.",
+      "How the session was created: `token` for a session minted with a session token, `app` for one an app signed in to through an MCP gateway.",
     sourceFilter:
       "Return only sessions created this way: `token`, `app`, or both separated by commas. Leave it out to return both.",
     client:
-      "The app a session from a proxy's MCP endpoint was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), and `key`, the app Infisical recognises it as (`claude`, `claude-code`, `chatgpt`, `codex` or `vscode`), or null when it recognises none. Null for a session minted with a token.",
+      "The app a session from an MCP gateway was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), and `key`, the app Infisical recognises it as (`claude`, `claude-code`, `chatgpt`, `codex` or `vscode`), or null when it recognises none. Null for a session minted with a token.",
     proxyCaFingerprints:
       "The SHA-256 fingerprints of the certificate authorities the Agent Vault proxies in the session's project serve, as `SHA256:AA:BB:...`.",
     sessionId: "The ID of the session.",

@@ -150,10 +150,7 @@ const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
   const reason = mcpAppUnavailableReason(service);
   if (!reason) return null;
   return (
-    <Badge
-      tone="soft"
-      reason={`${reason} Apps connected through the MCP endpoint can't use it yet.`}
-    >
+    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
       Not available to apps
     </Badge>
   );
@@ -187,7 +184,7 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
-  /** Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so. */
+  /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
   fromAllView?: boolean;
 }) => {

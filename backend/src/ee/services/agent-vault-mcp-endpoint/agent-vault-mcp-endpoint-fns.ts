@@ -8,6 +8,8 @@ import {
   isMcpResource
 } from "@app/services/oauth-client/oauth-client-fns";
 
+import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
+
 export const AGENT_VAULT_MCP_ENDPOINT_PATH = "/mcp";
 
 export const AGENT_VAULT_MCP_PUBLIC_URL_MAX_LENGTH = 2048;
@@ -31,7 +33,7 @@ export const getAgentVaultMcpOauthUrls = () => {
 };
 
 // The resource (RFC 8707) an app asks for and the token's `aud`: the stored public URL, which is canonical, plus the
-// one path the proxy serves the endpoint on.
+// one path the MCP gateway serves on.
 export const toMcpResource = (publicUrl: string) => `${publicUrl}${AGENT_VAULT_MCP_ENDPOINT_PATH}`;
 
 const isOrigin = (canonical: string) => {
@@ -92,23 +94,20 @@ export const parseMcpPublicUrl = (raw: string) => {
   const isInfisicalMcp = SITE_URL ? isMcpResource(toMcpResource(canonical)) : false;
   if (isInfisicalMcp || ownOrigins.includes(new URL(canonical).origin)) {
     throw new BadRequestError({
-      message: `The MCP public URL '${canonical}' is Infisical's own address. Use the address your proxy is reachable at.`
+      message: `The MCP public URL '${canonical}' is Infisical's own address. Use the address your MCP gateway is reachable at.`
     });
   }
 
   return canonical;
 };
 
-// What the proxy is sent so it can serve the endpoint: only while it's on, and only when Infisical knows its own
-// address, which the endpoint names as its authorization server. Never throws, since heartbeat and bootstrap call it.
-export const toMcpEndpointConfig = (proxy: { mcpEndpointEnabled?: boolean | null; mcpPublicUrl?: string | null }) => {
-  if (!proxy.mcpEndpointEnabled || !proxy.mcpPublicUrl || !getConfig().SITE_URL) return null;
+// What an MCP gateway is sent so it can serve: only when Infisical knows its own address, which the gateway names as its
+// authorization server. Null for a proxy. Never throws, since heartbeat and bootstrap call it.
+export const toMcpGatewayConfig = (proxy: { type?: string | null; publicUrl?: string | null }) => {
+  if (proxy.type !== AgentVaultProxyType.McpGateway || !proxy.publicUrl || !getConfig().SITE_URL) return null;
   return {
     enabled: true,
-    publicUrl: proxy.mcpPublicUrl,
+    publicUrl: proxy.publicUrl,
     authorizationServer: getAgentVaultMcpOauthUrls().issuer
   };
 };
-
-export const toMcpEndpointView = (proxy: { mcpEndpointEnabled?: boolean | null; mcpPublicUrl?: string | null }) =>
-  proxy.mcpEndpointEnabled && proxy.mcpPublicUrl ? { url: toMcpResource(proxy.mcpPublicUrl) } : null;

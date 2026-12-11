@@ -22,6 +22,8 @@ import {
   TAgentVaultMintedSession,
   TAgentVaultOauthAuthorization,
   TAgentVaultPersonalValues,
+  TAgentVaultMcpGateway,
+  TAgentVaultMcpGatewayWithToken,
   TAgentVaultProxy,
   TAgentVaultProxyWithToken,
   TAgentVaultProjectService,
@@ -40,6 +42,7 @@ import {
   TCreateAgentVaultOauthAuthorizationDTO,
   TCreateAgentVaultOauthAuthorizationResponse,
   TCreateAgentVaultMcpAuthorizationDTO,
+  TCreateAgentVaultMcpGatewayDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSessionDTO,
@@ -54,6 +57,7 @@ import {
   TUpdateAgentVaultAccessBundleDTO,
   TUpdateAgentVaultMemberRolesDTO,
   TDenyAgentVaultMcpAuthorizationDTO,
+  TUpdateAgentVaultMcpGatewayDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSessionDTO,
@@ -459,8 +463,6 @@ export const useCreateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
-    // The form shows these beside the field they're about, such as a public URL another proxy uses.
-    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async (params: TCreateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.post<TAgentVaultProxyWithToken>(
         "/api/v1/agent-vault/proxies",
@@ -478,7 +480,6 @@ export const useUpdateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async ({ proxyId, ...params }: TUpdateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.patch<{ proxy: TAgentVaultProxy }>(
         `/api/v1/agent-vault/proxies/${proxyId}`,
@@ -536,6 +537,101 @@ export const useRevokeAgentVaultProxyAccess = (projectId: string) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: agentVaultKeys.proxies(currentOrg.id, projectId) });
+    }
+  });
+};
+
+export const useCreateAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // The form shows these beside the field they're about, such as a public URL another MCP gateway uses.
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
+    mutationFn: async (params: TCreateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { ...params, projectId }
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useUpdateAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
+    mutationFn: async ({ mcpGatewayId, ...params }: TUpdateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.patch<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`,
+        params
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useDeleteAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.delete<{ mcpGateway: { id: string; name: string } }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useRotateAgentVaultMcpGatewayToken = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGatewayToken: string }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/token-auth/mcp-gateway-token`
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useRevokeAgentVaultMcpGatewayAccess = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/revoke`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
     }
   });
 };

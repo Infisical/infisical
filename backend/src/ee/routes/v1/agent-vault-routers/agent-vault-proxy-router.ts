@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { AGENT_VAULT_MCP_PUBLIC_URL_MAX_LENGTH } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-fns";
 import { AgentVaultTrafficPolicy } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { buildHostPatternSchema, parseHostPatterns } from "@app/ee/services/agent-vault/agent-vault-host-pattern-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -24,11 +23,7 @@ const ProxyMemberViewSchema = z.object({
   heartbeat: z.date().nullable().describe(AGENT_VAULT.PROXY.heartbeat),
   isHealthy: z.boolean().describe(AGENT_VAULT.PROXY.isHealthy),
   rootCaFingerprint: z.string().nullable().describe(AGENT_VAULT.PROXY.rootCaFingerprint),
-  rootCaExpiresAt: z.date().nullable().describe(AGENT_VAULT.PROXY.rootCaExpiresAt),
-  mcpEndpoint: z
-    .object({ url: z.string().describe(AGENT_VAULT.PROXY.mcpEndpointUrl) })
-    .nullable()
-    .describe(AGENT_VAULT.PROXY.mcpEndpoint)
+  rootCaExpiresAt: z.date().nullable().describe(AGENT_VAULT.PROXY.rootCaExpiresAt)
 });
 
 const ProxyAdminViewSchema = ProxyMemberViewSchema.extend({
@@ -37,8 +32,6 @@ const ProxyAdminViewSchema = ProxyMemberViewSchema.extend({
     .describe(AGENT_VAULT.PROXY.trafficPolicyRead),
   allowedHosts: z.string().nullable().describe(AGENT_VAULT.PROXY.allowedHosts),
   pollInterval: z.number().describe(AGENT_VAULT.PROXY.pollInterval),
-  mcpEndpointEnabled: z.boolean().describe(AGENT_VAULT.PROXY.mcpEndpointEnabled),
-  mcpPublicUrl: z.string().nullable().describe(AGENT_VAULT.PROXY.mcpPublicUrl),
   createdAt: z.date().describe(AGENT_VAULT.PROXY.createdAt)
 }).describe(JSON.stringify({ title: "Admin view" }));
 
@@ -52,16 +45,7 @@ const ProxyDescriptionSchema = AgentVaultDescriptionSchema.describe(AGENT_VAULT.
 const ProxySettingsSchema = {
   trafficPolicy: z.nativeEnum(AgentVaultTrafficPolicy).describe(AGENT_VAULT.PROXY.trafficPolicy),
   allowedHosts: buildHostPatternSchema("host exception").nullable().describe(AGENT_VAULT.PROXY.allowedHosts),
-  pollInterval: z.number().int().min(10).max(300).describe(AGENT_VAULT.PROXY.pollInterval),
-  mcpEndpointEnabled: z.boolean().describe(AGENT_VAULT.PROXY.mcpEndpointEnabled),
-  // Shape and length only; the service checks it is an https origin that isn't Infisical's own.
-  mcpPublicUrl: z
-    .string()
-    .trim()
-    .min(1)
-    .max(AGENT_VAULT_MCP_PUBLIC_URL_MAX_LENGTH)
-    .nullable()
-    .describe(AGENT_VAULT.PROXY.mcpPublicUrl)
+  pollInterval: z.number().int().min(10).max(300).describe(AGENT_VAULT.PROXY.pollInterval)
 };
 
 export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) => {
@@ -78,11 +62,6 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
         projectId: AgentVaultProjectIdSchema,
         orderBy: z.enum(["name", "createdAt"]).default("createdAt").describe(AGENT_VAULT.PROXY.orderBy),
         orderDirection: z.enum(["asc", "desc"]).default("desc").describe(AGENT_VAULT.PROXY.orderDirection),
-        mcpEndpointEnabled: z
-          .enum(["true", "false"])
-          .optional()
-          .transform((value) => (value === undefined ? undefined : value === "true"))
-          .describe(AGENT_VAULT.PROXY.mcpEndpointEnabledFilter),
         ...agentVaultListQuery(AGENT_VAULT.PROXY)
       }),
       response: {
@@ -160,9 +139,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
         description: ProxyDescriptionSchema.optional(),
         trafficPolicy: ProxySettingsSchema.trafficPolicy.default(AgentVaultTrafficPolicy.AnyHost),
         allowedHosts: ProxySettingsSchema.allowedHosts.default(null),
-        pollInterval: ProxySettingsSchema.pollInterval.default(60),
-        mcpEndpointEnabled: ProxySettingsSchema.mcpEndpointEnabled.optional(),
-        mcpPublicUrl: ProxySettingsSchema.mcpPublicUrl.optional()
+        pollInterval: ProxySettingsSchema.pollInterval.default(60)
       }),
       response: { 200: ProxyWithTokenSchema }
     },
@@ -184,13 +161,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           projectId,
           event: {
             type: EventType.AGENT_VAULT_PROXY_REGISTER,
-            metadata: {
-              proxyId: proxy.id,
-              name: proxy.name,
-              description: proxy.description ?? null,
-              mcpEndpointEnabled: proxy.mcpEndpointEnabled,
-              mcpPublicUrl: proxy.mcpPublicUrl
-            }
+            metadata: { proxyId: proxy.id, name: proxy.name, description: proxy.description ?? null }
           }
         });
       } catch (error) {
@@ -204,8 +175,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           trafficPolicy: proxy.trafficPolicy,
           allowedHostCount: proxy.allowedHosts
             ? parseHostPatterns(proxy.allowedHosts, "host exception").patterns.length
-            : 0,
-          mcpEndpointEnabled: proxy.mcpEndpointEnabled
+            : 0
         }
       });
 
@@ -229,9 +199,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           description: ProxyDescriptionSchema.nullable().optional(),
           trafficPolicy: ProxySettingsSchema.trafficPolicy.optional(),
           allowedHosts: ProxySettingsSchema.allowedHosts.optional(),
-          pollInterval: ProxySettingsSchema.pollInterval.optional(),
-          mcpEndpointEnabled: ProxySettingsSchema.mcpEndpointEnabled.optional(),
-          mcpPublicUrl: ProxySettingsSchema.mcpPublicUrl.optional()
+          pollInterval: ProxySettingsSchema.pollInterval.optional()
         })
         .refine(
           (body) =>
@@ -239,9 +207,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
             body.description !== undefined ||
             body.trafficPolicy !== undefined ||
             body.allowedHosts !== undefined ||
-            body.pollInterval !== undefined ||
-            body.mcpEndpointEnabled !== undefined ||
-            body.mcpPublicUrl !== undefined,
+            body.pollInterval !== undefined,
           "Provide at least one setting to update"
         ),
       response: { 200: z.object({ proxy: ProxyAdminViewSchema }) }
@@ -271,9 +237,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
             proxyId: proxy.id,
             ...req.body,
             name: proxy.name,
-            ...(req.body.trafficPolicy && { trafficPolicy: proxy.trafficPolicy }),
-            // The URL as stored, which is the canonical spelling of what was sent.
-            ...(req.body.mcpPublicUrl !== undefined && { mcpPublicUrl: proxy.mcpPublicUrl })
+            ...(req.body.trafficPolicy && { trafficPolicy: proxy.trafficPolicy })
           }
         }
       });
@@ -285,8 +249,7 @@ export const registerAgentVaultProxyRouter = async (server: FastifyZodProvider) 
           trafficPolicy: proxy.trafficPolicy,
           allowedHostCount: proxy.allowedHosts
             ? parseHostPatterns(proxy.allowedHosts, "host exception").patterns.length
-            : 0,
-          mcpEndpointEnabled: proxy.mcpEndpointEnabled
+            : 0
         }
       });
 

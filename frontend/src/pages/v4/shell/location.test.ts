@@ -13,6 +13,7 @@ const ADMIN_ROWS = [
   "global-variables",
   "hooks",
   "proxies",
+  "mcp-gateways",
   "access",
   "audit",
   "settings"

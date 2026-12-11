@@ -3,14 +3,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { BadRequestError } from "@app/lib/errors";
 
 import { deriveSessionStatus, isOrphanedSession } from "../agent-vault-session/agent-vault-session-fns";
-import { AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import { AgentVaultProxyType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
 import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
-import {
-  fromMcpResource,
-  parseMcpPublicUrl,
-  toMcpEndpointConfig,
-  toMcpEndpointView
-} from "./agent-vault-mcp-endpoint-fns";
+import { fromMcpResource, parseMcpPublicUrl, toMcpGatewayConfig } from "./agent-vault-mcp-endpoint-fns";
 import { agentVaultMcpEndpointOauthResourceFactory } from "./agent-vault-mcp-endpoint-oauth-resource";
 
 const config: { SITE_URL?: string; MCP_SERVER_URL?: string } = {};
@@ -73,17 +68,16 @@ describe("MCP public URL", () => {
     expect(fromMcpResource("not a url")).toBeNull();
   });
 
-  test("the proxy gets the endpoint only while it's on, and nothing without SITE_URL instead of an error", () => {
-    const on = { mcpEndpointEnabled: true, mcpPublicUrl: "https://mcp.example.com" };
-    expect(toMcpEndpointConfig(on)).toEqual({
+  test("only an MCP gateway gets MCP settings, and nothing without SITE_URL instead of an error", () => {
+    const gateway = { type: AgentVaultProxyType.McpGateway, publicUrl: "https://mcp.example.com" };
+    expect(toMcpGatewayConfig(gateway)).toEqual({
       enabled: true,
       publicUrl: "https://mcp.example.com",
       authorizationServer: "https://app.infisical.com/api/v1/agent-vault/mcp/oauth"
     });
-    expect(toMcpEndpointConfig({ ...on, mcpEndpointEnabled: false })).toBeNull();
-    expect(toMcpEndpointView(on)).toEqual({ url: "https://mcp.example.com/mcp" });
+    expect(toMcpGatewayConfig({ type: AgentVaultProxyType.Proxy, publicUrl: null })).toBeNull();
     config.SITE_URL = undefined;
-    expect(toMcpEndpointConfig(on)).toBeNull();
+    expect(toMcpGatewayConfig(gateway)).toBeNull();
   });
 });
 
@@ -143,16 +137,16 @@ describe("refresh check", () => {
     };
   };
   const provider = (found: unknown, matches: unknown[], isMember = true) => {
-    const findByMcpPublicUrlInOrgs = vi.fn(async () => matches);
+    const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async () => matches);
     const findByOauthTokenSessionId = vi.fn(async () => found);
     const membership = membershipDAL(isMember);
     return {
-      findByMcpPublicUrlInOrgs,
+      findMcpGatewaysByPublicUrlInOrgs,
       findByOauthTokenSessionId,
       isUserProjectMember: membership.isUserProjectMember,
       provider: agentVaultMcpEndpointOauthResourceFactory({
         agentVaultSessionDAL: { findByOauthTokenSessionId } as never,
-        agentVaultProxyDAL: { findByMcpPublicUrlInOrgs } as never,
+        agentVaultProxyDAL: { findMcpGatewaysByPublicUrlInOrgs } as never,
         membershipDAL: membership.dal
       })
     };
@@ -164,25 +158,25 @@ describe("refresh check", () => {
     tokenSessionId: "ts-1"
   };
 
-  test("allows a live session whose project still has a proxy at the URL, read from the primary in the token's org", async () => {
+  test("allows a live session whose project still has an MCP gateway at the URL, read from the primary in the token's org", async () => {
     const built = provider(session, [match]);
     await expect(built.provider.checkRefresh(args)).resolves.toEqual({ refused: false });
     expect(built.findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
     expect(built.isUserProjectMember).toHaveBeenCalledWith({ projectId: PROJECT_ID, userId: "user-1" }, "primary-tx");
-    expect(built.findByMcpPublicUrlInOrgs).toHaveBeenCalledWith({
+    expect(built.findMcpGatewaysByPublicUrlInOrgs).toHaveBeenCalledWith({
       orgIds: ["org-1"],
-      mcpPublicUrl: "https://mcp.example.com",
+      publicUrl: "https://mcp.example.com",
       onPrimary: true
     });
   });
 
   test("refuses when the owner is no longer a member of the project, directly or through a group", async () => {
-    const { provider: p, findByMcpPublicUrlInOrgs } = provider(session, [match], false);
+    const { provider: p, findMcpGatewaysByPublicUrlInOrgs } = provider(session, [match], false);
     await expect(p.checkRefresh(args)).resolves.toEqual({
       refused: true,
       reason: "You're no longer a member of this Agent Vault project, so this app was disconnected."
     });
-    expect(findByMcpPublicUrlInOrgs).not.toHaveBeenCalled();
+    expect(findMcpGatewaysByPublicUrlInOrgs).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -192,7 +186,7 @@ describe("refresh check", () => {
     ["another user's session", { ...session, userId: "user-2" }, [match]],
     ["the URL gone", session, []],
     ["the URL now in another project", session, [{ ...match, projectId: "project-2" }]],
-    ["several proxies at the URL", session, [match, { ...match, id: "p-2" }]]
+    ["several MCP gateways at the URL", session, [match, { ...match, id: "p-2" }]]
   ])("refuses %s", async (_, found, matches) => {
     const { provider: p } = provider(found, matches as unknown[]);
     await expect(p.checkRefresh(args)).resolves.toMatchObject({ refused: true });
@@ -205,7 +199,7 @@ describe("refresh check", () => {
           throw new Error("timeout");
         }
       } as never,
-      agentVaultProxyDAL: { findByMcpPublicUrlInOrgs: async () => [] } as never,
+      agentVaultProxyDAL: { findMcpGatewaysByPublicUrlInOrgs: async () => [] } as never,
       membershipDAL: membershipDAL(true).dal
     });
     await expect(p.checkRefresh(args)).rejects.toThrow("timeout");

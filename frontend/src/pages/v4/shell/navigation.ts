@@ -632,6 +632,12 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         icon: "server",
         path: `${base}/proxies`
       },
+      {
+        id: "mcp-gateways",
+        label: "MCP gateways",
+        icon: "globe",
+        path: `${base}/mcp-gateways`
+      },
       access(base),
       audit(base),
       settings(base, (tab) => [

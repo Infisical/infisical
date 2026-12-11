@@ -54,7 +54,7 @@ const AuthorizationRequestSchema = z.object({
     .optional()
 });
 
-// The approval page behind a proxy's MCP endpoint: Agent Vault's own /authorize (agent-vault-mcp-oauth-router.ts)
+// The approval page behind an MCP gateway: Agent Vault's own /authorize (agent-vault-mcp-oauth-router.ts)
 // sends apps here. Signed-in users only, and kept out of the API reference like core's consent routes.
 export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProvider) => {
   // Always 200 once the app's client ID and redirect URI check out, with a refusal the page shows, so the page can
@@ -165,7 +165,7 @@ export const registerAgentVaultMcpEndpointRouter = async (server: FastifyZodProv
             expiresAt: null,
             source: AgentVaultSessionSource.App,
             client,
-            proxyName: result.proxy.name,
+            mcpGatewayName: result.proxy.name,
             publicUrl: result.proxy.publicUrl
           }
         }

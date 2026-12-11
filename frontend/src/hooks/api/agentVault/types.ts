@@ -301,8 +301,6 @@ export type TAgentVaultProductMemberOf<T extends AgentVaultMemberType> = Extract
 
 export type TListAgentVaultProxiesDTO = {
   search?: string;
-  /** Only the proxies whose MCP endpoint is on. */
-  mcpEndpointEnabled?: boolean;
   orderBy?: "name" | "createdAt";
   orderDirection?: "asc" | "desc";
   limit?: number;
@@ -477,7 +475,7 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
 >;
 
 /**
- * An app that signed in to a proxy's MCP endpoint. The name is what the app calls itself, so unless Infisical recognizes
+ * An app that signed in through an MCP gateway. The name is what the app calls itself, so unless Infisical recognizes
  * the app (`key` is set) it is shown with the host of its client ID.
  */
 export type TAgentVaultMcpApp = {
@@ -615,10 +613,6 @@ export type TAgentVaultProxy = {
   allowedHosts?: string | null;
   pollInterval?: number;
   createdAt?: string;
-  /** Set for everyone while the proxy's MCP endpoint is on. */
-  mcpEndpoint: { url: string } | null;
-  mcpEndpointEnabled?: boolean;
-  mcpPublicUrl?: string | null;
 };
 
 export type TAgentVaultProxyCa = {
@@ -633,6 +627,33 @@ export type TAgentVaultProxyToken = {
 
 export type TAgentVaultProxyWithToken = TAgentVaultProxyToken & {
   proxy: TAgentVaultProxy;
+};
+
+export type TListAgentVaultMcpGatewaysDTO = TListAgentVaultProxiesDTO;
+
+// Members, who can only read, get the id, name, MCP URL and status; the rest is set for those who can edit.
+export type TAgentVaultMcpGateway = {
+  id: string;
+  name: string;
+  /** The public URL with /mcp, which apps connect to. */
+  mcpUrl: string;
+  heartbeat: string | null;
+  isHealthy: boolean;
+  projectId?: string;
+  description?: string | null;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl?: string;
+  pollInterval?: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type TAgentVaultMcpGatewayToken = {
+  mcpGatewayToken: string;
+};
+
+export type TAgentVaultMcpGatewayWithToken = TAgentVaultMcpGatewayToken & {
+  mcpGateway: TAgentVaultMcpGateway;
 };
 
 export type TListAgentVaultSessionsDTO = {
@@ -807,9 +828,6 @@ export type TAgentVaultProxySettingsDTO = {
   trafficPolicy?: AgentVaultTrafficPolicy;
   allowedHosts?: string | null;
   pollInterval?: number;
-  mcpEndpointEnabled?: boolean;
-  /** An origin only, such as https://mcp.example.com. */
-  mcpPublicUrl?: string | null;
 };
 
 export type TCreateAgentVaultProxyDTO = TAgentVaultProxySettingsDTO & {
@@ -819,6 +837,22 @@ export type TCreateAgentVaultProxyDTO = TAgentVaultProxySettingsDTO & {
 export type TUpdateAgentVaultProxyDTO = Partial<TAgentVaultProxySettingsDTO> & {
   proxyId: string;
   description?: string | null;
+};
+
+export type TCreateAgentVaultMcpGatewayDTO = {
+  name: string;
+  description?: string;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl: string;
+  pollInterval?: number;
+};
+
+export type TUpdateAgentVaultMcpGatewayDTO = {
+  mcpGatewayId: string;
+  name?: string;
+  description?: string | null;
+  publicUrl?: string;
+  pollInterval?: number;
 };
 
 export type TAgentVaultSessionLogExternalStorage = {
@@ -983,7 +1017,7 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
-  /** How the request reached the proxy when not through the forward proxy, such as "mcp-endpoint". */
+  /** How the request arrived when not through the forward proxy: "mcp-gateway" (older logs say "mcp-endpoint"). */
   via?: string;
   /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
   client?: TAgentVaultMcpApp;
@@ -1342,7 +1376,7 @@ export type TAgentVaultMcpAuthorizationService = {
   mcpAvailability: AgentVaultMcpAvailability;
 };
 
-/** What the MCP endpoint's approval page shows. Project, proxy and services come only once nothing refuses. */
+/** What the MCP gateway's approval page shows. Project, MCP gateway and services come only once nothing refuses. */
 export type TAgentVaultMcpAuthorizationRequest = {
   app: TAgentVaultMcpApp;
   organization: TAgentVaultMcpOrgRef | null;

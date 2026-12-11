@@ -6,18 +6,19 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
 
+import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
+
 export type TAgentVaultProxyDALFactory = ReturnType<typeof agentVaultProxyDALFactory>;
 
 export type TAgentVaultProxyWithOrg = TAgentVaultProxies & { orgId: string };
 
-export type TAgentVaultMcpProxyMatch = {
+export type TAgentVaultMcpGatewayMatch = {
   id: string;
   name: string;
   projectId: string;
   projectName: string;
   orgId: string;
-  mcpEndpointEnabled: boolean;
-  mcpPublicUrl: string;
+  publicUrl: string;
 };
 
 export const agentVaultProxyDALFactory = (db: TDbClient) => {
@@ -38,7 +39,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The root orgs where the user's membership is accepted and active: the only orgs an MCP public URL is looked up in,
+  // The root orgs where the user's membership is accepted and active: the only orgs an MCP gateway's public URL is looked up in,
   // so a deactivated member can't learn whether a URL belongs to their former org.
   const findMemberRootOrgs = async (userId: string): Promise<{ id: string; name: string }[]> => {
     try {
@@ -56,29 +57,30 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Proxies whose MCP public URL is this one, only in the given orgs (never searched across all of them, so a URL never
-  // tells anyone about another org's proxies). Live projects only: a deleted Agent Vault project can't be restored, so
+  // MCP gateways whose public URL is this one, only in the given orgs (never searched across all of them, so a URL never
+  // tells anyone about another org's gateways). Live projects only: a deleted Agent Vault project can't be restored, so
   // its URL is free at once. If Agent Vault projects ever get a deletion grace period, the uniqueness check must count
   // those projects again.
-  const findByMcpPublicUrlInOrgs = async (
+  const findMcpGatewaysByPublicUrlInOrgs = async (
     {
       orgIds,
-      mcpPublicUrl,
-      excludeProxyId,
+      publicUrl,
+      excludeId,
       onPrimary = false
     }: {
       orgIds: string[];
-      mcpPublicUrl: string;
-      excludeProxyId?: string;
+      publicUrl: string;
+      excludeId?: string;
       onPrimary?: boolean;
     },
     tx?: Knex
-  ): Promise<TAgentVaultMcpProxyMatch[]> => {
+  ): Promise<TAgentVaultMcpGatewayMatch[]> => {
     if (!orgIds.length) return [];
     try {
       const query = (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
         .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
-        .where(`${TableName.AgentVaultProxy}.mcpPublicUrl`, mcpPublicUrl)
+        .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
+        .where(`${TableName.AgentVaultProxy}.publicUrl`, publicUrl)
         .whereIn(`${TableName.Project}.orgId`, orgIds)
         .whereNull(`${TableName.Project}.softDeletedAt`)
         .whereNull(`${TableName.Project}.deleteAfter`)
@@ -86,41 +88,40 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
           db.ref("id").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.AgentVaultProxy),
           db.ref("projectId").withSchema(TableName.AgentVaultProxy),
-          db.ref("mcpEndpointEnabled").withSchema(TableName.AgentVaultProxy),
-          db.ref("mcpPublicUrl").withSchema(TableName.AgentVaultProxy),
+          db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
           db.ref("name").withSchema(TableName.Project).as("projectName"),
           db.ref("orgId").withSchema(TableName.Project)
         )
         .orderBy(`${TableName.AgentVaultProxy}.id`, "asc")
         // A URL is unique per org, so this only bounds a table the service's lock failed to keep unique.
         .limit(100);
-      if (excludeProxyId) void query.whereNot(`${TableName.AgentVaultProxy}.id`, excludeProxyId);
-      return (await query) as unknown as TAgentVaultMcpProxyMatch[];
+      if (excludeId) void query.whereNot(`${TableName.AgentVaultProxy}.id`, excludeId);
+      return (await query) as unknown as TAgentVaultMcpGatewayMatch[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find agent vault proxies by MCP public URL" });
+      throw new DatabaseError({ error, name: "Find agent vault MCP gateways by public URL" });
     }
   };
 
-  // The proxy's MCP settings, locked against a change until the caller's transaction ends.
-  const findMcpSettingsForShare = async (id: string, tx: Knex) => {
+  // The MCP gateway's public URL, locked against a change until the caller's transaction ends.
+  const findMcpGatewayForShare = async (id: string, tx: Knex) => {
     try {
       return (await tx(TableName.AgentVaultProxy)
-        .where({ id })
+        .where({ id, type: AgentVaultProxyType.McpGateway })
         .forShare()
-        .first("id", "projectId", "mcpEndpointEnabled", "mcpPublicUrl")) as
-        | Pick<TAgentVaultProxies, "id" | "projectId" | "mcpEndpointEnabled" | "mcpPublicUrl">
+        .first("id", "projectId", "publicUrl")) as
+        | Pick<TAgentVaultProxies, "id" | "projectId" | "publicUrl">
         | undefined;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Lock agent vault proxy MCP settings" });
+      throw new DatabaseError({ error, name: "Lock agent vault MCP gateway" });
     }
   };
 
   const findByIdInProject = async (
-    { id, projectId }: { id: string; projectId: string },
+    { id, projectId, type }: { id: string; projectId: string; type: AgentVaultProxyType },
     tx?: Knex
   ): Promise<TAgentVaultProxies | undefined> => {
     try {
-      return await (tx || db.replicaNode())(TableName.AgentVaultProxy).where({ id, projectId }).first();
+      return await (tx || db.replicaNode())(TableName.AgentVaultProxy).where({ id, projectId, type }).first();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault proxy by id" });
     }
@@ -129,16 +130,16 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
   const findForList = async (
     {
       projectId,
+      type,
       search,
-      mcpEndpointEnabled,
       orderBy,
       orderDirection,
       limit,
       offset
     }: {
       projectId: string;
+      type: AgentVaultProxyType;
       search?: string;
-      mcpEndpointEnabled?: boolean;
       orderBy: "name" | "createdAt";
       orderDirection: "asc" | "desc";
       limit: number;
@@ -150,8 +151,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
       const conn = tx || db.replicaNode();
 
       const applyFilters = (query: Knex.QueryBuilder) => {
-        void query.where({ projectId });
-        if (mcpEndpointEnabled !== undefined) void query.where({ mcpEndpointEnabled });
+        void query.where({ projectId, type });
         if (search) {
           const term = `%${sanitizeSqlLikeString(search)}%`;
           void query.where((qb) => {
@@ -222,9 +222,12 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const countByProjectId = async (projectId: string, tx?: Knex) => {
+  const countByProjectId = async (projectId: string, type: AgentVaultProxyType, tx?: Knex) => {
     try {
-      const result = await (tx || db.replicaNode())(TableName.AgentVaultProxy).where({ projectId }).count("id").first();
+      const result = await (tx || db.replicaNode())(TableName.AgentVaultProxy)
+        .where({ projectId, type })
+        .count("id")
+        .first();
       return parseInt(String(result?.count || "0"), 10);
     } catch (error) {
       throw new DatabaseError({ error, name: "Count agent vault proxies" });
@@ -237,7 +240,7 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
   const findCaFingerprintsByProjectId = async (projectId: string, tx?: Knex): Promise<string[]> => {
     try {
       const rows = (await (tx || db)(TableName.AgentVaultProxy)
-        .where({ projectId })
+        .where({ projectId, type: AgentVaultProxyType.Proxy })
         .whereNotNull("rootCaFingerprint")
         .whereNotNull("heartbeat")
         .select("rootCaFingerprint")) as { rootCaFingerprint: string }[];
@@ -252,8 +255,8 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findCaFingerprintsByProjectId,
     findByIdWithOrg,
     findByIdInProject,
-    findByMcpPublicUrlInOrgs,
-    findMcpSettingsForShare,
+    findMcpGatewaysByPublicUrlInOrgs,
+    findMcpGatewayForShare,
     findMemberRootOrgs,
     findForList,
     recordHeartbeat,

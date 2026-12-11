@@ -6,12 +6,14 @@ import type {
   useCreateAgentVaultOauthAuthorization,
   useCreateAgentVaultAccessBundle,
   useCreateAgentVaultHook,
+  useCreateAgentVaultMcpGateway,
   useCreateAgentVaultProxy,
   useCreateAgentVaultService,
   useCreateAgentVaultSkill,
   useCreateAgentVaultVariable,
   useDeleteAgentVaultAccessBundle,
   useDeleteAgentVaultHook,
+  useDeleteAgentVaultMcpGateway,
   useDeleteAgentVaultPersonalValues,
   useDeleteAgentVaultProxy,
   useDeleteAgentVaultService,
@@ -23,11 +25,14 @@ import type {
   useRestoreAgentVaultSkillVersion,
   useRevealAgentVaultVariableValue,
   useRevokeAgentVaultAccessBundleMembers,
+  useRevokeAgentVaultMcpGatewayAccess,
   useRevokeAgentVaultProxyAccess,
+  useRotateAgentVaultMcpGatewayToken,
   useRotateAgentVaultProxyToken,
   useSetAgentVaultPersonalValues,
   useUpdateAgentVaultAccessBundle,
   useUpdateAgentVaultHook,
+  useUpdateAgentVaultMcpGateway,
   useUpdateAgentVaultProxy,
   useUpdateAgentVaultService,
   useUpdateAgentVaultSkill,
@@ -45,6 +50,7 @@ import type {
   useListAgentVaultHooks,
   useListAgentVaultAccessBundleSkills,
   useListAllAgentVaultServicesRequiringSetup,
+  useListAgentVaultMcpGateways,
   useListAgentVaultProxies,
   useListAgentVaultServices,
   useListAgentVaultSkills,
@@ -144,4 +150,11 @@ export type AgentVaultResourcesAdapter = {
   useRotateProxyToken: ProjectMutationOf<typeof useRotateAgentVaultProxyToken>;
   useRevokeProxyAccess: ProjectMutationOf<typeof useRevokeAgentVaultProxyAccess>;
   useProxyCa: V4Mutation<string, TAgentVaultProxyCa>;
+
+  useMcpGateways: QueryOf<typeof useListAgentVaultMcpGateways>;
+  useCreateMcpGateway: ProjectMutationOf<typeof useCreateAgentVaultMcpGateway>;
+  useUpdateMcpGateway: ProjectMutationOf<typeof useUpdateAgentVaultMcpGateway>;
+  useDeleteMcpGateway: ProjectMutationOf<typeof useDeleteAgentVaultMcpGateway>;
+  useRotateMcpGatewayToken: ProjectMutationOf<typeof useRotateAgentVaultMcpGatewayToken>;
+  useRevokeMcpGatewayAccess: ProjectMutationOf<typeof useRevokeAgentVaultMcpGatewayAccess>;
 };

@@ -24,6 +24,7 @@ import type {
   TAgentVaultOauthAuthorization,
   TAgentVaultProductMember,
   TAgentVaultProjectService,
+  TAgentVaultMcpGateway,
   TAgentVaultProxy,
   TAgentVaultService,
   TAgentVaultServiceHookInput,
@@ -602,13 +603,6 @@ const seedSkills: TDemoSkill[] = [
   skillSeed(3, "refund-lookup", "Look up an order and its refunds for a support question", 1)
 ];
 
-// As the server answers: the endpoint is set while it is on, and the URL is kept while it is off.
-const mcpEndpointOf = (enabled: boolean, publicUrl: string | null) => ({
-  mcpEndpointEnabled: enabled,
-  mcpPublicUrl: publicUrl,
-  mcpEndpoint: enabled && publicUrl ? { url: `${publicUrl}/mcp` } : null
-});
-
 const seedProxies: TAgentVaultProxy[] = [
   {
     id: uuid("d2", 1),
@@ -621,9 +615,6 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
-    mcpEndpoint: { url: "https://mcp.acme.com/mcp" },
-    mcpEndpointEnabled: true,
-    mcpPublicUrl: "https://mcp.acme.com",
     createdAt: at(-80 * DAY)
   },
   {
@@ -637,9 +628,6 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.AnyHost,
     allowedHosts: "*.acme.dev, registry.npmjs.org",
     pollInterval: 30,
-    mcpEndpoint: null,
-    mcpEndpointEnabled: false,
-    mcpPublicUrl: null,
     createdAt: at(-50 * DAY)
   },
   {
@@ -653,9 +641,6 @@ const seedProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
-    mcpEndpoint: null,
-    mcpEndpointEnabled: false,
-    mcpPublicUrl: null,
     createdAt: at(-2 * DAY)
   }
 ];
@@ -672,9 +657,6 @@ const supportProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
-    mcpEndpoint: null,
-    mcpEndpointEnabled: false,
-    mcpPublicUrl: null,
     createdAt: at(-6 * DAY)
   },
   {
@@ -688,10 +670,36 @@ const supportProxies: TAgentVaultProxy[] = [
     trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
     allowedHosts: null,
     pollInterval: 60,
-    mcpEndpoint: { url: "https://mcp-eu.acme.com/mcp" },
-    mcpEndpointEnabled: true,
-    mcpPublicUrl: "https://mcp-eu.acme.com",
     createdAt: at(-1 * DAY)
+  }
+];
+
+const seedMcpGateways: TAgentVaultMcpGateway[] = [
+  {
+    id: uuid("d3", 1),
+    projectId: "agent-platform",
+    name: "mcp-prod",
+    description: "MCP access for Claude and ChatGPT",
+    publicUrl: "https://mcp.acme.com",
+    mcpUrl: "https://mcp.acme.com/mcp",
+    heartbeat: at(-1),
+    isHealthy: true,
+    pollInterval: 60,
+    createdAt: at(-40 * DAY),
+    updatedAt: at(-40 * DAY)
+  },
+  {
+    id: uuid("d3", 2),
+    projectId: "agent-platform",
+    name: "mcp-eu",
+    description: null,
+    publicUrl: "https://mcp-eu.acme.com",
+    mcpUrl: "https://mcp-eu.acme.com/mcp",
+    heartbeat: null,
+    isHealthy: false,
+    pollInterval: 60,
+    createdAt: at(-1 * DAY),
+    updatedAt: at(-1 * DAY)
   }
 ];
 
@@ -716,7 +724,8 @@ seedDemoProject("agent-platform", {
   hooks: seedHooks,
   variables: seedVariables,
   skills: seedSkills,
-  proxies: seedProxies
+  proxies: seedProxies,
+  mcpGateways: seedMcpGateways
 });
 seedDemoProject("support-agents", { proxies: supportProxies, bundles: supportBundles });
 
@@ -1954,11 +1963,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   }),
 
   useProxies: query("proxies", (state, _projectId: string, params = {}) => {
-    const rows = state.proxies.filter(
-      (proxy) =>
-        matches(params.search, proxy.name, proxy.description) &&
-        (params.mcpEndpointEnabled === undefined ||
-          Boolean(proxy.mcpEndpointEnabled) === params.mcpEndpointEnabled)
+    const rows = state.proxies.filter((proxy) =>
+      matches(params.search, proxy.name, proxy.description)
     );
     const sorted = sortBy(
       rows,
@@ -1978,8 +1984,6 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         trafficPolicy?: AgentVaultTrafficPolicy;
         allowedHosts?: string | null;
         pollInterval?: number;
-        mcpEndpointEnabled?: boolean;
-        mcpPublicUrl?: string | null;
       },
       state
     ) => {
@@ -1996,8 +2000,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         trafficPolicy: dto.trafficPolicy ?? AgentVaultTrafficPolicy.ServiceHosts,
         allowedHosts: dto.allowedHosts ?? null,
         pollInterval: dto.pollInterval ?? 60,
-        createdAt: new Date().toISOString(),
-        ...mcpEndpointOf(dto.mcpEndpointEnabled ?? false, dto.mcpPublicUrl ?? null)
+        createdAt: new Date().toISOString()
       };
       return {
         state: bump({ ...state, proxies: [...state.proxies, proxy] }),
@@ -2008,13 +2011,9 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
   useUpdateProxy: mutation(
     ({ proxyId, ...dto }: { proxyId: string } & Partial<TAgentVaultProxy>, state) => {
       const proxy = state.proxies.find((seed) => seed.id === proxyId) ?? notFound("Proxy");
-      const merged = {
+      const updated = {
         ...proxy,
         ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined))
-      };
-      const updated = {
-        ...merged,
-        ...mcpEndpointOf(merged.mcpEndpointEnabled ?? false, merged.mcpPublicUrl ?? null)
       };
       return {
         state: {
@@ -2059,6 +2058,117 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       certificate: `demo-root-ca-for-${proxy.name}-not-a-real-certificate`,
       fingerprint: proxy.rootCaFingerprint ?? "",
       expiresAt: proxy.rootCaExpiresAt ?? new Date().toISOString()
+    };
+  }),
+
+  useMcpGateways: query("mcpGateways", (state, _projectId: string, params = {}) => {
+    const rows = state.mcpGateways.filter((mcpGateway) =>
+      matches(params.search, mcpGateway.name, mcpGateway.description ?? null)
+    );
+    const sorted = sortBy(
+      rows,
+      (a, b) =>
+        params.orderBy === "createdAt"
+          ? (a.createdAt ?? "").localeCompare(b.createdAt ?? "")
+          : a.name.localeCompare(b.name),
+      params.orderDirection
+    );
+    return { mcpGateways: page(sorted, params.limit, params.offset), totalCount: rows.length };
+  }),
+  useCreateMcpGateway: mutation(
+    (
+      dto: { name: string; description?: string; publicUrl: string; pollInterval?: number },
+      state,
+      projectId
+    ) => {
+      if (state.mcpGateways.some((mcpGateway) => mcpGateway.name === dto.name))
+        throw new Error(`An MCP gateway named ${dto.name} already exists in this project.`);
+      if (state.mcpGateways.some((mcpGateway) => mcpGateway.publicUrl === dto.publicUrl))
+        throw new Error("Another MCP gateway already uses this public URL.");
+      const now = new Date().toISOString();
+      const mcpGateway: TAgentVaultMcpGateway = {
+        id: nextId(state, "d3"),
+        projectId,
+        name: dto.name,
+        description: dto.description ?? null,
+        publicUrl: dto.publicUrl,
+        mcpUrl: `${dto.publicUrl}/mcp`,
+        heartbeat: null,
+        isHealthy: false,
+        pollInterval: dto.pollInterval ?? 60,
+        createdAt: now,
+        updatedAt: now
+      };
+      return {
+        state: bump({ ...state, mcpGateways: [...state.mcpGateways, mcpGateway] }),
+        result: {
+          mcpGateway,
+          mcpGatewayToken: `demo-mcp-gateway-token-${state.counter}-not-a-real-credential`
+        }
+      };
+    }
+  ),
+  useUpdateMcpGateway: mutation(
+    (
+      {
+        mcpGatewayId,
+        ...dto
+      }: {
+        mcpGatewayId: string;
+        name?: string;
+        description?: string | null;
+        publicUrl?: string;
+        pollInterval?: number;
+      },
+      state
+    ) => {
+      const mcpGateway =
+        state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+      const merged = {
+        ...mcpGateway,
+        ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
+        updatedAt: new Date().toISOString()
+      };
+      const updated = { ...merged, mcpUrl: `${merged.publicUrl}/mcp` };
+      return {
+        state: {
+          ...state,
+          mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? updated : seed))
+        },
+        result: updated
+      };
+    }
+  ),
+  useDeleteMcpGateway: mutation((mcpGatewayId: string, state) => {
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    return {
+      state: {
+        ...state,
+        mcpGateways: state.mcpGateways.filter((seed) => seed.id !== mcpGatewayId)
+      },
+      result: { id: mcpGateway.id, name: mcpGateway.name }
+    };
+  }),
+  useRotateMcpGatewayToken: mutation((mcpGatewayId: string, state) => {
+    if (!state.mcpGateways.some((seed) => seed.id === mcpGatewayId)) notFound("MCP gateway");
+    return {
+      state: bump(state),
+      result: {
+        mcpGatewayToken: `demo-mcp-gateway-token-${state.counter}-not-a-real-credential`
+      }
+    };
+  }),
+  useRevokeMcpGatewayAccess: mutation((mcpGatewayId: string, state) => {
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    const revoked = { ...mcpGateway, heartbeat: null, isHealthy: false };
+    return {
+      state: {
+        ...state,
+        mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? revoked : seed))
+      },
+      result: revoked
     };
   })
 };

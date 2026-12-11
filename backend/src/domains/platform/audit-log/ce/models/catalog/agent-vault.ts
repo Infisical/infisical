@@ -9,9 +9,6 @@ export interface AgentVaultProxyRegisterEvent {
     proxyId: string;
     name: string;
     description: string | null;
-    // Absent on events recorded before proxies had an MCP endpoint.
-    mcpEndpointEnabled?: boolean;
-    mcpPublicUrl?: string | null;
   };
 }
 
@@ -50,8 +47,6 @@ export interface AgentVaultProxyUpdateEvent {
     trafficPolicy?: string;
     allowedHosts?: string | null;
     pollInterval?: number;
-    mcpEndpointEnabled?: boolean;
-    mcpPublicUrl?: string | null;
   };
 }
 
@@ -67,6 +62,53 @@ export interface AgentVaultProxyDeleteEvent {
   type: EventType.AGENT_VAULT_PROXY_DELETE;
   metadata: {
     proxyId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayCreateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_CREATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description: string | null;
+    publicUrl: string;
+  };
+}
+
+// Only the fields the request changed, besides the ID and the name, which is the one the MCP gateway has after it.
+export interface AgentVaultMcpGatewayUpdateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description?: string | null;
+    // As stored, the canonical spelling of what was sent.
+    publicUrl?: string;
+    pollInterval?: number;
+  };
+}
+
+export interface AgentVaultMcpGatewayTokenRotateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayRevokeEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayDeleteEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_DELETE;
+  metadata: {
+    mcpGatewayId: string;
     name: string;
   };
 }
@@ -668,15 +710,15 @@ export interface AgentVaultSessionMintEvent {
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
     onBehalfOfUserEmail?: string;
-    // How the session was created: "token" when minted, "app" when an app signed in through a proxy's MCP endpoint.
+    // How the session was created: "token" when minted, "app" when an app signed in through an MCP gateway.
     // Absent on events recorded before app sessions existed, which were all minted.
     source?: string;
     // The app an "app" session was signed in from. host is the client ID's host, null for an OAuth application
     // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
     // when it recognises none.
     client?: TAgentVaultSessionClientAudit;
-    // The proxy whose MCP endpoint the app signed in to, and that endpoint's public address.
-    proxyName?: string;
+    // The MCP gateway the app signed in to, and its public address.
+    mcpGatewayName?: string;
     publicUrl?: string;
   };
 }
@@ -798,6 +840,11 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultProxyUpdateEvent
   | AgentVaultProxyRevokeEvent
   | AgentVaultProxyDeleteEvent
+  | AgentVaultMcpGatewayCreateEvent
+  | AgentVaultMcpGatewayUpdateEvent
+  | AgentVaultMcpGatewayTokenRotateEvent
+  | AgentVaultMcpGatewayRevokeEvent
+  | AgentVaultMcpGatewayDeleteEvent
   | AgentVaultSessionLogSettingsUpdateEvent
   | AgentVaultAccessBundleCreateEvent
   | AgentVaultAccessBundleUpdateEvent

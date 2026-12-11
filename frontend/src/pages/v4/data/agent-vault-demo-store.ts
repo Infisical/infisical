@@ -2,6 +2,7 @@ import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agent
 import type {
   TAgentVaultAccessBundleListItem,
   TAgentVaultHook,
+  TAgentVaultMcpGateway,
   TAgentVaultMember,
   TAgentVaultProxy,
   TAgentVaultService,
@@ -39,6 +40,7 @@ export type TDemoProject = {
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
+  mcpGateways: TAgentVaultMcpGateway[];
   sessions: TAgentVaultSession[];
 };
 
@@ -51,6 +53,7 @@ const EMPTY_PROJECT: TDemoProject = {
   variables: [],
   skills: [],
   proxies: [],
+  mcpGateways: [],
   sessions: []
 };
 

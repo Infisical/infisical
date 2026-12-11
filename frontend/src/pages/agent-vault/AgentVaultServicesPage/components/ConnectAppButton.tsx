@@ -27,18 +27,18 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
-import { useListAgentVaultProxies } from "@app/hooks/api/agentVault";
+import { useListAgentVaultMcpGateways } from "@app/hooks/api/agentVault";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
-// One page of proxies covers any real project; the list is filtered on the server.
-const MAX_PROXIES = 20;
+// One page covers any real project: the server caps MCP gateways per project below this.
+const MAX_MCP_GATEWAYS = 20;
 
 const Mono = ({ children }: { children: ReactNode }) => (
   <code className="font-mono text-xs text-foreground">{children}</code>
 );
 
-// The project's proxies with the MCP endpoint on, for whoever can see proxies. One that has never connected can't answer
-// yet, so its URL isn't offered.
+// The project's MCP gateways, for whoever can see proxies. One that has never connected can't answer yet, so its URL
+// isn't offered.
 export const useAgentVaultMcpEndpoints = () => {
   const { projectId } = useProject();
   const { permission } = useProjectPermission();
@@ -51,20 +51,20 @@ export const useAgentVaultMcpEndpoints = () => {
     ProjectPermissionSub.AgentVaultProxies
   );
 
-  const { data, isPending, isError } = useListAgentVaultProxies(
+  const { data, isPending, isError } = useListAgentVaultMcpGateways(
     projectId,
-    { mcpEndpointEnabled: true, orderBy: "name", orderDirection: "asc", limit: MAX_PROXIES },
+    { orderBy: "name", orderDirection: "asc", limit: MAX_MCP_GATEWAYS },
     { enabled: canReadProxies }
   );
-  const proxies = data?.proxies ?? [];
-  const endpoints = proxies.flatMap((proxy) =>
-    proxy.mcpEndpoint && proxy.heartbeat
-      ? [{ id: proxy.id, name: proxy.name, url: proxy.mcpEndpoint.url }]
+  const mcpGateways = data?.mcpGateways ?? [];
+  const endpoints = mcpGateways.flatMap((mcpGateway) =>
+    mcpGateway.heartbeat
+      ? [{ id: mcpGateway.id, name: mcpGateway.name, url: mcpGateway.mcpUrl }]
       : []
   );
-  const neverConnectedNames = proxies
-    .filter((proxy) => proxy.mcpEndpoint && !proxy.heartbeat)
-    .map((proxy) => proxy.name);
+  const neverConnectedNames = mcpGateways
+    .filter((mcpGateway) => !mcpGateway.heartbeat)
+    .map((mcpGateway) => mcpGateway.name);
   return {
     endpoints,
     neverConnectedNames,
@@ -79,7 +79,7 @@ type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 const notConnectedText = (names: string[]) =>
   `${names.length === 1 ? `${names[0]} hasn't` : `${names.join(", ")} haven't`} connected yet.`;
 
-// Members see it once a proxy can take app sign-ins. Admins always do, so they can find out how to turn it on.
+// Members see it once an MCP gateway can take app sign-ins. Admins always do, so they can find out how to set one up.
 export const ConnectAppButton = ({
   endpoints,
   neverConnectedNames,
@@ -109,17 +109,17 @@ export const ConnectAppButton = ({
               <DocumentationLinkBadge href={AgentVaultDocsUrls.appsGuide} />
             </DialogTitle>
             <DialogDescription>
-              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the
-              proxy.
+              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the MCP
+              gateway.
             </DialogDescription>
           </DialogHeader>
           {selected ? (
             <div className="flex flex-col gap-4">
               {endpoints.length > 1 && (
                 <Field>
-                  <FieldLabel htmlFor="connect-app-proxy">Proxy</FieldLabel>
+                  <FieldLabel htmlFor="connect-app-mcp-gateway">MCP Gateway</FieldLabel>
                   <Select value={selected.id} onValueChange={setSelectedId}>
-                    <SelectTrigger id="connect-app-proxy" className="w-full">
+                    <SelectTrigger id="connect-app-mcp-gateway" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent position="popper">
@@ -151,11 +151,11 @@ export const ConnectAppButton = ({
               {neverConnectedNames.length ? (
                 <>
                   {notConnectedText(neverConnectedNames)} Start{" "}
-                  {neverConnectedNames.length === 1 ? "it" : "them"} with <Mono>--mcp-port</Mono> so
-                  members can connect apps.
+                  {neverConnectedNames.length === 1 ? "it" : "them"} with{" "}
+                  <Mono>infisical agent-vault mcp-gateway</Mono> so members can connect apps.
                 </>
               ) : (
-                "Turn on a proxy's MCP endpoint in Proxies so members can connect apps."
+                "Create an MCP gateway in MCP Gateways so members can connect apps."
               )}
             </p>
           )}

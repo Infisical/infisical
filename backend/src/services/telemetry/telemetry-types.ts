@@ -2313,7 +2313,7 @@ export type TAgentVaultSessionCreatedEvent = {
     metadataCount: number;
     ttlSeconds: number | null;
     isOnBehalfOfUser: boolean;
-    // "token" when minted, "app" when an app signed in through a proxy's MCP endpoint.
+    // "token" when minted, "app" when an app signed in through an MCP gateway.
     source: string;
     // For an "app" session, the recognised app ("claude", "chatgpt", ...) or "other". Null when minted.
     clientKey: string | null;
@@ -2340,7 +2340,6 @@ export type TAgentVaultProxyRegisteredEvent = {
     proxyId: string;
     trafficPolicy: AgentVaultTrafficPolicy;
     allowedHostCount: number;
-    mcpEndpointEnabled: boolean;
   };
 };
 
@@ -2350,7 +2349,6 @@ export type TAgentVaultProxyUpdatedEvent = {
     proxyId: string;
     trafficPolicy: AgentVaultTrafficPolicy;
     allowedHostCount: number;
-    mcpEndpointEnabled: boolean;
   };
 };
 
@@ -2367,6 +2365,31 @@ export type TAgentVaultProxyAccessRevokedEvent = {
 export type TAgentVaultProxyTokenRotatedEvent = {
   event: PostHogEventTypes.AgentVaultProxyTokenRotated;
   properties: TAgentVaultEventBase & { proxyId: string };
+};
+
+export type TAgentVaultMcpGatewayCreatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayCreated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayUpdatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayUpdated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string; publicUrlChanged: boolean };
+};
+
+export type TAgentVaultMcpGatewayDeletedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayDeleted;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayAccessRevokedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayAccessRevoked;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
+};
+
+export type TAgentVaultMcpGatewayTokenRotatedEvent = {
+  event: PostHogEventTypes.AgentVaultMcpGatewayTokenRotated;
+  properties: TAgentVaultEventBase & { mcpGatewayId: string };
 };
 
 // Sent per upload link a proxy is given, and aggregated (POSTHOG_AGGREGATED_EVENTS), so bytes and records sum per org.
@@ -2460,6 +2483,11 @@ export type TAgentVaultPostHogEvent =
   | TAgentVaultProxyDeletedEvent
   | TAgentVaultProxyAccessRevokedEvent
   | TAgentVaultProxyTokenRotatedEvent
+  | TAgentVaultMcpGatewayCreatedEvent
+  | TAgentVaultMcpGatewayUpdatedEvent
+  | TAgentVaultMcpGatewayDeletedEvent
+  | TAgentVaultMcpGatewayAccessRevokedEvent
+  | TAgentVaultMcpGatewayTokenRotatedEvent
   | TAgentVaultSessionLogChunkAcceptedEvent
   | TAgentVaultProductMemberAddedEvent
   | TAgentVaultProductMemberUpdatedEvent

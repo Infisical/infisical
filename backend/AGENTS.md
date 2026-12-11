@@ -480,7 +480,7 @@ product's scopes, so a connection only lists the tools of products it was grante
 `registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
 `assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
 
-**Resources products serve.** A product can serve its own OAuth resource (Agent Vault's proxy MCP endpoint) through
+**Resources products serve.** A product can serve its own OAuth resource (Agent Vault's MCP gateways) through
 `oauthResourceProviders` (`oauth-resource-provider-types.ts`), filled in by reference in `server/routes/index.ts` after
 the product's services are built. Core's `/authorize` and consent page serve only Infisical's MCP server and refuse any
 other resource; a product publishes its own authorization server entry (RFC 8414 metadata and its own `/authorize`,
@@ -491,7 +491,7 @@ URL, and `inject-identity.ts` refuses them everywhere. `verifyResourceAccessToke
 applies the org's sign-in policy to the token's user, because the product's request authenticates as something else (a
 proxy). Refresh reads the authorization row only for a token that carries the claim or whose `aud` isn't Infisical's MCP
 server, so core's own tokens refresh as before, and asks the provider's `checkRefresh`: a refusal deletes the sign-in, a
-thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP endpoint") before touching
+thrown error fails only that refresh. Read `src/ee/services/agent-vault/AGENTS.md` ("MCP gateways") before touching
 Agent Vault's side.
 
 **Recording connections.** Every MCP grant records the session's organization, client name, scopes and resource in

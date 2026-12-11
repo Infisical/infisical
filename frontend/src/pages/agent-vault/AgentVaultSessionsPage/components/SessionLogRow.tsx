@@ -288,9 +288,12 @@ const NativeDetailPanel = ({ native }: { native: TAgentVaultSessionLogNativeDeta
   </div>
 );
 
-// How the request reached the proxy, when not through the forward proxy. A value this frontend doesn't know yet is
-// shown as the proxy wrote it.
-const VIA_LABELS: Record<string, string> = { "mcp-endpoint": "MCP endpoint" };
+// How the request arrived, when not through the forward proxy. Logs written before MCP gateways split from proxies say
+// "mcp-endpoint". A value this frontend doesn't know yet is shown as written.
+const VIA_LABELS: Record<string, string> = {
+  "mcp-gateway": "MCP gateway",
+  "mcp-endpoint": "MCP gateway"
+};
 
 const viaText = (record: TAgentVaultSessionLogRecord) => {
   if (!record.via) return null;
@@ -300,8 +303,8 @@ const viaText = (record: TAgentVaultSessionLogRecord) => {
 const clientText = ({ client }: TAgentVaultSessionLogRecord) =>
   client ? `From ${mcpAppLabel(client)}` : null;
 
-// Every row leads with one, so the requests line up whatever their type. A request an app made through a proxy's
-// MCP endpoint also says so, and which app, on hover: every row of such a session is the same, so it isn't repeated
+// Every row leads with one, so the requests line up whatever their type. A request an app made through an MCP
+// gateway also says so, and which app, on hover: every row of such a session is the same, so it isn't repeated
 // in the row itself.
 const RequestTypeIcon = ({ record }: { record: TAgentVaultSessionLogRecord }) => {
   const native = sessionLogNativeMeta(record);

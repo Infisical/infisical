@@ -8,6 +8,7 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { TAgentVaultOauthAuthorization } from "../agent-vault-oauth/agent-vault-oauth-types";
+import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
 
 type TResolverDeps = {
   db: Knex;
@@ -94,8 +95,15 @@ export const agentVaultProjectResolverFactory = ({ db, keyStore, projectPermissi
     }
   };
 
-  const resolveFromRow = async (table: TRowTable, ctx: TActorContext, id: string) => {
-    const notFound = () => new NotFoundError({ message: ROW_NOT_FOUND[table](id) });
+  // Proxies and MCP gateways share a table, and each route reaches only its own type.
+  const resolveFromRow = async (table: TRowTable, ctx: TActorContext, id: string, proxyType?: AgentVaultProxyType) => {
+    const notFound = () =>
+      new NotFoundError({
+        message:
+          proxyType === AgentVaultProxyType.McpGateway
+            ? `MCP gateway with ID '${id}' not found`
+            : ROW_NOT_FOUND[table](id)
+      });
     const query = db(table)
       .join(TableName.Project, `${table}.projectId`, `${TableName.Project}.id`)
       .where(`${table}.id`, id);
@@ -103,6 +111,7 @@ export const agentVaultProjectResolverFactory = ({ db, keyStore, projectPermissi
     if (table === TableName.AgentVaultService || table === TableName.AgentVaultSkill) {
       void query.whereNull(`${table}.sessionId`);
     }
+    if (proxyType) void query.where(`${table}.type`, proxyType);
     const row = (await query
       .where(`${TableName.Project}.orgId`, ctx.org.id)
       .where(`${TableName.Project}.type`, ProjectType.AgentVault)
@@ -142,7 +151,10 @@ export const agentVaultProjectResolverFactory = ({ db, keyStore, projectPermissi
     resolveFromService: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultService, ctx, id),
     resolveFromSkill: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultSkill, ctx, id),
     resolveFromHook: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultHook, ctx, id),
-    resolveFromProxy: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultProxy, ctx, id),
+    resolveFromProxy: (ctx: TActorContext, id: string) =>
+      resolveFromRow(TableName.AgentVaultProxy, ctx, id, AgentVaultProxyType.Proxy),
+    resolveFromMcpGateway: (ctx: TActorContext, id: string) =>
+      resolveFromRow(TableName.AgentVaultProxy, ctx, id, AgentVaultProxyType.McpGateway),
     resolveFromSession: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultSession, ctx, id),
     resolveFromVariable: (ctx: TActorContext, id: string) => resolveFromRow(TableName.AgentVaultVariable, ctx, id),
     resolveFromAuthorization

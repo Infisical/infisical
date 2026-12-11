@@ -16,6 +16,7 @@ import {
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthStatus,
+  AgentVaultProxyType,
   AgentVaultServiceType,
   AgentVaultSessionSource,
   AgentVaultTrafficPolicy
@@ -45,7 +46,7 @@ const ProxyConfigSchema = z.object({
     .describe(AGENT_VAULT.PROXY.trafficPolicyProxy),
   allowedHosts: z.string().nullable().describe(AGENT_VAULT.PROXY.allowedHosts),
   pollInterval: z.number().describe(AGENT_VAULT.PROXY.pollInterval),
-  // Null while the endpoint is off. A proxy that predates the MCP endpoint ignores it.
+  // Set only for an MCP gateway. A proxy that predates MCP gateways ignores it.
   mcp: z
     .object({
       enabled: z.boolean(),
@@ -65,8 +66,8 @@ const RootCaSchema = z
 
 const SESSION_HEADER = "x-infisical-agent-session";
 
-// Resolve, credential refresh and missing scopes name the session either way: by its agv_ token, or, from the proxy's
-// MCP endpoint, by the access token an app signed in for (never an agv_ token, which the endpoint refuses).
+// Resolve, credential refresh and missing scopes name the session either way: a proxy by its agv_ token, an MCP gateway
+// by the access token an app signed in for. Each is refused from the other kind with a 403 AgentVaultProxyTypeMismatch.
 const SessionSelectorHeaderSchema = z
   .object({
     [SESSION_HEADER]: z
@@ -129,7 +130,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       hide: true,
       operationId: "bootstrapAgentVaultProxy",
       description:
-        "Start a proxy: returns its identity, settings and, unless it serves its own, the certificate authority",
+        "Start a proxy or MCP gateway: returns its identity, type, settings and, for a proxy that doesn't serve its own, the certificate authority",
       tags: [ApiDocsTags.AgentVaultProxies],
       body: z.object({
         servedCaCertificate: z
@@ -144,8 +145,9 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
         200: z.object({
           proxyId: z.string().uuid().describe(AGENT_VAULT.PROXY.proxyId),
           name: z.string().describe(AGENT_VAULT.PROXY.name),
+          type: z.nativeEnum(AgentVaultProxyType).describe(AGENT_VAULT.PROXY.type),
           config: ProxyConfigSchema,
-          rootCa: RootCaSchema.optional()
+          rootCa: RootCaSchema.nullable().optional()
         })
       }
     },
@@ -293,7 +295,7 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
               memberProvided: z.boolean(),
               // The bundle the service came from. Null for a service sent with the session.
               accessBundleId: z.string().uuid().nullable(),
-              // Where an MCP service's server is, for the proxy's MCP endpoint. Null for every other type.
+              // Where an MCP service's server is, for an MCP gateway. Null for every other type.
               mcp: z
                 .object({ serverUrl: z.string(), transport: z.nativeEnum(AgentVaultMcpTransport) })
                 .nullable()

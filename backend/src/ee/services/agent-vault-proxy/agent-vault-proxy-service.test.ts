@@ -27,6 +27,10 @@ vi.mock("@app/lib/logger", () => ({
 vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
   isDefaultStorageConfigured: () => false
 }));
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
+}));
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
@@ -105,6 +109,7 @@ const setup = (
       throw new UnauthorizedError({ message: "no tokens in this test" });
     }) as (...args: unknown[]) => Promise<unknown>,
     proxy = {
+      type: "proxy",
       projectId: PROJECT_ID,
       orgId: "org-1",
       pollInterval: 60,
@@ -130,14 +135,16 @@ const setup = (
     licenseService?: FakeLicenseService;
     metadata?: Record<string, string>;
     proxy?: {
+      id?: string;
+      type: string;
+      tokenVersion?: number;
       projectId: string;
       orgId: string;
       pollInterval: number;
       name: string;
       trafficPolicy: string;
       allowedHosts?: string | null;
-      mcpEndpointEnabled?: boolean;
-      mcpPublicUrl?: string | null;
+      publicUrl?: string | null;
     };
   } = {}
 ) => {
@@ -543,12 +550,33 @@ describe("the services list a session's agent reads", () => {
     expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
   });
 
-  test("leaves the proxy out when it belongs to another project, or none named itself", async () => {
+  test("leaves the proxy out when it belongs to another project, is an MCP gateway, or none named itself", async () => {
     const elsewhere = setup(noRefresh, [serviceRow()], [], {
-      proxy: { projectId: "other-project", orgId: "org-1", pollInterval: 60, name: "theirs", trafficPolicy: "any-host" }
+      proxy: {
+        type: "proxy",
+        projectId: "other-project",
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "theirs",
+        trafficPolicy: "any-host"
+      }
     });
     const named = await elsewhere.service.getSessionServices({ sessionToken: "token", proxyId: "proxy-2" });
     expect(named.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
+
+    const gateway = setup(noRefresh, [serviceRow()], [], {
+      proxy: {
+        type: "mcp-gateway",
+        projectId: PROJECT_ID,
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "apps",
+        trafficPolicy: "any-host",
+        publicUrl: "https://mcp.example.com"
+      }
+    });
+    const fromGateway = await gateway.service.getSessionServices({ sessionToken: "token", proxyId: "gateway-1" });
+    expect(fromGateway.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
 
     const direct = await setup(noRefresh, [serviceRow()]).service.getSessionServices({ sessionToken: "token" });
     expect(direct.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
@@ -557,6 +585,7 @@ describe("the services list a session's agent reads", () => {
   test("names the exception hosts of a service-hosts proxy that asked", async () => {
     const { service } = setup(noRefresh, [serviceRow()], [], {
       proxy: {
+        type: "proxy",
         projectId: PROJECT_ID,
         orgId: "org-1",
         pollInterval: 60,
@@ -1580,18 +1609,18 @@ describe("OAuth variables on resolve", () => {
   });
 });
 
-describe("resolve at the MCP endpoint", () => {
+describe("resolve at an MCP gateway", () => {
   const PUBLIC_URL = "https://mcp.example.com";
   const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
   const TOKEN_EXPIRES_AT = new Date(Date.now() + 3600_000);
-  const mcpProxy = (overrides: { mcpEndpointEnabled?: boolean; projectId?: string } = {}) => ({
+  const mcpProxy = (overrides: { projectId?: string } = {}) => ({
+    type: "mcp-gateway",
     projectId: PROJECT_ID,
     orgId: "org-1",
     pollInterval: 60,
-    name: "prod-proxy",
+    name: "apps",
     trafficPolicy: "any-host",
-    mcpEndpointEnabled: true,
-    mcpPublicUrl: PUBLIC_URL,
+    publicUrl: PUBLIC_URL,
     ...overrides
   });
   const mcpSession = {
@@ -1611,7 +1640,7 @@ describe("resolve at the MCP endpoint", () => {
   const resolveWithToken = (service: ReturnType<typeof setup>["service"]) =>
     service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", accessToken: "jwt", hasSessionLogKey: false });
 
-  test("checks the token against this proxy's URL and org, and answers with the owner's MCP services", async () => {
+  test("checks the token against this MCP gateway's URL and org, and answers with the owner's MCP services", async () => {
     const verifyResourceAccessToken = signedIn();
     const { service, findOwnerMcpServices, findResolvableServices } = setup(async () => refreshed, undefined, [], {
       proxy: mcpProxy(),
@@ -1646,15 +1675,49 @@ describe("resolve at the MCP endpoint", () => {
     expect(result.services).toEqual([]);
   });
 
-  test("an endpoint that is off is a 403 named AgentVaultMcpEndpointDisabled, before the token is checked", async () => {
+  test("a proxy's token sending an app's access token is a 403 AgentVaultProxyTypeMismatch, before the token is checked", async () => {
     const verifyResourceAccessToken = signedIn();
-    const { service } = setup(async () => refreshed, undefined, [], {
-      proxy: mcpProxy({ mcpEndpointEnabled: false }),
+    const { service, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
       session: mcpSession,
       verifyResourceAccessToken
     });
-    await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "AgentVaultMcpEndpointDisabled" });
+    const mismatch = {
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This proxy serves agents only. Apps connect through an MCP gateway."
+    };
+    await expect(resolveWithToken(service)).rejects.toMatchObject(mismatch);
+    await expect(
+      service.refreshCredential({
+        ...refreshArgs,
+        sessionToken: undefined,
+        accessToken: "jwt",
+        hostPattern: "mcp.linear.app"
+      })
+    ).rejects.toMatchObject(mismatch);
     expect(verifyResourceAccessToken).not.toHaveBeenCalled();
+    expect(refreshServiceToken).not.toHaveBeenCalled();
+  });
+
+  test("an MCP gateway's token sending an agent's session token is a 403 AgentVaultProxyTypeMismatch", async () => {
+    const { service, findResolvableServices, findSessionOnPrimary, reportMissingScopes } = setup(
+      async () => refreshed,
+      undefined,
+      [],
+      { proxy: mcpProxy() }
+    );
+    const mismatch = {
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This MCP gateway serves apps only. Agents connect through a proxy."
+    };
+    await expect(
+      service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false })
+    ).rejects.toMatchObject(mismatch);
+    await expect(
+      service.reportMissingScopes({ ...refreshArgs, hostPattern: "mcp.linear.app", requiredScopes: ["read"] })
+    ).rejects.toMatchObject(mismatch);
+    expect(findResolvableServices).not.toHaveBeenCalled();
+    expect(findSessionOnPrimary).not.toHaveBeenCalled();
+    expect(reportMissingScopes).not.toHaveBeenCalled();
   });
 
   test("a session in another project of the same org is a 401, even when the token checks out", async () => {
@@ -1740,5 +1803,31 @@ describe("resolve at the MCP endpoint", () => {
     expect(result.session.source).toBe("token");
     expect(result.session.client).toBeNull();
     expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
+  });
+});
+
+describe("bootstrap of an MCP gateway", () => {
+  test("returns its type and MCP settings, and never makes or reads a CA", async () => {
+    const { service, createCipherPairWithDataKey } = setup(async () => refreshed, undefined, [], {
+      proxy: {
+        id: "gateway-1",
+        type: "mcp-gateway",
+        tokenVersion: 1,
+        projectId: PROJECT_ID,
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "apps",
+        trafficPolicy: "any-host",
+        publicUrl: "https://mcp.example.com"
+      }
+    });
+    const started = await service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1 });
+    expect(started).toMatchObject({ proxyId: "gateway-1", name: "apps", type: "mcp-gateway", rootCa: null });
+    expect(started.config.mcp).toEqual({
+      enabled: true,
+      publicUrl: "https://mcp.example.com",
+      authorizationServer: expect.stringContaining("/api/v1/agent-vault/mcp/oauth") as string
+    });
+    expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,6 @@ import { format } from "date-fns";
 import {
   BanIcon,
   ChevronDownIcon,
-  CopyIcon,
   DownloadIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -81,7 +80,7 @@ import {
   useRevokeAgentVaultProxyAccess,
   useRotateAgentVaultProxyToken
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultProxy, TAgentVaultProxyWithToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultProxy, TAgentVaultProxyToken } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 
@@ -201,7 +200,7 @@ export const AgentVaultProxiesPage = () => {
   const [proxyToDelete, setProxyToDelete] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRevoke, setProxyToRevoke] = useState<TAgentVaultProxy | null>(null);
   const [proxyToRotate, setProxyToRotate] = useState<TAgentVaultProxy | null>(null);
-  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyWithToken | null>(null);
+  const [proxyToken, setProxyToken] = useState<TAgentVaultProxyToken | null>(null);
 
   const handleSort = (column: SortColumn, direction: "ascending" | "descending" | "none") => {
     setPage(1);
@@ -220,16 +219,6 @@ export const AgentVaultProxiesPage = () => {
       sortColumn === column && sortDirection === "descending" && "rotate-180",
       sortColumn !== column && "opacity-30"
     );
-
-  const copyMcpUrl = async (proxy: TAgentVaultProxy) => {
-    if (!proxy.mcpEndpoint) return;
-    try {
-      await navigator.clipboard.writeText(proxy.mcpEndpoint.url);
-      createNotification({ text: "MCP URL copied to clipboard", type: "success" });
-    } catch {
-      createNotification({ text: "Couldn't copy the MCP URL", type: "error" });
-    }
-  };
 
   const handleDelete = async () => {
     try {
@@ -325,7 +314,6 @@ export const AgentVaultProxiesPage = () => {
                     </HeadWithHint>
                   </TableHead>
                 )}
-                {showsSettings && <TableHead>MCP Endpoint</TableHead>}
                 <TableHead>
                   <HeadWithHint hint="Pass it to infisical agent-vault run --ca-fingerprint so the agent refuses any proxy but this one.">
                     Certificate Authority
@@ -348,7 +336,7 @@ export const AgentVaultProxiesPage = () => {
                 Array.from({ length: 3 }).map((_, index) => (
                   // eslint-disable-next-line react/no-array-index-key
                   <TableRow key={`proxy-skeleton-${index}`}>
-                    {Array.from({ length: showsSettings ? 7 : 4 }).map((__, cell) => (
+                    {Array.from({ length: showsSettings ? 6 : 4 }).map((__, cell) => (
                       // eslint-disable-next-line react/no-array-index-key
                       <TableCell key={`proxy-skeleton-${index}-${cell}`}>
                         <Skeleton className="h-4 w-full" />
@@ -380,22 +368,6 @@ export const AgentVaultProxiesPage = () => {
                     {showsSettings && (
                       <TableCell>
                         <TrafficPolicyCell proxy={proxy} />
-                      </TableCell>
-                    )}
-                    {showsSettings && (
-                      <TableCell>
-                        {proxy.mcpEndpoint ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span>On</span>
-                            </TooltipTrigger>
-                            <TooltipContent className="max-w-sm break-all">
-                              {proxy.mcpEndpoint.url}
-                            </TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          <span className="text-muted">Off</span>
-                        )}
                       </TableCell>
                     )}
                     <TableCell>
@@ -452,7 +424,7 @@ export const AgentVaultProxiesPage = () => {
                       </TableCell>
                     )}
                     <TableCell variant="action">
-                      {(hasProxyActions || proxy.mcpEndpoint) && (
+                      {hasProxyActions && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton variant="ghost" size="xs" aria-label="Open proxy actions">
@@ -460,12 +432,6 @@ export const AgentVaultProxiesPage = () => {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent sideOffset={2} align="end">
-                            {proxy.mcpEndpoint && (
-                              <DropdownMenuItem onClick={() => copyMcpUrl(proxy)}>
-                                <CopyIcon />
-                                Copy MCP URL
-                              </DropdownMenuItem>
-                            )}
                             {showsSettings && (
                               <DropdownMenuItem onClick={() => setProxyToEdit(proxy)}>
                                 <PencilIcon />

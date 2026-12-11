@@ -14,42 +14,34 @@ export type TAgentVaultProxyConfig = {
   trafficPolicy: AgentVaultTrafficPolicy.AnyHost | AgentVaultTrafficPolicy.BundleHosts;
   allowedHosts: string | null;
   pollInterval: number;
-  // Null while the MCP endpoint is off, and when Infisical has no SITE_URL to name as its authorization server.
+  // Set only for an MCP gateway, and null for one when Infisical has no SITE_URL to name as its authorization server.
   mcp: { enabled: boolean; publicUrl: string; authorizationServer: string } | null;
-};
-
-export type TAgentVaultProxyMcpSettings = {
-  mcpEndpointEnabled?: boolean;
-  mcpPublicUrl?: string | null;
 };
 
 export type TListProxiesDTO = TAgentVaultProxyScoped & {
   search?: string;
-  mcpEndpointEnabled?: boolean;
   orderBy: "name" | "createdAt";
   orderDirection: "asc" | "desc";
   limit: number;
   offset: number;
 };
 
-export type TCreateProxyDTO = TAgentVaultProxyScoped &
-  TAgentVaultProxyMcpSettings & {
-    name: string;
-    description?: string | null;
-    trafficPolicy?: AgentVaultTrafficPolicy;
-    allowedHosts?: string | null;
-    pollInterval?: number;
-  };
+export type TCreateProxyDTO = TAgentVaultProxyScoped & {
+  name: string;
+  description?: string | null;
+  trafficPolicy?: AgentVaultTrafficPolicy;
+  allowedHosts?: string | null;
+  pollInterval?: number;
+};
 
-export type TUpdateProxyDTO = TAgentVaultProxyScoped &
-  TAgentVaultProxyMcpSettings & {
-    proxyId: string;
-    name?: string;
-    description?: string | null;
-    trafficPolicy?: AgentVaultTrafficPolicy;
-    allowedHosts?: string | null;
-    pollInterval?: number;
-  };
+export type TUpdateProxyDTO = TAgentVaultProxyScoped & {
+  proxyId: string;
+  name?: string;
+  description?: string | null;
+  trafficPolicy?: AgentVaultTrafficPolicy;
+  allowedHosts?: string | null;
+  pollInterval?: number;
+};
 
 export type TProxyByIdDTO = TAgentVaultProxyScoped & { proxyId: string };
 
@@ -71,7 +63,7 @@ export type THeartbeatDTO = {
   tokenVersion: number;
 };
 
-// The session a proxy asks about: by its agv_ token, or, at the MCP endpoint, by the access token an app signed in for.
+// The session a proxy asks about by its agv_ token, or an MCP gateway by the access token an app signed in for.
 // Exactly one is set.
 export type TAgentVaultSessionSelector = {
   sessionToken?: string;
@@ -139,7 +131,7 @@ export type TResolvedService = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
-  // Where an MCP service's server is and how to talk to it, for the proxy's MCP endpoint. Null for other types.
+  // Where an MCP service's server is and how to talk to it, for an MCP gateway. Null for other types.
   mcp?: { serverUrl: string; transport: AgentVaultMcpTransport } | null;
   credential:
     | {

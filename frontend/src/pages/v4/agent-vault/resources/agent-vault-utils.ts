@@ -26,6 +26,7 @@ export const AgentVaultDocs = {
   variables: `${DOCS}/variables`,
   skills: `${DOCS}/skills`,
   proxies: `${DOCS}/proxies`,
+  mcpGateways: `${DOCS}/mcp-gateways`,
   appsGuide: `${DOCS}/guides/apps`
 } as const;
 

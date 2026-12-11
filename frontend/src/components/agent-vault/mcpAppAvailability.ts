@@ -12,11 +12,11 @@ export const MCP_APP_UNAVAILABLE_REASONS: Record<
   string
 > = {
   [AgentVaultMcpAvailability.UnsupportedTransport]:
-    "This MCP server uses the legacy HTTP+SSE transport, which the MCP endpoint doesn't support."
+    "This MCP server uses the legacy HTTP+SSE transport, which MCP gateways don't support."
 };
 
-// The same rule the approval page's list comes from: an MCP service an app can't use through a proxy's MCP
-// endpoint. Null for one it can, and for every other type, which the endpoint doesn't serve at all.
+// The same rule the approval page's list comes from: an MCP service an app can't use through an MCP gateway. Null for
+// one it can, and for every other type, which an MCP gateway doesn't serve at all.
 export const mcpAppUnavailableReason = (service: TAgentVaultService) => {
   if (service.type !== AgentVaultServiceType.Mcp) return null;
   if (service.transport === AgentVaultMcpTransport.Sse) {

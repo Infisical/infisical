@@ -13,6 +13,7 @@ export const AgentVaultDocsUrls = {
   sessions: `${AGENT_VAULT_DOCS_BASE_URL}/sessions`,
   sessionsOnBehalfOfUsers: `${AGENT_VAULT_DOCS_BASE_URL}/sessions-on-behalf-of-users`,
   proxies: `${AGENT_VAULT_DOCS_BASE_URL}/proxies`,
+  mcpGateways: `${AGENT_VAULT_DOCS_BASE_URL}/mcp-gateways`,
   modalGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/modal`,
   daytonaGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/daytona`,
   e2bGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/e2b`,

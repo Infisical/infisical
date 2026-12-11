@@ -138,7 +138,7 @@ type Props = {
   isPending?: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty project.
   onRetryLoad?: () => void;
-  // Set once a proxy serves an MCP endpoint, so the MCP services apps can't use through it say so.
+  // Set once an MCP gateway has connected, so the MCP services apps can't use through it say so.
   marksAppAvailability?: boolean;
 };
 

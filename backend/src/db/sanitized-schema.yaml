@@ -82,7 +82,7 @@ tables:
       - heartbeatTTL
       - pollInterval
       - trafficPolicy
-      - mcpEndpointEnabled
+      - type
       - createdAt
       - updatedAt
 

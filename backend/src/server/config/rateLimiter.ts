@@ -166,12 +166,11 @@ export const agentVaultResolveLimit: RateLimitOptions = {
   keyGenerator: (req) => agentVaultProxyKey(req, "resolve")
 };
 
-// The header a proxy's MCP endpoint sends instead of a session token, naming the app's access token.
+// The header an MCP gateway sends instead of a session token, naming the app's access token.
 export const AGENT_VAULT_ACCESS_TOKEN_HEADER = "x-infisical-agent-vault-access-token";
 
-// The proxy calls made for its MCP endpoint get their own bucket per proxy. Anyone on the internet can make a proxy's
-// MCP endpoint send tokens here, so a flood of them must not starve the proxy's agent sessions. Requests with a session
-// token keep the limiter they had.
+// Calls an MCP gateway makes for apps get their own bucket per gateway, sized for them: anyone on the internet can make a
+// gateway send tokens here. Requests with a session token keep the limiter they had.
 const withAgentVaultMcpEndpointBucket = (base: RateLimitOptions, name: string, mcpMax: number): RateLimitOptions => {
   const isMcpEndpointCall = (req: TRateLimitRequest) => Boolean(req.headers[AGENT_VAULT_ACCESS_TOKEN_HEADER]);
   return {

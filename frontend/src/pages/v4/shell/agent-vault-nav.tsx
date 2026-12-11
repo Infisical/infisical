@@ -94,6 +94,7 @@ export const useAgentVaultNav = (
               ["global-variables", canReadGlobalVariables],
               ["hooks", canManageHooks],
               ["proxies", canManageProxies],
+              ["mcp-gateways", canManageProxies],
               ["access", canReadAccess],
               ["audit", canReadAudit],
               ["settings", canReadSettings]

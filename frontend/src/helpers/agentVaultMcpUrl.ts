@@ -14,7 +14,7 @@ export const MCP_PUBLIC_URL_HOST_ERROR =
   "Enter a public URL with a plain host name, such as https://mcp.acme.com.";
 
 // The origin the server would store, or an error message when the value can't be one. Only the shape is checked here:
-// the server refuses Infisical's own address and a URL another proxy uses.
+// the server refuses Infisical's own address and a URL another MCP gateway uses.
 export const parseMcpPublicUrl = (
   value: string
 ): { origin: string; error?: never } | { origin?: never; error: string } => {

@@ -41,7 +41,7 @@ export enum OauthDelegationMode {
 // instance's address.
 export enum OauthAuthorizationResource {
   Mcp = "mcp",
-  // An Agent Vault proxy's MCP endpoint. The token's `aud` is that proxy's URL, so the word alone doesn't say which one.
+  // An Agent Vault MCP gateway. The token's `aud` is that gateway's URL, so the word alone doesn't say which one.
   AgentVaultMcp = "agent-vault-mcp"
 }
 

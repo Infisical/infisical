@@ -17,6 +17,7 @@ import {
   fetchAgentVaultOauthAuthorization,
   fetchAgentVaultProxyCa,
   fetchAgentVaultSkillVersion,
+  type TAgentVaultMcpGatewayList,
   type TAgentVaultProxyList
 } from "@app/hooks/api/agentVault/queries";
 import type {
@@ -29,6 +30,8 @@ import type {
   TAgentVaultGrantedMember,
   TAgentVaultHook,
   TAgentVaultHookPage,
+  TAgentVaultMcpGateway,
+  TAgentVaultMcpGatewayWithToken,
   TAgentVaultMcpTool,
   TAgentVaultMember,
   TAgentVaultMemberWriteResult,
@@ -48,6 +51,7 @@ import type {
   TAgentVaultVariable,
   TCreateAgentVaultAccessBundleDTO,
   TCreateAgentVaultHookDTO,
+  TCreateAgentVaultMcpGatewayDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSkillDTO,
@@ -55,6 +59,7 @@ import type {
   TDeleteAgentVaultPersonalValuesDTO,
   TListAgentVaultAccessBundlesDTO,
   TListAgentVaultHooksDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TListAgentVaultMcpToolsDTO,
   TListAgentVaultMembersDTO,
   TListAgentVaultProxiesDTO,
@@ -64,6 +69,7 @@ import type {
   TSetAgentVaultPersonalValuesDTO,
   TUpdateAgentVaultAccessBundleDTO,
   TUpdateAgentVaultHookDTO,
+  TUpdateAgentVaultMcpGatewayDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSkillDTO,
@@ -292,6 +298,28 @@ const useListAgentVaultProxies = (
       const { data } = await apiRequest.get<TAgentVaultProxyList>("/api/v1/agent-vault/proxies", {
         params: { ...params, projectId }
       });
+      return data;
+    }
+  });
+};
+
+const useListAgentVaultMcpGateways = (
+  projectId: string,
+  params: TListAgentVaultMcpGatewaysDTO = {},
+  options?: Omit<UseQueryOptions<TAgentVaultMcpGatewayList>, "queryKey" | "queryFn">
+) => {
+  const orgId = useOrgId();
+
+  return useQuery({
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousInProject(projectId),
+    ...options,
+    queryKey: agentVaultKeys.mcpGatewayList(orgId, projectId, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TAgentVaultMcpGatewayList>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { params: { ...params, projectId } }
+      );
       return data;
     }
   });
@@ -889,6 +917,80 @@ const useRevokeAgentVaultProxyAccess = (projectId: string) => {
   });
 };
 
+const useInvalidateMcpGateways = (projectId: string) => {
+  const orgId = useOrgId();
+  const queryClient = useQueryClient();
+  return () =>
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.mcpGateways(orgId, projectId) });
+};
+
+const useCreateAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (params: TCreateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { ...params, projectId }
+      );
+      return data;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useUpdateAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async ({ mcpGatewayId, ...params }: TUpdateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.patch<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`,
+        params
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useDeleteAgentVaultMcpGateway = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.delete<{
+        mcpGateway: { id: string; name: string };
+      }>(`/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`);
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useRotateAgentVaultMcpGatewayToken = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGatewayToken: string }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/token-auth/mcp-gateway-token`
+      );
+      return data;
+    },
+    onSuccess: invalidate
+  });
+};
+
+const useRevokeAgentVaultMcpGatewayAccess = (projectId: string) => {
+  const invalidate = useInvalidateMcpGateways(projectId);
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/revoke`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: invalidate
+  });
+};
+
 // A rename changes the keys each service's variableReferences, and each personal value's, reports, so those refresh
 // too.
 const invalidateVariables = (
@@ -1312,5 +1414,12 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useDeleteProxy: useDeleteAgentVaultProxy,
   useRotateProxyToken: useRotateAgentVaultProxyToken,
   useRevokeProxyAccess: useRevokeAgentVaultProxyAccess,
-  useProxyCa: () => useMutation({ mutationFn: fetchAgentVaultProxyCa })
+  useProxyCa: () => useMutation({ mutationFn: fetchAgentVaultProxyCa }),
+
+  useMcpGateways: useListAgentVaultMcpGateways,
+  useCreateMcpGateway: useCreateAgentVaultMcpGateway,
+  useUpdateMcpGateway: useUpdateAgentVaultMcpGateway,
+  useDeleteMcpGateway: useDeleteAgentVaultMcpGateway,
+  useRotateMcpGatewayToken: useRotateAgentVaultMcpGatewayToken,
+  useRevokeMcpGatewayAccess: useRevokeAgentVaultMcpGatewayAccess
 };
