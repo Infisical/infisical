@@ -166,13 +166,23 @@ export const SelectionPanel = ({
   };
 
   const getDeleteModalDescription = () => {
+    const selectedEnvSlugs = new Set(
+      [...Object.values(selectedEntries.folder), ...Object.values(selectedEntries.secret)].flatMap(
+        (entries) => Object.keys(entries)
+      )
+    );
+    const scope = new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(
+      visibleEnvs.filter((env) => selectedEnvSlugs.has(env.slug)).map((env) => env.name)
+    );
+    const secrets = `${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"}`;
+    const folders = `${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"}`;
     if (selectedFolderCount > 0 && selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} and ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${secrets} and ${folders} from ${scope}.`;
     }
     if (selectedKeysCount > 0) {
-      return `Delete ${selectedKeysCount} selected secret${selectedKeysCount === 1 ? "" : "s"} across all environments.`;
+      return `Delete ${secrets} from ${scope}.`;
     }
-    return `Delete ${selectedFolderCount} selected folder${selectedFolderCount === 1 ? "" : "s"} across all environments.`;
+    return `Delete ${folders} from ${scope}.`;
   };
 
   const getDeleteModalSubTitle = () => {
