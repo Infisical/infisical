@@ -165,7 +165,7 @@ export const toGcpCasError = (error: unknown, operation: TGcpCasOperation, resou
 
   logger.warn(
     { operation, resourceName, httpStatus: status, googleStatus, googleMessage: rawGoogleMessage, code: error.code },
-    "Google Cloud CA Service request failed"
+    `Google Cloud CA Service request failed [resourceName=${resourceName}]`
   );
 
   if (!status) {
@@ -945,7 +945,9 @@ export const GcpCasCertificateAuthorityFns = ({
       }
 
       await saveCertificateName();
-      logger.info(`Google Cloud CA Service already issued this certificate, reading it back [${certificateName}]`);
+      logger.info(
+        `Google Cloud CA Service already issued this certificate, reading it back [certificateName=${certificateName}]`
+      );
       return readIssuedCertificate(accessToken, certificateName);
     }
 
