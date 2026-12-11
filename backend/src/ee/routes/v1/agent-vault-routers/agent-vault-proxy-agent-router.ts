@@ -139,7 +139,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
           .min(1)
           .max(16384)
           .optional()
-          .describe(AGENT_VAULT.PROXY.servedCaCertificate)
+          .describe(AGENT_VAULT.PROXY.servedCaCertificate),
+        type: z.nativeEnum(AgentVaultProxyType).optional().describe(AGENT_VAULT.PROXY.bootstrapType)
       }),
       response: {
         200: z.object({
@@ -159,7 +160,8 @@ export const registerAgentVaultProxyAgentRouter = async (server: FastifyZodProvi
       return server.services.agentVaultProxy.bootstrap({
         proxyId: req.actor.id,
         tokenVersion: req.auth.token.tokenVersion,
-        servedCaCertificate: req.body.servedCaCertificate
+        servedCaCertificate: req.body.servedCaCertificate,
+        type: req.body.type
       });
     }
   });

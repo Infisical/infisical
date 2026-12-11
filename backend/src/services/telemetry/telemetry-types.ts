@@ -384,6 +384,8 @@ export type TTelemetryInstanceStatsEvent = {
     proxiedServicesUsedLast7Days: number;
     agentVaultProxies: number;
     activeAgentVaultProxies: number;
+    agentVaultMcpGateways: number;
+    activeAgentVaultMcpGateways: number;
     agentVaultAccessBundles: number;
     agentVaultServices: number;
     integrationBreakdown: Record<string, number>;

@@ -252,8 +252,10 @@ export const agentVaultMcpGatewayServiceFactory = ({
     };
   };
 
-  // Changing the public URL or deleting the gateway reaps nothing: tokens issued for the old URL fail their `aud` check
-  // at once, and each app's next refresh is refused (checkRefresh), which ends its sign-in.
+  // Changing the public URL or deleting the gateway reaps nothing. An app's tokens are bound to the URL and the project,
+  // not to the gateway: no gateway serving the old URL means nothing accepts them, and each app's next refresh is
+  // refused (checkRefresh), which ends its sign-in. A URL reused for a new gateway in the same project picks back up
+  // every app sign-in that hasn't ended yet.
   const updateMcpGateway = async ({
     projectId,
     ctx,

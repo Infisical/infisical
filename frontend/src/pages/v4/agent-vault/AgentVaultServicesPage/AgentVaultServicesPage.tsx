@@ -206,7 +206,7 @@ const Services = ({
               </Button>
             ) : (
               <>
-                <ConnectAppButton {...mcpEndpoints} />
+                <ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />
                 <CreateSessionButton
                   orgId={orgId}
                   projectId={projectId}

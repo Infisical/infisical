@@ -218,6 +218,10 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
         setError("publicUrl", { message });
         return;
       }
+      if (/name/i.test(message)) {
+        setError("name", { message });
+        return;
+      }
       setFormError(message);
     }
   };
@@ -322,7 +326,7 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
                       isError={Boolean(fieldState.error)}
                     />
                     <FieldDescription>
-                      The address apps connect to, such as https://mcp.acme.com.
+                      Only the address, with no path. Apps connect at this address plus /mcp.
                     </FieldDescription>
                     <FieldError>{fieldState.error?.message}</FieldError>
                   </FieldContent>
@@ -367,9 +371,10 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Change MCP URL?</AlertDialogTitle>
+              <AlertDialogTitle>Change Public URL?</AlertDialogTitle>
               <AlertDialogDescription>
-                Apps connected through the old URL stop working.
+                Apps connected through the old URL stop working. Point the new address at the MCP
+                gateway, then members add the new MCP URL to their apps.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

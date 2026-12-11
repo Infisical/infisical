@@ -969,7 +969,7 @@ const useRotateAgentVaultMcpGatewayToken = (projectId: string) => {
   const invalidate = useInvalidateMcpGateways(projectId);
   return useMutation({
     mutationFn: async (mcpGatewayId: string) => {
-      const { data } = await apiRequest.post<{ mcpGatewayToken: string }>(
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
         `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/token-auth/mcp-gateway-token`
       );
       return data;

@@ -240,11 +240,10 @@ const upstreamOf = (record: TAgentVaultSessionLogRecord) =>
 const hostLabelOf = (record: TAgentVaultSessionLogRecord) =>
   isNativeSessionLogRecord(record) && record.service ? record.service : record.host;
 
-// How the request arrived, when not through the forward proxy. Logs written before MCP gateways split from proxies say
-// "mcp-endpoint". A value this frontend doesn't know yet is shown as written.
+// How the request arrived, when not through the forward proxy. A value this frontend doesn't know yet is shown as
+// written.
 const VIA_LABELS: Record<string, string> = {
-  "mcp-gateway": "MCP gateway",
-  "mcp-endpoint": "MCP gateway"
+  "mcp-gateway": "MCP gateway"
 };
 
 // A request an app made through an MCP gateway says so, and which app, on hover: every row of such a session

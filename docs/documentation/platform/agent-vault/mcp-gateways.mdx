@@ -56,6 +56,8 @@ The MCP gateway listens on port `17324`. Your reverse proxy, load balancer, or t
 | `--tls-enabled` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED` | Serves TLS on the port (default `true`). Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator |
 | `--mcp-gateway-token` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN` | The MCP gateway's token. Prefer the environment variable, which keeps the token off the command line |
 
+For the MCP gateway's other flags, such as the data directory and logging, check out the [`agent-vault mcp-gateway` CLI reference](/cli/reference#agent-vault-mcp-gateway).
+
 The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file.
 
 The MCP gateway starts only if you pass `--tls-cert` and `--tls-key`, or `--tls-enabled=false`. If the port listens on an address other than loopback without TLS, the MCP gateway logs a warning, because apps send members' sign-in tokens to it.
@@ -67,7 +69,9 @@ You can run an MCP gateway and a proxy on the same host. Each one needs its own 
 To change these settings, select **Edit Settings** on the MCP gateway's menu on the **MCP Gateways** page:
 
 - **Public URL:** the address that apps reach the MCP gateway at
-- **Poll interval:** how often the MCP gateway refreshes its settings from Infisical, in seconds (default `60`)
+- **Poll interval:** under **Advanced Options**, how often the MCP gateway refreshes its settings from Infisical, in seconds (default `60`)
+
+To revoke an MCP gateway's access or delete it, select **Revoke Access** or **Delete** on its menu on the **MCP Gateways** page.
 
 These changes affect apps that members already connected:
 
@@ -77,7 +81,7 @@ These changes affect apps that members already connected:
 
 ### Rotate the token
 
-Select **Rotate Token** on the MCP gateway's menu, then restart the MCP gateway with the new token. The old token stops working right away.
+Select **Rotate MCP Gateway Token** on the MCP gateway's menu, then restart the MCP gateway with the new token. The old token stops working right away.
 
 ## Services apps can use
 
@@ -113,6 +117,7 @@ To disconnect an app, [revoke its session](/documentation/platform/agent-vault/r
   </Accordion>
   <Accordion title="The MCP gateway won't start">
     - **"This token belongs to a proxy.":** you passed a proxy's token, so use the MCP gateway's token, or start the proxy with [`infisical agent-vault proxy`](/cli/reference#agent-vault-proxy)
+    - **"Infisical doesn't accept this MCP gateway token.":** the token was rotated or the MCP gateway's access was revoked, or `--domain` points at another Infisical instance. [Rotate the token](#rotate-the-token) and start the MCP gateway with the new one, with `--domain` set to your instance
     - **The MCP gateway asks for `--tls-cert` and `--tls-key`:** pass a certificate and key, or `--tls-enabled=false` if a TLS terminator serves TLS in front of the port
   </Accordion>
   <Accordion title="The public URL returns a 404">

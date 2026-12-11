@@ -1017,7 +1017,7 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
-  /** How the request arrived when not through the forward proxy: "mcp-gateway" (older logs say "mcp-endpoint"). */
+  /** How the request arrived when not through the forward proxy: "mcp-gateway". */
   via?: string;
   /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
   client?: TAgentVaultMcpApp;

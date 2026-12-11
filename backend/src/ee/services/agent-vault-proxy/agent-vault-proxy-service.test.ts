@@ -7,7 +7,7 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
-import { ConflictError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { ConflictError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "../agent-vault-oauth/agent-vault-oauth-service";
@@ -16,8 +16,10 @@ import { TAgentVaultInlineServiceSecretsRow } from "../agent-vault-session/agent
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
+  AgentVaultProxyType,
   AgentVaultServiceType
 } from "../agent-vault/agent-vault-enums";
+import { generateProxyRootCa } from "./agent-vault-ca-fns";
 import { agentVaultProxyServiceFactory } from "./agent-vault-proxy-service";
 import { TResolveServiceRow } from "./agent-vault-resolve-dal";
 
@@ -147,6 +149,10 @@ const setup = (
       trafficPolicy: string;
       allowedHosts?: string | null;
       publicUrl?: string | null;
+      rootCaCertificate?: string | null;
+      encryptedRootCaPrivateKey?: Buffer | null;
+      rootCaFingerprint?: string | null;
+      rootCaExpiresAt?: Date | null;
     };
   } = {}
 ) => {
@@ -184,9 +190,17 @@ const setup = (
     async () => ({ decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob }) as never
   );
   const agentVaultAccessService = agentVaultAccess(freeLimitReached);
+  const updateProxyRow = vi.fn(async () => [proxy]);
+  const storeRootCaIfMissing = vi.fn(async () => proxy);
+  const findByIdInProject = vi.fn(async () => proxy);
+  const deleteById = vi.fn(async () => proxy);
   const service = agentVaultProxyServiceFactory({
     agentVaultProxyDAL: {
       findByIdWithOrg: async () => proxy,
+      findByIdInProject,
+      deleteById,
+      update: updateProxyRow,
+      storeRootCaIfMissing,
       findCaFingerprintsByProjectId,
       recordHeartbeat
     } as never,
@@ -225,7 +239,7 @@ const setup = (
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
     identityDAL: { findById: async () => undefined as never },
-    projectPermissionService: { getProjectPermission: async () => undefined as never },
+    projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
         permission: Permission.fromRules({
@@ -280,7 +294,11 @@ const setup = (
     findSessionMetadata,
     createCipherPairWithDataKey,
     findCaFingerprintsByProjectId,
-    agentVaultAccessService
+    agentVaultAccessService,
+    updateProxyRow,
+    storeRootCaIfMissing,
+    findByIdInProject,
+    deleteById
   };
 };
 
@@ -1882,5 +1900,125 @@ describe("bootstrap of an MCP gateway", () => {
       authorizationServer: expect.stringContaining("/api/v1/agent-vault/mcp/oauth") as string
     });
     expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("bootstrap with a token run as the wrong command", () => {
+  const gatewayRow = {
+    id: "gateway-1",
+    type: "mcp-gateway",
+    tokenVersion: 1,
+    projectId: PROJECT_ID,
+    orgId: "org-1",
+    pollInterval: 60,
+    name: "apps",
+    trafficPolicy: "any-host",
+    publicUrl: "https://mcp.example.com"
+  };
+
+  const proxyRow = async () => {
+    const ca = await generateProxyRootCa();
+    return {
+      id: "proxy-1",
+      type: "proxy",
+      tokenVersion: 1,
+      projectId: PROJECT_ID,
+      orgId: "org-1",
+      pollInterval: 60,
+      name: "prod-proxy",
+      trafficPolicy: "bundle-hosts",
+      rootCaCertificate: ca.certificate,
+      encryptedRootCaPrivateKey: Buffer.from(ca.privateKey),
+      rootCaFingerprint: ca.fingerprint,
+      rootCaExpiresAt: ca.expiresAt
+    };
+  };
+
+  const expectNothingWritten = (mocks: ReturnType<typeof setup>) => {
+    expect(mocks.createCipherPairWithDataKey).not.toHaveBeenCalled();
+    expect(mocks.storeRootCaIfMissing).not.toHaveBeenCalled();
+    expect(mocks.updateProxyRow).not.toHaveBeenCalled();
+  };
+
+  test("a proxy's token run as an MCP gateway is a 403 naming the proxy command, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: await proxyRow() });
+    const started = mocks.service.bootstrap({
+      proxyId: "proxy-1",
+      tokenVersion: 1,
+      type: AgentVaultProxyType.McpGateway
+    });
+    await expect(started).rejects.toBeInstanceOf(ForbiddenRequestError);
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to a proxy. Run `infisical agent-vault proxy` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  test("an MCP gateway's token run as a proxy is a 403 naming the gateway command, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+    const started = mocks.service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1, type: AgentVaultProxyType.Proxy });
+    await expect(started).rejects.toBeInstanceOf(ForbiddenRequestError);
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to an MCP gateway. Run `infisical agent-vault mcp-gateway` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  // A released CLI sends no type, but `proxy --ca-cert` sends the CA it serves.
+  test("an MCP gateway's token sent with a served CA and no type is the same 403, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+    const { certificate } = await generateProxyRootCa();
+    const started = mocks.service.bootstrap({
+      proxyId: "gateway-1",
+      tokenVersion: 1,
+      servedCaCertificate: certificate
+    });
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to an MCP gateway. Run `infisical agent-vault mcp-gateway` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  test.each([{ type: AgentVaultProxyType.Proxy }, { type: undefined }])(
+    "a proxy's token with type $type starts with its stored CA",
+    async ({ type }) => {
+      const row = await proxyRow();
+      const mocks = setup(async () => refreshed, undefined, [], { proxy: row });
+      const started = await mocks.service.bootstrap({ proxyId: "proxy-1", tokenVersion: 1, type });
+      expect(started).toMatchObject({ proxyId: "proxy-1", type: "proxy" });
+      expect(started.rootCa?.certificate).toBe(row.rootCaCertificate);
+      expect(mocks.storeRootCaIfMissing).not.toHaveBeenCalled();
+      expect(mocks.updateProxyRow).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([{ type: AgentVaultProxyType.McpGateway }, { type: undefined }])(
+    "an MCP gateway's token with type $type starts with no CA",
+    async ({ type }) => {
+      const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+      const started = await mocks.service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1, type });
+      expect(started).toMatchObject({ proxyId: "gateway-1", type: "mcp-gateway", rootCa: null });
+      expectNothingWritten(mocks);
+    }
+  );
+});
+
+describe("the proxy routes only reach proxies", () => {
+  test("a proxy is looked up with type proxy", async () => {
+    const { service, findByIdInProject, deleteById } = setup(async () => refreshed);
+    await service.deleteProxy({
+      projectId: PROJECT_ID,
+      ctx: { principal: { type: "user", id: "user-1" }, org: { id: "org-1" } } as never,
+      proxyId: "proxy-1"
+    });
+    expect(findByIdInProject).toHaveBeenCalledWith({
+      id: "proxy-1",
+      projectId: PROJECT_ID,
+      type: AgentVaultProxyType.Proxy
+    });
+    expect(deleteById).toHaveBeenCalled();
   });
 });

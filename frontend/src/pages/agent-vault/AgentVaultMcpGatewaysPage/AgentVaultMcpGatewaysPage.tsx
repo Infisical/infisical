@@ -3,7 +3,6 @@ import { format } from "date-fns";
 import {
   BanIcon,
   ChevronDownIcon,
-  CopyIcon,
   GlobeIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -39,7 +38,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
   EmptyDescription,
@@ -77,7 +75,10 @@ import {
   useRevokeAgentVaultMcpGatewayAccess,
   useRotateAgentVaultMcpGatewayToken
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultMcpGateway, TAgentVaultMcpGatewayToken } from "@app/hooks/api/agentVault/types";
+import {
+  TAgentVaultMcpGateway,
+  TAgentVaultMcpGatewayWithToken
+} from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 
@@ -133,7 +134,9 @@ export const AgentVaultMcpGatewaysPage = () => {
   const [toDelete, setToDelete] = useState<TAgentVaultMcpGateway | null>(null);
   const [toRevoke, setToRevoke] = useState<TAgentVaultMcpGateway | null>(null);
   const [toRotate, setToRotate] = useState<TAgentVaultMcpGateway | null>(null);
-  const [mcpGatewayToken, setMcpGatewayToken] = useState<TAgentVaultMcpGatewayToken | null>(null);
+  const [mcpGatewayToken, setMcpGatewayToken] = useState<TAgentVaultMcpGatewayWithToken | null>(
+    null
+  );
 
   const handleSort = (column: SortColumn, direction: "ascending" | "descending" | "none") => {
     setPage(1);
@@ -152,15 +155,6 @@ export const AgentVaultMcpGatewaysPage = () => {
       sortColumn === column && sortDirection === "descending" && "rotate-180",
       sortColumn !== column && "opacity-30"
     );
-
-  const copyMcpUrl = async (mcpGateway: TAgentVaultMcpGateway) => {
-    try {
-      await navigator.clipboard.writeText(mcpGateway.mcpUrl);
-      createNotification({ text: "MCP URL copied to clipboard", type: "success" });
-    } catch {
-      createNotification({ text: "Couldn't copy the MCP URL", type: "error" });
-    }
-  };
 
   const handleDelete = async () => {
     try {
@@ -330,54 +324,51 @@ export const AgentVaultMcpGatewaysPage = () => {
                       </TableCell>
                     )}
                     <TableCell variant="action">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <IconButton
-                            variant="ghost"
-                            size="xs"
-                            aria-label="Open MCP gateway actions"
-                          >
-                            <MoreHorizontalIcon />
-                          </IconButton>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent sideOffset={2} align="end">
-                          <DropdownMenuItem onClick={() => copyMcpUrl(mcpGateway)}>
-                            <CopyIcon />
-                            Copy MCP URL
-                          </DropdownMenuItem>
-                          {hasManageActions && <DropdownMenuSeparator />}
-                          {showsSettings && (
-                            <DropdownMenuItem onClick={() => setToEdit(mcpGateway)}>
-                              <PencilIcon />
-                              Edit Settings
-                            </DropdownMenuItem>
-                          )}
-                          {canIssueTokens && (
-                            <DropdownMenuItem onClick={() => setToRotate(mcpGateway)}>
-                              <RefreshCwIcon />
-                              Rotate Token
-                            </DropdownMenuItem>
-                          )}
-                          {canRevoke && (
-                            <DropdownMenuItem
-                              variant="danger"
-                              onClick={() => setToRevoke(mcpGateway)}
+                      {hasManageActions && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton
+                              variant="ghost"
+                              size="xs"
+                              aria-label="Open MCP gateway actions"
                             >
-                              <BanIcon />
-                              Revoke Access
-                            </DropdownMenuItem>
-                          )}
-                          {canDelete && (
-                            <DropdownMenuItem
-                              variant="danger"
-                              onClick={() => setToDelete(mcpGateway)}
-                            >
-                              <TrashIcon />
-                              Delete
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                              <MoreHorizontalIcon />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent sideOffset={2} align="end">
+                            {showsSettings && (
+                              <DropdownMenuItem onClick={() => setToEdit(mcpGateway)}>
+                                <PencilIcon />
+                                Edit Settings
+                              </DropdownMenuItem>
+                            )}
+                            {canIssueTokens && (
+                              <DropdownMenuItem onClick={() => setToRotate(mcpGateway)}>
+                                <RefreshCwIcon />
+                                Rotate MCP Gateway Token
+                              </DropdownMenuItem>
+                            )}
+                            {canRevoke && (
+                              <DropdownMenuItem
+                                variant="danger"
+                                onClick={() => setToRevoke(mcpGateway)}
+                              >
+                                <BanIcon />
+                                Revoke Access
+                              </DropdownMenuItem>
+                            )}
+                            {canDelete && (
+                              <DropdownMenuItem
+                                variant="danger"
+                                onClick={() => setToDelete(mcpGateway)}
+                              >
+                                <TrashIcon />
+                                Delete
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

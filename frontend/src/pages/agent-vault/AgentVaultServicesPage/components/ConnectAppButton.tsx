@@ -1,4 +1,5 @@
 import { ReactNode, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { PlugIcon } from "lucide-react";
 
 import {
@@ -24,6 +25,7 @@ import {
 import {
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionSub,
+  useOrganization,
   useProject,
   useProjectPermission
 } from "@app/context";
@@ -77,7 +79,7 @@ export const useAgentVaultMcpEndpoints = () => {
 type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 
 const notConnectedText = (names: string[]) =>
-  `${names.length === 1 ? `${names[0]} hasn't` : `${names.join(", ")} haven't`} connected yet.`;
+  `${names.length === 1 ? `${names[0]} isn't` : `${names.join(", ")} aren't`} connected.`;
 
 // Members see it once an MCP gateway can take app sign-ins. Admins always do, so they can find out how to set one up.
 export const ConnectAppButton = ({
@@ -87,6 +89,8 @@ export const ConnectAppButton = ({
   isLoadFailed,
   canEditProxies
 }: TMcpEndpoints) => {
+  const { currentOrg } = useOrganization();
+  const { projectId } = useProject();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -109,8 +113,7 @@ export const ConnectAppButton = ({
               <DocumentationLinkBadge href={AgentVaultDocsUrls.appsGuide} />
             </DialogTitle>
             <DialogDescription>
-              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the MCP
-              gateway.
+              Use your MCP services from Claude, ChatGPT or another app.
             </DialogDescription>
           </DialogHeader>
           {selected ? (
@@ -155,7 +158,16 @@ export const ConnectAppButton = ({
                   <Mono>infisical agent-vault mcp-gateway</Mono> so members can connect apps.
                 </>
               ) : (
-                "Create an MCP gateway in MCP Gateways so members can connect apps."
+                <>
+                  <Link
+                    to="/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"
+                    params={{ orgId: currentOrg.id, projectId }}
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    Create an MCP gateway
+                  </Link>{" "}
+                  so members can connect apps.
+                </>
               )}
             </p>
           )}

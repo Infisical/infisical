@@ -12,6 +12,7 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@infisical/cipher/ui/link";
 import { CopyButton } from "@infisical/cipher/ui/sensitive-editor";
 import { Text } from "@infisical/cipher/ui/text";
 
@@ -22,6 +23,7 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
+import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 
 // One page covers any real project: the server caps MCP gateways per project below this.
@@ -68,18 +70,20 @@ export const useAgentVaultMcpEndpoints = (projectId: string) => {
 type TMcpEndpoints = ReturnType<typeof useAgentVaultMcpEndpoints>;
 
 const notConnectedText = (names: string[]) =>
-  `${names.length === 1 ? `${names[0]} hasn't` : `${names.join(", ")} haven't`} connected yet. Start ${
+  `${names.length === 1 ? `${names[0]} isn't` : `${names.join(", ")} aren't`} connected. Start ${
     names.length === 1 ? "it" : "them"
   } with infisical agent-vault mcp-gateway so members can connect apps.`;
 
 // Members see it once an MCP gateway can take app sign-ins. Admins always do, so they can find out how to set one up.
 export const ConnectAppButton = ({
+  orgId,
+  projectId,
   endpoints,
   neverConnectedNames,
   isLoaded,
   isLoadFailed,
   canEditProxies
-}: TMcpEndpoints) => {
+}: TMcpEndpoints & { orgId: string; projectId: string }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -101,8 +105,7 @@ export const ConnectAppButton = ({
               <DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />
             </Inline>
             <DialogDescription>
-              Use your MCP services from Claude, ChatGPT or another app. Credentials stay on the MCP
-              gateway.
+              Use your MCP services from Claude, ChatGPT or another app.
             </DialogDescription>
           </DialogHeader>
           {selected ? (
@@ -135,9 +138,24 @@ export const ConnectAppButton = ({
             </Stack>
           ) : (
             <Text muted>
-              {neverConnectedNames.length
-                ? notConnectedText(neverConnectedNames)
-                : "Create an MCP gateway in MCP gateways so members can connect apps."}
+              {neverConnectedNames.length ? (
+                notConnectedText(neverConnectedNames)
+              ) : (
+                <>
+                  <Link
+                    underline="always"
+                    link={{
+                      to: v4Path(
+                        "/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"
+                      ),
+                      params: { orgId, projectId }
+                    }}
+                  >
+                    Create an MCP gateway
+                  </Link>{" "}
+                  so members can connect apps.
+                </>
+              )}
             </Text>
           )}
         </DialogContent>

@@ -568,6 +568,11 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.AGENT_VAULT_PROXY_UPDATE]: "Update proxy",
   [EventType.AGENT_VAULT_PROXY_REVOKE]: "Revoke proxy access",
   [EventType.AGENT_VAULT_PROXY_DELETE]: "Delete proxy",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_CREATE]: "Create MCP gateway",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE]: "Update MCP gateway",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE]: "Rotate MCP gateway token",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE]: "Revoke MCP gateway access",
+  [EventType.AGENT_VAULT_MCP_GATEWAY_DELETE]: "Delete MCP gateway",
   [EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE]: "Update session log settings",
   [EventType.PERMISSION_DENIED]: "Permission denied",
   [EventType.UPDATE_AUDIT_LOG_SETTINGS]: "Update audit log settings"
@@ -674,6 +679,11 @@ export const projectToEventsMap: Partial<Record<ProjectType, EventType[]>> = {
     EventType.AGENT_VAULT_PROXY_UPDATE,
     EventType.AGENT_VAULT_PROXY_REVOKE,
     EventType.AGENT_VAULT_PROXY_DELETE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_CREATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE,
+    EventType.AGENT_VAULT_MCP_GATEWAY_DELETE,
     EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE
   ]
 };

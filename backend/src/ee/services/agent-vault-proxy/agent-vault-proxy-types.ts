@@ -3,6 +3,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   AgentVaultCredentialType,
   AgentVaultMcpTransport,
+  AgentVaultProxyType,
   AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
@@ -51,6 +52,7 @@ export type TBootstrapProxyDTO = {
   proxyId: string;
   tokenVersion: number;
   servedCaCertificate?: string;
+  type?: AgentVaultProxyType;
 };
 
 export type TProxyRootCa = {

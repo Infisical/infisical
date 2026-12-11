@@ -52,6 +52,8 @@ const setup = ({
   const countByProjectId = vi.fn(async () => count);
   const findForList = vi.fn(async () => ({ proxies: [storedGateway], totalCount: 1 }));
   const initAtCreate = vi.fn(async () => undefined);
+  const deleteById = vi.fn(async () => current);
+  const revokeAccess = vi.fn(async () => undefined);
   const service = agentVaultMcpGatewayServiceFactory({
     agentVaultProxyDAL: {
       transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
@@ -62,12 +64,13 @@ const setup = ({
       countByProjectId,
       findForList,
       create,
-      updateById
+      updateById,
+      deleteById
     } as never,
     projectPermissionService: {
       getProjectPermission: async () => ({ assert: () => undefined, can: () => canEdit }) as never
     },
-    resourceAuthMethodService: { initAtCreate, revokeAccess: vi.fn() } as never
+    resourceAuthMethodService: { initAtCreate, revokeAccess } as never
   });
   const ctx = { principal: { type: "user", id: "user-1" }, org: { id: ORG_ID, rootOrgId } } as never;
   const update = (body: Record<string, unknown>) =>
@@ -92,7 +95,9 @@ const setup = ({
     findForList,
     findMcpGatewaysByPublicUrlInOrgs,
     updateById,
-    initAtCreate
+    initAtCreate,
+    deleteById,
+    revokeAccess
   };
 };
 
@@ -217,6 +222,33 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
       expect.objectContaining({ id: "gateway-1", type: AgentVaultProxyType.McpGateway })
     );
   });
+
+  test.each([
+    { action: "delete", call: "deleteMcpGateway" },
+    { action: "rotate", call: "rotateMcpGatewayToken" },
+    { action: "revoke", call: "revokeMcpGatewayAccess" }
+  ] as const)("$action looks the MCP gateway up with type mcp-gateway", async ({ call }) => {
+    const { service, ctx, findByIdInProject } = setup();
+    await service[call]({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" });
+    expect(findByIdInProject).toHaveBeenCalledWith({
+      id: "gateway-1",
+      projectId: PROJECT_ID,
+      type: AgentVaultProxyType.McpGateway
+    });
+  });
+
+  test.each(["deleteMcpGateway", "rotateMcpGatewayToken", "revokeMcpGatewayAccess"] as const)(
+    "%s on a proxy's ID is a 404 that changes nothing",
+    async (call) => {
+      const { service, ctx, updateById, deleteById, revokeAccess } = setup({ isMissing: true });
+      await expect(service[call]({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" })).rejects.toThrow(
+        NotFoundError
+      );
+      expect(updateById).not.toHaveBeenCalled();
+      expect(deleteById).not.toHaveBeenCalled();
+      expect(revokeAccess).not.toHaveBeenCalled();
+    }
+  );
 
   test("the list reads MCP gateways only, and a member sees only what connecting an app needs", async () => {
     const { service, ctx, findForList } = setup({ canEdit: false });

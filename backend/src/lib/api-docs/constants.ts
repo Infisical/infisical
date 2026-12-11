@@ -5973,6 +5973,8 @@ export const AGENT_VAULT = {
     rootCaPrivateKey: "The certificate authority's private key, in PKCS#8 PEM form.",
     servedCaCertificate:
       "The certificate authority the proxy serves, in PEM form, when it uses its own instead of Infisical's. Infisical records its fingerprint and returns no `rootCa`.",
+    bootstrapType:
+      "Which command the token was started with, `proxy` or `mcp-gateway`. When it doesn't match what the token belongs to, Infisical refuses with a 403 and records nothing.",
     rootCaFingerprint:
       "The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.",
     rootCaExpiresAt: "When the proxy's certificate authority expires.",

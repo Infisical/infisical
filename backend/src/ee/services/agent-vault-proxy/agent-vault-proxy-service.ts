@@ -142,6 +142,12 @@ type TPersonalValueResolveRow = Awaited<ReturnType<TAgentVaultPersonalValueDALFa
 const MCP_GATEWAY_REFUSES_AGENTS_MESSAGE = "This MCP gateway serves apps only. Agents connect through a proxy.";
 const PROXY_REFUSES_APPS_MESSAGE = "This proxy serves agents only. Apps connect through an MCP gateway.";
 
+const TOKEN_FOR_COMMAND_MESSAGE: Record<AgentVaultProxyType, string> = {
+  [AgentVaultProxyType.Proxy]: "This token belongs to a proxy. Run `infisical agent-vault proxy` with it.",
+  [AgentVaultProxyType.McpGateway]:
+    "This token belongs to an MCP gateway. Run `infisical agent-vault mcp-gateway` with it."
+};
+
 // A proxy's token is only ever used with agent sessions and an MCP gateway's only with apps' sign-ins, so a mix-up is
 // a configuration mistake the caller is told about plainly.
 const assertServesSelector = (proxy: Pick<TAgentVaultProxies, "type">, selector: "session-token" | "access-token") => {
@@ -493,7 +499,9 @@ export const agentVaultProxyServiceFactory = ({
     try {
       proxy = await create();
     } catch (err) {
-      if (isUniqueViolation(err)) throw new BadRequestError({ message: `A proxy named '${name}' already exists` });
+      if (isUniqueViolation(err)) {
+        throw new BadRequestError({ message: `A proxy or MCP gateway named '${name}' already exists in this project` });
+      }
       throw err;
     }
 
@@ -555,7 +563,9 @@ export const agentVaultProxyServiceFactory = ({
       });
       return toAdminView(updated);
     } catch (err) {
-      if (isUniqueViolation(err)) throw new BadRequestError({ message: `A proxy named '${name}' already exists` });
+      if (isUniqueViolation(err)) {
+        throw new BadRequestError({ message: `A proxy or MCP gateway named '${name}' already exists in this project` });
+      }
       throw err;
     }
   };
@@ -580,12 +590,24 @@ export const agentVaultProxyServiceFactory = ({
   // Every proxy and MCP gateway calls this on start. A proxy serving its own CA reports it and gets none back; either
   // way the row ends up showing the CA the most recent start serves. An MCP gateway never has a CA: `type` tells the
   // CLI which one its token is for, so a token passed to the wrong command stops at start.
-  const bootstrap = async ({ proxyId, tokenVersion, servedCaCertificate }: TBootstrapProxyDTO) => {
+  const bootstrap = async ({ proxyId, tokenVersion, servedCaCertificate, type }: TBootstrapProxyDTO) => {
     const proxy = await agentVaultProxyDAL.findByIdWithOrg(proxyId);
     if (!proxy) throw new UnauthorizedError({ message: "This proxy no longer exists" });
     // The auth check ran on an earlier read; a rotation landing in between must not hand the old token the new CA.
     if (proxy.tokenVersion !== tokenVersion) {
       throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "Agent Vault proxy token has been revoked" });
+    }
+
+    // Refused before any CA work, so a token passed to the wrong command writes nothing. A released CLI sends no type,
+    // but only `proxy --ca-cert` sends a served CA, which an MCP gateway never has.
+    const isWrongCommand =
+      (type !== undefined && type !== proxy.type) ||
+      (proxy.type === AgentVaultProxyType.McpGateway && Boolean(servedCaCertificate));
+    if (isWrongCommand) {
+      throw new ForbiddenRequestError({
+        name: "AgentVaultProxyTypeMismatch",
+        message: TOKEN_FOR_COMMAND_MESSAGE[proxy.type as AgentVaultProxyType]
+      });
     }
 
     if (proxy.type === AgentVaultProxyType.McpGateway) {
@@ -1059,7 +1081,8 @@ export const agentVaultProxyServiceFactory = ({
   // At an MCP gateway the selector is the access token an app holds for it. Core checks the token (signature,
   // audience = the gateway's URL, org = the gateway's org, the sign-in and its user); this checks the session it belongs
   // to is an MCP session in the gateway's project, owned by that user. Every refusal of the token is a plain 401, which
-  // the gateway reads as "sign in again". Never decoded here.
+  // the gateway reads as "sign in again", except that a proxy-type caller gets the 403 AgentVaultProxyTypeMismatch.
+  // Never decoded here.
   const $authorizeMcpSession = async ({
     proxyId,
     orgId,

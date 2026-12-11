@@ -39,7 +39,7 @@ import { MultiStep, type MultiStepResult } from "@infisical/cipher/ui/multi-step
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Meta, Text } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
@@ -59,7 +59,7 @@ import {
 } from "@app/helpers/agentVaultMcpUrl";
 import type {
   TAgentVaultMcpGateway,
-  TAgentVaultMcpGatewayToken
+  TAgentVaultMcpGatewayWithToken
 } from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
@@ -68,7 +68,6 @@ import { slugSchema } from "@app/lib/schemas";
 import { CopyButton } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, readableFailure, saved } from "../../access/toast";
-import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -189,7 +188,7 @@ const McpGatewaySettingsDialog = ({
 }: {
   projectId: string;
   mcpGateway?: TAgentVaultMcpGateway;
-  onCreated: (token: TAgentVaultMcpGatewayToken) => void;
+  onCreated: (token: TAgentVaultMcpGatewayWithToken) => void;
   onClose: () => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
@@ -210,7 +209,7 @@ const McpGatewaySettingsDialog = ({
     isDirty,
     onDiscard: onClose
   });
-  // Settled by the "Change MCP URL?" dialog, which the save waits on.
+  // Settled by the "Change public URL?" dialog, which the save waits on.
   const [confirmUrlChange, setConfirmUrlChange] = useState<(isConfirmed: boolean) => void>();
   const set = (key: keyof TSettingsDraft) => (value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -322,7 +321,7 @@ const McpGatewaySettingsDialog = ({
                 <Field
                   label="Public URL"
                   name="publicUrl"
-                  description="The address apps connect to, such as https://mcp.acme.com."
+                  description="Only the address, with no path. Apps connect at this address plus /mcp."
                 >
                   <Input
                     mono
@@ -356,9 +355,10 @@ const McpGatewaySettingsDialog = ({
       >
         <AlertDialogContent tone="danger" icon={UnplugIcon}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Change MCP URL?</AlertDialogTitle>
+            <AlertDialogTitle>Change public URL?</AlertDialogTitle>
             <AlertDialogDescription>
-              Apps connected through the old URL stop working.
+              Apps connected through the old URL stop working. Point the new address at the MCP
+              gateway, then members add the new MCP URL to their apps.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -378,7 +378,7 @@ const McpGatewayTokenDialog = ({
   mcpGatewayToken,
   onOpenChange
 }: {
-  mcpGatewayToken?: TAgentVaultMcpGatewayToken;
+  mcpGatewayToken?: TAgentVaultMcpGatewayWithToken;
   onOpenChange: (open: boolean) => void;
 }) => {
   const token = mcpGatewayToken?.mcpGatewayToken ?? "";
@@ -428,6 +428,10 @@ const McpGatewayTokenDialog = ({
               <CodeBlock code={kubernetesManifest(token, siteUrl)} label="Manifest" />
             </TabsContent>
           </Tabs>
+          <Text>
+            Point <Code>{mcpGatewayToken?.mcpGateway.publicUrl}</Code> at port 17324 on this
+            machine. It shows Healthy once it connects.
+          </Text>
           <Meta mono={false}>
             Serve TLS with <Code>--tls-cert</Code> and <Code>--tls-key</Code>, or put a TLS
             terminator in front and pass <Code>--tls-enabled=false</Code>.
@@ -467,33 +471,22 @@ const CONFIRM_COPY = {
   }
 };
 
-const copyMcpUrl = async (url: string) => {
-  if (await copyText(url, "Couldn't copy the MCP URL")) saved("MCP URL copied");
-};
-
 const McpGatewayMenu = ({
-  mcpGateway,
   canIssueTokens,
   canRevoke,
   canDelete,
   onConfirm
 }: {
-  mcpGateway: TAgentVaultMcpGateway;
   canIssueTokens: boolean;
   canRevoke: boolean;
   canDelete: boolean;
   onConfirm: (kind: TConfirm["kind"]) => void;
 }) => (
   <>
-    <DropdownMenuItem onSelect={() => copyMcpUrl(mcpGateway.mcpUrl)}>
-      <Icon name="copy" />
-      Copy MCP URL
-    </DropdownMenuItem>
-    {(canIssueTokens || canRevoke || canDelete) && <DropdownMenuSeparator />}
     {canIssueTokens && (
       <DropdownMenuItem onSelect={() => onConfirm("rotate")}>
         <Icon icon={RefreshCwIcon} />
-        Rotate token
+        Rotate MCP gateway token
       </DropdownMenuItem>
     )}
     {canIssueTokens && (canRevoke || canDelete) && <DropdownMenuSeparator />}
@@ -523,6 +516,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const canIssueTokens = canProxy(ProjectPermissionAgentVaultProxyActions.IssueToken);
   const canRevoke = canProxy(ProjectPermissionAgentVaultProxyActions.Revoke);
   const canDelete = canProxy(ProjectPermissionAgentVaultProxyActions.Delete);
+  const hasMenu = canIssueTokens || canRevoke || canDelete;
   const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
     columnId: "createdAt",
     direction: "desc"
@@ -531,7 +525,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [dialog, setDialog] = useState<{ mcpGateway?: TAgentVaultMcpGateway }>();
   const [confirm, setConfirm] = useState<TConfirm>();
-  const [mcpGatewayToken, setMcpGatewayToken] = useState<TAgentVaultMcpGatewayToken>();
+  const [mcpGatewayToken, setMcpGatewayToken] = useState<TAgentVaultMcpGatewayWithToken>();
   useAgentVaultCreateIntent(() => setDialog({}), canCreate);
 
   const { data, isPending } = resources.useMcpGateways(projectId, {
@@ -602,27 +596,31 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       : [])
   ];
 
-  const rowActions: DataTableRowActions<TAgentVaultMcpGateway> = {
-    menuLabel: "MCP gateway options",
-    inline: showsSettings
-      ? [
-          {
-            label: "Edit settings",
-            icon: "pencil",
-            onSelect: (mcpGateway) => setDialog({ mcpGateway })
-          }
-        ]
-      : undefined,
-    renderMenu: (mcpGateway) => (
-      <McpGatewayMenu
-        mcpGateway={mcpGateway}
-        canIssueTokens={canIssueTokens}
-        canRevoke={canRevoke}
-        canDelete={canDelete}
-        onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
-      />
-    )
-  };
+  const rowActions: DataTableRowActions<TAgentVaultMcpGateway> | undefined =
+    showsSettings || hasMenu
+      ? {
+          menuLabel: "MCP gateway options",
+          inline: showsSettings
+            ? [
+                {
+                  label: "Edit settings",
+                  icon: "pencil",
+                  onSelect: (mcpGateway) => setDialog({ mcpGateway })
+                }
+              ]
+            : undefined,
+          renderMenu: hasMenu
+            ? (mcpGateway) => (
+                <McpGatewayMenu
+                  canIssueTokens={canIssueTokens}
+                  canRevoke={canRevoke}
+                  canDelete={canDelete}
+                  onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
+                />
+              )
+            : undefined
+        }
+      : undefined;
 
   const runConfirm = async ({ kind, mcpGateway }: TConfirm) => {
     try {

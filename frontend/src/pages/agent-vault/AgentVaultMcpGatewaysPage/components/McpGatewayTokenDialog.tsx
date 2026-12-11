@@ -16,7 +16,7 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { TAgentVaultMcpGatewayToken } from "@app/hooks/api/agentVault/types";
+import { TAgentVaultMcpGatewayWithToken } from "@app/hooks/api/agentVault/types";
 
 const cliCommand = (token: string, siteUrl: string) =>
   `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=${token} \\
@@ -82,7 +82,7 @@ spec:
             - containerPort: 17324`;
 
 type Props = {
-  mcpGatewayToken: TAgentVaultMcpGatewayToken | null;
+  mcpGatewayToken: TAgentVaultMcpGatewayWithToken | null;
   onOpenChange: (isOpen: boolean) => void;
 };
 
@@ -139,6 +139,11 @@ export const McpGatewayTokenDialog = ({ mcpGatewayToken, onOpenChange }: Props) 
               <CodeBlock value={kubernetesManifest(token, siteUrl)} label="Manifest" />
             </TabsContent>
           </Tabs>
+
+          <p className="text-sm text-label">
+            Point <code className="font-mono">{mcpGatewayToken?.mcpGateway.publicUrl}</code> at port
+            17324 on this machine. It shows Healthy once it connects.
+          </p>
 
           <p className="text-xs text-accent">
             Serve TLS with <code className="font-mono">--tls-cert</code> and{" "}

@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
@@ -789,6 +791,45 @@ const bump = (state: State): State => ({
 
 const notFound = (what: string) => {
   throw new Error(`${what} not found`);
+};
+
+// Shaped like the server's 400 and 409, so forms put the message under the field the way they do for a live one.
+const refused = (status: 400 | 409, message: string) =>
+  new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    statusText: status === 409 ? "Conflict" : "Bad Request",
+    headers: {},
+    config: { headers: {} as never },
+    data: { message }
+  });
+
+const assertProxyNameFree = (state: State, name: string) => {
+  if (
+    state.proxies.some((proxy) => proxy.name === name) ||
+    state.mcpGateways.some((mcpGateway) => mcpGateway.name === name)
+  )
+    throw refused(400, `A proxy or MCP gateway named '${name}' already exists in this project`);
+};
+
+// The server keeps a public URL unique across the org's projects; demo project names are their ids.
+const assertMcpGatewayUrlFree = (
+  state: State,
+  projectId: string,
+  publicUrl: string,
+  mcpGatewayId?: string
+) => {
+  const isTaken = (mcpGateway: TAgentVaultMcpGateway) =>
+    mcpGateway.id !== mcpGatewayId && mcpGateway.publicUrl === publicUrl;
+  const takenIn = state.mcpGateways.some(isTaken)
+    ? projectId
+    : Object.entries(agentVaultDemoStore.get().projects).find(
+        ([id, project]) => id !== projectId && project.mcpGateways.some(isTaken)
+      )?.[0];
+  if (takenIn)
+    throw refused(
+      409,
+      `'${publicUrl}' is already used by an MCP gateway in project '${takenIn}'. Each MCP gateway needs its own public URL.`
+    );
 };
 
 const matches = (search: string | undefined, ...texts: (string | null | undefined)[]) => {
@@ -2081,10 +2122,8 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       state,
       projectId
     ) => {
-      if (state.mcpGateways.some((mcpGateway) => mcpGateway.name === dto.name))
-        throw new Error(`An MCP gateway named ${dto.name} already exists in this project.`);
-      if (state.mcpGateways.some((mcpGateway) => mcpGateway.publicUrl === dto.publicUrl))
-        throw new Error("Another MCP gateway already uses this public URL.");
+      assertProxyNameFree(state, dto.name);
+      assertMcpGatewayUrlFree(state, projectId, dto.publicUrl);
       const now = new Date().toISOString();
       const mcpGateway: TAgentVaultMcpGateway = {
         id: nextId(state, "d3"),
@@ -2120,10 +2159,15 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         publicUrl?: string;
         pollInterval?: number;
       },
-      state
+      state,
+      projectId
     ) => {
       const mcpGateway =
         state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+      if (dto.name !== undefined && dto.name !== mcpGateway.name)
+        assertProxyNameFree(state, dto.name);
+      if (dto.publicUrl !== undefined && dto.publicUrl !== mcpGateway.publicUrl)
+        assertMcpGatewayUrlFree(state, projectId, dto.publicUrl, mcpGatewayId);
       const merged = {
         ...mcpGateway,
         ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
@@ -2151,10 +2195,17 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     };
   }),
   useRotateMcpGatewayToken: mutation((mcpGatewayId: string, state) => {
-    if (!state.mcpGateways.some((seed) => seed.id === mcpGatewayId)) notFound("MCP gateway");
+    const mcpGateway =
+      state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
+    // Rotating ends the old token's connection, as the server clears the heartbeat.
+    const rotated = { ...mcpGateway, heartbeat: null, isHealthy: false };
     return {
-      state: bump(state),
+      state: bump({
+        ...state,
+        mcpGateways: state.mcpGateways.map((seed) => (seed.id === mcpGatewayId ? rotated : seed))
+      }),
       result: {
+        mcpGateway: rotated,
         mcpGatewayToken: `demo-mcp-gateway-token-${state.counter}-not-a-real-credential`
       }
     };

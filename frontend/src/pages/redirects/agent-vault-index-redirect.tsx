@@ -15,15 +15,15 @@ const AgentVaultIndexRedirect = () => {
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
   const { projectId } = useProject();
-  const { canSetUp, isLoaded, isFailed, isVisible, nextStep, newestBundle } =
-    useAgentVaultSetupProgress();
+  const progress = useAgentVaultSetupProgress();
+  const { canSetUp, isLoaded, isFailed, isVisible, nextStep } = progress;
   const isResolved = !canSetUp || isLoaded || isFailed;
 
   useEffect(() => {
     if (!isResolved) return;
     const step = isVisible && nextStep ? nextStep : AgentVaultSetupStep.Session;
     navigate({
-      ...getAgentVaultSetupStepLink(step, currentOrg.id, projectId, newestBundle?.id),
+      ...getAgentVaultSetupStepLink(step, currentOrg.id, projectId, progress),
       replace: true
     });
   }, [isResolved]);

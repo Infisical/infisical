@@ -33,7 +33,7 @@ export async function up(knex: Knex): Promise<void> {
     ]);
     // An MCP gateway needs its public URL and never holds a CA; a proxy has no public URL.
     await knex.raw(
-      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("type" = 'mcp-gateway' AND "publicUrl" IS NOT NULL AND "rootCaCertificate" IS NULL AND "encryptedRootCaPrivateKey" IS NULL) OR ("type" = 'proxy' AND "publicUrl" IS NULL))`,
+      `ALTER TABLE ?? ADD CONSTRAINT ?? CHECK (("type" = 'mcp-gateway' AND "publicUrl" IS NOT NULL AND "rootCaCertificate" IS NULL AND "encryptedRootCaPrivateKey" IS NULL AND "rootCaFingerprint" IS NULL AND "rootCaExpiresAt" IS NULL) OR ("type" = 'proxy' AND "publicUrl" IS NULL))`,
       [TableName.AgentVaultProxy, PROXY_TYPE_SHAPE_CHECK]
     );
     await knex.raw(`CREATE INDEX ?? ON ?? ("publicUrl") WHERE "publicUrl" IS NOT NULL`, [
