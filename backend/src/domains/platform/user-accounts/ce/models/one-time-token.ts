@@ -1,4 +1,3 @@
-import { TAuthTokens } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
 // Stored values: rows written by older pods use them.
@@ -43,7 +42,20 @@ const POLICIES: Record<TokenType, TOneTimeTokenPolicy> = {
   [TokenType.TOKEN_PAM_WS_TICKET]: { format: hex(32), lifetimeMs: 30_000, triesLeft: 1 }
 };
 
-export type TOneTimeTokenRecord = TAuthTokens;
+export type TOneTimeTokenRecord = {
+  id: string;
+  type: string;
+  phoneNumber?: string | null;
+  tokenHash: string;
+  triesLeft?: number | null;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  userId?: string | null;
+  orgId?: string | null;
+  aliasId?: string | null;
+  payload?: string | null;
+};
 
 export enum FailedAttemptOutcome {
   // No more guesses: delete the token.
@@ -55,36 +67,66 @@ export enum FailedAttemptOutcome {
 // A single-use code sent to a user (email verification, password reset, invite link, MFA by email). Only its hash is
 // stored. One live token per user, type and org: issuing another replaces it.
 export class OneTimeToken {
-  private constructor(private readonly record: TOneTimeTokenRecord) {}
+  private constructor(
+    private readonly id: string,
+    private readonly type: string,
+    private readonly phoneNumber: string | null | undefined,
+    readonly tokenHash: string,
+    private readonly triesLeft: number | null | undefined,
+    private readonly expiresAt: Date,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date,
+    private readonly userId: string | null | undefined,
+    private readonly orgId: string | null | undefined,
+    private readonly aliasId: string | null | undefined,
+    private readonly payload: string | null | undefined
+  ) {}
 
   static policyFor(type: TokenType): TOneTimeTokenPolicy {
     return POLICIES[type];
   }
 
   static restore(record: TOneTimeTokenRecord): OneTimeToken {
-    return new OneTimeToken({
-      ...record,
-      expiresAt: asDate(record.expiresAt),
-      createdAt: asDate(record.createdAt),
-      updatedAt: asDate(record.updatedAt)
-    });
-  }
-
-  get tokenHash(): string {
-    return this.record.tokenHash;
+    return new OneTimeToken(
+      record.id,
+      record.type,
+      record.phoneNumber,
+      record.tokenHash,
+      record.triesLeft,
+      asDate(record.expiresAt),
+      asDate(record.createdAt),
+      asDate(record.updatedAt),
+      record.userId,
+      record.orgId,
+      record.aliasId,
+      record.payload
+    );
   }
 
   isExpired(now: Date = new Date()): boolean {
-    return !this.record.expiresAt || this.record.expiresAt < now;
+    return !this.expiresAt || this.expiresAt < now;
   }
 
   failedAttemptOutcome(): FailedAttemptOutcome {
-    const { triesLeft } = this.record;
+    const { triesLeft } = this;
     if (triesLeft === undefined || triesLeft === null) return FailedAttemptOutcome.Unlimited;
     return triesLeft <= 1 ? FailedAttemptOutcome.Exhausted : FailedAttemptOutcome.Decremented;
   }
 
   toJSON(): TOneTimeTokenRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      type: this.type,
+      phoneNumber: this.phoneNumber,
+      tokenHash: this.tokenHash,
+      triesLeft: this.triesLeft,
+      expiresAt: this.expiresAt,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+      userId: this.userId,
+      orgId: this.orgId,
+      aliasId: this.aliasId,
+      payload: this.payload
+    };
   }
 }

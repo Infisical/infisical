@@ -5,7 +5,7 @@ import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
-import { Group, TGroupRecord } from "../models/group";
+import { Group } from "../models/group";
 import { GroupMember } from "../models/group-member";
 import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
@@ -42,8 +42,6 @@ export type TUserIdPage = { afterUserId?: string; limit: number };
 export type TDueInvitation = { membershipId: string; orgId: string; userId: string; inviteEmail: string | null };
 
 export type TGrantScope = TMembershipScope;
-
-export type TGroup = Pick<TGroupRecord, "id" | "orgId" | "name" | "slug">;
 
 // Held directly or through one of the actor's groups.
 export type TOrgRoleAssignee = { orgId: string; userId: string };
@@ -87,7 +85,7 @@ export type TGrantStore = {
   ): Promise<TActorMembership[]>;
   // Slugs with no custom role are left out.
   findRolesBySlugs(input: { owner: TRoleOwner; slugs: string[] }, options?: TReadOptions): Promise<Role[]>;
-  findGroupsByIds(ids: string[], options?: TReadOptions): Promise<TGroup[]>;
+  findGroupsByIds(ids: string[], options?: TReadOptions): Promise<Group[]>;
 };
 
 // For managing roles. The grant hot path reads them through TGrantStore.
@@ -227,7 +225,7 @@ export type TMembershipStore = {
     options?: TReadOptions
   ): Promise<string[]>;
   // The groups the user is in that hold a membership in the org (its own groups and those linked from its root).
-  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<TGroup[]>;
+  findUserGroupsInOrg(input: { orgId: string; userId: string }, options?: TReadOptions): Promise<Group[]>;
   saveProjectFavorites(membership: Membership): Promise<void>;
   // Stamps the sign-in on the user's own org membership. Nothing happens without one.
   recordUserLogin(input: { userId: string; orgId: string; authMethod: string; at: Date }): Promise<void>;
@@ -415,8 +413,8 @@ export type TOrgGroupRole = {
 // The org's own group, or a root org's group linked into a sub-org.
 export type TOrgGroup = { group: Group; membershipId: string; roles: TOrgGroupRole[] };
 
-// One org role of a group, with the group's fields beside it.
-export type TOrgGroupRoleEntry = TGroupRecord & { role: string; roleId: string | null };
+// One org role of a group.
+export type TOrgGroupRoleEntry = { group: Group; role: string; roleId: string | null };
 
 // A filter on the groups an org owns. name is matched exactly, case included.
 export type TOwnGroupsQuery = { orgId: string; name?: string; id?: string };

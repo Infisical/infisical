@@ -34,15 +34,30 @@ const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 export class AuthorizationCode {
   private constructor(
     private readonly secret: string,
-    private readonly record: TAuthorizationCodeRecord
+    private readonly issuedToClientId: string,
+    readonly orgId: string,
+    readonly userId: string,
+    readonly authMethod: AuthMethod,
+    readonly issuingRootOrgId: string | undefined,
+    readonly isMfaVerified: boolean | undefined,
+    readonly mfaMethod: MfaMethod | undefined,
+    readonly tokenVersionId: string,
+    private readonly redirectUri: string,
+    private readonly codeChallenge: string | undefined,
+    private readonly codeChallengeMethod: "S256" | undefined,
+    private readonly grantedScopes: string[] | undefined,
+    readonly resource: string | undefined
   ) {}
 
   static issue(grant: TAuthorizationCodeIssue): AuthorizationCode {
-    return new AuthorizationCode(crypto.randomBytes(32).toString("hex"), { ...grant, scopes: [...grant.scopes] });
+    return AuthorizationCode.instantiate(crypto.randomBytes(32).toString("hex"), {
+      ...grant,
+      scopes: [...grant.scopes]
+    });
   }
 
   static restore(code: string, record: TAuthorizationCodeRecord): AuthorizationCode {
-    return new AuthorizationCode(code, { ...record });
+    return AuthorizationCode.instantiate(code, { ...record, scopes: record.scopes ? [...record.scopes] : undefined });
   }
 
   // Also the key the code is stored under.
@@ -51,43 +66,11 @@ export class AuthorizationCode {
   }
 
   get clientId(): string {
-    return this.record.clientId;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
-  get authMethod(): AuthMethod {
-    return this.record.authMethod;
-  }
-
-  get issuingRootOrgId(): string | undefined {
-    return this.record.issuingRootOrgId;
-  }
-
-  get isMfaVerified(): boolean | undefined {
-    return this.record.isMfaVerified;
-  }
-
-  get mfaMethod(): MfaMethod | undefined {
-    return this.record.mfaMethod;
-  }
-
-  get tokenVersionId(): string {
-    return this.record.tokenVersionId;
+    return this.issuedToClientId;
   }
 
   get scopes(): string[] {
-    return [...(this.record.scopes ?? [])];
-  }
-
-  get resource(): string | undefined {
-    return this.record.resource;
+    return [...(this.grantedScopes ?? [])];
   }
 
   // Checks in the order the grant has always answered: client, redirect URI, then PKCE. The redirect URI must match
@@ -104,22 +87,22 @@ export class AuthorizationCode {
     codeVerifier?: string;
     clientRequiresPkce: boolean;
   }): void {
-    if (this.record.clientId !== clientId) {
+    if (this.issuedToClientId !== clientId) {
       throw new AuthenticationRefusedError({ message: "Authorization code was not issued to this client" });
     }
 
-    if (!redirectUri || redirectUri !== this.record.redirectUri) {
+    if (!redirectUri || redirectUri !== this.redirectUri) {
       throw new OauthGrantRefusedError(OauthGrantRefusalCode.InvalidGrant, "Redirect URI mismatch.");
     }
 
-    if (this.record.codeChallenge) {
+    if (this.codeChallenge) {
       if (!codeVerifier) throw new RuleViolationError({ message: "Missing PKCE code_verifier" });
       if (!CODE_VERIFIER_PATTERN.test(codeVerifier)) {
         throw new RuleViolationError({
           message: "Invalid PKCE code_verifier: must be 43-128 characters using only [A-Za-z0-9-._~]"
         });
       }
-      if (computePkceChallenge(codeVerifier) !== this.record.codeChallenge) {
+      if (computePkceChallenge(codeVerifier) !== this.codeChallenge) {
         throw new OauthGrantRefusedError(OauthGrantRefusalCode.InvalidGrant, "PKCE challenge mismatch.");
       }
     } else if (clientRequiresPkce) {
@@ -128,6 +111,39 @@ export class AuthorizationCode {
   }
 
   toJSON(): TAuthorizationCodeRecord {
-    return { ...this.record, scopes: this.record.scopes ? [...this.record.scopes] : undefined };
+    return {
+      clientId: this.issuedToClientId,
+      orgId: this.orgId,
+      userId: this.userId,
+      authMethod: this.authMethod,
+      issuingRootOrgId: this.issuingRootOrgId,
+      isMfaVerified: this.isMfaVerified,
+      mfaMethod: this.mfaMethod,
+      tokenVersionId: this.tokenVersionId,
+      redirectUri: this.redirectUri,
+      codeChallenge: this.codeChallenge,
+      codeChallengeMethod: this.codeChallengeMethod,
+      scopes: this.grantedScopes ? [...this.grantedScopes] : undefined,
+      resource: this.resource
+    };
+  }
+
+  private static instantiate(code: string, record: TAuthorizationCodeRecord): AuthorizationCode {
+    return new AuthorizationCode(
+      code,
+      record.clientId,
+      record.orgId,
+      record.userId,
+      record.authMethod,
+      record.issuingRootOrgId,
+      record.isMfaVerified,
+      record.mfaMethod,
+      record.tokenVersionId,
+      record.redirectUri,
+      record.codeChallenge,
+      record.codeChallengeMethod,
+      record.scopes,
+      record.resource
+    );
   }
 }

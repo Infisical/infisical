@@ -11,7 +11,7 @@ import { PublicOauthClient } from "./public-oauth-client";
 
 const MCP_RESOURCE = "https://app.example.com/api/mcp";
 const CALLBACK = "https://app.example.com/callback";
-const mcpServer = () => new OauthServerUrls({ siteUrl: "https://app.example.com" });
+const mcpServer = () => OauthServerUrls.fromConfig({ siteUrl: "https://app.example.com" });
 
 const registered = (overrides: Partial<Parameters<typeof OauthClient.restore>[0]> = {}) =>
   OauthClient.restore({
@@ -158,7 +158,7 @@ describe("AuthorizationClient.boundResourceFor", () => {
     // Setup
     const client = registered();
     const withServerUrl = () =>
-      new OauthServerUrls({ siteUrl: "https://app.example.com", mcpServerUrl: "https://mcp.example.com/mcp" });
+      OauthServerUrls.fromConfig({ siteUrl: "https://app.example.com", mcpServerUrl: "https://mcp.example.com/mcp" });
 
     // Assert
     expect(client.boundResourceFor("https://mcp.example.com/mcp/", withServerUrl)).toBe("https://mcp.example.com/mcp");

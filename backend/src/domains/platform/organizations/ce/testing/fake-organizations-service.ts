@@ -1,12 +1,8 @@
 /* eslint-disable class-methods-use-this */
-import { OrganizationsSchema, OrgMembershipRole } from "@app/db/schemas";
+import { OrgMembershipRole } from "@app/db/schemas";
 
-import {
-  TOrganizationSettings,
-  TOrganizationRow,
-  TOrganizationWithSubOrgs,
-  TOrgMfaSettings
-} from "../services/dependencies";
+import { Organization, TOrganizationRecord } from "../models/organization";
+import { TOrganizationSettings, TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -36,26 +32,33 @@ export class FakeOrganizationsService implements TOrganizationsService {
       org ? [org] : []
     );
 
-  // orgId -> row overrides for findOrganizationRow (rootOrgId, authEnforced, scimEnabled, ...).
-  orgRows = new Map<string, Partial<TOrganizationRow>>();
+  // orgId -> overrides of the org findAnyOrganization returns (name, slug, rootOrgId, ...).
+  orgs = new Map<string, Partial<TOrganizationRecord>>();
 
-  findOrganizationRow: TOrganizationsService["findOrganizationRow"] = async (orgId) => {
+  findAnyOrganization: TOrganizationsService["findAnyOrganization"] = async (orgId) => {
     if (this.missing.has(orgId)) return null;
     const now = new Date();
-    return OrganizationsSchema.parse({
+    return Organization.restore({
       id: orgId,
       name: `org ${orgId}`,
       slug: `org-${orgId}`,
+      rootOrgId: null,
+      parentOrgId: null,
+      createdByUserId: null,
+      orgWideSecretValueTrackingEnabled: true,
+      shouldUseNewPrivilegeSystem: true,
+      privilegeUpgradeInitiatedAt: null,
+      privilegeUpgradeInitiatedByUsername: null,
       createdAt: now,
       updatedAt: now,
-      ...this.orgRows.get(orgId)
+      ...this.orgs.get(orgId)
     });
   };
 
   // Root orgs only: an org whose root is another org reads as missing, as do slugs missing from rootSlugs.
   findRootOrganization: TOrganizationsService["findRootOrganization"] = async (orgId) => {
     if ((await this.findRootOrgId(orgId)) !== orgId) return null;
-    return this.findOrganizationRow(orgId);
+    return this.findAnyOrganization(orgId);
   };
 
   // slug -> root org id; slugs missing from it don't exist.

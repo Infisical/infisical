@@ -109,7 +109,7 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
         const group = this.grantStore.rows.groups.get(membership.actorGroupId as string)!;
         return [...this.grantStore.rows.membershipRoles.values()]
           .filter((row) => row.membershipId === membership.id)
-          .map((row) => ({ ...group, role: row.role, roleId: row.customRoleId ?? null }));
+          .map((row) => ({ group: Group.restore(group), role: row.role, roleId: row.customRoleId ?? null }));
       });
   }
 

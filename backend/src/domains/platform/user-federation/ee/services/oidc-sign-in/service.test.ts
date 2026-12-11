@@ -3,6 +3,7 @@ import { Issuer } from "openid-client";
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
@@ -14,6 +15,7 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
+import { InMemoryOrgSsoSettingsStore } from "../../../ce/testing/in-memory-org-sso-settings-store";
 import { OidcConfig } from "../../models/oidc-config";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import {
@@ -39,7 +41,8 @@ const arrange = ({
   const kms = new FakeKmsCore();
   const oidcConfigStore = new InMemoryOidcConfigStore();
   const organizations = new FakeOrganizationsService();
-  organizations.orgRows.set(ORG_ID, { authEnforced });
+  const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
@@ -63,6 +66,7 @@ const arrange = ({
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
     organizations,
+    orgSsoSettingsStore,
     orgPermissionService as never,
     verifiedEmailDomains,
     usageMetering,
@@ -476,7 +480,16 @@ describe("OidcSignInService.signIn", () => {
   });
 
   describe("group memberships", () => {
-    const orgGroup = (id: string, name: string) => ({ id, name, slug: name.toLowerCase(), orgId: ORG_ID });
+    const group = (id: string, name: string) =>
+      Group.restore({
+        id,
+        name,
+        slug: name.toLowerCase(),
+        orgId: ORG_ID,
+        createdAt: new Date(0),
+        updatedAt: new Date(0)
+      });
+    const orgGroup = (id: string, name: string) => ({ group: group(id, name), role: "member", roleId: null });
 
     test("should compute the changes from the IdP groups, reading from the primary and changing strictly", async () => {
       // Setup
@@ -486,7 +499,7 @@ describe("OidcSignInService.signIn", () => {
         orgGroup("g-ops", "ops"),
         orgGroup("g-sales", "sales")
       ]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops", "ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops", "ops")]);
       accounts.resolution = { user: { id: "user-7", username: "alice@example.com", email: "alice@example.com" } };
 
       // Action
@@ -557,7 +570,7 @@ describe("OidcSignInService.signIn", () => {
       // Setup
       const { service, memberships, groupManagementService, groupService } = arrange();
       groupManagementService.listOrgGroups.mockResolvedValue([orgGroup("g-ops", "ops")]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops", "ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops", "ops")]);
 
       // Action
       const session = await service.signIn(signInInput({ manageGroupMemberships: true, groups: ["OPS"] }));

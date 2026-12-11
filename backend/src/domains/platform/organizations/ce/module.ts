@@ -43,7 +43,7 @@ export type {
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow,
+  TOrganizationView,
   TOrgTree,
   TSubOrganization,
   TSubOrgListQuery

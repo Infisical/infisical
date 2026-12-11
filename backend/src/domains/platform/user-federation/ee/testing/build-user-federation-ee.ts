@@ -4,7 +4,7 @@ import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsersInsert } fro
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { FakeMailer } from "@app/domains/lib/mail/testing/fake-mailer";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
-import { ActorPermission, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission, Group, TGroupManagementService } from "@app/domains/platform/access-control/ce/module";
 import { FakeMembershipService } from "@app/domains/platform/access-control/ce/testing/fake-membership-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
@@ -143,12 +143,15 @@ export const buildUserFederationEe = () => {
   const configWrites = new SsoConfigWrites(transactionRunner, federation.orgSsoSettingsService);
   // What listOrgGroups answers; a test adds a group of another org to stand for one a sub-org links from its root.
   const orgGroups: { id: string; orgId: string; slug: string; name: string }[] = [];
+  const restoreGroup = (group: (typeof orgGroups)[number]) =>
+    Group.restore({ ...group, createdAt: new Date(0), updatedAt: new Date(0) });
   const groupManagementService = Object.assign(unused<TGroupManagementService>(), {
-    listOrgGroups: async () => orgGroups.map((group) => ({ ...group })) as never
+    listOrgGroups: async () =>
+      orgGroups.map((group) => ({ group: restoreGroup(group), role: OrgMembershipRole.Member, roleId: null }))
   });
   const groupService = {
     findGroupsByIds: async ({ ids }: { ids: string[] }) =>
-      orgGroups.filter((group) => ids.includes(group.id)).map((group) => ({ ...group }))
+      orgGroups.filter((group) => ids.includes(group.id)).map(restoreGroup)
   };
   // The accounts in User Accounts and their org rows in Access Control that SCIM token expiry notices go to.
   const membershipService = new FakeMembershipService();

@@ -43,12 +43,10 @@ export const buildScim = () => {
   const federation = buildUserFederationEe();
   const directory = federation.scimDirectoryStore;
   const { organizationsService, licenseService } = federation;
-  organizationsService.orgRows.set(SCIM_ORG_ID, {
-    scimEnabled: true,
-    slug: "acme",
-    name: "Acme"
-  });
-  organizationsService.orgRows.set(SCIM_SUB_ORG_ID, { scimEnabled: true, rootOrgId: SCIM_ORG_ID });
+  organizationsService.orgs.set(SCIM_ORG_ID, { slug: "acme", name: "Acme" });
+  organizationsService.orgs.set(SCIM_SUB_ORG_ID, { rootOrgId: SCIM_ORG_ID });
+  federation.orgSsoSettingsStore.addOrg(SCIM_ORG_ID, { scimEnabled: true });
+  federation.orgSsoSettingsStore.addOrg(SCIM_SUB_ORG_ID, { scimEnabled: true });
   const ssoMethodDirectory = new FakeSsoMethodDirectory().setMethod(SCIM_ORG_ID, SsoProvider.Saml);
   licenseService.setPlan(SCIM_ORG_ID, { groups: true });
   licenseService.setPlan(SCIM_SUB_ORG_ID, { groups: true });
@@ -398,6 +396,7 @@ export const buildScim = () => {
       directory,
       federation.scimService,
       organizationsService,
+      federation.orgSsoSettingsStore,
       ssoMethodDirectory,
       Object.assign(unused<TFederatedAccountService>(), federatedAccountService),
       orgMembershipService,
@@ -413,6 +412,7 @@ export const buildScim = () => {
       federation.scimService,
       licenseService,
       organizationsService,
+      federation.orgSsoSettingsStore,
       Object.assign(unused<TGroupManagementService>(), groupManagementService),
       userGroupMemberships,
       membershipService,

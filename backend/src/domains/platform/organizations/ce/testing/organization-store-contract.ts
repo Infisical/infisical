@@ -56,12 +56,16 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       );
 
       // Assert
-      expect(inserted).toMatchObject({
+      expect(inserted.toJSON()).toMatchObject({
         name: "Acme",
+        rootOrgId: null,
         createdByUserId: creatorUserId,
         orgWideSecretValueTrackingEnabled: true
       });
-      expect(await organizationStore.findRootRow(inserted.id)).toMatchObject({ id: inserted.id, name: "Acme" });
+      expect((await organizationStore.findRoot(inserted.id))?.toJSON()).toMatchObject({
+        id: inserted.id,
+        name: "Acme"
+      });
       expect((await organizationStore.deleteById(inserted.id))?.id).toBe(inserted.id);
       expect(await organizationStore.deleteById(inserted.id)).toBeNull();
       expect(await organizationStore.findById(inserted.id)).toBeNull();
@@ -86,59 +90,67 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const root = await newOrg();
 
       // Action
-      const inserted = await organizationStore.insertSubOrganization({
-        id: randomUUID(),
-        name: "Team",
-        slug: "team",
-        rootOrgId: root,
-        parentOrgId: root
-      });
+      const inserted = await organizationStore.insert(
+        Organization.createSubOrganization({
+          id: randomUUID(),
+          name: "Team",
+          slug: "team",
+          rootOrgId: root,
+          parentOrgId: root
+        })
+      );
       const renamed = await organizationStore.renameSubOrganization(inserted.id, { name: "Squad", slug: "squad" });
 
       // Assert
-      expect(inserted).toMatchObject({ name: "Team", slug: "team", rootOrgId: root, parentOrgId: root });
-      expect(inserted.createdByUserId ?? null).toBeNull();
-      expect(inserted.orgWideSecretValueTrackingEnabled).toBe(true);
-      expect(renamed).toMatchObject({ id: inserted.id, name: "Squad", slug: "squad" });
-      expect((await organizationStore.findSubOrg(root, inserted.id))?.slug).toBe("squad");
+      expect(inserted.toJSON()).toMatchObject({
+        name: "Team",
+        slug: "team",
+        rootOrgId: root,
+        parentOrgId: root,
+        createdByUserId: null,
+        orgWideSecretValueTrackingEnabled: true
+      });
+      expect(renamed?.toJSON()).toMatchObject({ id: inserted.id, name: "Squad", slug: "squad" });
+      expect((await organizationStore.find(inserted.id))?.slug).toBe("squad");
       expect(await organizationStore.renameSubOrganization(randomUUID(), { name: "X" })).toBeNull();
       expect(await organizationStore.renameSubOrganization(root, { name: "X" })).toBeNull();
     });
 
-    test("should read a sub-org only under its own root, and not as a root", async () => {
+    test("should read a sub-org as any org but not as a root", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();
       const root = await newOrg();
-      const otherRoot = await newOrg();
       const subOrg = await newOrg({ rootOrgId: root });
 
       // Action
-      const underRoot = await organizationStore.findSubOrg(root, subOrg);
-      const underOther = await organizationStore.findSubOrg(otherRoot, subOrg);
-      const asRoot = await organizationStore.findRootRow(subOrg);
+      const asAny = await organizationStore.find(subOrg);
+      const asRoot = await organizationStore.findRoot(subOrg);
 
       // Assert
-      expect(underRoot?.id).toBe(subOrg);
-      expect(underOther).toBeNull();
+      expect(asAny?.isSubOrg()).toBe(true);
+      expect(asAny?.rootId).toBe(root);
       expect(asRoot).toBeNull();
     });
 
-    test("should read any org's row, root or sub-org", async () => {
+    test("should read any org, root or sub-org, as a model and as the API's view", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();
       const root = await newOrg();
       const subOrg = await newOrg({ rootOrgId: root });
 
       // Action
-      const asRoot = await organizationStore.findRow(root);
-      const asSubOrg = await organizationStore.findRow(subOrg);
-      const missing = await organizationStore.findRow(randomUUID());
+      const asRoot = await organizationStore.find(root);
+      const asSubOrg = await organizationStore.find(subOrg);
+      const missing = await organizationStore.find(randomUUID());
+      const subOrgView = await organizationStore.findView(subOrg);
 
       // Assert
-      expect(asRoot).toMatchObject({ id: root });
-      expect(asRoot?.rootOrgId ?? null).toBeNull();
-      expect(asSubOrg).toMatchObject({ id: subOrg, rootOrgId: root });
+      expect(asRoot?.isSubOrg()).toBe(false);
+      expect(asRoot?.rootId).toBe(root);
+      expect(asSubOrg?.toJSON()).toMatchObject({ id: subOrg, rootOrgId: root });
       expect(missing).toBeNull();
+      expect(subOrgView).toMatchObject({ id: subOrg, rootOrgId: root, authEnforced: false });
+      expect(await organizationStore.findView(randomUUID())).toBeNull();
     });
 
     test("should list the name and slug of the given orgs once each, leaving out missing ones", async () => {
@@ -166,8 +178,8 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       await newOrg();
 
       // Action
-      const found = await organizationStore.listRowsByIds([root, subOrg, root, randomUUID()]);
-      const none = await organizationStore.listRowsByIds([]);
+      const found = await organizationStore.listViewsByIds([root, subOrg, root, randomUUID()]);
+      const none = await organizationStore.listViewsByIds([]);
 
       // Assert
       expect(found.map((org) => [org.id, org.rootOrgId ?? null]).sort()).toEqual(
@@ -221,12 +233,12 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const subOrgSlug = (await organizationStore.findById(subOrg))!.slug;
 
       // Action
-      const asRoot = await organizationStore.findRootRowBySlug(rootSlug);
-      const asSubOrg = await organizationStore.findRootRowBySlug(subOrgSlug);
-      const missing = await organizationStore.findRootRowBySlug(`missing-${randomUUID()}`);
+      const asRoot = await organizationStore.findRootBySlug(rootSlug);
+      const asSubOrg = await organizationStore.findRootBySlug(subOrgSlug);
+      const missing = await organizationStore.findRootBySlug(`missing-${randomUUID()}`);
 
       // Assert
-      expect(asRoot).toMatchObject({ id: root, slug: rootSlug });
+      expect(asRoot?.toJSON()).toMatchObject({ id: root, slug: rootSlug });
       expect(asSubOrg).toBeNull();
       expect(missing).toBeNull();
     });
@@ -236,14 +248,21 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const { organizationStore, newOrg } = await setup();
       const orgId = await newOrg({ shouldUseNewPrivilegeSystem: false });
       const at = new Date();
+      const [byAda, byBob] = [(await organizationStore.find(orgId))!, (await organizationStore.find(orgId))!];
+      byAda.upgradePrivilegeSystem({ initiatedByUsername: "ada", at });
+      byBob.upgradePrivilegeSystem({ initiatedByUsername: "bob", at });
 
       // Action
-      const first = await organizationStore.markPrivilegeSystemUpgraded(orgId, { initiatedByUsername: "ada", at });
-      const second = await organizationStore.markPrivilegeSystemUpgraded(orgId, { initiatedByUsername: "bob", at });
+      const first = await organizationStore.savePrivilegeSystemUpgrade(byAda);
+      const second = await organizationStore.savePrivilegeSystemUpgrade(byBob);
 
       // Assert
-      expect(first).toMatchObject({ shouldUseNewPrivilegeSystem: true, privilegeUpgradeInitiatedByUsername: "ada" });
-      expect(second).toBeNull();
+      expect(first).toBe(true);
+      expect(second).toBe(false);
+      expect((await organizationStore.find(orgId))?.toJSON()).toMatchObject({
+        shouldUseNewPrivilegeSystem: true,
+        privilegeUpgradeInitiatedByUsername: "ada"
+      });
     });
 
     test("should list the root orgs a user created, leaving out sub-orgs and other creators' orgs", async () => {
@@ -257,13 +276,15 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
         Organization.create({ name: "Second", createdByUserId: creatorUserId })
       );
       await organizationStore.insert(Organization.create({ name: "Other", createdByUserId: otherUserId }));
-      await organizationStore.insertSubOrganization({
-        id: randomUUID(),
-        name: "Team",
-        slug: `team-${randomUUID().slice(0, 8)}`,
-        rootOrgId: first.id,
-        parentOrgId: first.id
-      });
+      await organizationStore.insert(
+        Organization.createSubOrganization({
+          id: randomUUID(),
+          name: "Team",
+          slug: `team-${randomUUID().slice(0, 8)}`,
+          rootOrgId: first.id,
+          parentOrgId: first.id
+        })
+      );
 
       // Action
       const orgIds = await organizationStore.listRootOrgIdsCreatedBy(creatorUserId);

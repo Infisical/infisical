@@ -39,8 +39,8 @@ export type TClientMetadataDocumentClient = {
   fetch(clientId: string): Promise<PublicOauthClient>;
 };
 
-// `id` is the session's.
-export type TOauthAuthorizationRow = {
+// One row of the MCP connections listing: a grant joined with its session and user, read-only. `id` is the session's.
+export type TOauthConnectionView = {
   id: string;
   clientName: string;
   scopes: string[] | null;
@@ -66,7 +66,7 @@ export type TOauthAuthorizationStore = {
   findByOrg(
     query: { orgId: string; resource: OauthAuthorizationResource; search?: string; offset: number; limit: number },
     options?: TReadOptions
-  ): Promise<{ authorizations: TOauthAuthorizationRow[]; totalCount: number }>;
+  ): Promise<{ authorizations: TOauthConnectionView[]; totalCount: number }>;
   findOneInOrg(
     query: { orgId: string; sessionId: string; resource: OauthAuthorizationResource },
     options?: TReadOptions

@@ -1,9 +1,19 @@
 import { randomUUID } from "node:crypto";
 
-import { TUserAliases } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
-export type TUserAliasRecord = TUserAliases;
+export type TUserAliasRecord = {
+  id: string;
+  userId: string;
+  username?: string | null;
+  aliasType: string;
+  externalId: string;
+  emails?: string[] | null;
+  orgId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  isEmailVerified?: boolean | null;
+};
 
 export enum UserAliasType {
   LDAP = "ldap",
@@ -27,10 +37,32 @@ const normalized = (email: string) => email.toLowerCase().trim();
 // A user's identity at an identity provider: the provider's stable id for them (externalId) and the addresses it
 // asserted. SSO aliases belong to the org whose provider issued them.
 export class UserAlias {
-  private constructor(private record: TUserAliasRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly userId: string,
+    private readonly username: string | null | undefined,
+    readonly aliasType: string,
+    readonly externalId: string,
+    private currentEmails: string[] | null | undefined,
+    private readonly scopeOrgId: string | null | undefined,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date,
+    private emailVerified: boolean | null | undefined
+  ) {}
 
   static restore(record: TUserAliasRecord): UserAlias {
-    return new UserAlias({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
+    return new UserAlias(
+      record.id,
+      record.userId,
+      record.username,
+      record.aliasType,
+      record.externalId,
+      record.emails,
+      record.orgId,
+      asDate(record.createdAt),
+      asDate(record.updatedAt),
+      record.isEmailVerified
+    );
   }
 
   static create({
@@ -52,46 +84,30 @@ export class UserAlias {
     username?: string | null;
   }): UserAlias {
     const now = new Date();
-    return new UserAlias({
-      id: randomUUID(),
+    return new UserAlias(
+      randomUUID(),
       userId,
       username,
       aliasType,
       externalId,
       emails,
       orgId,
-      isEmailVerified,
-      createdAt: now,
-      updatedAt: now
-    });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
-  get aliasType(): string {
-    return this.record.aliasType;
-  }
-
-  get externalId(): string {
-    return this.record.externalId;
+      now,
+      now,
+      isEmailVerified
+    );
   }
 
   get emails(): string[] {
-    return this.record.emails ?? [];
+    return this.currentEmails ?? [];
   }
 
   get orgId(): string | null {
-    return this.record.orgId ?? null;
+    return this.scopeOrgId ?? null;
   }
 
   get isEmailVerified(): boolean {
-    return Boolean(this.record.isEmailVerified);
+    return Boolean(this.emailVerified);
   }
 
   // The legacy SSO flow persisted aliases before email verification completed, so an unverified alias may point at
@@ -110,20 +126,32 @@ export class UserAlias {
   }
 
   markEmailVerified(): void {
-    this.record = { ...this.record, isEmailVerified: true };
+    this.emailVerified = true;
   }
 
   // The provider moved the identity to a new address and vouched for it, or didn't.
   replaceEmails(emails: string[], isEmailVerified: boolean): void {
-    this.record = { ...this.record, emails, isEmailVerified };
+    this.currentEmails = emails;
+    this.emailVerified = isEmailVerified;
   }
 
   addEmail(email: string): void {
     if (this.emails.includes(email)) return;
-    this.record = { ...this.record, emails: [...this.emails, email] };
+    this.currentEmails = [...this.emails, email];
   }
 
   toJSON(): TUserAliasRecord {
-    return { ...this.record, emails: [...this.emails] };
+    return {
+      id: this.id,
+      userId: this.userId,
+      username: this.username,
+      aliasType: this.aliasType,
+      externalId: this.externalId,
+      emails: [...this.emails],
+      orgId: this.scopeOrgId,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+      isEmailVerified: this.emailVerified
+    };
   }
 }

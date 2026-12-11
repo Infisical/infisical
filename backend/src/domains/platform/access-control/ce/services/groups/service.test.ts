@@ -14,6 +14,8 @@ describe("GroupService.findGroupsByIds", () => {
     const groups = await groupService.findGroupsByIds({ ids: [group.id, randomUUID()] });
 
     // Assert
-    expect(groups).toEqual([{ id: group.id, orgId, name: group.name, slug: group.slug }]);
+    expect(groups.map((found) => found.toJSON())).toEqual([
+      expect.objectContaining({ id: group.id, orgId, name: group.name, slug: group.slug })
+    ]);
   });
 });

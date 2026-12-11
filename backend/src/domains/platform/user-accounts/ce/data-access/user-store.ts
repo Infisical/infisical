@@ -54,7 +54,7 @@ export class UserStore implements TUserStore {
           knex.ref("protectedKeyTag").withSchema(TableName.UserEncryptionKey),
           knex.ref("encryptedPrivateKey").withSchema(TableName.UserEncryptionKey)
         )
-        .first()) as (TUsers & Omit<TUserProfile, keyof TUsers>) | undefined;
+        .first()) as Omit<TUserProfile, "encryptionVersion" | "hashedPassword"> | undefined;
       return row ? { ...row, hashedPassword: null } : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find user profile" });
@@ -286,7 +286,7 @@ export class UserStore implements TUserStore {
       adminsOnly
     }: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
-  ): Promise<{ users: TUsers[]; total: number }> {
+  ): Promise<{ users: User[]; total: number }> {
     try {
       let query = this.connection.reader(options)(TableName.Users).where("isGhost", "=", false);
       if (searchTerm) {
@@ -306,7 +306,7 @@ export class UserStore implements TUserStore {
         >,
         countQuery.count("*", { as: "count" }).first() as Promise<{ count?: string | number } | undefined>
       ]);
-      return { users, total: toCount(totalResult?.count) };
+      return { users: users.map((row) => User.restore(row)), total: toCount(totalResult?.count) };
     } catch (error) {
       throw new DatabaseError({ error, name: "List users for server admin" });
     }

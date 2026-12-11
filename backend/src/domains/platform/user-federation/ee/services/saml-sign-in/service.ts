@@ -18,6 +18,7 @@ import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/modul
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { SamlAssertion } from "../../models/saml-assertion";
 import { SamlConfig } from "../../models/saml-config";
@@ -115,6 +116,7 @@ export class SamlSignInService implements TSamlSignInService {
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
     private readonly licenseService: TLicenseService,
     private readonly usageMeteringService: TUsageMeteringService,
@@ -187,7 +189,8 @@ export class SamlSignInService implements TSamlSignInService {
         instanceConfigService: this.instanceConfigService,
         verifiedEmailDomains: this.verifiedEmailDomains,
         federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService
+        organizationsService: this.organizationsService,
+        orgSsoSettingsStore: this.orgSsoSettingsStore
       },
       {
         loginMethod: LoginMethod.SAML,
@@ -289,15 +292,15 @@ export class SamlSignInService implements TSamlSignInService {
   private async syncUserGroups({ userId, orgId, samlGroups }: { userId: string; orgId: string; samlGroups: string[] }) {
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
 
-    const orgGroups = (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary })).filter(
-      (group) => group.orgId === orgId
-    );
+    const orgGroups = (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary }))
+      .map(({ group }) => group)
+      .filter((group) => group.isOwnedBy(orgId));
     const orgGroupsByName = new Map<string, { id: string; orgId: string; slug: string }>(
       orgGroups.map((group) => [group.name, group])
     );
     const currentGroupNames = new Set(
       (await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary }))
-        .filter((group) => group.orgId === orgId)
+        .filter((group) => group.isOwnedBy(orgId))
         .map((group) => group.name)
     );
 

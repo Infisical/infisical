@@ -23,45 +23,41 @@ const pack = (codes: string[]) => Buffer.from(codes.join(","));
 
 // A user's one-time recovery codes. The codes live encrypted; a fresh set replaces the old one entirely.
 export class RecoveryCodeSet {
-  private constructor(private record: TRecoveryCodeSetRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly userId: string,
+    private currentEncryptedRecoveryCodes: Buffer
+  ) {}
 
   static restore(record: TRecoveryCodeSetRecord): RecoveryCodeSet {
-    return new RecoveryCodeSet({ ...record });
+    return new RecoveryCodeSet(record.id, record.userId, record.encryptedRecoveryCodes);
   }
 
   // The new set and its codes in the clear, to show the user once.
   static generate(userId: string, cipher: TRecoveryCodeCipher): { set: RecoveryCodeSet; codes: string[] } {
     const codes = Array.from({ length: RECOVERY_CODES_PER_SET }).map(generateCode);
     return {
-      set: new RecoveryCodeSet({ id: randomUUID(), userId, encryptedRecoveryCodes: cipher.encrypt(pack(codes)) }),
+      set: new RecoveryCodeSet(randomUUID(), userId, cipher.encrypt(pack(codes))),
       codes
     };
   }
 
-  get id(): string {
-    return this.record.id;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
   get encryptedRecoveryCodes(): Buffer {
-    return this.record.encryptedRecoveryCodes;
+    return this.currentEncryptedRecoveryCodes;
   }
 
   codes(cipher: TRecoveryCodeCipher): string[] {
-    return cipher.decrypt(this.record.encryptedRecoveryCodes).toString().split(",").filter(Boolean);
+    return cipher.decrypt(this.currentEncryptedRecoveryCodes).toString().split(",").filter(Boolean);
   }
 
   consume(code: string, cipher: TRecoveryCodeCipher): void {
     const codes = this.codes(cipher);
     const remaining = codes.filter((candidate) => candidate !== code);
     if (remaining.length === codes.length) throw new PermissionDeniedError({ message: "Invalid recovery code" });
-    this.record = { ...this.record, encryptedRecoveryCodes: cipher.encrypt(pack(remaining)) };
+    this.currentEncryptedRecoveryCodes = cipher.encrypt(pack(remaining));
   }
 
   toJSON(): TRecoveryCodeSetRecord {
-    return { ...this.record };
+    return { id: this.id, userId: this.userId, encryptedRecoveryCodes: this.currentEncryptedRecoveryCodes };
   }
 }

@@ -20,38 +20,38 @@ export type TSubOrganizationRename = { name?: string; slug?: string };
 const slugOf = (name: string) => slugify(name, { lowercase: true });
 
 export class SubOrganization {
-  private constructor(private record: TSubOrganizationRecord) {}
+  private constructor(
+    readonly id: string,
+    private name: string,
+    private currentSlug: string,
+    private readonly rootOrgId: string,
+    readonly parentOrgId: string,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   // Slug defaults to one made from the name.
   static create(
     { name, slug, parent }: { name: string; slug?: string; parent: { id: string; rootOrgId: string } },
     now: Date = new Date()
   ): SubOrganization {
-    return new SubOrganization({
-      id: randomUUID(),
-      name,
-      slug: slug ?? slugOf(name),
-      rootOrgId: parent.rootOrgId,
-      parentOrgId: parent.id,
-      createdAt: now,
-      updatedAt: now
-    });
+    return new SubOrganization(randomUUID(), name, slug ?? slugOf(name), parent.rootOrgId, parent.id, now, now);
   }
 
   static restore(record: TSubOrganizationRecord): SubOrganization {
-    return new SubOrganization({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
-  }
-
-  get id(): string {
-    return this.record.id;
+    return new SubOrganization(
+      record.id,
+      record.name,
+      record.slug,
+      record.rootOrgId,
+      record.parentOrgId,
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get slug(): string {
-    return this.record.slug;
-  }
-
-  get parentOrgId(): string {
-    return this.record.parentOrgId;
+    return this.currentSlug;
   }
 
   // A name alone also changes the slug (made from the name). Given together, each changes on its own. Returns
@@ -61,18 +61,27 @@ export class SubOrganization {
       ...(name !== undefined && { name }),
       ...(slug !== undefined ? { slug } : name !== undefined && { slug: slugOf(name) })
     };
-    this.record = { ...this.record, ...changes };
+    if (changes.name !== undefined) this.name = changes.name;
+    if (changes.slug !== undefined) this.currentSlug = changes.slug;
     return changes;
   }
 
   // A slug is unique among its parent's sub-orgs. `holder` is the sub-org of that parent holding this one's slug.
   assertSlugFree(holder: SubOrganization | null): void {
-    if (holder && holder.id !== this.record.id) {
-      throw new RuleViolationError({ message: `Sub-organization with slug "${this.record.slug}" already exists` });
+    if (holder && holder.id !== this.id) {
+      throw new RuleViolationError({ message: `Sub-organization with slug "${this.currentSlug}" already exists` });
     }
   }
 
   toJSON(): TSubOrganizationRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      name: this.name,
+      slug: this.currentSlug,
+      rootOrgId: this.rootOrgId,
+      parentOrgId: this.parentOrgId,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

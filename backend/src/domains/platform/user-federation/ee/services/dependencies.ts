@@ -2,7 +2,6 @@ import type { ConnectionOptions } from "node:tls";
 
 import type { Client, ClientMetadata, Issuer } from "openid-client";
 
-import { TOidcConfigs } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks, TTransaction } from "@app/domains/lib/transactions";
 import { TGroupRef } from "@app/domains/platform/access-control/ce/module";
@@ -13,7 +12,7 @@ import { TExternalGroupRoleMappingStore } from "../../ce/services/dependencies";
 import { GithubOrgSyncConfig } from "../models/github-org-sync-config";
 import { LdapConfig } from "../models/ldap-config";
 import { LdapGroupMap } from "../models/ldap-group-map";
-import { OidcConfig } from "../models/oidc-config";
+import { OidcConfig, TOidcConfigRecord } from "../models/oidc-config";
 import { SamlConfig } from "../models/saml-config";
 import { ScimEvent } from "../models/scim-event";
 import { ScimToken } from "../models/scim-token";
@@ -236,7 +235,7 @@ export type TOidcClient = {
 
 // What the OIDC config says about the issuer whose tokens an application may exchange.
 export type TSubjectTokenIssuer = Pick<
-  TOidcConfigs,
+  TOidcConfigRecord,
   "orgId" | "jwtSignatureAlgorithm" | "configurationType" | "discoveryURL" | "issuer" | "jwksUri"
 >;
 

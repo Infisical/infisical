@@ -250,7 +250,7 @@ export class InMemoryUserStore implements TUserStore {
     offset: number;
     searchTerm: string;
     adminsOnly: boolean;
-  }): Promise<{ users: TUsers[]; total: number }> {
+  }): Promise<{ users: User[]; total: number }> {
     const term = searchTerm.toLowerCase();
     // Postgres compares lower("username") with the term as typed, so an upper-case term never matches the username.
     const matches = [...this.rows.values()]
@@ -262,7 +262,7 @@ export class InMemoryUserStore implements TUserStore {
           row.username.toLowerCase().includes(searchTerm)
       )
       .sort((a, b) => a.username.localeCompare(b.username));
-    return { users: matches.slice(offset, offset + limit).map((row) => ({ ...row })), total: matches.length };
+    return { users: matches.slice(offset, offset + limit).map((row) => User.restore(row)), total: matches.length };
   }
 
   async saveDevices(user: User): Promise<User> {

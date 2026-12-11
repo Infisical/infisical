@@ -68,7 +68,10 @@ built after this domain; something another domain needs stays here.
     (`organizationLocks.lockInviteSeats`, the same JS hash legacy pods take) before it counts seat holders
     (`billableActorStore.countSeatHolders`: every user member, invited or not, and the org's machine identities) and
     adds all the invitees or none (`InviteSeats.assertRoom`). Never count seat holders before taking that lock.
-  - `organizationsService.findOrganizationRow` reads any org's row, root or sub-org.
+  - Decide on the `Organization` model (`findAnyOrganization`, `findRootOrganization`), never on the org's row.
+    `TOrganizationView` is the whole row, columns other domains own included, and only routes that return the org
+    read it. Ask User Federation for `authEnforced`, `scimEnabled` and `bypassOrgAuthEnabled`
+    (`orgSsoSettingsService.findSettings`); the model doesn't carry them.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which Org Management will compose.
 - **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`

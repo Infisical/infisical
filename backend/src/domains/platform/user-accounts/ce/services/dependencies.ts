@@ -1,4 +1,3 @@
-import { TUserActions, TUsers } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
@@ -11,11 +10,40 @@ import { SecretsActivation } from "../models/secrets-activation";
 import { Session } from "../models/session";
 import { TotpFactor } from "../models/totp-factor";
 import { User } from "../models/user";
+import { UserAction } from "../models/user-action";
 import { UserAlias } from "../models/user-alias";
 import { WebAuthnCredential } from "../models/webauthn-credential";
 
-// The account as the user sees it: the row without the password hash, with the user's key material.
-export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
+// An account's fields as API responses show them.
+type TUserAccountFields = {
+  id: string;
+  username: string;
+  email?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  authMethods?: string[] | null;
+  superAdmin?: boolean | null;
+  isAccepted?: boolean | null;
+  isGhost: boolean;
+  isEmailVerified?: boolean | null;
+  isGoogleVerified?: boolean | null;
+  isGitHubVerified?: boolean | null;
+  isGitLabVerified?: boolean | null;
+  isMfaEnabled?: boolean | null;
+  selectedMfaMethod?: string | null;
+  consecutiveFailedMfaAttempts?: number | null;
+  consecutiveFailedPasswordAttempts?: number | null;
+  isLocked?: boolean | null;
+  temporaryLockDateEnd?: Date | null;
+  hashedPassword?: string | null;
+  devices?: unknown;
+  lastSeenAnnouncementId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// The account as the user sees it: without the password hash, with the user's key material.
+export type TUserProfile = Omit<TUserAccountFields, "hashedPassword"> & {
   hashedPassword: null;
   encryptionVersion: 2;
   publicKey?: string | null;
@@ -28,8 +56,8 @@ export type TUserProfile = Omit<TUsers, "hashedPassword"> & {
   protectedKeyTag?: string | null;
 };
 
-// One user row sharing an email, with the root and sub-orgs it is a member of.
-export type TUserAccount = TUsers & { organizations: { name: string; slug: string }[] };
+// One account sharing an email, with the root and sub-orgs it is a member of.
+export type TUserAccount = TUserAccountFields & { organizations: { name: string; slug: string }[] };
 
 // What the legacy SRP handshake reads from `user_encryption_keys`.
 export type TPasswordHandshakeKeys = {
@@ -87,7 +115,7 @@ export type TUserStore = {
   listForServerAdmin(
     input: { limit: number; offset: number; searchTerm: string; adminsOnly: boolean },
     options?: TReadOptions
-  ): Promise<{ users: TUsers[]; total: number }>;
+  ): Promise<{ users: User[]; total: number }>;
   // Inserts the invited placeholder, or returns the account that already holds its username.
   findOrInsertInvited(user: User): Promise<User>;
   // An unaccepted account gets an empty key row, which completing signup fills in. Nothing when it has one.
@@ -189,8 +217,8 @@ export type TEmailChangeStores = {
 };
 
 export type TUserActionStore = {
-  find(input: { userId: string; action: string }, options?: TReadOptions): Promise<TUserActions | null>;
-  insert(input: { userId: string; action: string }): Promise<TUserActions>;
+  find(input: { userId: string; action: string }, options?: TReadOptions): Promise<UserAction | null>;
+  insert(userAction: UserAction): Promise<UserAction>;
 };
 
 export type TSecretsActivationStore = {

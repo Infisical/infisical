@@ -7,7 +7,7 @@ import { EventModificationType, TEventEmitterTransaction } from "@app/domains/pl
 
 import { OrgRoles } from "../../models/org-roles";
 import { Organization } from "../../models/organization";
-import { TNewSubOrganizationRow, TOrganizationRow, TOrganizationsStores } from "../dependencies";
+import { TOrganizationsStores, TOrganizationView } from "../dependencies";
 import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
 export type TCreateOrganizationInput = {
@@ -18,17 +18,20 @@ export type TCreateOrganizationInput = {
   limitToOneOrgPerCreator?: boolean;
 };
 
+export type TNewSubOrganization = { id: string; name: string; slug: string; rootOrgId: string; parentOrgId: string };
+
 // Runs on the caller's transaction (primary), so writers on the same limit queue up and see each other's rows. No
 // network or cache here: anything that waits for commit (seat sync, usage events, new sessions) is the caller's.
 export type TOrganizationsTransaction = {
   // Counts the root org's tree for any org in it; null orgId = whole instance. Null when the org doesn't exist.
   lockAndCountBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number } | null>;
-  // Also adds the creator's admin membership.
-  createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationRow>;
+  // Also adds the creator's admin membership. Returns the new row as the API returns it.
+  createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationView>;
   // Also adds the creator's admin membership. The caller has checked the slug is free under the parent.
-  createSubOrganization(input: { subOrg: TNewSubOrganizationRow; creator: Actor }): Promise<TOrganizationRow>;
+  createSubOrganization(input: { subOrg: TNewSubOrganization; creator: Actor }): Promise<Organization>;
   // Emits OrganizationModifiedEventV1 in the same transaction, so License hears even if the pod dies after commit.
-  deleteOrganization(orgId: string): Promise<TOrganizationRow>;
+  // Returns the deleted row as the API returns it.
+  deleteOrganization(orgId: string): Promise<TOrganizationView>;
 };
 
 const CountLocks = {
@@ -86,13 +89,15 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
           status: OrgMembershipStatus.Accepted
         });
       }
-      return organization;
+      const view = await stores.organizationStore.findView(organization.id);
+      if (!view) throw new EntityNotFoundError({ message: `Organization with ID '${organization.id}' not found` });
+      return view;
     });
   }
 
-  createSubOrganization({ subOrg, creator }: { subOrg: TNewSubOrganizationRow; creator: Actor }) {
+  createSubOrganization({ subOrg, creator }: { subOrg: TNewSubOrganization; creator: Actor }) {
     return this.transactionRunner.run(async ({ stores }) => {
-      const organization = await stores.organizationStore.insertSubOrganization(subOrg);
+      const organization = await stores.organizationStore.insert(Organization.createSubOrganization(subOrg));
       await this.memberships.addMembers({
         scope: { scope: AccessScope.Organization, orgId: organization.id },
         actors: [creator],

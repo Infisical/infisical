@@ -27,6 +27,8 @@ type TOrgGroupRow = TGroups & {
   temporaryAccessEndTime: Date | null;
 };
 
+type TOrgGroupRoleRow = TGroups & { role: string; roleId: string | null };
+
 export class GroupStore implements TGroupStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -171,15 +173,15 @@ export class GroupStore implements TGroupStore {
   async listOrgGroups(orgId: string, options?: TReadOptions): Promise<TOrgGroupRoleEntry[]> {
     try {
       const knex = this.connection.reader(options);
-      const rows: TOrgGroupRoleEntry[] = await knex(TableName.Groups)
+      const rows = (await knex(TableName.Groups)
         .join(TableName.Membership, `${TableName.Groups}.id`, `${TableName.Membership}.actorGroupId`)
         .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)
         .where(`${TableName.Membership}.scope`, AccessScope.Organization)
         .select(selectAllTableCols(TableName.Groups))
         .select(knex.ref("role").withSchema(TableName.MembershipRole))
-        .select(knex.ref("customRoleId").withSchema(TableName.MembershipRole).as("roleId"));
-      return rows;
+        .select(knex.ref("customRoleId").withSchema(TableName.MembershipRole).as("roleId"))) as TOrgGroupRoleRow[];
+      return rows.map(({ role, roleId, ...group }) => ({ group: Group.restore(group), role, roleId }));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListOrgGroups" });
     }

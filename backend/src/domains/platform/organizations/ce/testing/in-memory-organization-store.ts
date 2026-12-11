@@ -4,14 +4,13 @@ import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
-  TNewSubOrganizationRow,
   TOrganization,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
-  TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
+  TOrganizationView,
   TOrgTree
 } from "../services/dependencies";
 
@@ -21,9 +20,19 @@ const toName = (org: TActorOrg): TOrganizationName => ({
   rootOrgId: org.rootOrgId === org.id ? null : org.rootOrgId
 });
 
-type TStoredOrg = TActorOrg & { slug: string; row: TOrganizationRow };
+const toModel = (row: TOrganizationView): Organization =>
+  Organization.restore({
+    ...row,
+    rootOrgId: row.rootOrgId ?? null,
+    parentOrgId: row.parentOrgId ?? null,
+    createdByUserId: row.createdByUserId ?? null,
+    privilegeUpgradeInitiatedAt: row.privilegeUpgradeInitiatedAt ?? null,
+    privilegeUpgradeInitiatedByUsername: row.privilegeUpgradeInitiatedByUsername ?? null
+  });
 
-const rowFor = (org: TActorOrg, slug: string): TOrganizationRow => {
+type TStoredOrg = TActorOrg & { slug: string; row: TOrganizationView };
+
+const rowFor = (org: TActorOrg, slug: string): TOrganizationView => {
   const now = new Date();
   return OrganizationsSchema.parse({
     id: org.id,
@@ -49,7 +58,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   }
 
   // For InMemorySubOrgStore.
-  subOrgRows(): TOrganizationRow[] {
+  subOrgRows(): TOrganizationView[] {
     return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
   }
 
@@ -132,26 +141,26 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     };
   }
 
-  async findRow(orgId: string): Promise<TOrganizationRow | null> {
+  async find(orgId: string): Promise<Organization | null> {
     const org = this.orgs.get(orgId);
-    return org ? { ...org.row } : null;
+    return org ? toModel(org.row) : null;
   }
 
-  async findRootRow(orgId: string): Promise<TOrganizationRow | null> {
+  async findRoot(orgId: string): Promise<Organization | null> {
     const org = this.orgs.get(orgId);
-    return org && org.rootOrgId === org.id ? { ...org.row } : null;
+    return org && org.rootOrgId === org.id ? toModel(org.row) : null;
   }
 
-  async findRootRowBySlug(slug: string): Promise<TOrganizationRow | null> {
+  async findRootBySlug(slug: string): Promise<Organization | null> {
     const org = [...this.orgs.values()].find(
       (candidate) => candidate.slug === slug && candidate.rootOrgId === candidate.id
     );
-    return org ? { ...org.row } : null;
+    return org ? toModel(org.row) : null;
   }
 
-  async findSubOrg(rootOrgId: string, subOrgId: string): Promise<TOrganizationRow | null> {
-    const org = this.orgs.get(subOrgId);
-    return org && org.id !== org.rootOrgId && org.rootOrgId === rootOrgId ? { ...org.row } : null;
+  async findView(orgId: string): Promise<TOrganizationView | null> {
+    const org = this.orgs.get(orgId);
+    return org ? { ...org.row } : null;
   }
 
   async listByIds(orgIds: string[]): Promise<TOrganization[]> {
@@ -161,7 +170,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     });
   }
 
-  async listRowsByIds(orgIds: string[]): Promise<TOrganizationRow[]> {
+  async listViewsByIds(orgIds: string[]): Promise<TOrganizationView[]> {
     return [...new Set(orgIds)].flatMap((orgId) => {
       const org = this.orgs.get(orgId);
       return org ? [{ ...org.row }] : [];
@@ -230,64 +239,42 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return this.orgs.get(orgId)?.row.createdAt ?? null;
   }
 
-  async insert(organization: Organization): Promise<TOrganizationRow> {
+  async insert(organization: Organization): Promise<Organization> {
     const record = organization.toJSON();
-    const now = new Date();
     const row = OrganizationsSchema.parse({
       id: record.id,
       name: record.name,
       slug: record.slug,
       createdByUserId: record.createdByUserId,
       orgWideSecretValueTrackingEnabled: record.orgWideSecretValueTrackingEnabled,
-      rootOrgId: null,
-      parentOrgId: null,
-      createdAt: now,
-      updatedAt: now
+      rootOrgId: record.rootOrgId,
+      parentOrgId: record.parentOrgId,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt
     });
     this.orgs.set(record.id, {
       id: record.id,
       name: record.name,
-      rootOrgId: record.id,
-      parentOrgId: record.id,
+      rootOrgId: record.rootOrgId ?? record.id,
+      parentOrgId: record.parentOrgId ?? record.id,
       shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
       ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
       slug: row.slug,
       row
     });
-    return { ...row };
+    return toModel(row);
   }
 
-  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
-    const now = new Date();
-    const row = OrganizationsSchema.parse({
-      orgWideSecretValueTrackingEnabled: true,
-      ...subOrg,
-      createdAt: now,
-      updatedAt: now
-    });
-    this.orgs.set(row.id, {
-      id: row.id,
-      name: row.name,
-      rootOrgId: subOrg.rootOrgId,
-      parentOrgId: subOrg.parentOrgId,
-      shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
-      ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
-      slug: row.slug,
-      row
-    });
-    return { ...row };
-  }
-
-  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null> {
     const org = this.orgs.get(id);
     if (!org || org.rootOrgId === org.id) return null;
     const row = { ...org.row, ...changes, updatedAt: new Date() };
     this.orgs.set(id, { ...org, name: row.name, slug: row.slug, row });
-    return { ...row };
+    return toModel(row);
   }
 
   // Mirrors the foreign key cascade: sub-orgs go too.
-  async deleteById(orgId: string): Promise<TOrganizationRow | null> {
+  async deleteById(orgId: string): Promise<TOrganizationView | null> {
     const org = this.orgs.get(orgId);
     if (!org) return null;
     [...this.orgs.values()]
@@ -297,21 +284,19 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     return { ...org.row };
   }
 
-  async markPrivilegeSystemUpgraded(
-    orgId: string,
-    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
-  ): Promise<TOrganizationRow | null> {
-    const org = this.orgs.get(orgId);
-    if (!org || org.row.shouldUseNewPrivilegeSystem) return null;
+  async savePrivilegeSystemUpgrade(organization: Organization): Promise<boolean> {
+    const { id, privilegeUpgradeInitiatedAt, privilegeUpgradeInitiatedByUsername, updatedAt } = organization.toJSON();
+    const org = this.orgs.get(id);
+    if (!org || org.row.shouldUseNewPrivilegeSystem) return false;
     const row = {
       ...org.row,
       shouldUseNewPrivilegeSystem: true,
-      privilegeUpgradeInitiatedAt: at,
-      privilegeUpgradeInitiatedByUsername: initiatedByUsername,
-      updatedAt: at
+      privilegeUpgradeInitiatedAt,
+      privilegeUpgradeInitiatedByUsername,
+      updatedAt
     };
-    this.orgs.set(orgId, { ...org, shouldUseNewPrivilegeSystem: true, row });
-    return { ...row };
+    this.orgs.set(id, { ...org, shouldUseNewPrivilegeSystem: true, row });
+    return true;
   }
 
   // For an in-memory transaction runner's rollback.

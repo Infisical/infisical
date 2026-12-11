@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { Organization } from "../models/organization";
 import { describeSubOrgStoreContract } from "../testing/sub-org-store-contract";
 import { OrganizationStore } from "./organization-store";
 import { SubOrgStore } from "./sub-org-store";
@@ -24,13 +25,15 @@ describe("SubOrgStore on Postgres", () => {
     // Setup
     const root = await h.factories.organization();
     const other = await h.factories.organization();
-    const team = await writer().insertSubOrganization({
-      id: randomUUID(),
-      name: "Team",
-      slug: "team",
-      rootOrgId: root.id,
-      parentOrgId: root.id
-    });
+    const team = await writer().insert(
+      Organization.createSubOrganization({
+        id: randomUUID(),
+        name: "Team",
+        slug: "team",
+        rootOrgId: root.id,
+        parentOrgId: root.id
+      })
+    );
 
     // Action
     const renamed = await writer().renameSubOrganization(team.id, { name: "Squad", slug: "squad" });

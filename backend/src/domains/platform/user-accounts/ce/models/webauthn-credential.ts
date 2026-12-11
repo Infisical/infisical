@@ -13,64 +13,71 @@ export type TWebAuthnCredentialRecord = {
 };
 
 export class WebAuthnCredential {
-  private constructor(private record: TWebAuthnCredentialRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly userId: string,
+    readonly credentialId: string,
+    readonly publicKey: string,
+    private signCount: number,
+    readonly transports: string[] | null,
+    private currentName: string | null,
+    private lastUse: Date | null,
+    readonly createdAt: Date
+  ) {}
 
   static restore(record: TWebAuthnCredentialRecord): WebAuthnCredential {
-    return new WebAuthnCredential({ ...record });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get userId(): string {
-    return this.record.userId;
-  }
-
-  get credentialId(): string {
-    return this.record.credentialId;
-  }
-
-  get publicKey(): string {
-    return this.record.publicKey;
+    return new WebAuthnCredential(
+      record.id,
+      record.userId,
+      record.credentialId,
+      record.publicKey,
+      record.counter,
+      record.transports,
+      record.name,
+      record.lastUsedAt,
+      record.createdAt
+    );
   }
 
   get counter(): number {
-    return this.record.counter;
-  }
-
-  get transports(): string[] | null {
-    return this.record.transports;
+    return this.signCount;
   }
 
   get name(): string | null {
-    return this.record.name;
-  }
-
-  get createdAt(): Date {
-    return this.record.createdAt;
+    return this.currentName;
   }
 
   get lastUsedAt(): Date | null {
-    return this.record.lastUsedAt;
+    return this.lastUse;
   }
 
   assertOwnedBy(userId: string): void {
-    if (this.record.userId !== userId) {
+    if (this.userId !== userId) {
       throw new PermissionDeniedError({ message: "Credential does not belong to this user" });
     }
   }
 
   // An empty name keeps the current one.
   rename(name?: string): void {
-    this.record = { ...this.record, name: name || this.record.name };
+    this.currentName = name || this.currentName;
   }
 
   recordUse({ counter, at }: { counter: number; at: Date }): void {
-    this.record = { ...this.record, counter, lastUsedAt: at };
+    this.signCount = counter;
+    this.lastUse = at;
   }
 
   toJSON(): TWebAuthnCredentialRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      userId: this.userId,
+      credentialId: this.credentialId,
+      publicKey: this.publicKey,
+      counter: this.signCount,
+      transports: this.transports,
+      name: this.currentName,
+      lastUsedAt: this.lastUse,
+      createdAt: this.createdAt
+    };
   }
 }

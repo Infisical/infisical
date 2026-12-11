@@ -129,7 +129,7 @@ describe("ScimUserService.listUsers", () => {
     const scim = buildScim();
     scim.organizationsService.setRoot(SCIM_ORG_ID, SCIM_ORG_ID).setRoot(SCIM_SUB_ORG_ID, SCIM_ORG_ID);
     scim.organizationsService.setRoot(SCIM_OFF_ORG_ID, SCIM_OFF_ORG_ID);
-    scim.organizationsService.orgRows.set(SCIM_OFF_ORG_ID, { scimEnabled: false });
+    scim.orgSsoSettingsStore.addOrg(SCIM_OFF_ORG_ID, { scimEnabled: false });
 
     // Action
     const subOrg = scim.scimUserService.listUsers({ orgId: SCIM_SUB_ORG_ID, startIndex: 1, limit: 20 });
@@ -387,7 +387,7 @@ describe("ScimUserService.createUser", () => {
   test("should refuse an org with SCIM off before provisioning anyone", async () => {
     // Setup
     const scim = buildScim();
-    scim.organizationsService.orgRows.set(SCIM_ORG_ID, { scimEnabled: false });
+    scim.orgSsoSettingsStore.setScimEnabled(SCIM_ORG_ID, false);
 
     // Action
     const result = scim.scimUserService.createUser(input);

@@ -30,10 +30,15 @@ const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
 // What a root org's MFA settings require of its members. An org without settings (none given) requires nothing.
 export class MfaPolicy {
-  private constructor(private readonly org: Readonly<TMfaPolicyOrg>) {}
+  private constructor(
+    private readonly orgId: string | undefined,
+    private readonly enforceMfa: boolean | null | undefined,
+    private readonly allowedMfaMethods: readonly string[] | null | undefined,
+    private readonly ssoMfaTrust: string | null | undefined
+  ) {}
 
   static forOrg(org?: TMfaPolicyOrg | null): MfaPolicy {
-    return new MfaPolicy(Object.freeze({ ...(org ?? {}) }));
+    return new MfaPolicy(org?.id, org?.enforceMfa, org?.allowedMfaMethods, org?.ssoMfaTrust);
   }
 
   // Strongest first.
@@ -42,12 +47,12 @@ export class MfaPolicy {
   }
 
   get isEnforced(): boolean {
-    return Boolean(this.org.enforceMfa);
+    return Boolean(this.enforceMfa);
   }
 
   // The methods the org accepts, strongest first; email when it lists none.
   get allowedMethods(): MfaMethod[] {
-    const allowed = METHOD_PRIORITY.filter((method) => this.org.allowedMfaMethods?.includes(method));
+    const allowed = METHOD_PRIORITY.filter((method) => this.allowedMfaMethods?.includes(method));
     return allowed.length ? allowed : [MfaMethod.EMAIL];
   }
 
@@ -64,7 +69,7 @@ export class MfaPolicy {
   trustsIdp({ authMethod, idpMfaOrgId }: { authMethod: AuthMethod; idpMfaOrgId?: string }): boolean {
     if (!this.isEnforced) return false;
     if (!SsoPolicy.isSamlMethod(authMethod) && authMethod !== AuthMethod.OIDC) return false;
-    return this.org.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.org.id;
+    return this.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === this.orgId;
   }
 
   // Whether a session has to prove MFA for this org: it is required, the IdP's MFA doesn't stand in for it, and the

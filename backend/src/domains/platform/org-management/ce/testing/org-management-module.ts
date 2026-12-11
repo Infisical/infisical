@@ -42,6 +42,7 @@ export const buildOrgManagementModule = (
     emailDomainOwnership: new FakeEmailDomainOwnership(),
     oidcEmailPolicy: { findEmailsRefusedByOidc: async () => [] },
     orgSsoMethods: { findOrgAuthMethods: async () => new Map() },
+    orgSsoSettings: { findSettings: async () => ({ isSsoEnforced: false, allowsAdminBypass: false }) },
     mailer: new FakeMailer(),
     invitations: {
       siteUrl: "https://app.infisical.test",

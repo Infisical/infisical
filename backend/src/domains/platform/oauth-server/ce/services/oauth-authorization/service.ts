@@ -46,7 +46,7 @@ import { TokenLifetimes } from "../../models/token-lifetimes";
 import {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
-  TOauthAuthorizationRow,
+  TOauthConnectionView,
   TOauthAuthorizationStore,
   TOauthClientStore,
   TOauthServerStores,
@@ -191,7 +191,7 @@ const sessionEnded = () =>
 // `isOrgMember` is listed either way: a removed member's tokens stop working, but their sessions survive and work again
 // if they are added back, so an admin has to be able to see and revoke them.
 const toMcpConnection = (
-  { sessionUserAgent, scopes, userId, email, username, firstName, lastName, ...connection }: TOauthAuthorizationRow,
+  { sessionUserAgent, scopes, userId, email, username, firstName, lastName, ...connection }: TOauthConnectionView,
   isOrgMember: boolean
 ): TMcpConnection => ({
   ...connection,
@@ -221,7 +221,7 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
     private readonly mcpAccessMemo: ActorContextMemo<TOrganizationSettings | null>,
     private readonly config: TOauthAuthorizationServiceConfig
   ) {
-    this.urls = new OauthServerUrls({ siteUrl: config.siteUrl, mcpServerUrl: config.mcpServerUrl });
+    this.urls = OauthServerUrls.fromConfig({ siteUrl: config.siteUrl, mcpServerUrl: config.mcpServerUrl });
   }
 
   async getAuthorizeInfo(input: TAuthorizationRequest): Promise<TAuthorizeInfo> {
@@ -622,12 +622,11 @@ export class OauthAuthorizationService implements TOauthAuthorizationService {
       )
     ]);
     if (!user) return null;
-    const { clientName, scopes } = authorization.toJSON();
     return toMcpConnection(
       {
         id: session.id,
-        clientName,
-        scopes,
+        clientName: authorization.clientName,
+        scopes: authorization.scopes,
         sessionUserAgent: session.userAgent,
         createdAt: session.createdAt,
         lastUsedAt: session.lastUsed,

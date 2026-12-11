@@ -54,12 +54,12 @@ export type TListRootOrganizationsQuery = { search?: string; limit: number; offs
 
 export type TOrganizationPage = { organizations: TOrganization[]; totalCount: number };
 
-// The full org row, columns other domains own included (see ../../AGENTS.md).
-export type TOrganizationRow = TOrganizations;
-export type TNewSubOrganizationRow = { id: string; name: string; slug: string; rootOrgId: string; parentOrgId: string };
+// The whole org row as the API returns it, columns other domains own included (see ../../AGENTS.md). Read-only and
+// only for responses: decide on the Organization model, or ask the domain that owns the column.
+export type TOrganizationView = TOrganizations;
 
 // userRole and userStatus come from the user's direct membership.
-export type TUserOrganization = TOrganizationRow & {
+export type TUserOrganization = TOrganizationView & {
   userRole: string;
   userStatus: string | null;
   userJoinedAt: Date;
@@ -67,7 +67,7 @@ export type TUserOrganization = TOrganizationRow & {
 
 export type TSubOrganizationSummary = { id: string; name: string; slug: string; userJoinedAt: Date | null };
 
-export type TOrganizationWithSubOrgs = TOrganizationRow & {
+export type TOrganizationWithSubOrgs = TOrganizationView & {
   userJoinedAt: Date | null;
   subOrganizations: TSubOrganizationSummary[];
 };
@@ -89,14 +89,14 @@ export type TOrganizationStore = {
   // Ordered by name.
   listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage>;
   // Any org, root or sub-org.
-  findRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
+  find(orgId: string, options?: TReadOptions): Promise<Organization | null>;
   // Root orgs only: a sub-org id gives null.
-  findRootRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
+  findRoot(orgId: string, options?: TReadOptions): Promise<Organization | null>;
   // Root orgs only: a sub-org may reuse a root org's slug, and is never returned.
-  findRootRowBySlug(slug: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
-  findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
-  // Root orgs and sub-orgs alike.
-  listRowsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationRow[]>;
+  findRootBySlug(slug: string, options?: TReadOptions): Promise<Organization | null>;
+  findView(orgId: string, options?: TReadOptions): Promise<TOrganizationView | null>;
+  // Root orgs and sub-orgs alike. Missing orgs are left out.
+  listViewsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationView[]>;
   // The roots of the given orgs that enforce MFA, once each.
   listMfaEnforcingRoots(orgIds: string[], options?: TReadOptions): Promise<TOrgMfaSettings[]>;
   listRootOrgIdsCreatedBy(userId: string, options?: TReadOptions): Promise<string[]>;
@@ -110,17 +110,14 @@ export type TOrganizationStore = {
   findDefaultMembershipRole(orgId: string, options?: TReadOptions): Promise<string | null>;
   // The MFA settings of the org's root, whichever org of the tree is given. Null when the org doesn't exist.
   findRootMfaSettings(orgId: string, options?: TReadOptions): Promise<TOrgMfaSettings | null>;
-  insert(organization: Organization): Promise<TOrganizationRow>;
-  insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
-  // Null when the org doesn't exist.
-  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
-  // Null when the org doesn't exist.
-  deleteById(orgId: string): Promise<TOrganizationRow | null>;
-  // Null unless the org is still on the old privilege system.
-  markPrivilegeSystemUpgraded(
-    orgId: string,
-    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
-  ): Promise<TOrganizationRow | null>;
+  // Root org or sub-org.
+  insert(organization: Organization): Promise<Organization>;
+  // Name and slug in one statement. Null when the sub-org doesn't exist.
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null>;
+  // The deleted row, as the API returns it. Null when the org doesn't exist.
+  deleteById(orgId: string): Promise<TOrganizationView | null>;
+  // Compare and swap: false when another request upgraded it first.
+  savePrivilegeSystemUpgrade(organization: Organization): Promise<boolean>;
 };
 
 // Frozen keys a legacy writer may still take; see data-access/organization-locks.ts.

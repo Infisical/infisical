@@ -1,6 +1,7 @@
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
@@ -12,6 +13,7 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
+import { InMemoryOrgSsoSettingsStore } from "../../../ce/testing/in-memory-org-sso-settings-store";
 import { SamlConfig } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
 import {
@@ -41,7 +43,8 @@ const arrange = ({
   const kms = new FakeKmsCore();
   const samlConfigStore = new InMemorySamlConfigStore();
   const organizations = new FakeOrganizationsService();
-  organizations.orgRows.set(ORG_ID, { authEnforced });
+  const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
   const license = new FakeLicenseService().setPlan(ORG_ID, { groups });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
@@ -67,6 +70,7 @@ const arrange = ({
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods } }),
     organizations,
+    orgSsoSettingsStore,
     verifiedEmailDomains,
     license,
     usageMetering,
@@ -505,17 +509,20 @@ describe("SamlSignInService.signIn", () => {
 
   describe("group sync", () => {
     const groupsMetadata = (value: string) => [{ key: "groups", value }];
+    const group = (name: string, orgId = ORG_ID) =>
+      Group.restore({ id: `g-${name}`, name, slug: name, orgId, createdAt: new Date(0), updatedAt: new Date(0) });
+    const orgGroup = (name: string, orgId = ORG_ID) => ({ group: group(name, orgId), role: "member", roleId: null });
 
     test("should make the user's groups the ones the assertion names, reading from the primary", async () => {
       // Setup
       const { service, seedConfig, accounts, memberships, groupManagementService, groupService } = arrange();
       await seedConfig({ enableGroupSync: true });
       groupManagementService.listOrgGroups.mockResolvedValue([
-        { id: "g-eng", name: "eng", slug: "eng", orgId: ORG_ID },
-        { id: "g-ops", name: "ops", slug: "ops", orgId: ORG_ID },
-        { id: "g-other", name: "other", slug: "other", orgId: "elsewhere" }
+        orgGroup("eng"),
+        orgGroup("ops"),
+        orgGroup("other", "elsewhere")
       ]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([{ id: "g-ops", name: "ops", slug: "ops", orgId: ORG_ID }]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("ops")]);
       accounts.resolution = { user: { id: "user-7", username: "alice@example.com" } };
 
       // Action
@@ -572,9 +579,8 @@ describe("SamlSignInService.signIn", () => {
       // Setup
       const { service, seedConfig, memberships, groupManagementService, groupService } = arrange();
       await seedConfig({ enableGroupSync: true });
-      const group = { id: "g-ops", name: "ops", slug: "ops", orgId: ORG_ID };
-      groupManagementService.listOrgGroups.mockResolvedValue([group]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([group]);
+      groupManagementService.listOrgGroups.mockResolvedValue([orgGroup("ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("ops")]);
 
       // Action
       await service.signIn(signInInput({ metadata: [{ key: "department", value: "eng" }] }));

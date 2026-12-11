@@ -1,24 +1,33 @@
 import { randomUUID } from "node:crypto";
 
-import { TLdapGroupMaps } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-export type TLdapGroupMapRecord = TLdapGroupMaps;
+export type TLdapGroupMapRecord = {
+  id: string;
+  ldapConfigId: string;
+  ldapGroupCN: string;
+  groupId: string;
+};
 
 // CN equality in LDAP is case-insensitive (caseIgnoreMatch).
 const sameCn = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // Puts the members of an LDAP group, by CN, into an Infisical group of the org when they sign in through LDAP.
 export class LdapGroupMap {
-  private constructor(private readonly record: TLdapGroupMapRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly ldapConfigId: string,
+    readonly ldapGroupCN: string,
+    readonly groupId: string
+  ) {}
 
   // ldapGroupCN is the CN as the directory spells it; see matchCn.
   static create({ ldapConfigId, ldapGroupCN, groupId }: Omit<TLdapGroupMapRecord, "id">): LdapGroupMap {
-    return new LdapGroupMap({ id: randomUUID(), ldapConfigId, ldapGroupCN, groupId });
+    return LdapGroupMap.restore({ id: randomUUID(), ldapConfigId, ldapGroupCN, groupId });
   }
 
   static restore(record: TLdapGroupMapRecord): LdapGroupMap {
-    return new LdapGroupMap({ ...record });
+    return new LdapGroupMap(record.id, record.ldapConfigId, record.ldapGroupCN, record.groupId);
   }
 
   // The CN, of those the directory returned, that a CN an admin typed names. An exact match wins; otherwise a match in
@@ -42,23 +51,7 @@ export class LdapGroupMap {
     return maps.filter((map) => cns.has(map.ldapGroupCN.toLowerCase())).map((map) => map.groupId);
   }
 
-  get id(): string {
-    return this.record.id;
-  }
-
-  get ldapConfigId(): string {
-    return this.record.ldapConfigId;
-  }
-
-  get ldapGroupCN(): string {
-    return this.record.ldapGroupCN;
-  }
-
-  get groupId(): string {
-    return this.record.groupId;
-  }
-
   toJSON(): TLdapGroupMapRecord {
-    return { ...this.record };
+    return { id: this.id, ldapConfigId: this.ldapConfigId, ldapGroupCN: this.ldapGroupCN, groupId: this.groupId };
   }
 }

@@ -614,7 +614,9 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       const groups = await membershipStore.findUserGroupsInOrg({ orgId, userId: user });
 
       // Assert
-      expect(groups).toEqual([{ id: inOrg.id, name: inOrg.name, slug: inOrg.slug, orgId }]);
+      expect(groups.map((group) => group.toJSON())).toEqual([
+        expect.objectContaining({ id: inOrg.id, name: inOrg.name, slug: inOrg.slug, orgId })
+      ]);
     });
   });
 

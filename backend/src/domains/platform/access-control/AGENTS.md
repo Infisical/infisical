@@ -47,7 +47,8 @@ permission from what Access Control returns.
   (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). They return the
   `Group` model (`ce/models/group.ts`), which owns the group's rules: ask `group.isOwnedBy(orgId)` instead of comparing
   `orgId`, pass no slug to `createGroup` to have one derived, and never slugify a renamed slug yourself (`Group.rename`
-  does). Only `listOrgGroups` returns plain rows (`TOrgGroupRoleEntry`, one per role). `GroupStore` has
+  does). `listOrgGroups` returns one `TOrgGroupRoleEntry` (`{ group, role, roleId }`) per role, and
+  `groupService.findGroupsByIds` / `findUserGroupsInOrg` return `Group` too. `GroupStore` has
   no in-memory double; `testing/own-groups-contract.ts` runs the own-group reads on `InMemoryGroupManagementService`
   and on Postgres. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use

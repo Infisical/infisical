@@ -30,7 +30,9 @@ export const registerIncidentContactRouter = async (
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       return {
-        incidentContactsOrg: await incidentContactsService.list({ actor: req.actor, orgId: req.params.organizationId })
+        incidentContactsOrg: (
+          await incidentContactsService.list({ actor: req.actor, orgId: req.params.organizationId })
+        ).map((contact) => contact.toJSON())
       };
     }
   });
@@ -58,7 +60,7 @@ export const registerIncidentContactRouter = async (
         orgId: req.params.organizationId,
         email: req.body.email
       });
-      return { incidentContactsOrg: contact };
+      return { incidentContactsOrg: contact.toJSON() };
     }
   });
 
@@ -84,7 +86,7 @@ export const registerIncidentContactRouter = async (
         orgId: req.params.organizationId,
         incidentContactId: req.params.incidentContactId
       });
-      return { incidentContactsOrg: contact };
+      return { incidentContactsOrg: contact.toJSON() };
     }
   });
 };

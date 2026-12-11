@@ -1,4 +1,4 @@
-import { OrganizationActionScope, TSamlConfigs } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -11,7 +11,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
-import { SamlConfig } from "../../models/saml-config";
+import { SamlConfig, TSamlConfigRecord } from "../../models/saml-config";
 import { SamlProviders } from "../../models/sso-config-fields";
 import { SsoConfigChange, TSamlConfigStore, TSsoConfigMetrics } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
@@ -32,7 +32,7 @@ export type TSamlConfigInput = {
 };
 
 // The stored row, with the org's name for the audit log.
-export type TSamlConfigResult = TSamlConfigs & { organizationName: string };
+export type TSamlConfigResult = TSamlConfigRecord & { organizationName: string };
 
 // What an admin sees: the decrypted settings and the values to enter in the identity provider.
 export type TSamlConfigView = {

@@ -16,7 +16,7 @@ import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
-import { TSsoMethodDirectory } from "../../../ce/services/dependencies";
+import { TOrgSsoSettingsStore, TSsoMethodDirectory } from "../../../ce/services/dependencies";
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimMember, TVerifiedEmailDomains } from "../dependencies";
@@ -87,6 +87,7 @@ export class ScimUserService implements TScimUserService {
     private readonly scimDirectoryStore: TScimDirectoryStore,
     private readonly scimService: TScimService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly ssoMethodDirectory: Pick<TSsoMethodDirectory, "findOrgAuthMethods">,
     private readonly federatedAccountService: TFederatedAccountService,
     private readonly orgMembershipService: TOrgMembershipService,
@@ -265,12 +266,13 @@ export class ScimUserService implements TScimUserService {
 
   // SCIM provisions only root orgs.
   private async findScimOrg(orgId: string) {
-    const [org, authMethods] = await Promise.all([
+    const [org, ssoSettings, authMethods] = await Promise.all([
       this.organizationsService.findRootOrganization(orgId),
+      this.orgSsoSettingsStore.findByOrgId(orgId),
       this.ssoMethodDirectory.findOrgAuthMethods([orgId])
     ]);
-    if (!org) throw scimOrgNotFound("Organization not found");
-    if (!org.scimEnabled) throw scimDisabled();
+    if (!org || !ssoSettings) throw scimOrgNotFound("Organization not found");
+    if (!ssoSettings.isScimEnabled) throw scimDisabled();
     return { org, authMethod: authMethods.get(orgId) };
   }
 

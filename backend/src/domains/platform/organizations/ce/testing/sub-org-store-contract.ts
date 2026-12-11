@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { Organization } from "../models/organization";
 import { TOrganizationStore, TSubOrgStore } from "../services/dependencies";
 import { actorOrg } from "./actor-context-fixture";
 import { InMemoryOrganizationStore } from "./in-memory-organization-store";
@@ -31,13 +32,15 @@ export const describeSubOrgStoreContract = (name: string, setup: () => Promise<T
       const fixture = await setup();
       const rootOrgId = await fixture.newRootOrg();
       const subOrg = (subOrgName: string, root = rootOrgId) =>
-        fixture.organizationStore.insertSubOrganization({
-          id: randomUUID(),
-          name: subOrgName,
-          slug: `${subOrgName.toLowerCase()}-${randomUUID().slice(0, 8)}`,
-          rootOrgId: root,
-          parentOrgId: root
-        });
+        fixture.organizationStore.insert(
+          Organization.createSubOrganization({
+            id: randomUUID(),
+            name: subOrgName,
+            slug: `${subOrgName.toLowerCase()}-${randomUUID().slice(0, 8)}`,
+            rootOrgId: root,
+            parentOrgId: root
+          })
+        );
       return { ...fixture, rootOrgId, subOrg };
     };
 

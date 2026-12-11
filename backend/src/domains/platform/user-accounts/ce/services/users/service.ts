@@ -1,9 +1,9 @@
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus, TUserActions } from "@app/db/schemas";
+import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TGroup, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Group, TGroupService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
   OrgPermissionMemberActions,
@@ -19,6 +19,7 @@ import { unique } from "@app/lib/fn";
 import { AccountDeletion, TAccountDeletionRecord, TDeletionOrg } from "../../models/account-deletion";
 import { ServerAdmins } from "../../models/server-admins";
 import { User } from "../../models/user";
+import { UserAction } from "../../models/user-action";
 import {
   TUserAccount,
   TUserActionStore,
@@ -48,12 +49,12 @@ export type TUserService = {
   // Every account sharing the user's email, the user's own marked.
   listAccountsWithEmail(input: { userId: string; email: string }): Promise<(TUserAccount & { isMyAccount: boolean })[]>;
   // Idempotent: recording an action twice returns the first record.
-  recordAction(input: { userId: string; action: string }): Promise<TUserActions>;
-  findAction(input: { userId: string; action: string }): Promise<TUserActions | null>;
+  recordAction(input: { userId: string; action: string }): Promise<UserAction>;
+  findAction(input: { userId: string; action: string }): Promise<UserAction | null>;
   getProjectFavorites(input: { userId: string; orgId: string }): Promise<{ projectFavorites: string[] }>;
   setProjectFavorites(input: { userId: string; orgId: string; projectIds: string[] }): Promise<string[]>;
   // The groups the named user belongs to in the actor's org. Anyone can list their own; others need Member read.
-  listUserGroups(input: { actor: TActorContext; username: string }): Promise<TGroup[]>;
+  listUserGroups(input: { actor: TActorContext; username: string }): Promise<Group[]>;
   // What deleting the user's own account would take with it, and what stops it.
   getEligibility(userId: string): Promise<TAccountDeletionRecord>;
   // Refuses the deletion of the actor's own account (see AccountDeletion.assertDeletable), then any org it would take
@@ -149,14 +150,14 @@ export class UserService implements TUserService {
     });
   }
 
-  recordAction({ userId, action }: { userId: string; action: string }): Promise<TUserActions> {
+  recordAction({ userId, action }: { userId: string; action: string }): Promise<UserAction> {
     return this.userActionTransactionRunner.run(async ({ stores }) => {
       const existing = await stores.userActionStore.find({ userId, action });
-      return existing ?? stores.userActionStore.insert({ userId, action });
+      return existing ?? stores.userActionStore.insert(UserAction.create({ userId, action }));
     });
   }
 
-  findAction({ userId, action }: { userId: string; action: string }): Promise<TUserActions | null> {
+  findAction({ userId, action }: { userId: string; action: string }): Promise<UserAction | null> {
     return this.userActionStore.find({ userId, action });
   }
 
@@ -168,7 +169,7 @@ export class UserService implements TUserService {
     return this.membershipService.setProjectFavorites({ userId, orgId, projectIds });
   }
 
-  async listUserGroups({ actor, username }: { actor: TActorContext; username: string }): Promise<TGroup[]> {
+  async listUserGroups({ actor, username }: { actor: TActorContext; username: string }): Promise<Group[]> {
     const user = await this.userStore.findByUsername(username);
     if (!user) {
       throw new EntityNotFoundError({

@@ -14,6 +14,7 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
@@ -96,6 +97,7 @@ export class LdapSignInService implements TLdapSignInService {
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
     private readonly usageMeteringService: TUsageMeteringService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
@@ -169,7 +171,8 @@ export class LdapSignInService implements TLdapSignInService {
         instanceConfigService: this.instanceConfigService,
         verifiedEmailDomains: this.verifiedEmailDomains,
         federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService
+        organizationsService: this.organizationsService,
+        orgSsoSettingsStore: this.orgSsoSettingsStore
       },
       {
         loginMethod: LoginMethod.LDAP,
@@ -308,13 +311,13 @@ export class LdapSignInService implements TLdapSignInService {
 
     const orgGroupsById = new Map<string, { id: string; orgId: string; slug: string }>(
       (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary }))
-        .filter((group) => group.orgId === orgId)
-        .map((group) => [group.id, group])
+        .filter(({ group }) => group.isOwnedBy(orgId))
+        .map(({ group }) => [group.id, group])
     );
     const groupsToBePartOf = [...groupIdsToBePartOf].flatMap((groupId) => orgGroupsById.get(groupId) ?? []);
     const groupsCurrentlyPartOf = (
       await this.groupService.findUserGroupsInOrg({ orgId, userId }, { readFrom: ReadFrom.Primary })
-    ).filter((group) => group.orgId === orgId && mappedGroupIds.has(group.id));
+    ).filter((group) => group.isOwnedBy(orgId) && mappedGroupIds.has(group.id));
     const currentGroupIds = new Set(groupsCurrentlyPartOf.map((group) => group.id));
 
     const changeFor = (

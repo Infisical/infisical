@@ -1,6 +1,6 @@
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { LoginMethod, LoginPolicy, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TOrganizationRow, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { Organization, TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import {
   TExternalAccount,
   TFederatedAccountService,
@@ -8,6 +8,7 @@ import {
 } from "@app/domains/platform/user-accounts/ce/module";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { TVerifiedEmailDomains } from "../dependencies";
 
 export type TSsoSignInDeps = {
@@ -15,6 +16,7 @@ export type TSsoSignInDeps = {
   verifiedEmailDomains: Pick<TVerifiedEmailDomains, "isEmailDomainOwnedBy">;
   federatedAccountService: TFederatedAccountService;
   organizationsService: TOrganizationsService;
+  orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">;
 };
 
 export type TSsoSignInStart = {
@@ -22,7 +24,7 @@ export type TSsoSignInStart = {
   ref: { aliasType: UserAliasType; externalId: string; orgId: string };
   sanitizedEmail: string;
   account: TExternalAccount;
-  organization: TOrganizationRow;
+  organization: Organization;
   isIdpAuthoritative: boolean;
 };
 
@@ -83,8 +85,13 @@ export const beginSsoSignIn = async (
   const ref = { aliasType, externalId, orgId };
   const account = await deps.federatedAccountService.findExternalAccount(ref, sanitizedEmail);
 
-  const organization = await deps.organizationsService.findRootOrganization(orgId);
-  if (!organization) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+  const [organization, ssoSettings] = await Promise.all([
+    deps.organizationsService.findRootOrganization(orgId),
+    deps.orgSsoSettingsStore.findByOrgId(orgId)
+  ]);
+  if (!organization || !ssoSettings) {
+    throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+  }
 
   return {
     loginPolicy,
@@ -92,7 +99,7 @@ export const beginSsoSignIn = async (
     sanitizedEmail,
     account,
     organization,
-    isIdpAuthoritative: isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, domainOwned })
+    isIdpAuthoritative: isIdpAuthoritativeForDomain({ isAuthEnforced: ssoSettings.isSsoEnforced, domainOwned })
   };
 };
 

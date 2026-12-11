@@ -32,8 +32,11 @@ describe("GroupManagementService on Postgres", () => {
     expect(found?.roles).toEqual([
       expect.objectContaining({ role: "custom", customRoleId: customRole.id, customRoleSlug: "biller" })
     ]);
-    expect(await groups().listOrgGroups(org.id)).toEqual([
-      expect.objectContaining({ id: group.id, role: "custom", roleId: customRole.id })
+    const listed = await groups().listOrgGroups(org.id);
+    expect(
+      listed.map(({ group: { id, orgId, name, slug }, role, roleId }) => ({ id, orgId, name, slug, role, roleId }))
+    ).toEqual([
+      { id: group.id, orgId: org.id, name: "Billing", slug: "billing", role: "custom", roleId: customRole.id }
     ]);
   });
 

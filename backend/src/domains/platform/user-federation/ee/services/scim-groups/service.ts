@@ -15,6 +15,7 @@ import { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { ScimEventType } from "../../models/scim-event";
 import { TScimDirectoryStore, TScimGroupMember, TUserFederationEeStores, TUserGroupMemberships } from "../dependencies";
 import { scimDetails, scimDisabled, scimOrgNotFound } from "../helpers/scim-errors";
@@ -95,6 +96,7 @@ export class ScimGroupService implements TScimGroupService {
     private readonly scimService: TScimService,
     private readonly licenseService: TLicenseService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly groupManagementService: TGroupManagementService,
     private readonly userGroupMemberships: Pick<TUserGroupMemberships, "within">,
     private readonly membershipService: TMembershipService,
@@ -323,10 +325,13 @@ export class ScimGroupService implements TScimGroupService {
 
   // Groups may belong to a sub-org. Returns the org's root, which group membership changes lock on.
   private async findScimOrg(orgId: string): Promise<string> {
-    const org = await this.organizationsService.findOrganizationRow(orgId);
-    if (!org) throw scimOrgNotFound("Organization Not Found");
-    if (!org.scimEnabled) throw scimDisabled();
-    return org.rootOrgId ?? org.id;
+    const [org, ssoSettings] = await Promise.all([
+      this.organizationsService.findAnyOrganization(orgId),
+      this.orgSsoSettingsStore.findByOrgId(orgId)
+    ]);
+    if (!org || !ssoSettings) throw scimOrgNotFound("Organization Not Found");
+    if (!ssoSettings.isScimEnabled) throw scimDisabled();
+    return org.rootId;
   }
 
   // The lock comes first, so the group and its members are read after any concurrent change to them committed.

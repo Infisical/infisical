@@ -1,4 +1,3 @@
-import { TUsers } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { InstanceFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -13,7 +12,7 @@ export type TServerAdminService = {
     offset: number;
     searchTerm: string;
     adminsOnly: boolean;
-  }): Promise<{ users: TUsers[]; total: number }>;
+  }): Promise<{ users: User[]; total: number }>;
   // Needs the instance user management entitlement. A user that doesn't exist is left as it is.
   grantServerAdmin(userId: string): Promise<void>;
   // Refuses to remove the instance's only server admin.

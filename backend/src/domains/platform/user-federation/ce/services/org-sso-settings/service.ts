@@ -35,6 +35,8 @@ export type { TOrgSsoSettingsTransaction };
 
 export type TOrgSsoSettingsService = {
   getSettings(actor: TActorContext): Promise<TOrgSsoSettingsView>;
+  // No permission check: for domains deciding how an org's members sign in. Null when the org doesn't exist.
+  findSettings(orgId: string): Promise<OrgSsoSettings | null>;
   updateSignInSettings(input: { actor: TActorContext; change: TSignInSettingsChange }): Promise<TOrgSsoSettingsView>;
   // The checks for turning SCIM on or off through the legacy org update, which still writes the column itself.
   authorizeScimToggle(input: { actor: TActorContext; orgId: string; enabled: boolean }): Promise<void>;
@@ -74,6 +76,10 @@ export class OrgSsoSettingsService implements TOrgSsoSettingsService {
     const settings = await this.orgSsoSettingsStore.findByOrgId(actor.org.id);
     if (!settings) throw orgNotFound(actor.org.id);
     return toView(settings);
+  }
+
+  findSettings(orgId: string): Promise<OrgSsoSettings | null> {
+    return this.orgSsoSettingsStore.findByOrgId(orgId);
   }
 
   async updateSignInSettings({

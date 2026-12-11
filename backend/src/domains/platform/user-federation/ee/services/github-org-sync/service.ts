@@ -1,11 +1,5 @@
 /* eslint-disable no-await-in-loop */
-import {
-  AccessScope,
-  OrganizationActionScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  TGithubOrgSyncConfigs
-} from "@app/db/schemas";
+import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
@@ -26,7 +20,7 @@ import { TFederatedAccountService, UserAliasType } from "@app/domains/platform/u
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 
-import { GithubOrgSyncConfig } from "../../models/github-org-sync-config";
+import { GithubOrgSyncConfig, TGithubOrgSyncConfigRecord } from "../../models/github-org-sync-config";
 import { GithubTeamSync, TGithubTeamMembershipChange } from "../../models/github-team-sync";
 import { TGithubClient, TGithubOrgSyncConfigStore, TUserGroupMemberships } from "../dependencies";
 import { orgCipher } from "../helpers/org-cipher";
@@ -56,12 +50,14 @@ export type TSyncUserGroupsInput = { orgId: string; userId: string; username: st
 type TSyncedGroup = { id: string; name: string; slug: string };
 
 export type TGithubOrgSyncService = {
-  getConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigs>;
+  getConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigRecord>;
   // Checks the token (or, without one, what GitHub shows anyone) can read the organization before saving.
-  createConfig(input: { actor: TActorContext } & TGithubOrgSyncConfigInput): Promise<TGithubOrgSyncConfigs>;
+  createConfig(input: { actor: TActorContext } & TGithubOrgSyncConfigInput): Promise<TGithubOrgSyncConfigRecord>;
   // An empty name or token keeps the stored one. A new name or token is checked against GitHub before saving.
-  updateConfig(input: { actor: TActorContext } & Partial<TGithubOrgSyncConfigInput>): Promise<TGithubOrgSyncConfigs>;
-  deleteConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigs>;
+  updateConfig(
+    input: { actor: TActorContext } & Partial<TGithubOrgSyncConfigInput>
+  ): Promise<TGithubOrgSyncConfigRecord>;
+  deleteConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigRecord>;
   // After a GitHub sign-in into the org: puts the user in a group for each of their teams (creating the groups the org
   // lacks) and takes them out of the groups named after no team of theirs. Null when the org syncs nothing. A failure
   // carries the changes already made (githubOrgSyncChangesOf).
@@ -94,7 +90,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     private readonly userGroupMemberships: TUserGroupMemberships
   ) {}
 
-  async getConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigs> {
+  async getConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigRecord> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Read);
 
@@ -108,7 +104,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     githubOrgName,
     githubOrgAccessToken,
     isActive
-  }: { actor: TActorContext } & TGithubOrgSyncConfigInput): Promise<TGithubOrgSyncConfigs> {
+  }: { actor: TActorContext } & TGithubOrgSyncConfigInput): Promise<TGithubOrgSyncConfigRecord> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Create);
     (await this.licenseService.getPlan(orgId)).assert(
@@ -140,7 +136,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     githubOrgName,
     githubOrgAccessToken,
     isActive
-  }: { actor: TActorContext } & Partial<TGithubOrgSyncConfigInput>): Promise<TGithubOrgSyncConfigs> {
+  }: { actor: TActorContext } & Partial<TGithubOrgSyncConfigInput>): Promise<TGithubOrgSyncConfigRecord> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Edit);
     (await this.licenseService.getPlan(orgId)).assert(
@@ -169,7 +165,7 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     return saved.toJSON();
   }
 
-  async deleteConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigs> {
+  async deleteConfig(actor: TActorContext): Promise<TGithubOrgSyncConfigRecord> {
     const orgId = actor.org.id;
     await this.assertAllowed(actor, OrgPermissionActions.Delete);
     (await this.licenseService.getPlan(orgId)).assert(
@@ -209,7 +205,9 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
       const group = orgGroupsByName.get(name);
       return group && !userGroupNames.has(name) ? [group] : [];
     });
-    const leftGroups = userGroups.filter((group) => !teamNameSet.has(group.name));
+    const leftGroups = userGroups
+      .filter((group) => !teamNameSet.has(group.name))
+      .map(({ id, name, slug }) => ({ id, name, slug }));
     if (!newTeams.length && !joinedGroups.length && !leftGroups.length) return report;
 
     const rootOrgId = await this.userGroupMemberships.resolveRootOrgId(orgId);
@@ -401,8 +399,8 @@ export class GithubOrgSyncService implements TGithubOrgSyncService {
     const wanted = new Set(names);
     const groupsByName = new Map<string, TSyncedGroup>();
     if (!wanted.size) return groupsByName;
-    (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary })).forEach((group) => {
-      if (group.orgId === orgId && wanted.has(group.name) && !groupsByName.has(group.name)) {
+    (await this.groupManagementService.listOrgGroups(orgId, { readFrom: ReadFrom.Primary })).forEach(({ group }) => {
+      if (group.isOwnedBy(orgId) && wanted.has(group.name) && !groupsByName.has(group.name)) {
         groupsByName.set(group.name, { id: group.id, name: group.name, slug: group.slug });
       }
     });

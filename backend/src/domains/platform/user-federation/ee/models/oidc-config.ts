@@ -1,11 +1,31 @@
 import { randomUUID } from "node:crypto";
 
-import { TOidcConfigs } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { matchesAllowedEmailDomain, normalizeAllowedEmailDomains } from "@app/lib/validator/email-domain-matcher";
 
-export type TOidcConfigRecord = TOidcConfigs;
+export type TOidcConfigRecord = {
+  id: string;
+  orgId: string;
+  configurationType: string;
+  discoveryURL?: string | null;
+  issuer?: string | null;
+  authorizationEndpoint?: string | null;
+  tokenEndpoint?: string | null;
+  userinfoEndpoint?: string | null;
+  jwksUri?: string | null;
+  allowedEmailDomains?: string | null;
+  isActive: boolean;
+  manageGroupMemberships: boolean;
+  jwtSignatureAlgorithm: string;
+  mfaClaimName: string;
+  mfaAmrValues?: string[] | null;
+  encryptedOidcClientId: Buffer;
+  encryptedOidcClientSecret: Buffer;
+  lastUsed?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // What an admin sets. The client ID and secret arrive encrypted under the org's data key.
 export type TOidcConfigSettings = {
@@ -37,10 +57,31 @@ const canonicalDomains = (domains?: string | null) =>
 export class OidcConfig {
   private lastUsedReset = false;
 
-  private constructor(private record: TOidcConfigRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    private configurationType: string,
+    private discoveryURL: string | null | undefined,
+    private issuer: string | null | undefined,
+    private authorizationEndpoint: string | null | undefined,
+    private tokenEndpoint: string | null | undefined,
+    private userinfoEndpoint: string | null | undefined,
+    private jwksUri: string | null | undefined,
+    private allowedEmailDomains: string | null | undefined,
+    private active: boolean,
+    private manageGroupMemberships: boolean,
+    private jwtSignatureAlgorithm: string,
+    private mfaClaimName: string,
+    private mfaAmrValues: string[] | null | undefined,
+    private encryptedOidcClientId: Buffer,
+    private encryptedOidcClientSecret: Buffer,
+    private lastUsedAt: Date | null | undefined,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   static create({ orgId, ...settings }: { orgId: string } & TOidcConfigSettings, now: Date = new Date()): OidcConfig {
-    return new OidcConfig({
+    return OidcConfig.restore({
       id: randomUUID(),
       orgId,
       configurationType: settings.configurationType,
@@ -58,12 +99,6 @@ export class OidcConfig {
       mfaAmrValues: settings.mfaAmrValues ?? null,
       encryptedOidcClientId: settings.encryptedOidcClientId,
       encryptedOidcClientSecret: settings.encryptedOidcClientSecret,
-      encryptedClientId: null,
-      clientIdIV: null,
-      clientIdTag: null,
-      encryptedClientSecret: null,
-      clientSecretIV: null,
-      clientSecretTag: null,
       lastUsed: null,
       createdAt: now,
       updatedAt: now
@@ -71,51 +106,59 @@ export class OidcConfig {
   }
 
   static restore(record: TOidcConfigRecord): OidcConfig {
-    return new OidcConfig({
-      ...record,
-      lastUsed: asDate(record.lastUsed),
-      createdAt: asDate(record.createdAt),
-      updatedAt: asDate(record.updatedAt)
-    });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    return new OidcConfig(
+      record.id,
+      record.orgId,
+      record.configurationType,
+      record.discoveryURL,
+      record.issuer,
+      record.authorizationEndpoint,
+      record.tokenEndpoint,
+      record.userinfoEndpoint,
+      record.jwksUri,
+      record.allowedEmailDomains,
+      record.isActive,
+      record.manageGroupMemberships,
+      record.jwtSignatureAlgorithm,
+      record.mfaClaimName,
+      record.mfaAmrValues,
+      record.encryptedOidcClientId,
+      record.encryptedOidcClientSecret,
+      asDate(record.lastUsed),
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get isActive(): boolean {
-    return this.record.isActive;
+    return this.active;
   }
 
   get lastUsed(): Date | null {
-    return this.record.lastUsed ?? null;
+    return this.lastUsedAt ?? null;
   }
 
   // Enforcing SSO needs a sign-in through this config first, so a broken config can't lock everyone out.
   get hasBeenUsed(): boolean {
-    return Boolean(this.record.lastUsed);
+    return Boolean(this.lastUsedAt);
   }
 
   get encryptedClientId(): Buffer {
-    return this.record.encryptedOidcClientId;
+    return this.encryptedOidcClientId;
   }
 
   get encryptedClientSecret(): Buffer {
-    return this.record.encryptedOidcClientSecret;
+    return this.encryptedOidcClientSecret;
   }
 
   // Members of the org's groups then change only in the identity provider.
   get managesGroupMemberships(): boolean {
-    return this.record.isActive && this.record.manageGroupMemberships;
+    return this.active && this.manageGroupMemberships;
   }
 
   // No allowed domains means any email may sign in.
   allowsEmail(email: string): boolean {
-    return matchesAllowedEmailDomain(email, this.record.allowedEmailDomains ?? "");
+    return matchesAllowedEmailDomain(email, this.allowedEmailDomains ?? "");
   }
 
   get isLastUsedReset(): boolean {
@@ -129,38 +172,73 @@ export class OidcConfig {
     patch: Partial<TOidcConfigSettings>,
     { secretsChanged }: { secretsChanged: boolean }
   ): { connectionChanged: boolean; enforcementMustBeDisabled: boolean } {
-    const current = this.record;
+    const wasActive = this.active;
     const connectionChanged =
       secretsChanged ||
       (
         [
-          [patch.configurationType, current.configurationType],
-          [patch.discoveryURL, current.discoveryURL],
-          [patch.issuer, current.issuer],
-          [patch.authorizationEndpoint, current.authorizationEndpoint],
-          [patch.tokenEndpoint, current.tokenEndpoint],
-          [patch.userinfoEndpoint, current.userinfoEndpoint],
-          [patch.jwksUri, current.jwksUri],
-          [patch.jwtSignatureAlgorithm, current.jwtSignatureAlgorithm],
-          [patch.isActive, current.isActive],
+          [patch.configurationType, this.configurationType],
+          [patch.discoveryURL, this.discoveryURL],
+          [patch.issuer, this.issuer],
+          [patch.authorizationEndpoint, this.authorizationEndpoint],
+          [patch.tokenEndpoint, this.tokenEndpoint],
+          [patch.userinfoEndpoint, this.userinfoEndpoint],
+          [patch.jwksUri, this.jwksUri],
+          [patch.jwtSignatureAlgorithm, this.jwtSignatureAlgorithm],
+          [patch.isActive, this.active],
           [
             patch.allowedEmailDomains === undefined ? undefined : canonicalDomains(patch.allowedEmailDomains),
-            canonicalDomains(current.allowedEmailDomains)
+            canonicalDomains(this.allowedEmailDomains)
           ]
         ] as [unknown, unknown][]
       ).some(([next, now]) => isPatchValueChanged(next, now));
 
-    const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    this.record = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
+    this.configurationType = patch.configurationType ?? this.configurationType;
+    if (patch.discoveryURL !== undefined) this.discoveryURL = patch.discoveryURL;
+    if (patch.issuer !== undefined) this.issuer = patch.issuer;
+    if (patch.authorizationEndpoint !== undefined) this.authorizationEndpoint = patch.authorizationEndpoint;
+    if (patch.tokenEndpoint !== undefined) this.tokenEndpoint = patch.tokenEndpoint;
+    if (patch.userinfoEndpoint !== undefined) this.userinfoEndpoint = patch.userinfoEndpoint;
+    if (patch.jwksUri !== undefined) this.jwksUri = patch.jwksUri;
+    if (patch.allowedEmailDomains !== undefined) this.allowedEmailDomains = patch.allowedEmailDomains;
+    this.active = patch.isActive ?? this.active;
+    this.manageGroupMemberships = patch.manageGroupMemberships ?? this.manageGroupMemberships;
+    this.jwtSignatureAlgorithm = patch.jwtSignatureAlgorithm ?? this.jwtSignatureAlgorithm;
+    this.mfaClaimName = patch.mfaClaimName ?? this.mfaClaimName;
+    if (patch.mfaAmrValues !== undefined) this.mfaAmrValues = patch.mfaAmrValues;
+    this.encryptedOidcClientId = patch.encryptedOidcClientId ?? this.encryptedOidcClientId;
+    this.encryptedOidcClientSecret = patch.encryptedOidcClientSecret ?? this.encryptedOidcClientSecret;
+    if (connectionChanged) this.lastUsedAt = null;
     this.lastUsedReset = this.lastUsedReset || connectionChanged;
-    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };
+    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && wasActive };
   }
 
   recordUse(now: Date = new Date()): void {
-    this.record = { ...this.record, lastUsed: now };
+    this.lastUsedAt = now;
   }
 
   toJSON(): TOidcConfigRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      configurationType: this.configurationType,
+      discoveryURL: this.discoveryURL,
+      issuer: this.issuer,
+      authorizationEndpoint: this.authorizationEndpoint,
+      tokenEndpoint: this.tokenEndpoint,
+      userinfoEndpoint: this.userinfoEndpoint,
+      jwksUri: this.jwksUri,
+      allowedEmailDomains: this.allowedEmailDomains,
+      isActive: this.active,
+      manageGroupMemberships: this.manageGroupMemberships,
+      jwtSignatureAlgorithm: this.jwtSignatureAlgorithm,
+      mfaClaimName: this.mfaClaimName,
+      mfaAmrValues: this.mfaAmrValues,
+      encryptedOidcClientId: this.encryptedOidcClientId,
+      encryptedOidcClientSecret: this.encryptedOidcClientSecret,
+      lastUsed: this.lastUsedAt,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

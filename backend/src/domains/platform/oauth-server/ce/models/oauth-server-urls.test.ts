@@ -5,7 +5,7 @@ import { OauthServerUrls } from "./oauth-server-urls";
 describe("OauthServerUrls", () => {
   test("should build every URL on SITE_URL, with SITE_URL/api/mcp the only MCP address", () => {
     // Setup
-    const urls = new OauthServerUrls({ siteUrl: "https://app.example.com" });
+    const urls = OauthServerUrls.fromConfig({ siteUrl: "https://app.example.com" });
 
     // Assert
     expect(urls.issuer).toBe("https://app.example.com/api/v1/oauth");
@@ -19,7 +19,7 @@ describe("OauthServerUrls", () => {
 
   test("should give new clients the MCP server URL and keep SITE_URL/api/mcp valid for clients already connected", () => {
     // Setup
-    const urls = new OauthServerUrls({
+    const urls = OauthServerUrls.fromConfig({
       siteUrl: "https://app.example.com",
       mcpServerUrl: "https://mcp.example.com/mcp"
     });
@@ -34,7 +34,7 @@ describe("OauthServerUrls", () => {
 
   test("should point a 401 to the metadata for the address on the host the client connected to", () => {
     // Setup
-    const urls = new OauthServerUrls({
+    const urls = OauthServerUrls.fromConfig({
       siteUrl: "https://app.example.com",
       mcpServerUrl: "https://mcp.example.com/mcp"
     });
@@ -50,7 +50,7 @@ describe("OauthServerUrls", () => {
 
   test("should point a 401 to the metadata for the MCP server URL when it is on SITE_URL's host", () => {
     // Setup
-    const urls = new OauthServerUrls({
+    const urls = OauthServerUrls.fromConfig({
       siteUrl: "https://app.example.com",
       mcpServerUrl: "https://app.example.com/mcp"
     });
@@ -63,7 +63,7 @@ describe("OauthServerUrls", () => {
 
   test("should refuse every URL when SITE_URL is not set, even with an MCP server URL", () => {
     // Setup
-    const urls = new OauthServerUrls({ mcpServerUrl: "https://mcp.example.com/mcp" });
+    const urls = OauthServerUrls.fromConfig({ mcpServerUrl: "https://mcp.example.com/mcp" });
 
     // Action
     const read = (url: "issuer" | "mcpResource" | "siteMcpResource") => () => urls[url];

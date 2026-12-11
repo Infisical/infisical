@@ -1,6 +1,7 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { Group } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod } from "@app/domains/platform/instance-config-core/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
@@ -11,6 +12,7 @@ import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce
 import { signInAuditsOf, UserAliasType } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 
+import { InMemoryOrgSsoSettingsStore } from "../../../ce/testing/in-memory-org-sso-settings-store";
 import { LdapConfig } from "../../models/ldap-config";
 import { LdapGroupMap } from "../../models/ldap-group-map";
 import {
@@ -39,7 +41,8 @@ const arrange = ({
   const ldapConfigStore = new InMemoryLdapConfigStore();
   const ldapGroupMapStore = new InMemoryLdapGroupMapStore();
   const organizations = new FakeOrganizationsService();
-  organizations.orgRows.set(ORG_ID, { authEnforced });
+  const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
@@ -62,6 +65,7 @@ const arrange = ({
     orgMemberships,
     new FakeInstanceConfigService({ settings: { enabledLoginMethods, trustLdapEmails } }),
     organizations,
+    orgSsoSettingsStore,
     verifiedEmailDomains,
     usageMetering,
     kms.kmsDataKeyService,
@@ -490,7 +494,9 @@ describe("LdapSignInService.signIn", () => {
   });
 
   describe("group sync", () => {
-    const orgGroup = (id: string, orgId = ORG_ID) => ({ id, name: id, slug: id, orgId });
+    const group = (id: string, orgId = ORG_ID) =>
+      Group.restore({ id, name: id, slug: id, orgId, createdAt: new Date(0), updatedAt: new Date(0) });
+    const orgGroup = (id: string, orgId = ORG_ID) => ({ group: group(id, orgId), role: "member", roleId: null });
 
     const seedMaps = async (ldapGroupMapStore: InMemoryLdapGroupMapStore, maps: [string, string][]) => {
       for (const [ldapGroupCN, groupId] of maps) {
@@ -513,11 +519,7 @@ describe("LdapSignInService.signIn", () => {
         orgGroup("g-ops"),
         orgGroup("g-sales")
       ]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([
-        orgGroup("g-ops"),
-        orgGroup("g-sales"),
-        orgGroup("g-unmapped")
-      ]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops"), group("g-sales"), group("g-unmapped")]);
       accounts.resolution = { user: { id: "user-7", username: "alice@example.com" } };
 
       // Action
@@ -578,7 +580,7 @@ describe("LdapSignInService.signIn", () => {
       const { service, memberships, ldapGroupMapStore, groupManagementService, groupService } = arrange();
       await seedMaps(ldapGroupMapStore, [["Ops", "g-ops"]]);
       groupManagementService.listOrgGroups.mockResolvedValue([orgGroup("g-ops")]);
-      groupService.findUserGroupsInOrg.mockResolvedValue([orgGroup("g-ops")]);
+      groupService.findUserGroupsInOrg.mockResolvedValue([group("g-ops")]);
 
       // Action
       await service.signIn(signInInput({ groups: [] }));

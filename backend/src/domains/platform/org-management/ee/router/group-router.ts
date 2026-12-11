@@ -112,7 +112,10 @@ export const registerOrgGroupRouter = async (
         200: GroupWithRoleSchema.array()
       }
     },
-    handler: async (req) => orgGroupService.listGroups({ actor: req.actor })
+    handler: async (req) => {
+      const entries = await orgGroupService.listGroups({ actor: req.actor });
+      return entries.map(({ group, role, roleId }) => ({ ...group.toJSON(), role, roleId }));
+    }
   });
 
   server.route({

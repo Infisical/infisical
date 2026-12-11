@@ -24,6 +24,7 @@ import {
 import type { TIdpMfaSignal } from "@app/domains/platform/user-accounts/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
+import { TOrgSsoSettingsStore } from "../../../ce/services/dependencies";
 import { resolveAndAdmitExternalAccount } from "../../../ce/services/helpers/account-admission";
 import { OIDCConfigurationType } from "../../models/sso-config-fields";
 import { TOidcClient, TOidcConfigStore, TUserGroupMemberships, TVerifiedEmailDomains } from "../dependencies";
@@ -86,6 +87,7 @@ export class OidcSignInService implements TOidcSignInService {
     private readonly orgMembershipService: TOrgMembershipService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly organizationsService: TOrganizationsService,
+    private readonly orgSsoSettingsStore: Pick<TOrgSsoSettingsStore, "findByOrgId">,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly verifiedEmailDomains: TVerifiedEmailDomains,
     private readonly usageMeteringService: TUsageMeteringService,
@@ -193,7 +195,8 @@ export class OidcSignInService implements TOidcSignInService {
         instanceConfigService: this.instanceConfigService,
         verifiedEmailDomains: this.verifiedEmailDomains,
         federatedAccountService: this.federatedAccountService,
-        organizationsService: this.organizationsService
+        organizationsService: this.organizationsService,
+        orgSsoSettingsStore: this.orgSsoSettingsStore
       },
       {
         loginMethod: LoginMethod.OIDC,
@@ -206,7 +209,7 @@ export class OidcSignInService implements TOidcSignInService {
     );
     await assertAccountDomainOwned(this.verifiedEmailDomains, account, orgId);
 
-    const rootOrgId = organization.rootOrgId || orgId;
+    const { rootId: rootOrgId } = organization;
     // A stale, still-unverified alias may point at another user's account, so the port writes nothing to it and the
     // group mapping below skips it until the IdP proves control of it (the email-verification fallback issues no
     // session). Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port
@@ -325,7 +328,7 @@ export class OidcSignInService implements TOidcSignInService {
     const { groupsToAddUserTo, groupsToRemoveUserFrom } = resolveOidcGroupMembershipChanges({
       idpGroups: groups,
       userGroupMemberships: userGroups.map((group) => ({ groupId: group.id, groupName: group.name })),
-      orgGroups
+      orgGroups: orgGroups.map(({ group }) => group)
     });
 
     const platformAudit = (event: TSignInAudit["event"]): TSignInAudit => ({

@@ -1,4 +1,4 @@
-import { OrganizationActionScope, TOidcConfigs } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
@@ -11,7 +11,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
-import { OidcConfig, TOidcConfigSettings } from "../../models/oidc-config";
+import { OidcConfig, TOidcConfigRecord, TOidcConfigSettings } from "../../models/oidc-config";
 import {
   SsoConfigChange,
   TOidcClient,
@@ -30,11 +30,11 @@ export type TOidcConfigInput = Omit<TOidcConfigSettings, "encryptedOidcClientId"
 };
 
 // The stored row, with the org's name for the audit log.
-export type TOidcConfigResult = TOidcConfigs & { organizationName: string };
+export type TOidcConfigResult = TOidcConfigRecord & { organizationName: string };
 
 // What an admin sees: the settings with the client credentials decrypted.
 export type TOidcConfigView = Pick<
-  TOidcConfigs,
+  TOidcConfigRecord,
   | "id"
   | "issuer"
   | "authorizationEndpoint"

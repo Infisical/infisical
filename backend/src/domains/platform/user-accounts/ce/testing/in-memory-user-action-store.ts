@@ -1,22 +1,18 @@
-import { randomUUID } from "node:crypto";
-
-import { TUserActions } from "@app/db/schemas";
-
+import { TUserActionRecord, UserAction } from "../models/user-action";
 import { TUserActionStore } from "../services/dependencies";
 
 export class InMemoryUserActionStore implements TUserActionStore {
-  private rows: TUserActions[] = [];
+  private rows: TUserActionRecord[] = [];
 
-  async find({ userId, action }: { userId: string; action: string }): Promise<TUserActions | null> {
+  async find({ userId, action }: { userId: string; action: string }): Promise<UserAction | null> {
     const row = this.rows.find((candidate) => candidate.userId === userId && candidate.action === action);
-    return row ? { ...row } : null;
+    return row ? UserAction.restore(row) : null;
   }
 
-  async insert({ userId, action }: { userId: string; action: string }): Promise<TUserActions> {
-    const now = new Date();
-    const row = { id: randomUUID(), userId, action, createdAt: now, updatedAt: now };
+  async insert(userAction: UserAction): Promise<UserAction> {
+    const row = userAction.toJSON();
     this.rows.push(row);
-    return { ...row };
+    return UserAction.restore(row);
   }
 
   count(): number {
@@ -28,6 +24,6 @@ export class InMemoryUserActionStore implements TUserActionStore {
   }
 
   restore(snapshot: unknown): void {
-    this.rows = [...(snapshot as TUserActions[])];
+    this.rows = [...(snapshot as TUserActionRecord[])];
   }
 }

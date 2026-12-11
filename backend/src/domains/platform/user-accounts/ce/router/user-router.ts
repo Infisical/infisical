@@ -154,7 +154,8 @@ export const registerUserRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      return userService.listUserGroups({ username: req.params.username, actor: req.actor });
+      const groups = await userService.listUserGroups({ username: req.params.username, actor: req.actor });
+      return groups.map((group) => group.toJSON());
     }
   });
 };
@@ -447,7 +448,7 @@ export const registerUserActionRouter = async (
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       const userAction = await userService.recordAction({ userId: req.actor.id, action: req.body.action });
-      return { userAction, message: "Successfully recorded user action" };
+      return { userAction: userAction.toJSON(), message: "Successfully recorded user action" };
     }
   });
 
@@ -472,7 +473,7 @@ export const registerUserActionRouter = async (
     handler: async (req) => {
       const userAction = await userService.findAction({ userId: req.actor.id, action: req.query.action });
       // No record leaves the key out, as clients have always received it.
-      return { userAction: userAction ?? undefined };
+      return { userAction: userAction?.toJSON() };
     }
   });
 };

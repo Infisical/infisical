@@ -179,9 +179,10 @@ export class UserFederationEeModule {
     const oidcClient = new OidcClient(envConfig);
     this.ssoMethodService = new SsoMethodService(samlConfigStore, oidcConfigStore, ldapConfigStore);
 
+    const orgSsoSettingsStore = new OrgSsoSettingsStore(connection);
     const guards = new SsoConfigGuards(
       organizationsService,
-      new OrgSsoSettingsStore(connection),
+      orgSsoSettingsStore,
       verifiedEmailDomains,
       this.ssoMethodService
     );
@@ -203,6 +204,7 @@ export class UserFederationEeModule {
       orgMembershipService,
       instanceConfigService,
       organizationsService,
+      orgSsoSettingsStore,
       verifiedEmailDomains,
       licenseService,
       usageMeteringService,
@@ -231,6 +233,7 @@ export class UserFederationEeModule {
       orgMembershipService,
       instanceConfigService,
       organizationsService,
+      orgSsoSettingsStore,
       orgPermissionService,
       verifiedEmailDomains,
       usageMeteringService,
@@ -261,6 +264,7 @@ export class UserFederationEeModule {
       orgMembershipService,
       instanceConfigService,
       organizationsService,
+      orgSsoSettingsStore,
       verifiedEmailDomains,
       usageMeteringService,
       kmsDataKeyService,
@@ -286,6 +290,7 @@ export class UserFederationEeModule {
       scimDirectoryStore,
       this.scimService,
       organizationsService,
+      orgSsoSettingsStore,
       this.ssoMethodService,
       federatedAccountService,
       orgMembershipService,
@@ -301,6 +306,7 @@ export class UserFederationEeModule {
       this.scimService,
       licenseService,
       organizationsService,
+      orgSsoSettingsStore,
       groupManagementService,
       userGroupMemberships,
       membershipService,

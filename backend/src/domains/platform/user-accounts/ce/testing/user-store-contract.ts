@@ -7,6 +7,7 @@ import { AuthMethod } from "@app/lib/auth/actor-types";
 import { EmailAddress } from "../models/email-address";
 import { SecretsActivation } from "../models/secrets-activation";
 import { User } from "../models/user";
+import { UserAction } from "../models/user-action";
 import { UserAlias, UserAliasType } from "../models/user-alias";
 import { TSecretsActivationStore, TUserActionStore, TUserAliasStore, TUserStore } from "../services/dependencies";
 import { InMemorySecretsActivationStore } from "./in-memory-secrets-activation-store";
@@ -794,7 +795,7 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       const { userActionStore, newUser } = await setup();
       const userId = await newUser();
       const otherUserId = await newUser();
-      const inserted = await userActionStore.insert({ userId, action: "first_login" });
+      const inserted = await userActionStore.insert(UserAction.create({ userId, action: "first_login" }));
 
       // Action
       const found = await userActionStore.find({ userId, action: "first_login" });

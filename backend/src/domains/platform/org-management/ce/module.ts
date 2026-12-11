@@ -23,7 +23,8 @@ import {
   TEmailDomainOwnership,
   TExternalGroupRoleMappings,
   TOidcEmailPolicy,
-  TOrgSsoMethods
+  TOrgSsoMethods,
+  TOrgSsoSettings
 } from "./services/dependencies";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
 import { InvitationService, TInvitationConfig, TInvitationService } from "./services/invitations/service";
@@ -59,6 +60,7 @@ export type TOrgManagementDeps = {
   emailDomainOwnership: TEmailDomainOwnership;
   oidcEmailPolicy: TOidcEmailPolicy;
   orgSsoMethods: TOrgSsoMethods;
+  orgSsoSettings: TOrgSsoSettings;
   mailer: TDomainMailer;
   invitations: TInvitationConfig;
 };
@@ -88,6 +90,7 @@ export class OrgManagementModule {
     emailDomainOwnership,
     oidcEmailPolicy,
     orgSsoMethods,
+    orgSsoSettings,
     mailer,
     invitations
   }: TOrgManagementDeps) {
@@ -111,6 +114,7 @@ export class OrgManagementModule {
       membershipService,
       organizationsService,
       orgSsoMethods,
+      orgSsoSettings,
       licenseService,
       instanceConfigService,
       emailDomainOwnership,

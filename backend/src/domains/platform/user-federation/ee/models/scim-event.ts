@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { TScimEvents } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
 // Stored in scim_events.eventType and shown to admins, so the values never change.
@@ -20,44 +19,60 @@ export enum ScimEventType {
   DELETE_GROUP = "delete-group"
 }
 
-export type TScimEventRecord = TScimEvents;
+export type TScimEventRecord = {
+  id: string;
+  orgId: string;
+  eventType?: string | null;
+  event?: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // One SCIM request an identity provider made to an org, kept so admins can see what their provider did.
 export class ScimEvent {
-  private constructor(private readonly record: TScimEventRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    private readonly type: string | null | undefined,
+    private readonly payload: unknown,
+    readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   static create(
     { orgId, eventType, event }: { orgId: string; eventType: ScimEventType; event: Record<string, unknown> },
     now: Date = new Date()
   ): ScimEvent {
-    return new ScimEvent({ id: randomUUID(), orgId, eventType, event, createdAt: now, updatedAt: now });
+    return new ScimEvent(randomUUID(), orgId, eventType, event, now, now);
   }
 
   static restore(record: TScimEventRecord): ScimEvent {
-    return new ScimEvent({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    return new ScimEvent(
+      record.id,
+      record.orgId,
+      record.eventType,
+      record.event,
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get eventType(): string | null {
-    return this.record.eventType ?? null;
+    return this.type ?? null;
   }
 
   get event(): unknown {
-    return this.record.event ?? null;
-  }
-
-  get createdAt(): Date {
-    return this.record.createdAt;
+    return this.payload ?? null;
   }
 
   toJSON(): TScimEventRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      eventType: this.type,
+      event: this.payload,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

@@ -35,7 +35,7 @@ import { SsoProvider } from "@app/lib/types";
 
 import { InviteQuotaCache } from "../../data-access/invite-quota-cache";
 import { InviteQuota } from "../../models/invite-quota";
-import { TOidcEmailPolicy, TOrgSsoMethods } from "../dependencies";
+import { TOidcEmailPolicy, TOrgSsoEnforcement, TOrgSsoMethods, TOrgSsoSettings } from "../dependencies";
 import { InvitationService, TInvitationConfig } from "./service";
 
 vi.mock("@app/lib/logger", () => ({
@@ -114,6 +114,12 @@ const arrange = async ({
     findOrgAuthMethods: async (orgIds) =>
       new Map(orgIds.flatMap((orgId) => (ssoMethods.has(orgId) ? [[orgId, ssoMethods.get(orgId)!]] : [])))
   };
+  const ssoSettings = new Map<string, TOrgSsoEnforcement>();
+  const orgSsoSettings: TOrgSsoSettings = {
+    findSettings: async (orgId) =>
+      ssoSettings.get(orgId) ??
+      ((await organizationStore.find(orgId)) ? { isSsoEnforced: false, allowsAdminBypass: false } : null)
+  };
   const service = new InvitationService(
     accounts.userService,
     accounts.inviteeAccountService,
@@ -123,6 +129,7 @@ const arrange = async ({
     accessControl.membershipService,
     organizations.organizationsService!,
     orgSsoMethods,
+    orgSsoSettings,
     licenseService,
     accounts.instanceConfigService,
     accounts.emailDomainOwnership,
@@ -139,6 +146,7 @@ const arrange = async ({
   });
   const subOrg = actorOrg({ name: "Team", rootOrgId: root.id, parentOrgId: root.id });
   organizationStore.add(root, "corp");
+  ssoSettings.set(root.id, { isSsoEnforced: Boolean(authEnforced), allowsAdminBypass: Boolean(bypassOrgAuthEnabled) });
   organizationStore.add(subOrg, "team");
   organizationStore.setDefaultMembershipRole(root.id, OrgMembershipRole.Member);
   organizationStore.setDefaultMembershipRole(subOrg.id, OrgMembershipRole.Member);

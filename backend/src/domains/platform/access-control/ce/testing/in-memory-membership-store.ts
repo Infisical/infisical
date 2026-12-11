@@ -4,13 +4,13 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
 import { MembershipStore } from "../data-access/membership-store";
+import { Group } from "../models/group";
 import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
   TDueInvitation,
   TEffectiveOrgMembership,
-  TGroup,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -586,7 +586,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return [...new Set(projectIds)].filter((projectId) => held.has(projectId));
   }
 
-  async findUserGroupsInOrg({ orgId, userId }: { orgId: string; userId: string }): Promise<TGroup[]> {
+  async findUserGroupsInOrg({ orgId, userId }: { orgId: string; userId: string }): Promise<Group[]> {
     const groupsInOrg = new Set(
       this.rows()
         .filter((row) => row.scope === AccessScope.Organization && row.scopeOrgId === orgId && row.actorGroupId)
@@ -596,7 +596,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .filter((member) => member.userId === userId && groupsInOrg.has(member.groupId))
       .map((member) => this.grantStore.rows.groups.get(member.groupId))
       .filter((group) => group !== undefined)
-      .map(({ id, name, slug, orgId: groupOrgId }) => ({ id, name, slug, orgId: groupOrgId }));
+      .map((group) => Group.restore(group));
   }
 
   async saveProjectFavorites(membership: Membership): Promise<void> {

@@ -8,12 +8,13 @@ import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { DatabaseError } from "@app/lib/errors";
 
 import { ActorGrants, TIdentityAttributeRecord } from "../models/actor-grants";
+import { Group, TGroupRecord } from "../models/group";
 import { Membership, TMembershipRecord } from "../models/membership";
 import { Privilege, TPrivilegeRecord } from "../models/privilege";
 import { ProjectMemberGrants, TOwnedAttributeRecord } from "../models/project-member-grants";
 import { Role } from "../models/role";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TActorMembership, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
+import { TActorMembership, TGrantScope, TGrantStore, TRoleOwner } from "../services/dependencies";
 import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
 type TMembershipRoleRow = Record<string, unknown> & { membershipId: string; membershipRoleId: string };
@@ -269,14 +270,15 @@ export class GrantStore implements TGrantStore {
     }
   }
 
-  async findGroupsByIds(ids: string[], options?: TReadOptions): Promise<TGroup[]> {
+  async findGroupsByIds(ids: string[], options?: TReadOptions): Promise<Group[]> {
     if (!ids.length) return [];
     try {
-      return await this.connection
+      const rows = (await this.connection
         .reader(options)(TableName.Groups)
         .whereIn("id", ids)
-        .select("id", "orgId", "name", "slug")
-        .orderBy("id");
+        .select("id", "orgId", "name", "slug", "createdAt", "updatedAt")
+        .orderBy("id")) as TGroupRecord[];
+      return rows.map((row) => Group.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "Find groups" });
     }

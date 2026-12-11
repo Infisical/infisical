@@ -1,4 +1,4 @@
-import { OrganizationActionScope, TLdapConfigs, TLdapGroupMaps } from "@app/db/schemas";
+import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
@@ -14,8 +14,8 @@ import {
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { SsoProvider } from "@app/lib/types";
 
-import { LdapConfig } from "../../models/ldap-config";
-import { LdapGroupMap } from "../../models/ldap-group-map";
+import { LdapConfig, TLdapConfigRecord } from "../../models/ldap-config";
+import { LdapGroupMap, TLdapGroupMapRecord } from "../../models/ldap-group-map";
 import {
   SsoConfigChange,
   TLdapClient,
@@ -46,7 +46,7 @@ export type TLdapConfigInput = {
 };
 
 // The stored row, with the org's name for the audit log.
-export type TLdapConfigResult = TLdapConfigs & { organizationName: string };
+export type TLdapConfigResult = TLdapConfigRecord & { organizationName: string };
 
 // What an admin sees: the settings decrypted, without the client key.
 export type TLdapConfigView = {
@@ -67,7 +67,7 @@ export type TLdapConfigView = {
   hasClientKeyCertificate: boolean;
 };
 
-export type TLdapGroupMapResult = TLdapGroupMaps & { groupSlug: string; organizationName: string };
+export type TLdapGroupMapResult = TLdapGroupMapRecord & { groupSlug: string; organizationName: string };
 
 export type TLdapService = {
   getConfig(actor: TActorContext): Promise<TLdapConfigView>;
@@ -449,7 +449,7 @@ export class LdapService implements TLdapService {
 
   // A group the org owns, not one a sub-org links from its root.
   private async findOwnGroup(orgId: string, matches: (group: { id: string; slug: string }) => boolean) {
-    const groups = await this.groupManagementService.listOrgGroups(orgId);
-    return groups.find((group) => group.orgId === orgId && matches(group)) ?? null;
+    const entries = await this.groupManagementService.listOrgGroups(orgId);
+    return entries.find(({ group }) => group.isOwnedBy(orgId) && matches(group))?.group ?? null;
   }
 }

@@ -202,8 +202,8 @@ describe("OrganizationsService.listSubOrganizations", () => {
   });
 });
 
-describe("OrganizationsService org rows", () => {
-  test("should read a root org by id or slug, never a sub-org as a root, and any org's own row", async () => {
+describe("OrganizationsService org reads", () => {
+  test("should read a root org by id or slug, never a sub-org as a root, and any org", async () => {
     // Setup
     const { service, root, subOrg } = await arrange();
 
@@ -212,8 +212,8 @@ describe("OrganizationsService org rows", () => {
       service.findRootOrganization(root.id),
       service.findRootOrganizationBySlug(`org-${root.id}`),
       service.findRootOrganization(subOrg.id),
-      service.findOrganizationRow(root.id),
-      service.findOrganizationRow(subOrg.id)
+      service.findAnyOrganization(root.id),
+      service.findAnyOrganization(subOrg.id)
     ]);
 
     // Assert
@@ -295,7 +295,7 @@ describe("OrganizationsService.upgradePrivilegeSystem", () => {
         message: "Insufficient privileges - only the organization admin can upgrade the privilege system."
       })
     );
-    expect((await organizationStore.findRootRow(root.id))?.shouldUseNewPrivilegeSystem).toBe(false);
+    expect((await organizationStore.findView(root.id))?.shouldUseNewPrivilegeSystem).toBe(false);
   });
 
   test("should refuse from a sub-org", async () => {

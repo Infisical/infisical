@@ -5,7 +5,14 @@ import { removeTrailingSlash } from "@app/lib/fn";
 // Where this instance's authorization server and MCP endpoint are reached. Building any of them needs SITE_URL, which
 // only a request that reaches this far has to have set, so each refuses when it is missing rather than at boot.
 export class OauthServerUrls {
-  constructor(private readonly config: { siteUrl?: string; mcpServerUrl?: string }) {}
+  private constructor(
+    private readonly configuredSiteUrl: string | undefined,
+    private readonly mcpServerUrl: string | undefined
+  ) {}
+
+  static fromConfig({ siteUrl, mcpServerUrl }: { siteUrl?: string; mcpServerUrl?: string }): OauthServerUrls {
+    return new OauthServerUrls(siteUrl, mcpServerUrl);
+  }
 
   // The issuer RFC 8414 metadata names, and the base of the endpoints.
   get issuer(): string {
@@ -16,7 +23,7 @@ export class OauthServerUrls {
   // when one is set, since a deployment may serve the endpoint elsewhere; SITE_URL is still required, for the metadata.
   get mcpResource(): string {
     const { siteMcpResource } = this;
-    return this.config.mcpServerUrl ?? siteMcpResource;
+    return this.mcpServerUrl ?? siteMcpResource;
   }
 
   // The endpoint on SITE_URL. It stays a valid resource when an MCP server URL is set, so that clients connected
@@ -36,8 +43,7 @@ export class OauthServerUrls {
   // only picks between two addresses of this server. Both documents stay on SITE_URL, since clients find them via this
   // header.
   mcpResourceMetadataFor(requestHost: string): string {
-    const { siteUrl } = this;
-    const { mcpServerUrl } = this.config;
+    const { siteUrl, mcpServerUrl } = this;
     const siteHost = new URL(siteUrl).host;
     const isServerUrlRequest = mcpServerUrl
       ? requestHost !== siteHost || new URL(mcpServerUrl).host === siteHost
@@ -46,12 +52,12 @@ export class OauthServerUrls {
   }
 
   private get siteUrl(): string {
-    if (!this.config.siteUrl) {
+    if (!this.configuredSiteUrl) {
       throw new RuleViolationError({
         message:
           "The Infisical MCP server is unavailable because SITE_URL is not set. Set it to this instance's public URL."
       });
     }
-    return this.config.siteUrl;
+    return this.configuredSiteUrl;
   }
 }

@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
 
-import { TGithubOrgSyncConfigs } from "@app/db/schemas";
 import { asDate } from "@app/lib/fn/dates";
 
-export type TGithubOrgSyncConfigRecord = TGithubOrgSyncConfigs;
+export type TGithubOrgSyncConfigRecord = {
+  id: string;
+  orgId: string;
+  githubOrgName: string;
+  isActive?: boolean | null;
+  encryptedGithubOrgAccessToken?: Buffer | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // What an admin sets. The access token arrives encrypted under the org's data key.
 export type TGithubOrgSyncSettings = {
@@ -14,65 +21,74 @@ export type TGithubOrgSyncSettings = {
 
 // Syncs the teams of one GitHub organization into the org's groups when members sign in with GitHub. One per org.
 export class GithubOrgSyncConfig {
-  private constructor(private record: TGithubOrgSyncConfigRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    private orgName: string,
+    private isActive: boolean | null | undefined,
+    private encryptedGithubOrgAccessToken: Buffer | null | undefined,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   static create(
     { orgId, githubOrgName, isActive, encryptedGithubOrgAccessToken }: { orgId: string } & TGithubOrgSyncSettings,
     now: Date = new Date()
   ): GithubOrgSyncConfig {
-    return new GithubOrgSyncConfig({
-      id: randomUUID(),
+    return new GithubOrgSyncConfig(
+      randomUUID(),
       orgId,
       githubOrgName,
       isActive,
-      encryptedGithubOrgAccessToken: encryptedGithubOrgAccessToken ?? null,
-      createdAt: now,
-      updatedAt: now
-    });
+      encryptedGithubOrgAccessToken ?? null,
+      now,
+      now
+    );
   }
 
   static restore(record: TGithubOrgSyncConfigRecord): GithubOrgSyncConfig {
-    return new GithubOrgSyncConfig({
-      ...record,
-      createdAt: asDate(record.createdAt),
-      updatedAt: asDate(record.updatedAt)
-    });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    return new GithubOrgSyncConfig(
+      record.id,
+      record.orgId,
+      record.githubOrgName,
+      record.isActive,
+      record.encryptedGithubOrgAccessToken,
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get githubOrgName(): string {
-    return this.record.githubOrgName;
+    return this.orgName;
   }
 
   get isSyncEnabled(): boolean {
-    return Boolean(this.record.isActive);
+    return Boolean(this.isActive);
   }
 
   get encryptedAccessToken(): Buffer | null {
-    return this.record.encryptedGithubOrgAccessToken ?? null;
+    return this.encryptedGithubOrgAccessToken ?? null;
   }
 
   // An empty name or token keeps the current one. Returns whether the organization or token changed, so the caller
   // must check the token can read that organization before saving.
   reconfigure(patch: Partial<TGithubOrgSyncSettings>): { mustVerifyAccess: boolean } {
     const mustVerifyAccess = Boolean(patch.githubOrgName || patch.encryptedGithubOrgAccessToken);
-    this.record = {
-      ...this.record,
-      githubOrgName: patch.githubOrgName || this.record.githubOrgName,
-      isActive: patch.isActive ?? this.record.isActive,
-      encryptedGithubOrgAccessToken: patch.encryptedGithubOrgAccessToken || this.record.encryptedGithubOrgAccessToken
-    };
+    this.orgName = patch.githubOrgName || this.orgName;
+    this.isActive = patch.isActive ?? this.isActive;
+    this.encryptedGithubOrgAccessToken = patch.encryptedGithubOrgAccessToken || this.encryptedGithubOrgAccessToken;
     return { mustVerifyAccess };
   }
 
   toJSON(): TGithubOrgSyncConfigRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      githubOrgName: this.orgName,
+      isActive: this.isActive,
+      encryptedGithubOrgAccessToken: this.encryptedGithubOrgAccessToken,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

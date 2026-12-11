@@ -5,6 +5,7 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { Organization } from "@app/domains/platform/organizations/ce/module";
 import {
   actorContext,
   actorOrg,
@@ -46,14 +47,16 @@ const arrange = async ({
   const inRoot = () => actorContext({ principal, org: root });
   // A sub-org of the root, registered so an actor can act inside it.
   const subOrg = async (name: string, slug = name) => {
-    const created = await organizationStore.insertSubOrganization({
-      id: randomUUID(),
-      name,
-      slug,
-      rootOrgId: root.id,
-      parentOrgId: root.id
-    });
-    return { ...created, rootOrgId: root.id, parentOrgId: root.id };
+    const created = await organizationStore.insert(
+      Organization.createSubOrganization({
+        id: randomUUID(),
+        name,
+        slug,
+        rootOrgId: root.id,
+        parentOrgId: root.id
+      })
+    );
+    return { ...created.toJSON(), rootOrgId: root.id, parentOrgId: root.id };
   };
   return { ...accessControl, service, organizationStore, licenseService, root, userId, principal, inRoot, subOrg };
 };
@@ -173,13 +176,15 @@ describe("SubOrgService.updateSubOrg", () => {
   test("should answer a sub-org outside the actor's root as not found, before checking the actor", async () => {
     // Setup
     const stranger = await arrange({ rootRole: OrgMembershipRole.NoAccess });
-    const elsewhere = await stranger.organizationStore.insertSubOrganization({
-      id: randomUUID(),
-      name: "X",
-      slug: "x",
-      rootOrgId: randomUUID(),
-      parentOrgId: randomUUID()
-    });
+    const elsewhere = await stranger.organizationStore.insert(
+      Organization.createSubOrganization({
+        id: randomUUID(),
+        name: "X",
+        slug: "x",
+        rootOrgId: randomUUID(),
+        parentOrgId: randomUUID()
+      })
+    );
 
     // Action
     const result = stranger.service.updateSubOrg({ actor: stranger.inRoot(), subOrgId: elsewhere.id, name: "Y" });

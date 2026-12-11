@@ -506,6 +506,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainOwnership: organizationsEe.emailDomainService,
     oidcEmailPolicy: userFederationEe.oidcService,
     orgSsoMethods: userFederationEe.ssoMethodService,
+    orgSsoSettings: userFederation.orgSsoSettingsService,
     mailer: deps.mailer,
     invitations: {
       siteUrl: deps.envConfig.SITE_URL,

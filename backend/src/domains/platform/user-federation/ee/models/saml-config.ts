@@ -1,13 +1,27 @@
 import { randomUUID } from "node:crypto";
 
-import { TSamlConfigs } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { asDate } from "@app/lib/fn/dates";
 import { isPatchValueChanged } from "@app/lib/fn/undefined";
 
 import { SamlProviders } from "./sso-config-fields";
 
-export type TSamlConfigRecord = TSamlConfigs;
+export type TSamlConfigRecord = {
+  id: string;
+  orgId: string;
+  authProvider: string;
+  isActive: boolean;
+  enableGroupSync: boolean;
+  mfaSignalAttribute?: string | null;
+  mfaAuthnContexts?: string[] | null;
+  mfaAttributeValues?: string[] | null;
+  encryptedSamlEntryPoint: Buffer;
+  encryptedSamlIssuer: Buffer;
+  encryptedSamlCertificate: Buffer;
+  lastUsed?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // What an admin sets. The entry point, issuer and certificate arrive encrypted under the org's data key.
 export type TSamlConfigSettings = {
@@ -33,7 +47,22 @@ const GROUP_SYNC_UNSUPPORTED = "Group sync is not supported for this SAML provid
 export class SamlConfig {
   private lastUsedReset = false;
 
-  private constructor(private record: TSamlConfigRecord) {}
+  private constructor(
+    readonly id: string,
+    readonly orgId: string,
+    private provider: string,
+    private active: boolean,
+    private enableGroupSync: boolean,
+    private mfaSignalAttribute: string | null | undefined,
+    private mfaAuthnContexts: string[] | null | undefined,
+    private mfaAttributeValues: string[] | null | undefined,
+    private encryptedSamlEntryPoint: Buffer,
+    private encryptedSamlIssuer: Buffer,
+    private encryptedSamlCertificate: Buffer,
+    private lastUsedAt: Date | null | undefined,
+    private readonly createdAt: Date,
+    private readonly updatedAt: Date
+  ) {}
 
   // hasCertificate: whether the certificate is non-empty, which only the caller can tell before encrypting. An inactive
   // draft may lack one: the UI creates it to get the config ID the ACS URL is built from, which the admin needs before
@@ -51,7 +80,7 @@ export class SamlConfig {
     if (settings.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(settings.authProvider)) {
       throw new RuleViolationError({ message: GROUP_SYNC_UNSUPPORTED });
     }
-    return new SamlConfig({
+    return SamlConfig.restore({
       id: randomUUID(),
       orgId,
       authProvider: settings.authProvider,
@@ -63,15 +92,6 @@ export class SamlConfig {
       encryptedSamlEntryPoint: settings.encryptedSamlEntryPoint,
       encryptedSamlIssuer: settings.encryptedSamlIssuer,
       encryptedSamlCertificate: settings.encryptedSamlCertificate,
-      encryptedEntryPoint: null,
-      entryPointIV: null,
-      entryPointTag: null,
-      encryptedIssuer: null,
-      issuerIV: null,
-      issuerTag: null,
-      encryptedCert: null,
-      certIV: null,
-      certTag: null,
       lastUsed: null,
       createdAt: now,
       updatedAt: now
@@ -79,54 +99,56 @@ export class SamlConfig {
   }
 
   static restore(record: TSamlConfigRecord): SamlConfig {
-    return new SamlConfig({
-      ...record,
-      lastUsed: asDate(record.lastUsed),
-      createdAt: asDate(record.createdAt),
-      updatedAt: asDate(record.updatedAt)
-    });
-  }
-
-  get id(): string {
-    return this.record.id;
-  }
-
-  get orgId(): string {
-    return this.record.orgId;
+    return new SamlConfig(
+      record.id,
+      record.orgId,
+      record.authProvider,
+      record.isActive,
+      record.enableGroupSync,
+      record.mfaSignalAttribute,
+      record.mfaAuthnContexts,
+      record.mfaAttributeValues,
+      record.encryptedSamlEntryPoint,
+      record.encryptedSamlIssuer,
+      record.encryptedSamlCertificate,
+      asDate(record.lastUsed),
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get authProvider(): string {
-    return this.record.authProvider;
+    return this.provider;
   }
 
   get isActive(): boolean {
-    return this.record.isActive;
+    return this.active;
   }
 
   get lastUsed(): Date | null {
-    return this.record.lastUsed ?? null;
+    return this.lastUsedAt ?? null;
   }
 
   // Enforcing SSO needs a sign-in through this config first, so a broken config can't lock everyone out.
   get hasBeenUsed(): boolean {
-    return Boolean(this.record.lastUsed);
+    return Boolean(this.lastUsedAt);
   }
 
   // Whether sign-ins sync the user's groups. The caller still checks the plan includes groups.
   get syncsGroups(): boolean {
-    return this.record.enableGroupSync;
+    return this.enableGroupSync;
   }
 
   get encryptedEntryPoint(): Buffer {
-    return this.record.encryptedSamlEntryPoint;
+    return this.encryptedSamlEntryPoint;
   }
 
   get encryptedIssuer(): Buffer {
-    return this.record.encryptedSamlIssuer;
+    return this.encryptedSamlIssuer;
   }
 
   get encryptedCertificate(): Buffer {
-    return this.record.encryptedSamlCertificate;
+    return this.encryptedSamlCertificate;
   }
 
   get isLastUsedReset(): boolean {
@@ -141,12 +163,12 @@ export class SamlConfig {
     patch: Partial<TSamlConfigSettings>,
     { secretsChanged, hasCertificate }: { secretsChanged: boolean; hasCertificate: boolean }
   ): { connectionChanged: boolean; enforcementMustBeDisabled: boolean } {
-    const current = this.record;
-    const authProvider = patch.authProvider ?? current.authProvider;
+    const wasActive = this.active;
+    const authProvider = patch.authProvider ?? this.provider;
     if (patch.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
       throw new RuleViolationError({ message: GROUP_SYNC_UNSUPPORTED });
     }
-    if ((patch.isActive ?? current.isActive) && !hasCertificate) {
+    if ((patch.isActive ?? this.active) && !hasCertificate) {
       throw new RuleViolationError({ message: CERTIFICATE_REQUIRED });
     }
 
@@ -154,27 +176,50 @@ export class SamlConfig {
       secretsChanged ||
       (
         [
-          [patch.authProvider, current.authProvider],
-          [patch.isActive, current.isActive],
-          [patch.enableGroupSync, current.enableGroupSync]
+          [patch.authProvider, this.provider],
+          [patch.isActive, this.active],
+          [patch.enableGroupSync, this.enableGroupSync]
         ] as [unknown, unknown][]
       ).some(([next, now]) => isPatchValueChanged(next, now));
 
-    const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-    this.record = { ...current, ...defined, ...(connectionChanged ? { lastUsed: null } : {}) };
+    this.provider = authProvider;
+    this.active = patch.isActive ?? this.active;
+    this.enableGroupSync = patch.enableGroupSync ?? this.enableGroupSync;
+    if (patch.mfaSignalAttribute !== undefined) this.mfaSignalAttribute = patch.mfaSignalAttribute;
+    if (patch.mfaAuthnContexts !== undefined) this.mfaAuthnContexts = patch.mfaAuthnContexts;
+    if (patch.mfaAttributeValues !== undefined) this.mfaAttributeValues = patch.mfaAttributeValues;
+    this.encryptedSamlEntryPoint = patch.encryptedSamlEntryPoint ?? this.encryptedSamlEntryPoint;
+    this.encryptedSamlIssuer = patch.encryptedSamlIssuer ?? this.encryptedSamlIssuer;
+    this.encryptedSamlCertificate = patch.encryptedSamlCertificate ?? this.encryptedSamlCertificate;
+    if (connectionChanged) this.lastUsedAt = null;
     // Moving to a provider that sends no group claims turns off group sync left on from the previous one.
-    if (this.record.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
-      this.record.enableGroupSync = false;
+    if (this.enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
+      this.enableGroupSync = false;
     }
     this.lastUsedReset = this.lastUsedReset || connectionChanged;
-    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && current.isActive };
+    return { connectionChanged, enforcementMustBeDisabled: connectionChanged && wasActive };
   }
 
   recordUse(now: Date = new Date()): void {
-    this.record = { ...this.record, lastUsed: now };
+    this.lastUsedAt = now;
   }
 
   toJSON(): TSamlConfigRecord {
-    return { ...this.record };
+    return {
+      id: this.id,
+      orgId: this.orgId,
+      authProvider: this.provider,
+      isActive: this.active,
+      enableGroupSync: this.enableGroupSync,
+      mfaSignalAttribute: this.mfaSignalAttribute,
+      mfaAuthnContexts: this.mfaAuthnContexts,
+      mfaAttributeValues: this.mfaAttributeValues,
+      encryptedSamlEntryPoint: this.encryptedSamlEntryPoint,
+      encryptedSamlIssuer: this.encryptedSamlIssuer,
+      encryptedSamlCertificate: this.encryptedSamlCertificate,
+      lastUsed: this.lastUsedAt,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

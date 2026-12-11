@@ -136,7 +136,7 @@ export class SubOrgService implements TSubOrgService {
     if (!Object.keys(changes).length) return subOrg.toJSON();
     const renamed = await this.organizationsService.renameSubOrganization(subOrgId, changes);
     if (!renamed) throw notFound();
-    return toSubOrgRecord(renamed);
+    return toSubOrgRecord(renamed.toJSON());
   }
 
   async joinSubOrg({ actor, subOrgId }: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord> {
@@ -199,7 +199,7 @@ export class SubOrgService implements TSubOrgService {
           subOrg: { id, name, slug, rootOrgId, parentOrgId },
           creator: Actor.fromPrincipal(actor.principal)
         });
-        return toSubOrgRecord(created);
+        return toSubOrgRecord(created.toJSON());
       }
     };
   }

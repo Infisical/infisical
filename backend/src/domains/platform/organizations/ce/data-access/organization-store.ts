@@ -5,19 +5,33 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { orgTreeIds } from "@app/lib/knex";
 
-import { Organization } from "../models/organization";
+import { Organization, TOrganizationRecord } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrgMfaSettings,
   TOrganizationName,
   TOrganizationPage,
-  TNewSubOrganizationRow,
-  TOrganizationRow,
   TOrganizationSettings,
   TOrganizationStore,
+  TOrganizationView,
   TOrgTree
 } from "../services/dependencies";
+
+const ORGANIZATION_COLUMNS = [
+  "id",
+  "name",
+  "slug",
+  "rootOrgId",
+  "parentOrgId",
+  "createdByUserId",
+  "orgWideSecretValueTrackingEnabled",
+  "shouldUseNewPrivilegeSystem",
+  "privilegeUpgradeInitiatedAt",
+  "privilegeUpgradeInitiatedByUsername",
+  "createdAt",
+  "updatedAt"
+] as const satisfies readonly (keyof TOrganizationRecord)[];
 
 // Reads tables a future domain will own; see ../../AGENTS.md.
 export class OrganizationStore implements TOrganizationStore {
@@ -201,62 +215,65 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async findRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
+  async find(orgId: string, options?: TReadOptions): Promise<Organization | null> {
     try {
-      const row = (await this.connection.reader(options)(TableName.Organization).where({ id: orgId }).first()) as
-        | TOrganizationRow
-        | undefined;
-      return row ?? null;
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ id: orgId })
+        .select(ORGANIZATION_COLUMNS)
+        .first()) as TOrganizationRecord | undefined;
+      return row ? Organization.restore(row) : null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find org row" });
+      throw new DatabaseError({ error, name: "Find organization" });
     }
   }
 
-  async findRootRow(orgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
+  async findRoot(orgId: string, options?: TReadOptions): Promise<Organization | null> {
     try {
       const row = (await this.connection
         .reader(options)(TableName.Organization)
         .where({ id: orgId })
         .whereNull("rootOrgId")
-        .first()) as TOrganizationRow | undefined;
-      return row ?? null;
+        .select(ORGANIZATION_COLUMNS)
+        .first()) as TOrganizationRecord | undefined;
+      return row ? Organization.restore(row) : null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by id" });
+      throw new DatabaseError({ error, name: "Find root organization" });
     }
   }
 
-  async findRootRowBySlug(slug: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
+  async findRootBySlug(slug: string, options?: TReadOptions): Promise<Organization | null> {
     try {
       const row = (await this.connection
         .reader(options)(TableName.Organization)
         .where({ slug })
         .whereNull("rootOrgId")
-        .first()) as TOrganizationRow | undefined;
-      return row ?? null;
+        .select(ORGANIZATION_COLUMNS)
+        .first()) as TOrganizationRecord | undefined;
+      return row ? Organization.restore(row) : null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by slug" });
+      throw new DatabaseError({ error, name: "Find root organization by slug" });
     }
   }
 
-  async findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null> {
+  async findView(orgId: string, options?: TReadOptions): Promise<TOrganizationView | null> {
     try {
-      const row = (await this.connection
-        .reader(options)(TableName.Organization)
-        .where({ rootOrgId, id: subOrgId })
-        .first()) as TOrganizationRow | undefined;
+      const row = (await this.connection.reader(options)(TableName.Organization).where({ id: orgId }).first()) as
+        | TOrganizationView
+        | undefined;
       return row ?? null;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find sub-organization" });
+      throw new DatabaseError({ error, name: "Find organization view" });
     }
   }
 
-  async listRowsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationRow[]> {
+  async listViewsByIds(orgIds: string[], options?: TReadOptions): Promise<TOrganizationView[]> {
     if (!orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
-      return (await knex(TableName.Organization).where(inList(knex, "id", orgIds, "uuid"))) as TOrganizationRow[];
+      return (await knex(TableName.Organization).where(inList(knex, "id", orgIds, "uuid"))) as TOrganizationView[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "List org rows by ids" });
+      throw new DatabaseError({ error, name: "List organization views by ids" });
     }
   }
 
@@ -373,76 +390,62 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async insert(organization: Organization): Promise<TOrganizationRow> {
-    const insert = organization.toJSON();
+  async insert(organization: Organization): Promise<Organization> {
+    const { id, name, slug, rootOrgId, parentOrgId, createdByUserId, orgWideSecretValueTrackingEnabled } =
+      organization.toJSON();
+    const columns = { id, name, slug, rootOrgId, parentOrgId, createdByUserId, orgWideSecretValueTrackingEnabled };
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
-        .insert(insert)
-        .returning("*")) as TOrganizationRow[];
-      return row;
+        .insert(columns)
+        .returning(ORGANIZATION_COLUMNS)) as TOrganizationRecord[];
+      return Organization.restore(row);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Create organization" });
+      throw new DatabaseError({
+        error,
+        name: organization.isSubOrg() ? "Create sub-organization" : "Create organization"
+      });
     }
   }
 
-  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
-    try {
-      const [row] = (await this.connection
-        .writer()(TableName.Organization)
-        // Same reason as a root org: see orgWideSecretValueTrackingEnabled in models/organization.ts.
-        .insert({ orgWideSecretValueTrackingEnabled: true, ...subOrg })
-        .returning("*")) as TOrganizationRow[];
-      return row;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create sub-organization" });
-    }
-  }
-
-  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null> {
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null> {
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
         .where({ id })
         .whereNotNull("rootOrgId")
         .update(changes)
-        .returning("*")) as TOrganizationRow[];
-      return row ?? null;
+        .returning(ORGANIZATION_COLUMNS)) as TOrganizationRecord[];
+      return row ? Organization.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Rename sub-organization" });
     }
   }
 
-  async deleteById(orgId: string): Promise<TOrganizationRow | null> {
+  async deleteById(orgId: string): Promise<TOrganizationView | null> {
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
         .where({ id: orgId })
         .delete()
-        .returning("*")) as TOrganizationRow[];
+        .returning("*")) as TOrganizationView[];
       return row ?? null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete organization" });
     }
   }
 
-  async markPrivilegeSystemUpgraded(
-    orgId: string,
-    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
-  ): Promise<TOrganizationRow | null> {
+  async savePrivilegeSystemUpgrade(organization: Organization): Promise<boolean> {
+    const { id, shouldUseNewPrivilegeSystem, privilegeUpgradeInitiatedAt, privilegeUpgradeInitiatedByUsername } =
+      organization.toJSON();
     try {
-      const [row] = (await this.connection
+      const updated = await this.connection
         .writer()(TableName.Organization)
-        .where({ id: orgId, shouldUseNewPrivilegeSystem: false })
-        .update({
-          shouldUseNewPrivilegeSystem: true,
-          privilegeUpgradeInitiatedAt: at,
-          privilegeUpgradeInitiatedByUsername: initiatedByUsername
-        })
-        .returning("*")) as TOrganizationRow[];
-      return row ?? null;
+        .where({ id, shouldUseNewPrivilegeSystem: false })
+        .update({ shouldUseNewPrivilegeSystem, privilegeUpgradeInitiatedAt, privilegeUpgradeInitiatedByUsername });
+      return updated > 0;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Update organization" });
+      throw new DatabaseError({ error, name: "Upgrade organization privilege system" });
     }
   }
 }
