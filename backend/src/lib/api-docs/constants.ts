@@ -6474,3 +6474,25 @@ export const ORG_AI_CONFIG = {
   model: "The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.",
   connectionName: "The name of the App Connection."
 };
+
+export const SIGNUP = {
+  COMPLETE_ACCOUNT: {
+    firstTouch:
+      "Optional. Where the user first arrived from, recorded on their first visit to an Infisical Cloud site. Used for signup attribution on Infisical Cloud only.",
+    signupPageUri:
+      "Optional. The http(s) URL of the page the user signed up on. Only a page on this instance's own host is used; query parameters other than utm_*, gclid, msclkid and li_fat_id are ignored."
+  },
+  FIRST_TOUCH: {
+    utmSource: "Optional. The utm_source parameter of the first page the user visited.",
+    utmMedium: "Optional. The utm_medium parameter of the first page the user visited.",
+    utmCampaign: "Optional. The utm_campaign parameter of the first page the user visited.",
+    utmContent: "Optional. The utm_content parameter of the first page the user visited.",
+    utmTerm: "Optional. The utm_term parameter of the first page the user visited.",
+    gclid: "Optional. The Google Ads click ID (gclid) of the first page the user visited.",
+    msclkid: "Optional. The Microsoft Ads click ID (msclkid) of the first page the user visited.",
+    liFatId: "Optional. The LinkedIn click ID (li_fat_id) of the first page the user visited.",
+    referrer:
+      "Optional. The http(s) URL of the site that referred the user on their first visit. Only its origin is used.",
+    landingPage: "Optional. The http(s) URL of the first page the user visited."
+  }
+};

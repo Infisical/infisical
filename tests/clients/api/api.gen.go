@@ -64399,14 +64399,50 @@ type CompleteAccountSignupV3JSONBody struct {
 
 // CompleteAccountSignupV3JSONBody0 defines parameters for CompleteAccountSignupV3.
 type CompleteAccountSignupV3JSONBody0 struct {
-	AttributionSource *string                              `json:"attributionSource,omitempty"`
-	Email             string                               `json:"email"`
-	FirstName         string                               `json:"firstName"`
-	HubspotUtk        *string                              `json:"hubspotUtk,omitempty"`
-	LastName          *string                              `json:"lastName,omitempty"`
-	OrganizationName  *string                              `json:"organizationName,omitempty"`
-	Password          string                               `json:"password"`
-	Type              CompleteAccountSignupV3JSONBody0Type `json:"type"`
+	AttributionSource *string `json:"attributionSource,omitempty"`
+	Email             string  `json:"email"`
+	FirstName         string  `json:"firstName"`
+
+	// FirstTouch Optional. Where the user first arrived from, recorded on their first visit to an Infisical Cloud site. Used for signup attribution on Infisical Cloud only.
+	FirstTouch *struct {
+		// Gclid Optional. The Google Ads click ID (gclid) of the first page the user visited.
+		Gclid *string `json:"gclid,omitempty"`
+
+		// LandingPage Optional. The http(s) URL of the first page the user visited.
+		LandingPage *string `json:"landingPage,omitempty"`
+
+		// LiFatId Optional. The LinkedIn click ID (li_fat_id) of the first page the user visited.
+		LiFatId *string `json:"liFatId,omitempty"`
+
+		// Msclkid Optional. The Microsoft Ads click ID (msclkid) of the first page the user visited.
+		Msclkid *string `json:"msclkid,omitempty"`
+
+		// Referrer Optional. The http(s) URL of the site that referred the user on their first visit. Only its origin is used.
+		Referrer *string `json:"referrer,omitempty"`
+
+		// UtmCampaign Optional. The utm_campaign parameter of the first page the user visited.
+		UtmCampaign *string `json:"utmCampaign,omitempty"`
+
+		// UtmContent Optional. The utm_content parameter of the first page the user visited.
+		UtmContent *string `json:"utmContent,omitempty"`
+
+		// UtmMedium Optional. The utm_medium parameter of the first page the user visited.
+		UtmMedium *string `json:"utmMedium,omitempty"`
+
+		// UtmSource Optional. The utm_source parameter of the first page the user visited.
+		UtmSource *string `json:"utmSource,omitempty"`
+
+		// UtmTerm Optional. The utm_term parameter of the first page the user visited.
+		UtmTerm *string `json:"utmTerm,omitempty"`
+	} `json:"firstTouch,omitempty"`
+	HubspotUtk       *string `json:"hubspotUtk,omitempty"`
+	LastName         *string `json:"lastName,omitempty"`
+	OrganizationName *string `json:"organizationName,omitempty"`
+	Password         string  `json:"password"`
+
+	// SignupPageUri Optional. The http(s) URL of the page the user signed up on. Only a page on this instance's own host is used; query parameters other than utm_*, gclid, msclkid and li_fat_id are ignored.
+	SignupPageUri *string                              `json:"signupPageUri,omitempty"`
+	Type          CompleteAccountSignupV3JSONBody0Type `json:"type"`
 }
 
 // CompleteAccountSignupV3JSONBody0Type defines parameters for CompleteAccountSignupV3.
@@ -64414,9 +64450,45 @@ type CompleteAccountSignupV3JSONBody0Type string
 
 // CompleteAccountSignupV3JSONBody1 defines parameters for CompleteAccountSignupV3.
 type CompleteAccountSignupV3JSONBody1 struct {
-	Code       string                               `json:"code"`
-	HubspotUtk *string                              `json:"hubspotUtk,omitempty"`
-	Type       CompleteAccountSignupV3JSONBody1Type `json:"type"`
+	Code string `json:"code"`
+
+	// FirstTouch Optional. Where the user first arrived from, recorded on their first visit to an Infisical Cloud site. Used for signup attribution on Infisical Cloud only.
+	FirstTouch *struct {
+		// Gclid Optional. The Google Ads click ID (gclid) of the first page the user visited.
+		Gclid *string `json:"gclid,omitempty"`
+
+		// LandingPage Optional. The http(s) URL of the first page the user visited.
+		LandingPage *string `json:"landingPage,omitempty"`
+
+		// LiFatId Optional. The LinkedIn click ID (li_fat_id) of the first page the user visited.
+		LiFatId *string `json:"liFatId,omitempty"`
+
+		// Msclkid Optional. The Microsoft Ads click ID (msclkid) of the first page the user visited.
+		Msclkid *string `json:"msclkid,omitempty"`
+
+		// Referrer Optional. The http(s) URL of the site that referred the user on their first visit. Only its origin is used.
+		Referrer *string `json:"referrer,omitempty"`
+
+		// UtmCampaign Optional. The utm_campaign parameter of the first page the user visited.
+		UtmCampaign *string `json:"utmCampaign,omitempty"`
+
+		// UtmContent Optional. The utm_content parameter of the first page the user visited.
+		UtmContent *string `json:"utmContent,omitempty"`
+
+		// UtmMedium Optional. The utm_medium parameter of the first page the user visited.
+		UtmMedium *string `json:"utmMedium,omitempty"`
+
+		// UtmSource Optional. The utm_source parameter of the first page the user visited.
+		UtmSource *string `json:"utmSource,omitempty"`
+
+		// UtmTerm Optional. The utm_term parameter of the first page the user visited.
+		UtmTerm *string `json:"utmTerm,omitempty"`
+	} `json:"firstTouch,omitempty"`
+	HubspotUtk *string `json:"hubspotUtk,omitempty"`
+
+	// SignupPageUri Optional. The http(s) URL of the page the user signed up on. Only a page on this instance's own host is used; query parameters other than utm_*, gclid, msclkid and li_fat_id are ignored.
+	SignupPageUri *string                              `json:"signupPageUri,omitempty"`
+	Type          CompleteAccountSignupV3JSONBody1Type `json:"type"`
 }
 
 // CompleteAccountSignupV3JSONBody1Type defines parameters for CompleteAccountSignupV3.

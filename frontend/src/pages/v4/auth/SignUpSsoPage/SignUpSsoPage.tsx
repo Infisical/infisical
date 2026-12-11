@@ -7,6 +7,7 @@ import { jwtDecode } from "jwt-decode";
 import { captureSignupCompleted } from "@app/components/analytics/experiments/signupFlow/signupExperiment";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
+import { getFirstTouch, getSignupPageUri } from "@app/helpers/firstTouch";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { getHubSpotUtk } from "@app/helpers/utmTracking";
 import { useSendEmailVerificationCode } from "@app/hooks/api";
@@ -61,7 +62,9 @@ export const SignUpSsoPage = () => {
     const { token: accessToken } = await completeAccountSignup.mutateAsync({
       type: "alias",
       code,
-      hubspotUtk: getHubSpotUtk()
+      hubspotUtk: getHubSpotUtk(),
+      firstTouch: getFirstTouch(),
+      signupPageUri: getSignupPageUri()
     });
 
     SecurityClient.setSignupToken("");
