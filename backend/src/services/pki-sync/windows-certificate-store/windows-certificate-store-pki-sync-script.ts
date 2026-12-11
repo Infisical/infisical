@@ -117,12 +117,11 @@ function Get-HxRecord($Id, $Query, $Length) {
   if ($r) { throw ('The HTTPS bindings could not be read from HTTP.sys: ' + (New-Object ComponentModel.Win32Exception ([int]$r)).Message) }
   $o
 }
-# A record without a certificate hash, such as a Centralized Certificate Store entry's, holds no certificate to keep or
-# replace, so it reads as no entry. An entry made without a store name serves from My. Raw is the record itself.
+# A record without a certificate hash reads with an empty thumbprint, so it never counts as no entry. An entry made
+# without a store name serves from My. Raw is the record itself.
 function Read-HxEntry($o, $Kind) {
   $p = $HxK[$Kind][1]
   $n = $HxM::ReadInt32($o, $p)
-  if (-not $n) { return }
   $sa = $o
   if ($p -eq 8) {
     $sa = $HxM::ReadIntPtr($o, 0)
@@ -133,7 +132,7 @@ function Read-HxEntry($o, $Kind) {
     if ($v6) { $at = '[' + $at + ']' }
   } else { $at = $HxM::PtrToStringUni($HxM::ReadIntPtr($o, 128)) }
   $h = New-Object byte[] $n
-  $HxM::Copy($HxM::ReadIntPtr($o, $p + 8), $h, 0, $n)
+  if ($n) { $HxM::Copy($HxM::ReadIntPtr($o, $p + 8), $h, 0, $n) }
   $store = $HxM::PtrToStringUni($HxM::ReadIntPtr($o, $p + 32))
   if (-not $store) { $store = 'My' }
   @{ Key = $Kind + '=' + $at + ':' + ([int]$HxM::ReadByte($sa, 2) * 256 + $HxM::ReadByte($sa, 3)); Thumb = [BitConverter]::ToString($h).Replace('-', ''); Store = $store; AppId = '{' + $HxM::PtrToStructure([IntPtr]::Add($o, $p + 16), [type][Guid]) + '}'; Raw = $o }
@@ -352,7 +351,7 @@ if ($Bindings.Count -gt 0) {
   # An existing entry is switched with HttpUpdateServiceConfiguration, which an HTTP Server API without current updates
   # lacks. A call to it would fail only once the switch had started.
   try { [void]$HxM::Prelink($HxApi.GetMethod('Update')) }
-  catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync to change IIS bindings. Install the latest Windows updates on ' + $env:COMPUTERNAME + ', then sync again.') }
+  catch { throw ('The HTTP Server API on ' + $env:COMPUTERNAME + ' is too old for this sync. Install the latest Windows updates on it, then sync again.') }
   try { Import-Module WebAdministration } catch { throw ('IIS is not installed on ' + $env:COMPUTERNAME + ', so the sync cannot bind the certificate to a site.') }
   foreach ($b in $Bindings) {
     $label = Get-Label $b
@@ -379,9 +378,10 @@ if ($Bindings.Count -gt 0) {
       if (([int]$wb.sslFlags) -band 1) { $inIis = 'on' }
       throw ('Binding ' + $label + ' has SNI ' + $inIis + ' in IIS, which differs from this sync''s settings. Change one so they match, then sync again.')
     }
+    $bound = Get-SslEntry (Get-SslKey $b)
+    if ($bound -and -not $bound.Thumb) { throw ('Binding ' + $label + ' has an SSL certificate entry in HTTP.sys with no certificate. Choose another binding.') }
     # Only an entry IIS set is switched. Another program's entry on the port, such as the WinRM listener's, is never
     # taken, even when it holds this certificate: it would be refused on the first renewal anyway.
-    $bound = Get-SslEntry (Get-SslKey $b)
     if ($bound -and $bound.AppId -ne $IisAppId) {
       throw ('Binding ' + $label + ' uses certificate ' + $bound.Thumb + ', which another program set (application ID ' + $bound.AppId + '), not IIS. The sync replaces only certificates IIS set. Choose another binding.')
     }
@@ -469,13 +469,15 @@ try {
     }
     $sslKey = Get-SslKey $b
     $previous = Get-SslEntry $sslKey
-    [void]$swapped.Add(@{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created })
+    $entry = @{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created }
+    [void]$swapped.Add($entry)
     $same = $previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName
     if (-not $same) { $PutBackSeconds += ${WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS} }
     if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }
     if ($same) { continue }
     $r = Set-SslCertificate $sslKey $Thumb $StoreName $previous
     if ($r) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + (New-Object ComponentModel.Win32Exception ([int]$r)).Message) }
+    $entry.Switched = $true
   }
   # Each check is bounded, so the rollback below starts in time to finish before the Gateway stops the script.
   foreach ($b in $Bindings) {
@@ -497,11 +499,12 @@ try {
   foreach ($s in $swapped) {
     $name = Get-Label $s.Binding
     $restored = $true
+    # Only an entry this run switched is changed back: one whose switch failed may since have been set by someone else.
     try {
-      if ($s.Previous -and -not ($s.Previous.Thumb -eq $Thumb -and $s.Previous.Store -eq $StoreName)) {
+      if ($s.Switched -and $s.Previous) {
         $r = Set-SslCertificate $s.Key $s.Previous.Thumb $s.Previous.Store $s.Previous
         if ($r -or (Get-SslEntry $s.Key).Thumb -ne $s.Previous.Thumb) { $restored = $false }
-      } elseif (-not $s.Previous) {
+      } elseif ($s.Switched) {
         $r = Remove-SslEntry $s.Key
         if ($r -and (Get-SslEntry $s.Key)) { $restored = $false }
       }
