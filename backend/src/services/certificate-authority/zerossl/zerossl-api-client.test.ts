@@ -1,6 +1,10 @@
 import { AxiosError, AxiosHeaders } from "axios";
 
 import { ZeroSslApiError } from "@app/services/app-connection/zerossl";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 
 import { createZeroSslApiClient } from "./zerossl-api-client";
 import { ZeroSslRevocationReason, ZeroSslValidationMethod } from "./zerossl-certificate-authority-enums";
@@ -50,6 +54,32 @@ describe("ZeroSSL API client", () => {
   test("rejects an order response without a certificate id", async () => {
     httpPost.mockResolvedValueOnce({ status: 200, data: { status: "draft" } });
     await expect(client.createCertificate({} as never)).rejects.toThrow("missing certificate ID");
+  });
+
+  test("tells the user to check ZeroSSL when an order gets no answer or a server error", async () => {
+    const noResponse = new AxiosError("socket hang up", "ECONNRESET");
+    httpPost.mockRejectedValueOnce(noResponse).mockRejectedValueOnce(axiosFailure(502));
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const error = await client.createCertificate({} as never).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(CaOrderOutcomeUnknownError);
+      expect((error as Error).message).toMatch(/check the certificate in your ZeroSSL account/);
+    }
+  });
+
+  test("retries an order that never reached ZeroSSL or was rate limited", async () => {
+    httpPost
+      .mockRejectedValueOnce(new AxiosError("connect ECONNREFUSED", "ECONNREFUSED"))
+      .mockRejectedValueOnce(axiosFailure(429));
+
+    await expect(client.createCertificate({} as never)).rejects.toBeInstanceOf(RetryableCaError);
+    await expect(client.createCertificate({} as never)).rejects.toBeInstanceOf(RetryableCaError);
+  });
+
+  test("keeps a refused order as a ZeroSSL error", async () => {
+    httpPost.mockRejectedValueOnce(axiosFailure(400, { success: false, error: { code: 2817, type: "invalid" } }));
+    await expect(client.createCertificate({} as never)).rejects.toBeInstanceOf(ZeroSslApiError);
   });
 
   test("fetches a certificate with a GET and URL-encodes the id", async () => {

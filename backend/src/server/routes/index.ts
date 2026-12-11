@@ -2367,6 +2367,7 @@ export const registerRoutes = async (
     identityUaDAL,
     gitHubAppDAL,
     externalCertificateAuthorityDAL,
+    certificateRequestDAL,
     keyStore,
     oidcIssuerService
   });

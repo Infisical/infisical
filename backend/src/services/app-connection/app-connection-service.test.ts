@@ -109,6 +109,7 @@ const buildService = (
     orgPermissionService,
     projectPermissionService,
     licenseService: new FakeLicenseService(),
+    certificateRequestDAL: { findPendingIdsWithDcvRecordsOnConnection: vi.fn(async () => []) },
     ...extraDeps
   };
 
@@ -425,6 +426,28 @@ describe("deleteAppConnection", () => {
     expect(callOrder).toEqual(["lock", "guard", "SET CONSTRAINTS ALL IMMEDIATE", "delete"]);
     expect(hasExternalCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
     expect(appConnectionDAL.deleteById).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+  });
+
+  test("refuses to delete a connection a pending ZeroSSL request still has DNS validation records on", async () => {
+    const findPendingIdsWithDcvRecordsOnConnection = vi.fn(async () => ["request-1"]);
+    const { service, appConnectionDAL, connectionRowTx } = buildService(
+      { orgId: ACTOR_ORG_ID, projectId: null },
+      {
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
+        })
+      },
+      {
+        externalCertificateAuthorityDAL: { hasExternalCaLinkingDnsZoneConnection: vi.fn(async () => false) },
+        certificateRequestDAL: { findPendingIdsWithDcvRecordsOnConnection }
+      }
+    );
+
+    await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor)).rejects.toThrow(
+      /a pending certificate request still has DNS validation records created through it \(request-1\)/
+    );
+    expect(findPendingIdsWithDcvRecordsOnConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+    expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
   });
 
   test("checks linked external CA DNS zones by the stored connection ID, not the spelling in the request", async () => {

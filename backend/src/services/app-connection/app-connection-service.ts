@@ -53,6 +53,7 @@ import {
   validateAppConnectionCredentials
 } from "@app/services/app-connection/app-connection-fns";
 import { TExternalCertificateAuthorityDALFactory } from "@app/services/certificate-authority/external-certificate-authority-dal";
+import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
 import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
@@ -275,6 +276,7 @@ export type TAppConnectionServiceFactoryDep = {
     TExternalCertificateAuthorityDALFactory,
     "hasExternalCaLinkingDnsZoneConnection"
   >;
+  certificateRequestDAL: Pick<TCertificateRequestDALFactory, "findPendingIdsWithDcvRecordsOnConnection">;
   keyStore: Pick<
     TKeyStoreFactory,
     "setItemWithExpiryNX" | "deleteItem" | "getItem" | "setItemWithExpiry" | "acquireLock"
@@ -409,6 +411,7 @@ export const appConnectionServiceFactory = ({
   identityUaDAL,
   gitHubAppDAL,
   externalCertificateAuthorityDAL,
+  certificateRequestDAL,
   keyStore,
   oidcIssuerService
 }: TAppConnectionServiceFactoryDep) => {
@@ -1345,6 +1348,16 @@ export const appConnectionServiceFactory = ({
           throw new BadRequestError({
             message:
               "Cannot delete this App Connection because one or more external certificate authorities validate domains in DNS zones linked through it. Remove those DNS zones from the certificate authorities first."
+          });
+        }
+
+        const pendingRequestIds = await certificateRequestDAL.findPendingIdsWithDcvRecordsOnConnection(
+          appConnection.id,
+          tx
+        );
+        if (pendingRequestIds.length) {
+          throw new BadRequestError({
+            message: `Cannot delete this App Connection because ${pendingRequestIds.length === 1 ? "a pending certificate request still has" : `${pendingRequestIds.length} pending certificate requests still have`} DNS validation records created through it (${pendingRequestIds.slice(0, 3).join(", ")}${pendingRequestIds.length > 3 ? ", ..." : ""}). Wait for them to be issued or fail, or cancel them, then try again.`
           });
         }
 

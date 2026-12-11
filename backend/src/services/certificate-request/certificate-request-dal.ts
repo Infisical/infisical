@@ -654,8 +654,32 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findPendingIdsWithDcvRecordsOnConnection = async (connectionId: string, tx?: Knex): Promise<string[]> => {
+    try {
+      const rows = (await (tx || db)(TableName.CertificateRequests)
+        .where("status", CertificateRequestStatus.PENDING_VALIDATION)
+        .whereLike("metadata", `%${sanitizeSqlLikeString(connectionId)}%`)
+        .select("id", "metadata")) as { id: string; metadata: string | null }[];
+      return rows
+        .filter(({ metadata }) => {
+          try {
+            const parsed = JSON.parse(metadata ?? "null") as {
+              zerossl?: { dcvRecords?: { appConnectionId?: string }[] };
+            } | null;
+            return Boolean(parsed?.zerossl?.dcvRecords?.some((record) => record.appConnectionId === connectionId));
+          } catch {
+            return false;
+          }
+        })
+        .map(({ id }) => id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pending certificate requests with DNS records on a connection" });
+    }
+  };
+
   return {
     ...certificateRequestOrm,
+    findPendingIdsWithDcvRecordsOnConnection,
     findRequesterOfCertificate,
     findIdsByCertificateIds,
     findByIdWithCertificate,

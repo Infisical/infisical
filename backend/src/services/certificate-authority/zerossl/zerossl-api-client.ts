@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { createRequestClient } from "@app/lib/config/request";
 import {
   assertZeroSslSuccessPayload,
@@ -6,7 +8,12 @@ import {
   ZEROSSL_API_TIMEOUT_MS,
   ZeroSslApiError
 } from "@app/services/app-connection/zerossl";
+import {
+  CaOrderOutcomeUnknownError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 
+import { caTlsVerificationError, isCaRequestNeverSent } from "../certificate-authority-errors";
 import { ZeroSslRevocationReason, ZeroSslValidationMethod } from "./zerossl-certificate-authority-enums";
 import {
   TZeroSslActionResponse,
@@ -31,20 +38,39 @@ export const createZeroSslApiClient = (authHeader: string, baseURL: string, time
     { retries: 0 }
   );
 
-  const wrap = async <T>(fn: () => Promise<{ data: T; status: number }>, action: string): Promise<T> => {
+  const toOrderPlacementError = (error: unknown, action: string) => {
+    if (!(error instanceof AxiosError)) return undefined;
+    const { message } = toZeroSslApiError(error, action);
+    if (isCaRequestNeverSent(error) || error.response?.status === 429) return new RetryableCaError(message);
+    const tlsError = caTlsVerificationError("ZeroSSL", error);
+    if (tlsError) return tlsError;
+    if (!error.response || error.response.status >= 500) {
+      return new CaOrderOutcomeUnknownError(
+        `${message}. The order may have reached ZeroSSL: check the certificate in your ZeroSSL account before requesting it again.`
+      );
+    }
+    return undefined;
+  };
+
+  const wrap = async <T>(
+    fn: () => Promise<{ data: T; status: number }>,
+    action: string,
+    { placesOrder = false }: { placesOrder?: boolean } = {}
+  ): Promise<T> => {
     try {
       const response = await fn();
       assertZeroSslSuccessPayload(response.data, action, response.status);
       return response.data;
     } catch (error: unknown) {
-      throw toZeroSslApiError(error, action);
+      throw (placesOrder && toOrderPlacementError(error, action)) || toZeroSslApiError(error, action);
     }
   };
 
   const createCertificate = async (body: TZeroSslCreateCertificateRequest): Promise<TZeroSslCertificateResponse> => {
     const data = await wrap(
       () => client.post<TZeroSslCertificateResponse>("/certificates", body),
-      "certificate order placement"
+      "certificate order placement",
+      { placesOrder: true }
     );
     if (!data?.id) {
       throw new ZeroSslApiError({
