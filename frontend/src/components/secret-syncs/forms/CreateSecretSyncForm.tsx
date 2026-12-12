@@ -237,6 +237,10 @@ export const CreateSecretSyncForm = ({
           : SecretSyncInitialSyncBehavior.OverwriteDestination,
         disableSecretDeletion: true
       },
+      // Saved explicitly so a new sync isn't treated like one created before the option existed.
+      ...(destination === SecretSync.GitLab && {
+        destinationConfig: { shouldExpandVariableReferences: true }
+      }),
       ...initialFormData
     } as Partial<TSecretSyncForm>,
     // Step validation uses trigger(), which does not put the form into its submitted state.

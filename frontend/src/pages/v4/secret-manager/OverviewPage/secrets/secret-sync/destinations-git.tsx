@@ -744,7 +744,8 @@ export const GIT_SYNC_VIEWS: Record<
         targetEnvironment: "",
         shouldProtectSecrets: false,
         shouldMaskSecrets: false,
-        shouldHideSecrets: false
+        shouldHideSecrets: false,
+        shouldExpandVariableReferences: true
       }
     },
     destinationReview: (config) => [
