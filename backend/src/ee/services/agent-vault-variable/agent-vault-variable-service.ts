@@ -29,6 +29,7 @@ import { ownerOf, ownerOrNullOf, TAgentVaultOwner } from "../agent-vault/agent-v
 import {
   AGENT_VAULT_MAX_PERSONAL_VARIABLES,
   AGENT_VAULT_MAX_VARIABLES,
+  AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE,
   AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
 } from "../agent-vault/agent-vault-variable-fns";
 import {
@@ -395,6 +396,10 @@ export const agentVaultVariableServiceFactory = ({
           details: { field: "scope" }
         });
       }
+      // Services sign in on their own now, so only a project that already has an OAuth variable can add another.
+      if (!(await agentVaultVariableDAL.hasVariableOfType(rest.projectId, AgentVaultVariableType.OAuth))) {
+        throw new BadRequestError({ message: AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE });
+      }
       if (signIn) await assertCanStartSignIn(rest);
       const settings = oauthSettingsForCreate(oauth);
       if (tokens && signIn) {
@@ -425,7 +430,7 @@ export const agentVaultVariableServiceFactory = ({
     } else {
       // Variables are being retired: a project that already has a text variable, any owner's, can still add global or
       // personal ones, so scripts in projects that use them keep working, and no other project starts.
-      if (!(await agentVaultVariableDAL.hasTextVariable(rest.projectId))) {
+      if (!(await agentVaultVariableDAL.hasVariableOfType(rest.projectId, AgentVaultVariableType.Text))) {
         throw new BadRequestError({ message: AGENT_VAULT_VARIABLES_RETIRED_MESSAGE });
       }
       if (value === undefined) {

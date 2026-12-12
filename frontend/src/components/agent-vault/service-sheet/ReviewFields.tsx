@@ -22,7 +22,9 @@ import { ExpandableValueList } from "./ExpandableValueList";
 import {
   credentialLabel,
   hasDatabase,
+  hostOf,
   isAllMethods,
+  isOAuthSettingsCredential,
   isOAuthVariableCredential,
   McpToolScope,
   oauthStatusLabel,
@@ -240,6 +242,17 @@ export const ReviewFields = ({
               <DetailLabel>OAuth Variable</DetailLabel>
               <DetailValue className="font-mono">
                 {form.oauthVariableKey || storedOAuthVariableKey(service) || "Unchanged"}
+              </DetailValue>
+            </Detail>
+          )}
+          {!isMcp && isOAuthSettingsCredential(form) && (
+            <Detail>
+              <DetailLabel>Provider</DetailLabel>
+              <DetailValue>
+                {hostOf(
+                  form.oauthSettings.serverUrl.trim() ||
+                    form.oauthSettings.authorizationEndpoint.trim()
+                )}
               </DetailValue>
             </Detail>
           )}

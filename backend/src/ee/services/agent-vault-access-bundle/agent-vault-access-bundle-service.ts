@@ -55,8 +55,25 @@ import {
   TAgentVaultOauthServiceFactory
 } from "../agent-vault-oauth/agent-vault-oauth-service";
 import {
+  AGENT_VAULT_OAUTH_TOKEN_FIELDS,
+  describeServiceOauthClientSecretProblem,
+  describeServiceOauthImportProblem,
+  describeServiceOauthSettingsProblem,
+  nextServiceOauthSettings,
+  oauthServiceSignInFingerprintOf,
+  sameServiceOauthSettings,
+  sendsOauthSettings,
+  sendsOauthTokens,
+  serviceOauthSettingsOf,
+  signInSettingsForService,
+  toImportedServiceOauthCredential,
+  toServiceOauthNotConnectedConfig
+} from "../agent-vault-oauth/agent-vault-oauth-service-settings-fns";
+import {
   hashAccessToken,
   isMemberProvidedOauth,
+  isOwnServiceOauth,
+  isServiceOauthNotConnected,
   isVariableOauth,
   memberOauthSetupOf,
   oauthConnectionStatusOf,
@@ -68,6 +85,10 @@ import {
   AgentVaultOauthRegistration,
   TAgentVaultOauthConfig,
   TAgentVaultOauthMemberConfig,
+  TAgentVaultOauthSecret,
+  TAgentVaultOauthServiceConfig,
+  TAgentVaultOauthServiceNotConnectedConfig,
+  TAgentVaultOauthServiceSettings,
   TAgentVaultOauthVariableCredentialConfig
 } from "../agent-vault-oauth/agent-vault-oauth-types";
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
@@ -76,6 +97,7 @@ import {
   sameMemberProvidedFields
 } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TAgentVaultPersonalValueServiceFactory } from "../agent-vault-personal-value/agent-vault-personal-value-service";
+import { isOauthVariableClientChanged } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
 import {
   TAgentVaultOauthVariableRow,
   TAgentVaultVariableDALFactory
@@ -230,12 +252,6 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
 } & TAgentVaultActorNameDALs;
 
 export type TAgentVaultAccessBundleServiceFactory = ReturnType<typeof agentVaultAccessBundleServiceFactory>;
-
-export const OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE =
-  "An OAuth credential needs 'variable' with the key of a global OAuth variable, a completed authorization, or memberProvidedFields ['credential-value'] to leave the sign-in to each member.";
-
-export const HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE =
-  "An HTTP service can use OAuth only through an OAuth variable. Send 'variable' with the key of a global OAuth variable.";
 
 type TOauthVariablesById = ReadonlyMap<string, TAgentVaultOauthVariableRow>;
 
@@ -475,14 +491,28 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             grantedScopes: [],
             requiredScopes: [],
             registration: memberOauth.registration,
-            clientId: memberOauth.clientId
+            clientId: memberOauth.clientId,
+            ...(memberOauth.settings ? { settings: memberOauth.settings } : {})
           };
         }
+        if (isServiceOauthNotConnected(service)) {
+          return {
+            type: AgentVaultCredentialType.OAuth,
+            source: "service",
+            memberProvidedFields: [],
+            status: AgentVaultOauthStatus.NotConnected,
+            grantedScopes: [],
+            requiredScopes: [],
+            settings: (service.credentialConfig as TAgentVaultOauthServiceNotConnectedConfig).settings
+          };
+        }
+        const ownOauth = service.credentialConfig as TAgentVaultOauthServiceConfig;
         return {
           type: AgentVaultCredentialType.OAuth,
           source: "service",
           memberProvidedFields: [],
-          ...oauthConnectionStatusOf(service.credentialConfig as TAgentVaultOauthConfig)
+          ...oauthConnectionStatusOf(ownOauth as TAgentVaultOauthConfig),
+          settings: serviceOauthSettingsOf(ownOauth)
         };
       }
       case AgentVaultCredentialType.Bearer:
@@ -584,8 +614,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             AgentVaultCredentialType.Basic,
             AgentVaultCredentialType.Passthrough,
             AgentVaultCredentialType.OAuth
-          ]) ||
-          (credential.type === AgentVaultCredentialType.OAuth && credential.source !== "variable")
+          ])
         ) {
           throw unsupportedCredential();
         }
@@ -675,7 +704,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       credential = { ...credential, variable: undefined };
     }
     if (credential.type === AgentVaultCredentialType.OAuth && !canSeeSetup) {
-      credential = { ...credential, expiresAt: undefined, authorizedAt: undefined, lastError: undefined };
+      credential = {
+        ...credential,
+        expiresAt: undefined,
+        authorizedAt: undefined,
+        lastError: undefined,
+        settings: undefined
+      };
     }
     return {
       ...projected,
@@ -896,24 +931,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       credential.authorizationId &&
       ctx.principal.type !== ActorType.USER
     ) {
-      throw new BadRequestError({ message: "OAuth services can only be connected by a user in the Infisical UI." });
-    }
-  };
-
-  // An HTTP service has no sign-in of its own, so its OAuth tokens can only come from an OAuth variable: the one named,
-  // or on an update, the one it already uses when the credential is sent with nothing in it.
-  const assertOauthCredentialFitsType = (
-    serviceType: AgentVaultServiceType,
-    credential?: TAgentVaultCredentialUpdate,
-    storedService?: Pick<TAgentVaultServices, "credentialType" | "credentialConfig">
-  ) => {
-    if (
-      serviceType === AgentVaultServiceType.Http &&
-      credential?.type === AgentVaultCredentialType.OAuth &&
-      !credential.variable &&
-      !(storedService && isVariableOauth(storedService) && !credential.authorizationId && !memberFieldsOf(credential))
-    ) {
-      throw new BadRequestError({ message: HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE });
+      throw new BadRequestError({
+        message:
+          "An 'authorizationId' comes from a sign-in a user finished in the Infisical UI. To sign a service in through the API, save its OAuth settings, then start a sign-in for the service.",
+        details: { field: "credential.authorizationId" }
+      });
     }
   };
 
@@ -975,7 +997,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     projectId: string;
     ctx: TGetAccessBundleDTO["ctx"];
     serviceId?: string;
-    serverUrl: string;
+    serverUrl: string | null;
     authorizationId: string;
     previousRequiredScopes?: string[];
   }) => {
@@ -994,6 +1016,177 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       await claim.restore();
       throw err;
     }
+  };
+
+  const oauthFieldError = ({ field, message }: { field: string; message: string }) =>
+    new BadRequestError({ message, details: { field: `credential.${field}` } });
+
+  /**
+   * The provider settings each member signs in with, for a save that leaves the sign-in to members: what it sent over
+   * what is stored. An HTTP service always has them, carried over from its own sign-in when it had one. An MCP service
+   * has none until a save sends some, and until then its members discover from its server URL.
+   */
+  const memberOauthSettingsOf = ({
+    credential,
+    target,
+    stored
+  }: {
+    credential?: Extract<TAgentVaultCredentialUpdate, { type: AgentVaultCredentialType.OAuth }>;
+    target: { type: AgentVaultServiceType; config: unknown };
+    stored?: TAgentVaultServices;
+  }): TAgentVaultOauthServiceSettings | undefined => {
+    if (credential && sendsOauthTokens(credential)) {
+      const field = AGENT_VAULT_OAUTH_TOKEN_FIELDS.find((candidate) => credential[candidate] !== undefined)!;
+      throw oauthFieldError({
+        field,
+        message: `Leave '${field}' out: each member signs in with their own account. To import tokens for the service itself, also send memberProvidedFields as an empty list.`
+      });
+    }
+    if (credential?.redirectUri) {
+      throw oauthFieldError({
+        field: "redirectUri",
+        message:
+          "Leave 'redirectUri' out: members sign in from the Infisical dashboard, which always finishes on Infisical's own callback page."
+      });
+    }
+    const storedMember =
+      stored && isMemberProvidedOauth(stored) ? (stored.credentialConfig as TAgentVaultOauthMemberConfig) : undefined;
+    let storedSettings = storedMember?.settings ?? null;
+    if (!storedSettings && target.type === AgentVaultServiceType.Http && stored && isOwnServiceOauth(stored)) {
+      storedSettings = serviceOauthSettingsOf(
+        stored.credentialConfig as TAgentVaultOauthServiceConfig | TAgentVaultOauthServiceNotConnectedConfig
+      );
+    }
+    if (
+      target.type === AgentVaultServiceType.Mcp &&
+      !storedSettings &&
+      !(credential && sendsOauthSettings(credential))
+    ) {
+      return undefined;
+    }
+    if (credential?.registration) {
+      throw oauthFieldError({
+        field: "registration",
+        message:
+          "Leave 'registration' out. To register a client at each member's sign-in, leave out 'clientId', or send it as null."
+      });
+    }
+    // A member's sign-in always finishes on Infisical's callback page, so a redirect URI kept from the service's own
+    // sign-in has nothing to do.
+    const settings = {
+      ...(credential ? nextServiceOauthSettings(credential, storedSettings) : storedSettings!),
+      redirectUri: null
+    };
+    const problem = describeServiceOauthSettingsProblem(settings, target);
+    if (problem) throw oauthFieldError(problem);
+    const secretProblem = describeServiceOauthClientSecretProblem(settings, credential?.clientSecret, {
+      required: false
+    });
+    if (secretProblem) throw oauthFieldError(secretProblem);
+    return settings;
+  };
+
+  /**
+   * A service's own sign-in as a save leaves it, when the save sends no authorization: tokens it imports, settings to
+   * sign in with later, or the stored tokens kept under new scopes, client name or redirect URI. Settings that change
+   * the provider, client or MCP server disconnect it, since its tokens belong to the old one. A client secret is kept
+   * while the client is the same. Opens the stored blob only to keep its secret, so call it before the lock.
+   */
+  const prepareOwnOauth = async ({
+    credential,
+    target,
+    stored,
+    projectId
+  }: {
+    credential: Extract<TAgentVaultCredentialUpdate, { type: AgentVaultCredentialType.OAuth }>;
+    // The service's type and config after the save.
+    target: { type: AgentVaultServiceType; config: unknown };
+    stored?: TAgentVaultServices;
+    projectId: string;
+  }) => {
+    if (credential.registration) {
+      throw oauthFieldError({
+        field: "registration",
+        message:
+          "Leave 'registration' out. To register a client at each sign-in, leave out 'clientId', or send it as null."
+      });
+    }
+    const storedOwn = stored && isOwnServiceOauth(stored) ? stored : undefined;
+    const storedConfig = storedOwn?.credentialConfig as
+      | TAgentVaultOauthServiceConfig
+      | TAgentVaultOauthServiceNotConnectedConfig
+      | undefined;
+    const storedSettings = storedConfig ? serviceOauthSettingsOf(storedConfig) : null;
+    const settings = nextServiceOauthSettings(credential, storedSettings);
+    const settingsProblem = describeServiceOauthSettingsProblem(settings, target);
+    if (settingsProblem) throw oauthFieldError(settingsProblem);
+
+    const sealedOf = (secret: Record<string, string | undefined>) =>
+      getProjectCipher(projectId).then(
+        ({ encryptor }) => encryptor({ plainText: Buffer.from(JSON.stringify(secret)) }).cipherTextBlob
+      );
+    const openStored = async <T>() => {
+      const { decryptor } = await getProjectCipher(projectId);
+      return JSON.parse(decryptor({ cipherTextBlob: storedOwn!.encryptedCredential! }).toString("utf-8")) as T;
+    };
+
+    if (sendsOauthTokens(credential)) {
+      const importProblem = describeServiceOauthImportProblem(
+        signInSettingsForService(settings, target),
+        credential.clientSecret
+      );
+      if (importProblem) throw oauthFieldError(importProblem);
+      const { config, secret } = toImportedServiceOauthCredential(
+        settings,
+        {
+          accessToken: credential.accessToken!,
+          refreshToken: credential.refreshToken,
+          expiresAt: credential.expiresAt,
+          clientSecret: credential.clientSecret
+        },
+        target,
+        new Date()
+      );
+      return { config, encryptedCredential: await sealedOf(secret), keepsTokens: false, imported: true, settings };
+    }
+
+    const secretProblem = describeServiceOauthClientSecretProblem(settings, credential.clientSecret, {
+      required: false
+    });
+    if (secretProblem) throw oauthFieldError(secretProblem);
+
+    const connected = Boolean(storedOwn && !isServiceOauthNotConnected(storedOwn));
+    const signInChanged =
+      !storedSettings ||
+      oauthServiceSignInFingerprintOf(storedSettings, stored!) !== oauthServiceSignInFingerprintOf(settings, target);
+    const keepsClient = Boolean(storedSettings) && !isOauthVariableClientChanged(storedSettings!, settings);
+
+    if (!connected || signInChanged) {
+      const clientSecret =
+        credential.clientSecret ??
+        (keepsClient && settings.clientId && storedOwn?.encryptedCredential
+          ? (await openStored<{ clientSecret?: string }>()).clientSecret
+          : undefined);
+      return {
+        config: toServiceOauthNotConnectedConfig(settings) as TAgentVaultCredentialConfig,
+        encryptedCredential: clientSecret ? await sealedOf({ clientSecret }) : null,
+        keepsTokens: false,
+        imported: false,
+        settings
+      };
+    }
+
+    // Connected, and signing in with the same provider, client and server: the tokens stay. A new client secret is
+    // sealed with them, for the next refresh.
+    return {
+      config: { ...storedConfig!, settings } as TAgentVaultCredentialConfig,
+      encryptedCredential: credential.clientSecret
+        ? await sealedOf({ ...(await openStored<TAgentVaultOauthSecret>()), clientSecret: credential.clientSecret })
+        : undefined,
+      keepsTokens: true,
+      imported: false,
+      settings
+    };
   };
 
   // A bundle the caller cannot reach is a 404, never a 403, which would confirm the id exists.
@@ -1385,7 +1578,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         service: { name, type: serviceType.type }
       });
     }
-    assertOauthCredentialFitsType(serviceType.type, credential);
     assertServiceFieldsSupported(serviceType, {
       hostPattern: requestedHostPattern,
       allowedMethods,
@@ -1458,33 +1650,43 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       encryptedValue: seal(storedSubstitutionValues[position])
     }));
 
-    const memberOauth =
-      credential.type === AgentVaultCredentialType.OAuth && memberFieldsOf(credential)
-        ? await agentVaultOauthService.prepareMemberOauth({
-            serverUrl: serviceConfig.serverUrl!,
-            clientId: credential.clientId,
-            clientSecret: credential.clientSecret
-          })
-        : null;
-    if (
+    let memberOauth: Awaited<ReturnType<typeof agentVaultOauthService.prepareMemberOauth>> | null = null;
+    if (credential.type === AgentVaultCredentialType.OAuth && memberFieldsOf(credential)) {
+      const target = { type: serviceType.type, config: serviceConfig };
+      const memberSettings = memberOauthSettingsOf({ credential, target });
+      memberOauth = await agentVaultOauthService.prepareMemberOauth(
+        memberSettings
+          ? { settings: memberSettings, target, clientSecret: credential.clientSecret }
+          : {
+              serverUrl: serviceConfig.serverUrl!,
+              clientId: credential.clientId,
+              clientSecret: credential.clientSecret
+            }
+      );
+    }
+    const ownOauth =
       credential.type === AgentVaultCredentialType.OAuth &&
       !memberOauth &&
       !credential.authorizationId &&
       !oauthVariable
-    ) {
-      throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE });
-    }
+        ? await prepareOwnOauth({
+            credential,
+            target: { type: serviceType.type, config: serviceConfig },
+            projectId: rest.projectId
+          })
+        : null;
     const oauth =
       credential.type === AgentVaultCredentialType.OAuth && credential.authorizationId
         ? await claimOauthCredential({
             projectId: rest.projectId,
             ctx: rest.ctx,
-            serverUrl: serviceConfig.serverUrl!,
+            serverUrl: getServiceServerUrl(serviceConfig),
             authorizationId: credential.authorizationId
           })
         : null;
     const credentialConfig: TAgentVaultCredentialConfig =
       oauth?.config ??
+      ownOauth?.config ??
       memberOauth?.config ??
       (oauthVariable ? oauthVariableCredentialConfigOf(oauthVariable.id) : split!.config);
     const memberProvidedFields = memberOauth
@@ -1492,6 +1694,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       : (split?.memberProvidedFields ?? null);
     let encryptedCredential: Buffer | null = null;
     if (oauth) encryptedCredential = oauth.encryptedCredential;
+    else if (ownOauth) encryptedCredential = ownOauth.encryptedCredential ?? null;
     else if (memberOauth?.clientSecret) {
       encryptedCredential = encryptor({
         plainText: Buffer.from(JSON.stringify({ clientSecret: memberOauth.clientSecret }))
@@ -1711,7 +1914,6 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       tls
     });
     if (credential) assertCredentialTypeSupported(serviceType, credential.type);
-    assertOauthCredentialFitsType(serviceType.type, credential, service);
 
     // The fields of the type's config this request sent. Ones left out keep their stored value, so the config
     // is merged here for the fast checks and again under the lock against the row read there.
@@ -1726,9 +1928,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const storedMemberOauth = isMemberProvidedOauth(service)
       ? (service.credentialConfig as TAgentVaultOauthMemberConfig)
       : undefined;
-    // The service's own sign-in. An OAuth variable's tokens aren't bound to the service's server.
+    // The service's own sign-in, while it holds tokens. An OAuth variable's tokens aren't bound to the service's server.
     const storedOauth =
-      service.credentialType === AgentVaultCredentialType.OAuth && !storedMemberOauth && !isVariableOauth(service)
+      isOwnServiceOauth(service) && !isServiceOauthNotConnected(service)
         ? (service.credentialConfig as TAgentVaultOauthConfig)
         : undefined;
     const oauthAuthorizationId =
@@ -1741,26 +1943,39 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const endsMemberOauth = credential
       ? credential.type === AgentVaultCredentialType.OAuth && Boolean(nextMemberFieldsOf(credential, service)?.length)
       : Boolean(storedMemberOauth);
+    const sendsOwnOauth =
+      credential?.type === AgentVaultCredentialType.OAuth &&
+      (sendsOauthSettings(credential) ||
+        sendsOauthTokens(credential) ||
+        credential.clientId !== undefined ||
+        credential.clientSecret !== undefined);
     // An OAuth credential sent with nothing in it keeps what is stored, so it stays on an OAuth variable it uses.
     const keepsVariable =
       isVariableOauth(service) &&
       credential?.type === AgentVaultCredentialType.OAuth &&
       !oauthAuthorizationId &&
-      !endsMemberOauth;
-    const staysOwnOauth = credential
-      ? credential.type === AgentVaultCredentialType.OAuth && !oauthVariableKey && !keepsVariable
-      : Boolean(storedOauth);
-    if (serverUrlChanged && staysOwnOauth && !endsMemberOauth && !oauthAuthorizationId) {
-      throw new BadRequestError({ message: OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE });
-    }
-    if (
-      credential?.type === AgentVaultCredentialType.OAuth &&
       !endsMemberOauth &&
+      !sendsOwnOauth;
+    const staysOwnOauth = credential
+      ? credential.type === AgentVaultCredentialType.OAuth && !oauthVariableKey && !keepsVariable && !endsMemberOauth
+      : Boolean(storedOauth);
+    const memberTarget = { type: serviceType.type, config: serviceConfig ?? service.config };
+    const memberSettings = endsMemberOauth
+      ? memberOauthSettingsOf({
+          credential: credential?.type === AgentVaultCredentialType.OAuth ? credential : undefined,
+          target: memberTarget,
+          stored: service
+        })
+      : undefined;
+    // Tokens are bound to the MCP server they were authorized for. One without tokens yet can move freely.
+    if (
+      serverUrlChanged &&
+      storedOauth &&
+      staysOwnOauth &&
       !oauthAuthorizationId &&
-      !oauthVariableKey &&
-      !keepsVariable
+      !(credential?.type === AgentVaultCredentialType.OAuth && sendsOauthTokens(credential))
     ) {
-      throw new BadRequestError({ message: OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE });
+      throw new BadRequestError({ message: OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE });
     }
 
     if (name && name !== service.name) {
@@ -1850,18 +2065,25 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     let oauthMembersRebound = false;
     if (endsMemberOauth && (credential?.type === AgentVaultCredentialType.OAuth || serverUrlChanged)) {
       const oauthCredential = credential?.type === AgentVaultCredentialType.OAuth ? credential : undefined;
-      memberOauth = await agentVaultOauthService.prepareMemberOauth({
-        serverUrl: getServiceServerUrl(serviceConfig ?? service.config)!,
-        clientId:
-          oauthCredential?.registration === AgentVaultOauthRegistration.Dynamic
-            ? null
-            : (oauthCredential?.clientId ?? storedMemberOauth?.clientId ?? null),
-        clientSecret: oauthCredential?.clientSecret
-      });
+      memberOauth = await agentVaultOauthService.prepareMemberOauth(
+        memberSettings
+          ? { settings: memberSettings, target: memberTarget, clientSecret: oauthCredential?.clientSecret }
+          : {
+              serverUrl: getServiceServerUrl(serviceConfig ?? service.config)!,
+              clientId:
+                oauthCredential?.registration === AgentVaultOauthRegistration.Dynamic ||
+                oauthCredential?.clientId === null
+                  ? null
+                  : (oauthCredential?.clientId ?? storedMemberOauth?.clientId ?? null),
+              clientSecret: oauthCredential?.clientSecret
+            }
+      );
       const { sameClient, membersRebound } = memberOauthChangeOf({
         next: memberOauth.config,
         stored: storedMemberOauth,
-        clientSecretSent: oauthCredential?.clientSecret !== undefined
+        clientSecretSent: oauthCredential?.clientSecret !== undefined,
+        target: memberTarget,
+        storedTarget: service
       });
       // A client is registered at one issuer, so its stored secret is never sent to another.
       if (
@@ -1953,12 +2175,36 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       encryptedValue: seal(storedSubstitutionValues[index])
     }));
 
+    const ownOauth =
+      credential?.type === AgentVaultCredentialType.OAuth && staysOwnOauth && !oauthAuthorizationId
+        ? await prepareOwnOauth({
+            credential,
+            target: { type: serviceType.type, config: serviceConfig ?? service.config },
+            stored: service,
+            projectId: rest.projectId
+          })
+        : null;
+    if (ownOauth) {
+      credentialUpdate = {
+        credentialType: AgentVaultCredentialType.OAuth,
+        credentialConfig: ownOauth.config,
+        memberProvidedFields: null,
+        ...(ownOauth.encryptedCredential === undefined ? {} : { encryptedCredential: ownOauth.encryptedCredential })
+      };
+      effectiveCredentialConfig = ownOauth.config;
+      // Clears the references of a credential it replaces, such as a bearer token's.
+      if (!isOwnServiceOauth(service)) writtenSecret = null;
+      credentialReplaced =
+        ownOauth.encryptedCredential !== undefined &&
+        (Boolean(service.encryptedCredential) || ownOauth.encryptedCredential !== null);
+    }
+
     const oauth = oauthAuthorizationId
       ? await claimOauthCredential({
           projectId: rest.projectId,
           ctx: rest.ctx,
           serviceId: service.id,
-          serverUrl: getServiceServerUrl(serviceConfig ?? service.config)!,
+          serverUrl: getServiceServerUrl(serviceConfig ?? service.config),
           authorizationId: oauthAuthorizationId,
           previousRequiredScopes: storedOauth?.requiredScopes
         })
@@ -1981,9 +2227,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     // reauthorized it, and writing over it from the first read would undo it. Pure, so it can't touch the database.
     const reconcileWithLockedRow = (locked: TAgentVaultServices) => {
       const lockedOauth =
-        locked.credentialType === AgentVaultCredentialType.OAuth &&
-        !isMemberProvidedOauth(locked) &&
-        !isVariableOauth(locked)
+        isOwnServiceOauth(locked) && !isServiceOauthNotConnected(locked)
           ? (locked.credentialConfig as TAgentVaultOauthConfig)
           : undefined;
       let lockedServiceConfig = serviceConfig;
@@ -2000,13 +2244,15 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           !oauth &&
           !memberOauth &&
           !oauthVariable &&
+          (!ownOauth || ownOauth.keepsTokens) &&
           (!credential || credential.type === AgentVaultCredentialType.OAuth)
         ) {
           checkOauthServerUnderLock({
             requestedServerUrl: serverUrl,
             readServerUrl: storedServerUrl,
             effectiveServerUrl: getServiceServerUrl(lockedServiceConfig),
-            lockedOauth
+            // An HTTP service's tokens record the URL its provider was discovered from, which is not where they go.
+            lockedOauth: { serverUrl: locked.type === AgentVaultServiceType.Mcp ? lockedOauth.serverUrl : null }
           });
         }
       }
@@ -2069,6 +2315,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           // The claim checked the server URL of the first read; these tokens must never reach another host.
           const requiredScopes = checkOauthClaimUnderLock({
             authorizedServerUrl: oauth.claim.record.serverUrl,
+            authorizedServiceType: oauth.claim.record.serviceType,
             authorizedIssuer: oauth.claim.record.issuer,
             lockedServerUrl: getServiceServerUrl(lockedServiceConfig ?? locked.config),
             readOauth: storedOauth,
@@ -2082,6 +2329,32 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             memberProvidedFields: null
           };
           lockedCredentialConfig = rebuilt.config;
+        }
+        // Worked out from the first read's own sign-in: one a save or sign-in has changed since must not be written over.
+        if (ownOauth && isOwnServiceOauth(service)) {
+          const settingsOf = (row: TAgentVaultServices) =>
+            serviceOauthSettingsOf(
+              row.credentialConfig as TAgentVaultOauthServiceConfig | TAgentVaultOauthServiceNotConnectedConfig
+            );
+          if (
+            !isOwnServiceOauth(locked) ||
+            isServiceOauthNotConnected(locked) !== isServiceOauthNotConnected(service) ||
+            !sameServiceOauthSettings(settingsOf(locked), settingsOf(service))
+          ) {
+            throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
+          }
+          if (ownOauth.keepsTokens) {
+            // A new client secret was sealed with the tokens of the first read, so they must still be the stored ones.
+            if (ownOauth.encryptedCredential && !locked.encryptedCredential?.equals(service.encryptedCredential!)) {
+              throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
+            }
+            // Otherwise the locked row's tokens stay, a refresh's since the first read included.
+            lockedCredentialConfig = {
+              ...(locked.credentialConfig as TAgentVaultOauthServiceConfig),
+              settings: ownOauth.settings
+            } as TAgentVaultCredentialConfig;
+            lockedCredentialUpdate = { ...lockedCredentialUpdate, credentialConfig: lockedCredentialConfig };
+          }
         }
       }
 
@@ -2500,9 +2773,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           ctx: rest.ctx,
           serverUrl
         });
+      } else if (sentOauth?.accessToken) {
+        // Tokens the caller holds go only to the URL typed here, and a refusal is theirs to fix.
+        accessToken = sentOauth.accessToken;
       } else {
         if (service?.credentialType !== AgentVaultCredentialType.OAuth) {
           throw new BadRequestError({ message: "Authorize the service, then load the tools." });
+        }
+        if (isServiceOauthNotConnected(service)) {
+          throw new BadRequestError({
+            message: "This service isn't signed in to OAuth yet. Sign it in, then load the tools."
+          });
         }
         const storedServerUrl = getServiceServerUrl(service.config);
         // The stored tokens only ever go to the server they were authorized for.

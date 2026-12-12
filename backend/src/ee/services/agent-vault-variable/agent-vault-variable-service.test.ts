@@ -23,7 +23,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
-import { AGENT_VAULT_VARIABLES_RETIRED_MESSAGE } from "../agent-vault/agent-vault-variable-fns";
+import {
+  AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "../agent-vault/agent-vault-variable-fns";
 import { oauthVariableSettingsFingerprintOf, toOauthVariableSettings } from "./agent-vault-oauth-variable-fns";
 import { TAgentVaultVariable } from "./agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "./agent-vault-variable-service";
@@ -99,14 +102,17 @@ const textRow = (): TAgentVaultVariable => ({
 });
 
 // `locked` stands in for the row as the update's lock reads it, when another write committed after the first read.
+// `oauthInUse` says the project already has an OAuth variable outside `rows`, so it can still add one.
 const buildService = ({
   rows,
   locked,
-  rules = [{ action: "manage", subject: "all" }]
+  rules = [{ action: "manage", subject: "all" }],
+  oauthInUse = true
 }: {
   rows: TAgentVaultVariable[];
   locked?: TAgentVaultVariable;
   rules?: { action: string | string[]; subject: string }[];
+  oauthInUse?: boolean;
 }) => {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const tx = { raw: vi.fn() };
@@ -115,7 +121,10 @@ const buildService = ({
     lockByIdInProject: vi.fn(async ({ id }: { id: string }) => (locked && locked.id === id ? locked : byId.get(id))),
     findByKey: vi.fn().mockResolvedValue(undefined),
     findKeys: vi.fn(async () => rows.map(({ id, key, type }) => ({ id, key, type }))),
-    hasTextVariable: vi.fn(async () => rows.some((row) => row.type === AgentVaultVariableType.Text)),
+    hasVariableOfType: vi.fn(
+      async (_projectId: string, type: AgentVaultVariableType) =>
+        (type === AgentVaultVariableType.OAuth && oauthInUse) || rows.some((row) => row.type === type)
+    ),
     create: vi.fn(async (columns: Partial<TAgentVaultVariable>) => ({
       ...columns,
       id: "33333333-3333-4333-8333-333333333333",
@@ -199,6 +208,27 @@ describe("createVariable, OAuth", () => {
       registration: AgentVaultOauthRegistration.Manual,
       connection: null
     });
+  });
+
+  test("refuses one in a project with no OAuth variable, even one with text variables", async () => {
+    const { service, agentVaultVariableDAL } = buildService({ rows: [textRow()], oauthInUse: false });
+
+    await expect(
+      service.createVariable({
+        projectId: PROJECT_ID,
+        ctx,
+        scope: AgentVaultVariableScope.Global,
+        key: "GDRIVE_U123",
+        type: AgentVaultVariableType.OAuth,
+        oauth: {
+          authorizationEndpoint: settings.authorizationEndpoint!,
+          tokenEndpoint: settings.tokenEndpoint!,
+          clientId: "client-1",
+          scopes: settings.scopes
+        }
+      })
+    ).rejects.toThrow(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+    expect(agentVaultVariableDAL.create).not.toHaveBeenCalled();
   });
 
   test("refuses a personal OAuth variable", async () => {

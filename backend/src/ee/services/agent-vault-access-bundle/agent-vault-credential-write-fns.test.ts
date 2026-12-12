@@ -1,10 +1,16 @@
 import { TAgentVaultServices } from "@app/db/schemas";
 
 import {
+  AgentVaultOauthClientAuthMethod,
   AgentVaultOauthRegistration,
   TAgentVaultOauthMemberConfig
 } from "../agent-vault-oauth/agent-vault-oauth-types";
-import { AgentVaultCredentialType, TAgentVaultMemberProvidedField } from "../agent-vault/agent-vault-enums";
+import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
+import {
+  AgentVaultCredentialType,
+  AgentVaultServiceType,
+  TAgentVaultMemberProvidedField
+} from "../agent-vault/agent-vault-enums";
 import { TAgentVaultCredentialUpdate } from "./agent-vault-access-bundle-types";
 import {
   assertNativeBasicHasUsername,
@@ -404,6 +410,7 @@ describe("an OAuth sign-in left to members", () => {
 });
 
 describe("which admin saves end every member's OAuth connection", () => {
+  const mcp = { type: AgentVaultServiceType.Mcp, config: { serverUrl: "https://mcp.example.com/mcp" } };
   const stored: TAgentVaultOauthMemberConfig = {
     type: AgentVaultCredentialType.OAuth,
     serverUrl: "https://mcp.example.com/mcp",
@@ -430,11 +437,52 @@ describe("which admin saves end every member's OAuth connection", () => {
       { sameClient: false, membersRebound: true }
     ]
   ])("%s", (_, change, clientSecretSent, expected) => {
-    expect(memberOauthChangeOf({ next: { ...stored, ...change }, stored, clientSecretSent })).toEqual(expected);
+    expect(
+      memberOauthChangeOf({ next: { ...stored, ...change }, stored, clientSecretSent, target: mcp, storedTarget: mcp })
+    ).toEqual(expected);
   });
 
   test("turning member sign-in on, with nothing stored, rebinds", () => {
-    expect(memberOauthChangeOf({ next: stored, stored: undefined, clientSecretSent: false }).membersRebound).toBe(true);
+    expect(
+      memberOauthChangeOf({ next: stored, stored: undefined, clientSecretSent: false, target: mcp, storedTarget: mcp })
+        .membersRebound
+    ).toBe(true);
+  });
+
+  describe("an HTTP service's provider settings", () => {
+    const http = { type: AgentVaultServiceType.Http, config: {} };
+    const settings = toOauthVariableSettings({ serverUrl: "https://auth.example.com", clientId: "app" });
+    const storedHttp: TAgentVaultOauthMemberConfig = { ...stored, serverUrl: null, settings };
+    const change = (next: Partial<typeof settings>) =>
+      memberOauthChangeOf({
+        next: { ...storedHttp, settings: { ...settings, ...next } },
+        stored: storedHttp,
+        clientSecretSent: false,
+        target: http,
+        storedTarget: http
+      }).membersRebound;
+
+    test("new scopes or a new client name keep every member's connection", () => {
+      expect(change({ scopes: ["read", "write"] })).toBe(false);
+      expect(change({ clientName: "Renamed" })).toBe(false);
+    });
+
+    test("a new token endpoint or auth method ends every member's connection", () => {
+      expect(change({ tokenEndpoint: "https://auth.example.com/v2/token" })).toBe(true);
+      expect(change({ tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.ClientSecretPost })).toBe(true);
+    });
+
+    test("an MCP service gaining settings keeps its members while its client stays the same", () => {
+      expect(
+        memberOauthChangeOf({
+          next: { ...stored, settings: toOauthVariableSettings({ clientId: "app", scopes: ["read"] }) },
+          stored,
+          clientSecretSent: false,
+          target: mcp,
+          storedTarget: mcp
+        }).membersRebound
+      ).toBe(false);
+    });
   });
 });
 

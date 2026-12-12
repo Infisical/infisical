@@ -5006,6 +5006,8 @@
                       "api-reference/endpoints/agent-vault-services/create",
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
+                      "api-reference/endpoints/agent-vault-services/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-services/complete-oauth-sign-in",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
                       "api-reference/endpoints/agent-vault-services/delete-personal-values"
                     ]

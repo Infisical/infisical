@@ -2,10 +2,13 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
+import type { TAgentVaultOauthVariableSettings } from "../agent-vault-variable/agent-vault-variable-types";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthAuthorizationStatus,
-  AgentVaultOauthStatus
+  AgentVaultOauthStatus,
+  AgentVaultOauthVariableConnectMethod,
+  AgentVaultServiceType
 } from "../agent-vault/agent-vault-enums";
 import type { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 
@@ -63,16 +66,45 @@ export type TAgentVaultOauthConfig = {
   lastError: string | null;
 };
 
+// What a service's own sign-in uses, the same settings an OAuth variable keeps. `serverUrl` is the URL an HTTP service
+// discovers its provider from. An MCP service leaves it null and discovers from its own server URL, unless the
+// provider is set up by hand.
+export type TAgentVaultOauthServiceSettings = TAgentVaultOauthVariableSettings;
+
+// A service's own sign-in with tokens. `serverUrl` is the MCP server URL they were authorized for, an HTTP service's
+// discovery URL, or null for a provider set up by hand. `settings` is what the next sign-in uses; it is absent on an
+// MCP service connected before settings were kept, whose next sign-in discovers from its server URL as the last did.
+export type TAgentVaultOauthServiceConfig = Omit<TAgentVaultOauthConfig, "serverUrl"> & {
+  serverUrl: string | null;
+  settings?: TAgentVaultOauthServiceSettings;
+  // The API or callback sign-in these tokens were written from, so a retry of it never writes them again over a
+  // refresh. Absent on tokens a save claimed or imported.
+  authorizationId?: string;
+  authorizationMethod?: AgentVaultOauthVariableConnectMethod;
+};
+
+// A service's own sign-in before its first sign-in or token import, or after an edit to its provider or client. Its
+// `encryptedCredential` holds `{ clientSecret }` for your own OAuth app with a secret, and is NULL otherwise.
+export type TAgentVaultOauthServiceNotConnectedConfig = {
+  type: AgentVaultCredentialType.OAuth;
+  status: AgentVaultOauthStatus.NotConnected;
+  settings: TAgentVaultOauthServiceSettings;
+};
+
 // A service whose OAuth sign-in each member does keeps only what every member's sign-in shares: the server, the issuer
-// discovery found there, and the client. Its `encryptedCredential` holds `{ clientSecret }` for an admin-entered client
-// with a secret, and is NULL otherwise. Each member's tokens and their TAgentVaultOauthConfig are a personal value.
+// found there, and the client. Its `encryptedCredential` holds `{ clientSecret }` for an admin-entered client with a
+// secret, and is NULL otherwise. Each member's tokens and their TAgentVaultOauthConfig are a personal value.
 export type TAgentVaultOauthMemberConfig = {
   type: AgentVaultCredentialType.OAuth;
-  serverUrl: string;
+  // The MCP server each member's tokens are bound to, the service's own server URL. Null for an HTTP service.
+  serverUrl: string | null;
   issuer: string;
   registration: AgentVaultOauthRegistration;
   // Set only for an admin-entered client. A dynamic one is registered at each member's sign-in.
   clientId: string | null;
+  // The provider settings every member's sign-in uses. An HTTP service always has them. An MCP service has them once
+  // a save sent any; until then each member's sign-in discovers from its server URL.
+  settings?: TAgentVaultOauthServiceSettings;
 };
 
 // A service whose OAuth credential is an OAuth variable's sign-in. The service row holds no tokens
@@ -104,6 +136,16 @@ export type TAgentVaultOauthAuthorization = {
   // `oauthVariableSettingsFingerprintOf` the variable when the sign-in started, so tokens for settings an edit has
   // since changed are never written.
   variableSettingsFingerprint?: string;
+  // The settings a service's sign-in was started with, which the service keeps once it has the tokens. Absent on an
+  // MCP sign-in that discovered from the server URL alone.
+  serviceSettings?: TAgentVaultOauthServiceSettings;
+  // The type of the service the settings are for: an HTTP service's tokens aren't bound to a server URL.
+  serviceType?: AgentVaultServiceType;
+  // A sign-in for a saved service, written into it when the sign-in completes. Never claimed by a service save.
+  serviceWrite?: boolean;
+  // `oauthServiceSignInFingerprintOf` the service when a `serviceWrite` sign-in started, so tokens for settings an edit
+  // has since changed are never written.
+  serviceSettingsFingerprint?: string;
   // Who started it. Records written before identities could start one hold only `actorUserId`, and read as that user.
   actor?: TAgentVaultOauthAuthorizationActor;
   actorUserId?: string;
@@ -155,12 +197,36 @@ export type TAgentVaultOauthAuthorizationView = {
 export type TCreateAuthorizationDTO = {
   projectId: string;
   ctx: TActorContext;
-  serverUrl: string;
+  // The MCP server URL. Absent for an HTTP service, which has none.
+  serverUrl?: string;
   serviceId?: string;
   clientId?: string;
   clientSecret?: string;
   registration?: AgentVaultOauthRegistration.Dynamic;
   personal?: boolean;
+  // The settings of the service's own sign-in, which the save that claims it keeps. Without them, an MCP service
+  // discovers from `serverUrl` and signs in with `clientId`, if any.
+  serviceType?: AgentVaultServiceType;
+  settings?: TAgentVaultOauthServiceSettings;
+};
+
+export type TStartServiceAuthorizationDTO = {
+  projectId: string;
+  ctx: TActorContext;
+  serviceId: string;
+  // Your own OAuth app's secret. Without one, the sign-in uses the secret stored with the service.
+  clientSecret?: string;
+};
+
+export type TCompleteServiceAuthorizationDTO = {
+  projectId: string;
+  ctx: TActorContext;
+  serviceId: string;
+  state: string;
+  code?: string;
+  iss?: string;
+  error?: string;
+  errorDescription?: string;
 };
 
 export type TStartVariableAuthorizationDTO = {
@@ -205,7 +271,8 @@ export type TClaimAuthorizationDTO = {
   // The service the PATCH is for, or undefined on create.
   serviceId?: string;
   ctx: TActorContext;
-  serverUrl: string;
+  // The service's MCP server URL, which the tokens must be for. Null for an HTTP service.
+  serverUrl: string | null;
   personal?: boolean;
 };
 

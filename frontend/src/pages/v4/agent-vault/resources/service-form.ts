@@ -1,12 +1,14 @@
 import type { Dispatch, SetStateAction } from "react";
 import slugify from "@sindresorhus/slugify";
 
+import { BLANK_OAUTH_VARIABLE_FORM } from "@app/components/agent-vault/oauthVariableForm";
 import {
   displayHostPattern,
   HTTP_METHODS,
   isNativeService,
   isOAuthVariableService,
   McpToolScope,
+  oauthFormSettingsOf,
   serviceHookDraftOf,
   storedMemberFields,
   storedOAuthVariableKey,
@@ -89,12 +91,10 @@ export const BLANK_SERVICE_FORM: TServiceForm = {
   username: "",
   secret: "",
   oauthAuthorizationId: "",
-  oauthAuthorizedUrl: "",
+  oauthSettings: BLANK_OAUTH_VARIABLE_FORM,
+  oauthAuthorizedSettings: "",
   oauthScopes: [],
   oauthAuthorizationRejection: "",
-  oauthClientId: "",
-  oauthClientSecret: "",
-  oauthAutomaticSetup: false,
   oauthUsesVariable: false,
   oauthVariableKey: "",
   memberProvidedFields: [],
@@ -176,8 +176,7 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
       headerPrefix: isBearer ? credential.headerPrefix : "Bearer",
       secret: isBearer && !memberProvidedFields.length ? UNCHANGED_SECRET : "",
       memberProvidedFields,
-      oauthClientId:
-        credential.type === AgentVaultCredentialType.OAuth ? (credential.clientId ?? "") : "",
+      oauthSettings: oauthFormSettingsOf(service),
       oauthUsesVariable: isOAuthVariableService(service),
       oauthVariableKey: storedOAuthVariableKey(service),
       customHeaders: service.customHeaders.map((header) => ({
@@ -210,7 +209,9 @@ export const formFromService = (service: TAgentVaultService): TServiceForm => {
         ? ""
         : storedValue(AgentVaultVariableReferenceField.CredentialValue),
     memberProvidedFields,
+    oauthUsesVariable: isOAuthVariableService(service),
     oauthVariableKey: storedOAuthVariableKey(service),
+    oauthSettings: oauthFormSettingsOf(service),
     methods: service.allowedMethods ?? [...HTTP_METHODS],
     pathPrefixes: service.allowedPathPrefixes ?? [],
     customHeaders: service.customHeaders.map((header) => ({

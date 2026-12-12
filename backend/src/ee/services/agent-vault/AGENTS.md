@@ -700,8 +700,9 @@ sign-in rather than text and is never expanded into a field; see [OAuth variable
 
 - **Variables are being retired, so don't add a new way to create or reference them.** `createVariable` refuses a
   text variable, global or personal, in a project with no text variable of any owner
-  (`AGENT_VAULT_VARIABLES_RETIRED_MESSAGE`), so only projects that already use them keep adding them. OAuth variables
-  stay open until services cover every OAuth setup they offer. Existing variables, references, edits and deletes must
+  (`AGENT_VAULT_VARIABLES_RETIRED_MESSAGE`), so only projects that already use them keep adding them. It refuses an
+  OAuth variable in a project with no OAuth variable the same way (`AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE`):
+  a service signs in on its own instead. Existing variables, references, edits and deletes must
   keep working. Messages and UI copy point to entering values on the service or in personal values, never to a
   variable.
 - **Sealed text names a variable by id, `{{<uuid>}}`, never by key.** The key form exists only at the API
@@ -846,29 +847,35 @@ personal values can reference.
 
 ### An OAuth sign-in left to members
 
-An MCP service's OAuth sign-in can be member provided (`memberProvidedFields: ["credential-value"]`), like a bearer
-token. Each member's connection is their personal value for `credential-value`: the sealed
+An HTTP or MCP service's OAuth sign-in can be member provided (`memberProvidedFields: ["credential-value"]`), like a
+bearer token. Each member's connection is their personal value for `credential-value`: the sealed
 `{ accessToken, refreshToken, clientSecret }` in `encryptedValue` and the rest of a `TAgentVaultOauthConfig` in the
 nullable `oauthConfig` column, which only these rows fill. Reads return the connection's status as `oauth` on that
 field's entry in `personalValues.fields` (null on every typed value), not beside the fields, so whether the field is
 set and how its connection is doing come from the same row.
 
-- **The service row keeps no tokens.** Its `credentialConfig` is a `TAgentVaultOauthMemberConfig` (server URL, issuer,
-  `registration`, and an admin-entered `clientId`), and `encryptedCredential` is `{ clientSecret }` for an admin-entered
+- **The service row keeps no tokens.** Its `credentialConfig` is a `TAgentVaultOauthMemberConfig` (the MCP server URL,
+  null for HTTP, which `isMemberOauthConnectionUsable` compares; issuer, `registration`, an admin-entered `clientId`, and
+  `settings`), and `encryptedCredential` is `{ clientSecret }` for an admin-entered
   client with a secret, NULL otherwise. Anything that reads an OAuth service's sealed credential as tokens checks
   `isMemberProvidedOauth` first (and `isVariableOauth`, see [OAuth variables](#oauth-variables)): resolve, refresh, scope reports, tool loading and the admin's reauthorization all do.
-- **The save runs discovery and keeps no client** (`prepareMemberOauth`): a server with no OAuth, or with no
-  registration and no admin-entered client, fails the save. A guessed `/register` is probed by registering a client
+- **The save checks the provider and keeps no client** (`prepareMemberOauth`): a server with no OAuth, or with no
+  registration and no admin-entered client, fails the save. An HTTP service always has `settings` (from
+  `memberOauthSettingsOf`); an MCP service gets them only once a save sends a settings field, and until then each
+  member's sign-in discovers from the server URL as before. Members' sign-ins always finish on Infisical's callback, so
+  `redirectUri` and tokens are refused for them, in the route schema and the service. A guessed `/register` is probed by registering a client
   that is then left unused, so a save can create clients at the provider. Each member's sign-in registers its own
   client, as an admin's reauthorization does, or uses the admin-entered one.
 - **A member signs in through the same authorization routes with `personal: true`**, which needs only bundle Read and
-  a service that leaves sign-in to members. The record carries `personal`, and a claim refuses the wrong intent both
+  a service that leaves sign-in to members. With `settings` stored (always for HTTP, which sends no `serverUrl`) the
+  start goes through `startMemberSettingsSignIn`. The record carries `personal`, and a claim refuses the wrong intent both
   ways, so a member's sign-in never becomes the service's credential and an admin's never a personal value. The claim
   goes through its own hidden route, `POST .../personal-values/oauth-connection` with `{ authorizationId }` (the
   public PATCH takes typed values only), which re-checks under the service lock that the
   server, config and client secret are the ones the first read saw, and 409s otherwise.
 - **Whatever the tokens are bound to clears every connection in the update's transaction**: the server URL, the
-  issuer, the client (id, registration mode, or a new secret), the credential type, or switching back to shared. The
+  issuer, the client (id, registration mode, or a new secret), the sign-in settings (`oauthServiceSignInFingerprintOf`,
+  which leaves out scopes and the client name), the credential type, or switching back to shared. The
   update's audit event records `personalValuesCleared`. An admin-entered client's stored secret is never kept across an
   issuer change: the save is refused until the secret is sent again. A save without a credential that would move a
   member-provided service off the server its members' sign-in is bound to (a concurrent save changed it) 409s. Revoke, removal and demotion clear them like any personal value.
@@ -968,9 +975,24 @@ an installed copy.
 ## OAuth credentials
 
 `agent-vault-oauth/`. Infisical is the OAuth client and does discovery, registration, the code exchange and refresh;
-the proxy only ever receives the access token. A service's own sign-in and a member's are MCP only. An HTTP service
-gets OAuth only through an OAuth variable (`HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE`), which an MCP service can use too;
-see [OAuth variables](#oauth-variables).
+the proxy only ever receives the access token. HTTP and MCP services both have their own sign-in or use an OAuth
+variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to members.
+
+- **A service's own sign-in keeps its settings** (`credentialConfig.settings`, a `TAgentVaultOauthServiceSettings`,
+  the same shape as an OAuth variable's), so a save can carry them before anyone signs in. Such a service is stored
+  not connected (`toServiceOauthNotConnectedConfig`: no tokens, `encryptedCredential` `{ clientSecret }` or NULL), and
+  anything that reads the sealed credential as tokens checks `isServiceOauthNotConnected` first; resolve reports it in
+  `personalValuesMissing` and the proxy refuses it with `credentialNotConnected`. An MCP service connected before
+  settings were kept has none, and `serviceOauthSettingsOf` derives them. An MCP service's settings never carry
+  `serverUrl`, since it discovers from its own (`signInSettingsForService`).
+- **A save that changes what the tokens belong to disconnects the service** (`prepareOwnOauth`): the provider, the
+  issuer, the client or the MCP server, as `oauthServiceSignInFingerprintOf` compares them. Scopes, the client name
+  and the redirect URI keep the tokens. A client change also drops the stored client secret
+  (`isOauthVariableClientChanged`). The not-connected state and the settings are re-checked under the bundle lock
+  (`sameServiceOauthSettings` in `reconcileWithLockedRow`), so a concurrent sign-in or edit 409s rather than being
+  overwritten.
+- **Imported tokens need a provider set up by hand** (`describeServiceOauthImportProblem`), since refresh needs a token
+  endpoint, a client and an issuer that only a sign-in would otherwise supply.
 
 - **The tokens live on the service row**, like every other credential, unless the sign-in is left to members (see
   [An OAuth sign-in left to members](#an-oauth-sign-in-left-to-members)): the non-secret half (endpoints, client,
@@ -1001,13 +1023,17 @@ see [OAuth variables](#oauth-variables).
 - **A pending authorization is Redis only** (10 minutes), with the PKCE verifier and tokens sealed by the project
   cipher. Only its creator can read or complete it (anyone else gets a 404), so an authorize link sent to someone
   else can't capture their account. The creator is the record's `actor { type, id }`, matched on both; a record
-  without one reads as the user in `actorUserId`. Service and personal sign-ins still need a user, since they need a
-  browser; only an OAuth variable's sign-in may be started by a machine identity. It is single use: a save validates it, then claims it by deleting the Redis
+  without one reads as the user in `actorUserId`. A personal sign-in still needs a user. A machine identity can start an
+  OAuth variable's sign-in, or a saved service's through `POST /services/:serviceId/authorizations`, but only with a
+  `redirectUri` in the settings, since its end user finishes at the identity's own callback
+  (`.../authorizations/complete`). A sign-in for a saved service records its fingerprint, and completing it after an
+  edit changed what the tokens belong to is a 409. It is single use: a save validates it, then claims it by deleting the Redis
   record, and only the save whose delete removed it proceeds. A save that fails after the claim puts the exact
   stored value back with its remaining TTL, so it can be retried; nothing runs after commit.
 - **Resolve sends an OAuth token in the bearer shape** with `source: "oauth"`, so a proxy that predates OAuth
   injects it unchanged. The header is always `Authorization: Bearer` (the MCP authorization spec), so an OAuth
-  credential stores no header name or prefix and its input is `authorizationId`, `variable` (an OAuth variable's key), or, when members sign in, `memberProvidedFields` with an optional admin-entered `clientId`, `clientSecret` or `registration: "dynamic"`. Resolve refreshes a token that expires before the next poll; the proxy calls
+  credential stores no header name or prefix and its input is `authorizationId` (alone: settings, client and tokens beside it are refused), `variable` (an OAuth
+  variable's key), the service's own settings with optional imported tokens, or, when members sign in, `memberProvidedFields` with the provider settings (optional on MCP) and an optional admin-entered `clientId` and `clientSecret` (an MCP service without settings may send `registration: "dynamic"` instead). Resolve refreshes a token that expires before the next poll; the proxy calls
   `credential-refresh` after an upstream 401. A failing provider never fails resolve for other services: it costs
   that service a stale token and a `lastError`. A refresh error that means the login is dead (`invalid_grant`, a
   dropped client, providers' own revoked or expired refresh token codes: `isDeadLoginError`) moves the service
@@ -1022,8 +1048,9 @@ see [OAuth variables](#oauth-variables).
   the rejected one. Either then answers with what is stored, and a waiter whose holder failed spends only the time
   left before 13 seconds on its own request. Keep that under the proxy's timeout.
 - **Neither refreshes nor resolve are audited.** Connect and reauthorize are recorded by the service create and
-  update events, which carry `oauthIssuer` and `oauthScopes`, or `oauthVariable { id, key }` instead for a service
-  using an OAuth variable. A variable that gets tokens records `agent-vault-oauth-variable-connect` (`method`
+  update events, which carry `oauthIssuer` and `oauthScopes`, `oauthVariable { id, key }` instead for a service
+  using an OAuth variable, or the settings' server URL, token endpoint and scopes for one not connected yet. A
+  service's sign-in finished through `.../authorizations/complete` records `agent-vault-service-oauth-connect`. A variable that gets tokens records `agent-vault-oauth-variable-connect` (`method`
   `sign-in`, `reconnect` or `import`, success only).
 - **Non-conforming servers are supported through fallbacks**, each recorded in `compatibility`. A fallback may
   relax what a server must advertise, never a check that stops mix-up or token theft: the issuer must match (a

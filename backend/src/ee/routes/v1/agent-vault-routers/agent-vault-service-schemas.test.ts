@@ -565,7 +565,7 @@ describe("an OAuth credential from an OAuth variable", () => {
       createMessages(mcp({ type: "oauth", variable: "GDRIVE_U123", memberProvidedFields: ["credential-value"] }))
     ).toEqual(["Send either 'variable' or memberProvidedFields: an OAuth variable's sign-in is shared."]);
     expect(createMessages(mcp({ type: "oauth", variable: "GDRIVE_U123", clientId: "client-1" }))).toEqual([
-      "Leave 'clientId' out: the OAuth variable holds its own client."
+      "Leave 'clientId' out: the OAuth variable holds its own provider, client and tokens."
     ]);
     expect(createMessages(http({ type: "oauth", variable: "not a key" }))).not.toEqual([]);
   });
@@ -603,6 +603,117 @@ describe("an OAuth credential from an OAuth variable", () => {
       type: AgentVaultCredentialType.OAuth,
       source: "inline",
       issuer: "https://accounts.google.com"
+    });
+  });
+});
+
+describe("an OAuth credential the service signs in with itself", () => {
+  const http = (credential: Record<string, unknown>) => ({
+    type: "http",
+    name: "gdrive",
+    hostPattern: "www.googleapis.com",
+    credential
+  });
+  const mcp = (credential: Record<string, unknown>) => ({
+    type: "mcp",
+    name: "drive",
+    serverUrl: "https://mcp.example.com/mcp",
+    transport: "streamable-http",
+    credential
+  });
+  const manual = {
+    type: "oauth",
+    authorizationEndpoint: "https://accounts.example.com/authorize",
+    tokenEndpoint: "https://accounts.example.com/token",
+    clientId: "client-1",
+    scopes: ["drive.readonly"]
+  };
+
+  test("takes a provider to discover, or one set up by hand with tokens", () => {
+    expect(createMessages(http({ type: "oauth", serverUrl: "https://accounts.example.com" }))).toEqual([]);
+    expect(createMessages(http(manual))).toEqual([]);
+    expect(
+      createMessages(http({ ...manual, accessToken: "at", refreshToken: "rt", expiresAt: "2027-01-01T00:00:00.000Z" }))
+    ).toEqual([]);
+    expect(createMessages(mcp({ type: "oauth", scopes: ["read"] }))).toEqual([]);
+  });
+
+  test("refuses a refresh token or expiry without the access token", () => {
+    expect(createMessages(http({ ...manual, refreshToken: "rt" }))).toEqual([
+      "Send 'accessToken' with 'refreshToken'."
+    ]);
+    expect(createMessages(http({ ...manual, expiresAt: "2027-01-01T00:00:00.000Z" }))).toEqual([
+      "Send 'accessToken' with 'expiresAt'."
+    ]);
+  });
+
+  test("refuses settings and tokens beside a variable or an authorization", () => {
+    expect(
+      createMessages(http({ type: "oauth", variable: "GDRIVE_U123", serverUrl: "https://a.example.com" }))
+    ).toEqual(["Leave 'serverUrl' out: the OAuth variable holds its own provider, client and tokens."]);
+    expect(
+      createMessages(mcp({ type: "oauth", authorizationId: "00000000-0000-4000-8000-000000000001", accessToken: "at" }))
+    ).toEqual(["Leave 'accessToken' out: the authorization holds the settings and tokens it was signed in with."]);
+  });
+
+  test("takes settings for members' sign-ins, but not tokens or a redirect URI", () => {
+    const member = { type: "oauth", memberProvidedFields: ["credential-value"] };
+    expect(createMessages(mcp({ ...member, scopes: ["read"] }))).toEqual([]);
+    expect(createMessages(http({ ...manual, ...member }))).toEqual([]);
+    expect(createMessages(http({ ...manual, ...member, accessToken: "at" }))).toEqual([
+      "Leave 'accessToken' out: each member signs in with their own account. To import tokens for the service itself, also send memberProvidedFields as an empty list."
+    ]);
+    expect(
+      createMessages(http({ ...manual, ...member, redirectUri: "https://app.example.com/oauth/callback" }))
+    ).toEqual([
+      "Leave 'redirectUri' out: members sign in from the Infisical dashboard, which always finishes on Infisical's own callback page."
+    ]);
+  });
+
+  test("refuses registration for the service's own sign-in, which leaves clientId out instead", () => {
+    expect(createMessages(mcp({ type: "oauth", registration: "dynamic" }))).toEqual([
+      "Leave 'registration' out. To register a client at each sign-in, leave out 'clientId', or send it as null."
+    ]);
+    // Without memberProvidedFields an update may be changing the members' client, which the service tells apart.
+    expect(updateMessages({ type: "mcp", credential: { type: "oauth", registration: "dynamic" } })).toEqual([]);
+  });
+
+  test("an update clears a setting with null, and a create can't", () => {
+    expect(
+      updateMessages({ type: "http", credential: { type: "oauth", resource: null, clientId: null, issuer: null } })
+    ).toEqual([]);
+    expect(createMessages(http({ ...manual, resource: null }))).not.toEqual([]);
+  });
+
+  test("the response carries the settings the service signs in with", () => {
+    const parsed = AgentVaultServiceSchema.parse(
+      bundleService({
+        ...toServiceTypeFields(STORED_TYPES[0]),
+        credential: {
+          type: AgentVaultCredentialType.OAuth,
+          source: "service",
+          memberProvidedFields: [],
+          status: "not-connected",
+          grantedScopes: [],
+          requiredScopes: [],
+          settings: {
+            serverUrl: "https://accounts.example.com",
+            issuer: null,
+            authorizationEndpoint: null,
+            tokenEndpoint: null,
+            clientId: null,
+            registration: "dynamic",
+            tokenEndpointAuthMethod: null,
+            scopes: ["drive.readonly"],
+            resource: null,
+            clientName: null,
+            redirectUri: null
+          }
+        }
+      })
+    );
+    expect(parsed).toMatchObject({
+      credential: { status: "not-connected", settings: { serverUrl: "https://accounts.example.com" } }
     });
   });
 });

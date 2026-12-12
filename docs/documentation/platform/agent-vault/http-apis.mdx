@@ -67,11 +67,141 @@ Pass-through is the right choice when the proxy's strict [traffic policy](/docum
 
 ### OAuth
 
-The proxy attaches the access token of an [OAuth variable](/documentation/platform/agent-vault/oauth-variables) as `Authorization: Bearer <access-token>`. Infisical renews the token before it expires.
+The proxy attaches an OAuth access token as `Authorization: Bearer <access-token>`. Infisical stores the tokens that the provider returns and renews the access token before it expires. The agent never receives any token.
 
-OAuth is the right choice for APIs that take a user's sign-in, such as Google Drive. Under **Credential Type**, select **OAuth**, then pick the variable, or select **Create OAuth Variable** to create one. Several services can use the same variable.
+OAuth is the right choice for APIs that take a user's sign-in, such as Google Drive. The service can [sign in to the provider itself](#oauth-sign-in), or [leave the sign-in to each member](#oauth-sign-in-for-each-member).
 
-If the provider stops accepting the sign-in, the proxy answers the agent's requests with a `401` response that says the sign-in has expired. If the API needs scopes that the sign-in didn't grant, the proxy answers with a `403` response instead. In either case, [reauthorize the variable](/documentation/platform/agent-vault/oauth-variables#reauthorize-a-variable). If nobody has authorized the variable yet, or an edit disconnected it, the proxy says the sign-in used by the service isn't connected in Infisical Agent Vault. Authorize the variable to fix it.
+## OAuth sign-in
+
+If a service uses [OAuth](#oauth), you sign in to the API's provider once. Every session that uses the access bundle then calls the API as the account you signed in with.
+
+### Sign in from the dashboard
+
+<Steps>
+  <Step>
+    On the service's **Credential** step, select **OAuth** under **Credential Type**.
+  </Step>
+  <Step>
+    Enter the **Server URL** of the API's sign-in provider, such as `https://accounts.google.com`. Infisical looks up the provider's OAuth endpoints from this URL.
+  </Step>
+  <Step>
+    In **Scopes**, enter the scopes that the API needs, separated by spaces. Leave it empty to use the provider's default scopes.
+  </Step>
+  <Step>
+    If the provider doesn't let Infisical register itself as an OAuth client, select **Custom** under **OAuth App**. Create an OAuth app with the provider, and set its redirect URI to the **Redirect URI** that Infisical shows. Then enter the app's **Client ID** and **Client Secret**.
+  </Step>
+  <Step>
+    Select **Authorize**, then sign in to the provider in the pop-up window and approve access.
+
+    If Infisical can't find the provider's endpoints, it fills in the endpoints it guessed under **Advanced OAuth Options**. Check them against the provider's OAuth documentation, enter your OAuth app's client ID, and select **Authorize** again.
+  </Step>
+  <Step>
+    Continue to the **Review** step and select **Add Service**, or **Save** if you're editing the service.
+  </Step>
+</Steps>
+
+You can save the service before you authorize it. Until you authorize it, the service shows **Not Connected**, and the proxy refuses the agent's requests to it with a `403` response that says the sign-in isn't connected.
+
+<Warning>
+  Sign in with an account that has only the access your agents need, or [leave the sign-in to each member](#oauth-sign-in-for-each-member).
+</Warning>
+
+If your project already has an [OAuth variable](/documentation/platform/agent-vault/oauth-variables), the service can use the variable's sign-in instead of its own. Under **Sign-in**, select **Use an OAuth Variable** and pick the variable.
+
+### Reauthorize a service
+
+If the provider stops accepting the sign-in, the proxy answers the agent's requests with a `401` response that says the sign-in has expired. If the API needs scopes that the sign-in didn't grant, the proxy answers with a `403` response instead. To fix either one, sign in again:
+
+<Steps>
+  <Step>
+    Open the service's actions menu, select **Edit**, and go to the **Credential** step.
+  </Step>
+  <Step>
+    Select **Reauthorize**, then sign in to the provider again.
+  </Step>
+  <Step>
+    Continue to the **Review** step and select **Save**.
+  </Step>
+</Steps>
+
+If the service uses an OAuth variable, [reauthorize the variable](/documentation/platform/agent-vault/oauth-variables#reauthorize-a-variable) instead.
+
+### Edits that disconnect a service
+
+If you change any of these settings and save the service without authorizing it again, Infisical deletes the tokens, and the service shows **Not Connected**:
+
+- **Server URL**
+- **Authorization URL** or **Token URL**
+- **Issuer**
+- **Token Auth Method**
+- **Client ID**
+
+If you change the client ID, the token URL, or the token auth method, enter the client secret again before you authorize the service. Changing the scopes keeps the current sign-in, and the new scopes apply the next time you authorize the service.
+
+If [each member signs in](#oauth-sign-in-for-each-member), the same edits disconnect every member's account, and so does a new client secret. Each member then has to connect again.
+
+### Sign in through the API
+
+Your backend can create a service with its OAuth settings and send a person through the provider's sign-in. The person signs in on your OAuth app's consent screen and comes back to a page in your app.
+
+You need:
+
+- A machine identity with the **Admin** role in the Agent Vault project, and an access token for it
+- An OAuth app with the provider, whose redirect URI points at a page of your app, such as `https://app.example.com/oauth/google/callback`
+
+To sign the service in:
+
+1. Call the [Create service](/api-reference/endpoints/agent-vault-services/create) endpoint with the provider's settings in `credential`, as in the example after these steps
+2. Call the [Start OAuth sign-in](/api-reference/endpoints/agent-vault-services/start-oauth-sign-in) endpoint for the service, and redirect the person's browser to `authorization.authorizeUrl` from the response (the link works for 10 minutes)
+3. In your callback, send the `code`, `state`, and `iss` from the query string to the [Complete OAuth sign-in](/api-reference/endpoints/agent-vault-services/complete-oauth-sign-in) endpoint for the service, with the same machine identity
+
+```bash
+curl -X POST https://app.infisical.com/api/v1/agent-vault/services \
+  -H "Authorization: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "projectId": "<project-id>",
+    "type": "http",
+    "name": "gdrive",
+    "hostPattern": "www.googleapis.com",
+    "credential": {
+      "type": "oauth",
+      "authorizationEndpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenEndpoint": "https://oauth2.googleapis.com/token",
+      "clientId": "<client-id>",
+      "clientSecret": "<client-secret>",
+      "scopes": ["https://www.googleapis.com/auth/drive.readonly"],
+      "redirectUri": "https://app.example.com/oauth/google/callback"
+    }
+  }'
+```
+
+A machine identity has to set `redirectUri`, because the provider sends the person back to your app rather than to Infisical. The redirect to your callback carries only `code`, `state`, and `iss`, so store the service ID with your own record of the sign-in. If you stored the client secret on the service, the Start OAuth sign-in endpoint needs no body. Otherwise, send it as `clientSecret`.
+
+If the provider lets apps register themselves as OAuth clients, you can send `serverUrl` set to the provider's URL instead of the endpoints and `clientId`. If `authorization` in the Start OAuth sign-in endpoint's response is `null`, Infisical couldn't start the sign-in:
+
+- `registrationRequired` is `true` if the provider doesn't let apps register (set your own OAuth app's `clientId`)
+- `manualSetupRequired` is `true` if Infisical couldn't find endpoints it can trust (check the endpoints in `prefill`, and set them yourself)
+
+### Import tokens
+
+If you already have tokens from your own app's sign-in, send them in the service's `credential` instead of signing in, with the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint:
+
+```json
+"credential": {
+  "type": "oauth",
+  "authorizationEndpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+  "tokenEndpoint": "https://oauth2.googleapis.com/token",
+  "clientId": "<client-id>",
+  "clientSecret": "<client-secret>",
+  "scopes": ["https://www.googleapis.com/auth/drive.readonly"],
+  "accessToken": "<access-token>",
+  "refreshToken": "<refresh-token>",
+  "expiresAt": "2027-01-01T00:00:00Z"
+}
+```
+
+Infisical renews the access token with the refresh token, so it needs the provider's endpoints and your OAuth app's client ID. Leave out `clientSecret` if your OAuth app has none.
 
 ## Member-provided values
 
@@ -81,10 +211,11 @@ You can make these credential fields member provided:
 
 - **Token** in a [Bearer](#bearer) credential
 - **Username**, **Password**, or both in a [Basic](#basic) credential
+- The sign-in of an [OAuth](#oauth) credential, so that [each member connects their own account](#oauth-sign-in-for-each-member)
 
-An MCP service can leave its token or its OAuth sign-in to each member too (see [MCP servers](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials)).
+An [MCP service](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials) can leave its token or its OAuth sign-in to each member as well.
 
-To make a field member provided:
+To make a Bearer or Basic field member provided:
 
 <Steps>
   <Step>
@@ -103,6 +234,24 @@ If you change the credential type, each member has to set up their personal valu
 </Warning>
 
 Until a member sets up their personal values, the proxy refuses their sessions' requests to the service with a `403` response. Requests to the bundle's other services still go through.
+
+### OAuth sign-in for each member
+
+If each member should call the API as their own account, leave the OAuth sign-in to them. You enter the provider's settings, and each member [connects their own account](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) before their sessions can use the service.
+
+<Steps>
+  <Step>
+    On the service's **Credential** step, select **OAuth** under **Credential Type**, and turn on **Each Member Connects Their Own Account**.
+  </Step>
+  <Step>
+    Enter the provider's settings the same way as for [the service's own sign-in](#sign-in-from-the-dashboard). If the provider doesn't let Infisical register itself as an OAuth client, saving fails until you select **Custom** under **OAuth App** and enter your app's **Client ID** and **Client Secret**. Every member then signs in with that app.
+  </Step>
+  <Step>
+    Continue to the **Review** step and select **Add Service**, or **Save** if you're editing the service.
+  </Step>
+</Steps>
+
+Through the API, call the [Create service](/api-reference/endpoints/agent-vault-services/create) or [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with the provider's settings and `memberProvidedFields: ["credential-value"]` in `credential`. Leave out the tokens and `redirectUri`.
 
 ## Host patterns
 

@@ -7,18 +7,19 @@ description: "Replace Agent Vault variables with values that you enter directly 
   This page is for anyone whose Agent Vault project already uses [variables](/documentation/platform/agent-vault/variables).
 </Info>
 
-Agent Vault is retiring variables. Your existing variables keep working, but a project can't add text variables unless it already has one. Instead of a variable, enter each value directly in the [service](/documentation/platform/agent-vault/services) or the [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) that use it.
+Agent Vault is retiring variables. Your existing variables keep working, but a project can't add text or OAuth variables unless it already has a variable of the same type. Instead of a variable, enter each value directly in the [service](/documentation/platform/agent-vault/services) or the [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) that use it.
 
 ## Variables that keep working
 
 - If a service or your personal values reference a variable, as in `{{GITHUB_TOKEN}}`, the proxy still fills in the variable's value
 - You can still view, update, and delete existing variables on the **Variables** page or through the API
-- You can still create OAuth variables in every project
 - If a project already has a global or personal text variable, the API still accepts new text and personal variables in that project
+- If a project already has an OAuth variable, you can still create OAuth variables in that project
 
 ## Changes to adding variables
 
 - If a project has no text variables, the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint refuses new text and personal variables with a `400` response, even if the project has OAuth variables
+- If a project has no OAuth variables, the [Create variable](/api-reference/endpoints/agent-vault-variables/create) endpoint refuses new OAuth variables with a `400` response, and the Infisical dashboard doesn't offer them
 - You can't add text or personal variables in the Infisical dashboard
 - If you type `{{` in a service's field, the form no longer lists your variables
 - If you can't see any variables in a project, **Variables** doesn't appear in the project's sidebar
@@ -120,10 +121,33 @@ To replace a personal variable with its value:
 
 ## OAuth variables
 
-You can still create [OAuth variables](/documentation/platform/agent-vault/oauth-variables), but only HTTP services need them:
+No service needs an [OAuth variable](/documentation/platform/agent-vault/oauth-variables). An [HTTP service](/documentation/platform/agent-vault/http-apis#oauth-sign-in) or an [MCP service](/documentation/platform/agent-vault/mcp-servers#oauth) can sign in to the provider itself, or leave the sign-in to each member.
 
-- **MCP servers:** An MCP service doesn't need an OAuth variable, because it can [sign in to the provider](/documentation/platform/agent-vault/mcp-servers#oauth) itself or [leave the sign-in to each member](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials)
-- **HTTP APIs:** An HTTP service can use OAuth only through an [OAuth variable](/documentation/platform/agent-vault/http-apis#oauth)
+To move a service off an OAuth variable, sign the service in to the provider:
+
+<Tabs>
+  <Tab title="Infisical UI">
+    <Steps>
+      <Step>
+        Open the service's actions menu, select **Edit**, and go to the **Credential** step.
+      </Step>
+      <Step>
+        Under **Sign-in**, select **Connect Here**. For an HTTP service, enter the provider's settings, as in [sign in from the dashboard](/documentation/platform/agent-vault/http-apis#sign-in-from-the-dashboard).
+      </Step>
+      <Step>
+        Select **Authorize**, then sign in to the provider in the pop-up window.
+      </Step>
+      <Step>
+        Continue to the **Review** step and select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="API">
+    Call the [Update service](/api-reference/endpoints/agent-vault-services/update) endpoint with the provider's settings in `credential` in place of `variable`. Then [sign the service in through the API](/documentation/platform/agent-vault/http-apis#sign-in-through-the-api).
+  </Tab>
+</Tabs>
+
+Each service signs in on its own, so a person signs in once for each service. When no service uses the variable anymore, delete it.
 
 ## Sign-ins for the users of your app
 

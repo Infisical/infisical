@@ -148,9 +148,12 @@ export interface AgentVaultServiceCreateEvent {
     // Absent for a database or SSH service.
     hostPattern?: string;
     credentialType: string;
-    // OAuth credentials only. A service that sends an OAuth variable's sign-in names the variable instead.
+    // OAuth credentials only. A service that sends an OAuth variable's sign-in names the variable instead. One saved
+    // before it signed in has no issuer yet, only where its sign-in goes: oauthServerUrl or oauthTokenEndpoint.
     oauthIssuer?: string;
     oauthScopes?: string[];
+    oauthServerUrl?: string;
+    oauthTokenEndpoint?: string;
     oauthVariable?: { id: string; key: string };
     headerName?: string;
     headerPrefix?: string;
@@ -205,10 +208,12 @@ export interface AgentVaultServiceUpdateEvent {
     hookSecretReplaced?: boolean;
     hostPattern?: string;
     credentialType?: string;
-    // Present when the update connected or reauthorized an OAuth credential, or the variable when it chose an OAuth
-    // variable.
+    // Present when the update sent an OAuth credential: the variable when it chose an OAuth variable, otherwise the
+    // issuer and scopes of the service's own sign-in, or where its sign-in goes while it isn't signed in.
     oauthIssuer?: string;
     oauthScopes?: string[];
+    oauthServerUrl?: string;
+    oauthTokenEndpoint?: string;
     oauthVariable?: { id: string; key: string };
     headerName?: string;
     headerPrefix?: string;
@@ -311,6 +316,20 @@ export interface AgentVaultOauthVariableConnectEvent {
     variableId: string;
     key: string;
     method: "sign-in" | "reconnect" | "import";
+    oauthIssuer: string;
+    oauthScopes: string[];
+  };
+}
+
+// A service's own OAuth sign-in that finished after the service was saved: `sign-in` the first time, `reconnect` when it
+// replaced tokens. A sign-in or token import sent with a save is recorded on the service's create or update event.
+// Recorded only on success, and never with a token.
+export interface AgentVaultServiceOauthConnectEvent {
+  type: EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT;
+  metadata: {
+    serviceId: string;
+    name: string;
+    method: "sign-in" | "reconnect";
     oauthIssuer: string;
     oauthScopes: string[];
   };
@@ -784,6 +803,7 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultVariableUpdateEvent
   | AgentVaultVariableDeleteEvent
   | AgentVaultOauthVariableConnectEvent
+  | AgentVaultServiceOauthConnectEvent
   | AgentVaultVariableValueViewEvent
   | AgentVaultPersonalValuesSetEvent
   | AgentVaultPersonalValuesDeleteEvent

@@ -245,7 +245,29 @@ const VariablesHeader = ({ isPersonal, actions }: { isPersonal: boolean; actions
   />
 );
 
-const RetirementNotice = ({ isPersonal }: { isPersonal: boolean }) => (
+const retirementText = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => {
+  if (isPersonal) {
+    return "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead.";
+  }
+  if (canAddOAuth) {
+    return "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. This project already has OAuth variables, so it can still add more for now.";
+  }
+  return "Existing variables keep working, but you can no longer add new ones. Put values directly in a service's credential, and give a service that uses OAuth its own sign-in.";
+};
+
+const RetirementNotice = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => (
   <Alert
     tone="warn"
     title={isPersonal ? "Personal variables are being retired" : "Variables are being retired"}
@@ -253,11 +275,7 @@ const RetirementNotice = ({ isPersonal }: { isPersonal: boolean }) => (
       <DocumentationLink href={AgentVaultDocs.movingOffVariables} subject="moving off variables" />
     }
   >
-    <p>
-      {isPersonal
-        ? "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead."
-        : "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. OAuth variables can still be added for now."}
-    </p>
+    <p>{retirementText({ isPersonal, canAddOAuth })}</p>
   </Alert>
 );
 
@@ -269,9 +287,15 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   // Personal variables are the caller's own, so only global ones take a permission per action.
   const canGlobal = (action: ProjectPermissionAgentVaultVariableActions) =>
     isPersonal || permission.can(action, ProjectPermissionSub.AgentVaultVariables);
-  // Only OAuth variables can still be added, and they are global.
+  // Only OAuth variables can still be added here, they are global, and only a project that already has one can add more.
+  const { data: oauthVariables } = resources.useVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: !isPersonal }
+  );
+  const canAddOAuth = !isPersonal && (oauthVariables?.totalCount ?? 0) > 0;
   const canCreate =
-    !isPersonal &&
+    canAddOAuth &&
     permission.can(
       ProjectPermissionAgentVaultVariableActions.Create,
       ProjectPermissionSub.AgentVaultVariables
@@ -519,7 +543,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   return (
     <Stack gap={24}>
       <VariablesHeader isPersonal={isPersonal} actions={createAction} />
-      <RetirementNotice isPersonal={isPersonal} />
+      <RetirementNotice isPersonal={isPersonal} canAddOAuth={canAddOAuth} />
       <FilterBar
         label={isPersonal ? "Personal variable filters" : "Global variable filters"}
         searchValue={search}

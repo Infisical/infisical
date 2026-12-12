@@ -3,6 +3,7 @@ import { z } from "zod";
 import { TAgentVaultCredentialSummary } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-types";
 import {
   AgentVaultCredentialType,
+  AgentVaultOauthStatus,
   AgentVaultVariableReferenceField
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { parseHostPatterns } from "@app/ee/services/agent-vault/agent-vault-host-pattern-fns";
@@ -18,6 +19,7 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   actorContext,
+  recordServiceOauthConnected,
   resolveRequestedProjectId,
   serviceTransformationNamesOf,
   serviceTypeReportFieldsOf
@@ -32,6 +34,9 @@ import {
   AgentVaultListedProjectServiceSchema,
   AgentVaultProjectIdSchema,
   AgentVaultProjectServiceSchema,
+  AgentVaultServiceOauthCompleteSchema,
+  AgentVaultServiceOauthSignInBodySchema,
+  AgentVaultServiceOauthSignInStartSchema,
   AgentVaultUpdateServiceBodySchema
 } from "./agent-vault-schemas";
 
@@ -51,11 +56,19 @@ const variableKeysOf = (service: { variableReferences?: { key: string }[] }) => 
 ];
 
 // What an audit event says about an OAuth credential: the variable whose sign-in it sends, or the issuer and scopes of
-// the service's own. An OAuth variable's issuer and scopes are recorded on the variable's events instead.
+// the service's own, or where its sign-in goes while it isn't signed in. An OAuth variable's issuer and scopes are
+// recorded on the variable's events instead.
 const oauthAuditFieldsOf = (credential: TAgentVaultCredentialSummary) => {
   if (credential.type !== AgentVaultCredentialType.OAuth) return {};
   if (credential.source === "variable") {
     return credential.variable ? { oauthVariable: { id: credential.variable.id, key: credential.variable.key } } : {};
+  }
+  if (credential.source === "service" && credential.status === AgentVaultOauthStatus.NotConnected) {
+    return {
+      oauthServerUrl: credential.settings?.serverUrl ?? undefined,
+      oauthTokenEndpoint: credential.settings?.tokenEndpoint ?? undefined,
+      oauthScopes: credential.settings?.scopes
+    };
   }
   return { oauthIssuer: credential.issuer, oauthScopes: credential.grantedScopes };
 };
@@ -283,9 +296,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
           serviceId: req.params.serviceId,
           ...req.body
         });
-      const isOauthConnected =
-        req.body.credential?.type === AgentVaultCredentialType.OAuth &&
-        Boolean(req.body.credential.authorizationId || req.body.credential.variable);
+      const sentOauth = req.body.credential?.type === AgentVaultCredentialType.OAuth;
       const serviceTypeFields = serviceTypeReportFieldsOf(service);
       const transformationNames = serviceTransformationNamesOf(service);
 
@@ -321,7 +332,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
               req.body.credential?.type === AgentVaultCredentialType.Bearer
                 ? req.body.credential.headerPrefix
                 : undefined,
-            ...(isOauthConnected ? oauthAuditFieldsOf(service.credential) : {}),
+            ...(sentOauth ? oauthAuditFieldsOf(service.credential) : {}),
             ...pick(update, SERVICE_RULE_AUDIT_FIELDS),
             // The setting after the update, present whenever the update touched the credential.
             memberProvidedFields:
@@ -372,6 +383,77 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
       });
 
       return { service };
+    }
+  });
+
+  // A sign-in link for a saved service's own OAuth, for a user of the caller's own app who never sees Infisical. The
+  // provider redirects them to the service's redirectUri (or Infisical's callback page), and the callback completes it
+  // below.
+  server.route({
+    method: "POST",
+    url: "/:serviceId/authorizations",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "createAgentVaultServiceAuthorization",
+      description:
+        "Start a sign-in for a service that signs in to OAuth itself, and get the link to send the user to. The link works for 10 minutes, and only the caller who made it can complete it. When the service needs more OAuth settings first, `authorization` is null and the response says which.",
+      tags: [ApiDocsTags.AgentVaultServices],
+      params: ServiceIdParamsSchema,
+      // A POST with no body reaches here as null, not undefined, so optional() alone would refuse it.
+      body: AgentVaultServiceOauthSignInBodySchema.nullish(),
+      response: { 200: AgentVaultServiceOauthSignInStartSchema }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const projectId = await server.services.agentVaultProjectResolver.resolveFromService(
+        actorContext(req),
+        req.params.serviceId
+      );
+      return server.services.agentVaultOauth.startServiceAuthorization({
+        projectId,
+        ctx: actorContext(req),
+        serviceId: req.params.serviceId,
+        ...(req.body ?? {})
+      });
+    }
+  });
+
+  // An action sub-resource rather than a PATCH of the service: completing exchanges a one-time code with the provider,
+  // and the caller's callback only knows what the redirect carried. The state names the sign-in.
+  server.route({
+    method: "POST",
+    url: "/:serviceId/authorizations/complete",
+    config: { rateLimit: writeLimit },
+    schema: {
+      hide: false,
+      operationId: "completeAgentVaultServiceAuthorization",
+      description:
+        "Finish a service's OAuth sign-in with what the provider's redirect carried, and store its tokens on the service. Only the caller who started the sign-in can finish it. Completing one that already finished returns the service again. A provider refusal or a mismatch is a 400 with the reason, a missing or expired sign-in a 404, and a sign-in being completed, or for OAuth settings changed since it started, a 409.",
+      tags: [ApiDocsTags.AgentVaultServices],
+      params: ServiceIdParamsSchema,
+      body: AgentVaultServiceOauthCompleteSchema,
+      response: { 200: z.object({ service: AgentVaultProjectServiceSchema }) }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const projectId = await server.services.agentVaultProjectResolver.resolveFromService(
+        actorContext(req),
+        req.params.serviceId
+      );
+      const { serviceConnected } = await server.services.agentVaultOauth.completeServiceAuthorization({
+        projectId,
+        ctx: actorContext(req),
+        serviceId: req.params.serviceId,
+        ...req.body
+      });
+      if (serviceConnected) await recordServiceOauthConnected(req, projectId, serviceConnected);
+
+      return server.services.agentVaultAccessBundle.getService({
+        projectId,
+        ctx: actorContext(req),
+        serviceId: req.params.serviceId
+      });
     }
   });
 

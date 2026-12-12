@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 
+import { TAgentVaultServices } from "@app/db/schemas";
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
@@ -21,6 +22,7 @@ import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-valu
 import { TAgentVaultSessionInlineServiceDALFactory } from "../agent-vault-session/agent-vault-session-inline-service-dal";
 import {
   isManualOauthVariable,
+  isOauthVariableClientChanged,
   oauthVariableIssuerOf,
   oauthVariableSettingsFingerprintOf
 } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
@@ -57,6 +59,12 @@ import {
 } from "./agent-vault-oauth-discovery-fns";
 import { agentVaultOauthHttpClient, TOauthHttpClient } from "./agent-vault-oauth-http-fns";
 import {
+  describeServiceOauthSettingsProblem,
+  oauthServiceSignInFingerprintOf,
+  serviceOauthSettingsOf,
+  signInSettingsForService
+} from "./agent-vault-oauth-service-settings-fns";
+import {
   buildAuthorizeUrl,
   decideRefresh,
   exchangeAuthorizationCode,
@@ -67,7 +75,9 @@ import {
   isClientRefusedError,
   isDeadLoginError,
   isMemberProvidedOauth,
+  isOwnServiceOauth,
   isSameState,
+  isServiceOauthNotConnected,
   isVariableOauth,
   memberOauthSetupOf,
   normalizeProviderText,
@@ -90,7 +100,11 @@ import {
   TAgentVaultOauthMemberConfig,
   TAgentVaultOauthSecret,
   TClaimAuthorizationDTO,
+  TAgentVaultOauthServiceConfig,
+  TAgentVaultOauthServiceNotConnectedConfig,
+  TAgentVaultOauthServiceSettings,
   TCompleteAuthorizationDTO,
+  TCompleteServiceAuthorizationDTO,
   TCompleteVariableAuthorizationDTO,
   TCreateAuthorizationDTO,
   TGetAuthorizationDTO,
@@ -98,6 +112,7 @@ import {
   TRefreshVariableTokenDTO,
   TReportMissingScopesDTO,
   TResolvedOauthCredential,
+  TStartServiceAuthorizationDTO,
   TStartVariableAuthorizationDTO
 } from "./agent-vault-oauth-types";
 
@@ -129,6 +144,9 @@ type TAgentVaultOauthServiceFactoryDep = {
     | "findByIdPrimary"
     | "compareAndSwapCredential"
     | "addRequiredScopes"
+    | "lockByIdInProject"
+    | "updateById"
+    | "transaction"
   >;
   agentVaultPersonalValueDAL: Pick<
     TAgentVaultPersonalValueDALFactory,
@@ -207,6 +225,9 @@ export const AGENT_VAULT_SERVICE_VARIABLE_CHANGED_MESSAGE =
 export const AGENT_VAULT_OAUTH_VARIABLE_CHANGED_MESSAGE =
   "The variable's sign-in settings changed after this sign-in started, so its tokens weren't saved. Start a new sign-in.";
 
+export const AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE =
+  "The service's OAuth settings changed after this sign-in started, so its tokens weren't saved. Start a new sign-in.";
+
 // Endpoints discovery found but can't vouch for: guessed at the server's origin, or published under another issuer.
 // Nothing is sent to them; they only prefill the variable's own endpoints, which someone checks first.
 export type TOauthVariablePrefill = {
@@ -216,28 +237,45 @@ export type TOauthVariablePrefill = {
   scopes: string[];
 };
 
-// A variable sign-in made ready to start, before the variable it is for is saved with it.
+// A sign-in made ready to start, before the variable or service it is for is saved with it.
 type TPreparedVariableSignIn = {
   record: Omit<TAgentVaultOauthAuthorization, "variableId">;
   authorizeUrl: string;
 };
 
 export type TVariableSignInStart = {
-  // The server has no client registration (or refused one): set the variable's 'clientId' to your own OAuth app.
+  // The server has no client registration (or refused one): set 'clientId' to your own OAuth app.
   registrationRequired: boolean;
-  // Discovery found no endpoints it can trust: set the variable's endpoints by hand, starting from `prefill`.
+  // Discovery found no endpoints it can trust: set the endpoints by hand, starting from `prefill`.
   manualSetupRequired: boolean;
   prefill: TOauthVariablePrefill | null;
+  // Whether the server says it uses OAuth at all. A provider set up by hand counts as one.
+  oauthAdvertised: boolean;
   // Where the provider sends the user back, to register with your OAuth app.
   redirectUri: string;
   prepared: TPreparedVariableSignIn | null;
 };
+
+// How a sign-in's messages name what it is for and the request fields its settings came from.
+type TSignInSubject = { noun: "variable" | "service"; field: (name: string) => string };
+
+const VARIABLE_SIGN_IN: TSignInSubject = { noun: "variable", field: (name) => `oauth.${name}` };
+const SERVICE_SIGN_IN: TSignInSubject = { noun: "service", field: (name) => `credential.${name}` };
 
 // What a finished sign-in wrote into a variable, for the audit log and analytics.
 export type TOauthVariableConnected = {
   variableId: string;
   key: string;
   method: AgentVaultOauthVariableConnectMethod;
+  issuer: string;
+  scopes: string[];
+};
+
+// What a finished sign-in wrote into a saved service, for the audit log.
+export type TOauthServiceConnected = {
+  serviceId: string;
+  name: string;
+  method: AgentVaultOauthVariableConnectMethod.SignIn | AgentVaultOauthVariableConnectMethod.Reconnect;
   issuer: string;
   scopes: string[];
 };
@@ -251,7 +289,7 @@ const assertAuthorizationServerUrl = (authorizedServerUrl: string, serviceServer
   const authorizedHost = describeServer(authorizedServerUrl);
   if (!serviceServerUrl) {
     throw new BadRequestError({
-      message: `This authorization is for '${authorizedHost}', but the service has no server URL, so it can't use OAuth.`
+      message: `This authorization is for the MCP server '${authorizedHost}', so it can't be used for an HTTP service. Authorize this service again.`
     });
   }
   const serviceHost = describeServer(serviceServerUrl);
@@ -261,6 +299,24 @@ const assertAuthorizationServerUrl = (authorizedServerUrl: string, serviceServer
         ? `This authorization is for a different server URL on '${serviceHost}' than the service uses. Authorize again for the new URL.`
         : `This authorization is for '${authorizedHost}', but the service's server is '${serviceHost}'. Authorize again for the new URL.`
   });
+};
+
+// An MCP service's tokens are bound to its server URL, since that is where they go. An HTTP service's are bound only to
+// its OAuth settings, which a save checks separately.
+const assertAuthorizationFitsService = (
+  record: Pick<TAgentVaultOauthAuthorization, "serverUrl" | "serviceType">,
+  serviceServerUrl: string | null
+) => {
+  if (record.serviceType !== AgentVaultServiceType.Http) {
+    assertAuthorizationServerUrl(record.serverUrl, serviceServerUrl);
+    return;
+  }
+  if (serviceServerUrl) {
+    throw new BadRequestError({
+      message:
+        "This authorization was started for an HTTP service, so it can't be used for an MCP service. Authorize this service again."
+    });
+  }
 };
 
 export const OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE =
@@ -276,18 +332,23 @@ const AGENT_VAULT_REAUTHORIZED_DURING_SAVE_MESSAGE =
 // when the new authorization is from another issuer: the sign-in didn't ask for them either.
 export const checkOauthClaimUnderLock = ({
   authorizedServerUrl,
+  authorizedServiceType,
   authorizedIssuer,
   lockedServerUrl,
   readOauth,
   lockedOauth
 }: {
   authorizedServerUrl: string;
+  authorizedServiceType?: AgentVaultServiceType;
   authorizedIssuer: string;
   lockedServerUrl: string | null;
   readOauth: Pick<TAgentVaultOauthConfig, "authorizedAt"> | undefined;
   lockedOauth: Pick<TAgentVaultOauthConfig, "authorizedAt" | "issuer" | "requiredScopes"> | undefined;
 }) => {
-  assertAuthorizationServerUrl(authorizedServerUrl, lockedServerUrl);
+  assertAuthorizationFitsService(
+    { serverUrl: authorizedServerUrl, serviceType: authorizedServiceType },
+    lockedServerUrl
+  );
   if ((readOauth?.authorizedAt ?? null) !== (lockedOauth?.authorizedAt ?? null)) {
     throw new ConflictError({ message: AGENT_VAULT_REAUTHORIZED_DURING_SAVE_MESSAGE });
   }
@@ -306,10 +367,10 @@ export const checkOauthServerUnderLock = ({
   requestedServerUrl: string | undefined;
   readServerUrl: string | null;
   effectiveServerUrl: string | null;
-  lockedOauth: Pick<TAgentVaultOauthConfig, "serverUrl">;
+  lockedOauth: { serverUrl: string | null };
 }) => {
   const boundServerUrl = lockedOauth.serverUrl;
-  if (effectiveServerUrl === boundServerUrl) return;
+  if (!boundServerUrl || effectiveServerUrl === boundServerUrl) return;
   if (requestedServerUrl !== undefined && requestedServerUrl !== readServerUrl) {
     throw new BadRequestError({ message: OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE });
   }
@@ -335,14 +396,18 @@ const isOwnRecord = (record: TAgentVaultOauthAuthorization, ctx: TGetAuthorizati
 const VARIABLE_SIGN_IN_NOT_FOUND_MESSAGE =
   "This sign-in wasn't found. It may have expired (sign-in links last 10 minutes), been started by someone else, or already been used. Start a new sign-in.";
 
-// A variable sign-in whose code was exchanged but whose tokens a failure that wasn't a refusal kept out of the variable.
-// It holds them sealed, so completing it again writes them without redeeming the code a second time.
+// A sign-in written into what it is for when it completes, a variable or a saved service, rather than claimed by a save.
+const isWrittenOnCompletion = (record: TAgentVaultOauthAuthorization) =>
+  Boolean(record.variableId) || Boolean(record.serviceWrite);
+
+// A sign-in written on completion whose code was exchanged but whose tokens a failure that wasn't a refusal kept out of
+// the variable or service. It holds them sealed, so completing it again writes them without redeeming the code twice.
 const isUnwrittenVariableSignIn = (record: TAgentVaultOauthAuthorization) =>
-  Boolean(record.variableId) &&
+  isWrittenOnCompletion(record) &&
   record.status === AgentVaultOauthAuthorizationStatus.Authorized &&
   Boolean(record.sealedCredential);
 
-// An unwritten variable sign-in reads as pending: its variable isn't connected yet.
+// An unwritten sign-in reads as pending: what it is for isn't connected yet.
 const toView = (record: TAgentVaultOauthAuthorization): TAgentVaultOauthAuthorizationView => {
   const status = isUnwrittenVariableSignIn(record) ? AgentVaultOauthAuthorizationStatus.Pending : record.status;
   return {
@@ -420,10 +485,328 @@ export const agentVaultOauthServiceFactory = ({
   const loadOwnAuthorization = async (authorizationId: string, ctx: TGetAuthorizationDTO["ctx"], projectId: string) =>
     (await loadOwnStoredAuthorization(authorizationId, ctx, projectId)).record;
 
+  // Who a variable sign-in belongs to. A machine identity can start one: the link is for an end user, who signs in
+  // through the identity's own callback.
+  const authorizationActorOf = (ctx: TStartVariableAuthorizationDTO["ctx"]): TAgentVaultOauthAuthorizationActor => {
+    const { principal } = ctx;
+    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) {
+      throw new BadRequestError({ message: "Only a user or a machine identity can start a sign-in." });
+    }
+    return { type: principal.type, id: principal.id };
+  };
+
+  /**
+   * Everything a sign-in needs before the variable or service it is for is saved with it: the provider's endpoints
+   * (from the settings, or from discovery), a client, and the scopes to ask for. Endpoints discovery only guessed, or
+   * found under another issuer, are never sent anything: no registration and no authorize URL. They come back as
+   * `prefill` for someone to check and save. Network calls only; nothing is written.
+   */
+  const prepareSignIn = async ({
+    projectId,
+    ctx,
+    settings,
+    connection,
+    encryptedValue,
+    clientSecret: requestedClientSecret,
+    subject,
+    callbackOverride
+  }: {
+    projectId: string;
+    ctx: TStartVariableAuthorizationDTO["ctx"];
+    settings: TAgentVaultOauthVariableSettings;
+    connection: Pick<TAgentVaultOauthConfig, "issuer" | "requiredScopes"> | null;
+    // Sealed with the project cipher, holding the client secret stored with the settings' current client, if any.
+    encryptedValue: Buffer | null;
+    clientSecret?: string;
+    subject: TSignInSubject;
+    // Infisical's callback page, for a sign-in the dashboard finishes whatever redirect URI the settings name.
+    callbackOverride?: string;
+  }): Promise<TVariableSignInStart> => {
+    const { noun } = subject;
+    const actor = authorizationActorOf(ctx);
+    if (actor.type === ActorType.IDENTITY && !settings.redirectUri) {
+      throw new BadRequestError({
+        message: `A machine identity's sign-in finishes at its own callback, so set '${subject.field("redirectUri")}' on the ${noun} before signing in.`,
+        details: { field: subject.field("redirectUri") }
+      });
+    }
+    const callbackUri = callbackOverride ?? settings.redirectUri ?? redirectUri();
+    const notReady = (outcome: Partial<TVariableSignInStart>): TVariableSignInStart => ({
+      registrationRequired: false,
+      manualSetupRequired: false,
+      prefill: null,
+      oauthAdvertised: true,
+      redirectUri: callbackUri,
+      prepared: null,
+      ...outcome
+    });
+
+    if (requestedClientSecret && !settings.clientId) {
+      throw new BadRequestError({
+        message: `This ${noun} registers a new client at each sign-in, so it takes no client secret. Set '${subject.field("clientId")}' to sign in with your own OAuth app.`,
+        details: { field: "clientSecret" }
+      });
+    }
+
+    const manual = isManualOauthVariable(settings);
+    // Only names the host in messages when the variable is set up by hand.
+    const serverUrl = settings.serverUrl ?? settings.authorizationEndpoint!;
+    let provider: Pick<
+      TOauthDiscovery,
+      | "issuer"
+      | "issParameterSupported"
+      | "authorizationEndpoint"
+      | "tokenEndpoint"
+      | "registrationEndpoint"
+      | "scopes"
+      | "tokenEndpointAuthMethodsSupported"
+      | "grantTypesSupported"
+      | "compatibility"
+    > & { resource: string | null };
+    let oauthAdvertised = true;
+    if (manual) {
+      provider = {
+        issuer: oauthVariableIssuerOf(settings)!,
+        issParameterSupported: false,
+        authorizationEndpoint: settings.authorizationEndpoint!,
+        tokenEndpoint: settings.tokenEndpoint!,
+        registrationEndpoint: null,
+        resource: settings.resource,
+        scopes: [],
+        tokenEndpointAuthMethodsSupported: null,
+        grantTypesSupported: null,
+        compatibility: []
+      };
+    } else {
+      const discovery = await discoverOauthServer(http, serverUrl, undefined, {
+        allowIssuerMismatch: true,
+        issuerFromServerPath: true
+      });
+      if (discovery.endpointsGuessed || discovery.issuerMismatch) {
+        return notReady({
+          manualSetupRequired: true,
+          oauthAdvertised: discovery.oauthAdvertised,
+          prefill: {
+            authorizationEndpoint: discovery.authorizationEndpoint,
+            tokenEndpoint: discovery.tokenEndpoint,
+            issuer: discovery.issuerMismatch ? discovery.issuerMismatch.advertisedIssuer : discovery.issuer,
+            scopes: discovery.scopes
+          }
+        });
+      }
+      provider = discovery;
+      oauthAdvertised = discovery.oauthAdvertised;
+    }
+
+    // A reconnect keeps the secret stored with the tokens it replaces, or with the settings before any sign-in. A change
+    // of client disconnects, which deletes that secret, so a stored one belongs to the current client. It is still
+    // only sent to the issuer it was used with.
+    const clientSecret =
+      requestedClientSecret ??
+      (settings.clientId && encryptedValue && (!connection || connection.issuer === provider.issuer)
+        ? (await open<{ clientSecret?: string }>(projectId, encryptedValue)).clientSecret
+        : undefined);
+
+    const scopes = settings.scopes.length ? settings.scopes : provider.scopes;
+    // A discovered server that lists no scopes gets a sign-in without a scope parameter, as a service's own does.
+    if (!scopes.length && manual) {
+      throw new BadRequestError({
+        message: `'${describeServer(serverUrl)}' doesn't list the scopes a sign-in can ask for. Add at least one scope to the ${noun}'s settings.`,
+        details: { field: subject.field("scopes") }
+      });
+    }
+    // Scopes a service reported missing are asked for again, at the issuer they were reported for.
+    const requestedScopes = [
+      ...new Set([
+        ...scopes,
+        ...(connection && connection.issuer === provider.issuer ? connection.requiredScopes : []),
+        ...(provider.scopes.includes(OFFLINE_ACCESS_SCOPE) ? [OFFLINE_ACCESS_SCOPE] : [])
+      ])
+    ];
+
+    let client: TOauthClient;
+    let registration: AgentVaultOauthRegistration;
+    const compatibility = [...provider.compatibility];
+    if (settings.clientId) {
+      const method = settings.tokenEndpointAuthMethod;
+      if (method && method !== AgentVaultOauthClientAuthMethod.None && !clientSecret) {
+        throw new BadRequestError({
+          message: `The ${noun}'s 'tokenEndpointAuthMethod' is '${method}', which needs your OAuth app's client secret. Send 'clientSecret' to start the sign-in.`,
+          details: { field: "clientSecret" }
+        });
+      }
+      // Dropped silently, the provider would answer with "invalid client", which reads like a wrong secret.
+      if (method === AgentVaultOauthClientAuthMethod.None && requestedClientSecret) {
+        throw new BadRequestError({
+          message: `The ${noun}'s 'tokenEndpointAuthMethod' is 'none', so its OAuth app has no client secret. Leave 'clientSecret' out, or change the method.`,
+          details: { field: "clientSecret" }
+        });
+      }
+      client = method
+        ? {
+            clientId: settings.clientId,
+            ...(method === AgentVaultOauthClientAuthMethod.None ? {} : { clientSecret }),
+            tokenEndpointAuthMethod: method
+          }
+        : manualOauthClient({
+            clientId: settings.clientId,
+            clientSecret,
+            tokenEndpointAuthMethodsSupported: provider.tokenEndpointAuthMethodsSupported
+          });
+      registration = AgentVaultOauthRegistration.Manual;
+    } else {
+      if (!provider.registrationEndpoint) return notReady({ registrationRequired: true, oauthAdvertised });
+      const clientName = settings.clientName ?? (await projectDAL.findById(projectId))?.name ?? undefined;
+      try {
+        const registered = await registerOauthClient({
+          http,
+          serverUrl,
+          registrationEndpoint: provider.registrationEndpoint,
+          redirectUri: callbackUri,
+          grantTypesSupported: provider.grantTypesSupported,
+          tokenEndpointAuthMethodsSupported: provider.tokenEndpointAuthMethodsSupported,
+          clientName
+        });
+        client = registered.client;
+        compatibility.push(...registered.compatibility);
+        registration = AgentVaultOauthRegistration.Dynamic;
+      } catch (error) {
+        if (!(error instanceof OauthRegistrationError)) throw error;
+        logger.warn(
+          `agentVaultOauth: client registration failed [projectId=${projectId}] [server=${describeServer(serverUrl)}] [error=${error.message}]`
+        );
+        if (error.status === null || error.status === 429 || error.status >= 500) {
+          throw oauthSetupError(serverUrl, `${error.message} Try again in a few minutes.`);
+        }
+        return notReady({ registrationRequired: true, oauthAdvertised });
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const state = generateState(id);
+    const { codeVerifier, codeChallenge } = generatePkce();
+    const sealedPending = await seal(projectId, { codeVerifier, clientSecret: client.clientSecret });
+    const record: TPreparedVariableSignIn["record"] = {
+      id,
+      projectId,
+      serviceId: null,
+      actor,
+      ...(actor.type === ActorType.USER ? { actorUserId: actor.id } : {}),
+      serverUrl,
+      state,
+      redirectUri: callbackUri,
+      status: AgentVaultOauthAuthorizationStatus.Pending,
+      error: null,
+      issuer: provider.issuer,
+      issParameterSupported: provider.issParameterSupported,
+      ...(manual && !settings.issuer ? { issuerOriginOnly: true } : {}),
+      authorizationEndpoint: provider.authorizationEndpoint,
+      tokenEndpoint: provider.tokenEndpoint,
+      resource: provider.resource,
+      clientId: client.clientId,
+      registration,
+      tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
+      compatibility: [...new Set(compatibility)],
+      requestedScopes,
+      grantedScopes: [],
+      expiresAt: null,
+      accessTokenHash: null,
+      sealedPending: sealedPending.toString("base64"),
+      sealedCredential: null
+    };
+    return notReady({
+      oauthAdvertised,
+      prepared: {
+        record,
+        authorizeUrl: buildAuthorizeUrl({
+          authorizationEndpoint: record.authorizationEndpoint,
+          clientId: client.clientId,
+          redirectUri: callbackUri,
+          codeChallenge,
+          state,
+          resource: record.resource,
+          scopes: requestedScopes
+        })
+      }
+    });
+  };
+
+  /**
+   * A member's own sign-in to a service that leaves it to members, with the provider settings an admin saved on the
+   * service. Every member signs in with the admin's client, or registers their own where the provider allows it. It is
+   * claimed later as the member's personal value, never written into the service.
+   */
+  const startMemberSettingsSignIn = async ({
+    service,
+    projectId,
+    ctx
+  }: {
+    service: TAgentVaultServices;
+    projectId: string;
+    ctx: TCreateAuthorizationDTO["ctx"];
+  }) => {
+    const memberConfig = service.credentialConfig as TAgentVaultOauthMemberConfig;
+    if (!memberConfig.settings) {
+      throw new BadRequestError({
+        message: `The service '${service.name}' has no OAuth settings for members to sign in with. Ask a project admin to set them up in the service's settings.`
+      });
+    }
+    const settings = signInSettingsForService(memberConfig.settings, service);
+    const server = settings.serverUrl ?? settings.authorizationEndpoint!;
+    const previous = await agentVaultPersonalValueDAL.findOauthForOwner({
+      serviceId: service.id,
+      owner: { userId: ctx.principal.id }
+    });
+    const adminClientSecret =
+      settings.clientId &&
+      settings.tokenEndpointAuthMethod !== AgentVaultOauthClientAuthMethod.None &&
+      service.encryptedCredential
+        ? (await open<{ clientSecret?: string }>(projectId, service.encryptedCredential)).clientSecret
+        : undefined;
+    const { prepared, ...start } = await prepareSignIn({
+      projectId,
+      ctx,
+      settings,
+      connection: previous ? (previous.oauthConfig as TAgentVaultOauthConfig) : null,
+      encryptedValue: null,
+      clientSecret: adminClientSecret,
+      subject: SERVICE_SIGN_IN,
+      callbackOverride: redirectUri()
+    });
+    if (!prepared) {
+      throw oauthSetupError(
+        server,
+        start.manualSetupRequired
+          ? "Infisical couldn't confirm where the provider's sign-in lives. Ask a project admin to enter the authorization and token URLs under Advanced OAuth options in the service's settings."
+          : "the provider didn't let Infisical register a client for your sign-in. Ask a project admin to set the service up with their own OAuth app."
+      );
+    }
+    // The admin's client was registered at the issuer the service was set up with, and nowhere else.
+    if (
+      memberConfig.registration === AgentVaultOauthRegistration.Manual &&
+      prepared.record.issuer !== memberConfig.issuer
+    ) {
+      throw oauthSetupError(
+        server,
+        "the provider now signs in through a different issuer than the one this service's OAuth app was set up for. Ask a project admin to save the service's OAuth settings again."
+      );
+    }
+    const record: TAgentVaultOauthAuthorization = {
+      ...prepared.record,
+      serviceId: service.id,
+      serviceType: service.type as AgentVaultServiceType,
+      serverUrl: getServiceServerUrl(service.config) ?? prepared.record.serverUrl,
+      personal: true,
+      memberSetup: memberOauthSetupOf(service)
+    };
+    await saveAuthorization(record);
+    return { ...start, authorization: { id: record.id, authorizeUrl: prepared.authorizeUrl } };
+  };
+
   const createAuthorization = async ({
     projectId,
     ctx,
-    serverUrl,
+    serverUrl: requestedServerUrl,
     serviceId,
     clientId: requestedClientId,
     clientSecret: requestedClientSecret,
@@ -447,6 +830,13 @@ export const agentVaultOauthServiceFactory = ({
         message: "Only a user can authorize an OAuth connection, since it needs a browser."
       });
     }
+    const serverUrlMissing = () =>
+      new BadRequestError({
+        message: "Send the MCP server's 'serverUrl', or the service's OAuth 'settings'.",
+        details: { field: "serverUrl" }
+      });
+    // A member's own sign-in to an HTTP service uses the settings saved on it, so it names no server.
+    if (!requestedServerUrl && !(personal && serviceId)) throw serverUrlMissing();
     if (personal && !serviceId) {
       throw new BadRequestError({
         message: "Send the serviceId of the service you're connecting your own account to."
@@ -481,19 +871,36 @@ export const agentVaultOauthServiceFactory = ({
           ((await agentVaultServiceDAL.findBundlesForServices([service.id], accessBundleIds)).get(service.id) ?? [])
             .length > 0);
       if (!service || !reachable) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
-      if (service.type !== AgentVaultServiceType.Mcp) {
+      if (service.type !== AgentVaultServiceType.Mcp && service.type !== AgentVaultServiceType.Http) {
         throw new BadRequestError({
-          message: `The service '${service.name}' is an HTTP service. Only MCP services use OAuth.`
+          message: `The service '${service.name}' is a ${service.type.toUpperCase()} service, which doesn't use OAuth.`
         });
       }
-      const memberProvided = isMemberProvidedOauth(service);
+      const isHttp = service.type === AgentVaultServiceType.Http;
+      if (personal && !isMemberProvidedOauth(service)) {
+        throw new BadRequestError({
+          message: `The service '${service.name}' doesn't leave its OAuth sign-in to members, so there is nothing of your own to connect.`
+        });
+      }
+      if (isHttp && !personal) {
+        throw new BadRequestError({
+          message: `The service '${service.name}' is an HTTP service, which signs in with its OAuth settings. Send 'serviceType' and 'settings'.`
+        });
+      }
+      if (isHttp && requestedServerUrl) {
+        throw new BadRequestError({
+          message: "An HTTP service has no server URL. Leave 'serverUrl' out.",
+          details: { field: "serverUrl" }
+        });
+      }
+      if (!isHttp) {
+        if (!requestedServerUrl) throw serverUrlMissing();
+        if (personal) assertAuthorizationServerUrl(requestedServerUrl, getServiceServerUrl(service.config));
+      }
+      if (personal && (isHttp || (service.credentialConfig as TAgentVaultOauthMemberConfig).settings)) {
+        return startMemberSettingsSignIn({ service, projectId, ctx });
+      }
       if (personal) {
-        if (!memberProvided) {
-          throw new BadRequestError({
-            message: `The service '${service.name}' doesn't leave its OAuth sign-in to members, so there is nothing of your own to connect.`
-          });
-        }
-        assertAuthorizationServerUrl(serverUrl, getServiceServerUrl(service.config));
         memberConfig = service.credentialConfig as TAgentVaultOauthMemberConfig;
         memberSetup = memberOauthSetupOf(service);
         // Every member signs in with the admin-entered client, when there is one.
@@ -512,16 +919,14 @@ export const agentVaultOauthServiceFactory = ({
           const secret = await open<TAgentVaultOauthSecret>(projectId, previous.encryptedValue);
           stored = { config: previous.oauthConfig as TAgentVaultOauthConfig, clientSecret: secret.clientSecret };
         }
-      } else if (
-        service.credentialType === AgentVaultCredentialType.OAuth &&
-        service.encryptedCredential &&
-        !memberProvided
-      ) {
+      } else if (isOwnServiceOauth(service) && !isServiceOauthNotConnected(service) && service.encryptedCredential) {
         const secret = await open<TAgentVaultOauthSecret>(projectId, service.encryptedCredential);
         stored = { config: service.credentialConfig as TAgentVaultOauthConfig, clientSecret: secret.clientSecret };
       }
     }
 
+    if (!requestedServerUrl) throw serverUrlMissing();
+    const serverUrl = requestedServerUrl;
     const callbackUri = redirectUri();
     const discovery = await discoverOauthServer(http, serverUrl);
     const compatibility = [...discovery.compatibility];
@@ -679,11 +1084,12 @@ export const agentVaultOauthServiceFactory = ({
   };
 
   // The non-secret half goes to credentialConfig and the record's sealed blob becomes encryptedCredential as is:
-  // both are the project cipher over the same JSON shape, so nothing is opened to move it.
+  // both are the project cipher over the same JSON shape, so nothing is opened to move it. A service's sign-in started
+  // with settings keeps them; an HTTP service's tokens are recorded against the URL it discovered from, if any.
   const buildCredentialFromAuthorization = (
     record: TAgentVaultOauthAuthorization,
     { previousRequiredScopes = [] }: { previousRequiredScopes?: string[] } = {}
-  ): { config: TAgentVaultOauthConfig; encryptedCredential: Buffer } => {
+  ): { config: TAgentVaultOauthServiceConfig; encryptedCredential: Buffer } => {
     const now = new Date().toISOString();
     // A provider may grant less than was asked, so a scope the upstream demanded stays missing until it's granted.
     const requiredScopes = [...new Set(previousRequiredScopes)].filter(
@@ -693,7 +1099,10 @@ export const agentVaultOauthServiceFactory = ({
       config: {
         type: AgentVaultCredentialType.OAuth,
         grantType: OauthGrantType.AuthorizationCode,
-        serverUrl: record.serverUrl,
+        serverUrl:
+          record.serviceType === AgentVaultServiceType.Http
+            ? (record.serviceSettings?.serverUrl ?? null)
+            : record.serverUrl,
         issuer: record.issuer,
         authorizationEndpoint: record.authorizationEndpoint,
         tokenEndpoint: record.tokenEndpoint,
@@ -710,7 +1119,8 @@ export const agentVaultOauthServiceFactory = ({
         accessTokenHash: record.accessTokenHash ?? "",
         authorizedAt: now,
         lastRefreshedAt: null,
-        lastError: null
+        lastError: null,
+        ...(record.serviceSettings ? { settings: record.serviceSettings } : {})
       },
       encryptedCredential: Buffer.from(record.sealedCredential!, "base64")
     };
@@ -912,7 +1322,103 @@ export const agentVaultOauthServiceFactory = ({
     });
   };
 
-  // What a variable write refuses with is worded for the user, so a dashboard sign-in shows it as its failure.
+  /**
+   * Writes an authorized sign-in started for a saved service into it. The caller must still be allowed to edit
+   * services, and the service must still sign in itself with the provider, client and server the sign-in started with
+   * (checked on the locked row), or the tokens could belong to one an edit has since replaced. Nothing here calls the
+   * provider.
+   */
+  const writeServiceSignIn = async (
+    record: TAgentVaultOauthAuthorization,
+    ctx: TCompleteAuthorizationDTO["ctx"]
+  ): Promise<TOauthServiceConnected> => {
+    const serviceId = record.serviceId!;
+    const { permission } = await accessBundlePermissionService.getAccessBundlePermission({
+      actor: ctx,
+      projectId: record.projectId
+    });
+    if (
+      permission.cannot({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      })
+    ) {
+      throw new ForbiddenRequestError({
+        message: "You can no longer edit services in this project, so this sign-in wasn't saved."
+      });
+    }
+
+    return agentVaultServiceDAL.transaction(async (tx) => {
+      const locked = await agentVaultServiceDAL.lockByIdInProject({ id: serviceId, projectId: record.projectId }, tx);
+      if (!locked) {
+        throw new NotFoundError({
+          message: `Service with ID '${serviceId}' not found. It may have been deleted after this sign-in started.`
+        });
+      }
+      if (!isOwnServiceOauth(locked)) {
+        throw new ConflictError({
+          message:
+            "The service's credential changed after this sign-in started, and it no longer signs in to OAuth itself, so the tokens weren't saved."
+        });
+      }
+      const notConnected = isServiceOauthNotConnected(locked);
+      const stored = locked.credentialConfig as
+        | TAgentVaultOauthServiceConfig
+        | TAgentVaultOauthServiceNotConnectedConfig;
+      const previous = notConnected ? null : (stored as TAgentVaultOauthServiceConfig);
+      // Already written, and a refresh may have replaced the tokens since: writing this sign-in's again would put back
+      // a refresh token the provider has already rotated away.
+      if (previous?.authorizationId === record.id) {
+        return {
+          serviceId: locked.id,
+          name: locked.name,
+          method:
+            previous.authorizationMethod === AgentVaultOauthVariableConnectMethod.Reconnect
+              ? AgentVaultOauthVariableConnectMethod.Reconnect
+              : AgentVaultOauthVariableConnectMethod.SignIn,
+          issuer: previous.issuer,
+          scopes: previous.grantedScopes
+        };
+      }
+      const settings = serviceOauthSettingsOf(stored);
+      if (oauthServiceSignInFingerprintOf(settings, locked) !== record.serviceSettingsFingerprint) {
+        throw new ConflictError({ message: AGENT_VAULT_OAUTH_SERVICE_CHANGED_MESSAGE });
+      }
+      const { config, encryptedCredential } = buildCredentialFromAuthorization(record, {
+        previousRequiredScopes: previous?.issuer === record.issuer ? previous.requiredScopes : []
+      });
+      const method = previous
+        ? AgentVaultOauthVariableConnectMethod.Reconnect
+        : AgentVaultOauthVariableConnectMethod.SignIn;
+      const credentialConfig: TAgentVaultOauthServiceConfig = {
+        ...config,
+        settings,
+        authorizationId: record.id,
+        authorizationMethod: method
+      };
+      await agentVaultServiceDAL.updateById(locked.id, { credentialConfig, encryptedCredential }, tx);
+      return {
+        serviceId: locked.id,
+        name: locked.name,
+        method,
+        issuer: credentialConfig.issuer,
+        scopes: credentialConfig.grantedScopes
+      };
+    });
+  };
+
+  type TSignInWritten = { variableConnected?: TOauthVariableConnected; serviceConnected?: TOauthServiceConnected };
+
+  const writeSignIn = async (
+    record: TAgentVaultOauthAuthorization,
+    ctx: TCompleteAuthorizationDTO["ctx"]
+  ): Promise<TSignInWritten> =>
+    record.variableId
+      ? { variableConnected: await writeVariableSignIn(record, ctx) }
+      : { serviceConnected: await writeServiceSignIn(record, ctx) };
+
+  // What a variable or service write refuses with is worded for the user, so a dashboard sign-in shows it as its
+  // failure.
   const isVariableWriteRefusal = (error: unknown) =>
     error instanceof NotFoundError ||
     error instanceof ConflictError ||
@@ -969,10 +1475,7 @@ export const agentVaultOauthServiceFactory = ({
     iss,
     error,
     errorDescription
-  }: TCompleteAuthorizationDTO): Promise<{
-    authorization: TAgentVaultOauthAuthorizationView;
-    variableConnected?: TOauthVariableConnected;
-  }> => {
+  }: TCompleteAuthorizationDTO): Promise<{ authorization: TAgentVaultOauthAuthorizationView } & TSignInWritten> => {
     const initial = await loadOwnAuthorization(authorizationId, ctx, projectId);
     if (!isSameState(initial.state, state)) {
       throw new BadRequestError({
@@ -997,21 +1500,21 @@ export const agentVaultOauthServiceFactory = ({
       const record = await loadOwnAuthorization(authorizationId, ctx, projectId);
       if (!isCompletable(record)) return { authorization: toView(record) };
 
-      let variableConnected: TOauthVariableConnected | undefined;
+      let written: TSignInWritten = {};
       if (record.status === AgentVaultOauthAuthorizationStatus.Pending) {
         const exchanged = await exchangeCallback(record, { state, code, iss, error, errorDescription });
         if (!exchanged.ok) {
           failRecord(record, exchanged.message);
         } else {
           await applyExchange(record, exchanged);
-          if (record.variableId) await keepUnwrittenVariableSignIn(record);
+          if (isWrittenOnCompletion(record)) await keepUnwrittenVariableSignIn(record);
         }
       }
-      // A variable's sign-in goes straight into the variable. This route answers 200 either way, so a refusal is
-      // the authorization's failure, which the callback page shows.
-      if (record.variableId && record.status === AgentVaultOauthAuthorizationStatus.Authorized) {
+      // A variable's sign-in, or one started for a saved service, goes straight into it. This route answers 200 either
+      // way, so a refusal is the authorization's failure, which the callback page shows.
+      if (isWrittenOnCompletion(record) && record.status === AgentVaultOauthAuthorizationStatus.Authorized) {
         try {
-          variableConnected = await writeVariableSignIn(record, ctx);
+          written = await writeSignIn(record, ctx);
           settleVariableRecord(record);
         } catch (err) {
           if (!isVariableWriteRefusal(err)) throw err;
@@ -1020,38 +1523,37 @@ export const agentVaultOauthServiceFactory = ({
       }
 
       await saveAuthorization(record);
-      return { authorization: toView(record), ...(variableConnected ? { variableConnected } : {}) };
+      return { authorization: toView(record), ...written };
     } finally {
       await keyStore.deleteItem(lockKey);
     }
   };
 
-  // The variable's own routes, for an API caller whose callback forwards the provider's redirect. Unlike the
-  // dashboard's route, a refusal is an error status, and the state names the authorization.
-  const completeVariableAuthorization = async ({
-    projectId,
-    ctx,
-    variableId,
-    state,
-    code,
-    iss,
-    error,
-    errorDescription
-  }: TCompleteVariableAuthorizationDTO): Promise<{ variableConnected: TOauthVariableConnected | null }> => {
+  /**
+   * For an API caller whose callback forwards the provider's redirect, on the routes of the variable or service the
+   * sign-in is for. Unlike the dashboard's route, a refusal is an error status, and the state names the authorization.
+   * `null` when the sign-in was already written by an earlier completion.
+   */
+  const completeSignInFor = async (
+    {
+      projectId,
+      ctx,
+      state,
+      code,
+      iss,
+      error,
+      errorDescription
+    }: Pick<TCompleteAuthorizationDTO, "projectId" | "ctx" | "state" | "code" | "iss" | "error" | "errorDescription">,
+    { assertFor, noun }: { assertFor: (record: TAgentVaultOauthAuthorization) => void; noun: "variable" | "service" }
+  ): Promise<TSignInWritten | null> => {
     const [authorizationId] = state.split(".");
-    const loadForVariable = async () => {
+    const loadFor = async () => {
       const stored = await loadAuthorization(authorizationId);
       if (!stored || !isOwnRecord(stored.record, ctx, projectId)) {
         throw new NotFoundError({ message: VARIABLE_SIGN_IN_NOT_FOUND_MESSAGE });
       }
       const { record } = stored;
-      if (record.variableId?.toLowerCase() !== variableId.toLowerCase()) {
-        throw new BadRequestError({
-          message: record.variableId
-            ? "This sign-in was started for a different variable. Send it to the variable it was started for."
-            : "This sign-in was started for a service, not a variable. Start a new sign-in for the variable."
-        });
-      }
+      assertFor(record);
       if (!isSameState(record.state, state)) {
         throw new BadRequestError({
           message: "The sign-in response doesn't belong to this sign-in. Start a new sign-in."
@@ -1059,29 +1561,26 @@ export const agentVaultOauthServiceFactory = ({
       }
       return record;
     };
-    // An authorized record was written into the variable already, so completing it again changes nothing.
+    // An authorized record was written already, so completing it again changes nothing.
     const settled = (record: TAgentVaultOauthAuthorization) => {
-      if (isUnwrittenVariableSignIn(record)) return null;
-      if (record.status === AgentVaultOauthAuthorizationStatus.Authorized) return { variableConnected: null };
+      if (isUnwrittenVariableSignIn(record)) return false;
+      if (record.status === AgentVaultOauthAuthorizationStatus.Authorized) return true;
       if (record.status === AgentVaultOauthAuthorizationStatus.Failed) throw failedCompletionError(record);
-      return null;
+      return false;
     };
 
-    const initial = await loadForVariable();
-    const initiallySettled = settled(initial);
-    if (initiallySettled) return initiallySettled;
+    if (settled(await loadFor())) return null;
 
     const lockKey = KeyStorePrefixes.AgentVaultOauthAuthorizationCompleteLock(authorizationId);
     if (!(await keyStore.setItemWithExpiryNX(lockKey, COMPLETE_LOCK_TTL_SECONDS, "1"))) {
       throw new ConflictError({
-        message: "This sign-in is already being completed. Wait a moment, then check the variable's status."
+        message: `This sign-in is already being completed. Wait a moment, then check the ${noun}'s status.`
       });
     }
 
     try {
-      const record = await loadForVariable();
-      const alreadySettled = settled(record);
-      if (alreadySettled) return alreadySettled;
+      const record = await loadFor();
+      if (settled(record)) return null;
 
       if (!isUnwrittenVariableSignIn(record)) {
         const exchanged = await exchangeCallback(record, { state, code, iss, error, errorDescription });
@@ -1093,9 +1592,9 @@ export const agentVaultOauthServiceFactory = ({
         await applyExchange(record, exchanged);
         await keepUnwrittenVariableSignIn(record);
       }
-      let variableConnected: TOauthVariableConnected;
+      let written: TSignInWritten;
       try {
-        variableConnected = await writeVariableSignIn(record, ctx);
+        written = await writeSignIn(record, ctx);
       } catch (err) {
         if (isVariableWriteRefusal(err)) {
           failRecord(record, (err as Error).message, errorStatusOf(err));
@@ -1105,248 +1604,71 @@ export const agentVaultOauthServiceFactory = ({
       }
       settleVariableRecord(record);
       await saveAuthorization(record);
-      return { variableConnected };
+      return written;
     } finally {
       await keyStore.deleteItem(lockKey);
     }
   };
 
-  // Who a variable sign-in belongs to. A machine identity can start one: the link is for an end user, who signs in
-  // through the identity's own callback.
-  const authorizationActorOf = (ctx: TStartVariableAuthorizationDTO["ctx"]): TAgentVaultOauthAuthorizationActor => {
-    const { principal } = ctx;
-    if (principal.type !== ActorType.USER && principal.type !== ActorType.IDENTITY) {
-      throw new BadRequestError({ message: "Only a user or a machine identity can start a sign-in." });
-    }
-    return { type: principal.type, id: principal.id };
+  const completeVariableAuthorization = async ({
+    variableId,
+    ...dto
+  }: TCompleteVariableAuthorizationDTO): Promise<{ variableConnected: TOauthVariableConnected | null }> => {
+    const written = await completeSignInFor(dto, {
+      noun: "variable",
+      assertFor: (record) => {
+        if (record.variableId?.toLowerCase() !== variableId.toLowerCase()) {
+          throw new BadRequestError({
+            message: record.variableId
+              ? "This sign-in was started for a different variable. Send it to the variable it was started for."
+              : "This sign-in was started for a service, not a variable. Start a new sign-in for the variable."
+          });
+        }
+      }
+    });
+    return { variableConnected: written?.variableConnected ?? null };
   };
 
-  /**
-   * Everything a variable sign-in needs before its variable is saved with it: the provider's endpoints (from the
-   * variable, or from discovery), a client, and the scopes to ask for. Endpoints discovery only guessed, or found under
-   * another issuer, are never sent anything: no registration and no authorize URL. They come back as `prefill` for
-   * someone to check and save on the variable. Network calls only; nothing is written.
-   */
-  const prepareVariableSignIn = async ({
-    projectId,
-    ctx,
-    settings,
-    connection,
-    encryptedValue,
-    disconnects,
-    clientSecret: requestedClientSecret
-  }: {
-    projectId: string;
-    ctx: TStartVariableAuthorizationDTO["ctx"];
-    settings: TAgentVaultOauthVariableSettings;
-    connection: TAgentVaultOauthVariableConnection | null;
-    encryptedValue: Buffer | null;
-    disconnects?: number;
-    clientSecret?: string;
-  }): Promise<TVariableSignInStart> => {
-    const actor = authorizationActorOf(ctx);
-    if (actor.type === ActorType.IDENTITY && !settings.redirectUri) {
-      throw new BadRequestError({
-        message:
-          "A machine identity's sign-in finishes at its own callback, so set 'oauth.redirectUri' on the variable before signing in.",
-        details: { field: "oauth.redirectUri" }
-      });
-    }
-    const callbackUri = settings.redirectUri ?? redirectUri();
-    const notReady = (outcome: Partial<TVariableSignInStart>): TVariableSignInStart => ({
-      registrationRequired: false,
-      manualSetupRequired: false,
-      prefill: null,
-      redirectUri: callbackUri,
-      prepared: null,
-      ...outcome
-    });
-
-    if (requestedClientSecret && !settings.clientId) {
-      throw new BadRequestError({
-        message:
-          "This variable registers a new client at each sign-in, so it takes no client secret. Set 'clientId' on the variable to sign in with your own OAuth app.",
-        details: { field: "clientSecret" }
-      });
-    }
-    // A reconnect keeps the secret stored with the tokens it replaces. A change of client disconnects the variable,
-    // which deletes that secret, so a stored one always belongs to the variable's current client.
-    const clientSecret =
-      requestedClientSecret ??
-      (settings.clientId && encryptedValue
-        ? (await open<TAgentVaultOauthSecret>(projectId, encryptedValue)).clientSecret
-        : undefined);
-
-    const manual = isManualOauthVariable(settings);
-    // Only names the host in messages when the variable is set up by hand.
-    const serverUrl = settings.serverUrl ?? settings.authorizationEndpoint!;
-    let provider: Pick<
-      TOauthDiscovery,
-      | "issuer"
-      | "issParameterSupported"
-      | "authorizationEndpoint"
-      | "tokenEndpoint"
-      | "registrationEndpoint"
-      | "scopes"
-      | "tokenEndpointAuthMethodsSupported"
-      | "grantTypesSupported"
-      | "compatibility"
-    > & { resource: string | null };
-    if (manual) {
-      provider = {
-        issuer: oauthVariableIssuerOf(settings)!,
-        issParameterSupported: false,
-        authorizationEndpoint: settings.authorizationEndpoint!,
-        tokenEndpoint: settings.tokenEndpoint!,
-        registrationEndpoint: null,
-        resource: settings.resource,
-        scopes: [],
-        tokenEndpointAuthMethodsSupported: null,
-        grantTypesSupported: null,
-        compatibility: []
-      };
-    } else {
-      const discovery = await discoverOauthServer(http, serverUrl, undefined, {
-        allowIssuerMismatch: true,
-        issuerFromServerPath: true
-      });
-      if (discovery.endpointsGuessed || discovery.issuerMismatch) {
-        return notReady({
-          manualSetupRequired: true,
-          prefill: {
-            authorizationEndpoint: discovery.authorizationEndpoint,
-            tokenEndpoint: discovery.tokenEndpoint,
-            issuer: discovery.issuerMismatch ? discovery.issuerMismatch.advertisedIssuer : discovery.issuer,
-            scopes: discovery.scopes
-          }
-        });
-      }
-      provider = discovery;
-    }
-
-    const scopes = settings.scopes.length ? settings.scopes : provider.scopes;
-    // A discovered server that lists no scopes gets a sign-in without a scope parameter, as a service's own does.
-    if (!scopes.length && manual) {
-      throw new BadRequestError({
-        message: `'${describeServer(serverUrl)}' doesn't list the scopes a sign-in can ask for. Add at least one scope to the variable's settings.`,
-        details: { field: "oauth.scopes" }
-      });
-    }
-    // Scopes a service reported missing are asked for again, at the issuer they were reported for.
-    const requestedScopes = [
-      ...new Set([
-        ...scopes,
-        ...(connection && connection.issuer === provider.issuer ? connection.requiredScopes : []),
-        ...(provider.scopes.includes(OFFLINE_ACCESS_SCOPE) ? [OFFLINE_ACCESS_SCOPE] : [])
-      ])
-    ];
-
-    let client: TOauthClient;
-    let registration: AgentVaultOauthRegistration;
-    const compatibility = [...provider.compatibility];
-    if (settings.clientId) {
-      const method = settings.tokenEndpointAuthMethod;
-      if (method && method !== AgentVaultOauthClientAuthMethod.None && !clientSecret) {
-        throw new BadRequestError({
-          message: `The variable's 'tokenEndpointAuthMethod' is '${method}', which needs your OAuth app's client secret. Send 'clientSecret' to start the sign-in.`,
-          details: { field: "clientSecret" }
-        });
-      }
-      // Dropped silently, the provider would answer with "invalid client", which reads like a wrong secret.
-      if (method === AgentVaultOauthClientAuthMethod.None && requestedClientSecret) {
-        throw new BadRequestError({
-          message:
-            "The variable's 'tokenEndpointAuthMethod' is 'none', so its OAuth app has no client secret. Leave 'clientSecret' out, or change the method.",
-          details: { field: "clientSecret" }
-        });
-      }
-      client = method
-        ? {
-            clientId: settings.clientId,
-            ...(method === AgentVaultOauthClientAuthMethod.None ? {} : { clientSecret }),
-            tokenEndpointAuthMethod: method
-          }
-        : manualOauthClient({
-            clientId: settings.clientId,
-            clientSecret,
-            tokenEndpointAuthMethodsSupported: provider.tokenEndpointAuthMethodsSupported
+  const completeServiceAuthorization = async ({
+    serviceId,
+    ...dto
+  }: TCompleteServiceAuthorizationDTO): Promise<{ serviceConnected: TOauthServiceConnected | null }> => {
+    const written = await completeSignInFor(dto, {
+      noun: "service",
+      assertFor: (record) => {
+        if (!record.serviceWrite || record.serviceId?.toLowerCase() !== serviceId.toLowerCase()) {
+          throw new BadRequestError({
+            message: record.serviceWrite
+              ? "This sign-in was started for a different service. Send it to the service it was started for."
+              : "This sign-in wasn't started for this service. Start one with the service's own sign-in route."
           });
-      registration = AgentVaultOauthRegistration.Manual;
-    } else {
-      if (!provider.registrationEndpoint) return notReady({ registrationRequired: true });
-      const clientName = settings.clientName ?? (await projectDAL.findById(projectId))?.name ?? undefined;
-      try {
-        const registered = await registerOauthClient({
-          http,
-          serverUrl,
-          registrationEndpoint: provider.registrationEndpoint,
-          redirectUri: callbackUri,
-          grantTypesSupported: provider.grantTypesSupported,
-          tokenEndpointAuthMethodsSupported: provider.tokenEndpointAuthMethodsSupported,
-          clientName
-        });
-        client = registered.client;
-        compatibility.push(...registered.compatibility);
-        registration = AgentVaultOauthRegistration.Dynamic;
-      } catch (error) {
-        if (!(error instanceof OauthRegistrationError)) throw error;
-        logger.warn(
-          `agentVaultOauth: client registration failed [projectId=${projectId}] [server=${describeServer(serverUrl)}] [error=${error.message}]`
-        );
-        if (error.status === null || error.status === 429 || error.status >= 500) {
-          throw oauthSetupError(serverUrl, `${error.message} Try again in a few minutes.`);
         }
-        return notReady({ registrationRequired: true });
-      }
-    }
-
-    const id = crypto.randomUUID();
-    const state = generateState(id);
-    const { codeVerifier, codeChallenge } = generatePkce();
-    const sealedPending = await seal(projectId, { codeVerifier, clientSecret: client.clientSecret });
-    const record: TPreparedVariableSignIn["record"] = {
-      id,
-      projectId,
-      serviceId: null,
-      variableSettingsFingerprint: oauthVariableSettingsFingerprintOf(settings, disconnects),
-      actor,
-      ...(actor.type === ActorType.USER ? { actorUserId: actor.id } : {}),
-      serverUrl,
-      state,
-      redirectUri: callbackUri,
-      status: AgentVaultOauthAuthorizationStatus.Pending,
-      error: null,
-      issuer: provider.issuer,
-      issParameterSupported: provider.issParameterSupported,
-      ...(manual && !settings.issuer ? { issuerOriginOnly: true } : {}),
-      authorizationEndpoint: provider.authorizationEndpoint,
-      tokenEndpoint: provider.tokenEndpoint,
-      resource: provider.resource,
-      clientId: client.clientId,
-      registration,
-      tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
-      compatibility: [...new Set(compatibility)],
-      requestedScopes,
-      grantedScopes: [],
-      expiresAt: null,
-      accessTokenHash: null,
-      sealedPending: sealedPending.toString("base64"),
-      sealedCredential: null
-    };
-    return notReady({
-      prepared: {
-        record,
-        authorizeUrl: buildAuthorizeUrl({
-          authorizationEndpoint: record.authorizationEndpoint,
-          clientId: client.clientId,
-          redirectUri: callbackUri,
-          codeChallenge,
-          state,
-          resource: record.resource,
-          scopes: requestedScopes
-        })
       }
     });
+    return { serviceConnected: written?.serviceConnected ?? null };
+  };
+
+  // A variable's sign-in records the variable's settings, so tokens for settings an edit has since changed are never
+  // written into it.
+  const prepareVariableSignIn = async ({
+    disconnects,
+    ...dto
+  }: Omit<Parameters<typeof prepareSignIn>[0], "subject" | "connection" | "callbackOverride"> & {
+    connection: TAgentVaultOauthVariableConnection | null;
+    disconnects?: number;
+  }): Promise<TVariableSignInStart> => {
+    const start = await prepareSignIn({ ...dto, subject: VARIABLE_SIGN_IN });
+    if (!start.prepared) return start;
+    return {
+      ...start,
+      prepared: {
+        ...start.prepared,
+        record: {
+          ...start.prepared.record,
+          variableSettingsFingerprint: oauthVariableSettingsFingerprintOf(dto.settings, disconnects)
+        }
+      }
+    };
   };
 
   const saveVariableSignIn = async ({ record, authorizeUrl }: TPreparedVariableSignIn, variableId: string) => {
@@ -1405,6 +1727,175 @@ export const agentVaultOauthServiceFactory = ({
     return { ...start, authorization: prepared ? await saveVariableSignIn(prepared, variable.id) : null };
   };
 
+  const assertCanEditServices = async (ctx: TStartServiceAuthorizationDTO["ctx"], projectId: string) => {
+    const { permission } = await accessBundlePermissionService.getAccessBundlePermission({ actor: ctx, projectId });
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
+  };
+
+  // What a service's own sign-in can reuse from what it stores: the tokens' issuer and the scopes a service reported
+  // missing, and the client secret, sealed with the tokens or alone before any sign-in. The secret only while the
+  // client is the one it belongs to.
+  const storedServiceSignIn = (
+    service: Pick<
+      TAgentVaultServices,
+      "credentialType" | "credentialConfig" | "memberProvidedFields" | "encryptedCredential"
+    >,
+    settings: TAgentVaultOauthServiceSettings
+  ) => {
+    if (!isOwnServiceOauth(service)) return { connection: null, encryptedValue: null };
+    const stored = service.credentialConfig as
+      | TAgentVaultOauthServiceConfig
+      | TAgentVaultOauthServiceNotConnectedConfig;
+    return {
+      connection: isServiceOauthNotConnected(service) ? null : (stored as TAgentVaultOauthServiceConfig),
+      encryptedValue: isOauthVariableClientChanged(serviceOauthSettingsOf(stored), settings)
+        ? null
+        : (service.encryptedCredential ?? null)
+    };
+  };
+
+  /**
+   * The dashboard's sign-in for a service's own OAuth, started from the settings in its form, before or after the
+   * service is saved. A save then claims it with `authorizationId` and keeps the settings it was started with. It always
+   * finishes on Infisical's callback page, whatever redirect URI the settings name for API sign-ins.
+   */
+  const createServiceSettingsAuthorization = async ({
+    projectId,
+    ctx,
+    serverUrl,
+    serviceId,
+    clientSecret,
+    serviceType,
+    settings
+  }: Omit<TCreateAuthorizationDTO, "serviceType" | "settings"> & {
+    serviceType: AgentVaultServiceType;
+    settings: TAgentVaultOauthServiceSettings;
+  }) => {
+    await assertCanEditServices(ctx, projectId);
+    if (ctx.principal.type !== ActorType.USER) {
+      throw new BadRequestError({
+        message: "Only a user can authorize an OAuth connection, since it needs a browser."
+      });
+    }
+    if (serviceType !== AgentVaultServiceType.Http && serviceType !== AgentVaultServiceType.Mcp) {
+      throw new BadRequestError({ message: "Only HTTP and MCP services sign in to OAuth." });
+    }
+    if (serviceType === AgentVaultServiceType.Mcp && !serverUrl) {
+      throw new BadRequestError({ message: "Send the MCP service's 'serverUrl'.", details: { field: "serverUrl" } });
+    }
+    if (serviceType === AgentVaultServiceType.Http && serverUrl) {
+      throw new BadRequestError({
+        message:
+          "An HTTP service has no server URL. Send the URL to discover its OAuth provider from as 'settings.serverUrl'.",
+        details: { field: "serverUrl" }
+      });
+    }
+    const target = { type: serviceType, config: serverUrl ? { serverUrl } : {} };
+    const problem = describeServiceOauthSettingsProblem(settings, target);
+    if (problem) {
+      throw new BadRequestError({ message: problem.message, details: { field: `settings.${problem.field}` } });
+    }
+
+    let stored: ReturnType<typeof storedServiceSignIn> = { connection: null, encryptedValue: null };
+    if (serviceId) {
+      const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
+      if (!service) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
+      if (service.type !== serviceType) {
+        throw new BadRequestError({
+          message: `The service '${service.name}' is a ${service.type.toUpperCase()} service, not ${serviceType.toUpperCase()}. Reload it and authorize again.`
+        });
+      }
+      stored = storedServiceSignIn(service, settings);
+    }
+
+    const { prepared, ...start } = await prepareSignIn({
+      projectId,
+      ctx,
+      settings: signInSettingsForService(settings, target),
+      connection: stored.connection,
+      encryptedValue: stored.encryptedValue,
+      clientSecret,
+      subject: SERVICE_SIGN_IN,
+      callbackOverride: redirectUri()
+    });
+    if (!prepared) return { ...start, authorization: null };
+    const record: TAgentVaultOauthAuthorization = {
+      ...prepared.record,
+      serviceId: serviceId ?? null,
+      serviceType,
+      serviceSettings: settings,
+      serverUrl: serverUrl ?? prepared.record.serverUrl
+    };
+    await saveAuthorization(record);
+    return { ...start, authorization: { id: record.id, authorizeUrl: prepared.authorizeUrl } };
+  };
+
+  /**
+   * A sign-in link for a saved service's own OAuth, with the settings it was saved with, for a user of the caller's own
+   * app who never sees Infisical, or for a dashboard user. It completes on the service's own route, or on Infisical's
+   * callback page when the settings name no redirect URI, and is written into the service then.
+   */
+  const startServiceAuthorization = async ({
+    projectId,
+    ctx,
+    serviceId,
+    clientSecret
+  }: TStartServiceAuthorizationDTO) => {
+    await assertCanEditServices(ctx, projectId);
+    const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
+    if (!service) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
+    if (service.credentialType !== AgentVaultCredentialType.OAuth) {
+      throw new BadRequestError({
+        message: `The service '${service.name}' doesn't use an OAuth credential. Set its credential to OAuth first.`
+      });
+    }
+    if (isMemberProvidedOauth(service)) {
+      throw new BadRequestError({
+        message: `The service '${service.name}' leaves its OAuth sign-in to each member, so each member connects their own account instead.`
+      });
+    }
+    if (isVariableOauth(service)) {
+      throw new BadRequestError({
+        message: `The service '${service.name}' uses an OAuth variable's sign-in. Sign the variable in instead, or give the service its own OAuth settings.`
+      });
+    }
+    const settings = serviceOauthSettingsOf(
+      service.credentialConfig as TAgentVaultOauthServiceConfig | TAgentVaultOauthServiceNotConnectedConfig
+    );
+    const stored = storedServiceSignIn(service, settings);
+    const { prepared, ...start } = await prepareSignIn({
+      projectId,
+      ctx,
+      settings: signInSettingsForService(settings, service),
+      connection: stored.connection,
+      encryptedValue: stored.encryptedValue,
+      clientSecret,
+      subject: SERVICE_SIGN_IN
+    });
+    if (!prepared) return { ...start, authorization: null };
+    const record: TAgentVaultOauthAuthorization = {
+      ...prepared.record,
+      serviceId: service.id,
+      serviceType: service.type as AgentVaultServiceType,
+      serviceSettings: settings,
+      serviceWrite: true,
+      serviceSettingsFingerprint: oauthServiceSignInFingerprintOf(settings, service),
+      serverUrl: getServiceServerUrl(service.config) ?? prepared.record.serverUrl
+    };
+    await saveAuthorization(record);
+    return {
+      ...start,
+      authorization: {
+        id: record.id,
+        authorizeUrl: prepared.authorizeUrl,
+        expiresAt: new Date(Date.now() + AGENT_VAULT_OAUTH_AUTHORIZATION_TTL_SECONDS * 1000).toISOString()
+      }
+    };
+  };
+
   const getAuthorization = async ({ ctx, projectId, authorizationId }: TGetAuthorizationDTO) => ({
     authorization: toView(await loadOwnAuthorization(authorizationId, ctx, projectId))
   });
@@ -1423,6 +1914,13 @@ export const agentVaultOauthServiceFactory = ({
           "This authorization signs in an OAuth variable, so it can't be used for a service. Authorize the service again."
       });
     }
+    // So is one started on a saved service's own sign-in route.
+    if (record.serviceWrite) {
+      throw new BadRequestError({
+        message:
+          "This sign-in is saved to its service when it finishes, so it can't be sent with a save. Finish it, then reload the service."
+      });
+    }
     // A member's sign-in only ever becomes their own personal value, and an admin's only the service's credential.
     if (!anyIntent && Boolean(record.personal) !== Boolean(personal)) {
       throw new BadRequestError({
@@ -1431,7 +1929,7 @@ export const agentVaultOauthServiceFactory = ({
           : "This authorization connects your own account, so it can't set the service's credential. Authorize the service again."
       });
     }
-    assertAuthorizationServerUrl(record.serverUrl, serverUrl);
+    assertAuthorizationFitsService(record, serverUrl);
     if (record.serviceId && record.serviceId.toLowerCase() !== serviceId?.toLowerCase()) {
       throw new BadRequestError({
         message: serviceId
@@ -1492,56 +1990,59 @@ export const agentVaultOauthServiceFactory = ({
     return secret.accessToken;
   };
 
-  const serviceTokenHolder = (serviceId: string): TOauthTokenHolder => ({
-    lockKey: KeyStorePrefixes.AgentVaultOauthRefreshLock(serviceId),
-    logLabel: `serviceId=${serviceId}`,
-    deadLoginMessage: (reason) => `This service's login is no longer accepted (${reason}). Reauthorize this service.`,
-    reauthorizeStep: () => "Reauthorize this service.",
-    load: async () => {
-      const service = await agentVaultServiceDAL.findByIdPrimary(serviceId);
-      // A session's own service is written only through its DAL, by the inline holder.
-      if (
-        !service ||
-        service.sessionId ||
-        service.credentialType !== AgentVaultCredentialType.OAuth ||
-        !service.encryptedCredential ||
-        isMemberProvidedOauth(service)
-      ) {
-        return undefined;
-      }
-      return {
-        rowId: service.id,
-        config: service.credentialConfig as TAgentVaultOauthConfig,
-        encryptedCredential: service.encryptedCredential,
-        hostPattern: service.hostPattern ?? null,
-        serverUrl: getServiceServerUrl(service.config)
-      };
-    },
-    swap: async ({ from, secret, patch, keepAdditionalScopesStatus }) => {
-      const row = await agentVaultServiceDAL.compareAndSwapCredential({
-        id: from.rowId,
-        expectedEncryptedCredential: from.encryptedCredential,
-        encryptedCredential: secret,
-        credentialConfigPatch: patch,
-        keepAdditionalScopesStatus
-      });
-      return row
-        ? {
-            rowId: row.id,
-            config: row.credentialConfig as TAgentVaultOauthConfig,
-            hostPattern: row.hostPattern ?? null,
-            serverUrl: getServiceServerUrl(row.config)
-          }
-        : undefined;
-    },
-    addRequiredScopes: ({ from, rejectedTokenHash, requiredScopes }) =>
-      agentVaultServiceDAL.addRequiredScopes({
-        id: from.rowId,
-        expectedEncryptedCredential: from.encryptedCredential,
-        rejectedTokenHash,
-        requiredScopes
-      })
-  });
+  const serviceTokenHolder = (serviceId: string): TOauthTokenHolder => {
+    let notSignedIn = false;
+    return {
+      lockKey: KeyStorePrefixes.AgentVaultOauthRefreshLock(serviceId),
+      logLabel: `serviceId=${serviceId}`,
+      deadLoginMessage: (reason) => `This service's login is no longer accepted (${reason}). Reauthorize this service.`,
+      reauthorizeStep: () => "Reauthorize this service.",
+      notFoundMessage: () => (notSignedIn ? "This service isn't signed in to OAuth yet. Sign it in." : undefined),
+      load: async () => {
+        notSignedIn = false;
+        const service = await agentVaultServiceDAL.findByIdPrimary(serviceId);
+        // A session's own service is written only through its DAL, by the inline holder.
+        if (!service || service.sessionId || !isOwnServiceOauth(service)) return undefined;
+        // Its sealed credential, if any, is only the client secret until a sign-in or import.
+        if (isServiceOauthNotConnected(service)) {
+          notSignedIn = true;
+          return undefined;
+        }
+        if (!service.encryptedCredential) return undefined;
+        return {
+          rowId: service.id,
+          config: service.credentialConfig as TAgentVaultOauthConfig,
+          encryptedCredential: service.encryptedCredential,
+          hostPattern: service.hostPattern ?? null,
+          serverUrl: getServiceServerUrl(service.config)
+        };
+      },
+      swap: async ({ from, secret, patch, keepAdditionalScopesStatus }) => {
+        const row = await agentVaultServiceDAL.compareAndSwapCredential({
+          id: from.rowId,
+          expectedEncryptedCredential: from.encryptedCredential,
+          encryptedCredential: secret,
+          credentialConfigPatch: patch,
+          keepAdditionalScopesStatus
+        });
+        return row
+          ? {
+              rowId: row.id,
+              config: row.credentialConfig as TAgentVaultOauthConfig,
+              hostPattern: row.hostPattern ?? null,
+              serverUrl: getServiceServerUrl(row.config)
+            }
+          : undefined;
+      },
+      addRequiredScopes: ({ from, rejectedTokenHash, requiredScopes }) =>
+        agentVaultServiceDAL.addRequiredScopes({
+          id: from.rowId,
+          expectedEncryptedCredential: from.encryptedCredential,
+          rejectedTokenHash,
+          requiredScopes
+        })
+    };
+  };
 
   // The owner's row is re-read by service and owner on every load, since a reconnect replaces it; a swap against the
   // replaced row's id then matches nothing and the reconnect's tokens stand.
@@ -1762,7 +2263,7 @@ export const agentVaultOauthServiceFactory = ({
     return new NotFoundError({
       message: owner
         ? `No connected account was found for the service with ID '${serviceId}'. Connect your account again.`
-        : `OAuth service with ID '${serviceId}' not found`
+        : (holder.notFoundMessage?.() ?? `OAuth service with ID '${serviceId}' not found`)
     });
   };
 
@@ -2053,15 +2554,64 @@ export const agentVaultOauthServiceFactory = ({
   // the save rather than every member's sign-in, and the client every member signs in with is settled here. Nothing
   // is kept: each member's sign-in registers its own client, as an admin's reauthorization does. A guessed /register
   // is tried once here, and the client it creates is left unused.
-  const prepareMemberOauth = async ({
-    serverUrl,
-    clientId,
+  // An HTTP service's members sign in with its settings, so they are checked once here, as an MCP service's server is.
+  const prepareMemberOauthFromSettings = async ({
+    settings,
+    target,
     clientSecret
   }: {
-    serverUrl: string;
-    clientId?: string | null;
+    settings: TAgentVaultOauthServiceSettings;
+    target: { type: AgentVaultServiceType; config: unknown };
     clientSecret?: string;
   }): Promise<{ config: TAgentVaultOauthMemberConfig; clientSecret?: string }> => {
+    const { clientId } = settings;
+    if (clientSecret && !clientId) {
+      throw new BadRequestError({ message: OAUTH_CLIENT_SECRET_NEEDS_ID_MESSAGE, details: { oauthSetup: true } });
+    }
+    const signIn = signInSettingsForService(settings, target);
+    const server = signIn.serverUrl ?? signIn.authorizationEndpoint!;
+    const memberConfigOf = (issuer: string): TAgentVaultOauthMemberConfig => ({
+      type: AgentVaultCredentialType.OAuth,
+      serverUrl: getServiceServerUrl(target.config),
+      issuer,
+      registration: clientId ? AgentVaultOauthRegistration.Manual : AgentVaultOauthRegistration.Dynamic,
+      clientId: clientId ?? null,
+      settings
+    });
+    const ownAppNeeded = (problem: string) =>
+      oauthSetupError(
+        server,
+        `${problem} Enter the client ID (and secret, if it has one) of your own OAuth app, which every member then signs in with.`,
+        { registrationRequired: true }
+      );
+
+    if (isManualOauthVariable(signIn)) {
+      if (!clientId) throw ownAppNeeded("a provider set up by hand gives Infisical no way to register a client.");
+      return { config: memberConfigOf(oauthVariableIssuerOf(signIn)!), clientSecret };
+    }
+    const discovery = await discoverOauthServer(http, server, undefined, {
+      allowIssuerMismatch: true,
+      issuerFromServerPath: true
+    });
+    if (discovery.endpointsGuessed || discovery.issuerMismatch) {
+      throw oauthSetupError(
+        server,
+        "Infisical couldn't confirm the provider's sign-in endpoints. Enter the authorization and token URLs under Advanced OAuth options."
+      );
+    }
+    if (!clientId && !discovery.registrationEndpoint) {
+      throw ownAppNeeded("the provider doesn't support automatic client registration.");
+    }
+    return { config: memberConfigOf(discovery.issuer), clientSecret };
+  };
+
+  const prepareMemberOauth = async (
+    dto:
+      | { serverUrl: string; clientId?: string | null; clientSecret?: string }
+      | Parameters<typeof prepareMemberOauthFromSettings>[0]
+  ): Promise<{ config: TAgentVaultOauthMemberConfig; clientSecret?: string }> => {
+    if ("settings" in dto) return prepareMemberOauthFromSettings(dto);
+    const { serverUrl, clientId, clientSecret } = dto;
     if (clientSecret && !clientId) {
       throw new BadRequestError({ message: OAUTH_CLIENT_SECRET_NEEDS_ID_MESSAGE, details: { oauthSetup: true } });
     }
@@ -2120,6 +2670,9 @@ export const agentVaultOauthServiceFactory = ({
     saveVariableSignIn,
     startVariableAuthorization,
     completeVariableAuthorization,
+    createServiceSettingsAuthorization,
+    startServiceAuthorization,
+    completeServiceAuthorization,
     getAuthorization,
     claimAuthorization,
     readAuthorizationAccessToken,

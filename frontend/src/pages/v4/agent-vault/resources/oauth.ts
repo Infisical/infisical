@@ -163,6 +163,31 @@ export const useOAuthAuthorize = ({
     [begin, createAuthorization]
   );
 
+  const authorizeWithSettings = useCallback(
+    (
+      params: TCreateAgentVaultOauthAuthorizationDTO,
+      onNotReady: (start: TAgentVaultOauthVariableSignInStart) => void
+    ) =>
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const start = await createAuthorization.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        setRedirectUri(start.redirectUri);
+        if (!start.authorization) {
+          onNotReady({
+            authorization: null,
+            registrationRequired: start.registrationRequired,
+            manualSetupRequired: Boolean(start.manualSetupRequired),
+            prefill: start.prefill ?? null,
+            redirectUri: start.redirectUri
+          });
+          return null;
+        }
+        return start.authorization;
+      }),
+    [begin, createAuthorization]
+  );
+
   const authorizeVariable = useCallback(
     (
       prepare: () => Promise<TStartAgentVaultOauthVariableSignInDTO>,
@@ -196,6 +221,7 @@ export const useOAuthAuthorize = ({
     isOAuthAdvertised,
     redirectUri,
     authorize,
+    authorizeWithSettings,
     authorizeVariable,
     cancel
   };

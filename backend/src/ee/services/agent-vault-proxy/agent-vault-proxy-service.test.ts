@@ -1431,6 +1431,29 @@ describe("OAuth variables on resolve", () => {
     expect(services[0].credentialRemoved).toBeUndefined();
   });
 
+  test("a service not signed in to OAuth yet is flagged the same way, and never refreshed", async () => {
+    const { service, refreshServiceToken } = setup(noRefresh, [
+      variableService({
+        credentialConfig: {
+          type: AgentVaultCredentialType.OAuth,
+          status: "not-connected",
+          settings: { serverUrl: "https://accounts.google.com", scopes: [] }
+        },
+        // The sealed client secret of the service's own OAuth app, never a token.
+        encryptedCredential: Buffer.from("sealed-client-secret")
+      })
+    ]);
+
+    const { services } = await resolve(service);
+
+    expect(services[0]).toMatchObject({
+      credential: { type: AgentVaultCredentialType.Passthrough },
+      personalValuesMissing: true,
+      credentialNotConnected: true
+    });
+    expect(refreshServiceToken).not.toHaveBeenCalled();
+  });
+
   test("a session's own service whose variable isn't connected is flagged, but not as removed", async () => {
     const { service } = setup(noRefresh, [], [], {
       inlineRows: [inlineOauthRow()],
