@@ -74,14 +74,13 @@ export const doesClaimValueMatchPolicy = (claimValue: unknown, policyValue: stri
 
 /**
  * Whether a claim configured through `boundClaims` satisfies one policy entry.
+ *
+ * `sub` is a single string per RFC 7519, so an array-valued `sub` must never
+ * match; every other claim may be multi-valued.
  */
-export const doesBoundClaimValueMatchPolicy = (
-  claimKey: string,
-  claimValue: unknown,
-  policyValue: string
-): boolean => {
+export const doesBoundClaimValueMatchPolicy = (claimKey: string, claimValue: unknown, policyValue: string): boolean => {
   if (claimKey === "sub") {
-    return doesClaimValueMatchPolicy(claimValue, policyValue);
+    return doesSingleClaimValueMatchPolicy(claimValue, policyValue);
   }
 
   return doesClaimValueMatchPolicy(claimValue, policyValue);
