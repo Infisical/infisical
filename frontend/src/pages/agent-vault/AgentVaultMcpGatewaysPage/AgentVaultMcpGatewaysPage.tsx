@@ -416,6 +416,7 @@ export const AgentVaultMcpGatewaysPage = () => {
 
       <AlertDialog
         open={Boolean(toRotate)}
+        isPending={rotateMcpGatewayToken.isPending}
         onOpenChange={(isOpen) => {
           if (!isOpen) setToRotate(null);
         }}

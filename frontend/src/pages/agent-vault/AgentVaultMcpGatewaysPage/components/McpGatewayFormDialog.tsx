@@ -27,6 +27,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -44,6 +45,7 @@ import {
   parseMcpPublicUrl,
   toMcpOrigin
 } from "@app/helpers/agentVaultMcpUrl";
+import { useDiscardChangesGuard } from "@app/hooks";
 import {
   useCreateAgentVaultMcpGateway,
   useUpdateAgentVaultMcpGateway
@@ -148,12 +150,15 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
     handleSubmit,
     reset,
     setError,
-    formState: { isSubmitting }
+    formState: { isDirty, isSubmitting }
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
   const [formError, setFormError] = useState<string | null>(null);
   const [dataToConfirm, setDataToConfirm] = useState<FormData | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const isPending = isSubmitting || isSaving;
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty, onDiscard: () => onOpenChange(false) });
 
   const saveDelayNote = (() => {
     if (!shownMcpGateway?.heartbeat) return null;
@@ -264,140 +269,149 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
   );
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent>
-        {/* DialogContent spaces its own children; the form is the only one, so it has to carry the layout. */}
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-          <DialogHeader>
-            <DialogTitle>{isUpdate ? "Edit Settings" : "Create MCP Gateway"}</DialogTitle>
-            <DialogDescription>
-              Lets apps like Claude and ChatGPT use your MCP services.
-            </DialogDescription>
-          </DialogHeader>
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : requestDiscard())}>
+        <DialogContent isPending={isPending}>
+          {/* DialogContent spaces its own children; the form is the only one, so it has to carry the layout. */}
+          <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+            <DialogHeader>
+              <DialogTitle>{isUpdate ? "Edit Settings" : "Create MCP Gateway"}</DialogTitle>
+              <DialogDescription>
+                Lets apps like Claude and ChatGPT use your MCP services.
+              </DialogDescription>
+            </DialogHeader>
 
-          <div className="flex flex-col gap-4">
-            <Controller
-              control={control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel>Name</FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      placeholder="mcp-gateway-1"
-                      isError={Boolean(fieldState.error)}
-                    />
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
+            <div className="flex flex-col gap-4">
+              <Controller
+                control={control}
+                name="name"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel>Name</FieldLabel>
+                    <FieldContent>
+                      <Input
+                        {...field}
+                        placeholder="mcp-gateway-1"
+                        isError={Boolean(fieldState.error)}
+                      />
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="description"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel>Description</FieldLabel>
+                    <FieldContent>
+                      <Input
+                        {...field}
+                        placeholder="MCP access for the support team"
+                        isError={Boolean(fieldState.error)}
+                      />
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="publicUrl"
+                render={({ field, fieldState }) => (
+                  <Field>
+                    <FieldLabel htmlFor="mcp-gateway-public-url">Public URL</FieldLabel>
+                    <FieldContent>
+                      <Input
+                        {...field}
+                        id="mcp-gateway-public-url"
+                        placeholder="https://mcp.acme.com"
+                        autoComplete="off"
+                        spellCheck={false}
+                        isError={Boolean(fieldState.error)}
+                      />
+                      <FieldDescription>
+                        Only the address, with no path. Apps connect at this address plus /mcp.
+                      </FieldDescription>
+                      <FieldError>{fieldState.error?.message}</FieldError>
+                    </FieldContent>
+                  </Field>
+                )}
+              />
+              {shownMcpGateway ? (
+                pollIntervalField
+              ) : (
+                <AdvancedOptions control={control}>{pollIntervalField}</AdvancedOptions>
               )}
-            />
-            <Controller
-              control={control}
-              name="description"
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel>Description</FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      placeholder="MCP access for the support team"
-                      isError={Boolean(fieldState.error)}
-                    />
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
+              {saveDelayNote && (
+                <Alert variant="info">
+                  <InfoIcon />
+                  <AlertDescription>{saveDelayNote}</AlertDescription>
+                </Alert>
               )}
-            />
-            <Controller
-              control={control}
-              name="publicUrl"
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel htmlFor="mcp-gateway-public-url">Public URL</FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      id="mcp-gateway-public-url"
-                      placeholder="https://mcp.acme.com"
-                      autoComplete="off"
-                      spellCheck={false}
-                      isError={Boolean(fieldState.error)}
-                    />
-                    <FieldDescription>
-                      Only the address, with no path. Apps connect at this address plus /mcp.
-                    </FieldDescription>
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
+              {formError && (
+                <Alert variant="danger">
+                  <CircleAlertIcon />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
               )}
-            />
-            {shownMcpGateway ? (
-              pollIntervalField
-            ) : (
-              <AdvancedOptions control={control}>{pollIntervalField}</AdvancedOptions>
-            )}
-            {saveDelayNote && (
-              <Alert variant="info">
-                <InfoIcon />
-                <AlertDescription>{saveDelayNote}</AlertDescription>
-              </Alert>
-            )}
-            {formError && (
-              <Alert variant="danger">
-                <CircleAlertIcon />
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
-          </div>
+            </div>
 
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="av" isPending={isSubmitting || isSaving}>
-              {isUpdate ? "Save" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-
-        <AlertDialog
-          open={Boolean(dataToConfirm)}
-          isPending={isSaving}
-          onOpenChange={(open) => {
-            if (!open) setDataToConfirm(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Change Public URL?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Apps connected through the old URL stop working. Point the new address at the MCP
-                gateway, then members add the new MCP URL to their apps.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
-              {/* A plain button rather than AlertDialogAction, which closes before the save settles. */}
-              <Button
-                variant="danger"
-                size="sm"
-                isPending={isSaving}
-                onClick={async () => {
-                  if (!dataToConfirm) return;
-                  setIsSaving(true);
-                  await save(dataToConfirm);
-                  setIsSaving(false);
-                  setDataToConfirm(null);
-                }}
-              >
-                Change URL
+            <DialogFooter>
+              <Button type="button" variant="ghost" isDisabled={isPending} onClick={requestDiscard}>
+                Cancel
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </DialogContent>
-    </Dialog>
+              <Button type="submit" variant="av" isPending={isPending}>
+                {isUpdate ? "Save" : "Create"}
+              </Button>
+            </DialogFooter>
+          </form>
+
+          <AlertDialog
+            open={Boolean(dataToConfirm)}
+            isPending={isSaving}
+            onOpenChange={(open) => {
+              if (!open) setDataToConfirm(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Change Public URL?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Apps connected through the old URL stop working. Point the new address at the MCP
+                  gateway, then members add the new MCP URL to their apps.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+                {/* A plain button rather than AlertDialogAction, which closes before the save settles. */}
+                <Button
+                  variant="danger"
+                  size="sm"
+                  isPending={isSaving}
+                  onClick={async () => {
+                    if (!dataToConfirm) return;
+                    setIsSaving(true);
+                    await save(dataToConfirm);
+                    setIsSaving(false);
+                    setDataToConfirm(null);
+                  }}
+                >
+                  Change URL
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your changes to this MCP gateway will be lost."
+      />
+    </>
   );
 };

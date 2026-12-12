@@ -284,11 +284,13 @@ const ProxySettingsDialog = ({
         onCreated(created);
       }
     } catch (error) {
-      // A 400 or 409 is about this form, such as a name another proxy uses, so it stays beside the fields.
+      // A 400 or 409 is about this form, so it stays in the dialog: on the Name field when it is about
+      // the name, such as a name another proxy uses.
       const message: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
       const status = isAxiosError(error) ? error.response?.status : undefined;
       if ((status === 400 || status === 409) && typeof message === "string") {
-        setFormError(message);
+        if (/name/i.test(message)) setErrors((current) => ({ ...current, name: message }));
+        else setFormError(message);
       } else {
         failed(`Failed to ${proxy ? "update" : "create"} proxy`, error);
       }
