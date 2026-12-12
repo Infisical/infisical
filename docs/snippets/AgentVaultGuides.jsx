@@ -5,6 +5,8 @@ export const AgentVaultGuides = ({ children }) => {
   };
 
   const LOGOS = {
+    Claude: "/images/agent-vault-agents/claude-code.svg",
+    ChatGPT: "/images/agent-vault-agents/OpenAI.png",
     "Claude Code": "/images/agent-vault-agents/claude-code.svg",
     Codex: "/images/agent-vault-agents/OpenAI.png",
     Cursor: "/images/agent-vault-agents/cursor.svg",
@@ -21,6 +23,7 @@ export const AgentVaultGuides = ({ children }) => {
   };
 
   const DARK_LOGOS = {
+    ChatGPT: "/images/agent-vault-agents/OpenAIWhite.png",
     Codex: "/images/agent-vault-agents/OpenAIWhite.png",
     Vercel: "/images/agent-vault-agents/vercel.on-dark.svg",
     OpenCode: "/images/agent-vault-agents/opencode.on-dark.svg",
@@ -38,6 +41,9 @@ export const AgentVaultGuides = ({ children }) => {
   };
 
   const LABELS = { VM: "Virtual machine" };
+  // A guide for apps you don't run has no agent or compute to take logos from, and naming them as agents would add them to
+  // the agent filter.
+  const CARD_LOGOS = { "/documentation/platform/agent-vault/guides/apps": ["Claude", "ChatGPT"] };
 
   const [guides, setGuides] = useState(null);
   const [docsBase, setDocsBase] = useState("");
@@ -189,7 +195,7 @@ export const AgentVaultGuides = ({ children }) => {
   const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   const card = (guide) => {
-    const names = [...(guide.agents.length === 1 ? guide.agents : []), ...guide.compute];
+    const names = CARD_LOGOS[guide.href] ?? [...(guide.agents.length === 1 ? guide.agents : []), ...guide.compute];
     const icon = names.some((name) => LOGOS[name] || name === "VM") ? (
       <span className="ifx-avg__card-icons">{names.map((name) => <span key={name}>{chipIcon(name)}</span>)}</span>
     ) : (

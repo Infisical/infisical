@@ -477,6 +477,12 @@ product's scopes, so a connection only lists the tools of products it was grante
 `oauthAuthorizationService.assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit
 every tool needs.
 
+**Resources products serve.** A product can serve its own OAuth resource (Agent Vault's MCP gateways) through the OAuth
+Server's `oauthResourceService`, registering a provider from `server/routes/index.ts` once its services are built. Its
+tokens carry the `oauthResourceKind` claim, which `inject-identity.ts` refuses everywhere, so
+`oauthResourceService.verifyResourceAccessToken` is the only way to accept one. See the OAuth Server's `AGENTS.md`
+("Resources products serve") and `src/ee/services/agent-vault/AGENTS.md` ("MCP gateways").
+
 **Recording connections.** Every MCP grant records its organization, client, scopes and resource in
 `oauth_authorizations`, which the org's MCP connections list and revoke read; the OAuth Server owns the table and its
 rules (see its `AGENTS.md`).

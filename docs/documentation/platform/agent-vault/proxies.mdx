@@ -36,6 +36,8 @@ Over either connection, the proxy attaches credentials to HTTP/1.1 requests, ove
 
 If an API offers both WebSocket connections and plain HTTPS requests, configure the agent to use the HTTPS requests. Many SDKs fall back to HTTPS when a WebSocket connection fails.
 
+Apps that you don't run, such as Claude and ChatGPT, connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) instead of a proxy.
+
 ## Create a proxy and start it
 
 <Steps>

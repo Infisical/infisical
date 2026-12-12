@@ -39,6 +39,7 @@ import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
+import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./connect-app-card";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultServicesTable";
@@ -83,6 +84,7 @@ const Services = ({
   const [managing, setManaging] = useState<TManageAccessTarget>();
   const [isStartingSession, setIsStartingSession] = useState(false);
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
+  const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
   const setRequiringSetup = (next: boolean) => {
     navigate({
@@ -210,11 +212,14 @@ const Services = ({
                 Add service
               </Button>
             ) : (
-              <CreateSessionButton
-                orgId={orgId}
-                projectId={projectId}
-                onClick={() => setIsStartingSession(true)}
-              />
+              <>
+                <ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />
+                <CreateSessionButton
+                  orgId={orgId}
+                  projectId={projectId}
+                  onClick={() => setIsStartingSession(true)}
+                />
+              </>
             )
           }
         />
@@ -265,6 +270,7 @@ const Services = ({
           fromAllView={isAll}
           services={services}
           canManage={canManageServices}
+          marksAppAvailability={mcpEndpoints.endpoints.length > 0}
           loading={isPending}
           sort={sort}
           onSortChange={(next) => {

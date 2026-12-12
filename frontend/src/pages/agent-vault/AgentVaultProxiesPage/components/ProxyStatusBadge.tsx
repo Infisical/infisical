@@ -4,7 +4,11 @@ import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react
 import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { TAgentVaultProxy } from "@app/hooks/api/agentVault/types";
 
-export const ProxyStatusBadge = ({ proxy }: { proxy: TAgentVaultProxy }) => {
+export const ProxyStatusBadge = ({
+  proxy
+}: {
+  proxy: Pick<TAgentVaultProxy, "heartbeat" | "isHealthy">;
+}) => {
   if (!proxy.heartbeat) {
     return (
       <Badge variant="neutral">

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 
+import { MCP_APP_MAP } from "@app/helpers/agentVaultMcpApps";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { AUDIT_LOG_STREAM_PROVIDER_MAP } from "@app/helpers/auditLogStreams";
 import { HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
@@ -29,6 +30,7 @@ type ProviderKeys = {
   "audit-log-stream": LogProvider;
   "honey-token": HoneyTokenType;
   "identity-auth": IdentityAuthMethod;
+  "mcp-app": string;
   "pki-discovery": PkiDiscoveryType;
   "pki-sync": PkiSync;
   "secret-rotation": SecretRotation;
@@ -56,6 +58,7 @@ const PROVIDERS: { [K in ProviderKind]: (key: ProviderKeys[K]) => Provider | und
     identityAuthToNameMap[key]
       ? { name: identityAuthToNameMap[key], image: IDENTITY_AUTH_IMAGES[key] }
       : undefined,
+  "mcp-app": (key) => MCP_APP_MAP[key],
   "pki-discovery": (key) => PKI_DISCOVERY_TYPE_MAP[key],
   "pki-sync": (key) => PKI_SYNC_MAP[key],
   "secret-rotation": (key) => SECRET_ROTATION_MAP[key],

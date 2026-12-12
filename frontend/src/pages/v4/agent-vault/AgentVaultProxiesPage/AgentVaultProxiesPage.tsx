@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -8,9 +9,9 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import {
@@ -40,7 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/t
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
-import { format, formatDistanceToNowStrict } from "date-fns";
+import { isAxiosError } from "axios";
 import { BanIcon, RefreshCwIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -65,6 +66,7 @@ import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ProxyStatus } from "../resources/proxy-status";
 import { DateCell, descriptionLine } from "../resources/shared";
 
 import css from "../resources/resources.module.css";
@@ -180,25 +182,6 @@ const allowedHostsOf = (proxy: TAgentVaultProxy) =>
 const truncateFingerprint = (fingerprint: string) =>
   `${fingerprint.split(":").slice(0, 5).join(":")}...`;
 
-const Status = ({ proxy }: { proxy: TAgentVaultProxy }) => {
-  if (!proxy.heartbeat)
-    return (
-      <Badge tone="soft" dot>
-        Not connected
-      </Badge>
-    );
-  const heartbeat = new Date(proxy.heartbeat);
-  return (
-    <Badge
-      reason={`Last seen ${formatDistanceToNowStrict(heartbeat)} ago, ${format(heartbeat, "MMM d, yyyy h:mm a")}`}
-      tone={proxy.isHealthy ? "ok" : "warn"}
-      dot
-    >
-      {proxy.isHealthy ? "Healthy" : "Unreachable"}
-    </Badge>
-  );
-};
-
 const TrafficPolicy = ({ proxy }: { proxy: TAgentVaultProxy }) => {
   const isServiceHostsOnly = isServiceHostsPolicy(proxy.trafficPolicy);
   const allowedHosts = isServiceHostsOnly ? allowedHostsOf(proxy) : [];
@@ -217,6 +200,16 @@ const TrafficPolicy = ({ proxy }: { proxy: TAgentVaultProxy }) => {
   );
 };
 
+type TSettingsDraft = {
+  name: string;
+  description: string;
+  trafficPolicy: AgentVaultTrafficPolicy;
+  allowedHosts: string;
+  pollInterval: string;
+};
+
+type TSettings = z.infer<typeof settingsSchema>;
+
 const ProxySettingsDialog = ({
   projectId,
   proxy,
@@ -231,7 +224,7 @@ const ProxySettingsDialog = ({
   const resources = useV4Adapter("agentVaultResources");
   const create = resources.useCreateProxy(projectId);
   const update = resources.useUpdateProxy(projectId);
-  const [draft, setDraft] = useState({
+  const [initialDraft] = useState<TSettingsDraft>(() => ({
     name: proxy?.name ?? "",
     description: proxy?.description ?? "",
     trafficPolicy:
@@ -240,10 +233,19 @@ const ProxySettingsDialog = ({
         : AgentVaultTrafficPolicy.AnyHost,
     allowedHosts: proxy?.allowedHosts ?? "",
     pollInterval: String(proxy?.pollInterval ?? 60)
+  }));
+  const [draft, setDraft] = useState(initialDraft);
+  const isDirty = (Object.keys(draft) as (keyof TSettingsDraft)[]).some(
+    (key) => draft[key] !== initialDraft[key]
+  );
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty,
+    onDiscard: () => onOpenChange(false)
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
-  const set = (key: keyof typeof draft) => (value: string) => {
+  const set = (key: keyof TSettingsDraft) => (value: string) => {
     setDraft((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
@@ -253,8 +255,52 @@ const ProxySettingsDialog = ({
       ? "This proxy picks up the change on its next poll."
       : "This proxy is not connected right now. It picks up the change when it reconnects.";
 
+  const save = async (data: TSettings) => {
+    setFormError(undefined);
+    const settings = {
+      trafficPolicy: data.trafficPolicy,
+      allowedHosts: data.allowedHosts ? data.allowedHosts : null,
+      pollInterval: data.pollInterval
+    };
+    setPending(true);
+    try {
+      if (proxy) {
+        await update.mutateAsync({
+          proxyId: proxy.id,
+          name: data.name,
+          description: data.description || null,
+          ...settings
+        });
+        saved(`Proxy ${data.name} updated`);
+        onOpenChange(false);
+      } else {
+        const created = await create.mutateAsync({
+          name: data.name,
+          description: data.description || undefined,
+          ...settings
+        });
+        saved(`Proxy ${data.name} created`);
+        onOpenChange(false);
+        onCreated(created);
+      }
+    } catch (error) {
+      // A 400 or 409 is about this form, so it stays in the dialog: on the Name field when it is about
+      // the name, such as a name another proxy uses.
+      const message: unknown = isAxiosError(error) ? error.response?.data?.message : undefined;
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if ((status === 400 || status === 409) && typeof message === "string") {
+        if (/name/i.test(message)) setErrors((current) => ({ ...current, name: message }));
+        else setFormError(message);
+      } else {
+        failed(`Failed to ${proxy ? "update" : "create"} proxy`, error);
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
   return (
-    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+    <Dialog open onOpenChange={(open) => !open && !pending && requestDiscard()}>
       <DialogContent pending={pending}>
         <DialogHeader>
           <DialogTitle>{proxy ? "Edit settings" : "Create proxy"}</DialogTitle>
@@ -274,38 +320,7 @@ const ProxySettingsDialog = ({
               setErrors(next);
               return;
             }
-            const { data } = result;
-            const settings = {
-              trafficPolicy: data.trafficPolicy,
-              allowedHosts: data.allowedHosts ? data.allowedHosts : null,
-              pollInterval: data.pollInterval
-            };
-            setPending(true);
-            try {
-              if (proxy) {
-                await update.mutateAsync({
-                  proxyId: proxy.id,
-                  name: data.name,
-                  description: data.description || null,
-                  ...settings
-                });
-                saved(`Proxy ${data.name} updated`);
-                onOpenChange(false);
-              } else {
-                const created = await create.mutateAsync({
-                  name: data.name,
-                  description: data.description || undefined,
-                  ...settings
-                });
-                saved(`Proxy ${data.name} created`);
-                onOpenChange(false);
-                onCreated(created);
-              }
-            } catch (error) {
-              failed(`Failed to ${proxy ? "update" : "create"} proxy`, error);
-            } finally {
-              setPending(false);
-            }
+            await save(result.data);
           }}
         >
           <Stack gap={16}>
@@ -368,6 +383,7 @@ const ProxySettingsDialog = ({
               />
             </Field>
             {saveDelayNote && <Alert tone="info">{saveDelayNote}</Alert>}
+            {formError && <Alert tone="bad">{formError}</Alert>}
           </Stack>
         </form>
         <DialogFooter>
@@ -376,7 +392,7 @@ const ProxySettingsDialog = ({
             disabledReason={
               pending ? `Wait for the proxy to ${proxy ? "save" : "be created"}` : undefined
             }
-            onClick={() => onOpenChange(false)}
+            onClick={requestDiscard}
           >
             Cancel
           </Button>
@@ -385,6 +401,7 @@ const ProxySettingsDialog = ({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <DiscardChangesAlertDialog {...discardDialogProps} />
     </Dialog>
   );
 };
@@ -583,7 +600,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       id: "status",
       header: "Status",
       width: 136,
-      render: (proxy) => <Status proxy={proxy} />
+      render: (proxy) => <ProxyStatus proxy={proxy} />
     },
     ...(showsSettings
       ? [

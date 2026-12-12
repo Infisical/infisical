@@ -1,0 +1,396 @@
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TOauthResourceService } from "@app/domains/platform/oauth-server/ce/module";
+import {
+  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
+import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
+import { crypto } from "@app/lib/crypto/cryptography";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
+
+import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
+import { TAgentVaultMcpGatewayMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
+import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
+import { toSetPersonalFields } from "../agent-vault-proxy/agent-vault-session-services-fns";
+import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
+import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
+import {
+  AgentVaultMcpTransport,
+  AgentVaultMemberType,
+  AgentVaultServiceType,
+  AgentVaultSessionServiceScope,
+  AgentVaultSessionSource
+} from "../agent-vault/agent-vault-enums";
+import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
+import type { TAgentVaultServiceReach } from "../agent-vault/agent-vault-permission";
+import { getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
+import { fromMcpResource, toMcpResource } from "./agent-vault-mcp-endpoint-fns";
+
+export enum AgentVaultMcpAuthorizationRefusal {
+  // An unknown URL, one in an org the user isn't in, and one in another org all read the same, naming nothing.
+  NotInOrg = "not-in-org",
+  ChooseOrg = "choose-org",
+  SwitchOrg = "switch-org",
+  NotAMember = "not-a-member",
+  SubOrg = "sub-org"
+}
+
+export enum AgentVaultMcpAvailability {
+  Available = "available",
+  // A legacy HTTP+SSE server, which an MCP gateway doesn't speak to.
+  UnsupportedTransport = "unsupportedTransport"
+}
+
+const NOT_IN_ORG_MESSAGE =
+  "This MCP URL isn't an Agent Vault MCP gateway in any organization you belong to. Check the URL you added to the app.";
+
+const URL_CHANGED_MESSAGE =
+  "This MCP gateway's URL changed while you were connecting. Add the new URL to the app and connect again.";
+
+const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
+  [AgentVaultMcpAuthorizationRefusal.NotInOrg]: NOT_IN_ORG_MESSAGE,
+  [AgentVaultMcpAuthorizationRefusal.ChooseOrg]: "Choose the organization to connect this app in.",
+  [AgentVaultMcpAuthorizationRefusal.SwitchOrg]:
+    "This MCP URL belongs to another of your organizations. Switch to it to continue.",
+  [AgentVaultMcpAuthorizationRefusal.NotAMember]:
+    "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
+  [AgentVaultMcpAuthorizationRefusal.SubOrg]:
+    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
+};
+
+type TOrgRef = { id: string; name: string };
+
+type TAgentVaultMcpEndpointServiceFactoryDep = {
+  oauthResourceService: Pick<
+    TOauthResourceService,
+    "getResourceClient" | "getResourceDenyUrl" | "authorizeResourceConsent"
+  >;
+  agentVaultProxyDAL: Pick<
+    TAgentVaultProxyDALFactory,
+    "findMcpGatewaysByPublicUrlInOrgs" | "findMcpGatewayForShare" | "findMemberRootOrgs"
+  >;
+  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
+  agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
+  agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "findForResolve">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
+  kmsDataKeyService: TKmsDataKeyService;
+};
+
+export type TAgentVaultMcpEndpointServiceFactory = ReturnType<typeof agentVaultMcpEndpointServiceFactory>;
+
+type TAuthorizationRequestDTO = {
+  ctx: TActorContext;
+  userId: string;
+  clientId: string;
+  redirectUri: string;
+  resource: string;
+  // Set by the page after the user picked one of several orgs.
+  orgId?: string;
+};
+
+type TSubmitAuthorizationDTO = {
+  ctx: TActorContext;
+  clientId: string;
+  redirectUri: string;
+  state?: string;
+  codeChallenge: string;
+  codeChallengeMethod: "S256";
+  resource: string;
+  orgId: string;
+  // The project the approval page showed, so a URL moved to another project meanwhile isn't approved for it.
+  projectId: string;
+  userId: string;
+  actorName: string;
+  actorEmail: string | null;
+  authMethod: AuthMethod;
+  issuingRootOrgId?: string;
+  isMfaVerified?: boolean;
+  mfaMethod?: MfaMethod;
+  idpMfaOrgId?: string;
+  ip: string;
+};
+
+const isMembershipMissing = (error: unknown) => error instanceof Error && error.name === "ProjectMembershipNotFound";
+
+export const agentVaultMcpEndpointServiceFactory = ({
+  oauthResourceService,
+  agentVaultProxyDAL,
+  agentVaultSessionDAL,
+  agentVaultResolveDAL,
+  agentVaultPersonalValueDAL,
+  accessBundlePermissionService,
+  kmsDataKeyService
+}: TAgentVaultMcpEndpointServiceFactoryDep) => {
+  // The session's permission in the MCP gateway's project: a member who may start sessions and see their own.
+  const $getSessionPermission = async (ctx: TActorContext, projectId: string) => {
+    try {
+      const { permission, accessBundleIds, grantedServiceIds } =
+        await accessBundlePermissionService.getAccessBundlePermission({
+          actor: ctx,
+          projectId
+        });
+      const allowed =
+        permission.can({
+          action: ProjectPermissionAgentVaultSessionActions.Create,
+          subject: ProjectPermissionSub.AgentVaultSessions
+        }) &&
+        permission.can({
+          action: ProjectPermissionAgentVaultSessionActions.Read,
+          subject: ProjectPermissionSub.AgentVaultSessions
+        });
+      return allowed ? { reach: { accessBundleIds, grantedServiceIds } } : null;
+    } catch (error) {
+      if (isMembershipMissing(error)) return null;
+      throw error;
+    }
+  };
+
+  // What the app will be able to use: the MCP services the user reaches, the same set resolve reads.
+  const $listServices = async (userId: string, projectId: string, reach: TAgentVaultServiceReach) => {
+    const rows = await agentVaultResolveDAL.findOwnerMcpServices({ projectId, ...reach });
+    const personalValueRows = await agentVaultPersonalValueDAL.findForResolve({
+      serviceIds: rows.filter((row) => row.memberProvidedFields?.length).map((row) => row.id),
+      owner: { userId }
+    });
+    const setFields = toSetPersonalFields(rows, personalValueRows);
+    return rows.map((row) => {
+      const memberFields = row.memberProvidedFields ?? [];
+      const mcpAvailability =
+        getServiceTransport(row.config) === AgentVaultMcpTransport.Sse
+          ? AgentVaultMcpAvailability.UnsupportedTransport
+          : AgentVaultMcpAvailability.Available;
+      return {
+        id: row.id,
+        name: row.name,
+        type: row.type as AgentVaultServiceType,
+        hostPattern: row.hostPattern,
+        needsPersonalSetup: memberFields.length > 0,
+        personalValuesSet: memberFields.every((field) => setFields.get(row.id)?.has(field)),
+        mcpAvailability
+      };
+    });
+  };
+
+  // Finds the MCP gateway a URL names. A registered application belongs to one org and is looked up only there, the same pin
+  // core applies at consent; anything else is looked up in every root org the user belongs to, never beyond.
+  const $findProxy = async ({
+    userId,
+    clientOrgId,
+    resource,
+    orgId
+  }: {
+    userId: string;
+    clientOrgId: string | null;
+    resource: string;
+    orgId?: string;
+  }): Promise<
+    | { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg }
+    | { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg; organizations: TOrgRef[] }
+    | { refusal: null; organization: TOrgRef; proxy: TAgentVaultMcpGatewayMatch }
+  > => {
+    const publicUrl = fromMcpResource(resource);
+    if (!publicUrl) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
+
+    const userOrgs = await agentVaultProxyDAL.findMemberRootOrgs(userId);
+    const candidates = userOrgs.filter(
+      (org) => (!clientOrgId || org.id === clientOrgId) && (!orgId || org.id === orgId)
+    );
+    const matches = await agentVaultProxyDAL.findMcpGatewaysByPublicUrlInOrgs({
+      orgIds: candidates.map((org) => org.id),
+      publicUrl
+    });
+
+    const byOrg = new Map<string, TAgentVaultMcpGatewayMatch[]>();
+    matches.forEach((match) => byOrg.set(match.orgId, [...(byOrg.get(match.orgId) ?? []), match]));
+    // A URL is unique per org; if that ever fails, no gateway is picked over another.
+    byOrg.forEach((orgMatches, matchOrgId) => {
+      if (orgMatches.length > 1) {
+        logger.warn(`agentVaultMcpAuthorize: public URL matches several MCP gateways in one org [orgId=${matchOrgId}]`);
+        byOrg.delete(matchOrgId);
+      }
+    });
+
+    const orgs = candidates.filter((org) => byOrg.has(org.id));
+    if (!orgs.length) return { refusal: AgentVaultMcpAuthorizationRefusal.NotInOrg };
+    if (orgs.length > 1) return { refusal: AgentVaultMcpAuthorizationRefusal.ChooseOrg, organizations: orgs };
+    return { refusal: null, organization: orgs[0], proxy: byOrg.get(orgs[0].id)![0] };
+  };
+
+  const getAuthorizationRequest = async ({
+    ctx,
+    userId,
+    clientId,
+    redirectUri,
+    resource,
+    orgId
+  }: TAuthorizationRequestDTO) => {
+    // Throws for an unknown client or an unregistered redirect URI, the only errors this answers with: past this point
+    // the page can always send the user back to the app.
+    const client = await oauthResourceService.getResourceClient({ clientId, redirectUri });
+    const base = {
+      app: { ...toMcpAppView({ clientId: client.clientId, clientName: client.name }), host: client.host }
+    };
+    const refuse = (
+      code: AgentVaultMcpAuthorizationRefusal,
+      extra: { organization?: TOrgRef; organizations?: TOrgRef[] } = {}
+    ) => ({
+      ...base,
+      organization: extra.organization ?? null,
+      ...(extra.organizations && { organizations: extra.organizations }),
+      refusal: { code, message: REFUSAL_MESSAGES[code] }
+    });
+
+    const found = await $findProxy({ userId, clientOrgId: client.orgId, resource, orgId });
+    if (found.refusal === AgentVaultMcpAuthorizationRefusal.NotInOrg) return refuse(found.refusal);
+    if (found.refusal === AgentVaultMcpAuthorizationRefusal.ChooseOrg) {
+      return refuse(found.refusal, { organizations: found.organizations });
+    }
+
+    const { organization, proxy } = found;
+    // Anything about the project, MCP gateway or services is shown only inside the org the session is signed in to, where
+    // that org's sign-in policy has been applied. The page switches orgs through the usual org switch.
+    if (organization.id !== ctx.org.id) {
+      const code =
+        ctx.org.rootOrgId === organization.id
+          ? AgentVaultMcpAuthorizationRefusal.SubOrg
+          : AgentVaultMcpAuthorizationRefusal.SwitchOrg;
+      return refuse(code, { organization });
+    }
+
+    const access = await $getSessionPermission(ctx, proxy.projectId);
+    if (!access) return refuse(AgentVaultMcpAuthorizationRefusal.NotAMember, { organization });
+
+    return {
+      ...base,
+      organization,
+      project: { id: proxy.projectId, name: proxy.projectName },
+      proxy: { name: proxy.name, publicUrl: proxy.publicUrl },
+      refusal: null,
+      services: await $listServices(userId, proxy.projectId, access.reach)
+    };
+  };
+
+  const getDenyUrl = async ({
+    clientId,
+    redirectUri,
+    state
+  }: {
+    clientId: string;
+    redirectUri: string;
+    state?: string;
+  }) => oauthResourceService.getResourceDenyUrl({ clientId, redirectUri, state });
+
+  const submitAuthorization = async (dto: TSubmitAuthorizationDTO) => {
+    const { ctx } = dto;
+    // The page switches to the MCP gateway's org first, so the org's sign-in policy applies to the session that consents.
+    if (dto.orgId !== ctx.org.id) {
+      throw new BadRequestError({
+        message: "Switch to the organization this app is connecting to, then allow it again."
+      });
+    }
+    if (ctx.org.rootOrgId !== ctx.org.id) {
+      throw new BadRequestError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.SubOrg] });
+    }
+
+    const client = await oauthResourceService.getResourceClient({
+      clientId: dto.clientId,
+      redirectUri: dto.redirectUri
+    });
+    const found = await $findProxy({
+      userId: dto.userId,
+      clientOrgId: client.orgId,
+      resource: dto.resource,
+      orgId: dto.orgId
+    });
+    if (found.refusal !== null) throw new NotFoundError({ message: NOT_IN_ORG_MESSAGE });
+    const { proxy } = found;
+    if (proxy.projectId !== dto.projectId) throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+
+    const access = await $getSessionPermission(ctx, proxy.projectId);
+    if (!access) {
+      throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
+    }
+
+    // Everything slow happens before the session is written: the key is wrapped by the KMS, possibly remote.
+    const sessionId = crypto.nativeCrypto.randomUUID();
+    const encryptedSessionLogKey = await wrapSessionLogKey(
+      { projectId: proxy.projectId, sessionId, sessionLogKey: generateSessionLogKey() },
+      kmsDataKeyService
+    );
+    const { publicUrl } = proxy;
+
+    // Runs once the OAuth Server has committed the sign-in's session and before it issues a code; a throw here ends that
+    // session. The gateway's row is read FOR SHARE so it can't be moved to another URL or deleted between the checks
+    // above and the session's insert.
+    const recordSignIn = ({
+      tokenSessionId,
+      clientId,
+      clientName
+    }: {
+      tokenSessionId: string;
+      clientId: string;
+      clientName: string;
+    }) =>
+      agentVaultSessionDAL.transaction(async (tx) => {
+        const locked = await agentVaultProxyDAL.findMcpGatewayForShare(proxy.id, tx);
+        if (!locked || locked.projectId !== proxy.projectId || locked.publicUrl !== publicUrl) {
+          throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+        }
+        await agentVaultSessionDAL.createWithId(
+          {
+            id: sessionId,
+            projectId: proxy.projectId,
+            userId: dto.userId,
+            actorType: AgentVaultMemberType.User,
+            actorName: dto.actorName,
+            actorEmail: dto.actorEmail,
+            label: null,
+            source: AgentVaultSessionSource.App,
+            tokenHash: null,
+            expiresAt: null,
+            encryptedSessionLogKey,
+            oauthTokenSessionId: tokenSessionId,
+            mcpGatewayId: proxy.id,
+            oauthClientId: clientId,
+            oauthClientName: clientName,
+            serviceScope: AgentVaultSessionServiceScope.All
+          },
+          tx
+        );
+      });
+
+    const consent = await oauthResourceService.authorizeResourceConsent({
+      clientId: dto.clientId,
+      redirectUri: dto.redirectUri,
+      state: dto.state,
+      codeChallenge: dto.codeChallenge,
+      codeChallengeMethod: dto.codeChallengeMethod,
+      orgId: dto.orgId,
+      userId: dto.userId,
+      authMethod: dto.authMethod,
+      issuingRootOrgId: dto.issuingRootOrgId,
+      isMfaVerified: dto.isMfaVerified,
+      mfaMethod: dto.mfaMethod,
+      idpMfaOrgId: dto.idpMfaOrgId,
+      ip: dto.ip,
+      kind: OauthProductResource.AgentVaultMcp,
+      resourceUrl: toMcpResource(publicUrl),
+      recordSignIn
+    });
+
+    return {
+      callbackUrl: consent.callbackUrl,
+      sessionId,
+      projectId: proxy.projectId,
+      proxy: { id: proxy.id, name: proxy.name, publicUrl },
+      resourceUrl: toMcpResource(publicUrl),
+      client: { ...toMcpAppView({ clientId: consent.clientId, clientName: consent.clientName }), host: client.host }
+    };
+  };
+
+  return { getAuthorizationRequest, getDenyUrl, submitAuthorization };
+};

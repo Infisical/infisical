@@ -1,5 +1,10 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { MCP_ENDPOINT_PATH, MCP_RESOURCE_METADATA_PATH, MCP_SERVER_URL_METADATA_PATH } from "@app/lib/auth/oauth";
+import {
+  canonicalizeOauthResourceUrl,
+  MCP_ENDPOINT_PATH,
+  MCP_RESOURCE_METADATA_PATH,
+  MCP_SERVER_URL_METADATA_PATH
+} from "@app/lib/auth/oauth";
 import { removeTrailingSlash } from "@app/lib/fn";
 
 // Where this instance's authorization server and MCP endpoint are reached. Building any of them needs SITE_URL, which
@@ -35,6 +40,18 @@ export class OauthServerUrls {
   isMcpResource(resource: string): boolean {
     const normalized = removeTrailingSlash(resource);
     return normalized === this.mcpResource || normalized === this.siteMcpResource;
+  }
+
+  // Whether a token's `aud` is the MCP endpoint in any spelling of either address, so everything else can be told apart
+  // as a product's resource. False without SITE_URL, when nothing can be told apart.
+  isAnySpellingOfMcpResource(resource: string): boolean {
+    if (!this.configuredSiteUrl) return false;
+    if (this.isMcpResource(resource)) return true;
+    const canonical = canonicalizeOauthResourceUrl(resource);
+    return (
+      canonical !== null &&
+      [this.mcpResource, this.siteMcpResource].some((address) => canonical === canonicalizeOauthResourceUrl(address))
+    );
   }
 
   // The RFC 9728 metadata a 401 points to. Clients refuse metadata naming another host than the one they connected to,

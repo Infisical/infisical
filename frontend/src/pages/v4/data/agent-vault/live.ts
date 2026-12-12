@@ -11,10 +11,15 @@ import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
-import { useCompleteAgentVaultOauthAuthorization } from "@app/hooks/api/agentVault/mutations";
+import {
+  useCompleteAgentVaultOauthAuthorization,
+  useCreateAgentVaultMcpAuthorization,
+  useDenyAgentVaultMcpAuthorization
+} from "@app/hooks/api/agentVault/mutations";
 import {
   AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS,
   agentVaultKeys,
+  getAgentVaultMcpAuthorizationRequestQuery,
   getSessionLogStorageError,
   type TAgentVaultProxyList,
   type TAgentVaultSessionList
@@ -309,7 +314,7 @@ export const agentVaultLive: AgentVaultAdapter = {
       placeholderData: keepPreviousInProject(projectId),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),
       queryFn: async () => {
-        const { statuses, metadata, ...rest } = params;
+        const { statuses, sources, metadata, ...rest } = params;
         const metadataFilter = Object.entries(metadata ?? {}).map(
           ([key, value]) => `${key}=${value}`
         );
@@ -320,6 +325,7 @@ export const agentVaultLive: AgentVaultAdapter = {
               ...rest,
               projectId,
               status: statuses?.length ? statuses.join(",") : undefined,
+              source: sources?.length ? sources.join(",") : undefined,
               metadata: metadataFilter.length ? metadataFilter : undefined
             },
             // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
@@ -714,5 +720,17 @@ export const agentVaultLive: AgentVaultAdapter = {
       onSuccess: (delegation, { machineIdentityId }) => writeResult(machineIdentityId, delegation)
     });
   },
-  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization
+  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization,
+  useMcpAuthorizationRequest: (orgId, params) =>
+    useQuery({
+      ...getAgentVaultMcpAuthorizationRequestQuery(
+        orgId,
+        params ?? { clientId: "", redirectUri: "", resource: "" }
+      ),
+      enabled: Boolean(params),
+      // Connect sets a service up in another tab, so coming back shows whether it's done.
+      refetchOnWindowFocus: "always"
+    }),
+  useCreateMcpAuthorization: useCreateAgentVaultMcpAuthorization,
+  useDenyMcpAuthorization: useDenyAgentVaultMcpAuthorization
 };

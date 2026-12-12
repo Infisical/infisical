@@ -16,6 +16,7 @@ import { ClientMetadataDocumentClient } from "./clients/client-metadata-document
 import { AuthorizationCodeCache } from "./data-access/authorization-code-cache";
 import { OauthAuthorizationStore } from "./data-access/oauth-authorization-store";
 import { OauthClientStore } from "./data-access/oauth-client-store";
+import { AuthorizationClient } from "./models/authorization-client";
 import {
   TAuthorizationCodeCache,
   TClientMetadataDocumentClient,
@@ -27,6 +28,8 @@ import {
 import { McpAccessService, TMcpAccessService } from "./services/mcp-access/service";
 import { OauthAuthorizationService, TOauthAuthorizationService } from "./services/oauth-authorization/service";
 import { OauthClientService, TOauthClientService } from "./services/oauth-clients/service";
+import { OauthResourceProviderRegistry } from "./services/oauth-resources/provider-registry";
+import { OauthResourceService, TOauthResourceService } from "./services/oauth-resources/service";
 import { OauthTokenExchangeService, TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
 import { OauthTokenService, TOauthTokenService } from "./services/oauth-tokens/service";
 
@@ -36,8 +39,13 @@ export { OauthTokenError, OauthTokenErrorCode, toErrorDescription } from "./rout
 export type { TMcpAccessService } from "./services/mcp-access/service";
 export type { TOauthAuthorizationService } from "./services/oauth-authorization/service";
 export type { TOauthClientService } from "./services/oauth-clients/service";
+export type { TOauthResourceProvider } from "./services/dependencies";
+export type { TOauthResourceService } from "./services/oauth-resources/service";
 export type { TOauthTokenExchangeService } from "./services/oauth-token-exchange/service";
 export type { TOauthTokenService } from "./services/oauth-tokens/service";
+
+// For a route outside this domain that takes a client ID, such as a product's own authorize endpoint.
+export const MAX_OAUTH_CLIENT_ID_LENGTH = AuthorizationClient.MAX_CLIENT_ID_LENGTH;
 
 export type TOauthServerDeps = {
   db: TDbClient;
@@ -57,6 +65,7 @@ export type TOauthServerDeps = {
     accessTokenLifetime: string;
     refreshTokenLifetime: string;
     saltRounds: number;
+    authSecret: string;
   };
 };
 
@@ -72,6 +81,8 @@ export class OauthServerModule {
   readonly oauthTokenExchangeService: TOauthTokenExchangeService;
 
   readonly mcpAccessService: TMcpAccessService;
+
+  readonly oauthResourceService: TOauthResourceService;
 
   constructor(deps: TOauthServerDeps) {
     const oauthClientStore: TOauthClientStore = new OauthClientStore(poolStoreConnection(deps.db));
@@ -97,6 +108,7 @@ export class OauthServerModule {
       accessTokenLifetime: deps.config.accessTokenLifetime,
       refreshTokenLifetime: deps.config.refreshTokenLifetime
     };
+    const resourceProviderRegistry = new OauthResourceProviderRegistry();
 
     this.oauthAuthorizationService = new OauthAuthorizationService(
       oauthClientStore,
@@ -115,9 +127,24 @@ export class OauthServerModule {
       oauthClientStore,
       oauthAuthorizationStore,
       authorizationCodeCache,
+      resourceProviderRegistry,
       deps.organizationsService,
       deps.sessionService,
-      tokenLifetimes
+      { ...tokenLifetimes, siteUrl: deps.config.siteUrl, mcpServerUrl: deps.config.mcpServerUrl }
+    );
+    this.oauthResourceService = new OauthResourceService(
+      oauthClientStore,
+      oauthAuthorizationStore,
+      transactionRunner,
+      authorizationCodeCache,
+      clientMetadataDocumentClient,
+      resourceProviderRegistry,
+      deps.organizationsService,
+      deps.actorContextService,
+      deps.orgPermissionService,
+      deps.userService,
+      deps.sessionService,
+      { authSecret: deps.config.authSecret }
     );
     this.oauthTokenExchangeService = new OauthTokenExchangeService(
       oauthClientStore,

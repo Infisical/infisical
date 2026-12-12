@@ -1,5 +1,6 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 
 import { AuthorizationCode } from "../models/authorization-code";
 import { OauthAuthorization, OauthAuthorizationResource } from "../models/oauth-authorization";
@@ -73,6 +74,28 @@ export type TOauthAuthorizationStore = {
   ): Promise<OauthAuthorization | null>;
   // Whatever the row's org or resource. Takes a page of ids, not an unbounded list.
   listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]>;
+  // The session's row, whatever its org or resource.
+  findBySessionId(sessionId: string, options?: TReadOptions): Promise<OauthAuthorization | null>;
+};
+
+export type TOauthResourceRefreshCheck = { refused: false } | { refused: true; reason: string };
+
+// A product that serves its own resource (RFC 8707) through this authorization server. This domain never knows what the
+// resource is: the product runs its own authorize and consent, and is asked before each refresh.
+export type TOauthResourceProvider = {
+  // A refusal ends the sign-in; a thrown error fails only this refresh, so a database blip never signs anyone out.
+  checkRefresh(input: {
+    resourceUrl: string;
+    orgId: string;
+    userId: string;
+    tokenSessionId: string;
+  }): Promise<TOauthResourceRefreshCheck>;
+};
+
+// Products are built after this domain, so each registers its provider once its services exist.
+export type TOauthResourceProviderRegistry = {
+  register(kind: OauthProductResource, provider: TOauthResourceProvider): void;
+  find(kind: OauthProductResource): TOauthResourceProvider | undefined;
 };
 
 export type TOauthServerStores = {

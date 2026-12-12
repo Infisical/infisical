@@ -83,6 +83,9 @@ export type TDelegatedTokenClaims = {
   mfaMethod?: MfaMethod;
   // The server the token is for (RFC 8707), signed as `aud`.
   resource?: string;
+  // Set when that server is a product's resource (OauthProductResource), signed as `oauthResourceKind`. The Infisical
+  // API refuses a token that carries it.
+  resourceKind?: string;
 } & ({ scopes: string[]; delegation?: never } | { delegation: OauthDelegationMode.Full; scopes?: never });
 
 // A token is checked against its session's version for its type (accessVersion or refreshVersion).
@@ -112,8 +115,12 @@ export type TSessionTransaction = {
 };
 
 export type TSessionService = {
-  // The per-request check of a user access token: the session, the user and the org it is scoped to.
-  authenticateAccessToken(token: AuthModeJwtTokenPayload): Promise<TAuthenticatedSession>;
+  // The per-request check of a user access token: the session, the user and the org it is scoped to. `readFrom` is
+  // for a caller that retries on the primary a session created a moment ago.
+  authenticateAccessToken(
+    token: AuthModeJwtTokenPayload,
+    options?: { readFrom?: ReadFrom }
+  ): Promise<TAuthenticatedSession>;
   // The session and user half of that check, for a token checked outside the request hook.
   assertSessionFresh(input: {
     userId: string;
@@ -190,11 +197,15 @@ export class SessionService implements TSessionService {
     private readonly config: TSessionConfig
   ) {}
 
-  async authenticateAccessToken(token: AuthModeJwtTokenPayload): Promise<TAuthenticatedSession> {
+  async authenticateAccessToken(
+    token: AuthModeJwtTokenPayload,
+    { readFrom }: { readFrom?: ReadFrom } = {}
+  ): Promise<TAuthenticatedSession> {
     const { user, session } = await this.findFreshSession({
       userId: token.userId,
       tokenVersionId: token.tokenVersionId,
-      accessVersion: token.accessVersion
+      accessVersion: token.accessVersion,
+      readFrom
     });
     const scope = await this.resolveOrgScope({
       userId: user.id,
@@ -535,7 +546,8 @@ export class SessionService implements TSessionService {
       {
         oauthClientId: claims.oauthClientId,
         ...(claims.delegation ? { delegation: claims.delegation } : { scopes: claims.scopes }),
-        ...(claims.resource ? { aud: claims.resource } : {})
+        ...(claims.resource ? { aud: claims.resource } : {}),
+        ...(claims.resourceKind ? { oauthResourceKind: claims.resourceKind } : {})
       }
     );
   }

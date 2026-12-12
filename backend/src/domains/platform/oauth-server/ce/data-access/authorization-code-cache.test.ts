@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 
 import { AuthorizationCode } from "../models/authorization-code";
 import { AuthorizationCodeCache } from "./authorization-code-cache";
@@ -52,6 +53,29 @@ describe("AuthorizationCodeCache", () => {
     // Assert
     const raw = await keyStore.getItem(KeyStorePrefixes.OauthAuthorizationCode(code.code));
     expect(JSON.parse(raw as string)).toEqual(legacyPayload);
+  });
+
+  test("should keep the kind of a code issued for a product's resource", async () => {
+    // Setup
+    const keyStore = new InMemoryKeyStore();
+    const cache = new AuthorizationCodeCache(keyStore);
+    const code = AuthorizationCode.issue({
+      ...legacyPayload,
+      codeChallengeMethod: "S256",
+      scopes: [],
+      resource: "https://mcp.acme.com/mcp",
+      resourceKind: OauthProductResource.AgentVaultMcp
+    });
+
+    // Action
+    await cache.put(code);
+    const raw = await keyStore.getItem(KeyStorePrefixes.OauthAuthorizationCode(code.code));
+    const consumed = await cache.consume(code.code);
+
+    // Assert
+    expect(JSON.parse(raw as string)).toMatchObject({ resourceKind: "agent-vault-mcp" });
+    expect(consumed?.resourceKind).toBe(OauthProductResource.AgentVaultMcp);
+    expect(consumed?.resource).toBe("https://mcp.acme.com/mcp");
   });
 
   test("should expire an entry after the TTL the previous release used", async () => {

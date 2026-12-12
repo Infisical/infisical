@@ -7933,7 +7933,7 @@ describe("Agent Vault V1 Router", async () => {
 
         const relabel = await bot.as("PATCH", `${sessionsUrl}/${id}`, { label: "after" });
         expect(relabel.statusCode).toBe(400);
-        expect(relabel.json().message).toContain("the user it was started on behalf of, was deleted");
+        expect(relabel.json().message).toContain("the user it was started on behalf of was deleted");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
@@ -9200,6 +9200,9 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never,
         ...overrides
       });
 
@@ -9317,7 +9320,10 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
 
       const resolved = await resolver.resolveSession({
@@ -9581,7 +9587,10 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
       const resolve = () =>
         resolver.resolveSession({
@@ -13101,7 +13110,10 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({
@@ -13205,7 +13217,10 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({

@@ -34,6 +34,8 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./components/ConnectAppButton";
+
 const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
   [ServiceSortColumn.Name]: "name",
   [ServiceSortColumn.Type]: "type",
@@ -90,6 +92,7 @@ export const AgentVaultServicesPage = () => {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [serviceToEdit, setServiceToEdit] = useState<TAgentVaultService | null>(null);
   const [serviceToSetUp, setServiceToSetUp] = useState<TAgentVaultService | null>(null);
+  const mcpEndpoints = useAgentVaultMcpEndpoints();
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -104,7 +107,9 @@ export const AgentVaultServicesPage = () => {
             ? "Define each API, MCP server, database and SSH server once, then add it to the access bundles that need it."
             : "The services your access bundles give you, and the personal values each one needs from you."
         }
-      />
+      >
+        <ConnectAppButton {...mcpEndpoints} />
+      </PageHeader>
 
       {requiringSetupCount > 0 && firstRequiringSetup && (
         <Alert variant="warning" className="mb-6">
@@ -131,6 +136,7 @@ export const AgentVaultServicesPage = () => {
       <ServicesCard
         services={data?.services ?? []}
         canManage={canManageServices}
+        marksAppAvailability={mcpEndpoints.endpoints.length > 0}
         isPending={isPending}
         onRetryLoad={isError && !data ? () => refetch() : undefined}
         emptyDescription={

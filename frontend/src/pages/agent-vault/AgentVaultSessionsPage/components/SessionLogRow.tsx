@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { isInfisicalLogHost } from "@app/helpers/agentVaultSessionLogs";
 import { AgentVaultServiceType, AgentVaultSessionLogDecision } from "@app/hooks/api/agentVault";
 import {
@@ -287,21 +288,49 @@ const NativeDetailPanel = ({ native }: { native: TAgentVaultSessionLogNativeDeta
   </div>
 );
 
-// Every row leads with one, so the requests line up whatever their type.
+// How the request arrived, when not through the forward proxy. A value this frontend doesn't know yet is shown as
+// written.
+const VIA_LABELS: Record<string, string> = {
+  "mcp-gateway": "MCP gateway"
+};
+
+const viaText = (record: TAgentVaultSessionLogRecord) => {
+  if (!record.via) return null;
+  return `Through the ${VIA_LABELS[record.via] ?? record.via}`;
+};
+
+const clientText = ({ client }: TAgentVaultSessionLogRecord) =>
+  client ? `From ${mcpAppLabel(client)}` : null;
+
+// Every row leads with one, so the requests line up whatever their type. A request an app made through an MCP
+// gateway also says so, and which app, on hover: every row of such a session is the same, so it isn't repeated
+// in the row itself.
 const RequestTypeIcon = ({ record }: { record: TAgentVaultSessionLogRecord }) => {
   const native = sessionLogNativeMeta(record);
   const isMcp = record.serviceType === AgentVaultServiceType.Mcp;
   const label = native?.label ?? (isMcp ? "MCP" : "HTTP");
   const Icon = native?.icon ?? (isMcp ? McpIcon : ServerIcon);
+  const origin = [viaText(record), clientText(record)].filter(Boolean);
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="img" aria-label={label} className="flex shrink-0 text-muted">
+        <span
+          role="img"
+          aria-label={[label, ...origin].join(". ")}
+          className="flex shrink-0 text-muted"
+        >
           <Icon className="size-3.5" />
         </span>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent className="max-w-sm">
+        {label}
+        {origin.map((line) => (
+          <span key={line} className="block text-muted">
+            {line}
+          </span>
+        ))}
+      </TooltipContent>
     </Tooltip>
   );
 };

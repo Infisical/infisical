@@ -6,7 +6,11 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { AgentVaultMemberType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
+import {
+  AgentVaultMemberType,
+  AgentVaultSessionSource,
+  AgentVaultSessionStatus
+} from "../agent-vault/agent-vault-enums";
 import {
   TAgentVaultSessionActor,
   TAgentVaultSessionMetadataFilter,
@@ -195,13 +199,23 @@ type TSessionOwnerColumns = {
   identityId?: string | null;
   onBehalfOfUserId?: string | null;
   onBehalfOfUserName?: string | null;
+  source?: string | null;
+  oauthTokenSessionId?: string | null;
 };
+
+// An MCP session ends when the sign-in behind it is deleted (revoked, signed out everywhere, refused on refresh), which
+// sets its link to NULL through the foreign key.
+export const isEndedOauthSession = (session: Pick<TSessionOwnerColumns, "source" | "oauthTokenSessionId">) =>
+  session.source === AgentVaultSessionSource.App && !session.oauthTokenSessionId;
 
 // The actor columns are SET NULL when the owner is deleted, so the row outlives them, and an on-behalf-of session
 // keeps its user's name once that user is deleted. Resolve refuses either; the status says the same, or the list would
-// show it Active when nothing can use it.
+// show it Active when nothing can use it. An MCP session whose sign-in was deleted reads the same way, and the SET NULL
+// moves its updatedAt too, so that is when it ended.
 export const isOrphanedSession = (session: TSessionOwnerColumns) =>
-  (!session.userId && !session.identityId) || (session.onBehalfOfUserName != null && !session.onBehalfOfUserId);
+  (!session.userId && !session.identityId) ||
+  (session.onBehalfOfUserName != null && !session.onBehalfOfUserId) ||
+  isEndedOauthSession(session);
 
 // A session started on a user's behalf belongs to the machine identity alone, so the user can't see it or its logs.
 export const isSessionOwnedBy = (ctx: Pick<TActorContext, "principal">, session: TSessionOwnerColumns) =>

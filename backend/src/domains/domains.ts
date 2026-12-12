@@ -559,7 +559,8 @@ export const createDomains = async (deps: TDomainDeps) => {
       mcpServerUrl: deps.envConfig.MCP_SERVER_URL,
       accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
       refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME,
-      saltRounds: deps.envConfig.SALT_ROUNDS
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 

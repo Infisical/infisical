@@ -163,10 +163,12 @@ and destructure only the keys you need, because that object holds plaintext secr
 Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
 the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
 through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
-until one succeeds and enforces nothing until then). The only check is
-`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
-(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
-that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+until one succeeds and enforces nothing until then). The check is `blocklistService.findBlock` in
+`server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
+identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
+there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
+at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)

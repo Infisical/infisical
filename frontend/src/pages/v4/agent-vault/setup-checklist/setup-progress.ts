@@ -24,6 +24,7 @@ export enum AgentVaultSetupStep {
 
 export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => {
   const agentVault = useV4Adapter("agentVault");
+  const agentVaultResources = useV4Adapter("agentVaultResources");
   const { permission, isPending: isPermissionPending } = useProjectPermission(projectId);
   const isPermissionLoaded = !isPermissionPending;
   const canSetUp = Boolean(projectId) && canSetUpAgentVault(permission);
@@ -33,6 +34,19 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     projectId,
     { limit: PROXY_PAGE_SIZE },
     { enabled: canSetUp, pollUntil: (data) => data.proxies.some((proxy) => proxy.heartbeat) }
+  );
+  // Stops once either kind has connected, since either one completes the step.
+  const mcpGateways = agentVaultResources.useMcpGateways(
+    projectId,
+    { limit: PROXY_PAGE_SIZE },
+    {
+      enabled: canSetUp,
+      refetchInterval: (query) =>
+        query.state.data?.mcpGateways.some((mcpGateway) => mcpGateway.heartbeat) ||
+        proxies.data?.proxies.some((proxy) => proxy.heartbeat)
+          ? false
+          : 30_000
+    }
   );
   const newestBundles = agentVault.useAccessBundles(
     orgId,
@@ -52,7 +66,7 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     { scope: AgentVaultSessionScope.All, limit: 1 },
     { enabled: canSetUp, pollUntil: (data) => data.totalCount > 0 }
   );
-  const queries = [proxies, newestBundles, fullestBundles, sessions];
+  const queries = [proxies, mcpGateways, newestBundles, fullestBundles, sessions];
 
   const [dismissed, setDismissed] = useLocalStorageState(DISMISSED_STORAGE_KEY, NOTHING_DISMISSED);
   const isDismissed = Boolean(dismissed?.[projectId]);
@@ -61,15 +75,23 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
   const isFailed = queries.some((query) => Boolean(query.error) && !query.data);
   const hasProxy = (proxies.data?.totalCount ?? 0) > 0;
   const hasConnectedProxy = Boolean(proxies.data?.proxies.some((proxy) => proxy.heartbeat));
+  const hasMcpGateway = (mcpGateways.data?.totalCount ?? 0) > 0;
+  const hasConnectedMcpGateway = Boolean(
+    mcpGateways.data?.mcpGateways.some((mcpGateway) => mcpGateway.heartbeat)
+  );
+  const hasConnectedProxyOrMcpGateway = hasConnectedProxy || hasConnectedMcpGateway;
   const newestBundle = newestBundles.data?.accessBundles[0];
   const hasService = (fullestBundles.data?.accessBundles[0]?.serviceCount ?? 0) > 0;
   const hasSession = (sessions.data?.totalCount ?? 0) > 0;
-  const completedCount = [hasConnectedProxy, Boolean(newestBundle), hasService, hasSession].filter(
-    Boolean
-  ).length;
+  const completedCount = [
+    hasConnectedProxyOrMcpGateway,
+    Boolean(newestBundle),
+    hasService,
+    hasSession
+  ].filter(Boolean).length;
 
   let nextStep: AgentVaultSetupStep | null = null;
-  if (!hasConnectedProxy) nextStep = AgentVaultSetupStep.Proxy;
+  if (!hasConnectedProxyOrMcpGateway) nextStep = AgentVaultSetupStep.Proxy;
   else if (!newestBundle) nextStep = AgentVaultSetupStep.AccessBundle;
   else if (!hasService) nextStep = AgentVaultSetupStep.Service;
   else if (!hasSession) nextStep = AgentVaultSetupStep.Session;
@@ -86,7 +108,8 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
     dismiss: () => setDismissed((current) => ({ ...current, [projectId]: true })),
     restore: () => setDismissed((current) => ({ ...current, [projectId]: undefined })),
     hasProxy,
-    hasConnectedProxy,
+    hasMcpGateway,
+    hasConnectedProxyOrMcpGateway,
     newestBundle,
     hasService,
     hasSession,
@@ -98,13 +121,20 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
 export type TAgentVaultSetupProgress = ReturnType<typeof useAgentVaultSetupProgress>;
 
 // Every target here takes the `create` search flag (agentVaultCreateIntentSearchParams). Setting a project up is
-// admin work, so a bundle step opens the Administration view of the bundles.
+// admin work, so a bundle step opens the Administration view of the bundles. The proxy step opens MCP gateways when
+// only a gateway exists.
 export const agentVaultSetupStepLink = (
   step: AgentVaultSetupStep,
   orgId: string,
   projectId: string,
-  newestBundleId?: string
+  progress?: Pick<TAgentVaultSetupProgress, "hasProxy" | "hasMcpGateway" | "newestBundle">
 ) => {
+  const newestBundleId = progress?.newestBundle?.id;
+  if (step === AgentVaultSetupStep.Proxy && progress?.hasMcpGateway && !progress.hasProxy)
+    return {
+      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"),
+      params: { orgId, projectId }
+    } as const;
   if (step === AgentVaultSetupStep.Proxy)
     return {
       to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/proxies"),
@@ -130,21 +160,21 @@ export const agentVaultSetupStepLink = (
   } as const;
 };
 
-// A created-but-unconnected proxy has nothing left to create, so its step only opens the page.
+// A created-but-unconnected proxy or MCP gateway has nothing left to create, so its step only opens the page.
 const doesStepOpenCreate = (
   step: AgentVaultSetupStep,
-  progress: Pick<TAgentVaultSetupProgress, "hasProxy">
-) => step !== AgentVaultSetupStep.Proxy || !progress.hasProxy;
+  progress: Pick<TAgentVaultSetupProgress, "hasProxy" | "hasMcpGateway">
+) => step !== AgentVaultSetupStep.Proxy || (!progress.hasProxy && !progress.hasMcpGateway);
 
 export const useOpenAgentVaultSetupStep = (
   orgId: string,
   projectId: string,
-  progress: Pick<TAgentVaultSetupProgress, "hasProxy" | "newestBundle">
+  progress: Pick<TAgentVaultSetupProgress, "hasProxy" | "hasMcpGateway" | "newestBundle">
 ) => {
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
   return (step: AgentVaultSetupStep) => {
-    const link = agentVaultSetupStepLink(step, orgId, projectId, progress.newestBundle?.id);
+    const link = agentVaultSetupStepLink(step, orgId, projectId, progress);
     const opensCreate = doesStepOpenCreate(step, progress);
     // My and All access bundles share a path, so only the search tells them apart.
     const isHere = Boolean(

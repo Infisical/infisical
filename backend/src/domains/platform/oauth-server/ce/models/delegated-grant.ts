@@ -1,7 +1,7 @@
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import type { TSessionService, TVerifiedRefreshToken } from "@app/domains/platform/user-accounts/ce/module";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
-import { OauthDelegationMode } from "@app/lib/auth/oauth";
+import { OauthDelegationMode, OauthProductResource } from "@app/lib/auth/oauth";
 
 import { AuthorizationCode } from "./authorization-code";
 
@@ -21,7 +21,9 @@ export class DelegatedGrant {
     private readonly mfaMethod: MfaMethod | undefined,
     private readonly grantedScopes: string[] | undefined,
     private readonly delegation: OauthDelegationMode.Full | undefined,
-    readonly resource: string | undefined
+    readonly resource: string | undefined,
+    // Set when `resource` is one a product serves, never for Infisical's own MCP server.
+    readonly resourceKind: OauthProductResource | undefined
   ) {}
 
   // The caller has already checked the code was redeemable.
@@ -35,12 +37,14 @@ export class DelegatedGrant {
       code.mfaMethod,
       code.scopes,
       undefined,
-      code.resource
+      code.resource,
+      code.resourceKind
     );
   }
 
   // Carries the originally granted scopes forward, since a refresh must never broaden delegation. The resource binding is
-  // signed as `aud`, which a first-party refresh token never carries.
+  // signed as `aud`, which a first-party refresh token never carries. The kind of a product's resource is never taken
+  // from the token (see `forProductResource`).
   static fromRefreshToken(decodedToken: TRefreshTokenPayload, clientId: string): DelegatedGrant {
     if (decodedToken.oauthClientId !== clientId) {
       throw new AuthenticationRefusedError({ message: "Refresh token was not issued to this client" });
@@ -58,7 +62,8 @@ export class DelegatedGrant {
       decodedToken.mfaMethod,
       decodedToken.scopes ?? [],
       undefined,
-      "aud" in decodedToken && typeof decodedToken.aud === "string" ? decodedToken.aud : undefined
+      "aud" in decodedToken && typeof decodedToken.aud === "string" ? decodedToken.aud : undefined,
+      undefined
     );
   }
 
@@ -81,7 +86,31 @@ export class DelegatedGrant {
       undefined,
       undefined,
       OauthDelegationMode.Full,
+      undefined,
       undefined
+    );
+  }
+
+  // Whether a refresh token says it was issued for a product's resource. The session's recorded grant decides; this
+  // only tells the caller the grant is worth reading.
+  static claimsProductResource(decodedToken: TRefreshTokenPayload): boolean {
+    return "oauthResourceKind" in decodedToken && Boolean(decodedToken.oauthResourceKind);
+  }
+
+  // The same grant, for the product resource its session was recorded with. The kind comes from that record and not
+  // from the refreshed token: one re-signed by a pod from before the claim existed has lost it.
+  forProductResource(resourceKind: OauthProductResource): DelegatedGrant {
+    return new DelegatedGrant(
+      this.userId,
+      this.orgId,
+      this.authMethod,
+      this.issuingRootOrgId,
+      this.isMfaVerified,
+      this.mfaMethod,
+      this.grantedScopes,
+      this.delegation,
+      this.resource,
+      resourceKind
     );
   }
 
@@ -104,7 +133,8 @@ export class DelegatedGrant {
       issuingRootOrgId: this.issuingRootOrgId,
       isMfaVerified: this.isMfaVerified,
       mfaMethod: this.mfaMethod,
-      resource: this.resource
+      resource: this.resource,
+      resourceKind: this.resourceKind
     };
     return this.delegation ? { ...claims, delegation: this.delegation } : { ...claims, scopes: this.scopes };
   }

@@ -10,15 +10,17 @@ const ADMIN_ROWS = [
   "all-access-bundles",
   "all-services",
   "all-skills",
+  "infrastructure",
   "global-variables",
   "hooks",
   "proxies",
+  "mcp-gateways",
   "access",
   "audit",
   "settings"
 ];
 
-const rowsOf = (sections: ReturnType<typeof withoutNavItems>) =>
+const rowsOf = (sections: Parameters<typeof withoutNavItems>[0]) =>
   sections.map((section) => ({
     label: section.label,
     items: section.items.map((item) => item.id)
@@ -34,12 +36,32 @@ describe("Agent Vault sidebar", () => {
     ]);
   });
 
+  test("an admin finds Proxies and MCP gateways under Infrastructure, right after All resources", () => {
+    const administration = agentVaultSections(base).find(
+      (section) => section.label === "Administration"
+    );
+    const ids = administration?.items.map((item) => item.id) ?? [];
+    expect(ids.indexOf("infrastructure")).toBe(ids.indexOf("all-resources") + 1);
+    expect(
+      administration?.items
+        .find((item) => item.id === "infrastructure")
+        ?.children?.map((child) => child.id)
+    ).toEqual(["proxies", "mcp-gateways"]);
+  });
+
+  test("an open Proxies or MCP gateways page highlights its row under Infrastructure", () => {
+    expect(resolveShellLocation(`${base}/mcp-gateways`, undefined, false)).toMatchObject({
+      current: { id: "mcp-gateways" },
+      group: { id: "infrastructure" }
+    });
+  });
+
   test("All resources with one page left links to that page", () => {
-    const [, administration] = withoutNavItems(agentVaultSections(base), [
+    const administration = withoutNavItems(agentVaultSections(base), [
       "all-access-bundles",
       "all-skills"
-    ]);
-    expect(administration.items.find((item) => item.id === "all-resources")).toMatchObject({
+    ]).find((section) => section.label === "Administration");
+    expect(administration?.items.find((item) => item.id === "all-resources")).toMatchObject({
       path: `${base}/services`,
       search: { selectedTab: "all" },
       children: undefined

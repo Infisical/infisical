@@ -11,10 +11,12 @@ import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -40,7 +42,13 @@ import { TAgentVaultSkillDALFactory } from "../agent-vault-skill/agent-vault-ski
 import { TAgentVaultVariableDALFactory } from "../agent-vault-variable/agent-vault-variable-dal";
 import { findHostPatternConflicts } from "../agent-vault/agent-vault-conflict-fns";
 import { isForeignKeyViolation } from "../agent-vault/agent-vault-db-error-fns";
-import { AgentVaultMemberType, AgentVaultServiceType, AgentVaultSessionScope } from "../agent-vault/agent-vault-enums";
+import {
+  AgentVaultMemberType,
+  AgentVaultServiceType,
+  AgentVaultSessionScope,
+  AgentVaultSessionSource
+} from "../agent-vault/agent-vault-enums";
+import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import {
   reachesNothing,
   serviceIdsReachedThrough,
@@ -128,6 +136,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
+  sessionService: Pick<TSessionService, "revokeSession">;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -157,7 +166,8 @@ export const agentVaultSessionServiceFactory = ({
   actorContextService,
   kmsDataKeyService,
   licenseService,
-  agentVaultLlmUsageDAL
+  agentVaultLlmUsageDAL,
+  sessionService
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -171,10 +181,25 @@ export const agentVaultSessionServiceFactory = ({
     identityId,
     onBehalfOfUserId,
     onBehalfOfUserName,
+    oauthTokenSessionId,
+    oauthClientId,
+    oauthClientName,
     ...session
   }: TAgentVaultSessionListRow) => ({
     ...session,
-    status: deriveSessionStatus({ ...session, userId, identityId, onBehalfOfUserId, onBehalfOfUserName })
+    // The app an MCP session was signed in from. Null for a session minted with a token.
+    client:
+      session.source === AgentVaultSessionSource.App && oauthClientId
+        ? toMcpAppView({ clientId: oauthClientId, clientName: oauthClientName ?? oauthClientId })
+        : null,
+    status: deriveSessionStatus({
+      ...session,
+      userId,
+      identityId,
+      onBehalfOfUserId,
+      onBehalfOfUserName,
+      oauthTokenSessionId
+    })
   });
 
   // Rows written by one statement share a createdAt, so each gets its own, one millisecond apart, to keep the
@@ -971,6 +996,7 @@ export const agentVaultSessionServiceFactory = ({
     ctx,
     scope,
     statuses,
+    sources,
     search,
     metadataFilter,
     limit,
@@ -995,6 +1021,7 @@ export const agentVaultSessionServiceFactory = ({
       projectId,
       actor,
       statuses,
+      sources,
       search,
       metadataFilter,
       limit,
@@ -1039,11 +1066,8 @@ export const agentVaultSessionServiceFactory = ({
       subject: ProjectPermissionSub.AgentVaultSessions
     });
 
-    const [session] = await withServicesSkillsAndMetadata(
-      [toSessionView(await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession }))],
-      reachability,
-      permission
-    );
+    const row = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
+    const [session] = await withServicesSkillsAndMetadata([toSessionView(row)], reachability, permission);
     return { session };
   };
 
@@ -1075,6 +1099,17 @@ export const agentVaultSessionServiceFactory = ({
       await agentVaultSessionInlineSkillDAL.deleteFilesBySessionId(session.id, tx);
       return row;
     });
+
+    // An MCP session's sign-in is deleted only once the revoke has committed, so the revoke is always recorded, and
+    // outside the transaction, since deleting it sets this row's link to NULL, which would wait on the lock held there.
+    // If the delete fails, resolve already refuses the revoked session and its next refresh is refused, which deletes
+    // the sign-in then.
+    if (revoked?.source === AgentVaultSessionSource.App && revoked.oauthTokenSessionId && revoked.userId) {
+      await sessionService.revokeSession({ id: revoked.oauthTokenSessionId, userId: revoked.userId }).catch((error) => {
+        logger.warn(error, `Failed to end the app sign-in of a revoked Agent Vault session [sessionId=${session.id}]`);
+      });
+    }
+
     if (revoked) {
       return {
         session: { ...toSessionView({ ...session, revokedAt: revoked.revokedAt ?? null }), metadata },
@@ -1082,8 +1117,8 @@ export const agentVaultSessionServiceFactory = ({
       };
     }
 
-    // Nothing was written: a concurrent revoke won, or the owner or the user it acts for was deleted, which already
-    // reads as revoked and is left untouched. Report the row as it is now, which the read above may not have seen.
+    // Nothing was written: a concurrent revoke won, or the owner, the user it acts for or the MCP session's sign-in was
+    // deleted, which already reads as revoked and is left untouched. Report the row as it is now, which the read above may not have seen.
     const current = await agentVaultSessionDAL.findByIdOnPrimary(session.id, projectId);
     return {
       session: {
@@ -1095,6 +1130,7 @@ export const agentVaultSessionServiceFactory = ({
                 userId: current.userId ?? null,
                 identityId: current.identityId ?? null,
                 onBehalfOfUserId: current.onBehalfOfUserId ?? null,
+                oauthTokenSessionId: current.oauthTokenSessionId ?? null,
                 onBehalfOf: session.onBehalfOf && { ...session.onBehalfOf, id: current.onBehalfOfUserId ?? null }
               }
             : session
@@ -1148,7 +1184,7 @@ export const agentVaultSessionServiceFactory = ({
     if (!result.written.isEditable) {
       throw new BadRequestError({
         message:
-          "The user or machine identity that owned this session, or the user it was started on behalf of, was deleted, so its label and metadata can't be changed."
+          "This session has ended: the user or machine identity that owned it or the user it was started on behalf of was deleted, or the app it was signed in from was disconnected. Its label and metadata can't be changed."
       });
     }
 

@@ -8,7 +8,7 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
-import { ConflictError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { ConflictError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "../agent-vault-oauth/agent-vault-oauth-service";
@@ -17,8 +17,10 @@ import { TAgentVaultInlineServiceSecretsRow } from "../agent-vault-session/agent
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
+  AgentVaultProxyType,
   AgentVaultServiceType
 } from "../agent-vault/agent-vault-enums";
+import { generateProxyRootCa } from "./agent-vault-ca-fns";
 import { agentVaultProxyServiceFactory } from "./agent-vault-proxy-service";
 import { TResolveServiceRow } from "./agent-vault-resolve-dal";
 
@@ -27,6 +29,10 @@ vi.mock("@app/lib/logger", () => ({
 }));
 vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
   isDefaultStorageConfigured: () => false
+}));
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
 }));
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
@@ -98,6 +104,7 @@ const setup = (
     inlineRows = [],
     oauthVariables = [],
     isOwnerAdmin = true,
+    ownerServiceGrants = [],
     revokedAt = null,
     label = null,
     onlyOnPrimary = false,
@@ -108,7 +115,12 @@ const setup = (
     licenseService = new FakeLicenseService(),
     metadata = {},
     freeLimitReached = false,
+    findBlock = () => null,
+    verifyResourceAccessToken = vi.fn(async () => {
+      throw new UnauthorizedError({ message: "no tokens in this test" });
+    }) as (...args: unknown[]) => Promise<unknown>,
     proxy = {
+      type: "proxy",
       projectId: PROJECT_ID,
       orgId: "org-1",
       pollInterval: 60,
@@ -120,11 +132,15 @@ const setup = (
     // The project's global OAuth variables.
     oauthVariables?: { id: string; key: string; encryptedValue: Buffer | null; oauthConfig: unknown }[];
     isOwnerAdmin?: boolean;
+    // Services granted to the owner directly, when the owner isn't an admin.
+    ownerServiceGrants?: string[];
     revokedAt?: Date | null;
     label?: string | null;
     // The session was minted a moment ago and hasn't reached the replica.
     onlyOnPrimary?: boolean;
     freeLimitReached?: boolean;
+    findBlock?: (subject: unknown) => { scope: string; message: string } | null;
+    verifyResourceAccessToken?: (...args: unknown[]) => Promise<unknown>;
     personalRows?: { serviceId: string; field: string; encryptedValue: Buffer; oauthConfig: unknown }[];
     session?: Record<string, unknown>;
     hooks?: { id: string; name: string; url: string; encryptedSecret: Buffer }[];
@@ -133,12 +149,20 @@ const setup = (
     licenseService?: FakeLicenseService;
     metadata?: Record<string, string>;
     proxy?: {
+      id?: string;
+      type: string;
+      tokenVersion?: number;
       projectId: string;
       orgId: string;
       pollInterval: number;
       name: string;
       trafficPolicy: string;
       allowedHosts?: string | null;
+      publicUrl?: string | null;
+      rootCaCertificate?: string | null;
+      encryptedRootCaPrivateKey?: Buffer | null;
+      rootCaFingerprint?: string | null;
+      rootCaExpiresAt?: Date | null;
     };
   } = {}
 ) => {
@@ -149,11 +173,13 @@ const setup = (
   );
   const refreshServiceToken = vi.fn(refresh);
   const reportMissingScopes = vi.fn(async () => {});
+  const markSessionUsed = vi.fn(async () => {});
   const findInlineServices = vi.fn(async () => inlineRows);
   const findOauthForResolve = vi.fn(async ({ variableIds }: { variableIds: string[] }) =>
     oauthVariables.filter((variable) => variableIds.includes(variable.id))
   );
   const findResolvableServices = vi.fn(async () => rows);
+  const findOwnerMcpServices = vi.fn(async () => rows);
   const findReachableBundles = vi.fn(async () => [{ id: "bundle-1", name: "bundle" }]);
   const findHooks = vi.fn(async ({ hookIds, onPrimary }: { hookIds: string[]; onPrimary?: boolean }) =>
     hooksOnlyOnPrimary && !onPrimary ? [] : hooks.filter((hook) => hookIds.includes(hook.id))
@@ -174,14 +200,23 @@ const setup = (
     async () => ({ decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob }) as never
   );
   const agentVaultAccessService = agentVaultAccess(freeLimitReached);
+  const updateProxyRow = vi.fn(async () => [proxy]);
+  const storeRootCaIfMissing = vi.fn(async () => proxy);
+  const findByIdInProject = vi.fn(async () => proxy);
+  const deleteById = vi.fn(async () => proxy);
   const service = agentVaultProxyServiceFactory({
     agentVaultProxyDAL: {
       findByIdWithOrg: async () => proxy,
+      findByIdInProject,
+      deleteById,
+      update: updateProxyRow,
+      storeRootCaIfMissing,
       findCaFingerprintsByProjectId,
       recordHeartbeat
     } as never,
     agentVaultResolveDAL: {
       findResolvableServices,
+      findOwnerMcpServices,
       findSessionSkills: async () => [],
       findReachableBundles,
       findHooks,
@@ -193,7 +228,9 @@ const setup = (
     agentVaultPersonalValueDAL: { findForResolve: async () => personalRows },
     agentVaultSessionDAL: {
       findByTokenHash: findSession,
-      findByTokenHashOnPrimary: findSessionOnPrimary
+      findByTokenHashOnPrimary: findSessionOnPrimary,
+      findByOauthTokenSessionId: async (_id: string, { onPrimary = false } = {}) =>
+        (onlyOnPrimary && !onPrimary ? undefined : sessionRow) as never
     } as never,
     agentVaultSessionInlineServiceDAL: {
       findBySessionId: findInlineServices,
@@ -212,7 +249,7 @@ const setup = (
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
     identityDAL: { findById: async () => undefined as never },
-    projectPermissionService: { getProjectPermission: async () => undefined as never },
+    projectPermissionService: { getProjectPermission: async () => ({ assert: () => undefined }) as never },
     accessBundlePermissionService: {
       getAccessBundlePermission: async () => ({
         permission: Permission.fromRules({
@@ -233,7 +270,7 @@ const setup = (
         }) as never,
         reachesEveryBundle: isOwnerAdmin,
         accessBundleIds: isOwnerAdmin ? null : [],
-        grantedServiceIds: isOwnerAdmin ? null : [],
+        grantedServiceIds: isOwnerAdmin ? null : ownerServiceGrants,
         grantedSkillIds: isOwnerAdmin ? null : []
       }),
       intersectReach
@@ -248,10 +285,15 @@ const setup = (
     agentVaultOauthService: {
       refreshServiceToken: refreshServiceToken as never,
       reportMissingScopes: reportMissingScopes as never
-    }
+    },
+    oauthResourceService: { verifyResourceAccessToken: verifyResourceAccessToken as never },
+    sessionService: { markSessionUsed },
+    blocklistService: { findBlock: findBlock as never }
   });
   return {
     service,
+    markSessionUsed,
+    findOwnerMcpServices,
     findSessionOnPrimary,
     recordHeartbeat,
     refreshServiceToken,
@@ -264,7 +306,11 @@ const setup = (
     findSessionMetadata,
     createCipherPairWithDataKey,
     findCaFingerprintsByProjectId,
-    agentVaultAccessService
+    agentVaultAccessService,
+    updateProxyRow,
+    storeRootCaIfMissing,
+    findByIdInProject,
+    deleteById
   };
 };
 
@@ -341,7 +387,14 @@ describe("an org past its free Agent Vault requests", () => {
   test("a session the proxy doesn't own is a 404, not the free limit refusal", async () => {
     const { service, agentVaultAccessService } = setup(async () => refreshed, undefined, [], {
       freeLimitReached: true,
-      proxy: { projectId: "other-project", orgId: "org-1", pollInterval: 60, name: "theirs", trafficPolicy: "any-host" }
+      proxy: {
+        type: "proxy",
+        projectId: "other-project",
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "theirs",
+        trafficPolicy: "any-host"
+      }
     });
     const result = service.resolveSession({
       proxyId: "proxy-1",
@@ -540,12 +593,33 @@ describe("the services list a session's agent reads", () => {
     expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
   });
 
-  test("leaves the proxy out when it belongs to another project, or none named itself", async () => {
+  test("leaves the proxy out when it belongs to another project, is an MCP gateway, or none named itself", async () => {
     const elsewhere = setup(noRefresh, [serviceRow()], [], {
-      proxy: { projectId: "other-project", orgId: "org-1", pollInterval: 60, name: "theirs", trafficPolicy: "any-host" }
+      proxy: {
+        type: "proxy",
+        projectId: "other-project",
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "theirs",
+        trafficPolicy: "any-host"
+      }
     });
     const named = await elsewhere.service.getSessionServices({ sessionToken: "token", proxyId: "proxy-2" });
     expect(named.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
+
+    const gateway = setup(noRefresh, [serviceRow()], [], {
+      proxy: {
+        type: "mcp-gateway",
+        projectId: PROJECT_ID,
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "apps",
+        trafficPolicy: "any-host",
+        publicUrl: "https://mcp.example.com"
+      }
+    });
+    const fromGateway = await gateway.service.getSessionServices({ sessionToken: "token", proxyId: "gateway-1" });
+    expect(fromGateway.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
 
     const direct = await setup(noRefresh, [serviceRow()]).service.getSessionServices({ sessionToken: "token" });
     expect(direct.agentVault).toEqual({ proxy: null, version: null, trafficPolicy: null });
@@ -554,6 +628,7 @@ describe("the services list a session's agent reads", () => {
   test("names the exception hosts of a service-hosts proxy that asked", async () => {
     const { service } = setup(noRefresh, [serviceRow()], [], {
       proxy: {
+        type: "proxy",
         projectId: PROJECT_ID,
         orgId: "org-1",
         pollInterval: 60,
@@ -642,6 +717,7 @@ describe("resolve for a session on a user's behalf", () => {
       } as never,
       agentVaultResolveDAL: {
         findResolvableServices,
+        findOwnerMcpServices: async () => [],
         findSessionSkills: async () => [],
         findReachableBundles: async () => [],
         findHooks: async () => [],
@@ -725,6 +801,9 @@ describe("resolve for a session on a user's behalf", () => {
         refreshServiceToken: vi.fn() as never,
         reportMissingScopes: vi.fn() as never
       },
+      oauthResourceService: { verifyResourceAccessToken: vi.fn() as never },
+      sessionService: { markSessionUsed: vi.fn(async () => {}) },
+      blocklistService: { findBlock: () => null },
       projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
       userDAL: { findById: async () => undefined as never }
     });
@@ -1098,6 +1177,8 @@ describe("hooks on resolve", () => {
     });
     const { session } = await resolve(service);
     expect(session).toEqual({
+      source: "token",
+      client: null,
       label: "Nightly refunds",
       metadata: {},
       actor: { type: "machineIdentity", id: "identity-1", name: "support-agent", email: null },
@@ -1592,5 +1673,416 @@ describe("OAuth variables on resolve", () => {
     await expect(
       service.refreshCredential({ ...refreshArgs, serviceId: "inline-1", hostPattern: "www.googleapis.com" })
     ).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe("resolve at an MCP gateway", () => {
+  const PUBLIC_URL = "https://mcp.example.com";
+  const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+  const TOKEN_EXPIRES_AT = new Date(Date.now() + 3600_000);
+  const SESSION_LAST_USED = new Date(Date.now() - 60_000);
+  const mcpProxy = (overrides: { projectId?: string } = {}) => ({
+    id: "proxy-1",
+    type: "mcp-gateway",
+    projectId: PROJECT_ID,
+    orgId: "org-1",
+    pollInterval: 60,
+    name: "apps",
+    trafficPolicy: "any-host",
+    publicUrl: PUBLIC_URL,
+    ...overrides
+  });
+  const mcpSession = {
+    source: "app",
+    mcpGatewayId: "proxy-1",
+    oauthTokenSessionId: "token-session-1",
+    oauthClientId: CLAUDE,
+    oauthClientName: "Claude",
+    serviceScope: "all"
+  };
+  const signedIn = () =>
+    vi.fn(async () => ({
+      userId: "user-1",
+      userEmail: "user-1@acme.com",
+      orgId: "org-1",
+      rootOrgId: "org-1",
+      tokenSessionId: "token-session-1",
+      sessionLastUsed: SESSION_LAST_USED,
+      oauthClientId: CLAUDE,
+      expiresAt: TOKEN_EXPIRES_AT
+    }));
+  const resolveWithToken = (service: ReturnType<typeof setup>["service"]) =>
+    service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", accessToken: "jwt", hasSessionLogKey: false });
+
+  test("checks the token against this MCP gateway's URL and org, and answers with the owner's MCP services", async () => {
+    const verifyResourceAccessToken = signedIn();
+    const { service, findOwnerMcpServices, findResolvableServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken
+    });
+    const result = await resolveWithToken(service);
+
+    expect(verifyResourceAccessToken).toHaveBeenCalledWith({
+      accessToken: "jwt",
+      kind: "agent-vault-mcp",
+      orgId: "org-1",
+      resourceUrl: `${PUBLIC_URL}/mcp`
+    });
+    expect(findOwnerMcpServices).toHaveBeenCalled();
+    expect(findResolvableServices).not.toHaveBeenCalled();
+    expect(result.expiresAt).toEqual(TOKEN_EXPIRES_AT);
+    expect(result.session.source).toBe("app");
+    expect(result.session.client).toEqual({ id: CLAUDE, name: "Claude", host: "claude.ai", key: "claude" });
+    expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
+  });
+
+  test("a session whose reach isn't 'all' reaches no services", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, serviceScope: "selected" },
+      verifyResourceAccessToken: signedIn()
+    });
+    const result = await resolveWithToken(service);
+
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+    expect(result.services).toEqual([]);
+  });
+
+  test("a proxy's token sending an app's access token is a 403 AgentVaultProxyTypeMismatch, before the token is checked", async () => {
+    const verifyResourceAccessToken = signedIn();
+    const { service, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
+      session: mcpSession,
+      verifyResourceAccessToken
+    });
+    const mismatch = {
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This proxy serves agents only. Apps connect through an MCP gateway."
+    };
+    await expect(resolveWithToken(service)).rejects.toMatchObject(mismatch);
+    await expect(
+      service.refreshCredential({
+        ...refreshArgs,
+        sessionToken: undefined,
+        accessToken: "jwt",
+        hostPattern: "mcp.linear.app"
+      })
+    ).rejects.toMatchObject(mismatch);
+    expect(verifyResourceAccessToken).not.toHaveBeenCalled();
+    expect(refreshServiceToken).not.toHaveBeenCalled();
+  });
+
+  test("an MCP gateway's token sending an agent's session token is a 403 AgentVaultProxyTypeMismatch", async () => {
+    const { service, findResolvableServices, findSessionOnPrimary, reportMissingScopes } = setup(
+      async () => refreshed,
+      undefined,
+      [],
+      { proxy: mcpProxy() }
+    );
+    const mismatch = {
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This MCP gateway serves apps only. Agents connect through a proxy."
+    };
+    await expect(
+      service.resolveSession({ proxyId: "proxy-1", orgId: "org-1", sessionToken: "token", hasSessionLogKey: false })
+    ).rejects.toMatchObject(mismatch);
+    await expect(
+      service.reportMissingScopes({ ...refreshArgs, hostPattern: "mcp.linear.app", requiredScopes: ["read"] })
+    ).rejects.toMatchObject(mismatch);
+    expect(findResolvableServices).not.toHaveBeenCalled();
+    expect(findSessionOnPrimary).not.toHaveBeenCalled();
+    expect(reportMissingScopes).not.toHaveBeenCalled();
+  });
+
+  test("a session in another project of the same org is a 401, even when the token checks out", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy({ projectId: "22222222-2222-4222-8222-222222222222" }),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test.each([
+    ["another MCP gateway", "proxy-2"],
+    ["no MCP gateway, since it was deleted or the session predates the link", null]
+  ])("a session signed in through %s is a 401, even when the token checks out", async (_, mcpGatewayId) => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, mcpGatewayId },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(
+      new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." })
+    );
+  });
+
+  test("a session of another user is a 401", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, userId: "user-2" },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a session minted with a token can't be reached with an access token", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a session whose sign-in was deleted is a 401", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, oauthTokenSessionId: null },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("a token core refuses stays a plain 401 and checks nothing else", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession
+    });
+    await expect(resolveWithToken(service)).rejects.toMatchObject({ name: "UnauthorizedError" });
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+  });
+
+  test("marks the app's sign-in used, with what the token check read", async () => {
+    const { service, markSessionUsed } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await resolveWithToken(service);
+    expect(markSessionUsed).toHaveBeenCalledWith("token-session-1", SESSION_LAST_USED);
+  });
+
+  test.each([
+    { scope: "user", name: "AccountBlocked" },
+    { scope: "organization", name: "OrganizationBlocked" }
+  ])("refuses a blocked $scope's token with the API's $name refusal, before reading the session", async (block) => {
+    const findBlock = vi.fn(() => ({ scope: block.scope, message: "This account is blocked." }));
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn(),
+      findBlock
+    });
+    await expect(resolveWithToken(service)).rejects.toMatchObject({
+      name: block.name,
+      message: "This account is blocked."
+    });
+    expect(findBlock).toHaveBeenCalledWith({
+      orgIds: ["org-1", "org-1"],
+      userId: "user-1",
+      email: "user-1@acme.com"
+    });
+    expect(findOwnerMcpServices).not.toHaveBeenCalled();
+  });
+
+  test("an app session reaches the MCP services granted to its owner directly, as well as through bundles", async () => {
+    const { service, findOwnerMcpServices } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn(),
+      isOwnerAdmin: false,
+      ownerServiceGrants: [SERVICE_ID]
+    });
+    await resolveWithToken(service);
+    expect(findOwnerMcpServices).toHaveBeenCalledWith(
+      expect.objectContaining({ accessBundleIds: [], grantedServiceIds: [SERVICE_ID] })
+    );
+  });
+
+  test("the free limit is checked after the session, never before", async () => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy({ projectId: "22222222-2222-4222-8222-222222222222" }),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn(),
+      freeLimitReached: true
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test("credential refresh for an MCP session reads the service from the owner's MCP services", async () => {
+    const { service, findOwnerMcpServices, refreshServiceToken } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: mcpSession,
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(
+      service.refreshCredential({
+        ...refreshArgs,
+        sessionToken: undefined,
+        accessToken: "jwt",
+        hostPattern: "mcp.linear.app"
+      })
+    ).resolves.toEqual(refreshed);
+    expect(findOwnerMcpServices).toHaveBeenCalledWith(expect.objectContaining({ serviceId: SERVICE_ID }));
+    expect(refreshServiceToken).toHaveBeenCalled();
+  });
+
+  test("a resolve with a session token sends each MCP service's server and transport too", async () => {
+    const { service } = setup(async () => refreshed);
+    const result = await service.resolveSession({
+      proxyId: "proxy-1",
+      orgId: "org-1",
+      sessionToken: "token",
+      hasSessionLogKey: false
+    });
+    expect(result.session.source).toBe("token");
+    expect(result.session.client).toBeNull();
+    expect(result.services[0].mcp).toEqual({ serverUrl: SERVER_URL, transport: "streamable-http" });
+  });
+});
+
+describe("bootstrap of an MCP gateway", () => {
+  test("returns its type and MCP settings, and never makes or reads a CA", async () => {
+    const { service, createCipherPairWithDataKey } = setup(async () => refreshed, undefined, [], {
+      proxy: {
+        id: "gateway-1",
+        type: "mcp-gateway",
+        tokenVersion: 1,
+        projectId: PROJECT_ID,
+        orgId: "org-1",
+        pollInterval: 60,
+        name: "apps",
+        trafficPolicy: "any-host",
+        publicUrl: "https://mcp.example.com"
+      }
+    });
+    const started = await service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1 });
+    expect(started).toMatchObject({ proxyId: "gateway-1", name: "apps", type: "mcp-gateway", rootCa: null });
+    expect(started.config.mcp).toEqual({
+      enabled: true,
+      publicUrl: "https://mcp.example.com",
+      authorizationServer: expect.stringContaining("/api/v1/agent-vault/mcp/oauth") as string
+    });
+    expect(createCipherPairWithDataKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("bootstrap with a token run as the wrong command", () => {
+  const gatewayRow = {
+    id: "gateway-1",
+    type: "mcp-gateway",
+    tokenVersion: 1,
+    projectId: PROJECT_ID,
+    orgId: "org-1",
+    pollInterval: 60,
+    name: "apps",
+    trafficPolicy: "any-host",
+    publicUrl: "https://mcp.example.com"
+  };
+
+  const proxyRow = async () => {
+    const ca = await generateProxyRootCa();
+    return {
+      id: "proxy-1",
+      type: "proxy",
+      tokenVersion: 1,
+      projectId: PROJECT_ID,
+      orgId: "org-1",
+      pollInterval: 60,
+      name: "prod-proxy",
+      trafficPolicy: "bundle-hosts",
+      rootCaCertificate: ca.certificate,
+      encryptedRootCaPrivateKey: Buffer.from(ca.privateKey),
+      rootCaFingerprint: ca.fingerprint,
+      rootCaExpiresAt: ca.expiresAt
+    };
+  };
+
+  const expectNothingWritten = (mocks: ReturnType<typeof setup>) => {
+    expect(mocks.createCipherPairWithDataKey).not.toHaveBeenCalled();
+    expect(mocks.storeRootCaIfMissing).not.toHaveBeenCalled();
+    expect(mocks.updateProxyRow).not.toHaveBeenCalled();
+  };
+
+  test("a proxy's token run as an MCP gateway is a 403 naming the proxy command, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: await proxyRow() });
+    const started = mocks.service.bootstrap({
+      proxyId: "proxy-1",
+      tokenVersion: 1,
+      type: AgentVaultProxyType.McpGateway
+    });
+    await expect(started).rejects.toBeInstanceOf(ForbiddenRequestError);
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to a proxy. Run `infisical agent-vault proxy` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  test("an MCP gateway's token run as a proxy is a 403 naming the gateway command, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+    const started = mocks.service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1, type: AgentVaultProxyType.Proxy });
+    await expect(started).rejects.toBeInstanceOf(ForbiddenRequestError);
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to an MCP gateway. Run `infisical agent-vault mcp-gateway` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  // A released CLI sends no type, but `proxy --ca-cert` sends the CA it serves.
+  test("an MCP gateway's token sent with a served CA and no type is the same 403, and writes nothing", async () => {
+    const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+    const { certificate } = await generateProxyRootCa();
+    const started = mocks.service.bootstrap({
+      proxyId: "gateway-1",
+      tokenVersion: 1,
+      servedCaCertificate: certificate
+    });
+    await expect(started).rejects.toMatchObject({
+      name: "AgentVaultProxyTypeMismatch",
+      message: "This token belongs to an MCP gateway. Run `infisical agent-vault mcp-gateway` with it."
+    });
+    expectNothingWritten(mocks);
+  });
+
+  test.each([{ type: AgentVaultProxyType.Proxy }, { type: undefined }])(
+    "a proxy's token with type $type starts with its stored CA",
+    async ({ type }) => {
+      const row = await proxyRow();
+      const mocks = setup(async () => refreshed, undefined, [], { proxy: row });
+      const started = await mocks.service.bootstrap({ proxyId: "proxy-1", tokenVersion: 1, type });
+      expect(started).toMatchObject({ proxyId: "proxy-1", type: "proxy" });
+      expect(started.rootCa?.certificate).toBe(row.rootCaCertificate);
+      expect(mocks.storeRootCaIfMissing).not.toHaveBeenCalled();
+      expect(mocks.updateProxyRow).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([{ type: AgentVaultProxyType.McpGateway }, { type: undefined }])(
+    "an MCP gateway's token with type $type starts with no CA",
+    async ({ type }) => {
+      const mocks = setup(async () => refreshed, undefined, [], { proxy: gatewayRow });
+      const started = await mocks.service.bootstrap({ proxyId: "gateway-1", tokenVersion: 1, type });
+      expect(started).toMatchObject({ proxyId: "gateway-1", type: "mcp-gateway", rootCa: null });
+      expectNothingWritten(mocks);
+    }
+  );
+});
+
+describe("the proxy routes only reach proxies", () => {
+  test("a proxy is looked up with type proxy", async () => {
+    const { service, findByIdInProject, deleteById } = setup(async () => refreshed);
+    await service.deleteProxy({
+      projectId: PROJECT_ID,
+      ctx: { principal: { type: "user", id: "user-1" }, org: { id: "org-1" } } as never,
+      proxyId: "proxy-1"
+    });
+    expect(findByIdInProject).toHaveBeenCalledWith({
+      id: "proxy-1",
+      projectId: PROJECT_ID,
+      type: AgentVaultProxyType.Proxy
+    });
+    expect(deleteById).toHaveBeenCalled();
   });
 });

@@ -131,6 +131,25 @@ export class OauthAuthorizationStore implements TOauthAuthorizationStore {
     }
   }
 
+  async findBySessionId(sessionId: string, options?: TReadOptions): Promise<OauthAuthorization | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.OauthAuthorization).where({ sessionId }).first()) as
+        | TOauthAuthorizations
+        | undefined;
+      return row
+        ? OauthAuthorization.restore({
+            sessionId: row.sessionId,
+            orgId: row.orgId,
+            clientName: row.clientName,
+            scopes: row.scopes ?? [],
+            resource: row.resource as OauthAuthorizationResource
+          })
+        : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOauthAuthorizationBySessionId" });
+    }
+  }
+
   async listRecordedSessionIds(sessionIds: string[], options?: TReadOptions): Promise<string[]> {
     if (!sessionIds.length) return [];
     try {

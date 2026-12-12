@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 
 type Props = {
   expiresAt: string | null;
+  neverHint?: string;
 };
 
 export const formatSessionExpiry = (expiresAt: string | null) => {
@@ -13,14 +14,17 @@ export const formatSessionExpiry = (expiresAt: string | null) => {
   return `${hasPassed ? "" : "in "}${formatDistanceToNowStrict(expiry, { addSuffix: hasPassed })}`;
 };
 
-export const SessionExpiry = ({ expiresAt }: Props) => {
+export const SessionExpiry = ({ expiresAt, neverHint }: Props) => {
   if (!expiresAt) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="text-sm">Never</span>
+          {/* An app session has no fixed expiry: it lasts while the app keeps using it, so "Never" would read wrong next to Expired. */}
+          <span className="text-sm">{neverHint ? <>&mdash;</> : "Never"}</span>
         </TooltipTrigger>
-        <TooltipContent>This session runs until someone revokes it.</TooltipContent>
+        <TooltipContent>
+          {neverHint ?? "This session runs until someone revokes it."}
+        </TooltipContent>
       </Tooltip>
     );
   }

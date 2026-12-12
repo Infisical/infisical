@@ -248,7 +248,7 @@ infisical agent start
 infisical agent-vault
 ```
 
-Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](#agent-vault-run). Create and revoke sessions on their own with [infisical agent-vault sessions create](#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](#agent-vault-connect).
+Run [Agent Vault](/documentation/platform/agent-vault/overview), which lets AI agents call services such as LLM providers, GitHub, and Slack without holding the credentials. A proxy adds the real credential to each request the agent sends. Run the proxy with [infisical agent-vault proxy](#agent-vault-proxy), usually where agent traffic leaves your network, and launch agents through it with [infisical agent-vault run](#agent-vault-run). For apps that you don't run, such as Claude and ChatGPT, run an MCP gateway with [infisical agent-vault mcp-gateway](#agent-vault-mcp-gateway). Create and revoke sessions on their own with [infisical agent-vault sessions create](#agent-vault-sessions-create) and [infisical agent-vault sessions revoke](#agent-vault-sessions-revoke). Upload skills for those agents with [infisical agent-vault skills push](#agent-vault-skills-push), and list, download, and delete them with the other [infisical agent-vault skills](#agent-vault-skills) commands. Reach database and SSH services from an agent with [infisical agent-vault connect](#agent-vault-connect).
 
 `av` is an alias, so `infisical av run` works wherever `infisical agent-vault run` does.
 
@@ -294,6 +294,44 @@ Log JSON to a file on a custom port
 
 ```bash
 INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token> infisical agent-vault proxy --port=18000 --log-format=json --log-file=/var/log/infisical/agent-vault.log
+```
+
+## `agent-vault mcp-gateway`
+
+```text
+infisical agent-vault mcp-gateway [flags]
+```
+
+Run an Agent Vault [MCP gateway](/documentation/platform/agent-vault/mcp-gateways) in the foreground. Apps that you don't run, such as Claude and ChatGPT, connect to it as an MCP server, and each member signs in to Infisical from the app. The MCP gateway attaches each MCP service's credential, so the app never holds it.
+
+Start the MCP gateway with its token. Each time it starts, it loads its settings from Infisical. If it can't reach Infisical, it retries for 60 seconds, then starts from the cache in `--data-dir` if there is one, or exits.
+
+You set the MCP gateway's public URL and poll interval in Infisical, not with flags.
+
+### Flags
+
+- `--data-dir <string>`: The directory where the MCP gateway keeps a cache of its settings, if the directory is writable. The MCP gateway starts from the cache if it can't reach Infisical. Defaults to `~/.infisical/agent-vault-mcp-gateway`, or `/etc/infisical/agent-vault-mcp-gateway` when run as root. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_DATA_DIR`.
+- `--listen-host <string>`: The host name or IP address the MCP gateway listens on, such as `127.0.0.1`, without a port. Defaults to all interfaces. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_LISTEN_HOST`.
+- `--log-file <string>`: A file to also write logs to, as JSON lines. The file is appended to.
+- `--log-format <string>` (default `console`): The format of the logs written to stderr: `console` or `json`.
+- `--mcp-gateway-token <string>`: The MCP gateway's token, which Infisical shows once when you create the MCP gateway or rotate its token. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN`, which keeps it off the command line.
+- `--port <int>` (default `17324`): The port that apps connect to, on the address `--listen-host` sets. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_PORT`.
+- `--tls-cert <string>`: A certificate for the public URL's host, to serve TLS with, as PEM text, PEM encoded as base64, or the path to a PEM file. Required unless you pass `--tls-enabled=false`. Pass it with `--tls-key`. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT`.
+- `--tls-enabled` (default `true`): Serves TLS on the port. Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator, such as a reverse proxy or a tunnel. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED`.
+- `--tls-key <string>`: The private key for `--tls-cert`, in the same formats. Can also be set with `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY`, which keeps the key off the command line.
+
+### Examples
+
+Start an MCP gateway behind a TLS terminator
+
+```bash
+INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> infisical agent-vault mcp-gateway --tls-enabled=false
+```
+
+Serve TLS with your own certificate
+
+```bash
+INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN=<mcp-gateway-token> INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY=./mcp-key.pem infisical agent-vault mcp-gateway --port=443 --tls-cert=./mcp.pem
 ```
 
 ## `agent-vault run`

@@ -13,6 +13,7 @@ export const AgentVaultDocsUrls = {
   sessions: `${AGENT_VAULT_DOCS_BASE_URL}/sessions`,
   sessionsOnBehalfOfUsers: `${AGENT_VAULT_DOCS_BASE_URL}/sessions-on-behalf-of-users`,
   proxies: `${AGENT_VAULT_DOCS_BASE_URL}/proxies`,
+  mcpGateways: `${AGENT_VAULT_DOCS_BASE_URL}/mcp-gateways`,
   modalGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/modal`,
   daytonaGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/daytona`,
   e2bGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/e2b`,
@@ -20,5 +21,6 @@ export const AgentVaultDocsUrls = {
   kubernetesSetupGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/kubernetes-setup`,
   awsNitroGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/aws-nitro-sandboxes`,
   cursorGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/cursor`,
+  appsGuide: `${AGENT_VAULT_DOCS_BASE_URL}/guides/apps`,
   sessionLogs: `${AGENT_VAULT_DOCS_BASE_URL}/session-logs`
 } as const;

@@ -3,11 +3,13 @@ import { z } from "zod";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
+import { OauthProductResource } from "@app/lib/auth/oauth";
 
 import { AuthorizationCode } from "../models/authorization-code";
 import { TAuthorizationCodeCache } from "../services/dependencies";
 
-// Entries written by previous-release pods have these fields and nothing else that matters.
+// Entries written by previous-release pods have these fields and nothing else that matters. `resourceKind` came later:
+// an older pod neither writes nor reads it.
 const AuthorizationCodePayloadSchema = z.object({
   clientId: z.string(),
   orgId: z.string(),
@@ -21,7 +23,8 @@ const AuthorizationCodePayloadSchema = z.object({
   codeChallenge: z.string().optional(),
   codeChallengeMethod: z.literal("S256").optional(),
   scopes: z.array(z.string()).optional(),
-  resource: z.string().optional()
+  resource: z.string().optional(),
+  resourceKind: z.nativeEnum(OauthProductResource).optional()
 });
 
 // Key name, TTL and JSON shape are frozen: pods of the previous release read and write the same entries during a rolling

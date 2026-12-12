@@ -93,6 +93,12 @@ export class InMemoryOauthAuthorizationStore implements TOauthAuthorizationStore
     return row && (await this.joins.findSession(row.sessionId)) ? OauthAuthorization.restore(row) : null;
   }
 
+  async findBySessionId(sessionId: string): Promise<OauthAuthorization | null> {
+    const row = this.rows.find((candidate) => candidate.sessionId === sessionId);
+    // A row whose session is gone has cascaded away in Postgres.
+    return row && (await this.joins.findSession(row.sessionId)) ? OauthAuthorization.restore(row) : null;
+  }
+
   async listRecordedSessionIds(sessionIds: string[]): Promise<string[]> {
     const wanted = new Set(sessionIds);
     return this.rows.filter((row) => wanted.has(row.sessionId)).map((row) => row.sessionId);

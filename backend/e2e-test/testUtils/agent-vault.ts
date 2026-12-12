@@ -42,6 +42,7 @@ const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/skills",
   "/api/v1/agent-vault/skills/builtin",
   "/api/v1/agent-vault/proxies",
+  "/api/v1/agent-vault/mcp-gateways",
   "/api/v1/agent-vault/sessions",
   "/api/v1/agent-vault/members",
   "/api/v1/agent-vault/members/available",

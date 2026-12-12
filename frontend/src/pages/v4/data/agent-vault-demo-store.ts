@@ -3,6 +3,7 @@ import type {
   TAgentVaultAccessBundleListItem,
   TAgentVaultGrantTarget,
   TAgentVaultHook,
+  TAgentVaultMcpGateway,
   TAgentVaultMember,
   TAgentVaultProxy,
   TAgentVaultService,
@@ -40,6 +41,7 @@ export type TDemoProject = {
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
+  mcpGateways: TAgentVaultMcpGateway[];
   sessions: TAgentVaultSession[];
   // The members of each service and skill granted on its own, by demoGrantKey.
   directGrants: Record<string, TAgentVaultMember[]>;
@@ -56,6 +58,7 @@ const EMPTY_PROJECT: TDemoProject = {
   variables: [],
   skills: [],
   proxies: [],
+  mcpGateways: [],
   sessions: [],
   directGrants: {}
 };

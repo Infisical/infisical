@@ -7,13 +7,18 @@ import { TOrganizationSettings } from "@app/domains/platform/organizations/ce/mo
 import { actorOrg } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
-import { buildUserAccounts } from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
+import {
+  buildUserAccounts,
+  TEST_AUTH_SECRET
+} from "@app/domains/platform/user-accounts/ce/testing/build-user-accounts";
 
 import { AuthorizationCodeCache } from "../data-access/authorization-code-cache";
 import { TOauthServerStores } from "../services/dependencies";
 import { McpAccessService } from "../services/mcp-access/service";
 import { OauthAuthorizationService, TOauthAuthorizationServiceConfig } from "../services/oauth-authorization/service";
 import { OauthClientService } from "../services/oauth-clients/service";
+import { OauthResourceProviderRegistry } from "../services/oauth-resources/provider-registry";
+import { OauthResourceService } from "../services/oauth-resources/service";
 import { OauthTokenExchangeService } from "../services/oauth-token-exchange/service";
 import { OauthTokenService, TOauthTokenServiceConfig } from "../services/oauth-tokens/service";
 import { FakeClientMetadataDocumentClient } from "./fake-client-metadata-document-client";
@@ -113,13 +118,29 @@ export const buildOauthServer = ({
     accounts.sessionService,
     { siteUrl: resolvedConfig.siteUrl, mcpServerUrl: resolvedConfig.mcpServerUrl }
   );
+  const resourceProviderRegistry = new OauthResourceProviderRegistry();
   const oauthTokenService = new OauthTokenService(
     oauthClientStore,
     oauthAuthorizationStore,
     authorizationCodeCache,
+    resourceProviderRegistry,
     organizationsService,
     accounts.sessionService,
-    tokenLifetimes
+    { ...tokenLifetimes, siteUrl: resolvedConfig.siteUrl, mcpServerUrl: resolvedConfig.mcpServerUrl }
+  );
+  const oauthResourceService = new OauthResourceService(
+    oauthClientStore,
+    oauthAuthorizationStore,
+    transactionRunner,
+    authorizationCodeCache,
+    clientMetadataDocumentClient,
+    resourceProviderRegistry,
+    organizationsService,
+    actorContextService,
+    orgPermissionService,
+    accounts.userService,
+    accounts.sessionService,
+    { authSecret: TEST_AUTH_SECRET }
   );
   const oauthTokenExchangeService = new OauthTokenExchangeService(
     oauthClientStore,
@@ -196,6 +217,7 @@ export const buildOauthServer = ({
     oauthAuthorizationService,
     oauthTokenService,
     oauthTokenExchangeService,
+    oauthResourceService,
     mcpAccessService,
     addOrg,
     addMember

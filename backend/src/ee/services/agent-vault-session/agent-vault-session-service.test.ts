@@ -8,6 +8,7 @@ import { testFeatures } from "@app/domains/platform/license/ce/testing/test-feat
 import { TProjectRule } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { NotFoundError } from "@app/lib/errors";
+import { initLogger } from "@app/lib/logger";
 
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "../agent-vault-hook/agent-vault-hook-fns";
 import { sha256Hex } from "../agent-vault-skill/agent-vault-skill-fns";
@@ -1042,5 +1043,87 @@ describe("mintSession, skills", () => {
     await expect(mintSkills(service, [skillFolder("infisical-agent-vault")])).rejects.toThrow(
       "Skill 'infisical-agent-vault': 'infisical-agent-vault' is reserved for the skill Agent Vault gives every agent."
     );
+  });
+});
+
+describe("revokeSession, a session an app signed in to", () => {
+  const SESSION_ID = "session-mcp";
+  const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+  const listed = {
+    id: SESSION_ID,
+    userId: "user-1",
+    identityId: null,
+    onBehalfOfUserId: null,
+    onBehalfOfUserName: null,
+    source: "app",
+    oauthTokenSessionId: "ts-1",
+    oauthClientId: CLAUDE,
+    oauthClientName: "Claude",
+    label: null,
+    actor: { type: "user", id: "user-1", username: "ana", email: "ana@acme.com", firstName: null, lastName: null },
+    onBehalfOf: null,
+    expiresAt: null,
+    revokedAt: null,
+    createdAt: new Date(),
+    accessBundle: null,
+    stats: null
+  };
+
+  const build = ({ link = "ts-1" as string | null, deleteFails = false } = {}) => {
+    const calls: string[] = [];
+    const tx = { marker: "tx" };
+    const agentVaultSessionDAL = {
+      transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+        const result = await fn(tx);
+        calls.push("commit");
+        return result;
+      }),
+      findForList: vi.fn().mockResolvedValue({ sessions: [listed], totalCount: 1 }),
+      findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: link })),
+      revokeIfActive: vi.fn(async (_id: string, revokedAt: Date) => {
+        calls.push("revokeIfActive");
+        return link ? { ...listed, revokedAt } : undefined;
+      })
+    };
+    const revokeSession = vi.fn(async () => {
+      calls.push("revokeSession");
+      if (deleteFails) throw new Error("connection terminated");
+      return true;
+    });
+    const service = agentVaultSessionServiceFactory({
+      agentVaultSessionDAL,
+      resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+      agentVaultSessionInlineServiceDAL: { deleteSecretsBySessionId: vi.fn() },
+      agentVaultSessionInlineSkillDAL: { deleteFilesBySessionId: vi.fn() },
+      accessBundlePermissionService: permissionServiceFor({ rules: [{ action: "manage", subject: "all" }] }),
+      sessionService: { revokeSession }
+    } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
+    return { service, calls, revokeSession, agentVaultSessionDAL };
+  };
+
+  test("marks the session revoked first, then deletes the app's sign-in once that has committed", async () => {
+    const { service, calls, revokeSession } = build();
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(calls).toEqual(["revokeIfActive", "commit", "revokeSession"]);
+    expect(revokeSession).toHaveBeenCalledWith({ id: "ts-1", userId: "user-1" });
+    expect(result.revokedNow).toBe(true);
+    expect(result.session.source).toBe("app");
+    expect(result.session.client).toMatchObject({ name: "Claude", host: "claude.ai", key: "claude" });
+  });
+
+  test("still reports the revoke, so it is audited, when deleting the sign-in fails", async () => {
+    initLogger();
+    const { service, revokeSession } = build({ deleteFails: true });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeSession).toHaveBeenCalled();
+    expect(result.revokedNow).toBe(true);
+  });
+
+  test("a sign-in that already ended isn't written over, and the session reads as revoked", async () => {
+    const { service, revokeSession } = build({ link: null });
+    const result = await service.revokeSession({ projectId: PROJECT_ID, ctx, sessionId: SESSION_ID });
+    expect(revokeSession).not.toHaveBeenCalled();
+    expect(result.revokedNow).toBe(false);
+    expect(result.session.status).toBe("revoked");
   });
 });

@@ -9,6 +9,7 @@ import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
 import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
 import { registerV1EERoutes } from "@app/ee/routes/v1";
+import { registerAgentVaultMcpOauthServerMetadataRouter } from "@app/ee/routes/v1/agent-vault-routers/agent-vault-mcp-oauth-router";
 import { registerV2EERoutes } from "@app/ee/routes/v2";
 import { registerV3EERoutes } from "@app/ee/routes/v3";
 import { ApiDocsTags } from "@app/lib/api-docs";
@@ -103,6 +104,10 @@ export const registerApiRoutes = async (
     // register special routes
     await server.register(registerCertificateEstRouter, { prefix: "/.well-known/est" });
     await server.register(registerOauthServerMetadataRouter, {
+      prefix: "/.well-known/oauth-authorization-server",
+      oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
+    });
+    await server.register(registerAgentVaultMcpOauthServerMetadataRouter, {
       prefix: "/.well-known/oauth-authorization-server",
       oauthAuthorizationService: domains.oauthServer.oauthAuthorizationService
     });
