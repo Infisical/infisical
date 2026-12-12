@@ -19,6 +19,7 @@ export type TGitLabVariable = {
   masked: boolean;
   environmentScope?: string;
   hidden?: boolean;
+  raw?: boolean;
 };
 
 export type TGitLabVariableCreate = {

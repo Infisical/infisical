@@ -4291,7 +4291,9 @@ export const SecretSyncs = {
       targetEnvironment: "The GitLab environment scope that secrets should be synced to. (default: *)",
       shouldProtectSecrets: "Whether variables should be protected",
       shouldMaskSecrets: "Whether variables should be masked in logs",
-      shouldHideSecrets: "Whether variables should be hidden"
+      shouldHideSecrets: "Whether variables should be hidden",
+      shouldExpandVariableReferences:
+        "Whether GitLab should expand variable references (such as $OTHER_VARIABLE) in synced values. If unset, new variables are expanded and existing variables keep their current setting."
     },
     CLOUDFLARE_PAGES: {
       projectName: "The name of the Cloudflare Pages project to sync secrets to.",

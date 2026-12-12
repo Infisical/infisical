@@ -419,6 +419,20 @@ export const GitLabSyncFields = () => {
             />
           )}
         />
+
+        <Controller
+          control={control}
+          name="destinationConfig.shouldExpandVariableReferences"
+          render={({ field: { onChange, value } }) => (
+            <SecretProtectionOption
+              id="should-expand-variable-references"
+              title="Expand variable references"
+              description="When enabled, GitLab treats $ in a variable's value as a reference to another variable. Disable this if your values contain a literal $."
+              isEnabled={value ?? true}
+              onChange={onChange}
+            />
+          )}
+        />
       </div>
     </FieldGroup>
   );

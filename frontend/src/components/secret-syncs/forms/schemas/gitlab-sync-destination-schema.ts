@@ -15,7 +15,8 @@ export const GitlabSyncDestinationSchema = BaseSecretSyncSchema().merge(
         targetEnvironment: z.string().optional(),
         shouldProtectSecrets: z.boolean().optional().default(false),
         shouldMaskSecrets: z.boolean().optional().default(false),
-        shouldHideSecrets: z.boolean().optional().default(false)
+        shouldHideSecrets: z.boolean().optional().default(false),
+        shouldExpandVariableReferences: z.boolean().optional()
       }),
       z.object({
         scope: z.literal(GitLabSyncScope.Group),
@@ -24,7 +25,8 @@ export const GitlabSyncDestinationSchema = BaseSecretSyncSchema().merge(
         groupName: z.string().trim().min(1, "Group name required"),
         shouldProtectSecrets: z.boolean().optional().default(false),
         shouldMaskSecrets: z.boolean().optional().default(false),
-        shouldHideSecrets: z.boolean().optional().default(false)
+        shouldHideSecrets: z.boolean().optional().default(false),
+        shouldExpandVariableReferences: z.boolean().optional()
       })
     ])
   })

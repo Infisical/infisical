@@ -14,6 +14,7 @@ export const GitLabSyncReviewFields = () => {
   const shouldProtectSecrets = watch("destinationConfig.shouldProtectSecrets");
   const shouldMaskSecrets = watch("destinationConfig.shouldMaskSecrets");
   const shouldHideSecrets = watch("destinationConfig.shouldHideSecrets");
+  const shouldExpandVariableReferences = watch("destinationConfig.shouldExpandVariableReferences");
 
   return (
     <>
@@ -50,6 +51,10 @@ export const GitLabSyncReviewFields = () => {
       <Detail>
         <DetailLabel>Hide Secrets</DetailLabel>
         <DetailValue>{shouldHideSecrets ? "Yes" : "No"}</DetailValue>
+      </Detail>
+      <Detail>
+        <DetailLabel>Expand Variable References</DetailLabel>
+        <DetailValue>{shouldExpandVariableReferences !== false ? "Yes" : "No"}</DetailValue>
       </Detail>
     </>
   );
