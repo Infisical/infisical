@@ -73,13 +73,16 @@ export const doesClaimValueMatchPolicy = (claimValue: unknown, policyValue: stri
 };
 
 /**
+ * Claims RFC 7519 defines as one string. An array-valued `sub`, `iss` or `jti`
+ * is malformed and must never match; every other claim may be multi-valued.
+ */
+const SINGLE_VALUED_BOUND_CLAIMS = new Set(["sub", "iss", "jti"]);
+
+/**
  * Whether a claim configured through `boundClaims` satisfies one policy entry.
- *
- * `sub` is a single string per RFC 7519, so an array-valued `sub` must never
- * match; every other claim may be multi-valued.
  */
 export const doesBoundClaimValueMatchPolicy = (claimKey: string, claimValue: unknown, policyValue: string): boolean => {
-  if (claimKey === "sub") {
+  if (SINGLE_VALUED_BOUND_CLAIMS.has(claimKey)) {
     return doesSingleClaimValueMatchPolicy(claimValue, policyValue);
   }
 

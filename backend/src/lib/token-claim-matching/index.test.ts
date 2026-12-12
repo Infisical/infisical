@@ -106,9 +106,7 @@ describe("doesBoundClaimValueMatchPolicy", () => {
   });
 
   it("should reject an array-valued iss even when an entry matches", () => {
-    expect(
-      doesBoundClaimValueMatchPolicy("iss", ["https://trusted", "https://other"], "https://trusted")
-    ).toBe(false);
+    expect(doesBoundClaimValueMatchPolicy("iss", ["https://trusted", "https://other"], "https://trusted")).toBe(false);
   });
 
   it("should reject an array-valued jti even when an entry matches", () => {
