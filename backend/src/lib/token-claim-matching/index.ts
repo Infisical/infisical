@@ -56,10 +56,15 @@ export const doesSingleClaimValueMatchPolicy = (claimValue: unknown, policyValue
 /**
  * Whether a multi-valued claim satisfies one policy entry.
  *
- * Claims reach the policy check as raw JWT payload values, and a hostile or
- * broken issuer can put anything in one. A flat array matches when any scalar
- * entry does; a nested array or object is malformed and never matches. Only
- * flat arrays are walked, so a deeply nested token cannot drive recursion.
+ * Claims reach the policy check as raw JWT payload values. The login services
+ * annotate them as `Record<string, string>`, but that is unsound: `aud` is an
+ * array and bound claims may be arrays or objects, which is why the matchers
+ * take `unknown`.
+ *
+ * A hostile or broken issuer can put anything in one. A flat array matches when
+ * any scalar entry does; a nested array or object is malformed and never
+ * matches. Only flat arrays are walked, so a deeply nested token cannot drive
+ * recursion.
  * A boolean or number only matches its exact "true"/"false"/number spelling
  * -- a boolean `false` must not satisfy a policy like "infisical", and a
  * number must not match a "42abc" prefix.
