@@ -49,6 +49,44 @@ export const keepVariablesInUse = async (projectId: string) => {
     .ignore();
 };
 
+export const OAUTH_VARIABLE_IN_USE_KEY = "OAUTH_IN_USE";
+
+// Only a project that already has an OAuth variable can add more. OAuth variables are always global, so this one shows
+// in the project's global list; it is never signed in. Returns a function that deletes it again. Safe to repeat.
+export const keepOAuthVariablesInUse = async (projectId: string) => {
+  await testDb("agent_vault_variables")
+    .insert({
+      projectId,
+      key: OAUTH_VARIABLE_IN_USE_KEY,
+      type: "oauth",
+      oauthConfig: JSON.stringify({
+        settings: {
+          registration: "manual",
+          serverUrl: null,
+          authorizationEndpoint: "https://auth.example.com/authorize",
+          tokenEndpoint: "https://auth.example.com/token",
+          issuer: null,
+          clientId: "in-use",
+          clientName: null,
+          scopes: [],
+          redirectUri: null,
+          resource: null,
+          tokenEndpointAuthMethod: null
+        },
+        connection: null
+      })
+    })
+    .onConflict()
+    .ignore();
+  return async () => {
+    await testDb("agent_vault_variables")
+      .where({ projectId, key: OAUTH_VARIABLE_IN_USE_KEY, type: "oauth" })
+      .whereNull("userId")
+      .whereNull("identityId")
+      .delete();
+  };
+};
+
 // The routes that act on a whole project rather than on one row, so they name the project themselves.
 const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/access-bundles",

@@ -526,6 +526,26 @@ export const isMemberProvidedOauth = (service: { credentialType: string; memberP
   service.credentialType === AgentVaultCredentialType.OAuth &&
   Boolean(service.memberProvidedFields?.includes(AgentVaultVariableReferenceField.CredentialValue));
 
+// The service signs in itself: its tokens, once it has them, live on its own row.
+export const isOwnServiceOauth = (service: {
+  credentialType: string;
+  credentialConfig?: unknown;
+  memberProvidedFields?: string[] | null;
+}) =>
+  service.credentialType === AgentVaultCredentialType.OAuth &&
+  !isMemberProvidedOauth(service) &&
+  !isVariableOauth(service);
+
+// A service's own sign-in saved before it had tokens, or disconnected by an edit. Its sealed credential, if any, is
+// only its OAuth app's client secret, never a token.
+export const isServiceOauthNotConnected = (service: {
+  credentialType: string;
+  credentialConfig?: unknown;
+  memberProvidedFields?: string[] | null;
+}) =>
+  isOwnServiceOauth(service) &&
+  (service.credentialConfig as { status?: string } | null | undefined)?.status === AgentVaultOauthStatus.NotConnected;
+
 // Whether resolve sends a member's sign-in: one bound to the service's current server whose login hasn't died. The
 // service row and the connection can come from replicas at different points, so the server is checked here too.
 // `status` overrides the stored one when resolve has just refreshed the token.

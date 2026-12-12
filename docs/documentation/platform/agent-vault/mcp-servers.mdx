@@ -71,7 +71,7 @@ The service covers every request to the server URL's host, whatever the path. If
 
 ## Credential types
 
-An MCP service signs in to the server with [OAuth](#oauth), an [OAuth variable](#oauth-variable), or a [Bearer token](#bearer-token). OAuth and a Bearer token can be your own or [each member's](#member-provided-credentials).
+An MCP service signs in to the server with [OAuth](#oauth) or a [Bearer token](#bearer-token). OAuth and a Bearer token can be your own or [each member's](#member-provided-credentials). If your project already has OAuth variables, a service can also [use a variable's sign-in](#oauth-variable).
 
 ### OAuth
 
@@ -86,7 +86,7 @@ If the provider also returns a refresh token, Infisical renews the access token 
     Under **Credential Type**, select **OAuth**, then select **Authorize**.
 
     <Frame>
-      <img src="/images/platform/agent-vault/mcp-oauth-authorize.png" alt="The Credential step of a new Linear MCP service, with OAuth as the credential type, an Authorize button, and the Member provided toggle off" />
+      <img src="/images/platform/agent-vault/mcp-oauth-authorize.png" alt="The Credential step of a new Linear MCP service, with OAuth as the credential type, Each Member Connects Their Own Account off, Automatic Setup as the OAuth App, and the service Not Connected with an Authorize button" />
     </Frame>
 
     <Note>
@@ -100,10 +100,12 @@ If the provider also returns a refresh token, Infisical renews the access token 
     When Infisical shows **Authorized** and the scopes the provider granted, select **Continue**.
 
     <Frame>
-      <img src="/images/platform/agent-vault/mcp-oauth-authorized.png" alt="The Credential step of the linear MCP service, showing Authorized with the read and write scopes and a Reauthorize button" />
+      <img src="/images/platform/agent-vault/mcp-oauth-authorized.png" alt="The Credential step of the linear-mcp service, showing Authorized with the read and write scopes and a Reauthorize button" />
     </Frame>
   </Step>
 </Steps>
+
+You can save the service before you authorize it. Until you authorize it, the service shows **Not Connected**, and the proxy refuses the agent's requests to it.
 
 <Warning>
   Every session that uses the access bundle calls tools as the account you signed in with. Sign in with an account that has only the access your agents need, or [leave the sign-in to each member](#member-provided-credentials).
@@ -125,9 +127,17 @@ Some servers, such as GitHub's, don't let Infisical register itself as an OAuth 
   </Step>
 </Steps>
 
+### Set the sign-in endpoints yourself
+
+If Infisical finds the wrong sign-in endpoints for the server, or can't find any, expand **Advanced OAuth Options** on the **Credential** step and enter the provider's **Authorization URL** and **Token URL**. Endpoints you enter yourself need [your own OAuth app](#use-your-own-oauth-app).
+
+### Sign in through the API
+
+A backend can create an MCP service with its OAuth settings and send a person through the provider's sign-in, without the dashboard. The steps are the same as for [an HTTP service](/documentation/platform/agent-vault/http-apis#sign-in-through-the-api), except that the credential takes no `serverUrl`. The service's own `serverUrl` already holds the MCP server's URL.
+
 ### OAuth variable
 
-If several services share one sign-in, or you already signed in to the provider in an [OAuth variable](/documentation/platform/agent-vault/oauth-variables), the service can use the variable's sign-in instead of its own. Under **Credential Type**, select **OAuth**, then select **Use an OAuth Variable** and pick the variable. To create one without leaving the service, select **Create OAuth Variable** at the end of the list.
+If your project already has an [OAuth variable](/documentation/platform/agent-vault/oauth-variables), the service can use the variable's sign-in instead of its own. Under **Credential Type**, select **OAuth**. Then under **Sign-in**, select **Use an OAuth Variable** and pick the variable.
 
 To renew the sign-in, [reauthorize the variable](/documentation/platform/agent-vault/oauth-variables#reauthorize-a-variable) on the **Variables** page instead of the service.
 
@@ -139,7 +149,7 @@ To send the token in a different header or with a different prefix, expand **Adv
 
 ## Member-provided credentials
 
-By default, every session calls the server's tools as the same account. To have each member use their own account instead, turn on **Member provided** next to **Token** or **Authorization** on the **Credential** step. You don't sign in or enter a token yourself. Each member then [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service:
+By default, every session calls the server's tools as the same account. To have each member use their own account instead, go to the **Credential** step. For a Bearer token, turn on **Member provided** next to **Token**. For OAuth, turn on **Each Member Connects Their Own Account**. You don't sign in or enter a token yourself. Each member then [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for the service:
 
 - **Bearer token:** Each member enters their own token
 - **OAuth:** Each member connects their own account to the provider
@@ -324,7 +334,7 @@ Then start Claude Code with `--mcp-config` set to `mcp_config`.
     **Reconnect your account:** The service is [member provided](#member-provided-credentials), and the provider no longer accepts your login, or the server asked for scopes your connection doesn't grant. On the **Services** page, select **Requires Setup** or **Missing Scopes** next to the service, then select **Reconnect**. If the message under your connection says the provider refused the service's OAuth app, reconnecting won't help. Ask a project admin to update the service's OAuth app.
   </Accordion>
   <Accordion title="The agent gets a 403 response that says the sign-in isn't connected">
-    The proxy refuses requests to the service with a `403` response and the `policy_blocked` error code, and the message says the sign-in used by the service isn't connected in Infisical Agent Vault. The service uses an [OAuth variable](#oauth-variable) that nobody has authorized yet, or an edit disconnected it. [Authorize the variable](/documentation/platform/agent-vault/oauth-variables#create-an-oauth-variable).
+    The proxy refuses requests to the service with a `403` response and the `policy_blocked` error code, and the message says the sign-in used by the service isn't connected in Infisical Agent Vault. The service shows **Not Connected**: nobody has authorized it yet, or an edit disconnected it. Open the service's menu, select **Edit**, and continue to the **Credential** step. Select **Authorize**, sign in to the provider, then continue and select **Save**. If the service uses an [OAuth variable](#oauth-variable), [authorize the variable](/documentation/platform/agent-vault/oauth-variables#create-an-oauth-variable) instead.
   </Accordion>
   <Accordion title="Authorize fails on a self-hosted instance">
     The redirect URI that Infisical gives the provider is your instance's `SITE_URL` followed by `/agent-vault/oauth/callback`. Check that:

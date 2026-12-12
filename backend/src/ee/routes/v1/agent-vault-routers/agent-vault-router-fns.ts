@@ -1,7 +1,10 @@
 import { FastifyRequest } from "fastify";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TOauthVariableConnected } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
+import {
+  TOauthServiceConnected,
+  TOauthVariableConnected
+} from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
@@ -146,5 +149,27 @@ export const recordOauthVariableConnected = async (
   emitAgentVaultTelemetry(req.server.services.telemetry, req, {
     event: PostHogEventTypes.AgentVaultOauthVariableConnected,
     properties: { variableId: connected.variableId, method: connected.method }
+  });
+};
+
+export const recordServiceOauthConnected = async (
+  req: FastifyRequest,
+  projectId: string,
+  connected: TOauthServiceConnected
+) => {
+  await req.server.services.auditLog.createAuditLog({
+    ...req.auditLogInfo,
+    orgId: req.actor.orgId,
+    projectId,
+    event: {
+      type: EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT,
+      metadata: {
+        serviceId: connected.serviceId,
+        name: connected.name,
+        method: connected.method,
+        oauthIssuer: connected.issuer,
+        oauthScopes: connected.scopes
+      }
+    }
   });
 };

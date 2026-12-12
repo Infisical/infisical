@@ -69,7 +69,7 @@ To revoke access from a user, group, or machine identity, open the bundle and se
 
 ## Set up your personal values
 
-Some services ask you for part of their credential, such as your own API key (see [member-provided values](/documentation/platform/agent-vault/http-apis#member-provided-values)), or ask you to connect your own account to an [MCP server](/documentation/platform/agent-vault/mcp-servers#member-provided-credentials). Until you set up your personal values for one of these services, your sessions can't use it, and the service shows **Requires Setup**. This applies to admins too.
+Some services ask you for part of their credential, such as your own API key (see [member-provided values](/documentation/platform/agent-vault/http-apis#member-provided-values)), or ask you to [connect your own account](/documentation/platform/agent-vault/http-apis#oauth-sign-in-for-each-member) with OAuth. Until you set up your personal values for one of these services, your sessions can't use it, and the service shows **Requires Setup**. This applies to admins too.
 
 You set up your personal values once per service, and they apply in every access bundle that holds the service.
 
@@ -89,7 +89,7 @@ To set up your personal values:
   <Step>
     Enter each value.
 
-    For an MCP service that uses OAuth, select **Connect Account** instead, then sign in to the provider in the pop-up window and approve access. When you approve, Infisical saves the connection, closes the dialog, and the service shows **Configured**.
+    For a service that uses OAuth, select **Connect Account** instead, then sign in to the provider in the pop-up window and approve access. When you approve, Infisical saves the connection, closes the dialog, and the service shows **Configured**.
 
     <Frame>
       <img src="/images/platform/agent-vault/personal-values-oauth.png" alt="The Set Up Personal Values for notion dialog, showing that your mcp.notion.com account isn't connected yet, with a Connect Account button" />
@@ -106,7 +106,7 @@ Infisical never shows your personal values to anyone else, admins included.
 
 Infisical keeps your personal values for a service while any access bundle granted to you holds the service. If an admin removes the service from an access bundle, revokes your access to the access bundle, or deletes the access bundle, Infisical deletes your personal values for the service, unless another access bundle still gives you the service. Admins keep their personal values in all three cases.
 
-- To change your personal values, open the service's actions menu, select **Update My Personal Values**, and enter the values you want to change
-- To delete your personal values, select **Remove** in the same dialog, then select **Remove Personal Values** (**Disconnect Account** for an OAuth service)
+- To change your personal values, open the service's actions menu, select **Update My Personal Values**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
+- To delete your personal values, select **Remove** in the same dialog, then select **Remove** again to confirm (for an OAuth service, select **Disconnect**, then **Disconnect Account**)
 
 A machine identity sets up its personal values with the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint. A machine identity can't connect an OAuth account. For an MCP service where each member connects their own account, have the machine identity create the session [on behalf of a user](/documentation/platform/agent-vault/sessions-on-behalf-of-users) who has connected theirs.

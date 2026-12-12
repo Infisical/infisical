@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   Dialog,
@@ -19,14 +20,11 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
+import { Item } from "@infisical/cipher/ui/item";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { format } from "date-fns";
+import { SmallText } from "@infisical/cipher/ui/text";
 
-import {
-  hostOf,
-  hostPatternOf,
-  serverUrlOf
-} from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   AGENT_VAULT_NO_CONTROL_CHARS_MESSAGE,
   AGENT_VAULT_NO_CONTROL_CHARS_RE
@@ -49,7 +47,9 @@ import type {
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { PersonalOAuthConnection } from "./service-oauth";
+import { formatDay } from "./agent-vault-utils";
+import { PersonalOAuthForm } from "./service-oauth";
+import { ServiceIcon } from "./shared";
 import { StoredSecretInput, StoredVariableKeys } from "./variable-input";
 
 const MAX_USERNAME_LENGTH = 256;
@@ -63,6 +63,15 @@ const fieldLabel = (
   return credentialType === AgentVaultCredentialType.Basic ? "Password" : "Token";
 };
 
+const credentialNoun = (credentialType: AgentVaultCredentialType) =>
+  credentialType === AgentVaultCredentialType.Basic ? "username and password" : "token";
+
+const SETUP_STATUS = {
+  none: { text: "Not set up", tone: "outline" },
+  incomplete: { text: "Incomplete", tone: "warn" },
+  saved: { text: "Saved", tone: "ok" }
+} as const;
+
 const PersonalValuesForm = ({
   projectId,
   service,
@@ -75,7 +84,6 @@ const PersonalValuesForm = ({
   const resources = useV4Adapter("agentVaultResources");
   const setValues = resources.useSetPersonalValues(projectId);
   const deleteValues = resources.useDeletePersonalValues(projectId);
-  const connectOauth = resources.useConnectPersonalOauth(projectId);
   const { data: variablePage } = resources.useVariables(projectId, {
     scope: AgentVaultVariableScope.Personal,
     limit: MAX_PERSONAL_VARIABLES
@@ -96,21 +104,27 @@ const PersonalValuesForm = ({
   const savedFields = new Set(
     (personalValues?.fields ?? []).filter((entry) => entry.isSet).map((entry) => entry.field)
   );
+  const missingFields = fields.filter((field) => !savedFields.has(field));
+  const hasSavedValues = savedFields.size > 0;
+  const isComplete = hasSavedValues && missingFields.length === 0;
+
   const [values, setFormValues] = useState<Partial<Record<TAgentVaultMemberProvidedField, string>>>(
     {}
   );
   const [errors, setErrors] = useState<Partial<Record<TAgentVaultMemberProvidedField, string>>>({});
+  const [editRequested, setEditRequested] = useState(false);
+  const editing = editRequested || !isComplete;
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const updateButton = useRef<HTMLButtonElement>(null);
 
+  const credentialType = service.credential.type;
+  const noun = credentialNoun(credentialType);
+  const pronoun = credentialType === AgentVaultCredentialType.Basic ? "them" : "it";
   const hostPattern = hostPatternOf(service);
   const providerName =
     (hostPattern ? findTemplateForHostPattern(hostPattern)?.name : undefined) ?? service.name;
-  const isOAuth = service.credential.type === AgentVaultCredentialType.OAuth;
-  const oauthConnection = personalValues?.fields.find((entry) => entry.oauth)?.oauth ?? null;
-  const host = hostOf(serverUrlOf(service) ?? "");
   const lastSetAt = personalValues?.fields.reduce<string | null>(
     (latest, { updatedAt }) => (updatedAt && (!latest || updatedAt > latest) ? updatedAt : latest),
     null
@@ -135,57 +149,94 @@ const PersonalValuesForm = ({
     return variableReferenceError(value, missing, { isPersonal: true }) ?? undefined;
   };
 
-  let description = `Your sessions use your personal ${providerName} values in every access bundle with this service. Only you can read them.`;
-  if (isOAuth)
-    description = `Your sessions use your own ${host} account in every access bundle with this service. Only your sessions can use this connection.`;
-  else if (personalValues?.isConfigured && lastSetAt)
-    description = `You set these up on ${format(new Date(lastSetAt), "MMM d, yyyy")}. A field you leave blank keeps its saved value.`;
+  const storedKeysOf = (field: TAgentVaultMemberProvidedField) =>
+    savedFields.has(field)
+      ? (
+          personalValues?.fields.find((entry) => entry.field === field)?.variableReferences ?? []
+        ).map((reference) => reference.key)
+      : [];
 
-  const hasSavedValues = savedFields.size > 0 || Boolean(oauthConnection);
+  let status: keyof typeof SETUP_STATUS = "none";
+  if (isComplete) status = "saved";
+  else if (hasSavedValues) status = "incomplete";
 
-  const saveConnection = async (authorizationId: string) => {
-    setConnecting(true);
-    try {
-      await connectOauth.mutateAsync({
-        serviceId: service.id,
-        credentialType: AgentVaultCredentialType.OAuth,
-        authorizationId
-      });
-      saved(`Connected your ${host} account for ${service.name}`);
-      onOpenChange(false);
-    } catch (error) {
-      failed(`Failed to connect your ${host} account`, error);
-    } finally {
-      setConnecting(false);
-    }
-  };
+  let detail: ReactNode;
+  if (status === "saved")
+    detail = (
+      <Stack gap={2}>
+        {lastSetAt && <SmallText muted>Saved on {formatDay(lastSetAt)}</SmallText>}
+        {fields.map((field) => {
+          const keys = storedKeysOf(field);
+          return keys.length ? (
+            <SmallText key={field} muted>
+              <StoredVariableKeys
+                intro={`Your ${fieldLabel(credentialType, field).toLowerCase()} uses`}
+                keys={keys}
+              />
+            </SmallText>
+          ) : null;
+        })}
+      </Stack>
+    );
+  else
+    detail = `Your sessions can't use ${service.name} until you add your ${
+      status === "incomplete"
+        ? missingFields
+            .map((field) => fieldLabel(credentialType, field).toLowerCase())
+            .join(" and ")
+        : noun
+    }.`;
+
   const nothingTyped = fields.every((field) => savedFields.has(field) && !valueOf(field));
-  let busyReason: string | undefined;
-  if (pending) busyReason = "Wait for the save to finish";
-  else if (connecting) busyReason = "Wait for the connection to finish";
-  else if (signingIn) busyReason = "Finish or cancel signing in first";
+  const busyReason = pending ? "Wait for the save to finish" : undefined;
+
+  const startEditing = () => {
+    setEditRequested(true);
+    requestAnimationFrame(() =>
+      form.current?.querySelector<HTMLElement>("input, textarea")?.focus()
+    );
+  };
+  const stopEditing = () => {
+    setEditRequested(false);
+    setFormValues({});
+    setErrors({});
+    requestAnimationFrame(() => updateButton.current?.focus());
+  };
 
   return (
     <>
-      <DialogContent pending={pending || connecting || signingIn}>
+      <DialogContent
+        pending={pending}
+        onOpenAutoFocus={(event) => {
+          if (editing) return;
+          event.preventDefault();
+          updateButton.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
-            {`${personalValues?.isConfigured ? "Update" : "Set up"} personal values for ${service.name}`}
+            {isComplete
+              ? `Your ${noun} for ${service.name}`
+              : `Add your ${noun} for ${service.name}`}
           </DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogDescription>
+            {`Your sessions use your own ${noun} for this service. Only your sessions can use ${pronoun}.`}
+          </DialogDescription>
         </DialogHeader>
-        {isOAuth && (
-          <PersonalOAuthConnection
-            projectId={projectId}
-            service={service}
-            connection={oauthConnection}
-            saving={connecting}
-            onAuthorized={saveConnection}
-            onWaitingChange={setSigningIn}
-          />
-        )}
-        {!isOAuth && (
+        <Item
+          variant="outline"
+          media={<ServiceIcon hostPattern={hostPattern} serviceType={service.type} />}
+          title={`${providerName} ${noun}`}
+          badge={
+            <Badge tone={SETUP_STATUS[status].tone} dot>
+              {SETUP_STATUS[status].text}
+            </Badge>
+          }
+          description={detail}
+        />
+        {editing && (
           <form
+            ref={form}
             id="agent-vault-personal-values"
             autoComplete="off"
             onSubmit={async (event) => {
@@ -197,15 +248,15 @@ const PersonalValuesForm = ({
               try {
                 await setValues.mutateAsync({
                   serviceId: service.id,
-                  credentialType: service.credential.type,
+                  credentialType,
                   values: fields
                     .map((field) => ({ field, value: valueOf(field) }))
                     .filter(({ value }) => value.length > 0)
                 });
-                saved(`Personal values saved for ${service.name}`);
+                saved(`Saved your ${noun} for ${service.name}`);
                 onOpenChange(false);
               } catch (error) {
-                failed("Failed to save personal values", error);
+                failed(`Failed to save your ${noun}`, error);
               } finally {
                 setPending(false);
               }
@@ -213,27 +264,9 @@ const PersonalValuesForm = ({
           >
             <Stack gap={16}>
               {fields.map((field) => {
-                const label = fieldLabel(service.credential.type, field);
-                const storedKeys = savedFields.has(field)
-                  ? (
-                      personalValues?.fields.find((entry) => entry.field === field)
-                        ?.variableReferences ?? []
-                    ).map((reference) => reference.key)
-                  : [];
+                const label = fieldLabel(credentialType, field);
                 return (
-                  <Field
-                    key={field}
-                    label={`${providerName} ${label.toLowerCase()}`}
-                    error={errors[field]}
-                    description={
-                      storedKeys.length ? (
-                        <StoredVariableKeys
-                          intro={`Your current ${label.toLowerCase()} uses`}
-                          keys={storedKeys}
-                        />
-                      ) : undefined
-                    }
-                  >
+                  <Field key={field} label={label} error={errors[field]}>
                     <StoredSecretInput
                       label={label}
                       hasStored={false}
@@ -256,7 +289,7 @@ const PersonalValuesForm = ({
           <Inline gap={8} justify="between" style={{ width: "100%" }}>
             {hasSavedValues ? (
               <Button
-                variant="destructive"
+                variant="danger-ghost"
                 disabledReason={busyReason}
                 onClick={() => setRemoving(true)}
               >
@@ -265,15 +298,15 @@ const PersonalValuesForm = ({
             ) : (
               <span />
             )}
-            <Inline gap={8}>
-              <Button
-                variant="ghost"
-                disabledReason={busyReason}
-                onClick={() => onOpenChange(false)}
-              >
-                {isOAuth ? "Close" : "Cancel"}
-              </Button>
-              {!isOAuth && (
+            {editing ? (
+              <Inline gap={8}>
+                <Button
+                  variant="ghost"
+                  disabledReason={busyReason}
+                  onClick={isComplete ? stopEditing : () => onOpenChange(false)}
+                >
+                  Cancel
+                </Button>
                 <Button
                   variant="accent"
                   type="submit"
@@ -283,23 +316,26 @@ const PersonalValuesForm = ({
                 >
                   Save
                 </Button>
-              )}
-            </Inline>
+              </Inline>
+            ) : (
+              <Inline gap={8}>
+                <Button variant="ghost" onClick={() => onOpenChange(false)}>
+                  Close
+                </Button>
+                <Button ref={updateButton} variant="outline" onClick={startEditing}>
+                  Update
+                </Button>
+              </Inline>
+            )}
           </Inline>
         </DialogFooter>
       </DialogContent>
       <AlertDialog open={removing} onOpenChange={setRemoving}>
         <AlertDialogContent tone="danger">
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {isOAuth
-                ? `Disconnect your ${host} account?`
-                : `Remove your personal values for ${service.name}?`}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{`Remove your ${noun} for ${service.name}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {isOAuth
-                ? `Until you connect again, your sessions can't reach ${service.name}.`
-                : "Your sessions can't reach this service until you set them up again."}
+              {`Until you add ${pronoun} again, your sessions can't reach ${service.name}.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -309,14 +345,10 @@ const PersonalValuesForm = ({
               onClick={async () => {
                 try {
                   await deleteValues.mutateAsync({ serviceId: service.id });
-                  saved(
-                    isOAuth
-                      ? `Your ${host} account was disconnected from ${service.name}`
-                      : `Personal values removed for ${service.name}`
-                  );
+                  saved(`Removed your ${noun} for ${service.name}`);
                   onOpenChange(false);
                 } catch (error) {
-                  failed("Failed to remove personal values", error);
+                  failed(`Failed to remove your ${noun}`, error);
                 }
               }}
             >
@@ -339,13 +371,21 @@ export const PersonalValuesDialog = ({
   onOpenChange: (open: boolean) => void;
 }) => (
   <Dialog open={Boolean(service)} onOpenChange={onOpenChange}>
-    {service && (
-      <PersonalValuesForm
-        key={`${service.id}:${service.credential.type}`}
-        projectId={projectId}
-        service={service}
-        onOpenChange={onOpenChange}
-      />
-    )}
+    {service &&
+      (service.credential.type === AgentVaultCredentialType.OAuth ? (
+        <PersonalOAuthForm
+          key={`${service.id}:${service.credential.type}`}
+          projectId={projectId}
+          service={service}
+          onOpenChange={onOpenChange}
+        />
+      ) : (
+        <PersonalValuesForm
+          key={`${service.id}:${service.credential.type}`}
+          projectId={projectId}
+          service={service}
+          onOpenChange={onOpenChange}
+        />
+      ))}
   </Dialog>
 );

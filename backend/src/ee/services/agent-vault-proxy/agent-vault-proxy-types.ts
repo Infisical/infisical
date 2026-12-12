@@ -144,8 +144,8 @@ export type TResolvedService = {
   // The OAuth variable a session's own service used was deleted. Sent with personalValuesMissing, so a proxy that
   // predates this flag refuses the service too.
   credentialRemoved?: boolean;
-  // The OAuth variable the service sends isn't signed in. Sent with personalValuesMissing, so a proxy that predates
-  // this flag refuses the service too.
+  // The OAuth sign-in the service sends, its own or an OAuth variable's, isn't signed in. Sent with
+  // personalValuesMissing, so a proxy that predates this flag refuses the service too.
   credentialNotConnected?: boolean;
   // Some of the credential is each member's own, so a rejection is theirs to fix, not the admin's.
   memberProvided: boolean;

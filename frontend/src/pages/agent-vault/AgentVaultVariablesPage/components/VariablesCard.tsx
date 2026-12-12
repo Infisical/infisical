@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthAuthorizeCard";
+import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import { useOAuthAuthorize } from "@app/components/agent-vault/service-sheet/useOAuthAuthorize";
 import { VariableFormSheet } from "@app/components/agent-vault/VariableFormSheet";
 import { createNotification } from "@app/components/notifications";
@@ -91,6 +91,22 @@ enum SortColumn {
 }
 
 const MASK = "•".repeat(8);
+
+const retirementText = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => {
+  if (isPersonal) {
+    return "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead.";
+  }
+  if (canAddOAuth) {
+    return "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. This project already has OAuth variables, so it can still add more for now.";
+  }
+  return "Existing variables keep working, but you can no longer add new ones. Put values directly in a service's credential, and give a service that uses OAuth its own sign-in.";
+};
 
 const isOAuthVariable = (variable: TAgentVaultVariable) =>
   variable.type === AgentVaultVariableType.OAuth;
@@ -242,8 +258,15 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
   const canReadValue = canGlobal(ProjectPermissionAgentVaultVariableActions.ReadValue);
   const hasRowActions = (variable: TAgentVaultVariable) =>
     canEdit || canDelete || (isOAuthVariable(variable) ? canCreate : canReadValue);
-  // Text and personal variables are being retired, so only OAuth variables can still be added.
-  const canAdd = canCreate && !isPersonal;
+  // Text and personal variables are being retired, so only OAuth variables can still be added, and only in a project
+  // that already has one.
+  const { data: oauthVariables } = useListAgentVaultVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: !isPersonal }
+  );
+  const canAddOAuth = !isPersonal && (oauthVariables?.totalCount ?? 0) > 0;
+  const canAdd = canCreate && canAddOAuth;
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -449,9 +472,7 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
           </AlertTitle>
           <AlertDescription>
             <p>
-              {isPersonal
-                ? "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead."
-                : "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. OAuth variables can still be added for now."}{" "}
+              {retirementText({ isPersonal, canAddOAuth })}{" "}
               <a
                 href={AgentVaultDocsUrls.movingOffVariables}
                 target="_blank"

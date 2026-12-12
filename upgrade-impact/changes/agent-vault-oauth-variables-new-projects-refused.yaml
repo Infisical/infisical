@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Agent Vault projects without OAuth variables can't add them
+description: "POST /api/v1/agent-vault/variables returns a 400 for an OAuth variable in an Agent Vault project that has no OAuth variables yet. Projects that already have one keep working unchanged."
+action: "Before upgrading, change scripts that create OAuth variables in new Agent Vault projects to give each service its own OAuth sign-in instead. See https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables#oauth-variables."

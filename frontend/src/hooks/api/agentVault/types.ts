@@ -48,6 +48,9 @@ export type TAgentVaultOauthCredentialSummary = {
   // Only when each member signs in: the client every member signs in with.
   registration?: TAgentVaultOauthRegistration;
   clientId?: string | null;
+  // The provider, client and scopes the service's own sign-in uses, or each member's. An MCP service whose members
+  // discover from its server has none. Left out for Agent Vault members.
+  settings?: TAgentVaultOauthServiceSettings;
 };
 
 export type TAgentVaultSharedOauthCredentialSummary = TAgentVaultOauthCredentialSummary & {
@@ -67,17 +70,18 @@ export type TAgentVaultCredentialSummary =
   | { type: AgentVaultCredentialType.SshKey; hasCertificate: boolean }
   | TAgentVaultOauthCredentialSummary;
 
-// The admin's own sign-in (authorizationId), an OAuth variable's (variable, by key) or, with memberProvidedFields, a
-// sign-in left to each member, who all sign in with the client set here (or one registered automatically).
+// The admin's own sign-in (authorizationId, or the settings to sign in with later), an OAuth variable's (variable, by
+// key) or, with memberProvidedFields, a sign-in left to each member, who all sign in with the client set here (or one
+// registered automatically). On update, null clears a setting, and a null clientId registers a client at each sign-in.
 export type TAgentVaultOauthCredentialInput = {
   type: AgentVaultCredentialType.OAuth;
   authorizationId?: string;
   variable?: string;
   memberProvidedFields?: TAgentVaultBearerMemberField[];
-  clientId?: string;
+  clientId?: string | null;
   clientSecret?: string;
   registration?: "dynamic";
-};
+} & TAgentVaultOauthVariableSettingsUpdate;
 
 // A member-provided field is sent without a value: each member sets their own.
 export type TAgentVaultCredentialInput =
@@ -725,17 +729,26 @@ export type TAgentVaultOauthAuthorization = {
 
 export type TCreateAgentVaultOauthAuthorizationDTO = {
   projectId: string;
-  serverUrl: string;
+  // An MCP service's server URL. An HTTP service has none.
+  serverUrl?: string;
   serviceId?: string;
   clientId?: string;
   clientSecret?: string;
   registration?: "dynamic";
   // A member's own sign-in for a service that leaves it to each member.
   personal?: boolean;
+  // A service's own sign-in with these settings, saved with the service when it is next saved. Sent without clientId,
+  // registration and personal.
+  serviceType?: AgentVaultServiceType.Http | AgentVaultServiceType.Mcp;
+  settings?: TAgentVaultOauthVariableSettingsInput;
 };
 
 export type TCreateAgentVaultOauthAuthorizationResponse = {
   registrationRequired: boolean;
+  // Only for a sign-in with settings: the provider couldn't be confirmed from the server URL, so the endpoints have
+  // to be set by hand, starting from the prefill.
+  manualSetupRequired?: boolean;
+  prefill?: TAgentVaultOauthVariableSignInStart["prefill"];
   // False when the server answered but advertises no OAuth, which usually means a wrong URL.
   oauthAdvertised: boolean;
   redirectUri: string;
@@ -1020,6 +1033,11 @@ export type TAgentVaultOauthVariable = {
   redirectUri: string | null;
   connection: TAgentVaultOauthVariableConnection | null;
 };
+
+export type TAgentVaultOauthServiceSettings = Omit<
+  TAgentVaultOauthVariable,
+  "status" | "connection"
+>;
 
 export type TAgentVaultVariable = {
   id: string;

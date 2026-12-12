@@ -24,7 +24,7 @@ import {
 import { TAgentVaultService, TAgentVaultVariable } from "@app/hooks/api/agentVault/types";
 
 import { useOAuthVariableCreation } from "../useOAuthVariableCreation";
-import { OAuthStatusBadge } from "./OAuthAuthorizeCard";
+import { OAuthStatusBadge } from "./OAuthStatus";
 import { storedOAuthVariableKey, TServiceForm } from "./serviceSchema";
 
 type TOption = { key: string; status?: AgentVaultOauthStatus };

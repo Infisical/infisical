@@ -266,6 +266,19 @@ const setup = ({
     kmsDataKeyService: kms as never,
     agentVaultServiceDAL: {
       findByIdInProject: async ({ id }: { id: string }) => rows.get(id) as never,
+      lockByIdInProject: async ({ id }: { id: string }) => {
+        const row = rows.get(id);
+        return (row ? { ...row, credentialConfig: structuredClone(row.credentialConfig) } : undefined) as never;
+      },
+      updateById: (async (id: string, data: Record<string, unknown>) => {
+        const row = rows.get(id)!;
+        Object.assign(row, {
+          ...data,
+          credentialConfig: structuredClone(data.credentialConfig ?? row.credentialConfig)
+        });
+        return row;
+      }) as never,
+      transaction: (async (fn: (tx: unknown) => Promise<unknown>) => fn({})) as never,
       // Every service is in the one bundle these tests use, and a filter narrows to the bundles it names, as the SQL does.
       findBundlesForServices: async (serviceIds: string[], accessBundleIds: string[] | null) =>
         new Map(
@@ -831,7 +844,7 @@ describe("starting an authorization", () => {
     ).rejects.toThrow("Only a user can authorize an OAuth connection");
   });
 
-  test("an HTTP service can't be authorized, since only MCP services use OAuth", async () => {
+  test("an HTTP service's own sign-in has to send its settings", async () => {
     const env = setup();
     env.rows.set(SERVICE_ID, {
       id: SERVICE_ID,
@@ -844,7 +857,7 @@ describe("starting an authorization", () => {
       config: null
     });
     await expect(createAuthorization(env, { serviceId: SERVICE_ID })).rejects.toThrow(
-      "The service 'stripe' is an HTTP service. Only MCP services use OAuth."
+      "The service 'stripe' is an HTTP service, which signs in with its OAuth settings. Send 'serviceType' and 'settings'."
     );
   });
 
@@ -1920,6 +1933,75 @@ describe("a member's own sign-in", () => {
       personal: true
     });
 
+  describe("to an HTTP service", () => {
+    const AUTHORIZE_URL = "https://auth.example.com/oauth/authorize";
+    const httpMemberService = (): TRow => ({
+      ...memberService(),
+      name: "crm",
+      type: AgentVaultServiceType.Http,
+      hostPattern: "api.example.com",
+      config: null,
+      credentialConfig: {
+        type: AgentVaultCredentialType.OAuth,
+        serverUrl: null,
+        issuer: "https://auth.example.com",
+        registration: AgentVaultOauthRegistration.Manual,
+        clientId: "admin-app",
+        settings: toOauthVariableSettings({
+          authorizationEndpoint: AUTHORIZE_URL,
+          tokenEndpoint: "https://auth.example.com/oauth/token",
+          clientId: "admin-app",
+          tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod.None,
+          scopes: ["contacts.read"]
+        })
+      }
+    });
+
+    test("signs in with the provider settings an admin saved, and names no server", async () => {
+      const env = setup({ canEditBundles: false });
+      const service = httpMemberService();
+      env.rows.set(SERVICE_ID, service);
+
+      const { authorization } = await env.service.createAuthorization({
+        projectId: PROJECT_ID,
+        ctx: ctxOf(USER_ID),
+        serviceId: SERVICE_ID,
+        personal: true
+      });
+
+      expect(authorization!.authorizeUrl.startsWith(`${AUTHORIZE_URL}?`)).toBe(true);
+      expect(new URL(authorization!.authorizeUrl).searchParams.get("scope")).toBe("contacts.read");
+      expect(storedAuthorization(env, authorization!.id)).toMatchObject({
+        personal: true,
+        serviceId: SERVICE_ID,
+        serviceType: AgentVaultServiceType.Http,
+        clientId: "admin-app",
+        registration: AgentVaultOauthRegistration.Manual,
+        memberSetup: memberOauthSetupOf(service)
+      });
+      expect(env.registrations).toHaveLength(0);
+    });
+
+    test("refuses a server URL, which an HTTP service doesn't have", async () => {
+      const env = setup({ canEditBundles: false });
+      env.rows.set(SERVICE_ID, httpMemberService());
+      await expect(startPersonal(env)).rejects.toThrow("An HTTP service has no server URL. Leave 'serverUrl' out.");
+    });
+
+    test("refuses an HTTP service that keeps its own sign-in", async () => {
+      const env = setup({ canEditBundles: false });
+      env.rows.set(SERVICE_ID, { ...httpMemberService(), memberProvidedFields: null });
+      await expect(
+        env.service.createAuthorization({
+          projectId: PROJECT_ID,
+          ctx: ctxOf(USER_ID),
+          serviceId: SERVICE_ID,
+          personal: true
+        })
+      ).rejects.toThrow("doesn't leave its OAuth sign-in to members");
+    });
+  });
+
   test("a member reaches the service only through a bundle they hold", async () => {
     const OTHER_BUNDLE_ID = "33333333-3333-4333-8333-333333333333";
     const granted = setup({ canEditBundles: false, isAdmin: false });
@@ -2456,6 +2538,7 @@ describe("starting an OAuth variable's sign-in", () => {
         issuer: "https://mcp.linear.app",
         scopes: []
       },
+      oauthAdvertised: false,
       redirectUri: REDIRECT_URI
     });
     expect(env.registrations).toHaveLength(0);
@@ -3503,5 +3586,129 @@ describe("refreshing tokens sent with a session", () => {
   test("a session's own service is never refreshed as a project's service", async () => {
     await expect(refresh({ inline: undefined })).rejects.toThrow(NotFoundError);
     expect(env.tokenRequests).toHaveLength(0);
+  });
+});
+
+describe("a saved service's own sign-in", () => {
+  const notConnectedService = (settings: TAgentVaultOauthVariableSettingsInput = {}): TRow => ({
+    id: SERVICE_ID,
+    name: "linear",
+    type: AgentVaultServiceType.Mcp,
+    credentialType: AgentVaultCredentialType.OAuth,
+    credentialConfig: {
+      type: AgentVaultCredentialType.OAuth,
+      status: AgentVaultOauthStatus.NotConnected,
+      settings: toOauthVariableSettings(settings)
+    },
+    encryptedCredential: null,
+    hostPattern: "mcp.linear.app",
+    config: { serverUrl: SERVER_URL, transport: "streamable-http" }
+  });
+  const startServiceSignIn = (env: ReturnType<typeof setup>, ctx: TActorContext = identityCtx) =>
+    env.service.startServiceAuthorization({ projectId: PROJECT_ID, ctx, serviceId: SERVICE_ID });
+  const completeServiceSignIn = (env: ReturnType<typeof setup>, state: string, ctx: TActorContext = identityCtx) =>
+    env.service.completeServiceAuthorization({
+      projectId: PROJECT_ID,
+      ctx,
+      serviceId: SERVICE_ID,
+      state,
+      code: "code-1",
+      iss: "https://mcp.linear.app"
+    });
+
+  test("an identity signs a saved MCP service in, and completing it again changes nothing", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+
+    const start = await startServiceSignIn(env);
+    expect(Date.parse(start.authorization!.expiresAt)).toBeGreaterThan(Date.now());
+    expect(storedAuthorization(env, start.authorization!.id)).toMatchObject({
+      serviceId: SERVICE_ID,
+      serviceWrite: true,
+      serverUrl: SERVER_URL
+    });
+    const state = stateOf(start.authorization!.authorizeUrl);
+
+    const result = await completeServiceSignIn(env, state);
+
+    expect(result.serviceConnected).toEqual({
+      serviceId: SERVICE_ID,
+      name: "linear",
+      method: AgentVaultOauthVariableConnectMethod.SignIn,
+      issuer: "https://mcp.linear.app",
+      scopes: ["read"]
+    });
+    expect(env.tokenRequests[0].get("redirect_uri")).toBe(API_REDIRECT_URI);
+    const row = env.rows.get(SERVICE_ID)!;
+    expect(openBytes<TAgentVaultOauthSecret>(row.encryptedCredential!)).toEqual({
+      accessToken: "at-1",
+      refreshToken: "rt-1"
+    });
+    expect(row.credentialConfig).toMatchObject({
+      serverUrl: SERVER_URL,
+      status: AgentVaultOauthStatus.Connected,
+      accessTokenHash: hashAccessToken("at-1"),
+      authorizationId: start.authorization!.id,
+      settings: { redirectUri: API_REDIRECT_URI }
+    });
+
+    await completeServiceSignIn(env, state);
+    expect(env.tokenRequests).toHaveLength(1);
+    expect((env.rows.get(SERVICE_ID)!.credentialConfig as TAgentVaultOauthConfig).accessTokenHash).toBe(
+      hashAccessToken("at-1")
+    );
+  });
+
+  test("an edit to the provider after the sign-in started is a 409, and the tokens stay out", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    const { authorization } = await startServiceSignIn(env);
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI, clientId: "my-app" }));
+
+    await expect(completeServiceSignIn(env, stateOf(authorization!.authorizeUrl))).rejects.toBeInstanceOf(
+      ConflictError
+    );
+    expect(env.rows.get(SERVICE_ID)!.encryptedCredential).toBeNull();
+  });
+
+  test("a sign-in started on the service's route can't be sent with a save", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    const { authorization } = await startServiceSignIn(env, ctxOf(USER_ID));
+
+    await expect(
+      env.service.readAuthorizationAccessToken({
+        authorizationId: authorization!.id,
+        projectId: PROJECT_ID,
+        serviceId: SERVICE_ID,
+        ctx: ctxOf(USER_ID),
+        serverUrl: SERVER_URL
+      })
+    ).rejects.toThrow(/saved to its service when it finishes/);
+  });
+
+  test("a service whose members sign in, or that uses a variable, can't start one", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService(),
+      credentialConfig: { type: AgentVaultCredentialType.OAuth, source: "member", registration: "dynamic" },
+      memberProvidedFields: ["credential-value"]
+    });
+    await expect(startServiceSignIn(env)).rejects.toThrow(/leaves its OAuth sign-in to each member/);
+
+    env.rows.set(SERVICE_ID, {
+      ...notConnectedService(),
+      credentialConfig: { type: AgentVaultCredentialType.OAuth, source: "variable", variableId: VARIABLE_ID }
+    });
+    await expect(startServiceSignIn(env)).rejects.toThrow(/uses an OAuth variable's sign-in/);
+  });
+
+  test("refreshing a service that isn't signed in yet says to sign it in", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService());
+
+    await expect(
+      env.service.refreshServiceToken({ serviceId: SERVICE_ID, projectId: PROJECT_ID, destination: DESTINATION })
+    ).rejects.toThrow("This service isn't signed in to OAuth yet. Sign it in.");
   });
 });

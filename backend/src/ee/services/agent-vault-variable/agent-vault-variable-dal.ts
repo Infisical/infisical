@@ -206,14 +206,13 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
   };
 
   // Any owner's, read from the primary so a text variable created a moment ago counts.
-  const hasTextVariable = async (projectId: string, tx?: Knex) => {
+  // Any owner's.
+  const hasVariableOfType = async (projectId: string, type: AgentVaultVariableType, tx?: Knex) => {
     try {
-      const row = await (tx || db)(TableName.AgentVaultVariable)
-        .where({ projectId, type: AgentVaultVariableType.Text })
-        .first("id");
+      const row = await (tx || db)(TableName.AgentVaultVariable).where({ projectId, type }).first("id");
       return Boolean(row);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Check agent vault project for text variables" });
+      throw new DatabaseError({ error, name: "Check agent vault project for variables of a type" });
     }
   };
 
@@ -470,7 +469,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
     ...orm,
     findForList,
     findKeys,
-    hasTextVariable,
+    hasVariableOfType,
     findByIdInProject,
     findByKey,
     lockByIdInProject,

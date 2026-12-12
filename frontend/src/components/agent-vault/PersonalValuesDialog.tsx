@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Controller, ControllerRenderProps, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
+import { CheckIcon, CircleAlertIcon, CircleDashedIcon } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
@@ -13,6 +14,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -22,9 +24,10 @@ import {
   DialogTitle,
   Field,
   FieldContent,
-  FieldDescription,
   FieldError,
-  FieldLabel
+  FieldLabel,
+  Item,
+  ItemContent
 } from "@app/components/v3";
 import { useProject } from "@app/context";
 import {
@@ -52,7 +55,7 @@ import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { PersonalOAuthConnection } from "./PersonalOAuthConnection";
 import { SecretInput } from "./service-sheet/CredentialFields";
-import { hostOf, hostPatternOf, serverUrlOf, TServiceForm } from "./service-sheet/serviceSchema";
+import { hostPatternOf, oauthProviderHostOf, TServiceForm } from "./service-sheet/serviceSchema";
 import {
   NO_MISSING_KEYS,
   NO_STORED_KEYS,
@@ -77,6 +80,15 @@ const fieldLabel = (
   if (field === AgentVaultVariableReferenceField.CredentialUsername) return "Username";
   return credentialType === AgentVaultCredentialType.Basic ? "Password" : "Token";
 };
+
+const credentialNoun = (credentialType?: AgentVaultCredentialType) =>
+  credentialType === AgentVaultCredentialType.Basic ? "username and password" : "token";
+
+const SETUP_STATUS = {
+  none: { label: "Not Set Up", variant: "neutral", Icon: CircleDashedIcon },
+  incomplete: { label: "Incomplete", variant: "warning", Icon: CircleAlertIcon },
+  saved: { label: "Saved", variant: "success", Icon: CheckIcon }
+} as const;
 
 // The API's limits: a username like the admin's, a token or password like theirs.
 const MAX_USERNAME_LENGTH = 256;
@@ -177,6 +189,13 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
       ),
     [personalValues]
   );
+  const missingFields = fields.filter((field) => !savedFields.has(field));
+  const isComplete = savedFields.size > 0 && missingFields.length === 0;
+  // Saved values never come back, so a complete set shows as saved until the member chooses to update it.
+  const [isEditRequested, setIsEditRequested] = useState(false);
+  const isEditing = isEditRequested || !isComplete;
+  const formRef = useRef<HTMLFormElement>(null);
+  const updateButtonRef = useRef<HTMLButtonElement>(null);
   const schema = useMemo(
     () => buildSchema(fields, savedFields, variableKeys),
     [fields, savedFields, variableKeys]
@@ -196,6 +215,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
   // A new type gives the same fields a different meaning (a password becomes a token), so what was typed goes.
   useEffect(() => {
     if (isOpen) reset({ secret: "", username: "" });
+    setIsEditRequested(false);
   }, [isOpen, service?.id, service?.credential.type, reset]);
 
   // One dialog for every field, settled once it has closed, as in the service sheet.
@@ -218,8 +238,10 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
   // A service that leaves its OAuth sign-in to each member takes the caller's account rather than typed values.
   const isOAuth = service?.credential.type === AgentVaultCredentialType.OAuth;
   const oauthConnection = personalValues?.fields.find((entry) => entry.oauth)?.oauth ?? null;
-  const host = hostOf(serverUrlOf(service) ?? "");
+  const host = oauthProviderHostOf(service);
   const hasSavedValues = savedFields.size > 0 || Boolean(oauthConnection);
+  const noun = credentialNoun(service?.credential.type);
+  const pronoun = service?.credential.type === AgentVaultCredentialType.Basic ? "them" : "it";
 
   const storedKeysOf = (field: TAgentVaultMemberProvidedField) =>
     (personalValues?.fields.find((entry) => entry.field === field)?.variableReferences ?? []).map(
@@ -247,7 +269,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
           }))
           .filter(({ value }) => value.length > 0)
       });
-      createNotification({ text: `Personal values saved for ${service.name}`, type: "success" });
+      createNotification({ text: `Saved your ${noun} for ${service.name}`, type: "success" });
       onOpenChange(false);
     } catch {
       // A failed request returns a 4xx that the global request handler surfaces as a toast
@@ -277,7 +299,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
       createNotification({
         text: isOAuth
           ? `Your ${host} account was disconnected from ${service.name}`
-          : `Personal values removed for ${service.name}`,
+          : `Removed your ${noun} for ${service.name}`,
         type: "success"
       });
       setIsRemoveOpen(false);
@@ -287,13 +309,58 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
     }
   };
 
-  // Values belong to the service, so they apply in every access bundle it's in.
-  let description = `Your sessions use your personal ${providerName} values in every access bundle with this service. Only you can read them.`;
+  const titleNoun =
+    service?.credential.type === AgentVaultCredentialType.Basic ? "Username and Password" : "Token";
+  let title = `${isComplete ? "Your" : "Add Your"} ${titleNoun} for ${service?.name}`;
+  let description = `Your sessions use your own ${noun} for this service. Only your sessions can use ${pronoun}.`;
   if (isOAuth) {
-    description = `Your sessions use your own ${host} account in every access bundle with this service. Only your sessions can use this connection.`;
-  } else if (personalValues?.isConfigured && lastSetAt) {
-    description = `You set these up on ${format(new Date(lastSetAt), "MMM d, yyyy")}. Your sessions use them in every access bundle with this service. A field you leave blank keeps its saved value.`;
+    title = `${oauthConnection ? "Your" : "Connect Your"} Account for ${service?.name}`;
+    description =
+      "Your sessions use your own account for this service. Only your sessions can use it.";
   }
+
+  let status: keyof typeof SETUP_STATUS = "none";
+  if (isComplete) status = "saved";
+  else if (savedFields.size > 0) status = "incomplete";
+  const StatusIcon = SETUP_STATUS[status].Icon;
+  const credentialTypeOrDefault = service?.credential.type ?? AgentVaultCredentialType.Bearer;
+
+  let detail: ReactNode;
+  if (status === "saved")
+    detail = (
+      <>
+        {lastSetAt && <span>Saved on {format(new Date(lastSetAt), "MMM d, yyyy")}</span>}
+        {fields.map((field) => {
+          const keys = storedKeysOf(field);
+          return keys.length ? (
+            <span key={field} className="flex flex-wrap items-center gap-1">
+              Your {fieldLabel(credentialTypeOrDefault, field).toLowerCase()} uses
+              <VariableKeyChips keys={keys} />
+            </span>
+          ) : null;
+        })}
+      </>
+    );
+  else
+    detail = `Your sessions can't use ${service?.name} until you add your ${
+      status === "incomplete"
+        ? missingFields
+            .map((field) => fieldLabel(credentialTypeOrDefault, field).toLowerCase())
+            .join(" and ")
+        : noun
+    }.`;
+
+  const startEditing = () => {
+    setIsEditRequested(true);
+    requestAnimationFrame(() =>
+      formRef.current?.querySelector<HTMLElement>("input, textarea")?.focus()
+    );
+  };
+  const stopEditing = () => {
+    setIsEditRequested(false);
+    reset({ secret: "", username: "" });
+    requestAnimationFrame(() => updateButtonRef.current?.focus());
+  };
 
   const removeButton = hasSavedValues ? (
     <Button type="button" variant="danger" onClick={() => setIsRemoveOpen(true)}>
@@ -307,47 +374,69 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
         isPending={isSubmitting || setValues.isPending || connectOauth.isPending || isSigningIn}
+        onOpenAutoFocus={(event) => {
+          // Focus would land on Disconnect or Remove, the first button, so it goes to the main action instead.
+          if (isOAuth) event.preventDefault();
+          else if (!isEditing) {
+            event.preventDefault();
+            updateButtonRef.current?.focus();
+          }
+        }}
       >
         <DialogHeader>
-          <DialogTitle>
-            {personalValues?.isConfigured ? "Update" : "Set Up"} Personal Values for {service?.name}
-          </DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         {isOAuth && service && (
-          <div className="flex flex-col gap-4">
-            <PersonalOAuthConnection
-              service={service}
-              connection={oauthConnection}
-              isSaving={connectOauth.isPending}
-              onAuthorized={saveConnection}
-              onWaitingChange={setIsSigningIn}
-            />
-            <DialogFooter className="sm:justify-between">
-              {removeButton}
-              <Button
-                type="button"
-                variant="ghost"
-                isDisabled={isSigningIn}
-                onClick={() => onOpenChange(false)}
-              >
-                Close
-              </Button>
-            </DialogFooter>
-          </div>
+          <PersonalOAuthConnection
+            service={service}
+            connection={oauthConnection}
+            isSaving={connectOauth.isPending}
+            onAuthorized={saveConnection}
+            onWaitingChange={setIsSigningIn}
+            onClose={() => onOpenChange(false)}
+            onDisconnect={() => setIsRemoveOpen(true)}
+          />
         )}
 
         {!isOAuth && (
+          <Item variant="outline">
+            <ItemContent className="min-w-0 gap-1">
+              <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+                <span className="truncate">
+                  {providerName} {noun}
+                </span>
+                <Badge variant={SETUP_STATUS[status].variant}>
+                  <StatusIcon />
+                  {SETUP_STATUS[status].label}
+                </Badge>
+              </span>
+              <span className="flex flex-col gap-0.5 text-xs text-muted">{detail}</span>
+            </ItemContent>
+          </Item>
+        )}
+
+        {!isOAuth && !isEditing && (
+          <DialogFooter className="sm:justify-between">
+            {removeButton}
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+              <Button ref={updateButtonRef} type="button" variant="outline" onClick={startEditing}>
+                Update
+              </Button>
+            </div>
+          </DialogFooter>
+        )}
+
+        {!isOAuth && isEditing && (
           <FormProvider {...formMethods}>
             <ServiceVariablesContext.Provider value={ownVariables}>
-              <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+              <form ref={formRef} onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
                 {fields.map((field) => {
-                  const label = fieldLabel(
-                    service?.credential.type ?? AgentVaultCredentialType.Bearer,
-                    field
-                  );
-                  const storedKeys = storedKeysOf(field);
+                  const label = fieldLabel(credentialTypeOrDefault, field);
                   return (
                     <Controller
                       key={field}
@@ -355,9 +444,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
                       name={FORM_FIELD_OF[field]}
                       render={({ field: formField, fieldState }) => (
                         <Field>
-                          <FieldLabel>
-                            {providerName} {label.toLowerCase()}
-                          </FieldLabel>
+                          <FieldLabel>{label}</FieldLabel>
                           <FieldContent>
                             <SecretInput
                               // The input is the service sheet's, typed against its form. This form names the
@@ -379,12 +466,6 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
                               hasStoredSecret={false}
                               canBeCleared={false}
                             />
-                            {savedFields.has(field) && storedKeys.length > 0 && (
-                              <FieldDescription className="flex flex-wrap items-center gap-1">
-                                Your current {label.toLowerCase()} uses
-                                <VariableKeyChips keys={storedKeys} />
-                              </FieldDescription>
-                            )}
                             <FieldError>{fieldState.error?.message}</FieldError>
                           </FieldContent>
                         </Field>
@@ -400,7 +481,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
                       type="button"
                       variant="ghost"
                       isDisabled={isSubmitting}
-                      onClick={() => onOpenChange(false)}
+                      onClick={isComplete ? stopEditing : () => onOpenChange(false)}
                     >
                       Cancel
                     </Button>
@@ -429,12 +510,12 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
               <AlertDialogTitle>
                 {isOAuth
                   ? `Disconnect your ${host} account?`
-                  : `Remove your personal ${service?.name} values?`}
+                  : `Remove your ${noun} for ${service?.name}?`}
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {isOAuth
                   ? `Until you connect again, your sessions can't reach ${service?.name}.`
-                  : `Until you set them up again, your sessions can't reach ${service?.name}.${variables?.length ? " Your variables are kept." : ""}`}
+                  : `Until you add ${pronoun} again, your sessions can't reach ${service?.name}.${variables?.length ? " Your variables are kept." : ""}`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -447,7 +528,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
                 isPending={deleteValues.isPending}
                 onClick={handleRemove}
               >
-                {isOAuth ? "Disconnect Account" : "Remove Personal Values"}
+                {isOAuth ? "Disconnect Account" : "Remove"}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>

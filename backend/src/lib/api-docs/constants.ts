@@ -5503,15 +5503,17 @@ export const AGENT_VAULT = {
       "The MCP server's URL, such as `https://mcp.example.com/mcp`. Must use `https`, with no username, password, query string or fragment.",
     transport: "How the agent talks to the MCP server: `streamable-http`, or `sse` for the legacy HTTP+SSE transport.",
     mcpCredential:
-      "The credential the proxy attaches to requests to the MCP server: a bearer token, or OAuth through an OAuth variable (`variable`). To use the service's own OAuth sign-in instead, connect the service in the Infisical UI.",
+      "The credential the proxy attaches to requests to the MCP server: a bearer token, or OAuth. With OAuth, the service signs in itself, each member signs in for themselves (`memberProvidedFields`), or the service sends an OAuth variable's sign-in (`variable`). A service that signs in itself is saved not connected, then signed in from the Infisical UI or with the service sign-in endpoint. Changing an OAuth setting other than `scopes`, `clientName` or `redirectUri` disconnects it again.",
+    httpCredential:
+      "The credential the proxy attaches to requests: a bearer token, a username and password, pass-through, or OAuth. With OAuth, the service signs in itself or sends an OAuth variable's sign-in (`variable`). A service that signs in itself is saved not connected unless you send tokens, then signed in from the Infisical UI or with the service sign-in endpoint. Changing an OAuth setting other than `scopes`, `clientName` or `redirectUri` disconnects it again.",
     authorizationId:
-      "The ID of a completed OAuth authorization for this service's server URL, started by the same user. Each authorization can be used once.",
+      "The ID of an OAuth sign-in the same user finished in the Infisical UI for this service, which holds the settings and tokens the service keeps. Each sign-in can be used once.",
     updateAuthorizationId:
-      "The ID of a completed OAuth authorization, to reauthorize the service or switch it to OAuth. To keep the stored tokens, leave `credential` out.",
+      "The ID of an OAuth sign-in the same user finished in the Infisical UI, to sign the service in again or switch it to OAuth. To keep the stored tokens, leave `credential` out.",
     oauthStatus:
       "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the server asked for scopes the connection lacks).",
     oauthSummaryStatus:
-      "Whether the OAuth connection works: `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the server asked for scopes the connection lacks). Absent when each member signs in for themselves.",
+      "Whether the OAuth connection works: `not-connected` (not signed in yet, or an edit disconnected it), `connected`, `needs-reauthorization` (the tokens can no longer be refreshed), or `needs-additional-scopes` (the server asked for scopes the connection lacks). Absent when each member signs in for themselves.",
     oauthIssuer: "The OAuth authorization server that issued the tokens.",
     oauthGrantedScopes: "The scopes the authorization server granted.",
     oauthRequiredScopes: "Scopes the server asked for that the connection lacks. Reauthorize to request them.",
@@ -5591,11 +5593,40 @@ export const AGENT_VAULT = {
     oauthMemberProvidedFieldsRead:
       "The credential fields each member sets for themselves: credential-value (the OAuth sign-in). Empty when the admin sets the whole credential.",
     oauthMemberProvidedFields:
-      "Leave the OAuth sign-in to each member: send `credential-value` here and no `authorizationId`. Each member connects their own account, and a session uses the account of the member who started it, or of the user a machine identity started it on behalf of. When you save, Infisical checks that the server supports OAuth, and refuses the save if the server doesn't let Infisical register as an OAuth client and you didn't send `clientId`. To go back to one account for every session, send an empty list and an `authorizationId`. Turning this on removes the stored connection, and turning it off removes every member's connection.",
+      "Leave the OAuth sign-in to each member: send `credential-value` here and no `authorizationId` or tokens. Each member connects their own account from the Infisical dashboard, and a session uses the account of the member who started it, or of the user a machine identity started it on behalf of. Every member signs in with the OAuth settings you send: an HTTP service needs `serverUrl` or endpoints set up by hand, and an MCP service discovers from its own server unless you send settings. `redirectUri` isn't allowed, since members always finish on Infisical's callback page. When you save, Infisical checks the provider, and refuses the save if it doesn't let Infisical register as an OAuth client and you didn't send `clientId`. To go back to one account for every session, send an empty list, with an `authorizationId` or the OAuth settings the service signs in with. Turning this on removes the stored connection, and turning it off removes every member's connection.",
     oauthClientId:
-      "With the sign-in left to members: the client ID of your own OAuth app, which every member signs in with, for a server that doesn't support dynamic client registration. Register the app with the redirect URI `<your Infisical URL>/agent-vault/oauth/callback`. Omit on update to keep the current client. Changing it removes every member's connection.",
+      "The client ID of your own OAuth app, for a provider that doesn't support dynamic client registration. Required with endpoints set up by hand. Register the app with the redirect URI `<your Infisical URL>/agent-vault/oauth/callback`, or your own `redirectUri`. Leave it out to register a client at each sign-in. With the sign-in left to members, every member signs in with this app.",
+    updateOauthClientId:
+      "The client ID of your own OAuth app, for a provider that doesn't support dynamic client registration. Register the app with the redirect URI `<your Infisical URL>/agent-vault/oauth/callback`, or your own `redirectUri`. Omit to keep the current client, or send null to register a client at each sign-in. Changing it disconnects the service, or with the sign-in left to members, removes every member's connection.",
     oauthClientSecret:
-      "With the sign-in left to members: the client secret of your own OAuth app, if it has one. Never returned once saved. Sending it on update replaces the stored one and removes every member's connection.",
+      "The client secret of your own OAuth app, if it has one. Never returned once saved. Sending it on update replaces the stored one; with the sign-in left to members, that removes every member's connection.",
+    oauthServerUrl:
+      "An https URL Infisical discovers the OAuth provider's endpoints from at each sign-in, such as the provider's issuer URL. Or send `authorizationEndpoint`, `tokenEndpoint`, `clientId` and `scopes` to set the provider up by hand. On update, send null to clear it.",
+    oauthSettingClear: "Send null to clear it.",
+    oauthAccessToken:
+      "An access token you already hold, for a service whose OAuth provider is set up by hand. It is stored as sent, replacing any tokens the service held, and first checked when the service is used. Leave it out to sign the service in later.",
+    oauthRefreshToken:
+      "The refresh token Infisical uses to get new access tokens. Send it with `accessToken`. Without one, the service stops working when the access token expires.",
+    oauthTokenExpiresAt: "When the access token expires, as an ISO 8601 date and time. Send it with `accessToken`.",
+    oauthSettingsRead:
+      "The settings the service's own sign-in uses, or with `source` `member`, the settings every member's sign-in uses. Absent for an OAuth variable's sign-in, and for an MCP service whose members discover from its server. Not returned to Agent Vault members.",
+    oauthSettingsServerUrl:
+      "The URL Infisical discovers the OAuth provider's endpoints from. Null for an MCP service, which discovers from its own `serverUrl`, or for a provider set up by hand.",
+    oauthSettingsClientId: "The client ID of your own OAuth app, or null when each sign-in registers a client.",
+    oauthSettingsRegistration:
+      "`manual` when the service signs in with your own OAuth app, `dynamic` when each sign-in registers a client.",
+    signInClientSecret:
+      "The client secret of your own OAuth app, for a service with a `clientId`. Leave it out to keep the stored one, or for an app with no secret.",
+    signInAuthorization:
+      "The sign-in, or null when the service needs `clientId` (`registrationRequired`) or endpoints set by hand (`manualSetupRequired`) first.",
+    signInRegistrationRequired:
+      "True when the provider can't register a client by itself, or refused to. Set `clientId` on the service's credential to your own OAuth app, then start the sign-in again.",
+    signInManualSetupRequired:
+      "True when discovery found no endpoints Infisical can trust: it only guessed them, or the provider's metadata names another issuer. Nothing was sent to them. Check `prefill`, set the endpoints on the service's credential by hand, then start the sign-in again.",
+    signInRedirectUri:
+      "Where the provider sends the user back after signing in: the service's `redirectUri`, or Infisical's callback page. Register it with your OAuth app.",
+    signInCompleteState:
+      "The `state` value from the provider's redirect. It names the sign-in, which must have been started for this service by you.",
     oauthRegistration:
       "With the sign-in left to members: send `dynamic` to stop using your own OAuth app and have each member's sign-in register its own client. Removes every member's connection.",
     oauthRegistrationMode:
@@ -5640,9 +5671,13 @@ export const AGENT_VAULT = {
   OAUTH: {
     authorization: "The OAuth authorization, or null when an OAuth client must be registered first.",
     authorizationId: "The ID of the OAuth authorization.",
-    serverUrl: "The MCP server's URL. Must match the server URL of the service the authorization is saved to.",
+    serverUrl:
+      "The MCP server's URL. Must match the server URL of the service the authorization is saved to. Leave it out for an HTTP service.",
+    serviceType: "The type of service the sign-in is for, `http` or `mcp`. Send it with `settings`.",
+    settings:
+      "The OAuth settings the service signs in with. The authorization keeps them, and a save that sends its ID stores them on the service.",
     serviceId:
-      "The ID of the MCP service to reauthorize. Leave it out when connecting a new service. When set, the sign-in asks for the scopes the service already has, and can only be saved to that service.",
+      "The ID of the service to reauthorize. Leave it out when connecting a new service. When set, the sign-in asks for the scopes the service already has, and can only be saved to that service.",
     clientId:
       "The client ID of your own OAuth app, for a server that doesn't support dynamic client registration. Register the app with the redirect URI `<your Infisical URL>/agent-vault/oauth/callback`.",
     clientSecret: "The client secret of your own OAuth app, if it has one.",
@@ -5689,7 +5724,7 @@ export const AGENT_VAULT = {
       "The value the proxy puts in place of each `{{KEY}}`. Omit to keep the stored value. On an OAuth variable only `null` is accepted, which disconnects it: its tokens and client secret are deleted until the next sign-in or import.",
     type: "`text` for a value services put in place of `{{KEY}}`, or `oauth` for a sign-in whose access token a service sends as its credential. Fixed when the variable is created.",
     createType:
-      "`text` (the default) for a value services put in place of `{{KEY}}`, which only a project that already has text variables can create. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
+      "`text` (the default) for a value services put in place of `{{KEY}}`, which only a project that already has text variables can create. `oauth` for a sign-in with an OAuth provider, which needs `oauth` and which only a project that already has OAuth variables can create. OAuth variables are always global and count toward the project's limit of 500 global variables.",
     typeFilter: "Return only the variables of this type.",
     createValue:
       "The value the proxy puts in place of each `{{KEY}}`. Required for a `text` variable; leave it out for an `oauth` one.",
