@@ -143011,8 +143011,11 @@ type ListGatewaysResponse struct {
 		} `json:"identity"`
 		IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
 		Name       string              `json:"name"`
-		RelayId    *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt  time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 
@@ -146310,8 +146313,11 @@ type GetGatewayResponse struct {
 		Id                   openapi_types.UUID  `json:"id"`
 		IdentityId           *openapi_types.UUID `json:"identityId,omitempty"`
 		Name                 string              `json:"name"`
-		RelayId              *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt            time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 

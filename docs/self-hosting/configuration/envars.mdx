@@ -111,10 +111,11 @@ Infisical reads all of its configuration from environment variables. For a minim
 </ParamField>
 
 <ParamField query="DISABLE_UPDATE_CHECK" type="bool" default="false" optional>
-  Self-hosted instances check GitHub for the latest Infisical release at startup and once a week,
-  and show an indicator in the UI when a newer version is available. Set this to `true` to turn off
-  the check, so the instance sends no request to GitHub. Turn it off for air-gapped deployments.
-  Instances with an offline license turn off the check automatically.
+  Infisical checks GitHub for new releases of Infisical and the Infisical CLI once a day. The UI
+  shows an indicator when a newer version of Infisical is available, and a warning on
+  [gateways you should update](/documentation/platform/gateways/gateway-deployment#update-a-gateway).
+  Set this to `true` to turn off the check, so the instance sends no request to GitHub. Turn it off
+  for air-gapped deployments. Instances with an offline license turn off the check automatically.
 </ParamField>
 
 <ParamField query="BREACHED_PASSWORD_CHECK_ENABLED" type="bool" optional>

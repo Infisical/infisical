@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Parses release tags / platform versions like "v0.162.10", "0.162.10" or
 // "0.162.10-nightly-20260721" (the base version is used). Returns null for anything
 // that is not semver-shaped (dev mode, dedicated instance hash versions, etc.)
@@ -35,3 +37,45 @@ export const isUpdateCheckEnabled = (input: TUpdateCheckGateInput) =>
   !input.isUpdateCheckDisabled &&
   !input.hasOfflineLicense &&
   Boolean(parseSemanticVersion(input.platformVersion));
+
+export type TCliReleaseCheckGateInput = Pick<TUpdateCheckGateInput, "isUpdateCheckDisabled" | "hasOfflineLicense">;
+
+// Unlike the platform check, this one also runs on Infisical Cloud and dedicated instances: their customers' gateways
+// run whatever CLI release the customer installed.
+export const isCliReleaseCheckEnabled = (input: TCliReleaseCheckGateInput) =>
+  !input.isUpdateCheckDisabled && !input.hasOfflineLicense;
+
+export type TCliRelease = { version: string; publishedAt: string };
+
+// Only plain vX.Y.Z tags: a draft, a prerelease or another release line in the repository isn't a CLI release a
+// gateway can update to.
+const CLI_RELEASE_TAG_REGEX = /^v(\d+\.\d+\.\d+)$/;
+
+export const parseCliReleases = (data: unknown): TCliRelease[] => {
+  if (!Array.isArray(data)) return [];
+
+  return data.flatMap((release: unknown) => {
+    if (!release || typeof release !== "object") return [];
+
+    const { tag_name: tagName, published_at: publishedAt, draft, prerelease } = release as Record<string, unknown>;
+    if (draft !== false || prerelease !== false) return [];
+    if (typeof tagName !== "string" || typeof publishedAt !== "string") return [];
+
+    const match = CLI_RELEASE_TAG_REGEX.exec(tagName);
+    const publishedAtMs = Date.parse(publishedAt);
+    if (!match || Number.isNaN(publishedAtMs)) return [];
+
+    return [{ version: match[1], publishedAt: new Date(publishedAtMs).toISOString() }];
+  });
+};
+
+const CachedCliReleasesSchema = z.array(z.object({ version: z.string(), publishedAt: z.string() }));
+
+export const parseCachedCliReleases = (cached: string): TCliRelease[] => {
+  try {
+    const parsed = CachedCliReleasesSchema.safeParse(JSON.parse(cached));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+};

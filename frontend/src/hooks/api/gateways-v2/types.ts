@@ -11,6 +11,8 @@ export type TGatewayV2 = {
   directHeartbeat: string | null;
   cliVersion: string | null;
   cliVersionReportedAt: string | null;
+  // Only the list and the single-gateway read return it; null when no update is recommended.
+  recommendedCliVersion?: string | null;
   canRevoke: boolean;
   connectedResourcesCount: number;
   identity: {

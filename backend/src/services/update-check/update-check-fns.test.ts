@@ -1,6 +1,9 @@
 import {
+  isCliReleaseCheckEnabled,
   isUpdateCheckEnabled,
   isVersionNewer,
+  parseCachedCliReleases,
+  parseCliReleases,
   parseSemanticVersion,
   TSemanticVersion,
   TUpdateCheckGateInput
@@ -93,5 +96,62 @@ describe("isUpdateCheckEnabled", () => {
     expect(isUpdateCheckEnabled({ ...connectedSelfHosted, platformVersion: undefined })).toBe(false);
     // dedicated instances use commit hash versions
     expect(isUpdateCheckEnabled({ ...connectedSelfHosted, platformVersion: "a1b2c3d" })).toBe(false);
+  });
+});
+
+describe("isCliReleaseCheckEnabled", () => {
+  test("is on unless the update check is disabled or the license is offline", () => {
+    expect(isCliReleaseCheckEnabled({ isUpdateCheckDisabled: false, hasOfflineLicense: false })).toBe(true);
+    expect(isCliReleaseCheckEnabled({ isUpdateCheckDisabled: true, hasOfflineLicense: false })).toBe(false);
+    expect(isCliReleaseCheckEnabled({ isUpdateCheckDisabled: false, hasOfflineLicense: true })).toBe(false);
+  });
+});
+
+describe("parseCliReleases", () => {
+  const release = (overrides: Record<string, unknown>) => ({
+    tag_name: "v0.45.21",
+    published_at: "2026-12-11T17:03:52Z",
+    draft: false,
+    prerelease: false,
+    ...overrides
+  });
+
+  test("keeps published releases with plain version tags", () => {
+    expect(
+      parseCliReleases([release({}), release({ tag_name: "v0.45.20", published_at: "2026-12-09T10:00:00Z" })])
+    ).toEqual([
+      { version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z" },
+      { version: "0.45.20", publishedAt: "2026-12-09T10:00:00.000Z" }
+    ]);
+  });
+
+  test("drops drafts, prereleases, other tags and malformed entries", () => {
+    expect(
+      parseCliReleases([
+        release({ draft: true }),
+        release({ prerelease: true }),
+        release({ tag_name: "gateway-v1.0.0" }),
+        release({ tag_name: "v0.46.0-rc1" }),
+        release({ published_at: null }),
+        release({ published_at: "yesterday" }),
+        release({ draft: undefined }),
+        null,
+        "v0.45.21"
+      ])
+    ).toEqual([]);
+  });
+
+  test("returns nothing for a response that isn't a list", () => {
+    expect(parseCliReleases({ message: "API rate limit exceeded" })).toEqual([]);
+    expect(parseCliReleases(undefined)).toEqual([]);
+  });
+});
+
+describe("parseCachedCliReleases", () => {
+  test("reads what the refresh stored and nothing else", () => {
+    const releases = [{ version: "0.45.21", publishedAt: "2026-12-11T17:03:52.000Z" }];
+    expect(parseCachedCliReleases(JSON.stringify(releases))).toEqual(releases);
+    expect(parseCachedCliReleases("{")).toEqual([]);
+    expect(parseCachedCliReleases(JSON.stringify([{ version: 1 }]))).toEqual([]);
   });
 });

@@ -277,6 +277,7 @@ export const KeyStorePrefixes = {
     `worker-heartbeat:{${workerType}}:${instanceId}` as const,
 
   UpdateCheckLatestVersion: "update-check-latest-version",
+  UpdateCheckCliReleases: "update-check-cli-releases",
   InvalidatingCache: "invalidating-cache",
   SecretManagerCachePattern: `${SECRET_MANAGER_CACHE_PREFIX}:*` as const,
   AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
@@ -363,7 +364,8 @@ export const KeyStoreTtls = {
   InsightsWeeklyHistoryCacheInSeconds: 86400, // 24 hours
   InsightsOrgCacheInSeconds: 900, // 15 minutes
   InsightsUnusedAccessCacheInSeconds: 86400, // 24 hours
-  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives one missed weekly check)
+  UpdateCheckLatestVersionInSeconds: 1209600, // 14 days (survives missed daily checks)
+  UpdateCheckCliReleasesInSeconds: 604800, // 7 days (survives several missed daily checks)
   InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
   AuditLogMigrationAlertInSeconds: 604800, // 7 days
   AuditLogSettingsInSeconds: 600, // 10 minutes

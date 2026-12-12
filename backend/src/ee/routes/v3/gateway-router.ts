@@ -301,7 +301,11 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
       operationId: "getGateway",
       tags: [ApiDocsTags.GatewaysV3],
       params: z.object({ gatewayId: z.string().trim().uuid() }),
-      response: { 200: GatewayWithAuthMethodSchema }
+      response: {
+        200: GatewayWithAuthMethodSchema.extend({
+          recommendedCliVersion: z.string().nullable().describe(GATEWAYS.RESPONSE.recommendedCliVersion)
+        })
+      }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
@@ -311,7 +315,8 @@ export const registerGatewayV3Router = async (server: FastifyZodProvider) => {
         actor: req.actor
       });
       const canRevoke = await server.services.resourceAuthMethod.canRevoke(gateway);
-      return { ...gateway, canRevoke, authMethod: view };
+      const [withRecommendation] = await server.services.gatewayV2.addRecommendedCliVersions([gateway]);
+      return { ...withRecommendation, canRevoke, authMethod: view };
     }
   });
 

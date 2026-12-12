@@ -416,6 +416,44 @@ From the gateway's detail page (select the gateway row in the list):
 
 To migrate a gateway to a different host with zero downtime: select **Generate deploy command** to generate a fresh token, run it on the new host, and the new login will rotate credentials away from the old host.
 
+## Update a gateway
+
+A gateway runs the [Infisical CLI](/cli/overview), so you update a gateway by upgrading the CLI on its host. Infisical recommends an update:
+
+- As soon as a newer minor or major version of the CLI is out, such as v0.46.0 for a gateway on v0.45.21
+- 30 days after a newer patch release comes out, such as v0.45.22 for a gateway on v0.45.21
+
+If Infisical recommends an update, a warning icon appears next to the gateway's CLI version in the gateway list and on the gateway's page. The icon's tooltip shows the version to update to.
+
+Update the gateway the same way you deployed it:
+
+<Tabs>
+  <Tab title="Linux (systemd)">
+    [Upgrade the CLI](/cli/upgrade) with the package manager you installed it with, then restart the gateway's service:
+
+    ```bash
+    sudo systemctl restart <gateway-name>
+    ```
+  </Tab>
+  <Tab title="Kubernetes (Helm)">
+    Upgrade the gateway's Helm release with `image.tag` set to the version from the tooltip, without the leading `v`:
+
+    ```bash
+    helm upgrade infisical-gateway infisical/infisical-gateway \
+      --namespace <namespace> \
+      --reuse-values \
+      --set image.tag=<version>
+    ```
+  </Tab>
+  <Tab title="Other containers">
+    Run the gateway's container with the `infisical/cli` image tag for the version from the tooltip, without the leading `v`.
+  </Tab>
+</Tabs>
+
+<Note>
+  If you self-host Infisical, your instance checks GitHub for new CLI releases once a day, so it needs to reach `api.github.com` to show update warnings. Setting [`DISABLE_UPDATE_CHECK`](/self-hosting/configuration/envars#param-disable-update-check) to `true` or using an offline license turns the warnings off.
+</Note>
+
 ## Running both modes
 
 A Gateway can run both modes at once. Pass `--target-relay-name` and `--listen-address` together, and Infisical uses the listen address first, falling back to the relay when that address stops answering. Health checks probe each mode separately, so the Gateway stays healthy while either one works.
