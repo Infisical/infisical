@@ -175,10 +175,13 @@ export const OutputMaskingPolicyEditor = ({
                 label={nounTitle}
                 options={[
                   { value: COLUMNS_OFF, label: "Off" },
-                  { value: PamColumnMaskingMode.MaskListed, label: `Mask listed ${nounPlural}` },
                   {
                     value: PamColumnMaskingMode.ShowOnlyListed,
-                    label: `Show only listed ${nounPlural}`
+                    label: `Show only listed ${nounPlural} (recommended)`
+                  },
+                  {
+                    value: PamColumnMaskingMode.MaskListed,
+                    label: `Mask listed ${nounPlural} (best effort)`
                   }
                 ]}
                 value={columns?.mode ?? COLUMNS_OFF}
@@ -261,10 +264,9 @@ export const OutputMaskingPolicyEditor = ({
           </AlertDialogContent>
         </AlertDialog>
         <Alert tone="warn" title="Output masking is best effort">
-          Masking hides values from accidental exposure, such as an AI agent reading{" "}
-          {shape ? "query results" : "command output"}. A user who wants to see them can get around
-          it, for example by encoding the data first
-          {shape && ` or by filtering on a masked ${shape.noun}`}.
+          {shape
+            ? `Masking hides values from accidental exposure, such as an AI agent reading query results. A user who wants to see them can get around patterns and Mask listed ${nounPlural}, for example by encoding the data first, and can work out a masked value by filtering on its ${shape.noun}. Restrict data an account must never see with database grants.`
+            : "Masking hides values from accidental exposure, such as an AI agent reading command output. A user who wants to see them can get around it, for example by encoding the data first."}
         </Alert>
       </Stack>
     </FieldSet>

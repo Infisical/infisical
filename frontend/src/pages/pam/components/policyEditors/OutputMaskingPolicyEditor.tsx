@@ -125,11 +125,11 @@ export const OutputMaskingPolicyEditor = ({
             </SelectTrigger>
             <SelectContent position="popper">
               <SelectItem value={COLUMNS_OFF}>Off</SelectItem>
-              <SelectItem value={PamColumnMaskingMode.MaskListed}>
-                Mask listed {nounPlural}
-              </SelectItem>
               <SelectItem value={PamColumnMaskingMode.ShowOnlyListed}>
-                Show only listed {nounPlural}
+                Show only listed {nounPlural} (recommended)
+              </SelectItem>
+              <SelectItem value={PamColumnMaskingMode.MaskListed}>
+                Mask listed {nounPlural} (best effort)
               </SelectItem>
             </SelectContent>
           </Select>
@@ -223,10 +223,9 @@ export const OutputMaskingPolicyEditor = ({
       <Alert variant="warning">
         <AlertTitle>Output Masking is best effort</AlertTitle>
         <AlertDescription>
-          Masking hides values from accidental exposure, such as an AI agent reading{" "}
-          {shape ? "query results" : "command output"}. A user who wants to see them can get around
-          it, for example by encoding the data first
-          {shape && ` or by filtering on a masked ${shape.noun}`}.
+          {shape
+            ? `Masking hides values from accidental exposure, such as an AI agent reading query results. A user who wants to see them can get around patterns and Mask listed ${nounPlural}, for example by encoding the data first, and can work out a masked value by filtering on its ${shape.noun}. Restrict data an account must never see with database grants.`
+            : "Masking hides values from accidental exposure, such as an AI agent reading command output. A user who wants to see them can get around it, for example by encoding the data first."}
         </AlertDescription>
       </Alert>
     </Field>
