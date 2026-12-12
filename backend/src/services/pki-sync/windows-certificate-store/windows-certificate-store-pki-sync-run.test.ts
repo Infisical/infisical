@@ -1700,5 +1700,67 @@ describe("Windows Server Certificate Store sync run", () => {
         { thumbprint: newCert.thumbprint, store: "My", certificateId: "c1" }
       ]);
     });
+
+    test("records a planned import before sending the install so an interrupted run stays managed on retry", async () => {
+      const run = harness({
+        bindings: [shop],
+        rows: [{ id: "row-1", certificateId: "c1" }],
+        record: { server: one, imported: [] },
+        keyResult: { server: one, present: false },
+        installResult: () => {
+          throw new Error("worker crashed mid-install");
+        }
+      });
+      // Even if the final saveDestinationState never runs (process killed mid-install), the pre-install save already
+      // recorded the planned import.
+      const originalUpdate = run.pkiSyncDAL.updateDestinationState.getMockImplementation()!;
+      let saves = 0;
+      run.pkiSyncDAL.updateDestinationState.mockImplementation(async (id, fn) => {
+        saves += 1;
+        if (saves === 2) throw new Error("process killed before final save");
+        return originalUpdate(id, fn);
+      });
+
+      await expect(
+        run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: newCert, certificateId: "c1" } }))
+      ).rejects.toThrow("process killed before final save");
+
+      expect(run.savedRecord()).toEqual({
+        server: one,
+        imported: [{ thumbprint: newCert.thumbprint, store: "My", certificateId: "c1" }]
+      });
+    });
+
+    test("two syncs on the same server targeting different stores (My vs WebHosting) do not block each other's cleanup", async () => {
+      const otherSync = {
+        id: "other-sync",
+        connectionId: "conn-1",
+        destinationConfig: { store: "WebHosting" },
+        connection: { app: "winrm", orgId: "org-1", gatewayId: "gateway" },
+        destinationState: {
+          server: one,
+          imported: [{ thumbprint: oldCert.thumbprint, store: "WebHosting", certificateId: "c-old" }]
+        },
+        links: [{ pkiSyncId: "other-sync", certificateId: "c-old", externalIdentifier: oldCert.thumbprint }]
+      };
+      const run = harness({
+        bindings: [],
+        canRemoveCertificates: true,
+        rows: [{ id: "row-new", certificateId: "c-new" }],
+        record: { server: one, imported: [{ thumbprint: oldCert.thumbprint, store: "My", certificateId: "c-old" }] },
+        keyResult: { server: one, present: false },
+        holders: [otherSync],
+        removeResult: { deleted: [0] }
+      });
+
+      const res = await run.factory.syncCertificates(
+        run.pkiSync,
+        asMap({ shop: { issued: newCert, certificateId: "c-new" } })
+      );
+      expect(res.details?.failedRemovals).toBeUndefined();
+      expect(run.savedRecord().imported).toEqual([
+        { thumbprint: newCert.thumbprint, store: "My", certificateId: "c-new" }
+      ]);
+    });
   });
 });
