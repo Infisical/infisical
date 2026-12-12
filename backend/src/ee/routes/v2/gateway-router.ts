@@ -179,7 +179,8 @@ export const registerGatewayV2Router = async (server: FastifyZodProvider) => {
       response: {
         200: SanitizedGatewayV2Schema.extend({
           identity: z.object({ name: z.string(), id: z.string() }).nullable(),
-          connectedResourcesCount: z.number()
+          connectedResourcesCount: z.number(),
+          recommendedCliVersion: z.string().nullable().describe(GATEWAYS.RESPONSE.recommendedCliVersion)
         }).array()
       }
     },

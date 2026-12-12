@@ -5165,7 +5165,9 @@ export const GATEWAYS = {
     cliVersion:
       "Infisical CLI version the gateway reported in its most recent connect or heartbeat request, such as 0.45.11, or devel for a build from source. Null when that request reported none; see cliVersionReportedAt. Self-reported by the gateway and not verified, so don't use it to decide what a gateway supports.",
     cliVersionReportedAt:
-      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified."
+      "When the gateway last sent a connect or heartbeat request as the Infisical CLI. Set while cliVersion is null when the gateway runs a CLI older than v0.43.131, which doesn't report a version. Null when no such request has been recorded. Like cliVersion, it depends on what the gateway reports and is not verified.",
+    recommendedCliVersion:
+      "Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical can't check GitHub for releases."
   },
   METRICS_REPORT: {
     activeChannels:

@@ -2038,7 +2038,8 @@ export const registerRoutes = async (
     pkiDiscoveryConfigDAL,
     pamAccountDAL,
     pamAccountTemplateDAL,
-    resourceAuthMethodService
+    resourceAuthMethodService,
+    updateCheckService
   });
 
   const gatewayPoolService = gatewayPoolServiceFactory({

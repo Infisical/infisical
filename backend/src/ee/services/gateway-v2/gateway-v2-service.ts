@@ -36,6 +36,7 @@ import { constructPemChainFromCerts } from "@app/services/certificate/certificat
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { TUpdateCheckServiceFactory } from "@app/services/update-check/update-check-queue";
 
 import { TDynamicSecretDALFactory } from "../dynamic-secret/dynamic-secret-dal";
 import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
@@ -67,6 +68,7 @@ import {
   resolveTransports
 } from "./gateway-v2-transport-fns";
 import { TGatewayV2ConnectionDetails } from "./gateway-v2-types";
+import { getRecommendedCliVersion } from "./gateway-v2-update-fns";
 import { TOrgGatewayConfigV2DALFactory } from "./org-gateway-config-v2-dal";
 
 // Temporary limit until gateway limiting is implemented at the relay level
@@ -98,6 +100,7 @@ type TGatewayV2ServiceFactoryDep = {
     | "preflightKubernetesConfig"
     | "findKubernetesProxyDependents"
   >;
+  updateCheckService: Pick<TUpdateCheckServiceFactory, "getCliReleases">;
 };
 
 // Written on every connect, register and heartbeat, nulls included, so a downgrade or a non-CLI caller clears
@@ -133,7 +136,8 @@ export const gatewayV2ServiceFactory = ({
   pkiDiscoveryConfigDAL,
   pamAccountDAL,
   pamAccountTemplateDAL,
-  resourceAuthMethodService
+  resourceAuthMethodService,
+  updateCheckService
 }: TGatewayV2ServiceFactoryDep) => {
   const $validateIdentityAccessToGateway = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -318,6 +322,17 @@ export const gatewayV2ServiceFactory = ({
     };
   };
 
+  const addRecommendedCliVersions = async <T extends Pick<TGatewaysV2, "cliVersion" | "cliVersionReportedAt">>(
+    gateways: T[]
+  ) => {
+    const releases = await updateCheckService.getCliReleases();
+    const now = new Date();
+    return gateways.map((gateway) => ({
+      ...gateway,
+      recommendedCliVersion: getRecommendedCliVersion(gateway, releases, now)
+    }));
+  };
+
   const listGateways = async ({ orgPermission }: { orgPermission: TActorContext }) => {
     const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission });
 
@@ -372,10 +387,12 @@ export const gatewayV2ServiceFactory = ({
       countMap.set(id, (countMap.get(id) ?? 0) + count);
     }
 
-    return gateways.map((gateway) => ({
-      ...gateway,
-      connectedResourcesCount: countMap.get(gateway.id) ?? 0
-    }));
+    return addRecommendedCliVersions(
+      gateways.map((gateway) => ({
+        ...gateway,
+        connectedResourcesCount: countMap.get(gateway.id) ?? 0
+      }))
+    );
   };
 
   const getPlatformConnectionDetailsByGatewayId = async ({
@@ -1547,6 +1564,7 @@ export const gatewayV2ServiceFactory = ({
 
   return {
     listGateways,
+    addRecommendedCliVersions,
     registerGateway,
     reportMetrics,
     getPlatformConnectionDetailsByGatewayId,
