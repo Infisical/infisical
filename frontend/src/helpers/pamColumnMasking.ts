@@ -37,8 +37,8 @@ export const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape
     placeholder: "ANALYTICS.PUBLIC.USERS.SSN",
     wildcardExample: "*.*.*.PASSWORD_*",
     maskListedHelp:
-      "Renamed columns are still masked. Computed values like UPPER(ssn) are masked only when Snowflake reports which table they come from.",
-    showOnlyHelp: SQL_SHOW_ONLY_HELP
+      "Renamed columns are still masked unless the new name is another column in the same table. Computed values like UPPER(ssn) are masked only when Snowflake reports which table they come from.",
+    showOnlyHelp: `${SQL_SHOW_ONLY_HELP} A column renamed to a listed column's name in the same table is shown.`
   },
   [PamAccountType.MongoDB]: {
     noun: "field",
