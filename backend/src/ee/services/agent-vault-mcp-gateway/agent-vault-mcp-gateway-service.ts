@@ -304,7 +304,9 @@ export const agentVaultMcpGatewayServiceFactory = ({
       return toAdminView(updated);
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name) });
+        throw new BadRequestError({
+          message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name ?? gateway.name)
+        });
       }
       throw err;
     }

@@ -562,7 +562,7 @@ export const agentVaultProxyServiceFactory = ({
       return toAdminView(updated);
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.Proxy, name) });
+        throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.Proxy, name ?? proxy.name) });
       }
       throw err;
     }
