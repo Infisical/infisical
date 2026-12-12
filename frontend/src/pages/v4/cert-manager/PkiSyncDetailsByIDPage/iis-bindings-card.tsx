@@ -80,7 +80,7 @@ export function PkiSyncIisBindingsCard({
             media="bare"
             icon="server"
             title="No IIS bindings"
-            description="Infisical doesn't add a binding for this certificate. On renewal, any IIS binding that used the old certificate moves to the new one."
+            description="Infisical imports the certificate into the store without changing IIS bindings."
           />
         }
       />

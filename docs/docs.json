@@ -4756,7 +4756,7 @@
                             ]
                           },
                           {
-                            "group": "Windows Server IIS",
+                            "group": "Windows Server Certificate Store",
                             "pages": [
                               "api-reference/endpoints/pki/syncs/windows-certificate-store/list",
                               "api-reference/endpoints/pki/syncs/windows-certificate-store/get-by-id",

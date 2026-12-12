@@ -836,7 +836,7 @@ export const pkiSyncServiceFactory = ({
     }: Omit<TUpdatePkiSyncDTO, "projectId">,
     actor: TActorContext
   ): Promise<TPkiSync> => {
-    const pkiSync = await pkiSyncDAL.findById(id);
+    const pkiSync = await pkiSyncDAL.findById(id, pkiSyncDAL.primaryNode());
     if (!pkiSync) throw new NotFoundError({ message: "PKI sync not found" });
     if (applicationId && pkiSync.applicationId !== applicationId) {
       throw new NotFoundError({

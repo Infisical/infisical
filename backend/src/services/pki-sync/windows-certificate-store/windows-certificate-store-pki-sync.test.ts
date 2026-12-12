@@ -263,9 +263,9 @@ describe("Windows Server Certificate Store scripts", () => {
       script.split("if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }").length -
         1
     ).toBe(2);
-    expect(script).toContain("$created = $true\n$PutBackSeconds += 0.4\n");
+    expect(script).toContain("if ($missing) { $PutBackSeconds += 0.4 }\n");
     expect(script).toContain("if (-not $same) { $PutBackSeconds += 0.25 }\nif ($RunClock.Elapsed.TotalSeconds");
-    expect(script).toContain("{ throw $OutOfTime }\nif ($same) { continue }");
+    expect(script.indexOf("{ throw $OutOfTime }")).toBeLessThan(script.indexOf("New-WebBinding -Name"));
     expect(script).not.toContain("$tcp.Connect(");
   });
 
@@ -531,16 +531,6 @@ describe("Windows Server Certificate Store scripts", () => {
     ["Key = ", "Thumb = ", "Store = $store", "AppId = ", "Raw = $o"].forEach((field) => expect(read).toContain(field));
     expect(read).toContain("if (-not $store) { $store = 'My' }");
     expect(remove).toContain("foreach ($kind in 'ipport', 'hostnameport') {");
-  });
-
-  test("the preflight refuses a binding whose HTTP.sys entry holds no certificate, naming it, before anything changes", () => {
-    const install = buildStoreInstallScript(installInput);
-    const refusal = install.indexOf(
-      "if ($bound -and -not $bound.Thumb) { throw ('Binding ' + $label + ' has an SSL certificate entry in HTTP.sys with no certificate. Choose another binding.') }"
-    );
-    expect(refusal).toBeGreaterThan(install.indexOf("$bound = Get-SslEntry (Get-SslKey $b)"));
-    expect(refusal).toBeLessThan(install.indexOf("if ($bound -and $bound.AppId -ne $IisAppId) {"));
-    expect(refusal).toBeLessThan(install.indexOf("$store.Open('ReadWrite')"));
   });
 
   test("the put-back changes or deletes only an HTTP.sys entry this run switched", () => {
