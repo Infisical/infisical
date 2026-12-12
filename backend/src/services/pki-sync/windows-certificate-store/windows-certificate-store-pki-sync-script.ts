@@ -380,7 +380,6 @@ if ($Bindings.Count -gt 0) {
       throw ('Binding ' + $label + ' has SNI ' + $inIis + ' in IIS, which differs from this sync''s settings. Change one so they match, then sync again.')
     }
     $bound = Get-SslEntry (Get-SslKey $b)
-    if ($bound -and -not $bound.Thumb) { throw ('Binding ' + $label + ' has an SSL certificate entry in HTTP.sys with no certificate. Choose another binding.') }
     # Only an entry IIS set is switched. Another program's entry on the port, such as the WinRM listener's, is never
     # taken, even when it holds this certificate: it would be refused on the first renewal anyway.
     if ($bound -and $bound.AppId -ne $IisAppId) {
@@ -460,21 +459,22 @@ try {
   for ($i = 0; $i -lt $Bindings.Count; $i++) {
     $b = $Bindings[$i]
     $label = Get-Label $b
+    $sslKey = Get-SslKey $b
+    $previous = Get-SslEntry $sslKey
+    $same = $previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName
+    $missing = -not (Get-WebBindingFor $b)
+    if ($missing) { $PutBackSeconds += ${WINDOWS_STORE_PUT_BACK_BINDING_SECONDS} }
+    if (-not $same) { $PutBackSeconds += ${WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS} }
+    if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }
     $created = $false
-    if (-not (Get-WebBindingFor $b)) {
+    if ($missing) {
       $sslFlags = 0
       if ($b.sni) { $sslFlags = 1 }
       New-WebBinding -Name $b.siteName -Protocol https -IPAddress $b.ipAddress -Port ([int]$b.port) -HostHeader $b.hostname -SslFlags $sslFlags
       $created = $true
-      $PutBackSeconds += ${WINDOWS_STORE_PUT_BACK_BINDING_SECONDS}
     }
-    $sslKey = Get-SslKey $b
-    $previous = Get-SslEntry $sslKey
     $entry = @{ Binding = $b; Key = $sslKey; Previous = $previous; Created = $created }
     [void]$swapped.Add($entry)
-    $same = $previous -and $previous.Thumb -eq $Thumb -and $previous.Store -eq $StoreName
-    if (-not $same) { $PutBackSeconds += ${WINDOWS_STORE_PUT_BACK_ENTRY_SECONDS} }
-    if ($RunClock.Elapsed.TotalSeconds + $PutBackSeconds -ge $Deadline) { throw $OutOfTime }
     if ($same) { continue }
     $r = Set-SslCertificate $sslKey $Thumb $StoreName $previous
     if ($r) { throw ('HTTP.sys did not accept the certificate for binding ' + $label + ': ' + (New-Object ComponentModel.Win32Exception ([int]$r)).Message) }
