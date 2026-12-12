@@ -50,7 +50,7 @@ To use the template, choose it when you [add an account](/documentation/platform
 | **Max Session Duration** | Infisical ends each session after this many seconds (60 to 86,400, or 900 to 86,400 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). It doesn't limit how long approved access lasts |
 | **Max Access Duration** | The longest access a user can request, in seconds (60 to 604,800, or 900 to 604,800 for [AWS IAM](/documentation/platform/pam/accounts/aws-iam#session-duration)). Without it, users can request up to 7 days. Only available with **Require Approval** |
 | **Command Blocking** | Infisical rejects commands or SQL statements that match one of these regular expressions (SSH, Snowflake, and ClickHouse only) |
-| **Output Masking** | Infisical hides the columns you list, and text that matches the selected presets or your regular expressions, before the user sees it (SSH, PostgreSQL, Snowflake, and MongoDB only; column masking is for databases only) |
+| **Output Masking** | Infisical hides the columns you choose, and text that matches the selected presets or your regular expressions, before the user sees it (SSH, PostgreSQL, Snowflake, and MongoDB only; column masking is for databases only) |
 | **Max Rows Returned** | Infisical sends the user at most this many rows from each query (1 to 1,000,000). On PostgreSQL and Snowflake, the query still runs in full, and the user is told that Infisical held rows back (PostgreSQL, Snowflake, and MongoDB only) |
 
 **Allow Auto-Approval**, **Allow Break-Glass**, and **Max Access Duration** only work together with **Require Approval**. If you turn off **Require Approval**, Infisical also turns them off.
@@ -62,7 +62,7 @@ Machine identities can't complete an MFA challenge. They can't connect to accoun
 ### Output masking
 
 <Warning>
-Output masking is best effort. It hides values from accidental exposure, such as an AI agent reading query results, but a user who wants to see them can get around it, for example by encoding the data first.
+Output masking hides values from accidental exposure, such as an AI agent reading query results. It doesn't stop a user who tries on purpose to [learn a masked value](#masking-limitations). To keep data from an account entirely, restrict the account's access on the database or server itself.
 </Warning>
 
 New SSH and PostgreSQL templates, including the default templates, start with **Output Masking** on and the **Account Credentials** preset selected.
@@ -81,14 +81,14 @@ Sessions on these accounts fail to start until you update the account's Gateway 
 
 On PostgreSQL, Snowflake, and MongoDB accounts, you can also mask whole columns, or whole fields in MongoDB documents. Under **Columns** (**Fields** for MongoDB), choose a mode and list the columns:
 
-- **Mask listed columns:** Infisical masks the columns you list and shows every other column
-- **Show only listed columns:** Infisical shows the columns you list and masks every other column
+- **Show only listed columns (recommended):** Infisical shows the columns you list and masks every other column
+- **Mask listed columns (best effort):** Infisical masks the columns you list and shows every other column
 
 Write each entry as `schema.table.column` for PostgreSQL, `database.schema.table.column` for Snowflake, or `database.collection.field` for MongoDB. A `*` matches any characters inside a name, so `billing.cards.*` covers every column of the `cards` table, and `*.*.password_*` covers matching columns in every table. Infisical ignores case when it compares names.
 
 A MongoDB field can be a nested path, as in `crm.customers.address.street`. A field inside an array is matched in every element, as in MongoDB queries, so leave out array positions: `crm.customers.payments.accountNumber` covers the account number in every payment, while `crm.customers.payments.0.accountNumber` doesn't match any element.
 
-On PostgreSQL and Snowflake, Infisical matches a value by the table column it comes from, not by its name in the result, so a masked column stays masked when a query renames it, as in `SELECT ssn AS tax_id`. If a query reads a column through a PostgreSQL view, a partitioned table, or one of its partitions, Infisical treats the view or table that the query names as the column's source. List the column under each name that queries use, such as `public.active_users.ssn` for a view, or use a wildcard to cover a table and its partitions, such as `public.customers*.email`.
+On PostgreSQL, a masked column stays masked when a query renames it, as in `SELECT ssn AS tax_id`. On Snowflake, a renamed column stays masked unless the new name is [another column in the same table](#masking-limitations). If a query reads a column through a PostgreSQL view, a partitioned table, or one of its partitions, Infisical matches the column under the view or table that the query names. List the column under each name that queries use, such as `public.active_users.ssn` for a view, or use a wildcard to cover a table and its partitions, such as `public.customers*.email`.
 
 **Mask listed columns** doesn't mask these values:
 
@@ -100,6 +100,21 @@ To mask those values too, use **Show only listed columns**. In that mode:
 
 - On MongoDB, Infisical masks a field that a query computes or renames, even if the query gives the field a listed name, such as `name: "$ssn"` in a `$project` stage
 - Client tools that compute values to describe a table, such as `psql`'s `\d`, can show `[MASKED]` in their output
+
+If column masking is on, Infisical also masks the values that database errors and notices quote, as in `invalid input syntax for type integer: "[MASKED]"`. Words from the user's own queries stay visible, so an error about a mistyped table name still shows the name. On PostgreSQL, if a message comes from inside a function, Infisical keeps only common English and database terms in it.
+
+On PostgreSQL, if column masking is on and the account's database user is a superuser, Infisical refuses the session. A superuser can copy data to files and programs on the database server, where Infisical can't mask it. Use a database user without superuser rights instead.
+
+#### Masking limitations
+
+A user can still learn a masked value in these ways:
+
+- By encoding the text, such as in Base64, so that no pattern matches it
+- By filtering on a masked column and seeing which rows come back, as in `WHERE ssn LIKE '1%'`
+- On Snowflake, by giving a column the name of another column in the same table, as in `SELECT ssn AS email`, so that Infisical treats it as that column
+- If the account can write to the database, by copying the value into a column that the rules don't mask (on PostgreSQL, every database user can create temporary tables unless you revoke `TEMPORARY` on the database from `PUBLIC`)
+
+To restrict access on a database, grant the account's database user access to only the columns it needs, or to a view that leaves out the rest. [Session recordings](/documentation/platform/pam/sessions/session-recording) contain each query a user runs, so you can review a session for attempts to learn masked values.
 
 ### Row limits
 
