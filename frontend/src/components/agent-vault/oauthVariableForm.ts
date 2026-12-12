@@ -4,13 +4,14 @@ import {
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault";
 import {
+  TAgentVaultOauthServiceSettings,
   TAgentVaultOauthVariable,
   TAgentVaultOauthVariableSettingsInput,
   TAgentVaultOauthVariableSettingsUpdate,
   TAgentVaultOauthVariableSignInStart
 } from "@app/hooks/api/agentVault/types";
 
-import { oauthClientIdSchema, oauthClientSecretSchema } from "./service-sheet/serviceSchema";
+import { oauthClientIdSchema, oauthClientSecretSchema } from "./oauthClientSchemas";
 
 export const CREATE_OAUTH_VARIABLE_TITLE = "Create OAuth Variable";
 
@@ -49,7 +50,7 @@ export const BLANK_OAUTH_VARIABLE_FORM: TOAuthVariableFormValues = {
 };
 
 export const oauthVariableFormValuesOf = (
-  oauth: TAgentVaultOauthVariable | null | undefined
+  oauth: TAgentVaultOauthServiceSettings | null | undefined
 ): TOAuthVariableFormValues =>
   oauth
     ? {
@@ -115,7 +116,11 @@ export const oauthUrlError = (value: string, label: string): string | null => {
 type TIssue = { field: keyof TOAuthVariableFormValues; message: string };
 
 /** Every rule the API applies to an OAuth variable's settings, worded for the field it concerns. */
-export const oauthVariableFormIssues = (values: TOAuthVariableFormValues): TIssue[] => {
+// An MCP service discovers from its own server URL, so its OAuth settings need no server URL of their own.
+export const oauthVariableFormIssues = (
+  values: TOAuthVariableFormValues,
+  { serverUrlOfService = false }: { serverUrlOfService?: boolean } = {}
+): TIssue[] => {
   const issues: TIssue[] = [];
   const add = (field: TIssue["field"], message: string | null) => {
     if (message && !issues.some((issue) => issue.field === field)) issues.push({ field, message });
@@ -139,10 +144,10 @@ export const oauthVariableFormIssues = (values: TOAuthVariableFormValues): TIssu
     add("authorizationEndpoint", "Enter the authorization URL too, or clear the token URL.");
   }
   if (!manual && !hasTokenEndpoint) {
-    if (!values.serverUrl.trim()) {
+    if (!values.serverUrl.trim() && !serverUrlOfService) {
       add(
         "serverUrl",
-        "Enter the server URL, or the authorization and token URLs under Advanced Options."
+        "Enter the server URL, or the authorization and token URLs under Advanced OAuth Options."
       );
     }
     if (values.issuer.trim()) {
@@ -214,7 +219,7 @@ export const buildOAuthVariableSettings = (
 
 /** The settings an edit changes, with null for a setting cleared, or undefined when nothing changed. */
 export const buildOAuthVariableSettingsUpdate = (
-  current: TAgentVaultOauthVariable,
+  current: TAgentVaultOauthServiceSettings,
   values: TOAuthVariableFormValues
 ): TAgentVaultOauthVariableSettingsUpdate | undefined => {
   const next = buildOAuthVariableSettings(values);
@@ -255,7 +260,7 @@ export const SIGN_IN_FIELDS = [
 ] as const;
 
 export const isOAuthVariableSignInChanged = (
-  current: TAgentVaultOauthVariable,
+  current: TAgentVaultOauthServiceSettings,
   values: TOAuthVariableFormValues
 ) => {
   const update = buildOAuthVariableSettingsUpdate(current, values);

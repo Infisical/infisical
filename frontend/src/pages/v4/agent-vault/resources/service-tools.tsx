@@ -18,6 +18,10 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import { StatusText } from "@infisical/cipher/ui/text";
 
 import {
+  buildOAuthVariableSettings,
+  isOAuthVariableSignInChanged
+} from "@app/components/agent-vault/oauthVariableForm";
+import {
   buildListMcpToolsRequest,
   type TMcpToolsOwnCredential
 } from "@app/components/agent-vault/service-sheet/serviceRequest";
@@ -28,10 +32,11 @@ import {
   McpToolScope,
   OAUTH_OWN_APP_REQUIRED_ERROR,
   serverUrlOf,
+  storedMemberOAuthSettings,
   toolNameError,
   type TServiceForm
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { AgentVaultCredentialType } from "@app/hooks/api/agentVault/enums";
+import { AgentVaultCredentialType, AgentVaultServiceType } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultMcpTool,
   TAgentVaultService,
@@ -98,28 +103,29 @@ const LoadToolsDialog = ({
   }, [isWaiting, onWaitingChange]);
   useEffect(() => () => onWaitingChange(false), [onWaitingChange]);
 
-  const typedClientId = (form.oauthClientId ?? "").trim();
-  const savedClientId =
-    service &&
-    isMemberProvidedOAuthService(service) &&
-    service.credential.type === AgentVaultCredentialType.OAuth
-      ? service.credential.clientId
-      : null;
-  const isSavedClientKept =
-    Boolean(savedClientId) && typedClientId === savedClientId && !form.oauthClientSecret;
+  const typedSettings = { ...form.oauthSettings, redirectUri: "" };
+  const savedSettings = isMemberProvidedOAuthService(service)
+    ? storedMemberOAuthSettings(service)
+    : null;
+  const isSavedClientKept = Boolean(
+    savedSettings?.clientId &&
+    !typedSettings.clientSecret &&
+    !isOAuthVariableSignInChanged(savedSettings, typedSettings)
+  );
   const isSecretNeededAgain = isSavedClientKept && serverUrlOf(service) !== trimmedUrl;
 
   // Only the server holds a saved admin-entered client's secret, so it signs the admin in the way it signs in a
-  // member. Otherwise the client on the Credential step is the one the save stores.
+  // member. Otherwise the settings on the Credential step are the ones the save stores.
   const signInParams = (): TCreateAgentVaultOauthAuthorizationDTO => {
     if (service && isSavedClientKept && !isSecretNeededAgain)
       return { projectId, serverUrl: trimmedUrl, serviceId: service.id, personal: true };
+    const clientSecret = typedSettings.clientId.trim() ? typedSettings.clientSecret : "";
     return {
       projectId,
       serverUrl: trimmedUrl,
-      ...(typedClientId
-        ? { clientId: typedClientId, clientSecret: form.oauthClientSecret || undefined }
-        : {})
+      serviceType: AgentVaultServiceType.Mcp,
+      settings: buildOAuthVariableSettings(typedSettings),
+      ...(clientSecret ? { clientSecret } : {})
     };
   };
 

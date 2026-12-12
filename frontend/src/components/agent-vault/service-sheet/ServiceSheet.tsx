@@ -74,6 +74,7 @@ import { onRequestError } from "@app/hooks/api/reactQuery";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 
 import { NATIVE_SERVICE_META } from "../nativeServiceMeta";
+import { BLANK_OAUTH_VARIABLE_FORM, TOAuthVariableFormValues } from "../oauthVariableForm";
 import { ServiceTemplateSelect } from "../ServiceTemplateSelect";
 import { CredentialFields } from "./CredentialFields";
 import { DetailsFields } from "./DetailsFields";
@@ -97,12 +98,14 @@ import {
   isCredentialMemberProvided,
   isNativeService,
   isOAuthAuthorizationMissing,
+  isOAuthSettingsCredential,
   isOAuthVariableCredential,
   isOAuthVariableService,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
   NATIVE_SERVICE_STEP_FIELDS,
   OAUTH_OWN_APP_REQUIRED_ERROR,
+  oauthFormSettingsOf,
   SERVICE_STEP_FIELDS,
   SERVICE_TYPE_LABELS,
   serviceHookDraftOf,
@@ -156,12 +159,10 @@ const BLANK_SERVICE_FORM: TServiceForm = {
   username: "",
   secret: "",
   oauthAuthorizationId: "",
-  oauthAuthorizedUrl: "",
+  oauthSettings: BLANK_OAUTH_VARIABLE_FORM,
+  oauthAuthorizedSettings: "",
   oauthScopes: [],
   oauthAuthorizationRejection: "",
-  oauthClientId: "",
-  oauthClientSecret: "",
-  oauthAutomaticSetup: false,
   oauthUsesVariable: false,
   oauthVariableKey: "",
   memberProvidedFields: [],
@@ -599,9 +600,7 @@ export const ServiceSheet = ({
         headerPrefix: isBearer ? credential.headerPrefix : "Bearer",
         secret: isBearer && !memberProvidedFields.length ? UNCHANGED_SECRET : "",
         memberProvidedFields,
-        // The admin-entered client every member signs in with, shown so it can be kept or changed.
-        oauthClientId:
-          credential.type === AgentVaultCredentialType.OAuth ? (credential.clientId ?? "") : "",
+        oauthSettings: oauthFormSettingsOf(service),
         oauthUsesVariable: isOAuthVariableService(service),
         oauthVariableKey: storedOAuthVariableKey(service),
         customHeaders: service.customHeaders.map((header) => ({
@@ -642,7 +641,9 @@ export const ServiceSheet = ({
           return storedValue(AgentVaultVariableReferenceField.CredentialValue);
         })(),
         memberProvidedFields,
+        oauthUsesVariable: isOAuthVariableService(service),
         oauthVariableKey: storedOAuthVariableKey(service),
+        oauthSettings: oauthFormSettingsOf(service),
         methods: service.allowedMethods ?? [...HTTP_METHODS],
         pathPrefixes: service.allowedPathPrefixes ?? [],
         // The stored values never come back, so each row carries the sentinel until it is retyped.
@@ -769,9 +770,7 @@ export const ServiceSheet = ({
       }
 
       const isMemberOAuthSave =
-        isMcp &&
-        data.credentialType === AgentVaultCredentialType.OAuth &&
-        isCredentialMemberProvided(data);
+        data.credentialType === AgentVaultCredentialType.OAuth && isCredentialMemberProvided(data);
       const isOwnAppRequired = isMemberOAuthSave && isRegistrationRequired(error);
       let memberOAuthSetupError: string | null = null;
       if (isOwnAppRequired) memberOAuthSetupError = serverMessage(error);
@@ -792,6 +791,27 @@ export const ServiceSheet = ({
         (serverResponse.details as { field?: string } | undefined)?.field === "credential.variable"
       ) {
         setError("oauthVariableKey", { type: "server", message: serverResponse.message });
+        setStep(stepKeys.indexOf(ServiceStep.Credential));
+        return;
+      }
+
+      // A sign-in setting the form couldn't check, such as an endpoint the API refuses to reach.
+      const refusedField =
+        serverResponse?.error === ApiErrorTypes.BadRequestError
+          ? ((serverResponse.details as { field?: string } | undefined)?.field ?? "")
+          : "";
+      const refusedSetting = refusedField.startsWith("credential.")
+        ? refusedField.slice("credential.".length)
+        : "";
+      if (
+        isOAuthSettingsCredential(data) &&
+        serverResponse?.error === ApiErrorTypes.BadRequestError &&
+        refusedSetting in BLANK_OAUTH_VARIABLE_FORM
+      ) {
+        setError(`oauthSettings.${refusedSetting as keyof TOAuthVariableFormValues}`, {
+          type: "server",
+          message: serverResponse.message
+        });
         setStep(stepKeys.indexOf(ServiceStep.Credential));
         return;
       }
@@ -955,7 +975,8 @@ export const ServiceSheet = ({
     credentialType,
     serverUrl,
     oauthAuthorizationId,
-    oauthAuthorizedUrl,
+    oauthSettings,
+    oauthAuthorizedSettings,
     oauthAuthorizationRejection,
     memberProvidedFields,
     oauthUsesVariable
@@ -963,7 +984,8 @@ export const ServiceSheet = ({
     "credentialType",
     "serverUrl",
     "oauthAuthorizationId",
-    "oauthAuthorizedUrl",
+    "oauthSettings",
+    "oauthAuthorizedSettings",
     "oauthAuthorizationRejection",
     "memberProvidedFields",
     "oauthUsesVariable"
@@ -993,7 +1015,8 @@ export const ServiceSheet = ({
       credentialType,
       serverUrl,
       oauthAuthorizationId,
-      oauthAuthorizedUrl,
+      oauthSettings,
+      oauthAuthorizedSettings,
       memberProvidedFields,
       oauthUsesVariable
     },
@@ -1139,6 +1162,7 @@ export const ServiceSheet = ({
                           storedType={service?.credential.type}
                           storedMemberFields={storedMemberFields(service)}
                           service={service}
+                          onSignInChange={setIsSigningIn}
                         />
                         <TransformationsFields openItem={openItem} onOpenChange={setOpenItem} />
                       </div>

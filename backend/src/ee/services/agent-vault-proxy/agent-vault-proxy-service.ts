@@ -42,6 +42,7 @@ import {
   isInlineTokensOauth,
   isMemberOauthConnectionUsable,
   isMemberProvidedOauth,
+  isServiceOauthNotConnected,
   isVariableOauth,
   oauthVariableIdOf,
   toResolvedOauthCredential
@@ -594,13 +595,15 @@ export const agentVaultProxyServiceFactory = ({
     decryptor: ((input: { cipherTextBlob: Buffer }) => Buffer) | null
   ): TResolvedService["credential"] => {
     const config = (row.credentialConfig ?? {}) as Record<string, string>;
-    // The sealed half of a sign-in left to members is the client's secret, never a token. $applyPersonalValues fills in
-    // the member's own token, and an OAuth variable's token is read from the variable.
+    // The sealed half of a sign-in left to members, or of a service not signed in yet, is the client's secret, never a
+    // token. $applyPersonalValues fills in the member's own token, and an OAuth variable's token is read from the
+    // variable.
     if (
       row.credentialType === AgentVaultCredentialType.Passthrough ||
       !row.encryptedCredential ||
       isMemberProvidedOauth(row) ||
-      isVariableOauth(row)
+      isVariableOauth(row) ||
+      isServiceOauthNotConnected(row)
     ) {
       return { type: AgentVaultCredentialType.Passthrough };
     }
@@ -1108,7 +1111,13 @@ export const agentVaultProxyServiceFactory = ({
     };
 
     rows.forEach((row) => {
-      if (row.credentialType !== AgentVaultCredentialType.OAuth || isVariableOauth(row)) return;
+      if (
+        row.credentialType !== AgentVaultCredentialType.OAuth ||
+        isVariableOauth(row) ||
+        isServiceOauthNotConnected(row)
+      ) {
+        return;
+      }
       const memberOauth = isMemberProvidedOauth(row);
       const connection = memberOauth
         ? personalOauthConfigs.get(row.id)
@@ -1354,7 +1363,8 @@ export const agentVaultProxyServiceFactory = ({
       personalValuesMissing: false,
       memberProvided: Boolean(row.memberProvidedFields?.length),
       hook: null,
-      ...(isVariableOauth(row) ? variableCredentialFields(oauthVariableIdOf(row)!, row.id) : {})
+      ...(isVariableOauth(row) ? variableCredentialFields(oauthVariableIdOf(row)!, row.id) : {}),
+      ...(isServiceOauthNotConnected(row) ? { personalValuesMissing: true, credentialNotConnected: true } : {})
     }));
 
     const bundleServices = await $applyPersonalValues({

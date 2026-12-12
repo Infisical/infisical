@@ -25,10 +25,7 @@ import {
   AgentVaultServiceType,
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
-import {
-  agentVaultAccessBundleServiceFactory,
-  HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE
-} from "./agent-vault-access-bundle-service";
+import { agentVaultAccessBundleServiceFactory } from "./agent-vault-access-bundle-service";
 import { McpListError } from "./agent-vault-mcp-tool-list-fns";
 
 const listMcpServerTools = vi.hoisted(() => vi.fn());
@@ -736,10 +733,11 @@ describe("an OAuth credential from an OAuth variable", () => {
     });
   });
 
-  test("an HTTP service's OAuth comes only from a variable", async () => {
+  test("an HTTP service's own OAuth sign-in needs a provider to sign in with", async () => {
     const built = buildService({ firstRead: plainService(), locked: plainService() });
 
-    await expect(createHttp(built.service)).rejects.toThrow(HTTP_OAUTH_NEEDS_VARIABLE_MESSAGE);
+    await expect(createHttp(built.service)).rejects.toThrow("Send 'serverUrl'");
+    await expect(createHttp(built.service)).rejects.toMatchObject({ details: { field: "credential.serverUrl" } });
     expect(built.agentVaultServiceDAL.create).not.toHaveBeenCalled();
   });
 
@@ -983,5 +981,255 @@ describe("an OAuth credential from an OAuth variable", () => {
         credential: { type: AgentVaultCredentialType.OAuth, variable: "GDRIVE_A" }
       })
     ).rejects.toThrow("The OAuth variable 'GDRIVE_A' isn't connected");
+  });
+});
+
+describe("a service's own OAuth sign-in", () => {
+  const MANUAL = {
+    authorizationEndpoint: "https://accounts.example.com/authorize",
+    tokenEndpoint: "https://accounts.example.com/token",
+    clientId: "client-1",
+    scopes: ["drive.readonly"]
+  };
+  const settingsOf = (extra: Record<string, unknown> = {}) => ({
+    serverUrl: null,
+    issuer: null,
+    authorizationEndpoint: MANUAL.authorizationEndpoint,
+    tokenEndpoint: MANUAL.tokenEndpoint,
+    clientId: MANUAL.clientId,
+    registration: "manual",
+    tokenEndpointAuthMethod: null,
+    scopes: MANUAL.scopes,
+    resource: null,
+    clientName: null,
+    redirectUri: null,
+    ...extra
+  });
+  const httpOauthRow = (
+    credentialConfig: Record<string, unknown>,
+    encryptedCredential: Buffer | null
+  ): TAgentVaultServices => ({
+    ...plainService(),
+    name: "gdrive",
+    type: AgentVaultServiceType.Http,
+    hostPattern: "www.googleapis.com",
+    config: {},
+    credentialType: AgentVaultCredentialType.OAuth,
+    credentialConfig,
+    encryptedCredential
+  });
+  const connectedRow = () =>
+    httpOauthRow(
+      {
+        type: AgentVaultCredentialType.OAuth,
+        grantType: "authorization_code",
+        serverUrl: null,
+        issuer: "https://accounts.example.com",
+        authorizationEndpoint: MANUAL.authorizationEndpoint,
+        tokenEndpoint: MANUAL.tokenEndpoint,
+        resource: null,
+        clientId: MANUAL.clientId,
+        registration: "manual",
+        tokenEndpointAuthMethod: "client_secret_basic",
+        compatibility: [],
+        requestedScopes: MANUAL.scopes,
+        grantedScopes: MANUAL.scopes,
+        requiredScopes: [],
+        status: "connected",
+        expiresAt: null,
+        accessTokenHash: hashAccessToken("stored-access"),
+        authorizedAt: "2026-01-01T00:00:00.000Z",
+        lastRefreshedAt: null,
+        lastError: null,
+        settings: settingsOf()
+      },
+      Buffer.from(`sealed:${JSON.stringify({ accessToken: "stored-access", clientSecret: "stored-secret" })}`)
+    );
+  const sealedJson = (sealed: unknown) =>
+    JSON.parse((sealed as Buffer).subarray("sealed:".length).toString("utf-8")) as Record<string, string>;
+  const createHttpOauth = (service: ReturnType<typeof buildService>["service"], credential: Record<string, unknown>) =>
+    service.createService({
+      projectId: PROJECT_ID,
+      ctx,
+      type: AgentVaultServiceType.Http,
+      name: "gdrive",
+      hostPattern: "www.googleapis.com",
+      credential: { type: AgentVaultCredentialType.OAuth, ...credential }
+    } as never);
+  const updateHttpOauth = (service: ReturnType<typeof buildService>["service"], credential: Record<string, unknown>) =>
+    service.updateService({
+      projectId: PROJECT_ID,
+      ctx,
+      serviceId: SERVICE_ID,
+      type: AgentVaultServiceType.Http,
+      credential: { type: AgentVaultCredentialType.OAuth, ...credential }
+    } as never);
+
+  test("an HTTP service saved with a provider to discover is stored not connected, sealing nothing", async () => {
+    const built = buildService({ firstRead: plainService(), locked: plainService() });
+
+    const { service } = await createHttpOauth(built.service, { serverUrl: "https://accounts.example.com" });
+
+    expect(built.agentVaultServiceDAL.create.mock.calls[0][0]).toMatchObject({
+      credentialType: AgentVaultCredentialType.OAuth,
+      credentialConfig: {
+        type: AgentVaultCredentialType.OAuth,
+        status: "not-connected",
+        settings: { serverUrl: "https://accounts.example.com", registration: "dynamic", clientId: null }
+      },
+      encryptedCredential: null,
+      memberProvidedFields: null
+    });
+    expect(service.credential).toMatchObject({
+      source: "service",
+      status: "not-connected",
+      settings: { serverUrl: "https://accounts.example.com" }
+    });
+  });
+
+  test("tokens sent with a provider set up by hand are stored connected, sealed with the client secret", async () => {
+    const built = buildService({ firstRead: plainService(), locked: plainService() });
+
+    const { service } = await createHttpOauth(built.service, {
+      ...MANUAL,
+      clientSecret: "app-secret",
+      accessToken: "imported-access",
+      refreshToken: "imported-refresh",
+      expiresAt: "2027-01-01T00:00:00.000Z"
+    });
+
+    const columns = built.agentVaultServiceDAL.create.mock.calls[0][0];
+    expect(columns.credentialConfig).toMatchObject({
+      status: "connected",
+      serverUrl: null,
+      issuer: "https://accounts.example.com",
+      tokenEndpoint: MANUAL.tokenEndpoint,
+      clientId: MANUAL.clientId,
+      grantedScopes: MANUAL.scopes,
+      accessTokenHash: hashAccessToken("imported-access"),
+      settings: { tokenEndpoint: MANUAL.tokenEndpoint }
+    });
+    expect(sealedJson(columns.encryptedCredential)).toEqual({
+      accessToken: "imported-access",
+      refreshToken: "imported-refresh",
+      clientSecret: "app-secret"
+    });
+    expect(service.credential).toMatchObject({ source: "service", status: "connected" });
+  });
+
+  test("tokens can't be imported for a provider Infisical would have to discover", async () => {
+    const built = buildService({ firstRead: plainService(), locked: plainService() });
+
+    await expect(
+      createHttpOauth(built.service, { serverUrl: "https://accounts.example.com", accessToken: "at" })
+    ).rejects.toMatchObject({ details: { field: "credential.accessToken" } });
+    expect(built.agentVaultServiceDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("an MCP service discovers from its own server URL, so a credential serverUrl is refused", async () => {
+    const built = buildService({ firstRead: plainService(), locked: plainService() });
+
+    await expect(
+      built.service.createService({
+        projectId: PROJECT_ID,
+        ctx,
+        type: AgentVaultServiceType.Mcp,
+        name: "linear",
+        serverUrl: "https://mcp.linear.app/mcp",
+        transport: AgentVaultMcpTransport.StreamableHttp,
+        credential: { type: AgentVaultCredentialType.OAuth, serverUrl: "https://mcp.linear.app" }
+      } as never)
+    ).rejects.toMatchObject({ details: { field: "credential.serverUrl" } });
+  });
+
+  test("new scopes keep the stored tokens, and the next sign-in asks for them", async () => {
+    const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
+
+    await updateHttpOauth(built.service, { scopes: ["drive.readonly", "drive.file"] });
+
+    const columns = writtenColumns(built.agentVaultServiceDAL);
+    expect(columns).not.toHaveProperty("encryptedCredential");
+    expect(columns.credentialConfig).toMatchObject({
+      status: "connected",
+      accessTokenHash: hashAccessToken("stored-access"),
+      settings: { scopes: ["drive.readonly", "drive.file"] }
+    });
+  });
+
+  test("a new authorization endpoint disconnects the service and keeps the same client's secret", async () => {
+    const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
+
+    await updateHttpOauth(built.service, { authorizationEndpoint: "https://login.example.com/authorize" });
+
+    const columns = writtenColumns(built.agentVaultServiceDAL);
+    expect(columns.credentialConfig).toEqual({
+      type: AgentVaultCredentialType.OAuth,
+      status: "not-connected",
+      settings: settingsOf({ authorizationEndpoint: "https://login.example.com/authorize" })
+    });
+    expect(sealedJson(columns.encryptedCredential)).toEqual({ clientSecret: "stored-secret" });
+  });
+
+  test.each([
+    ["client", { clientId: "client-2" }],
+    ["token endpoint", { tokenEndpoint: "https://login.example.com/token" }]
+  ])("a new %s drops the stored client secret along with the tokens", async (_label, change) => {
+    const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
+
+    await updateHttpOauth(built.service, change);
+
+    const columns = writtenColumns(built.agentVaultServiceDAL);
+    expect(columns.credentialConfig).toMatchObject({ status: "not-connected", settings: change });
+    expect(columns.encryptedCredential).toBeNull();
+  });
+
+  test("registration is refused on the service's own sign-in, which sends clientId null instead", async () => {
+    const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
+
+    await expect(updateHttpOauth(built.service, { registration: "dynamic" })).rejects.toMatchObject({
+      details: { field: "credential.registration" }
+    });
+    expect(built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("a service whose members sign in refuses tokens and a redirect URI", async () => {
+    const memberRow: TAgentVaultServices = {
+      ...plainService(),
+      name: "linear",
+      type: AgentVaultServiceType.Mcp,
+      hostPattern: "mcp.linear.app",
+      config: { serverUrl: "https://mcp.linear.app/mcp", transport: AgentVaultMcpTransport.StreamableHttp },
+      credentialType: AgentVaultCredentialType.OAuth,
+      credentialConfig: {
+        type: AgentVaultCredentialType.OAuth,
+        source: "member",
+        issuer: "https://mcp.linear.app",
+        registration: "dynamic",
+        clientId: null
+      },
+      encryptedCredential: null,
+      memberProvidedFields: ["credential-value"]
+    };
+    const built = buildService({ firstRead: memberRow, locked: memberRow });
+
+    await expect(
+      built.service.updateService({
+        projectId: PROJECT_ID,
+        ctx,
+        serviceId: SERVICE_ID,
+        type: AgentVaultServiceType.Mcp,
+        credential: { type: AgentVaultCredentialType.OAuth, accessToken: "token" }
+      } as never)
+    ).rejects.toMatchObject({ details: { field: "credential.accessToken" } });
+    await expect(
+      built.service.updateService({
+        projectId: PROJECT_ID,
+        ctx,
+        serviceId: SERVICE_ID,
+        type: AgentVaultServiceType.Mcp,
+        credential: { type: AgentVaultCredentialType.OAuth, redirectUri: "https://app.example.com/callback" }
+      } as never)
+    ).rejects.toMatchObject({ details: { field: "credential.redirectUri" } });
+    expect(built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
   });
 });

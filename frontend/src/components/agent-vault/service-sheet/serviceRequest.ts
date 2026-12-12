@@ -22,17 +22,26 @@ import {
 
 import { buildHookNarrowing, hookNarrowingDraftOf, sameHookNarrowing } from "../hooks/hookSchema";
 import {
+  buildOAuthVariableSettings,
+  buildOAuthVariableSettingsUpdate,
+  isOAuthVariableSignInChanged,
+  TOAuthVariableFormValues
+} from "../oauthVariableForm";
+import {
   hasDatabase,
-  hostOf,
   isAllMethods,
   isCredentialMemberProvided,
   isMemberProvidedOAuthService,
   isOAuthVariableCredential,
   isOAuthVariableService,
   McpToolScope,
+  BLANK_OAUTH_SETTINGS,
   newOAuthAuthorizationId,
+  oauthProviderHostOf,
   serverUrlOf,
   storedMemberFields,
+  storedMemberOAuthSettings,
+  storedOAuthSettings,
   storedOAuthVariableKey,
   TServiceForm,
   UNCHANGED_SECRET
@@ -101,12 +110,97 @@ const oauthVariableCredential = (
   return { type: AgentVaultCredentialType.OAuth, variable: data.oauthVariableKey };
 };
 
+// Sent only with the admin's own OAuth app, and never for an app that finishes the sign-in itself: that app sends the
+// secret when it starts one.
+const typedClientSecret = (settings: TOAuthVariableFormValues) =>
+  settings.clientId.trim() && !settings.redirectUri.trim() && settings.clientSecret
+    ? { clientSecret: settings.clientSecret }
+    : {};
+
+const MEMBER_CREDENTIAL_FIELDS = [AgentVaultVariableReferenceField.CredentialValue as const];
+
+const MEMBER_OAUTH: TAgentVaultOauthCredentialInput = {
+  type: AgentVaultCredentialType.OAuth,
+  memberProvidedFields: MEMBER_CREDENTIAL_FIELDS
+};
+
+// A service's own sign-in: the authorization made here, which holds the settings it was made with, or the settings to
+// sign in with later.
+const ownOAuthCredential = (data: TServiceForm): TAgentVaultOauthCredentialInput => {
+  const authorizationId = newOAuthAuthorizationId(data);
+  if (authorizationId) return { type: AgentVaultCredentialType.OAuth, authorizationId };
+  return {
+    type: AgentVaultCredentialType.OAuth,
+    ...buildOAuthVariableSettings(data.oauthSettings),
+    ...typedClientSecret(data.oauthSettings)
+  };
+};
+
+// Members always finish on Infisical's callback page, so a custom redirect URI never goes with their settings.
+const memberFormSettings = (data: TServiceForm) => ({ ...data.oauthSettings, redirectUri: "" });
+
+// An MCP service sends only what differs from a blank provider, so one whose members discover from its server keeps
+// doing so. An HTTP service sends its whole provider.
+const memberOAuthCredential = (data: TServiceForm): TAgentVaultOauthCredentialInput => {
+  const settings = memberFormSettings(data);
+  const provider =
+    data.serviceType === AgentVaultServiceType.Mcp
+      ? (buildOAuthVariableSettingsUpdate(BLANK_OAUTH_SETTINGS, settings) ?? {})
+      : buildOAuthVariableSettings(settings);
+  return { ...MEMBER_OAUTH, ...provider, ...typedClientSecret(settings) };
+};
+
+/** Whether this save changes how a member-provided OAuth service's members sign in, which ends their connections. */
+const isMemberOAuthSignInChanged = (data: TServiceForm, service?: TAgentVaultService | null) => {
+  const stored = storedMemberOAuthSettings(service);
+  const settings = memberFormSettings(data);
+  return (
+    !stored ||
+    isOAuthVariableSignInChanged(stored, settings) ||
+    Boolean(typedClientSecret(settings).clientSecret)
+  );
+};
+
+/**
+ * Only the settings that changed, so an edit that leaves them alone keeps the stored tokens, or every member's
+ * connection. Switching between the service's own sign-in and its members' sends the whole provider.
+ */
+const oauthSettingsCredentialPatch = (
+  data: TServiceForm,
+  service: TAgentVaultService | null
+): TAgentVaultOauthCredentialInput | undefined => {
+  const wasMemberProvided = isMemberProvidedOAuthService(service);
+  if (isCredentialMemberProvided(data)) {
+    const stored = storedMemberOAuthSettings(service);
+    if (!wasMemberProvided || !stored) return memberOAuthCredential(data);
+    const settings = memberFormSettings(data);
+    const update = buildOAuthVariableSettingsUpdate(stored, settings);
+    const secret = typedClientSecret(settings);
+    if (!update && !secret.clientSecret) return undefined;
+    return { ...MEMBER_OAUTH, ...update, ...secret };
+  }
+  const stored = storedOAuthSettings(service);
+  if (!stored || newOAuthAuthorizationId(data) || wasMemberProvided) {
+    const credential = ownOAuthCredential(data);
+    return wasMemberProvided ? { ...credential, memberProvidedFields: [] } : credential;
+  }
+  const update = buildOAuthVariableSettingsUpdate(stored, data.oauthSettings);
+  const secret = typedClientSecret(data.oauthSettings);
+  if (!update && !secret.clientSecret) return undefined;
+  return { type: AgentVaultCredentialType.OAuth, ...update, ...secret };
+};
+
+const buildOAuthSettingsCredential = (data: TServiceForm) =>
+  isCredentialMemberProvided(data) ? memberOAuthCredential(data) : ownOAuthCredential(data);
+
 // A member-provided field is sent without a value: each member sets their own.
 const buildHttpCredential = (
   data: TServiceForm
 ): TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput => {
   if (data.credentialType === AgentVaultCredentialType.OAuth) {
-    return { type: AgentVaultCredentialType.OAuth, variable: data.oauthVariableKey };
+    return isOAuthVariableCredential(data)
+      ? { type: AgentVaultCredentialType.OAuth, variable: data.oauthVariableKey }
+      : buildOAuthSettingsCredential(data);
   }
   if (data.credentialType === AgentVaultCredentialType.Passthrough) {
     return { type: AgentVaultCredentialType.Passthrough };
@@ -148,67 +242,22 @@ const buildHttpCredentialPatch = (data: TServiceForm): TAgentVaultCredentialUpda
   };
 };
 
-const MEMBER_CREDENTIAL_FIELDS = [AgentVaultVariableReferenceField.CredentialValue as const];
-
-const MEMBER_OAUTH: TAgentVaultOauthCredentialInput = {
-  type: AgentVaultCredentialType.OAuth,
-  memberProvidedFields: MEMBER_CREDENTIAL_FIELDS
-};
-
-const formClientId = (data: TServiceForm) => (data.oauthClientId ?? "").trim();
-
-// The client each member signs in with: only an admin-entered client is sent, and its secret only when typed.
-const memberOAuthClient = (data: TServiceForm) => {
-  const clientId = formClientId(data);
-  if (!clientId) return {};
-  return { clientId, ...(data.oauthClientSecret ? { clientSecret: data.oauthClientSecret } : {}) };
-};
-
-const storedMemberClientId = (service?: TAgentVaultService | null) =>
-  service?.credential.type === AgentVaultCredentialType.OAuth
-    ? (service.credential.clientId ?? "")
-    : "";
-
-/** Whether this save changes the client a member-provided OAuth service's members sign in with. */
-const isMemberOAuthClientChanged = (data: TServiceForm, service?: TAgentVaultService | null) =>
-  formClientId(data) !== storedMemberClientId(service) || Boolean(data.oauthClientSecret);
-
 const buildMcpCredential = (data: TServiceForm) => {
   if (data.credentialType !== AgentVaultCredentialType.OAuth) return buildBearerCredential(data);
   if (isOAuthVariableCredential(data)) {
     return { type: AgentVaultCredentialType.OAuth as const, variable: data.oauthVariableKey };
   }
-  if (isCredentialMemberProvided(data)) return { ...MEMBER_OAUTH, ...memberOAuthClient(data) };
-  return {
-    type: AgentVaultCredentialType.OAuth as const,
-    authorizationId: newOAuthAuthorizationId(data) ?? ""
-  };
+  return buildOAuthSettingsCredential(data);
 };
 
-// A shared OAuth credential has nothing to change without a new authorization made for the current URL, so it is
-// left out and the stored tokens stay. A member-provided one is left out unless its client changes: a new server URL
-// alone is applied from the stored client.
+// A member-provided service with a new server URL alone keeps its settings, and the server rebinds its members.
 const buildMcpCredentialPatch = (
   data: TServiceForm,
   service: TAgentVaultService | null
 ): TAgentVaultCredentialUpdate | undefined => {
   if (data.credentialType !== AgentVaultCredentialType.OAuth) return buildHttpCredentialPatch(data);
   if (isOAuthVariableCredential(data)) return oauthVariableCredential(data, service);
-  const wasMemberProvided = isMemberProvidedOAuthService(service);
-  if (isCredentialMemberProvided(data)) {
-    if (!wasMemberProvided) return { ...MEMBER_OAUTH, ...memberOAuthClient(data) };
-    if (!isMemberOAuthClientChanged(data, service)) return undefined;
-    // Clearing an admin-entered client goes back to automatic registration, which has to be asked for.
-    if (!formClientId(data)) return { ...MEMBER_OAUTH, registration: "dynamic" };
-    return { ...MEMBER_OAUTH, ...memberOAuthClient(data) };
-  }
-  const authorizationId = newOAuthAuthorizationId(data);
-  if (!authorizationId) return undefined;
-  return {
-    type: AgentVaultCredentialType.OAuth,
-    authorizationId,
-    ...(wasMemberProvided ? { memberProvidedFields: [] } : {})
-  };
+  return oauthSettingsCredentialPatch(data, service);
 };
 
 const withCredential = (credential: TAgentVaultCredentialUpdate | undefined) =>
@@ -417,9 +466,14 @@ export const buildUpdateServiceRequest = (
         ...buildHttpFields(data),
         description,
         ...withCredential(
-          data.credentialType === AgentVaultCredentialType.OAuth
-            ? oauthVariableCredential(data, service)
-            : buildHttpCredentialPatch(data)
+          (() => {
+            if (data.credentialType !== AgentVaultCredentialType.OAuth) {
+              return buildHttpCredentialPatch(data);
+            }
+            return isOAuthVariableCredential(data)
+              ? oauthVariableCredential(data, service)
+              : oauthSettingsCredentialPatch(data, service);
+          })()
         ),
         ...withHookChange(service, data)
       };
@@ -442,10 +496,17 @@ const ownToolsCredential = (
         memberProvidedFields: []
       };
 
-const listToolsCredential = (data: TServiceForm, service?: TAgentVaultService | null) =>
-  isOAuthVariableCredential(data)
-    ? oauthVariableCredential(data, service)
-    : buildMcpCredentialPatch(data, null);
+// An own sign-in sends only an authorization made for the current settings; without one the saved service's is used.
+const listToolsCredential = (data: TServiceForm, service?: TAgentVaultService | null) => {
+  if (isOAuthVariableCredential(data)) return oauthVariableCredential(data, service);
+  if (data.credentialType === AgentVaultCredentialType.OAuth) {
+    const authorizationId = newOAuthAuthorizationId(data);
+    return authorizationId
+      ? { type: AgentVaultCredentialType.OAuth as const, authorizationId }
+      : undefined;
+  }
+  return buildMcpCredentialPatch(data, null);
+};
 
 // The credential and headers go as an update sends them, so on edit a value left untouched falls back to
 // the saved service's.
@@ -509,7 +570,7 @@ export const membersClearedNotice = (
   const isMcp = data.serviceType === AgentVaultServiceType.Mcp;
   const typeChanged = storedType !== data.credentialType;
   const storedServerUrl = serverUrlOf(service);
-  const storedHost = storedServerUrl ? hostOf(storedServerUrl) : "";
+  const storedHost = oauthProviderHostOf(service);
   const wasMemberOAuth = isMemberProvidedOAuthService(service);
 
   if (wasMemberOAuth) {
@@ -527,7 +588,7 @@ export const membersClearedNotice = (
       };
     }
     const isServerChanged = isMcp && data.serverUrl.trim() !== storedServerUrl;
-    if (isServerChanged || isMemberOAuthClientChanged(data, service)) {
+    if (isServerChanged || isMemberOAuthSignInChanged(data, service)) {
       return {
         title: connectionsRemoved,
         description: "Every member's connection will be removed. Each member has to connect again."

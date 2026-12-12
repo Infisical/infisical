@@ -28,7 +28,7 @@ import {
 } from "@app/hooks/api/agentVault/types";
 
 import { TMcpToolsOwnCredential } from "./serviceRequest";
-import { hostOf, isMemberProvidedOAuthService, serverUrlOf, TServiceForm } from "./serviceSchema";
+import { hostOf, serverUrlOf, storedMemberOAuthSettings, TServiceForm } from "./serviceSchema";
 import { useOAuthAuthorize } from "./useOAuthAuthorize";
 
 const NOT_SAVED = "Used once to read the tool list. Infisical doesn't save it.";
@@ -62,7 +62,7 @@ export const McpToolsLoadButton = ({
   const { control } = useFormContext<TServiceForm>();
   const [credentialType, serverUrl, clientId = "", clientSecret = ""] = useWatch({
     control,
-    name: ["credentialType", "serverUrl", "oauthClientId", "oauthClientSecret"]
+    name: ["credentialType", "serverUrl", "oauthSettings.clientId", "oauthSettings.clientSecret"]
   });
   const trimmedUrl = serverUrl.trim();
   const host = hostOf(trimmedUrl);
@@ -97,12 +97,7 @@ export const McpToolsLoadButton = ({
   useEffect(() => () => onSignInChange?.(false), [onSignInChange]);
 
   const typedClientId = clientId.trim();
-  const savedClientId =
-    service &&
-    isMemberProvidedOAuthService(service) &&
-    service.credential.type === AgentVaultCredentialType.OAuth
-      ? service.credential.clientId
-      : null;
+  const savedClientId = storedMemberOAuthSettings(service)?.clientId ?? null;
   const isSavedClientKept =
     Boolean(savedClientId) && typedClientId === savedClientId && !clientSecret;
   // The saved secret is sent only for the server the service was saved with, so a new URL needs it typed again.

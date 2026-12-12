@@ -169,6 +169,36 @@ export const useOAuthAuthorize = ({
     [begin, createAuthorization]
   );
 
+  // A service's own sign-in with the settings in the form, saved with the service on its next save. An answer with no
+  // link says what the settings need first, and goes to onNotReady.
+  const authorizeWithSettings = useCallback(
+    (
+      params: TCreateAgentVaultOauthAuthorizationDTO,
+      onNotReady: (start: TAgentVaultOauthVariableSignInStart) => void
+    ) => {
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const start = await createAuthorization.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        setRedirectUri(start.redirectUri);
+        setIsClientRequired(start.registrationRequired);
+        setIsOAuthAdvertised(start.oauthAdvertised);
+        if (!start.authorization) {
+          onNotReady({
+            authorization: null,
+            registrationRequired: start.registrationRequired,
+            manualSetupRequired: Boolean(start.manualSetupRequired),
+            prefill: start.prefill ?? null,
+            redirectUri: start.redirectUri
+          });
+          return null;
+        }
+        return start.authorization;
+      });
+    },
+    [begin, createAuthorization]
+  );
+
   // An OAuth variable's sign-in, which the callback writes into the variable. `prepare` runs once the window is open,
   // so it can save the variable first. An answer with no link says what the variable needs first, and goes to
   // onNotReady.
@@ -205,6 +235,7 @@ export const useOAuthAuthorize = ({
     isOAuthAdvertised,
     redirectUri,
     authorize,
+    authorizeWithSettings,
     authorizeVariable,
     cancel
   };

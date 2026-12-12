@@ -1,6 +1,10 @@
 import { TAgentVaultServices } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 
+import {
+  oauthServiceSignInFingerprintOf,
+  TOauthService
+} from "../agent-vault-oauth/agent-vault-oauth-service-settings-fns";
 import { TAgentVaultOauthMemberConfig } from "../agent-vault-oauth/agent-vault-oauth-types";
 import { sameMemberProvidedFields } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
 import {
@@ -369,25 +373,37 @@ export const needsStoredSecretFor = (credential: TAgentVaultCredentialUpdate, se
   );
 };
 
-// Each member's sign-in is bound to the service's server, issuer and client, so a change to any of them, or a new
-// client secret, ends every member's connection: their tokens can't be refreshed through anything else.
+// Each member's sign-in is bound to the service's server, issuer, client and provider endpoints, so a change to any of
+// them, or a new client secret, ends every member's connection: their tokens can't be refreshed through anything else.
+// Settings are compared only when both sides have them: an MCP service that gains settings keeps its members while the
+// rest stays the same. Scopes and the client name don't count.
 export const memberOauthChangeOf = ({
   next,
   stored,
-  clientSecretSent
+  clientSecretSent,
+  target,
+  storedTarget
 }: {
   next: TAgentVaultOauthMemberConfig;
   stored: TAgentVaultOauthMemberConfig | undefined;
   clientSecretSent: boolean;
+  target: TOauthService;
+  storedTarget: TOauthService;
 }) => {
   const sameClient =
     stored !== undefined &&
     next.registration === stored.registration &&
     next.clientId === stored.clientId &&
     next.issuer === stored.issuer;
+  const settingsChanged = Boolean(
+    next.settings &&
+    stored?.settings &&
+    oauthServiceSignInFingerprintOf(next.settings, target) !==
+      oauthServiceSignInFingerprintOf(stored.settings, storedTarget)
+  );
   return {
     sameClient,
-    membersRebound: !sameClient || clientSecretSent || next.serverUrl !== stored?.serverUrl
+    membersRebound: !sameClient || clientSecretSent || next.serverUrl !== stored?.serverUrl || settingsChanged
   };
 };
 

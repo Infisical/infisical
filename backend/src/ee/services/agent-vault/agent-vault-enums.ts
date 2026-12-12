@@ -17,7 +17,8 @@ export enum AgentVaultOauthStatus {
   Connected = "connected",
   NeedsReauthorization = "needs-reauthorization",
   NeedsAdditionalScopes = "needs-additional-scopes",
-  // Never stored: an OAuth variable with no sign-in or import yet, or one an edit disconnected.
+  // An OAuth variable or a service's own sign-in with no sign-in or import yet, or one an edit disconnected. Stored only on a
+  // service, whose credential config has nothing else to describe it by.
   NotConnected = "not-connected"
 }
 

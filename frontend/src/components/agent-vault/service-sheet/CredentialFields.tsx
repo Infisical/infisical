@@ -37,9 +37,9 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
-import { OAuthVariableField } from "./OAuthVariableField";
 import { ReferenceHighlights } from "./ReferenceHighlights";
 import { SendsPreview } from "./SendsPreview";
+import { ServiceOAuthFields } from "./ServiceOAuthFields";
 import {
   CREDENTIAL_LABELS,
   FORM_FIELD_OF_CREDENTIAL_FIELD,
@@ -221,7 +221,8 @@ const MEMBER_FIELDS_OF_TYPE: Record<AgentVaultCredentialType, TAgentVaultMemberP
     AgentVaultVariableReferenceField.CredentialValue
   ],
   [AgentVaultCredentialType.Passthrough]: [],
-  [AgentVaultCredentialType.OAuth]: [],
+  // Stands for the whole sign-in, which each member then makes for themselves.
+  [AgentVaultCredentialType.OAuth]: [AgentVaultVariableReferenceField.CredentialValue],
   [AgentVaultCredentialType.SshKey]: []
 };
 
@@ -313,8 +314,9 @@ type Props = {
   showsSendsPreview?: boolean;
   /** Puts the username above the password instead of beside it. */
   stacksLogin?: boolean;
-  /** The saved service, for an OAuth credential, which names the variable it uses. */
+  /** The saved service, for an OAuth credential: its own sign-in, or the variable it uses. */
   service?: TAgentVaultService | null;
+  onSignInChange?: (isSigningIn: boolean) => void;
 };
 
 export const CredentialFields = ({
@@ -324,7 +326,8 @@ export const CredentialFields = ({
   typeLabels = CREDENTIAL_LABELS,
   showsSendsPreview = true,
   stacksLogin = false,
-  service
+  service,
+  onSignInChange
 }: Props) => {
   const { projectId } = useProject();
   const { control, watch, setValue, clearErrors } = useFormContext<TServiceForm>();
@@ -379,7 +382,17 @@ export const CredentialFields = ({
   useEffect(() => {
     const wasType = previousType.current;
     previousType.current = credentialType;
-    if (!storedType || wasType === credentialType || credentialType !== storedType) return;
+    if (wasType === credentialType) return;
+    if (!storedType || credentialType !== storedType) {
+      // A sign-in each member makes and a value each member types are different things, so neither carries over.
+      if (
+        wasType === AgentVaultCredentialType.OAuth ||
+        credentialType === AgentVaultCredentialType.OAuth
+      ) {
+        setValue("memberProvidedFields", []);
+      }
+      return;
+    }
     setValue("memberProvidedFields", storedMemberFields);
     if (!storedMemberFields.includes(secretCredentialField)) setValue("secret", UNCHANGED_SECRET);
     if (
@@ -561,7 +574,11 @@ export const CredentialFields = ({
       )}
 
       {credentialType === AgentVaultCredentialType.OAuth && (
-        <OAuthVariableField projectId={projectId} service={service} />
+        <ServiceOAuthFields
+          projectId={projectId}
+          service={service}
+          onSignInChange={onSignInChange}
+        />
       )}
 
       {showsSendsPreview && credentialType !== AgentVaultCredentialType.Passthrough && (

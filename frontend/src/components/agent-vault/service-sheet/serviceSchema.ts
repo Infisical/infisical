@@ -22,6 +22,7 @@ import {
   TAgentVaultNativeServiceType
 } from "@app/hooks/api/agentVault";
 import {
+  TAgentVaultOauthServiceSettings,
   TAgentVaultService,
   TAgentVaultServiceHook,
   TAgentVaultSessionInlineService,
@@ -35,6 +36,20 @@ import {
   hookNarrowingDraftOf,
   THookNarrowingDraft
 } from "../hooks/hookSchema";
+import {
+  OAUTH_CLIENT_VARIABLES_MESSAGE,
+  oauthClientIdSchema,
+  oauthClientSecretSchema
+} from "../oauthClientSchemas";
+import {
+  buildOAuthVariableSettings,
+  isOAuthVariableSignInChanged,
+  oauthVariableFormIssues,
+  oauthVariableFormValuesOf,
+  TOAuthVariableFormValues
+} from "../oauthVariableForm";
+
+export { OAUTH_CLIENT_VARIABLES_MESSAGE, oauthClientIdSchema, oauthClientSecretSchema };
 
 /**
  * Seeded into a secret field on edit so the box can show that something is stored without the server
@@ -378,27 +393,6 @@ export const SURFACE_LABELS: Record<AgentVaultSubstitutionSurface, string> = {
 };
 
 // Double braces wrap a variable reference, and neither a prefix nor a placeholder takes one.
-// The client ID and secret go to the provider as typed, unlike the credential fields that take `{{KEY}}`.
-export const OAUTH_CLIENT_VARIABLES_MESSAGE = "Variables aren't supported here. Paste the value.";
-
-// RFC 6749's VSCHAR, which the API requires, so a pasted smart quote is caught here rather than as a 422.
-const OAUTH_CLIENT_CHARS_RE = /^[\x20-\x7e]*$/;
-const OAUTH_CLIENT_CHARS_MESSAGE = "Use printable ASCII characters without line breaks or accents.";
-
-// Shared with the Authorize card, which checks them before it opens the sign-in window.
-export const oauthClientIdSchema = z
-  .string()
-  .trim()
-  .max(2048, "A client ID can be at most 2048 characters.")
-  .regex(OAUTH_CLIENT_CHARS_RE, OAUTH_CLIENT_CHARS_MESSAGE)
-  .refine((value) => !value.includes("{{"), OAUTH_CLIENT_VARIABLES_MESSAGE);
-
-export const oauthClientSecretSchema = z
-  .string()
-  .max(4096, "A client secret can be at most 4096 characters.")
-  .regex(OAUTH_CLIENT_CHARS_RE, OAUTH_CLIENT_CHARS_MESSAGE)
-  .refine((value) => !value.includes("{{"), OAUTH_CLIENT_VARIABLES_MESSAGE);
-
 const hasDoubleBraces = (text: string) => text.includes("{{") || text.includes("}}");
 
 const PREFIX_BRACES_MESSAGE = "A prefix can't contain {{ or }}.";
@@ -453,6 +447,8 @@ export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "username",
     "secret",
     "memberProvidedFields",
+    "oauthAuthorizationId",
+    "oauthSettings",
     "oauthVariableKey",
     "customHeaders",
     "substitutions"
@@ -497,8 +493,7 @@ export const MCP_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "secret",
     "memberProvidedFields",
     "oauthAuthorizationId",
-    "oauthClientId",
-    "oauthClientSecret",
+    "oauthSettings",
     "oauthVariableKey",
     "customHeaders"
   ],
@@ -509,13 +504,14 @@ export const MCP_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
 
 // Spelled out rather than picked from TServiceForm, which is inferred from the schema that calls these.
 type TOAuthFormState = {
+  serviceType: AgentVaultServiceType;
   serverUrl: string;
   oauthAuthorizationId: string;
-  oauthAuthorizedUrl: string;
+  oauthSettings: TOAuthVariableFormValues;
+  oauthAuthorizedSettings: string;
   memberProvidedFields: TAgentVaultMemberProvidedField[];
 };
 
-/** For an MCP service, credential-value stands for the whole credential: the bearer token or the OAuth sign-in. */
 /**
  * Who provides the credential after the credential type switches: the stored setting of the new type, or off. An OAuth
  * variable's sign-in is shared, so a switch back to OAuth while one is chosen stays off, and saving then asks before it
@@ -546,10 +542,7 @@ export const storedOAuthVariableKey = (service?: TAgentVaultService | null) =>
     ? (service.credential.variable?.key ?? "")
     : "";
 
-/**
- * Whether the form's OAuth credential is an OAuth variable. An HTTP API has no sign-in of its own, so its OAuth
- * credential always is one; an MCP server's is one when the admin chose it over connecting here.
- */
+/** Whether the form's OAuth credential is an OAuth variable, chosen over the service signing in itself. */
 export const isOAuthVariableCredential = (form: {
   serviceType: AgentVaultServiceType;
   credentialType: AgentVaultCredentialType;
@@ -557,33 +550,147 @@ export const isOAuthVariableCredential = (form: {
 }) =>
   form.credentialType === AgentVaultCredentialType.OAuth &&
   (form.serviceType === AgentVaultServiceType.Http ||
-    (form.serviceType === AgentVaultServiceType.Mcp && form.oauthUsesVariable));
+    form.serviceType === AgentVaultServiceType.Mcp) &&
+  form.oauthUsesVariable;
 
-// Reusing an authorization after the server URL changes could attach its tokens to another host.
-export const newOAuthAuthorizationId = (
-  form: Pick<TOAuthFormState, "serverUrl" | "oauthAuthorizationId" | "oauthAuthorizedUrl">
+/**
+ * Whether the form's OAuth credential is set up with the OAuth settings in the form: an HTTP or MCP service's own
+ * sign-in, or the one each member makes.
+ */
+export const isOAuthSettingsCredential = (form: {
+  serviceType: AgentVaultServiceType;
+  credentialType: AgentVaultCredentialType;
+  oauthUsesVariable: boolean;
+}) =>
+  (form.serviceType === AgentVaultServiceType.Http ||
+    form.serviceType === AgentVaultServiceType.Mcp) &&
+  form.credentialType === AgentVaultCredentialType.OAuth &&
+  !form.oauthUsesVariable;
+
+/**
+ * What a service's sign-in was made with, so an edit after it asks for a new one. An MCP service's sign-in is also for
+ * its server URL.
+ */
+export const oauthSettingsFingerprint = (settings: TOAuthVariableFormValues, mcpServerUrl = "") =>
+  JSON.stringify([buildOAuthVariableSettings(settings), mcpServerUrl.trim()]);
+
+const fingerprintOfForm = (
+  form: Pick<TOAuthFormState, "serviceType" | "serverUrl" | "oauthSettings">
 ) =>
-  form.oauthAuthorizationId && form.oauthAuthorizedUrl === form.serverUrl.trim()
+  oauthSettingsFingerprint(
+    form.oauthSettings,
+    form.serviceType === AgentVaultServiceType.Mcp ? form.serverUrl : ""
+  );
+
+/** The fingerprint a sign-in started from this form records, for newOAuthAuthorizationId to compare. */
+export const oauthAuthorizedSettingsOf = fingerprintOfForm;
+
+// Reusing an authorization after the server URL or the settings change could attach its tokens to another provider.
+export const newOAuthAuthorizationId = (
+  form: Pick<
+    TOAuthFormState,
+    | "serviceType"
+    | "serverUrl"
+    | "oauthAuthorizationId"
+    | "oauthSettings"
+    | "oauthAuthorizedSettings"
+  >
+) =>
+  form.oauthAuthorizationId && form.oauthAuthorizedSettings === fingerprintOfForm(form)
     ? form.oauthAuthorizationId
     : undefined;
 
-// The admin's own sign-in. A service that leaves the sign-in to each member stores none.
+// The admin's own sign-in, connected or not. A service that leaves the sign-in to each member stores none, and an MCP
+// service's is for its server URL alone.
 export const storedOAuthCredential = (
   service: TAgentVaultService | null | undefined,
   serverUrl: string
-): TAgentVaultSharedOauthCredentialSummary | null =>
-  service?.type === AgentVaultServiceType.Mcp &&
-  service.credential.type === AgentVaultCredentialType.OAuth &&
-  service.credential.status !== undefined &&
-  !isMemberProvidedOAuthService(service) &&
-  !isOAuthVariableService(service) &&
-  service.serverUrl === serverUrl.trim()
-    ? (service.credential as TAgentVaultSharedOauthCredentialSummary)
-    : null;
+): TAgentVaultSharedOauthCredentialSummary | null => {
+  if (
+    service?.credential.type !== AgentVaultCredentialType.OAuth ||
+    service.credential.status === undefined ||
+    isMemberProvidedOAuthService(service) ||
+    isOAuthVariableService(service)
+  ) {
+    return null;
+  }
+  if (service.type === AgentVaultServiceType.Mcp && service.serverUrl !== serverUrl.trim()) {
+    return null;
+  }
+  if (service.type !== AgentVaultServiceType.Mcp && service.type !== AgentVaultServiceType.Http) {
+    return null;
+  }
+  return service.credential as TAgentVaultSharedOauthCredentialSummary;
+};
 
+/** The settings an HTTP or MCP service signs itself in with, as saved. */
+export const storedOAuthSettings = (service: TAgentVaultService | null | undefined) =>
+  storedOAuthCredential(
+    service,
+    service?.type === AgentVaultServiceType.Mcp ? service.serverUrl : ""
+  )?.settings ?? null;
+
+/** A provider with nothing set, as the API stores one. */
+export const BLANK_OAUTH_SETTINGS: TAgentVaultOauthServiceSettings = {
+  serverUrl: null,
+  issuer: null,
+  authorizationEndpoint: null,
+  tokenEndpoint: null,
+  clientId: null,
+  registration: "dynamic",
+  tokenEndpointAuthMethod: null,
+  scopes: [],
+  resource: null,
+  clientName: null,
+  redirectUri: null
+};
+
+/**
+ * The settings every member signs in with, as saved, for a service that leaves the sign-in to members. An MCP service
+ * saved without any has only its client, and its members discover the rest from its server.
+ */
+export const storedMemberOAuthSettings = (
+  service: TAgentVaultService | null | undefined
+): TAgentVaultOauthServiceSettings | null => {
+  if (
+    !isMemberProvidedOAuthService(service) ||
+    service?.credential.type !== AgentVaultCredentialType.OAuth
+  ) {
+    return null;
+  }
+  if (service.credential.settings) return service.credential.settings;
+  return { ...BLANK_OAUTH_SETTINGS, clientId: service.credential.clientId ?? null };
+};
+
+/**
+ * The host a service's OAuth sign-in goes to, to name it in messages: an MCP service's server, or an HTTP service's
+ * provider, or its API's hosts for a caller who can't see the provider.
+ */
+export const oauthProviderHostOf = (service?: TAgentVaultService | null) => {
+  if (!service) return "";
+  if (service.type === AgentVaultServiceType.Mcp) return hostOf(service.serverUrl);
+  const credential =
+    service.credential.type === AgentVaultCredentialType.OAuth ? service.credential : null;
+  // Members get no settings, only the issuer.
+  const url =
+    credential?.settings?.serverUrl ||
+    credential?.settings?.authorizationEndpoint ||
+    credential?.issuer;
+  if (url) return hostOf(url);
+  const hostPattern = hostPatternOf(service);
+  return hostPattern ? displayHostPattern(hostPattern) : service.name;
+};
+
+/** The form values a service's OAuth sign-in opens with: its own settings, or the ones its members sign in with. */
+export const oauthFormSettingsOf = (service: TAgentVaultService | null | undefined) =>
+  oauthVariableFormValuesOf(storedOAuthSettings(service) ?? storedMemberOAuthSettings(service));
+
+/**
+ * Tokens are bound to the MCP server they were authorized for, so a connected service moved to another server URL
+ * has to be authorized again before it saves. One that isn't connected moves freely.
+ */
 export const isOAuthAuthorizationMissing = (
   form: TOAuthFormState & {
-    serviceType: AgentVaultServiceType;
     credentialType: AgentVaultCredentialType;
     oauthUsesVariable: boolean;
   },
@@ -591,13 +698,20 @@ export const isOAuthAuthorizationMissing = (
 ) => {
   if (
     form.serviceType !== AgentVaultServiceType.Mcp ||
+    service?.type !== AgentVaultServiceType.Mcp ||
     form.credentialType !== AgentVaultCredentialType.OAuth ||
     form.oauthUsesVariable ||
-    isCredentialMemberProvided(form)
+    isCredentialMemberProvided(form) ||
+    newOAuthAuthorizationId(form)
   ) {
     return false;
   }
-  return !newOAuthAuthorizationId(form) && !storedOAuthCredential(service, form.serverUrl);
+  const stored = storedOAuthCredential(service, service.serverUrl);
+  return Boolean(
+    stored &&
+    stored.status !== AgentVaultOauthStatus.NotConnected &&
+    service.serverUrl !== form.serverUrl.trim()
+  );
 };
 
 export const oauthStatusLabel = (
@@ -606,6 +720,8 @@ export const oauthStatusLabel = (
     credentialType: AgentVaultCredentialType;
     oauthUsesVariable: boolean;
     oauthVariableKey: string;
+    oauthSettings?: TOAuthVariableFormValues;
+    oauthAuthorizedSettings?: string;
   },
   service?: TAgentVaultService | null
 ) => {
@@ -615,7 +731,16 @@ export const oauthStatusLabel = (
   }
   if (isCredentialMemberProvided(form)) return "Each member connects their own account";
   const stored = storedOAuthCredential(service, form.serverUrl);
-  if (newOAuthAuthorizationId(form)) return stored ? "Reauthorized" : "Authorized";
+  const isStoredConnected = stored && stored.status !== AgentVaultOauthStatus.NotConnected;
+  if (newOAuthAuthorizationId(form)) return isStoredConnected ? "Reauthorized" : "Authorized";
+  if (
+    stored &&
+    form.oauthSettings &&
+    stored.settings &&
+    isOAuthVariableSignInChanged(stored.settings, form.oauthSettings)
+  ) {
+    return OAUTH_STATUS_LABELS[AgentVaultOauthStatus.NotConnected];
+  }
   return stored ? OAUTH_STATUS_LABELS[stored.status] : "Not authorized";
 };
 
@@ -662,17 +787,16 @@ export const buildServiceSchema = (
       username: z.string().trim().max(256).optional(),
       secret: z.string().max(8192).optional(),
       oauthAuthorizationId: z.string(),
-      // The server URL the authorization was made for, so editing the URL afterwards asks for a new one.
-      oauthAuthorizedUrl: z.string(),
+      // An HTTP or MCP service's OAuth settings, its own or its members', checked in the refine below only while
+      // OAuth is selected without a variable.
+      oauthSettings: z.custom<TOAuthVariableFormValues>(),
+      // The settings, and an MCP service's server URL, the authorization was made with, as oauthAuthorizedSettingsOf
+      // gives them, so editing either afterwards asks for a new one.
+      oauthAuthorizedSettings: z.string(),
       oauthScopes: z.array(z.string()),
       // Why a new authorization was dropped (expired, or refused on save). While set, the stored login doesn't
       // count, so the save can't quietly keep the old one.
       oauthAuthorizationRejection: z.string().optional(),
-      // Checked in the refine below, only while OAuth is selected: switching to Bearer keeps these values.
-      oauthClientId: z.string().optional(),
-      oauthClientSecret: z.string().optional(),
-      // The admin chose automatic setup over the service's own OAuth app. Kept in the form so it survives Back.
-      oauthAutomaticSetup: z.boolean().optional(),
       // An MCP server's OAuth credential comes from an OAuth variable rather than a sign-in here. Kept while the
       // admin switches, so going back restores the pick.
       oauthUsesVariable: z.boolean(),
@@ -746,6 +870,12 @@ export const buildServiceSchema = (
           );
         }
       }
+      if (isOAuthSettingsCredential(data)) {
+        oauthVariableFormIssues(data.oauthSettings, { serverUrlOfService: isMcp }).forEach(
+          ({ field, message }) =>
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["oauthSettings", field], message })
+        );
+      }
       if (isOAuthVariableCredential(data) && !data.oauthVariableKey) {
         // A variable the caller can't see is kept as it is.
         const isHiddenVariableKept =
@@ -767,16 +897,12 @@ export const buildServiceSchema = (
             message: "An MCP server takes OAuth or a bearer token."
           });
         }
-        if (data.credentialType === AgentVaultCredentialType.OAuth && !data.oauthUsesVariable) {
-          if (isCredentialMemberProvided(data)) {
-            if (data.oauthClientSecret && !data.oauthClientId?.trim()) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["oauthClientId"],
-                message: "Enter the client ID this secret belongs to."
-              });
-            }
-          } else if (data.oauthAuthorizationRejection && !data.oauthAuthorizationId) {
+        if (
+          data.credentialType === AgentVaultCredentialType.OAuth &&
+          !data.oauthUsesVariable &&
+          !isCredentialMemberProvided(data)
+        ) {
+          if (data.oauthAuthorizationRejection && !data.oauthAuthorizationId) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["oauthAuthorizationId"],
@@ -786,24 +912,10 @@ export const buildServiceSchema = (
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["oauthAuthorizationId"],
-              message: "Authorize the server to continue."
+              message:
+                "The server URL changed, so authorize the server again. Its sign-in is for the old URL."
             });
           }
-          (
-            [
-              ["oauthClientId", oauthClientIdSchema, data.oauthClientId],
-              ["oauthClientSecret", oauthClientSecretSchema, data.oauthClientSecret]
-            ] as const
-          ).forEach(([field, fieldSchema, value]) => {
-            const result = fieldSchema.safeParse(value ?? "");
-            if (!result.success) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: [field],
-                message: result.error.issues[0].message
-              });
-            }
-          });
         }
       }
 
