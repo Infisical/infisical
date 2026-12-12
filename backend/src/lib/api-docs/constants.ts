@@ -6035,7 +6035,7 @@ export const AGENT_VAULT = {
   },
   MCP_GATEWAY: {
     mcpGatewayId: "The ID of the MCP gateway.",
-    name: "The name of the MCP gateway. Unique among the project's proxies and MCP gateways.",
+    name: "The name of the MCP gateway. Unique among the project's MCP gateways. A proxy may have the same name.",
     description: "A description of what this MCP gateway is for.",
     publicUrl:
       "The public HTTPS address apps reach the MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization.",
