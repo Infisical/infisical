@@ -179,7 +179,14 @@ const getFormTabs = (
   baseTabs.push({
     name: "Sync Options",
     key: "options",
-    fields: ["syncOptions", "credentials"] as FieldPath<TPkiSyncForm>[]
+    fields: (destination === PkiSync.WindowsCertificateStore
+      ? [
+          "syncOptions.canRemoveCertificates",
+          "syncOptions.allowPrivateKeyExport",
+          "syncOptions.privateKeyAccess",
+          "syncOptions.certificateNameSchema"
+        ]
+      : ["syncOptions", "credentials"]) as FieldPath<TPkiSyncForm>[]
   });
 
   if (destination === PkiSync.WindowsCertificateStore) {
@@ -376,7 +383,16 @@ export const CreatePkiSyncForm = ({
   // A field from an earlier step can fail only when the whole form is checked, so show that step.
   const onInvalid = (errors: FieldErrors<TPkiSyncForm>) => {
     const stepIndex = FORM_TABS.findIndex((tab) =>
-      tab.fields.some((field) => errorKeys.includes(String(field).split(".")[0]))
+      tab.fields.some(
+        (field) =>
+          String(field)
+            .split(".")
+            .reduce<unknown>(
+              (acc, part) =>
+                acc && typeof acc === "object" ? (acc as Record<string, unknown>)[part] : undefined,
+              errors
+            ) !== undefined
+      )
     );
     setShowConfirmation(false);
     if (stepIndex >= 0) setSelectedTabIndex(stepIndex);
