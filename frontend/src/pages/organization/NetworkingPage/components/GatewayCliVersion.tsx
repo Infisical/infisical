@@ -64,10 +64,10 @@ export const GatewayCliVersion = ({ gateway }: { gateway: TGatewayV2 }) => {
       <ReportedCliVersion gateway={gateway} />
       <Tooltip>
         <TooltipTrigger asChild>
-          <TriangleAlertIcon
-            aria-label="Update recommended"
-            className="size-3.5 shrink-0 text-warning"
-          />
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <span tabIndex={0} role="img" aria-label="Update recommended" className="inline-flex">
+            <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
+          </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">
           {`Update recommended. Upgrade the Infisical CLI on this gateway's host to ${formatGatewayCliVersion(gateway.recommendedCliVersion)} and restart the gateway.`}
