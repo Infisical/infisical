@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -56,7 +57,9 @@ import {
   TableHead,
   TableHeadButton,
   TableHeader,
-  TableRow
+  TableRow,
+  TableRows,
+  type TableRowsHandle
 } from "@infisical/cipher/ui/table";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -95,6 +98,7 @@ import type {
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
+import { ROW_WINDOW_THRESHOLD } from "@app/hooks/useRowWindow";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -318,6 +322,7 @@ export const OverviewPage = () => {
   );
   const tags = parseList(search.tags);
   const [query, setQuery] = useState(search.search);
+  const shownQuery = useDeferredValue(query);
   const [debounced, setDebounced] = useState(search.search);
   const [searchAllOpen, setSearchAllOpen] = useState(false);
   const [carriedQuery, setCarriedQuery] = useState<{ path: string; search: string }>();
@@ -956,7 +961,7 @@ export const OverviewPage = () => {
   });
   const matches = [...groups.entries()].filter(
     ([, entries]) =>
-      entries[0].name.toLowerCase().includes(query.trim().toLowerCase()) &&
+      entries[0].name.toLowerCase().includes(shownQuery.trim().toLowerCase()) &&
       (!types.length || types.includes(entries[0].kind)) &&
       (!tags.length ||
         (entries[0].kind === "secret" &&
@@ -993,7 +998,7 @@ export const OverviewPage = () => {
   const pinned =
     page === 1 ? quickAdded.flatMap((key) => sorted.filter(([entry]) => entry === key)) : [];
   const ordered = [...pinned, ...sorted.filter((row) => !pinned.includes(row))];
-  const unmatchedImports = query.trim()
+  const unmatchedImports = shownQuery.trim()
     ? [...groups.values()].filter((entries) => entries[0].kind === "import").length -
       matches.filter(([, entries]) => entries[0].kind === "import").length
     : 0;
@@ -1010,6 +1015,8 @@ export const OverviewPage = () => {
   const pageCount = Math.max(1, Math.ceil(totalCount / perPage));
   const currentPage = Math.min(page, pageCount);
   const windowRows = ordered;
+  const windowed = windowRows.length > ROW_WINDOW_THRESHOLD;
+  const rowWindow = useRef<TableRowsHandle>(null);
   const hadPending = useRef(false);
   useEffect(() => {
     if (hadPending.current && !pendingHere.length) setQuickAddedState({ scope: "", keys: [] });
@@ -1020,7 +1027,8 @@ export const OverviewPage = () => {
     const signature = recent.join("|");
     if (!signature || !isRecentShown || revealed.current === signature) return;
     revealed.current = signature;
-    root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
+    if (!rowWindow.current?.scrollToKey(recent[0]))
+      root.current?.querySelector("tbody tr[data-recent]")?.scrollIntoView({ block: "nearest" });
   }, [recent, isRecentShown]);
   const isFiltered = Boolean(query.trim() || types.length || tags.length);
   const tagOptions = tagList.map((tag) => tag.slug).sort();
@@ -1816,6 +1824,8 @@ export const OverviewPage = () => {
     !loading &&
     totalCount > 0 &&
     !visibleEnvironments.some((environment) => createDenied(environment.value));
+  // aria-rowindex counts the header row, and the quick-add row when it shows.
+  const firstRowIndex = canQuickAdd ? 3 : 2;
   const gate = (reason: string | undefined, node: ReactNode) =>
     reason ? (
       <Tooltip content={reason}>
@@ -2563,6 +2573,7 @@ export const OverviewPage = () => {
                     {unavailableState ?? (
                       <Table
                         raised
+                        stickyHeader
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
@@ -2716,54 +2727,66 @@ export const OverviewPage = () => {
                               }
                             />
                           )}
-                          {!loading &&
-                            windowRows.map(([key, entries]) => {
-                              const first = entries[0];
-                              if (first.kind === "import")
+                          {!loading && (
+                            <TableRows
+                              ref={rowWindow}
+                              count={windowRows.length}
+                              getKey={(index) => windowRows[index][0]}
+                              rowCount={firstRowIndex + windowRows.length - 1}
+                              renderRow={(index) => {
+                                const [key, entries] = windowRows[index];
+                                const first = entries[0];
+                                if (first.kind === "import")
+                                  return (
+                                    <ImportRow
+                                      key={key}
+                                      rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
+                                      entries={entries as Of<"import">[]}
+                                      ctx={ctx}
+                                      source={importSource}
+                                      projectId={project}
+                                      revealAll={single ? revealAll : showValues}
+                                    />
+                                  );
+                                if (first.kind === "folder")
+                                  return (
+                                    <FolderRow
+                                      key={key}
+                                      rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
+                                      entries={entries as Of<"folder">[]}
+                                      ctx={ctx}
+                                      secretPath={childPath(path, first.name)}
+                                      onEdit={setEditingFolder}
+                                      onDelete={setDeletingFolder}
+                                    />
+                                  );
+                                if (first.kind === "secret")
+                                  return (
+                                    <SecretRow
+                                      key={key}
+                                      rowKey={key}
+                                      rowIndex={windowed ? firstRowIndex + index : undefined}
+                                      entries={entries as Secret[]}
+                                      ctx={ctx}
+                                      revealAll={single ? revealAll : showValues}
+                                      handlers={handlers}
+                                    />
+                                  );
                                 return (
-                                  <ImportRow
+                                  <KindRow
                                     key={key}
                                     rowKey={key}
-                                    entries={entries as Of<"import">[]}
+                                    rowIndex={windowed ? firstRowIndex + index : undefined}
+                                    kind={first.kind}
+                                    entries={entries}
                                     ctx={ctx}
-                                    source={importSource}
-                                    projectId={project}
-                                    revealAll={single ? revealAll : showValues}
                                   />
                                 );
-                              if (first.kind === "folder")
-                                return (
-                                  <FolderRow
-                                    key={key}
-                                    rowKey={key}
-                                    entries={entries as Of<"folder">[]}
-                                    ctx={ctx}
-                                    secretPath={childPath(path, first.name)}
-                                    onEdit={setEditingFolder}
-                                    onDelete={setDeletingFolder}
-                                  />
-                                );
-                              if (first.kind === "secret")
-                                return (
-                                  <SecretRow
-                                    key={key}
-                                    rowKey={key}
-                                    entries={entries as Secret[]}
-                                    ctx={ctx}
-                                    revealAll={single ? revealAll : showValues}
-                                    handlers={handlers}
-                                  />
-                                );
-                              return (
-                                <KindRow
-                                  key={key}
-                                  rowKey={key}
-                                  kind={first.kind}
-                                  entries={entries}
-                                  ctx={ctx}
-                                />
-                              );
-                            })}
+                              }}
+                            />
+                          )}
                         </TableBody>
                       </Table>
                     )}
