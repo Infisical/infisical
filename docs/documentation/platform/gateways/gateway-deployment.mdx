@@ -451,7 +451,7 @@ Update the gateway the same way you deployed it:
 </Tabs>
 
 <Note>
-  If you self-host Infisical, your instance checks GitHub for new CLI releases once a day. Infisical shows no update warnings if your instance can't reach `api.github.com`, if you set [`DISABLE_UPDATE_CHECK`](/self-hosting/configuration/envars#param-disable-update-check) to `true`, or if you use an offline license.
+  If you self-host Infisical, your instance checks GitHub for new CLI releases once a day, so it needs to reach `api.github.com` to show update warnings. Setting [`DISABLE_UPDATE_CHECK`](/self-hosting/configuration/envars#param-disable-update-check) to `true` or using an offline license turns the warnings off.
 </Note>
 
 ## Running both modes
