@@ -37,7 +37,7 @@ import {
 import { getRawValueByDot, getValueByDot } from "@app/lib/template/dot-access";
 import {
   doesAudienceMatchPolicy,
-  doesClaimValueMatchPolicy,
+  doesBoundClaimValueMatchPolicy,
   doesSingleClaimValueMatchPolicy
 } from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher, safeRequest } from "@app/lib/validator";
@@ -445,7 +445,7 @@ export const identityOidcAuthServiceFactory = ({
           // handle both single and multi-valued claims
           if (
             !splitCommaSeparatedPolicyValues(claimValue).some((claimEntry) =>
-              doesClaimValueMatchPolicy(value, claimEntry)
+              doesBoundClaimValueMatchPolicy(claimKey, value, claimEntry)
             )
           ) {
             throw new UnauthorizedError({

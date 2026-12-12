@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy, doesSingleClaimValueMatchPolicy } from "./index";
+import {
+  doesAudienceMatchPolicy,
+  doesBoundClaimValueMatchPolicy,
+  doesClaimValueMatchPolicy,
+  doesSingleClaimValueMatchPolicy
+} from "./index";
 
 describe("doesAudienceMatchPolicy", () => {
   describe("string audiences", () => {
@@ -87,6 +92,22 @@ describe("doesSingleClaimValueMatchPolicy", () => {
     expect(doesSingleClaimValueMatchPolicy({ sub: "infisical" }, "infisical")).toBe(false);
     expect(doesSingleClaimValueMatchPolicy(null, "infisical")).toBe(false);
     expect(doesSingleClaimValueMatchPolicy(undefined, "infisical")).toBe(false);
+  });
+});
+
+describe("doesBoundClaimValueMatchPolicy", () => {
+  it("should match a single-valued sub", () => {
+    expect(doesBoundClaimValueMatchPolicy("sub", "allowed", "allowed")).toBe(true);
+    expect(doesBoundClaimValueMatchPolicy("sub", "other", "allowed")).toBe(false);
+  });
+
+  it("should reject an array-valued sub even when an entry matches", () => {
+    expect(doesBoundClaimValueMatchPolicy("sub", ["allowed", "other"], "allowed")).toBe(false);
+  });
+
+  it("should match array-valued claims other than sub", () => {
+    expect(doesBoundClaimValueMatchPolicy("groups", ["ops", "devs"], "devs")).toBe(true);
+    expect(doesBoundClaimValueMatchPolicy("groups", ["ops"], "devs")).toBe(false);
   });
 });
 

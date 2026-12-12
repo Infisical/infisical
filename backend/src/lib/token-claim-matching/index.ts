@@ -71,3 +71,18 @@ export const doesClaimValueMatchPolicy = (claimValue: unknown, policyValue: stri
 
   return doesSingleClaimValueMatchPolicy(claimValue, policyValue);
 };
+
+/**
+ * Whether a claim configured through `boundClaims` satisfies one policy entry.
+ */
+export const doesBoundClaimValueMatchPolicy = (
+  claimKey: string,
+  claimValue: unknown,
+  policyValue: string
+): boolean => {
+  if (claimKey === "sub") {
+    return doesClaimValueMatchPolicy(claimValue, policyValue);
+  }
+
+  return doesClaimValueMatchPolicy(claimValue, policyValue);
+};
