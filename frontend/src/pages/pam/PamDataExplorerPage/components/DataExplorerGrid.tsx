@@ -40,6 +40,7 @@ type DataExplorerGridProps = {
     rowCount: number | null;
     command: string;
     executionTimeMs: number;
+    messages?: string[];
   }>;
   isLoading: boolean;
   onRefresh?: () => Promise<void>;
@@ -200,6 +201,9 @@ function hasMaskedKey(row: Record<string, unknown>, primaryKeys: string[]): bool
   });
 }
 
+const containsPlaceholder = (values: Record<string, unknown>) =>
+  Object.values(values).some((value) => String(value ?? "").includes(MASKED_VALUE));
+
 export const DataExplorerGrid = ({
   tableDetail,
   tableType,
@@ -220,9 +224,15 @@ export const DataExplorerGrid = ({
 
   const [originalData, setOriginalData] = useState<Record<string, unknown>[]>([]);
   const [currentData, setCurrentData] = useState<Record<string, unknown>[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalCount, setTotalCount] = useState<number | null>(0);
+  const [pageRowCount, setPageRowCount] = useState(0);
+  const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
+  // The account's row cap, kept once seen: the last page fits under it and carries no notice
+  const [rowCap, setRowCap] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
+  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
+  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const [filters, setFilters] = useState<FilterCondition[]>([]);
   const [sorts, setSorts] = useState<SortCondition[]>([]);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | null>(null);
@@ -297,7 +307,15 @@ export const DataExplorerGrid = ({
         setOriginalData(taggedRows);
         setCurrentData(taggedRows);
         setExecutionTimeMs(dataResult.executionTimeMs);
-        setTotalCount(Number(countResult.rows[0]?.count ?? 0));
+        // Output masking can hide the count, since it is computed rather than read from a column.
+        const count = Number(countResult.rows[0]?.count ?? 0);
+        setTotalCount(Number.isFinite(count) && countResult.rows[0]?.count !== null ? count : null);
+        setPageRowCount(dataResult.rows.length);
+        const notice =
+          dataResult.messages?.find((message) => message.includes("(Max Rows Returned)")) ?? null;
+        setRowLimitNotice(notice);
+        const cap = Number(notice?.match(/returned (\d+) /)?.[1]);
+        if (cap > 0) setRowCap(cap);
         setNewRowTempIds(new Set());
         setSelectedRowCount(0);
         selectedRowsRef.current = [];
@@ -467,7 +485,7 @@ export const DataExplorerGrid = ({
           });
           const rowCount = await fetchData(offset, pageSize, filters, sorts);
           if (rowCount === 0 && offset > 0) {
-            setOffset(Math.max(0, offset - pageSize));
+            setOffset(Math.max(0, offset - pageStep));
           }
         } catch (err) {
           createNotification({
@@ -489,6 +507,7 @@ export const DataExplorerGrid = ({
       fetchData,
       offset,
       pageSize,
+      pageStep,
       filters,
       sorts
     ]
@@ -503,6 +522,7 @@ export const DataExplorerGrid = ({
     setIsSaving(true);
     try {
       const statements: string[] = [];
+      let keepsPlaceholder = false;
 
       // Inserts (new rows)
       currentData.forEach((row) => {
@@ -519,6 +539,7 @@ export const DataExplorerGrid = ({
             values[col.name] = row[col.name];
           }
         });
+        keepsPlaceholder ||= containsPlaceholder(values);
         statements.push(buildInsertQuery({ schema, table, row: values, columnTypes, dialect }));
       });
 
@@ -536,6 +557,7 @@ export const DataExplorerGrid = ({
           }
         });
         if (Object.keys(changes).length > 0) {
+          keepsPlaceholder ||= containsPlaceholder(changes);
           statements.push(
             buildUpdateQuery({
               schema,
@@ -551,6 +573,17 @@ export const DataExplorerGrid = ({
 
       if (statements.length === 0) {
         createNotification({ text: "No changes to save", type: "info" });
+        setIsSaving(false);
+        return;
+      }
+
+      // A masked cell opens with the placeholder in it, so saving it as is would overwrite the hidden value.
+      if (keepsPlaceholder) {
+        createNotification({
+          title: "Save failed",
+          text: `A changed cell still contains ${MASKED_VALUE}, which would overwrite the hidden value. Replace the whole value, or discard the change.`,
+          type: "error"
+        });
         setIsSaving(false);
         return;
       }
@@ -717,7 +750,7 @@ export const DataExplorerGrid = ({
         });
         const rowCount = await fetchData(offset, pageSize, filters, sorts);
         if (rowCount === 0 && offset > 0) {
-          setOffset(Math.max(0, offset - pageSize));
+          setOffset(Math.max(0, offset - pageStep));
         }
       } catch (err) {
         createNotification({
@@ -740,6 +773,7 @@ export const DataExplorerGrid = ({
     fetchData,
     offset,
     pageSize,
+    pageStep,
     filters,
     sorts
   ]);
@@ -768,6 +802,9 @@ export const DataExplorerGrid = ({
         selectedRowCount={selectedRowCount}
         onDeleteSelected={handleDeleteSelected}
         totalCount={totalCount}
+        pageRowCount={pageRowCount}
+        rowLimitNotice={rowLimitNotice}
+        pageStep={pageStep}
         offset={offset}
         pageSize={pageSize}
         onOffsetChange={handleOffsetChange}

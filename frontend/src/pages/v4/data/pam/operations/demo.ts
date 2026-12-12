@@ -107,6 +107,18 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
           description: "Matching values are masked in query results and terminal output."
         }
       ]
+    : []),
+  ...([PamAccountType.Postgres, PamAccountType.Snowflake, PamAccountType.MongoDB].includes(type)
+    ? [
+        {
+          key: PamPolicyType.MaxRowsReturned,
+          label: "Max Rows Returned",
+          description:
+            type === PamAccountType.MongoDB
+              ? "Most documents a cursor sends back to the user (1 to 1000000). Once it is reached, the rest are discarded and the cursor is closed."
+              : "Most rows a query sends back to the user (1 to 1000000). The query still runs in full, and the user is told how many rows were held back."
+        }
+      ]
     : [])
 ];
 

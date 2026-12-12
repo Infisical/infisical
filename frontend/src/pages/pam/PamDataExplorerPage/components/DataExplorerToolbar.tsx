@@ -7,11 +7,13 @@ import {
   RefreshCwIcon,
   SaveIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   UndoIcon
 } from "lucide-react";
 
 import { Button } from "@app/components/v3/generic/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@app/components/v3/generic/Popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/generic/Tooltip";
 
 import type { ColumnInfo } from "../data-explorer-types";
 import type { ExportFormat } from "../data-export";
@@ -33,9 +35,12 @@ type DataExplorerToolbarProps = {
   onAddRecord: () => void;
   selectedRowCount: number;
   onDeleteSelected: () => void;
-  totalCount: number;
+  totalCount: number | null;
+  pageRowCount: number;
   offset: number;
   pageSize: number;
+  rowLimitNotice: string | null;
+  pageStep: number;
   onOffsetChange: (offset: number) => void;
   onPageSizeChange: (size: number) => void;
   executionTimeMs: number | null;
@@ -63,6 +68,9 @@ export const DataExplorerToolbar = ({
   selectedRowCount,
   onDeleteSelected,
   totalCount,
+  pageRowCount,
+  rowLimitNotice,
+  pageStep,
   offset,
   pageSize,
   onOffsetChange,
@@ -77,8 +85,11 @@ export const DataExplorerToolbar = ({
   hasData,
   dialect
 }: DataExplorerToolbarProps) => {
-  const rangeStart = totalCount === 0 ? 0 : offset + 1;
-  const rangeEnd = Math.min(offset + pageSize, totalCount);
+  const rangeEnd =
+    totalCount === null ? offset + pageRowCount : Math.min(offset + pageStep, totalCount);
+  const rangeStart = rangeEnd <= offset ? 0 : offset + 1;
+  const isLastPage =
+    totalCount === null ? pageRowCount < pageStep : offset + pageStep >= totalCount;
 
   return (
     // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus belongs to the toolbar's controls
@@ -148,12 +159,24 @@ export const DataExplorerToolbar = ({
           </span>
         )}
 
+        {rowLimitNotice && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex items-center gap-1 text-xs text-warning">
+                <TriangleAlertIcon className="size-3" />
+                Row limit
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{rowLimitNotice}</TooltipContent>
+          </Tooltip>
+        )}
+
         {/* Pagination */}
         <Button
           variant="ghost"
           size="xs"
           disabled={offset <= 0}
-          onClick={() => onOffsetChange(Math.max(0, offset - pageSize))}
+          onClick={() => onOffsetChange(Math.max(0, offset - pageStep))}
           className="size-7 p-0"
         >
           <ChevronLeftIcon className="size-3.5" />
@@ -171,8 +194,8 @@ export const DataExplorerToolbar = ({
         <Button
           variant="ghost"
           size="xs"
-          disabled={offset + pageSize >= totalCount}
-          onClick={() => onOffsetChange(offset + pageSize)}
+          disabled={isLastPage}
+          onClick={() => onOffsetChange(offset + pageStep)}
           className="size-7 p-0"
         >
           <ChevronRightIcon className="size-3.5" />
@@ -199,7 +222,7 @@ export const DataExplorerToolbar = ({
 // --- Limit / Offset popover ---
 
 type LimitOffsetPopoverProps = {
-  totalCount: number;
+  totalCount: number | null;
   rangeStart: number;
   rangeEnd: number;
   pageSize: number;
@@ -259,7 +282,14 @@ const LimitOffsetPopover = ({
     <Popover open={open} onOpenChange={handleOpen}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="xs" className="text-muted">
-          {rangeStart} - {rangeEnd} of {totalCount}
+          {rangeStart === 0 && offset > 0 ? (
+            "No more rows"
+          ) : (
+            <>
+              {rangeStart} - {rangeEnd}
+              {totalCount === null ? "" : ` of ${totalCount}`}
+            </>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-3" align="center">

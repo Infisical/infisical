@@ -3,15 +3,19 @@ import { describe, expect, test } from "vitest";
 
 import { accountTypeSupportsSessionLogMasking, PamAccountType } from "./pam-enums";
 import {
+  assertGatewayEnforcesResultPolicies,
   buildPamPolicyRules,
+  defaultTemplatePolicies,
   getApplicablePolicies,
-  outputMaskingGatewayOptions,
   PAM_OUTPUT_MASKING_PRESET_PATTERNS,
+  PamColumnMaskingMode,
   PamOutputMaskingPreset,
   PamPolicyType,
   PamSettingType,
   resolveAccessControls,
+  resolveMaxRowsReturned,
   resolveOutputMasking,
+  resultPolicyGatewayOptions,
   validatePolicyValues
 } from "./pam-policies";
 
@@ -318,15 +322,159 @@ describe("output masking presets", () => {
   });
 });
 
-describe("outputMaskingGatewayOptions", () => {
+describe("resultPolicyGatewayOptions", () => {
   test("only lets a masked account's session use a gateway that enforces masking", () => {
-    const { filter } = outputMaskingGatewayOptions({
+    const { filter } = resultPolicyGatewayOptions({
       accountType: PamAccountType.Postgres,
       templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email], patterns: "" } }
     });
     expect(filter?.({ capabilities: { outputMasking: true } })).toBe(true);
     expect(filter?.({ capabilities: {} })).toBe(false);
-    expect(outputMaskingGatewayOptions({ accountType: PamAccountType.Postgres, templatePolicies: {} })).toEqual({});
+    expect(resultPolicyGatewayOptions({ accountType: PamAccountType.Postgres, templatePolicies: {} })).toEqual({});
+  });
+
+  test("requires column masking support for column rules and for Snowflake or MongoDB masking", () => {
+    const columns = resultPolicyGatewayOptions({
+      accountType: PamAccountType.Postgres,
+      templatePolicies: {
+        [PamPolicyType.OutputMasking]: {
+          columns: { mode: PamColumnMaskingMode.MaskListed, rules: ["public.users.ssn"] }
+        }
+      }
+    });
+    expect(columns.filter?.({ capabilities: { outputMasking: true } })).toBe(false);
+    expect(columns.filter?.({ capabilities: { outputMasking: true, columnMasking: true } })).toBe(true);
+
+    const mongo = resultPolicyGatewayOptions({
+      accountType: PamAccountType.MongoDB,
+      templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email] } }
+    });
+    expect(mongo.filter?.({ capabilities: { outputMasking: true } })).toBe(false);
+    expect(mongo.filter?.({ capabilities: { columnMasking: true } })).toBe(true);
+  });
+
+  test("requires row limit support for Max Rows Returned", () => {
+    const { filter, unavailableMessage } = resultPolicyGatewayOptions({
+      accountType: PamAccountType.Snowflake,
+      templatePolicies: { [PamPolicyType.MaxRowsReturned]: 500 }
+    });
+    expect(filter?.({ capabilities: { columnMasking: true } })).toBe(false);
+    expect(filter?.({ capabilities: { maxRowsReturned: true } })).toBe(true);
+    expect(unavailableMessage).toContain("row limit");
+  });
+});
+
+describe("column masking validation", () => {
+  const masking = (accountType: PamAccountType, columns: unknown) =>
+    validatePolicyValues(accountType, { [PamPolicyType.OutputMasking]: { columns } });
+
+  test("accepts rules shaped for each database", () => {
+    expect(masking(PamAccountType.Postgres, { mode: "deny", rules: ["public.users.ssn", "*.*.password_*"] }).ok).toBe(
+      true
+    );
+    expect(masking(PamAccountType.Snowflake, { mode: "allow", rules: ["ANALYTICS.PUBLIC.USERS.ID"] }).ok).toBe(true);
+    expect(masking(PamAccountType.MongoDB, { mode: "deny", rules: ["crm.customers.address.street"] }).ok).toBe(true);
+  });
+
+  test("rejects rules with the wrong number of segments, naming the rule", () => {
+    const result = masking(PamAccountType.Postgres, { mode: "deny", rules: ["users.ssn"] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toContain("'users.ssn'");
+    expect(masking(PamAccountType.Snowflake, { mode: "deny", rules: ["public.users.ssn"] }).ok).toBe(false);
+    expect(masking(PamAccountType.Postgres, { mode: "deny", rules: ["public..ssn"] }).ok).toBe(false);
+  });
+
+  test("rejects column rules on SSH", () => {
+    expect(masking(PamAccountType.SSH, { mode: "deny", rules: ["a.b.c"] }).ok).toBe(false);
+  });
+
+  test("rejects quoted names, which would never match, and shows the rule without quotes", () => {
+    const result = masking(PamAccountType.Postgres, { mode: "deny", rules: ['public.customers."Tax ID"'] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toContain("'public.customers.Tax ID'");
+    expect(masking(PamAccountType.Postgres, { mode: "deny", rules: ["public.customers.Tax ID"] }).ok).toBe(true);
+  });
+
+  test("rejects unknown keys, so a misspelled rules isn't saved as no rules", () => {
+    const result = masking(PamAccountType.Postgres, { mode: "deny", rule: ["public.users.ssn"] });
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toContain("'rule'");
+  });
+});
+
+describe("resolveOutputMasking columns", () => {
+  test("still reads a stored policy with a key or a rule that saving would refuse", () => {
+    expect(
+      resolveOutputMasking(
+        {
+          [PamPolicyType.OutputMasking]: {
+            columns: { mode: PamColumnMaskingMode.MaskListed, rules: ['public.users."SSN"'], addedLater: true }
+          }
+        },
+        PamAccountType.Postgres
+      )?.columns
+    ).toEqual({ mode: PamColumnMaskingMode.MaskListed, rules: ['public.users."SSN"'] });
+  });
+
+  test("sends show-only with no rules, since it masks every column", () => {
+    expect(
+      resolveOutputMasking(
+        { [PamPolicyType.OutputMasking]: { columns: { mode: PamColumnMaskingMode.ShowOnlyListed, rules: [] } } },
+        PamAccountType.Postgres
+      )
+    ).toEqual({
+      patterns: [],
+      accountCredentials: false,
+      creditCards: false,
+      columns: { mode: PamColumnMaskingMode.ShowOnlyListed, rules: [] }
+    });
+  });
+
+  test("drops mask-listed with no rules, and column rules for account types without them", () => {
+    expect(
+      resolveOutputMasking(
+        { [PamPolicyType.OutputMasking]: { columns: { mode: PamColumnMaskingMode.MaskListed, rules: [] } } },
+        PamAccountType.Postgres
+      )
+    ).toBeNull();
+    expect(
+      resolveOutputMasking(
+        { [PamPolicyType.OutputMasking]: { columns: { mode: PamColumnMaskingMode.MaskListed, rules: ["a.b.c"] } } },
+        PamAccountType.SSH
+      )
+    ).toBeNull();
+  });
+});
+
+describe("defaultTemplatePolicies", () => {
+  test("keeps Output Masking on by default only where older gateways already enforce it", () => {
+    expect(defaultTemplatePolicies(PamAccountType.Postgres)).toBeDefined();
+    expect(defaultTemplatePolicies(PamAccountType.SSH)).toBeDefined();
+    expect(defaultTemplatePolicies(PamAccountType.Snowflake)).toBeUndefined();
+    expect(defaultTemplatePolicies(PamAccountType.MongoDB)).toBeUndefined();
+  });
+});
+
+describe("Max Rows Returned", () => {
+  test("applies to the databases the gateway can limit", () => {
+    for (const accountType of [PamAccountType.Postgres, PamAccountType.Snowflake, PamAccountType.MongoDB]) {
+      expect(getApplicablePolicies(accountType).map((p) => p.key)).toContain(PamPolicyType.MaxRowsReturned);
+    }
+    expect(getApplicablePolicies(PamAccountType.MySQL).map((p) => p.key)).not.toContain(PamPolicyType.MaxRowsReturned);
+  });
+
+  test("validates the range and reaches the gateway rules", () => {
+    expect(validatePolicyValues(PamAccountType.Postgres, { [PamPolicyType.MaxRowsReturned]: 0 }).ok).toBe(false);
+    expect(validatePolicyValues(PamAccountType.Postgres, { [PamPolicyType.MaxRowsReturned]: 1000 }).ok).toBe(true);
+    expect(resolveMaxRowsReturned({ [PamPolicyType.MaxRowsReturned]: 1000 })).toBe(1000);
+    expect(
+      buildPamPolicyRules({
+        commandBlockingPatterns: [],
+        maxRowsReturned: 1000,
+        maskingPatterns: [],
+        maskingBuiltInDetection: false
+      })
+    ).toEqual({ [PamPolicyType.MaxRowsReturned]: { maxRows: 1000 } });
   });
 });
 
@@ -345,5 +493,33 @@ describe("resolveOutputMasking", () => {
         [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.AccountCredentials], patterns: "" }
       })
     ).toEqual({ patterns: [], accountCredentials: true, creditCards: false });
+  });
+});
+
+describe("assertGatewayEnforcesResultPolicies", () => {
+  const masked = {
+    accountType: PamAccountType.Postgres,
+    templatePolicies: { [PamPolicyType.OutputMasking]: { presets: [PamOutputMaskingPreset.Email], patterns: "" } }
+  };
+  const gatewayDAL = (capabilities: Record<string, boolean>) => ({
+    findById: async () => ({ name: "edge", capabilities }) as never
+  });
+
+  test("refuses a gateway that can't enforce the account's policies", async () => {
+    await expect(assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", masked)).rejects.toThrow(
+      "Gateway 'edge' must be updated to the latest version before it can enforce this account's output masking"
+    );
+  });
+
+  test("accepts a gateway that can, and any gateway for an account without them", async () => {
+    await expect(
+      assertGatewayEnforcesResultPolicies(gatewayDAL({ outputMasking: true }), "gw", masked)
+    ).resolves.toBeUndefined();
+    await expect(
+      assertGatewayEnforcesResultPolicies(gatewayDAL({}), "gw", {
+        accountType: PamAccountType.Postgres,
+        templatePolicies: {}
+      })
+    ).resolves.toBeUndefined();
   });
 });
