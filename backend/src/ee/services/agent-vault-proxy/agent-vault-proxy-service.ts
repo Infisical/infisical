@@ -392,7 +392,7 @@ export const agentVaultProxyServiceFactory = ({
     const winner = await agentVaultProxyDAL.transaction((tx) => agentVaultProxyDAL.findById(proxy.id, tx));
     if (!winner) throw new UnauthorizedError({ message: "This proxy no longer exists" });
     if (winner.tokenVersion !== proxy.tokenVersion) {
-      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "Agent Vault proxy token has been revoked" });
+      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "This Agent Vault token has been revoked" });
     }
     const opened = await $openRootCa(winner);
     if (!opened) throw new InternalServerError({ message: "Failed to load this proxy's certificate authority" });
@@ -593,7 +593,7 @@ export const agentVaultProxyServiceFactory = ({
     if (!proxy) throw new UnauthorizedError({ message: "This proxy no longer exists" });
     // The auth check ran on an earlier read; a rotation landing in between must not hand the old token the new CA.
     if (proxy.tokenVersion !== tokenVersion) {
-      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "Agent Vault proxy token has been revoked" });
+      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "This Agent Vault token has been revoked" });
     }
 
     // Refused before any CA work, so a token passed to the wrong command writes nothing. A released CLI sends no type,
@@ -631,7 +631,7 @@ export const agentVaultProxyServiceFactory = ({
       if (!recorded) {
         throw new UnauthorizedError({
           name: "ProxyTokenRejected",
-          message: "Agent Vault proxy token has been revoked"
+          message: "This Agent Vault token has been revoked"
         });
       }
     }
@@ -649,7 +649,7 @@ export const agentVaultProxyServiceFactory = ({
     // The auth check ran on an earlier read, so a revoke or rotation landing in between leaves no row to update.
     const proxy = await agentVaultProxyDAL.recordHeartbeat(proxyId, tokenVersion);
     if (!proxy) {
-      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "Agent Vault proxy token has been revoked" });
+      throw new UnauthorizedError({ name: "ProxyTokenRejected", message: "This Agent Vault token has been revoked" });
     }
     return { config: toConfig(proxy) };
   };

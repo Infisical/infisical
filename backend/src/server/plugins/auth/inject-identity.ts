@@ -598,7 +598,7 @@ export const injectIdentity = fp(
           if (!proxy || proxy.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({
               name: "ProxyTokenRejected",
-              message: "Agent Vault proxy token has been revoked"
+              message: "This Agent Vault token has been revoked"
             });
           }
 

@@ -50,7 +50,7 @@ export const RevokeSessionDialog = ({ session, onOpenChange }: Props) => {
       title={session ? `Revoke Session ${describeSession(session)}` : "Revoke Session"}
       description={
         app
-          ? `This also disconnects ${mcpAppLabel(app)}. Proxies stop attaching credentials for this session at their next poll. This cannot be undone.`
+          ? `This also disconnects ${mcpAppLabel(app)}. It stops working at the MCP gateway's next poll. This cannot be undone.`
           : "Proxies stop attaching credentials for this session at their next poll. This cannot be undone."
       }
       confirmKey="revoke"
