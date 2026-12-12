@@ -21,6 +21,7 @@ You can upgrade in one of two ways:
 
 - Verify that your PostgreSQL and Redis instances are up and running
 - Back up your PostgreSQL database before proceeding with any upgrade
+- Install the [PostgreSQL client tools](https://www.postgresql.org/download/linux/) (`pg_dump`, `psql`, `createdb`, and `dropdb`) at the same major version as your PostgreSQL server or newer, since your distribution's default client package may be older
 - Review release notes for the version you're upgrading to
 
 ### Check your current version
@@ -33,12 +34,25 @@ cat /opt/infisical-core/version-manifest.txt
 
 Look for the `infisical` component, which is the version of Infisical currently installed.
 
+The `<version>` in the commands on this page is the package version:
+
+- On Debian and Ubuntu, it includes the package revision, such as `0.167.22-1`
+- On RHEL-based systems, it's the part before the first hyphen (for `0.167.22-1.amazon2023` in the version list, use `0.167.22`)
+
+To list the versions you can install, run `apt-cache madison infisical-core` or `yum --showduplicates list infisical-core`.
+
 ### Create a database backup
 
 We strongly recommend backing up your database before upgrading. Your backup approach may look different depending on how you configured PostgreSQL and whether it's self-managed or using a managed service. Here's an example of a manual backup:
 
 ```bash
 pg_dump -U <username> -h <db-host> -d <db-name> > infisical_backup.sql
+```
+
+If `pg_dump` fails, it still leaves an empty `infisical_backup.sql`. Check that the file isn't empty before you continue:
+
+```bash
+ls -lh infisical_backup.sql
 ```
 
 ### Database migrations during upgrade
@@ -58,7 +72,7 @@ Use this method for a single node, or if a brief downtime is acceptable.
     Stop Infisical:
 
     ```bash
-    infisical-ctl stop
+    sudo infisical-ctl stop
     ```
   </Step>
   <Step>
@@ -90,22 +104,22 @@ Use this method for a single node, or if a brief downtime is acceptable.
     Apply the configuration:
 
     ```bash
-    infisical-ctl reconfigure
+    sudo infisical-ctl reconfigure
     ```
   </Step>
   <Step>
     Start Infisical:
 
     ```bash
-    infisical-ctl start
+    sudo infisical-ctl start
     ```
   </Step>
   <Step>
     Check the service status, and look for errors in the logs:
 
     ```bash
-    infisical-ctl status
-    infisical-ctl tail
+    sudo infisical-ctl status
+    sudo infisical-ctl tail
     ```
   </Step>
 </Steps>
@@ -142,10 +156,10 @@ Pick one node to upgrade first. This node will run the database migrations.
         ```
       </Tab>
       <Tab title="HAProxy">
-        Put the node in maintenance mode through the HAProxy socket:
+        Put the node in maintenance mode through the HAProxy socket. The socket must allow admin commands, so the `global` section of `haproxy.cfg` needs `stats socket /var/lib/haproxy/stats level admin`.
 
         ```bash
-        echo "disable server infisical_backend/infisical-node1" | socat stdio /var/lib/haproxy/stats
+        echo "disable server infisical_backend/infisical-node1" | sudo socat stdio /var/lib/haproxy/stats
         ```
       </Tab>
       <Tab title="AWS ALB or ELB">
@@ -157,13 +171,17 @@ Pick one node to upgrade first. This node will run the database migrations.
     </Tabs>
   </Step>
   <Step>
-    Check that the node no longer receives new requests.
+    Check that the node no longer receives new requests. With HAProxy, the node's status is `MAINT`:
+
+    ```bash
+    echo "show stat" | sudo socat stdio /var/lib/haproxy/stats | grep infisical-node1 | cut -d, -f1,2,18
+    ```
   </Step>
   <Step>
     Stop Infisical on the node:
 
     ```bash
-    infisical-ctl stop
+    sudo infisical-ctl stop
     ```
   </Step>
   <Step>
@@ -195,18 +213,23 @@ Pick one node to upgrade first. This node will run the database migrations.
     Apply the configuration and start Infisical:
 
     ```bash
-    infisical-ctl reconfigure
+    sudo infisical-ctl reconfigure
+    sudo infisical-ctl start
     ```
   </Step>
   <Step>
     Follow the logs until the database migrations finish:
 
     ```bash
-    infisical-ctl tail
+    sudo infisical-ctl tail
     ```
   </Step>
   <Step>
-    Add the node back to your load balancer, the same way you removed it.
+    Add the node back to your load balancer. With HAProxy:
+
+    ```bash
+    echo "enable server infisical_backend/infisical-node1" | sudo socat stdio /var/lib/haproxy/stats
+    ```
   </Step>
 </Steps>
 
@@ -222,7 +245,7 @@ Repeat these steps on each remaining node, one node at a time:
     Stop Infisical on the node:
 
     ```bash
-    infisical-ctl stop
+    sudo infisical-ctl stop
     ```
   </Step>
   <Step>
@@ -254,15 +277,16 @@ Repeat these steps on each remaining node, one node at a time:
     Apply the configuration and start Infisical:
 
     ```bash
-    infisical-ctl reconfigure
+    sudo infisical-ctl reconfigure
+    sudo infisical-ctl start
     ```
   </Step>
   <Step>
     Check the service status, and check in the logs that Infisical started and connected to the database and Redis:
 
     ```bash
-    infisical-ctl status
-    infisical-ctl tail
+    sudo infisical-ctl status
+    sudo infisical-ctl tail
     ```
   </Step>
   <Step>
@@ -278,10 +302,27 @@ If you need to roll back to a previous version of Infisical:
 
 <Steps>
   <Step>
-    Stop Infisical:
+    Stop Infisical on every node:
 
     ```bash
-    infisical-ctl stop
+    sudo infisical-ctl stop
+    ```
+  </Step>
+  <Step>
+    Restore your PostgreSQL database from the backup you took before the upgrade. Restore it into an empty database, because the upgrade changed the database schema.
+
+    The restore needs a database user that can create databases. Check the user before you run `dropdb`, which deletes the database:
+
+    ```bash
+    psql -U <username> -h <db-host> -d <db-name> -c "SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user;"
+    ```
+
+    If the command prints `f`, ask a PostgreSQL superuser to run `ALTER ROLE <username> CREATEDB;`. Then restore the backup:
+
+    ```bash
+    dropdb -U <username> -h <db-host> <db-name>
+    createdb -U <username> -h <db-host> <db-name>
+    psql -U <username> -h <db-host> -d <db-name> < infisical_backup.sql
     ```
   </Step>
   <Step>
@@ -289,7 +330,7 @@ If you need to roll back to a previous version of Infisical:
 
     <CodeGroup>
     ```bash Debian/Ubuntu
-    sudo apt-get install -y infisical-core=<previous-version>
+    sudo apt-get install -y --allow-downgrades infisical-core=<previous-version>
     ```
 
     ```bash Red Hat/CentOS/Amazon Linux
@@ -298,20 +339,18 @@ If you need to roll back to a previous version of Infisical:
     </CodeGroup>
   </Step>
   <Step>
-    Restore your PostgreSQL and Redis data from the backup.
-  </Step>
-  <Step>
     Start Infisical:
 
     ```bash
-    infisical-ctl reconfigure
+    sudo infisical-ctl reconfigure
+    sudo infisical-ctl start
     ```
   </Step>
   <Step>
     Check the service status:
 
     ```bash
-    infisical-ctl status
+    sudo infisical-ctl status
     ```
   </Step>
 </Steps>
@@ -320,13 +359,13 @@ If you need to roll back to a previous version of Infisical:
 
 <AccordionGroup>
   <Accordion title="Database migrations fail">
-    - Check the logs with `infisical-ctl tail`
+    - Check the logs with `sudo infisical-ctl tail`
     - Check that the database user can create and modify tables
     - If the migrations keep failing, restore the backup you took before the upgrade
   </Accordion>
 
   <Accordion title="Infisical doesn't start after the upgrade">
-    - Check the status and logs with `infisical-ctl status` and `infisical-ctl tail`
+    - Check the status and logs with `sudo infisical-ctl status` and `sudo infisical-ctl tail`
     - Check that `/etc/infisical/infisical.rb` sets every required environment variable
   </Accordion>
 </AccordionGroup>

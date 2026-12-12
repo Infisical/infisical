@@ -4,7 +4,7 @@ sidebarTitle: "Docker Compose"
 description: "Run Infisical with PostgreSQL and Redis on a single Docker host."
 ---
 
-Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as containers on a single Docker host. It’s ideal for trying out Infisical, development environments, or small-scale deployments that don’t require high availability.
+Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as containers on a single Docker host. It’s ideal for trying out Infisical, development environments, or small-scale deployments that don’t require high availability. For high availability, [deploy with Helm](/self-hosting/deployment-options/kubernetes-helm).
 
 <Tip>
   Visual learner? Watch a [video on deploying Infisical with Docker Compose](https://www.youtube.com/watch?v=cr-e7Zp9UtE).
@@ -15,6 +15,7 @@ Docker Compose runs Infisical and its dependencies, PostgreSQL and Redis, as con
 - A Linux server (Ubuntu 20.04 or later recommended), or macOS or Windows with Docker Desktop
 - [Docker Engine](https://docs.docker.com/engine/install/) 20.10 or later
 - [Docker Compose](https://docs.docker.com/compose/install/) 2.0 or later
+- On Linux, a user that can run `docker` without `sudo` (see Docker's [Linux post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/))
 - [OpenSSL](https://openssl-library.org/source/), to generate the secrets in your `.env` file
 
 ## System requirements
@@ -165,6 +166,16 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
     ```
 
     If they aren't, follow the [Podman installation guide](https://podman-desktop.io/docs/installation) and the [Podman Compose guide](https://podman-desktop.io/docs/compose).
+
+    Use Podman Compose 1.2.0 or later. Earlier versions don't expand the `${...}` references in `.env`, so Infisical can't connect to PostgreSQL. On Ubuntu and Debian, the packaged version is older, so install Podman Compose with pipx instead:
+
+    ```bash
+    sudo apt install -y pipx
+    pipx install podman-compose
+    pipx ensurepath
+    ```
+
+    `pipx ensurepath` adds `~/.local/bin` to your `PATH`. Open a new terminal so the change takes effect, then run `podman-compose version` to check that it prints 1.2.0 or later.
   </Step>
 
   <Step>
@@ -234,7 +245,7 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
-    Initialize and start the Podman machine:
+    On macOS and Windows, initialize and start the Podman machine. On Linux, skip this step.
 
     ```bash
     podman machine init --now
@@ -248,10 +259,24 @@ Podman Compose runs the same Docker Compose file with Podman in place of Docker.
   </Step>
 
   <Step>
-    Start all services in the background:
+    Start all services in the background.
+
+    On macOS and Windows:
 
     ```bash
     podman-compose -f docker-compose.prod.yml up -d
+    ```
+
+    On Linux, first set Docker Hub as the registry Podman searches, because Podman can't pull images by short names such as `redis` until you do:
+
+    ```bash
+    echo 'unqualified-search-registries = ["docker.io"]' | sudo tee /etc/containers/registries.conf.d/99-docker-hub.conf
+    ```
+
+    Then run Podman Compose with `sudo`, because rootless Podman can't bind port 80. `sudo` doesn't search your `PATH`, so pass the full path to Podman Compose:
+
+    ```bash
+    sudo "$(command -v podman-compose)" -f docker-compose.prod.yml up -d
     ```
   </Step>
 
@@ -279,11 +304,13 @@ To restart services:
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-To restart a specific service, such as after configuration changes:
+To restart a specific service:
 
 ```bash
 docker compose -f docker-compose.prod.yml restart backend
 ```
+
+`restart` doesn't read changes to `.env` or `docker-compose.prod.yml`. To apply them, run `docker compose -f docker-compose.prod.yml up -d` again.
 
 ### Data persistence and volumes
 
@@ -350,6 +377,8 @@ docker logs <container_name> --since 1h
     <Tabs>
       <Tab title="UFW (Ubuntu and Debian)">
         ```bash
+        sudo apt install -y ufw
+        sudo ufw allow OpenSSH
         sudo ufw allow 80/tcp
         sudo ufw allow 443/tcp
         sudo ufw deny 5432/tcp
@@ -417,10 +446,10 @@ docker logs <container_name> --since 1h
       </Tab>
     </Tabs>
 
-    Then restart Infisical:
+    Then recreate the Infisical container so it reads the new values:
 
     ```bash
-    docker compose -f docker-compose.prod.yml restart backend
+    docker compose -f docker-compose.prod.yml up -d
     ```
   </Accordion>
 
@@ -429,9 +458,10 @@ docker logs <container_name> --since 1h
 
     <Steps>
       <Step>
-        Get a TLS certificate, for example from Let's Encrypt:
+        Get a TLS certificate, for example from Let's Encrypt. Certbot needs port 80, so stop Infisical first:
 
         ```bash
+        docker compose -f docker-compose.prod.yml down
         sudo apt install certbot
         sudo certbot certonly --standalone -d secrets.example.com
         ```
@@ -446,7 +476,7 @@ docker logs <container_name> --since 1h
         ```
       </Step>
       <Step>
-        Add an NGINX service to `docker-compose.prod.yml`:
+        Add an NGINX service under `services` in `docker-compose.prod.yml`, at the same indent as `backend`. Also remove the `ports` section from the `backend` service so NGINX can use port 80:
 
         ```yaml
         nginx:
@@ -459,6 +489,8 @@ docker logs <container_name> --since 1h
             - ./nginx/certs:/etc/nginx/certs:ro
           depends_on:
             - backend
+          networks:
+            - infisical
         ```
       </Step>
       <Step>
@@ -523,10 +555,17 @@ docker logs <container_name> --since 1h
         ```
       </Step>
       <Step>
-        Remove the `db` and `redis` services from `docker-compose.prod.yml`.
+        Remove the `db` and `redis` services from `docker-compose.prod.yml`, and remove the `depends_on` section from the `backend` service.
       </Step>
       <Step>
         Allow the Docker host to reach the database on port 5432 and Redis on port 6379 in your firewall or VPC.
+      </Step>
+      <Step>
+        Recreate the containers, which also removes the old `db` and `redis` containers:
+
+        ```bash
+        docker compose -f docker-compose.prod.yml up -d --remove-orphans
+        ```
       </Step>
     </Steps>
   </Accordion>
@@ -538,17 +577,30 @@ docker logs <container_name> --since 1h
     docker compose -f docker-compose.prod.yml exec db pg_dump -U infisical infisical > backup_$(date +%Y%m%d).sql
     ```
 
-    To back up every day at 2:00, add this line to your crontab (`crontab -e`):
+    The backup holds a full copy of your Infisical database, so keep it where only you can read it. To back up every day at 2:00, create a `/backups` directory that only your user can open:
 
     ```bash
-    0 2 * * * cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
+    sudo install -d -o $USER -m 700 /backups
     ```
 
-    Restore a backup:
+    Then add this line to your crontab (`crontab -e`). Replace `/path/to/infisical` with the directory that holds `docker-compose.prod.yml`. `umask 077` makes each backup file readable only by you:
 
     ```bash
-    docker compose -f docker-compose.prod.yml exec -T db psql -U infisical infisical < backup.sql
+    0 2 * * * umask 077 && cd /path/to/infisical && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U infisical infisical > /backups/infisical_$(date +\%Y\%m\%d).sql
     ```
+
+    To restore a backup, stop Infisical, replace the database with an empty one, load the backup, and start Infisical again. Replace `backup.sql` with your backup file. The command first checks that the file exists and isn't empty, and stops at the first step that fails:
+
+    ```bash
+    test -s backup.sql && \
+      docker compose -f docker-compose.prod.yml stop backend && \
+      docker compose -f docker-compose.prod.yml exec -T db dropdb --if-exists -U infisical infisical && \
+      docker compose -f docker-compose.prod.yml exec -T db createdb -U infisical infisical && \
+      docker compose -f docker-compose.prod.yml exec -T db psql -U infisical -v ON_ERROR_STOP=1 -1 -f - infisical < backup.sql && \
+      docker compose -f docker-compose.prod.yml start backend
+    ```
+
+    If the command stops before `start backend`, Infisical stays stopped. Fix the problem and run the command again.
 
     <Warning>
       Also back up the `ENCRYPTION_KEY` in your `.env` file. Without it, you can't decrypt secrets, even from a restored database.
@@ -572,6 +624,13 @@ docker logs <container_name> --since 1h
         ports:
           - "80:8080"
           - "9464:9464"
+        ```
+      </Step>
+      <Step>
+        Recreate the container so it reads the new settings:
+
+        ```bash
+        docker compose -f docker-compose.prod.yml up -d
         ```
       </Step>
       <Step>
@@ -603,7 +662,7 @@ docker logs <container_name> --since 1h
         ```
       </Step>
       <Step>
-        Watch the logs until the database migrations finish:
+        Watch the logs until they show `Migrations completed successfully` or `No migrations pending`, then press Ctrl+C:
 
         ```bash
         docker compose -f docker-compose.prod.yml logs -f backend
@@ -677,9 +736,11 @@ docker logs <container_name> --since 1h
     Check that the container can reach your SMTP server, and look for email errors in the logs:
 
     ```bash
-    docker compose -f docker-compose.prod.yml exec backend nc -zv smtp.example.com 587
+    docker compose -f docker-compose.prod.yml exec backend curl -sv --max-time 5 telnet://smtp.example.com:587
     docker compose -f docker-compose.prod.yml logs backend | grep -i "smtp\|email\|mail"
     ```
+
+    If `curl` prints a line that starts with `220`, the container can reach the SMTP server.
 
     Common causes:
 

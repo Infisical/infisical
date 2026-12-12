@@ -52,7 +52,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
 <Steps>
   <Step>
-    Install etcd on each node:
+    Install etcd on each etcd node:
 
     ```bash
     sudo apt update
@@ -60,7 +60,14 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     ```
   </Step>
   <Step>
-    Give each node a unique name and the cluster membership in `/etc/etcd/etcd.conf`. For example, on node 1:
+    Create the etcd configuration directory:
+
+    ```bash
+    sudo mkdir -p /etc/etcd
+    ```
+  </Step>
+  <Step>
+    Give each node a unique name and the cluster membership in `/etc/etcd/etcd.conf`. Patroni connects to etcd through the gRPC gateway, so the file also turns on `enable-grpc-gateway`. For example, on node 1:
 
     ```yaml
     name: etcd1
@@ -72,6 +79,21 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     listen-peer-urls: http://10.0.0.3:2380
     listen-client-urls: http://10.0.0.3:2379,http://127.0.0.1:2379
     advertise-client-urls: http://10.0.0.3:2379
+    enable-grpc-gateway: true
+    ```
+  </Step>
+  <Step>
+    On each node, point the etcd service at the file and restart etcd. The service reads its settings from `/etc/default/etcd`, not from `/etc/etcd/etcd.conf`:
+
+    ```bash
+    echo 'ETCD_CONFIG_FILE=/etc/etcd/etcd.conf' | sudo tee -a /etc/default/etcd
+    sudo systemctl restart etcd
+    ```
+
+    On the first node, the restart waits until a second node starts, so restart the nodes close together. After you restart all three nodes, check that each node is healthy:
+
+    ```bash
+    etcdctl endpoint health --cluster
     ```
   </Step>
 </Steps>
@@ -108,12 +130,18 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         Create the Patroni configuration directory:
 
         ```bash
-        sudo mkdir /etc/patroni
+        sudo mkdir -p /etc/patroni
         sudo chown postgres:postgres /etc/patroni
         ```
       </Step>
       <Step>
-        Create the Patroni configuration in `/etc/patroni/config.yml`, and adapt it to each node. For example, on the first node:
+        Create the Patroni configuration in `/etc/patroni/config.yml`, and adapt it to each node:
+
+        - Set `name` and the addresses to the node's own
+        - Change `16` in `data_dir` and `bin_dir` to the PostgreSQL version you installed (Ubuntu 24.04 installs PostgreSQL 16)
+        - Use the same passwords on every node
+
+        For example, on the first node:
 
         ```yaml config.yml expandable
         scope: infisical-cluster
@@ -147,6 +175,56 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
                 max_wal_senders: 10
                 max_replication_slots: 10
                 hot_standby_feedback: "on"
+
+        postgresql:
+          listen: 10.0.0.6:5432
+          connect_address: 10.0.0.6:5432
+          data_dir: /var/lib/postgresql/16/patroni
+          bin_dir: /usr/lib/postgresql/16/bin
+          authentication:
+            superuser:
+              username: postgres
+              password: your_superuser_password
+            replication:
+              username: replicator
+              password: your_replication_password
+          pg_hba:
+            - local all all peer
+            - host replication replicator 10.0.0.6/32 scram-sha-256
+            - host replication replicator 10.0.0.7/32 scram-sha-256
+            - host replication replicator 10.0.0.8/32 scram-sha-256
+            - host all postgres 10.0.0.6/32 scram-sha-256
+            - host all postgres 10.0.0.7/32 scram-sha-256
+            - host all postgres 10.0.0.8/32 scram-sha-256
+            - host infisical infisical 10.0.0.2/32 scram-sha-256
+        ```
+
+        The file holds database passwords, so make it readable only by the `postgres` user:
+
+        ```bash
+        sudo chown postgres:postgres /etc/patroni/config.yml
+        sudo chmod 600 /etc/patroni/config.yml
+        ```
+      </Step>
+      <Step>
+        Start Patroni on each node:
+
+        ```bash
+        sudo systemctl enable --now patroni
+        ```
+
+        The first node to start initializes the database and becomes the leader. The other nodes copy its data and join as replicas. Check the cluster:
+
+        ```bash
+        sudo patronictl -c /etc/patroni/config.yml list
+        ```
+      </Step>
+      <Step>
+        On the leader node, create the database and user that Infisical connects with:
+
+        ```bash
+        sudo -u postgres psql -c "CREATE USER infisical WITH PASSWORD 'your_db_password';"
+        sudo -u postgres psql -c "CREATE DATABASE infisical OWNER infisical;"
         ```
       </Step>
     </Steps>
@@ -159,6 +237,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     - [Monitoring](https://www.postgresql.org/docs/current/monitoring.html) and alerting
     - Connection pooling
     - Network access controls
+    - Authentication and TLS for etcd and the Patroni REST API, which this example doesn't turn on
   </Tab>
 </Tabs>
 
@@ -173,7 +252,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
     - Azure: [Azure Cache for Redis](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/) with zone redundancy
   </Tab>
   <Tab title="Self-managed Redis">
-    A self-managed setup runs a Redis primary with two replicas and three Sentinel nodes that promote a replica if the primary fails. This page shows an outline of the setup. For the full setup, follow the Redis documentation on [Sentinel](https://redis.io/docs/management/sentinel/), [replication](https://redis.io/topics/replication), [security](https://redis.io/topics/security), and [Sentinel clients](https://redis.io/topics/sentinel-clients).
+    A self-managed setup runs a Redis primary with two replicas and three Sentinel nodes that promote a replica if the primary fails. This page shows an outline of the setup. For the full setup, follow the Redis documentation on [Sentinel](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/), [replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/), [security](https://redis.io/docs/latest/operate/oss_and_stack/management/security/), and [Sentinel clients](https://redis.io/docs/latest/develop/reference/sentinel-clients/).
 
     <Steps>
       <Step>
@@ -192,7 +271,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the primary node (`10.0.0.9`) in `/etc/redis/redis.conf`:
+        Configure the primary node (`10.0.0.9`) by adding the following to the end of `/etc/redis/redis.conf`, where it overrides the packaged defaults:
 
         ```conf
         bind 10.0.0.9
@@ -205,7 +284,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the replica nodes (`10.0.0.10` and `10.0.0.11`), with each node's own address in `bind`:
+        Configure the replica nodes (`10.0.0.10` and `10.0.0.11`) by adding the following to the end of `/etc/redis/redis.conf`, with each node's own address in `bind`:
 
         ```conf
         bind 10.0.0.10
@@ -219,7 +298,7 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         ```
       </Step>
       <Step>
-        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) in `/etc/redis/sentinel.conf`, with each node's own address in `bind`. `requirepass` sets the password Infisical uses to connect to Sentinel:
+        Configure the Sentinel nodes (`10.0.0.12`, `10.0.0.13`, and `10.0.0.14`) by replacing the contents of `/etc/redis/sentinel.conf`, with each node's own address in `bind`. `requirepass` sets the password Infisical uses to connect to Sentinel:
 
         ```conf
         bind 10.0.0.12
@@ -231,12 +310,20 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
         sentinel failover-timeout mymaster 60000
         sentinel parallel-syncs mymaster 1
         ```
+
+        - Replace the file instead of adding to it, because the packaged file already monitors a `mymaster` on `127.0.0.1` and Sentinel doesn't start with two
+        - Keep the file owned by the `redis` user, because Sentinel rewrites the file as it runs
       </Step>
       <Step>
-        Restart Redis on the Redis nodes and Sentinel on the Sentinel nodes, so they load the new configuration:
+        Restart Redis on each Redis node, so it loads the new configuration:
 
         ```bash
         sudo systemctl restart redis-server
+        ```
+
+        Restart Sentinel on each Sentinel node:
+
+        ```bash
         sudo systemctl restart redis-sentinel
         ```
       </Step>
@@ -246,7 +333,14 @@ Patroni uses etcd to elect the PostgreSQL leader. If you use managed PostgreSQL,
 
 ### Step 4: Configure the HAProxy load balancer
 
-Install HAProxy on the internal load balancer and configure it to route traffic to PostgreSQL and Infisical. Infisical finds the Redis primary through Sentinel, so Redis traffic doesn't go through HAProxy:
+Install HAProxy on the internal load balancer:
+
+```bash
+sudo apt update
+sudo apt install -y haproxy
+```
+
+Replace the contents of `/etc/haproxy/haproxy.cfg` with the following configuration, which routes traffic to PostgreSQL and Infisical. Infisical finds the Redis primary through Sentinel, so Redis traffic doesn't go through HAProxy:
 
 ```conf haproxy.cfg expandable
 global
@@ -304,6 +398,12 @@ backend infisical_backend
     server infisical-3 10.0.0.17:8080 check inter 1s
 ```
 
+Restart HAProxy to load the configuration:
+
+```bash
+sudo systemctl restart haproxy
+```
+
 ### Step 5: Deploy Infisical
 
 On each Infisical node:
@@ -315,12 +415,12 @@ On each Infisical node:
     <CodeGroup>
     ```bash Debian/Ubuntu
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.deb.sh' | sudo -E bash
-    sudo apt-get update && sudo apt-get install -y infisical-core
+    sudo apt-get update && sudo apt-get install -y infisical-core libatomic1
     ```
 
     ```bash Red Hat/CentOS/Amazon Linux
     curl -1sLf 'https://artifacts-infisical-core.infisical.com/setup.rpm.sh' | sudo -E bash
-    sudo yum install infisical-core
+    sudo yum install infisical-core libatomic
     ```
     </CodeGroup>
 
@@ -329,19 +429,27 @@ On each Infisical node:
     </Tip>
   </Step>
   <Step>
-    Create the configuration file `/etc/infisical/infisical.rb`. Generate the [`ENCRYPTION_KEY` and `AUTH_SECRET`](/self-hosting/configuration/envars) values once, and use the same values on every node. If you use managed PostgreSQL or Redis, set `DB_CONNECTION_URI` to your PostgreSQL service, and replace the three Sentinel settings with `REDIS_URL` for your Redis service.
+    Create the configuration file `/etc/infisical/infisical.rb`. The package doesn't create the directory, so run `sudo mkdir -p /etc/infisical` first. In the file:
+
+    - `ENCRYPTION_KEY` and `AUTH_SECRET`: generate the [values](/self-hosting/configuration/envars) once, and use the same values on every node
+    - `DB_CONNECTION_URI`: if you use managed PostgreSQL, set it to your PostgreSQL service
+    - `REDIS_` settings: if you use managed Redis, replace all four with `REDIS_URL` for your Redis service
+    - `HOST`: `0.0.0.0` makes Infisical listen on all network interfaces, so HAProxy can reach it
+    - `SITE_URL`: the address users open Infisical at, which is your external load balancer, or `http://10.0.0.2` if you don't have one
 
     ```ruby infisical.rb
     infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
     infisical_core['AUTH_SECRET'] = '<your-auth-secret>'
 
-    infisical_core['DB_CONNECTION_URI'] = 'postgres://<user>:<password>@10.0.0.2:5000/infisical'
+    infisical_core['DB_CONNECTION_URI'] = 'postgres://infisical:your_db_password@10.0.0.2:5000/infisical'
     infisical_core['REDIS_SENTINEL_HOSTS'] = '10.0.0.12:26379,10.0.0.13:26379,10.0.0.14:26379'
     infisical_core['REDIS_SENTINEL_MASTER_NAME'] = 'mymaster'
     infisical_core['REDIS_PASSWORD'] = 'your_redis_password'
     infisical_core['REDIS_SENTINEL_PASSWORD'] = 'your_sentinel_password'
 
+    infisical_core['HOST'] = '0.0.0.0'
     infisical_core['PORT'] = 8080
+    infisical_core['SITE_URL'] = 'https://<your-domain>'
     ```
   </Step>
   <Step>
@@ -360,6 +468,6 @@ On each Infisical node:
 |---------------|-----|
 | HAProxy statistics | Open `http://10.0.0.2:7000/` |
 | Infisical logs | `sudo infisical-ctl tail` |
-| etcd cluster health | `etcdctl endpoint health --cluster` |
-| PostgreSQL cluster health | `patronictl list` |
-| Redis replication | `redis-cli info replication` |
+| etcd cluster health | `etcdctl endpoint health --cluster`, on an etcd node |
+| PostgreSQL cluster health | `sudo patronictl -c /etc/patroni/config.yml list`, on a PostgreSQL node |
+| Redis replication | `redis-cli -h <redis-node-ip> -a <redis-password> info replication` |
