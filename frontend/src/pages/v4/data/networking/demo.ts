@@ -60,6 +60,7 @@ const gateway = (
   directHeartbeat: null,
   cliVersion: null,
   cliVersionReportedAt: null,
+  recommendedCliVersion: null,
   canRevoke: false,
   connectedResourcesCount: 0,
   identity: null,
@@ -78,6 +79,8 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     heartbeat: minutesAgo(1),
     directHeartbeat: minutesAgo(1),
     heartbeatTTL: 180,
+    cliVersion: "0.45.21",
+    cliVersionReportedAt: minutesAgo(1),
     canRevoke: true,
     connectedResourcesCount: 6,
     authMethod: authConfig({
@@ -90,6 +93,9 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     relayId: RELAY_EU,
     heartbeat: minutesAgo(2),
     heartbeatTTL: 180,
+    cliVersion: "0.44.9",
+    cliVersionReportedAt: minutesAgo(2),
+    recommendedCliVersion: "0.45.21",
     canRevoke: true,
     connectedResourcesCount: 3,
     authMethod: authConfig({

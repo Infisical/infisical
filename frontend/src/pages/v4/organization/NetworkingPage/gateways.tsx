@@ -30,6 +30,7 @@ import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../..
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
+import { GatewayCliVersion, gatewayCliVersionText } from "../../networking/cli-version";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
 import { GatewayConnectedCell } from "../../networking/connected-resources";
 import {
@@ -213,6 +214,14 @@ export const GatewaysPanel = ({
         gateway.connectedResourcesCount > 0 ? (
           <GatewayConnectedCell gatewayId={gateway.id} count={gateway.connectedResourcesCount} />
         ) : null
+    },
+    {
+      id: "version",
+      header: "CLI version",
+      width: 160,
+      dropFirst: true,
+      text: gatewayCliVersionText,
+      render: (gateway) => <GatewayCliVersion gateway={gateway} />
     },
     {
       id: "health",
