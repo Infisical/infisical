@@ -23,6 +23,7 @@ import {
   proxyNameTakenMessage
 } from "../agent-vault-proxy/agent-vault-proxy-fns";
 import { TAgentVaultProxyScoped } from "../agent-vault-proxy/agent-vault-proxy-types";
+import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isUniqueViolation } from "../agent-vault/agent-vault-db-error-fns";
 import { AgentVaultProxyType } from "../agent-vault/agent-vault-enums";
 import {
@@ -50,7 +51,9 @@ type TAgentVaultMcpGatewayServiceFactoryDep = {
     | "findForList"
     | "countByProjectId"
     | "findMcpGatewaysByPublicUrlInOrgs"
+    | "findMcpGatewayForUpdate"
   >;
+  agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "revokeActiveByMcpGatewayId">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "revokeAccess">;
 };
@@ -61,6 +64,7 @@ export type TAgentVaultMcpGatewayServiceFactory = ReturnType<typeof agentVaultMc
 // permission, has no certificate authority or traffic policy, and always has a public URL.
 export const agentVaultMcpGatewayServiceFactory = ({
   agentVaultProxyDAL,
+  agentVaultSessionDAL,
   projectPermissionService,
   resourceAuthMethodService
 }: TAgentVaultMcpGatewayServiceFactoryDep) => {
@@ -252,10 +256,10 @@ export const agentVaultMcpGatewayServiceFactory = ({
     };
   };
 
-  // Changing the public URL or deleting the gateway reaps nothing. An app's tokens are bound to the URL and the project,
-  // not to the gateway: no gateway serving the old URL means nothing accepts them, and each app's next refresh is
-  // refused (checkRefresh), which ends its sign-in. A URL reused for a new gateway in the same project picks back up
-  // every app sign-in that hasn't ended yet.
+  // An app's sign-in is bound to the gateway it connected through and to the URL it signed in at, so changing the public
+  // URL revokes the gateway's app sessions in the same transaction, as deleting the gateway does. Only the rows are
+  // revoked: resolve refuses them at once, and each app's next refresh is refused (checkRefresh), which deletes its
+  // sign-in. A URL reused for another gateway picks none of them back up.
   const updateMcpGateway = async ({
     projectId,
     ctx,
@@ -283,9 +287,9 @@ export const agentVaultMcpGatewayServiceFactory = ({
       );
 
     try {
-      const updated =
+      const { updated, disconnectedAppSessionCount } =
         canonicalUrl === undefined
-          ? await update()
+          ? { updated: await update(), disconnectedAppSessionCount: undefined }
           : await agentVaultProxyDAL.transaction(async (tx) => {
               await $lockPublicUrls(ctx.org.id, tx);
               const current = await agentVaultProxyDAL.findByIdInProject(
@@ -293,15 +297,23 @@ export const agentVaultMcpGatewayServiceFactory = ({
                 tx
               );
               if (!current) throw $notFound(mcpGatewayId);
-              if (canonicalUrl !== current.publicUrl) {
-                await $assertPublicUrlFree(
-                  { orgId: ctx.org.id, publicUrl: canonicalUrl, mcpGatewayId: gateway.id },
-                  tx
-                );
+              if (canonicalUrl === current.publicUrl) {
+                return { updated: await update(tx), disconnectedAppSessionCount: undefined };
               }
-              return update(tx);
+              await $assertPublicUrlFree({ orgId: ctx.org.id, publicUrl: canonicalUrl, mcpGatewayId: gateway.id }, tx);
+              // The update locks the row first, so a sign-in being recorded through the old URL either committed
+              // before it, and is revoked below, or sees the new URL and is refused.
+              const row = await update(tx);
+              return {
+                updated: row,
+                disconnectedAppSessionCount: await agentVaultSessionDAL.revokeActiveByMcpGatewayId(
+                  gateway.id,
+                  new Date(),
+                  tx
+                )
+              };
             });
-      return toAdminView(updated);
+      return { mcpGateway: toAdminView(updated), disconnectedAppSessionCount };
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new BadRequestError({
@@ -315,8 +327,15 @@ export const agentVaultMcpGatewayServiceFactory = ({
   const deleteMcpGateway = async ({ projectId, ctx, mcpGatewayId }: TMcpGatewayByIdDTO) => {
     await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Delete);
     const gateway = await $findMcpGatewayOr404({ projectId, mcpGatewayId });
-    await agentVaultProxyDAL.deleteById(gateway.id);
-    return { id: gateway.id, name: gateway.name };
+    // The row is locked before the revoke, so no sign-in through the gateway is recorded between the revoke and the
+    // delete, whose SET NULL would leave that session unrevoked.
+    const disconnectedAppSessionCount = await agentVaultProxyDAL.transaction(async (tx) => {
+      if (!(await agentVaultProxyDAL.findMcpGatewayForUpdate(gateway.id, tx))) throw $notFound(mcpGatewayId);
+      const count = await agentVaultSessionDAL.revokeActiveByMcpGatewayId(gateway.id, new Date(), tx);
+      await agentVaultProxyDAL.deleteById(gateway.id, tx);
+      return count;
+    });
+    return { id: gateway.id, name: gateway.name, disconnectedAppSessionCount };
   };
 
   const rotateMcpGatewayToken = async ({ projectId, ctx, mcpGatewayId }: TMcpGatewayByIdDTO) => {

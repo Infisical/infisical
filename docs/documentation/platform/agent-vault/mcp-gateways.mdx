@@ -75,9 +75,9 @@ To revoke an MCP gateway's access or delete it, select **Revoke Access** or **De
 
 These changes affect apps that members already connected:
 
-- **Changing the public URL:** apps connected through the old URL stop working, and each member has to add the new MCP URL and connect again
+- **Changing the public URL:** disconnects the apps connected through the MCP gateway, and members connect them again with the new MCP URL
 - **Revoking access:** apps stop working until you [rotate the token](#rotate-the-token) and restart the MCP gateway with it, and then work again without members allowing them again
-- **Deleting the MCP gateway:** apps connected through it stop working
+- **Deleting the MCP gateway:** disconnects the apps connected through it, and members connect them again through another MCP gateway
 
 ### Rotate the token
 

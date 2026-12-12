@@ -12,6 +12,8 @@ const SESSION_APP_OWNER_CHECK = "agent_vault_sessions_app_owner_check";
 const SESSION_SERVICE_SCOPE_CHECK = "agent_vault_sessions_service_scope_check";
 const SESSION_OAUTH_TOKEN_SESSION_INDEX = "agent_vault_sessions_oauth_token_session_unique";
 const SESSION_OAUTH_TOKEN_SESSION_FK = "agent_vault_sessions_oauth_token_session_id_fkey";
+const SESSION_MCP_GATEWAY_INDEX = "agent_vault_sessions_mcp_gateway_id_idx";
+const SESSION_MCP_GATEWAY_FK = "agent_vault_sessions_mcp_gateway_id_fkey";
 
 export async function up(knex: Knex): Promise<void> {
   // The foreign key locks auth_token_sessions against writes until the migration batch commits (knex runs a batch in
@@ -88,10 +90,36 @@ export async function up(knex: Knex): Promise<void> {
       TableName.AgentVaultSession
     ]);
   }
+
+  if (!(await knex.schema.hasColumn(TableName.AgentVaultSession, "mcpGatewayId"))) {
+    await knex.schema.alterTable(TableName.AgentVaultSession, (t) => {
+      // The MCP gateway an app signed in to. Its sign-in works only through that gateway, so deleting the gateway
+      // leaves NULL here, which nothing accepts.
+      t.uuid("mcpGatewayId");
+      t.foreign("mcpGatewayId", SESSION_MCP_GATEWAY_FK)
+        .references("id")
+        .inTable(TableName.AgentVaultProxy)
+        .onDelete("SET NULL");
+    });
+    // Serves revoking a gateway's sessions and the foreign key's SET NULL.
+    await knex.raw(`CREATE INDEX ?? ON ?? ("mcpGatewayId") WHERE "mcpGatewayId" IS NOT NULL`, [
+      SESSION_MCP_GATEWAY_INDEX,
+      TableName.AgentVaultSession
+    ]);
+  }
 }
 
 export async function down(knex: Knex): Promise<void> {
   await knex.raw("SET LOCAL lock_timeout = '10s'");
+
+  if (await knex.schema.hasColumn(TableName.AgentVaultSession, "mcpGatewayId")) {
+    await knex.raw(`DROP VIEW IF EXISTS analytics.??`, [TableName.AgentVaultSession]);
+    await knex.raw(`DROP INDEX IF EXISTS ??`, [SESSION_MCP_GATEWAY_INDEX]);
+    await knex.schema.alterTable(TableName.AgentVaultSession, (t) => {
+      t.dropForeign(["mcpGatewayId"], SESSION_MCP_GATEWAY_FK);
+      t.dropColumn("mcpGatewayId");
+    });
+  }
 
   if (await knex.schema.hasColumn(TableName.AgentVaultSession, "source")) {
     // Postgres won't drop a column a view uses. The analytics view is rebuilt on boot.

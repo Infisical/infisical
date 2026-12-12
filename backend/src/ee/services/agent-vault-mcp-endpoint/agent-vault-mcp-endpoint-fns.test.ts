@@ -120,15 +120,17 @@ describe("status of an MCP session", () => {
 
 describe("refresh check", () => {
   const PROJECT_ID = "project-1";
+  const GATEWAY_ID = "p-1";
   const session = {
     id: "s-1",
     projectId: PROJECT_ID,
     userId: "user-1",
     source: "app",
     oauthTokenSessionId: "ts-1",
+    mcpGatewayId: GATEWAY_ID,
     revokedAt: null
   };
-  const match = { id: "p-1", projectId: PROJECT_ID, orgId: "org-1" };
+  const gateway = { id: GATEWAY_ID, projectId: PROJECT_ID, orgId: "org-1", publicUrl: "https://mcp.example.com" };
   const membershipDAL = (isMember: boolean) => {
     const isUserProjectMember = vi.fn(async () => isMember);
     return {
@@ -136,17 +138,17 @@ describe("refresh check", () => {
       dal: { transaction: async (cb: (tx: unknown) => unknown) => cb("primary-tx"), isUserProjectMember } as never
     };
   };
-  const provider = (found: unknown, matches: unknown[], isMember = true) => {
-    const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async () => matches);
+  const provider = (found: unknown, foundGateway: unknown, isMember = true) => {
+    const findLiveMcpGatewayById = vi.fn(async () => foundGateway);
     const findByOauthTokenSessionId = vi.fn(async () => found);
     const membership = membershipDAL(isMember);
     return {
-      findMcpGatewaysByPublicUrlInOrgs,
+      findLiveMcpGatewayById,
       findByOauthTokenSessionId,
       isUserProjectMember: membership.isUserProjectMember,
       provider: agentVaultMcpEndpointOauthResourceFactory({
         agentVaultSessionDAL: { findByOauthTokenSessionId } as never,
-        agentVaultProxyDAL: { findMcpGatewaysByPublicUrlInOrgs } as never,
+        agentVaultProxyDAL: { findLiveMcpGatewayById } as never,
         membershipDAL: membership.dal
       })
     };
@@ -158,37 +160,43 @@ describe("refresh check", () => {
     tokenSessionId: "ts-1"
   };
 
-  test("allows a live session whose project still has an MCP gateway at the URL, read from the primary in the token's org", async () => {
-    const built = provider(session, [match]);
+  test("allows a live session whose MCP gateway still serves the URL, read from the primary", async () => {
+    const built = provider(session, gateway);
     await expect(built.provider.checkRefresh(args)).resolves.toEqual({ refused: false });
     expect(built.findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
     expect(built.isUserProjectMember).toHaveBeenCalledWith({ projectId: PROJECT_ID, userId: "user-1" }, "primary-tx");
-    expect(built.findMcpGatewaysByPublicUrlInOrgs).toHaveBeenCalledWith({
-      orgIds: ["org-1"],
-      publicUrl: "https://mcp.example.com",
-      onPrimary: true
-    });
+    expect(built.findLiveMcpGatewayById).toHaveBeenCalledWith({ id: GATEWAY_ID, onPrimary: true });
   });
 
   test("refuses when the owner is no longer a member of the project, directly or through a group", async () => {
-    const { provider: p, findMcpGatewaysByPublicUrlInOrgs } = provider(session, [match], false);
+    const { provider: p, findLiveMcpGatewayById } = provider(session, gateway, false);
     await expect(p.checkRefresh(args)).resolves.toEqual({
       refused: true,
       reason: "You're no longer a member of this Agent Vault project, so this app was disconnected."
     });
-    expect(findMcpGatewaysByPublicUrlInOrgs).not.toHaveBeenCalled();
+    expect(findLiveMcpGatewayById).not.toHaveBeenCalled();
+  });
+
+  test("refuses a session with no MCP gateway without looking one up", async () => {
+    const { provider: p, findLiveMcpGatewayById } = provider({ ...session, mcpGatewayId: null }, gateway);
+    await expect(p.checkRefresh(args)).resolves.toEqual({
+      refused: true,
+      reason: "This app's MCP gateway was deleted or moved to another URL. Connect it again."
+    });
+    expect(findLiveMcpGatewayById).not.toHaveBeenCalled();
   });
 
   test.each([
-    ["no session", undefined, [match]],
-    ["a revoked session", { ...session, revokedAt: new Date() }, [match]],
-    ["a session whose sign-in was deleted", { ...session, oauthTokenSessionId: null }, [match]],
-    ["another user's session", { ...session, userId: "user-2" }, [match]],
-    ["the URL gone", session, []],
-    ["the URL now in another project", session, [{ ...match, projectId: "project-2" }]],
-    ["several MCP gateways at the URL", session, [match, { ...match, id: "p-2" }]]
-  ])("refuses %s", async (_, found, matches) => {
-    const { provider: p } = provider(found, matches as unknown[]);
+    ["no session", undefined, gateway],
+    ["a revoked session", { ...session, revokedAt: new Date() }, gateway],
+    ["a session whose sign-in was deleted", { ...session, oauthTokenSessionId: null }, gateway],
+    ["another user's session", { ...session, userId: "user-2" }, gateway],
+    ["a deleted MCP gateway", session, undefined],
+    ["an MCP gateway moved to another URL", session, { ...gateway, publicUrl: "https://other.example.com" }],
+    ["an MCP gateway in another project", session, { ...gateway, projectId: "project-2" }],
+    ["an MCP gateway in another org", session, { ...gateway, orgId: "org-2" }]
+  ])("refuses %s", async (_, found, foundGateway) => {
+    const { provider: p } = provider(found, foundGateway);
     await expect(p.checkRefresh(args)).resolves.toMatchObject({ refused: true });
   });
 
@@ -199,7 +207,7 @@ describe("refresh check", () => {
           throw new Error("timeout");
         }
       } as never,
-      agentVaultProxyDAL: { findMcpGatewaysByPublicUrlInOrgs: async () => [] } as never,
+      agentVaultProxyDAL: { findLiveMcpGatewayById: async () => undefined } as never,
       membershipDAL: membershipDAL(true).dal
     });
     await expect(p.checkRefresh(args)).rejects.toThrow("timeout");

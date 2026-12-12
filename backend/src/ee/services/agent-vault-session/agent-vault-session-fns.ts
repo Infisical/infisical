@@ -222,29 +222,12 @@ export const isSessionOwnedBy = (ctx: Pick<TActorContext, "principal">, session:
   (ctx.principal.type === ActorType.USER && session.userId === ctx.principal.id) ||
   (ctx.principal.type === ActorType.IDENTITY && session.identityId === ctx.principal.id);
 
-// Nothing deletes a sign-in whose refresh token ran out, so an MCP session whose app stopped refreshing, or never
-// exchanged its code after Allow, still has its link. Its sign-in's lastUsed moves on every refresh, so one unused
-// since before the org's refresh token lifetime (signInCutoff) can't be refreshed and reads as expired.
-export const isStaleOauthSession = (
-  session: Pick<TSessionOwnerColumns, "source" | "oauthTokenSessionId"> & { oauthSignInLastUsed?: Date | null },
-  signInCutoff?: Date
-) =>
-  Boolean(
-    signInCutoff &&
-    session.source === AgentVaultSessionSource.App &&
-    session.oauthTokenSessionId &&
-    session.oauthSignInLastUsed &&
-    session.oauthSignInLastUsed < signInCutoff
-  );
-
 export const deriveSessionStatus = (
-  session: { expiresAt: Date | null; revokedAt: Date | null; oauthSignInLastUsed?: Date | null } & TSessionOwnerColumns,
-  now = new Date(),
-  signInCutoff?: Date
+  session: { expiresAt: Date | null; revokedAt: Date | null } & TSessionOwnerColumns,
+  now = new Date()
 ): AgentVaultSessionStatus => {
   if (session.revokedAt || isOrphanedSession(session)) return AgentVaultSessionStatus.Revoked;
   if (session.expiresAt && session.expiresAt <= now) return AgentVaultSessionStatus.Expired;
-  if (isStaleOauthSession(session, signInCutoff)) return AgentVaultSessionStatus.Expired;
   return AgentVaultSessionStatus.Active;
 };
 

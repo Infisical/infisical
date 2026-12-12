@@ -53,6 +53,8 @@ const setup = ({
   const findForList = vi.fn(async () => ({ proxies: [storedGateway], totalCount: 1 }));
   const initAtCreate = vi.fn(async () => undefined);
   const deleteById = vi.fn(async () => current);
+  const findMcpGatewayForUpdate = vi.fn(async () => (isMissing ? undefined : current));
+  const revokeActiveByMcpGatewayId = vi.fn(async () => 3);
   const revokeAccess = vi.fn(async () => undefined);
   const service = agentVaultMcpGatewayServiceFactory({
     agentVaultProxyDAL: {
@@ -65,8 +67,10 @@ const setup = ({
       findForList,
       create,
       updateById,
-      deleteById
+      deleteById,
+      findMcpGatewayForUpdate
     } as never,
+    agentVaultSessionDAL: { revokeActiveByMcpGatewayId },
     projectPermissionService: {
       getProjectPermission: async () => ({ assert: () => undefined, can: () => canEdit }) as never
     },
@@ -97,6 +101,8 @@ const setup = ({
     updateById,
     initAtCreate,
     deleteById,
+    findMcpGatewayForUpdate,
+    revokeActiveByMcpGatewayId,
     revokeAccess
   };
 };
@@ -174,7 +180,7 @@ describe("creating an MCP gateway", () => {
 describe("changing an MCP gateway's public URL", () => {
   test("stores the canonical URL after checking it is free in the org, under the org's lock", async () => {
     const { update, tx, findMcpGatewaysByPublicUrlInOrgs, updateById } = setup();
-    const gateway = await update({ publicUrl: "https://NEW.example.com/" });
+    const { mcpGateway: gateway } = await update({ publicUrl: "https://NEW.example.com/" });
     expect(tx.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock(?)", [
       PgSqlLock.AgentVaultProxyPublicUrl(ORG_ID)
     ]);
@@ -195,22 +201,50 @@ describe("changing an MCP gateway's public URL", () => {
     await expect(update({ publicUrl: "https://new.example.com" })).rejects.toThrow(ConflictError);
   });
 
-  test("saving the same URL takes no uniqueness check", async () => {
-    const { update, findMcpGatewaysByPublicUrlInOrgs } = setup();
-    await update({ publicUrl: "https://mcp.example.com" });
-    expect(findMcpGatewaysByPublicUrlInOrgs).not.toHaveBeenCalled();
+  test("revokes the MCP gateway's app sessions in the same transaction, after the update, and counts them", async () => {
+    const { update, tx, updateById, revokeActiveByMcpGatewayId } = setup();
+    const { disconnectedAppSessionCount } = await update({ publicUrl: "https://new.example.com" });
+    expect(revokeActiveByMcpGatewayId).toHaveBeenCalledWith("gateway-1", expect.any(Date), tx);
+    expect(updateById.mock.invocationCallOrder[0]).toBeLessThan(revokeActiveByMcpGatewayId.mock.invocationCallOrder[0]);
+    expect(disconnectedAppSessionCount).toBe(3);
   });
 
-  test("a settings-only update takes no lock", async () => {
-    const { update, tx, updateById } = setup();
-    await update({ pollInterval: 30 });
+  test("saving the same URL takes no uniqueness check and disconnects nothing", async () => {
+    const { update, findMcpGatewaysByPublicUrlInOrgs, revokeActiveByMcpGatewayId } = setup();
+    const { disconnectedAppSessionCount } = await update({ publicUrl: "https://MCP.example.com/" });
+    expect(findMcpGatewaysByPublicUrlInOrgs).not.toHaveBeenCalled();
+    expect(revokeActiveByMcpGatewayId).not.toHaveBeenCalled();
+    expect(disconnectedAppSessionCount).toBeUndefined();
+  });
+
+  test("a settings-only update takes no lock and disconnects nothing", async () => {
+    const { update, tx, updateById, revokeActiveByMcpGatewayId } = setup();
+    const { disconnectedAppSessionCount } = await update({ pollInterval: 30, name: "renamed" });
     expect(tx.raw).not.toHaveBeenCalled();
     expect(updateById).toHaveBeenCalledWith("gateway-1", expect.objectContaining({ pollInterval: 30 }), undefined);
+    expect(revokeActiveByMcpGatewayId).not.toHaveBeenCalled();
+    expect(disconnectedAppSessionCount).toBeUndefined();
   });
 
   test("refuses a sub-organization's MCP gateway", async () => {
     const { update } = setup({ rootOrgId: "root-org" });
     await expect(update({ publicUrl: "https://new.example.com" })).rejects.toThrow("sub-organization");
+  });
+});
+
+describe("deleting an MCP gateway", () => {
+  test("locks it, revokes its app sessions and deletes it in one transaction, and counts them", async () => {
+    const { service, ctx, tx, findMcpGatewayForUpdate, revokeActiveByMcpGatewayId, deleteById } = setup();
+    const result = await service.deleteMcpGateway({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" });
+    expect(findMcpGatewayForUpdate).toHaveBeenCalledWith("gateway-1", tx);
+    expect(revokeActiveByMcpGatewayId).toHaveBeenCalledWith("gateway-1", expect.any(Date), tx);
+    expect(deleteById).toHaveBeenCalledWith("gateway-1", tx);
+    const [lock] = findMcpGatewayForUpdate.mock.invocationCallOrder;
+    const [revoke] = revokeActiveByMcpGatewayId.mock.invocationCallOrder;
+    const [remove] = deleteById.mock.invocationCallOrder;
+    expect(lock).toBeLessThan(revoke);
+    expect(revoke).toBeLessThan(remove);
+    expect(result).toEqual({ id: "gateway-1", name: "apps", disconnectedAppSessionCount: 3 });
   });
 });
 
@@ -240,13 +274,16 @@ describe("the MCP gateway routes only reach MCP gateways", () => {
   test.each(["deleteMcpGateway", "rotateMcpGatewayToken", "revokeMcpGatewayAccess"] as const)(
     "%s on a proxy's ID is a 404 that changes nothing",
     async (call) => {
-      const { service, ctx, updateById, deleteById, revokeAccess } = setup({ isMissing: true });
+      const { service, ctx, updateById, deleteById, revokeAccess, revokeActiveByMcpGatewayId } = setup({
+        isMissing: true
+      });
       await expect(service[call]({ projectId: PROJECT_ID, ctx, mcpGatewayId: "gateway-1" })).rejects.toThrow(
         NotFoundError
       );
       expect(updateById).not.toHaveBeenCalled();
       expect(deleteById).not.toHaveBeenCalled();
       expect(revokeAccess).not.toHaveBeenCalled();
+      expect(revokeActiveByMcpGatewayId).not.toHaveBeenCalled();
     }
   );
 

@@ -2033,6 +2033,7 @@ export const registerRoutes = async (
 
   const agentVaultMcpGatewayService = agentVaultMcpGatewayServiceFactory({
     agentVaultProxyDAL,
+    agentVaultSessionDAL,
     projectPermissionService,
     resourceAuthMethodService
   });

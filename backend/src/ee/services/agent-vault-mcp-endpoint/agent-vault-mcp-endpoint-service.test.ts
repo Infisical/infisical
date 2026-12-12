@@ -233,6 +233,7 @@ describe("authorization", () => {
         tokenHash: null,
         serviceScope: "all",
         oauthTokenSessionId: "ts-1",
+        mcpGatewayId: `proxy-${ORG_A}`,
         oauthClientId: CLAUDE,
         oauthClientName: "Claude",
         userId: "user-1",

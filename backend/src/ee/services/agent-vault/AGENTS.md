@@ -597,7 +597,8 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
 
 - **One sign-in is one MCP session**: an `agent_vault_sessions` row with `source = 'app'`, no `tokenHash`, the user as
   owner (never an identity or on-behalf-of; DB checks enforce it), `oauthClientId` and `oauthClientName` snapshotted, and
-  `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`). `recordSignIn`
+  `oauthTokenSessionId` pointing at core's `auth_token_sessions` row (`ON DELETE SET NULL`) and `mcpGatewayId` at the
+  gateway it signed in through (`ON DELETE SET NULL`). `recordSignIn`
   (`agent-vault-mcp-endpoint-service.ts`) inserts it in Agent Vault's own transaction after re-reading the gateway
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
@@ -613,9 +614,9 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
   services, so it never fails open.
 - **Resolve, credential-refresh and missing-scopes** take exactly one selector: `x-infisical-agent-session` or
   `x-infisical-agent-vault-access-token`. For the access token: the OAuth Server's `oauthResourceService.verifyResourceAccessToken` with the
-  calling gateway's org and `${publicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, in the
-  gateway's project (load-bearing: no gateway id is stored, and a URL can move to another project's gateway) and owned
-  by the token's user. The gateway's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
+  calling gateway's org and `${publicUrl}/mcp`; then the session found by `oauthTokenSessionId` must be `app`, signed in
+  through the calling gateway (`mcpGatewayId`, so a session with none is refused), in its project and owned by the
+  token's user. The gateway's own request is what passes the auth plugin, so `verifyResourceAccessToken` applies the org's sign-in
   policy to the token's user itself. Every refusal of the token is a plain 401 (`AuthenticationRefusedError`), never a 404, which the CLI reads as "service gone" on a
   refresh. A proxy-type caller gets the 403 `AgentVaultProxyTypeMismatch` instead. The other exception is Infisical Cloud's blocklist, which `$authorizeMcpSession` applies to the token's user right
   after that check (the blocklist is EE, so it can't live in the OAuth Server): a blocked user or org gets the 403 `AccountBlocked` or
@@ -626,12 +627,15 @@ don't run (Claude, ChatGPT, VS Code, Codex) sign in to through Infisical's OAuth
   `PgSqlLock.AgentVaultProxyPublicUrl(orgId)` with the check inside. Every lookup by URL (`findMcpGatewaysByPublicUrlInOrgs`)
   names its orgs: the approval page only the user's root orgs (a registered app only its own), refresh only the token's
   org. Never search URLs across orgs, and never name another org's gateway or project.
-- **Changing the URL, removing the owner from the project (directly and through every group), or deleting the gateway
-  or its project, reaps nothing**: tokens are bound to the URL and the project, not the gateway, so nothing accepts them
-  while no gateway in the project serves their URL, and the provider's `checkRefresh` refuses the next refresh, which
-  deletes the sign-in. A URL reused for a new gateway in the same project picks back up every app sign-in that hasn't
-  ended yet. Revoking the gateway's access keeps sessions, which work again after a rotation. URL lookups skip
-  deleted projects, which Agent Vault can't restore, so a deleted project's URL is free at once.
+- **Sign-ins are bound to the gateway they were made through**: deleting a gateway or changing its URL revokes its app
+  sessions (`revokeActiveByMcpGatewayId`) in the same transaction as the write, with the gateway's row locked first so
+  no sign-in through it lands in between, and records the count (`disconnectedAppSessionCount`) in the audit event. Only the rows
+  are revoked, never core's sign-ins one by one: resolve refuses them, and `checkRefresh` refuses the next refresh (no
+  live gateway by `mcpGatewayId`, or its org, project or URL differ), which deletes the sign-in. A URL reused for
+  another gateway picks nothing back up. Removing the owner from the project or deleting the project reaps nothing
+  either: resolve and `checkRefresh` refuse them. Rotating the gateway's token or revoking its access keeps sessions,
+  which work again after a rotation. URL lookups skip deleted projects, which Agent Vault can't restore, so a deleted
+  project's URL is free at once.
 - **Revoke** commits `revokeIfActive` first, so the revoke is always audited, then deletes core's sign-in
   (User Accounts' `sessionService.revokeSession`, outside the transaction, since its `SET NULL` would wait on the row lock). A failed delete is
   only logged: resolve refuses the revoked session and its next refresh is refused. A sign-in that had already ended is

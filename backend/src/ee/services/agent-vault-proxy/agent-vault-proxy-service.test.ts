@@ -1682,6 +1682,7 @@ describe("resolve at an MCP gateway", () => {
   const TOKEN_EXPIRES_AT = new Date(Date.now() + 3600_000);
   const SESSION_LAST_USED = new Date(Date.now() - 60_000);
   const mcpProxy = (overrides: { projectId?: string } = {}) => ({
+    id: "proxy-1",
     type: "mcp-gateway",
     projectId: PROJECT_ID,
     orgId: "org-1",
@@ -1693,6 +1694,7 @@ describe("resolve at an MCP gateway", () => {
   });
   const mcpSession = {
     source: "app",
+    mcpGatewayId: "proxy-1",
     oauthTokenSessionId: "token-session-1",
     oauthClientId: CLAUDE,
     oauthClientName: "Claude",
@@ -1799,6 +1801,20 @@ describe("resolve at an MCP gateway", () => {
       verifyResourceAccessToken: signedIn()
     });
     await expect(resolveWithToken(service)).rejects.toThrow(UnauthorizedError);
+  });
+
+  test.each([
+    ["another MCP gateway", "proxy-2"],
+    ["no MCP gateway, since it was deleted or the session predates the link", null]
+  ])("a session signed in through %s is a 401, even when the token checks out", async (_, mcpGatewayId) => {
+    const { service } = setup(async () => refreshed, undefined, [], {
+      proxy: mcpProxy(),
+      session: { ...mcpSession, mcpGatewayId },
+      verifyResourceAccessToken: signedIn()
+    });
+    await expect(resolveWithToken(service)).rejects.toThrow(
+      new UnauthorizedError({ message: "This sign-in can't be used at this MCP gateway. Sign in again." })
+    );
   });
 
   test("a session of another user is a 401", async () => {

@@ -102,6 +102,31 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     }
   };
 
+  // The MCP gateway an app session was signed in through, in a live project only, like the URL lookup above.
+  const findLiveMcpGatewayById = async (
+    { id, onPrimary = false }: { id: string; onPrimary?: boolean },
+    tx?: Knex
+  ): Promise<TAgentVaultMcpGatewayMatch | undefined> => {
+    try {
+      return (await (tx || (onPrimary ? db : db.replicaNode()))(TableName.AgentVaultProxy)
+        .join(TableName.Project, `${TableName.AgentVaultProxy}.projectId`, `${TableName.Project}.id`)
+        .where(`${TableName.AgentVaultProxy}.id`, id)
+        .where(`${TableName.AgentVaultProxy}.type`, AgentVaultProxyType.McpGateway)
+        .whereNull(`${TableName.Project}.softDeletedAt`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .first(
+          db.ref("id").withSchema(TableName.AgentVaultProxy),
+          db.ref("name").withSchema(TableName.AgentVaultProxy),
+          db.ref("projectId").withSchema(TableName.AgentVaultProxy),
+          db.ref("publicUrl").withSchema(TableName.AgentVaultProxy),
+          db.ref("name").withSchema(TableName.Project).as("projectName"),
+          db.ref("orgId").withSchema(TableName.Project)
+        )) as TAgentVaultMcpGatewayMatch | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault MCP gateway by id" });
+    }
+  };
+
   // The MCP gateway's public URL, locked against a change until the caller's transaction ends.
   const findMcpGatewayForShare = async (id: string, tx: Knex) => {
     try {
@@ -113,6 +138,21 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
         | undefined;
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock agent vault MCP gateway" });
+    }
+  };
+
+  // Locked before its app sessions are revoked, so no sign-in through it can be recorded until the caller's
+  // transaction ends.
+  const findMcpGatewayForUpdate = async (id: string, tx: Knex) => {
+    try {
+      return (await tx(TableName.AgentVaultProxy)
+        .where({ id, type: AgentVaultProxyType.McpGateway })
+        .forUpdate()
+        .first("id", "projectId", "publicUrl")) as
+        | Pick<TAgentVaultProxies, "id" | "projectId" | "publicUrl">
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Lock agent vault MCP gateway for update" });
     }
   };
 
@@ -256,7 +296,9 @@ export const agentVaultProxyDALFactory = (db: TDbClient) => {
     findByIdWithOrg,
     findByIdInProject,
     findMcpGatewaysByPublicUrlInOrgs,
+    findLiveMcpGatewayById,
     findMcpGatewayForShare,
+    findMcpGatewayForUpdate,
     findMemberRootOrgs,
     findForList,
     recordHeartbeat,

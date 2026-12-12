@@ -86,6 +86,8 @@ export interface AgentVaultMcpGatewayUpdateEvent {
     // As stored, the canonical spelling of what was sent.
     publicUrl?: string;
     pollInterval?: number;
+    // Only when the public URL changed, which disconnects every app connected through the MCP gateway.
+    disconnectedAppSessionCount?: number;
   };
 }
 
@@ -110,6 +112,8 @@ export interface AgentVaultMcpGatewayDeleteEvent {
   metadata: {
     mcpGatewayId: string;
     name: string;
+    // Apps connected through the MCP gateway, all disconnected by the delete.
+    disconnectedAppSessionCount: number;
   };
 }
 

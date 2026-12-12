@@ -14,7 +14,6 @@ import {
 import { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -177,46 +176,30 @@ export const agentVaultSessionServiceFactory = ({
     return { type: ctx.principal.type, id: ctx.principal.id };
   };
 
-  // An app's refresh token lives for the org's session length, or JWT_REFRESH_LIFETIME without one, the same rule as
-  // resolveTokenLifetimes in oauth-client-service.ts. Read per request, so a change to the org's session length shows at once.
-  const findSignInCutoff = async (projectId: string) => {
-    const org = await agentVaultSessionDAL.findOrgUserTokenExpiration(projectId);
-    return new Date(Date.now() - ms(org?.userTokenExpiration || getConfig().JWT_REFRESH_LIFETIME));
-  };
-
-  const toSessionView = (
-    {
-      userId,
-      identityId,
-      onBehalfOfUserId,
-      onBehalfOfUserName,
-      oauthTokenSessionId,
-      oauthClientId,
-      oauthClientName,
-      oauthSignInLastUsed,
-      ...session
-    }: TAgentVaultSessionListRow,
-    signInCutoff: Date
-  ) => ({
+  const toSessionView = ({
+    userId,
+    identityId,
+    onBehalfOfUserId,
+    onBehalfOfUserName,
+    oauthTokenSessionId,
+    oauthClientId,
+    oauthClientName,
+    ...session
+  }: TAgentVaultSessionListRow) => ({
     ...session,
     // The app an MCP session was signed in from. Null for a session minted with a token.
     client:
       session.source === AgentVaultSessionSource.App && oauthClientId
         ? toMcpAppView({ clientId: oauthClientId, clientName: oauthClientName ?? oauthClientId })
         : null,
-    status: deriveSessionStatus(
-      {
-        ...session,
-        userId,
-        identityId,
-        onBehalfOfUserId,
-        onBehalfOfUserName,
-        oauthTokenSessionId,
-        oauthSignInLastUsed
-      },
-      new Date(),
-      signInCutoff
-    )
+    status: deriveSessionStatus({
+      ...session,
+      userId,
+      identityId,
+      onBehalfOfUserId,
+      onBehalfOfUserName,
+      oauthTokenSessionId
+    })
   });
 
   // Rows written by one statement share a createdAt, so each gets its own, one millisecond apart, to keep the
@@ -1034,7 +1017,6 @@ export const agentVaultSessionServiceFactory = ({
     }
 
     const actor = scope === AgentVaultSessionScope.All ? undefined : requireSessionActor(ctx);
-    const signInCutoff = await findSignInCutoff(projectId);
     const { sessions, totalCount } = await agentVaultSessionDAL.findForList({
       projectId,
       actor,
@@ -1042,17 +1024,12 @@ export const agentVaultSessionServiceFactory = ({
       sources,
       search,
       metadataFilter,
-      signInCutoff,
       limit,
       offset
     });
 
     return {
-      sessions: await withServicesSkillsAndMetadata(
-        sessions.map((session) => toSessionView(session, signInCutoff)),
-        reachability,
-        permission
-      ),
+      sessions: await withServicesSkillsAndMetadata(sessions.map(toSessionView), reachability, permission),
       totalCount
     };
   };
@@ -1064,19 +1041,17 @@ export const agentVaultSessionServiceFactory = ({
     sessionId,
     reachesAnySession
   }: TGetSessionByIdDTO & { reachesAnySession: boolean }) => {
-    const signInCutoff = await findSignInCutoff(projectId);
     const {
       sessions: [session]
     } = await agentVaultSessionDAL.findForList({
       projectId,
       sessionId,
       actor: reachesAnySession ? undefined : requireSessionActor(ctx),
-      signInCutoff,
       limit: 1,
       offset: 0
     });
     if (!session) throw new NotFoundError({ message: `Session with ID '${sessionId}' not found` });
-    return { session, signInCutoff };
+    return session;
   };
 
   const getSessionById = async ({ projectId, ctx, sessionId }: TGetSessionByIdDTO) => {
@@ -1091,8 +1066,8 @@ export const agentVaultSessionServiceFactory = ({
       subject: ProjectPermissionSub.AgentVaultSessions
     });
 
-    const { session: row, signInCutoff } = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
-    const [session] = await withServicesSkillsAndMetadata([toSessionView(row, signInCutoff)], reachability, permission);
+    const row = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
+    const [session] = await withServicesSkillsAndMetadata([toSessionView(row)], reachability, permission);
     return { session };
   };
 
@@ -1107,13 +1082,13 @@ export const agentVaultSessionServiceFactory = ({
       subject: ProjectPermissionSub.AgentVaultSessions
     });
 
-    const { session, signInCutoff } = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
+    const session = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
 
     const metadata = (await findSessionMetadata([session.id])).get(session.id) ?? {};
 
     // revokedNow lets the caller audit a real revocation without auditing a repeat. Revoking twice stays a
     // 200 with the original revokedAt, so the second caller is not the one who revoked it.
-    if (session.revokedAt) return { session: { ...toSessionView(session, signInCutoff), metadata }, revokedNow: false };
+    if (session.revokedAt) return { session: { ...toSessionView(session), metadata }, revokedNow: false };
 
     // The timestamp comes from the written row: a read-back could land on a replica that has not seen it.
     const revoked = await agentVaultSessionDAL.transaction(async (tx) => {
@@ -1137,7 +1112,7 @@ export const agentVaultSessionServiceFactory = ({
 
     if (revoked) {
       return {
-        session: { ...toSessionView({ ...session, revokedAt: revoked.revokedAt ?? null }, signInCutoff), metadata },
+        session: { ...toSessionView({ ...session, revokedAt: revoked.revokedAt ?? null }), metadata },
         revokedNow: true
       };
     }
@@ -1158,8 +1133,7 @@ export const agentVaultSessionServiceFactory = ({
                 oauthTokenSessionId: current.oauthTokenSessionId ?? null,
                 onBehalfOf: session.onBehalfOf && { ...session.onBehalfOf, id: current.onBehalfOfUserId ?? null }
               }
-            : session,
-          signInCutoff
+            : session
         ),
         metadata
       },
@@ -1179,7 +1153,7 @@ export const agentVaultSessionServiceFactory = ({
       subject: ProjectPermissionSub.AgentVaultSessions
     });
 
-    const { session, signInCutoff } = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
+    const session = await findVisibleSession({ projectId, ctx, sessionId, reachesAnySession });
     // The visible session can come from a replica that lags, so the owner check, the previous label and the previous
     // metadata come from the write itself, which holds the session's row lock until the metadata is written too.
     type TEditResult = {
@@ -1217,11 +1191,7 @@ export const agentVaultSessionServiceFactory = ({
     const { previousLabel } = result.written;
     const currentLabel = label === undefined ? previousLabel : label;
     const [[view], llmUsageOf] = await Promise.all([
-      withSessionServicesAndSkills(
-        [toSessionView({ ...session, label: currentLabel }, signInCutoff)],
-        reachability,
-        permission
-      ),
+      withSessionServicesAndSkills([toSessionView({ ...session, label: currentLabel })], reachability, permission),
       findLlmUsage([session.id])
     ]);
     return {

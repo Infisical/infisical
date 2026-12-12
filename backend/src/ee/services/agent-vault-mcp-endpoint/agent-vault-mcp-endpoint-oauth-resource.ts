@@ -8,7 +8,7 @@ import { fromMcpResource } from "./agent-vault-mcp-endpoint-fns";
 
 type TAgentVaultMcpEndpointOauthResourceDep = {
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findByOauthTokenSessionId">;
-  agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findMcpGatewaysByPublicUrlInOrgs">;
+  agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findLiveMcpGatewayById">;
   membershipDAL: Pick<TMembershipDALFactory, "transaction" | "isUserProjectMember">;
 };
 
@@ -40,17 +40,23 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
       };
     }
 
-    // The URL is looked up in the token's org only. It must still name an MCP gateway in the session's own project: a
-    // token is bound to a URL, not to a gateway, so a URL moved to a gateway in another project mustn't carry the
-    // session there.
+    // A sign-in is bound to the MCP gateway it was made through and the URL it was made at. Deleting the gateway
+    // leaves no gateway id, and changing its URL revokes the session, so this refuses a session that slipped past
+    // either, and one created before sessions recorded their gateway.
     const publicUrl = fromMcpResource(resourceUrl);
-    const matches = publicUrl
-      ? await agentVaultProxyDAL.findMcpGatewaysByPublicUrlInOrgs({ orgIds: [orgId], publicUrl, onPrimary: true })
-      : [];
-    if (matches.length !== 1 || matches[0].projectId !== session.projectId) {
+    const gateway =
+      session.mcpGatewayId && publicUrl
+        ? await agentVaultProxyDAL.findLiveMcpGatewayById({ id: session.mcpGatewayId, onPrimary: true })
+        : undefined;
+    if (
+      !gateway ||
+      gateway.orgId !== orgId ||
+      gateway.projectId !== session.projectId ||
+      gateway.publicUrl !== publicUrl
+    ) {
       return {
         refused: true,
-        reason: "The MCP URL this app connected to no longer belongs to this Agent Vault project. Connect it again."
+        reason: "This app's MCP gateway was deleted or moved to another URL. Connect it again."
       };
     }
 

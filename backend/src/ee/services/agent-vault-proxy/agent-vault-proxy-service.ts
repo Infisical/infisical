@@ -1075,7 +1075,8 @@ export const agentVaultProxyServiceFactory = ({
 
   // At an MCP gateway the selector is the access token an app holds for it. Core checks the token (signature,
   // audience = the gateway's URL, org = the gateway's org, the sign-in and its user); this checks the session it belongs
-  // to is an MCP session in the gateway's project, owned by that user. Every refusal of the token is a plain 401, which
+  // to is an MCP session signed in through this gateway, in its project, owned by that user. A session whose gateway was
+  // deleted has no gateway id, so no gateway accepts it. Every refusal of the token is a plain 401, which
   // the gateway reads as "sign in again", except that a proxy-type caller gets the 403 AgentVaultProxyTypeMismatch.
   // Never decoded here.
   const $authorizeMcpSession = async ({
@@ -1128,6 +1129,7 @@ export const agentVaultProxyServiceFactory = ({
     if (
       !session ||
       session.source !== AgentVaultSessionSource.App ||
+      session.mcpGatewayId !== proxy.id ||
       session.projectId !== proxy.projectId ||
       !session.userId ||
       session.userId !== signIn.userId

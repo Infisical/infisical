@@ -187,7 +187,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
         actorContext(req),
         req.params.mcpGatewayId
       );
-      const mcpGateway = await server.services.agentVaultMcpGateway.updateMcpGateway({
+      const { mcpGateway, disconnectedAppSessionCount } = await server.services.agentVaultMcpGateway.updateMcpGateway({
         projectId,
         ctx: actorContext(req),
         mcpGatewayId: req.params.mcpGatewayId,
@@ -206,7 +206,8 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
             mcpGatewayId: mcpGateway.id,
             ...req.body,
             name: mcpGateway.name,
-            ...(req.body.publicUrl !== undefined && { publicUrl: mcpGateway.publicUrl })
+            ...(req.body.publicUrl !== undefined && { publicUrl: mcpGateway.publicUrl }),
+            ...(disconnectedAppSessionCount !== undefined && { disconnectedAppSessionCount })
           }
         }
       });
@@ -227,7 +228,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
     schema: {
       hide: false,
       operationId: "deleteAgentVaultMcpGateway",
-      description: "Delete an Agent Vault MCP gateway. Apps signed in at its URL are disconnected.",
+      description: "Delete an Agent Vault MCP gateway. Apps connected through it are disconnected.",
       tags: [ApiDocsTags.AgentVaultMcpGateways],
       params: McpGatewayIdParamsSchema,
       response: { 200: z.object({ mcpGateway: z.object({ id: z.string().uuid(), name: z.string() }) }) }
@@ -238,11 +239,12 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
         actorContext(req),
         req.params.mcpGatewayId
       );
-      const mcpGateway = await server.services.agentVaultMcpGateway.deleteMcpGateway({
-        projectId,
-        ctx: actorContext(req),
-        mcpGatewayId: req.params.mcpGatewayId
-      });
+      const { disconnectedAppSessionCount, ...mcpGateway } =
+        await server.services.agentVaultMcpGateway.deleteMcpGateway({
+          projectId,
+          ctx: actorContext(req),
+          mcpGatewayId: req.params.mcpGatewayId
+        });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -250,7 +252,7 @@ export const registerAgentVaultMcpGatewayRouter = async (server: FastifyZodProvi
         projectId,
         event: {
           type: EventType.AGENT_VAULT_MCP_GATEWAY_DELETE,
-          metadata: { mcpGatewayId: mcpGateway.id, name: mcpGateway.name }
+          metadata: { mcpGatewayId: mcpGateway.id, name: mcpGateway.name, disconnectedAppSessionCount }
         }
       });
 

@@ -576,7 +576,6 @@ describe("updateSession", () => {
     const tx = { marker: "tx" };
     const agentVaultSessionDAL = {
       transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
-      findOrgUserTokenExpiration: vi.fn().mockResolvedValue({ userTokenExpiration: "30d" }),
       findForList: vi.fn().mockResolvedValue({ sessions: [visibleSession], totalCount: 1 }),
       updateLabel: vi.fn().mockResolvedValue({ previousLabel: "old label", isUpdated: isEditable }),
       lockForEdit: vi.fn().mockResolvedValue({ previousLabel: "old label", isEditable })
@@ -1079,7 +1078,6 @@ describe("revokeSession, a session an app signed in to", () => {
         calls.push("commit");
         return result;
       }),
-      findOrgUserTokenExpiration: vi.fn().mockResolvedValue({ userTokenExpiration: "30d" }),
       findForList: vi.fn().mockResolvedValue({ sessions: [listed], totalCount: 1 }),
       findByIdOnPrimary: vi.fn(async () => ({ ...listed, oauthTokenSessionId: link })),
       revokeIfActive: vi.fn(async (_id: string, revokedAt: Date) => {

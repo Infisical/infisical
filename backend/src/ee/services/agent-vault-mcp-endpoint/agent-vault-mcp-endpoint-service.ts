@@ -354,6 +354,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
             expiresAt: null,
             encryptedSessionLogKey,
             oauthTokenSessionId: tokenSessionId,
+            mcpGatewayId: proxy.id,
             oauthClientId: clientId,
             oauthClientName: clientName,
             serviceScope: AgentVaultSessionServiceScope.All
