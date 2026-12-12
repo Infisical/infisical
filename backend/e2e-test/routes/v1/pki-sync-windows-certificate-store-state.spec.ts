@@ -200,11 +200,14 @@ describe("Windows Server Certificate Store PKI sync state decisions", async () =
       authToken
     });
 
+    const [certARow] = await testDb(TableName.Certificate).where({ id: certA }).select("orderId");
+    await testDb(TableName.Certificate).where({ id: certB }).update({ orderId: certARow.orderId });
     const sync = await createWindowsStoreSyncRow({
       projectId,
       connectionId,
       applicationId,
       certificateIds: [certA, certB],
+      filters: { certificateOrderIds: [certARow.orderId] },
       syncOptions: { canRemoveCertificates: true }
     });
 

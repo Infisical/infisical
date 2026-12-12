@@ -134,7 +134,7 @@ Infisical never deletes intermediate CA certificates, because other certificates
 
 ## Removing certificates
 
-If **Remove certificates from destination** is on (the default), Infisical deletes a certificate's copy from the store once this sync no longer holds it: after a renewal, a store change, revocation, expiration, or unlinking. If the option is off, the sync never deletes copies during a sync run, including old copies replaced by a renewal.
+If **Remove certificates from destination** is on (the default), Infisical deletes a certificate's copy from the store once this sync no longer holds it: after a renewal, a store change, revocation, expiration, or removal from the sync. If the option is off, the sync never deletes copies during a sync run, including old copies replaced by a renewal.
 
 Infisical deletes a copy only when all of these hold:
 
