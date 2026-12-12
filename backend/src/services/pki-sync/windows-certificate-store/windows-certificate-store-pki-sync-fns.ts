@@ -703,15 +703,20 @@ export const windowsCertificateStorePkiSyncFactory = ({
         sameServer = !mine || !theirs || mine === theirs;
       }
       if (sameServer) {
-        const recorded = new Set((record ? record.imported : copies).map((entry) => entry.thumbprint.toUpperCase()));
+        const holderStore =
+          (holder.destinationConfig as Partial<TWindowsCertificateStorePkiSyncConfig>)?.store ??
+          WindowsCertificateStoreName.My;
+        const recorded = new Set((record ? record.imported : copies).map(refKey));
         copies.forEach((copy) => {
           const thumbprint = copy.thumbprint.toUpperCase();
-          const linked = holder.links.some(
-            (link) =>
-              (copy.certificateId && link.certificateId === copy.certificateId) ||
-              link.externalIdentifier?.toUpperCase() === thumbprint
-          );
-          if (linked || recorded.has(thumbprint)) held.add(refKey(copy));
+          const linked =
+            holderStore === copy.store &&
+            holder.links.some(
+              (link) =>
+                (copy.certificateId && link.certificateId === copy.certificateId) ||
+                link.externalIdentifier?.toUpperCase() === thumbprint
+            );
+          if (linked || recorded.has(refKey(copy))) held.add(refKey(copy));
         });
       }
     }
@@ -805,6 +810,7 @@ export const windowsCertificateStorePkiSyncFactory = ({
       entries.map(([, data]) => data.certificateId).filter((id): id is string => typeof id === "string")
     );
     const { state, records } = await loadDestinationState(pkiSync);
+    let lastSavedState = state;
     const keepCopiesReplacedBy = (certificateId: unknown) =>
       keptForFailedInstall({
         certificateId: typeof certificateId === "string" ? certificateId : undefined,
@@ -904,6 +910,17 @@ export const windowsCertificateStorePkiSyncFactory = ({
           pfx,
           password: pfxPassword.bytes
         });
+        if (presentBefore === false) {
+          const nextServer = reportedServer ?? lastSavedState.server;
+          const baseImported =
+            lastSavedState.server && nextServer && lastSavedState.server !== nextServer ? [] : lastSavedState.imported;
+          const planned: TWindowsCertificateStoreDestinationState = {
+            server: nextServer,
+            imported: uniqueInstalled([{ thumbprint, store, certificateId }, ...baseImported])
+          };
+          await saveDestinationState(pkiSync, planned, lastSavedState);
+          lastSavedState = planned;
+        }
         installSent = true;
         const result = await runStoreScript(buildStoreInstallScript(installInput), target, gatewayDeps);
         installedCopies.push({ entry: { thumbprint, store, certificateId }, imported: result.imported, presentBefore });

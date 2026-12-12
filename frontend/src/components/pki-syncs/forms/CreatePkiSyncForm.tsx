@@ -186,7 +186,7 @@ const getFormTabs = (
     baseTabs.push({
       name: "IIS Bindings",
       key: "iisBindings",
-      fields: ["syncOptions"] as FieldPath<TPkiSyncForm>[],
+      fields: ["syncOptions.iisBindings"] as FieldPath<TPkiSyncForm>[],
       isOptional: true
     });
   }
@@ -375,7 +375,6 @@ export const CreatePkiSyncForm = ({
 
   // A field from an earlier step can fail only when the whole form is checked, so show that step.
   const onInvalid = (errors: FieldErrors<TPkiSyncForm>) => {
-    const errorKeys = Object.keys(errors);
     const stepIndex = FORM_TABS.findIndex((tab) =>
       tab.fields.some((field) => errorKeys.includes(String(field).split(".")[0]))
     );
