@@ -997,6 +997,11 @@ in `smtp_oauth_refresh_tokens`. A second caller would spend the stored token and
 
 Do not hand such a URL to a vendor SDK that makes its own requests; it follows redirects and resolves the host again, so call the API through `safeRequest`. To prove a client is pinned, use `src/lib/validator/dns-rebinding.test-utils.ts`, whose DNS answers differently at validation and at connect.
 
+**Responses to `request` and `safeRequest` are capped by default** at `DEFAULT_MAX_RESPONSE_BYTES` (`src/lib/config/request.ts`), counted after decompression.
+- Raise `maxContentLength` per call, with a comment saying why; `maxContentLength: -1` only for a long-lived stream the caller bounds itself.
+- Never build a raw `axios.create` for a user URL; it does not get the cap.
+- Match a cap breach with `isResponseTooLargeError`, not the error text.
+
 ### Certificate soft delete
 
 **Before changing certificate deletion, the expiry cleanup job, renewal or certificate syncs, read
