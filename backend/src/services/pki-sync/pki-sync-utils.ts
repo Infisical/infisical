@@ -20,7 +20,7 @@ import {
   describePkiSyncApplication,
   TPkiSyncReconcileTarget
 } from "./pki-sync-filter-reconcile-fns";
-import { assertPkiSyncCanHoldCertificateCount } from "./pki-sync-fns";
+import { assertPkiSyncCanHoldCertificateCount, countLivePkiSyncCertificates } from "./pki-sync-fns";
 import {
   TPkiSyncFilters,
   TQueuePkiSyncRemoveCertificatesByIdDTO,
@@ -417,11 +417,8 @@ const $reconcileCertificateAgainstSync = async (
 
   if (isLinked) return;
 
-  const liveCertificates = await dependencies.certificateDAL.findActiveCertificatesByIds(
-    existingCertificateIds,
-    dependencies.certificateDAL.primaryNode()
-  );
-  const prospectiveCount = liveCertificates.length + 1;
+  const prospectiveCount =
+    (await countLivePkiSyncCertificates(existingCertificateIds, dependencies.certificateDAL)) + 1;
   try {
     assertPkiSyncCanHoldCertificateCount(
       pkiSync.destination as PkiSync,

@@ -58,12 +58,13 @@ import {
 } from "./pki-sync-filter-reconcile-fns";
 import {
   assertFiltersCannotExceedCertificateCap,
-  assertPkiSyncCertificateCapsAllowCount,
+  assertPkiSyncLinkedCertificatesFitCaps,
   assertPkiSyncLicense,
   getPkiSyncProviderCapabilities,
   getPkiSyncUnlinkAssertion,
   listPkiSyncOptions,
-  resolvePkiSyncDestinationConfigUpdate
+  resolvePkiSyncDestinationConfigUpdate,
+  resolvePkiSyncOptionsUpdate
 } from "./pki-sync-fns";
 import {
   applyHealthCheckCommandUpdate,
@@ -95,6 +96,7 @@ import {
   TListPkiSyncsByProjectId,
   TPkiSync,
   TPkiSyncCertificate,
+  TPkiSyncCertificateKeyDeps,
   TPkiSyncCertificateOrder,
   TPkiSyncCertificateRef,
   TPkiSyncFilterPreview,
@@ -129,8 +131,11 @@ type TPkiSyncServiceFactoryDep = {
     | "countCertificatesMatchingSyncFilters"
     | "findReadableCertificateIds"
     | "findLatestCertificatesByOrderIds"
+    | "findActiveCertificatesByIds"
     | "primaryNode"
   >;
+  certificateSecretDAL: TPkiSyncCertificateKeyDeps["certificateSecretDAL"];
+  kmsKeyService: TPkiSyncCertificateKeyDeps["kmsKeyService"];
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findByApplicationId">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
@@ -189,6 +194,8 @@ export const pkiSyncServiceFactory = ({
   licenseService,
   keyStore,
   kmsDataKeyService,
+  certificateSecretDAL,
+  kmsKeyService,
   pkiSyncQueue,
   pkiSyncHealthCheckQueue,
   auditLogService
@@ -634,7 +641,13 @@ export const pkiSyncServiceFactory = ({
   ): Promise<{ linked: TPkiSyncCertificateRef[]; unlinked: TPkiSyncCertificateRef[] }> => {
     const diff = await computePkiSyncCertificateDiff(pkiSync, filters, { certificateDAL, certificateSyncDAL });
     assertPkiSyncCanHoldMatchedCertificates(pkiSync, diff.matched.length);
-    await assertPkiSyncUnlinkAllowed(pkiSync, diff, certificateSyncDAL, opts.removalOptions);
+    await assertPkiSyncUnlinkAllowed(
+      pkiSync,
+      diff,
+      certificateSyncDAL,
+      { certificateDAL, certificateSecretDAL, kmsDataKeyService, kmsKeyService },
+      opts.removalOptions
+    );
     return applyPkiSyncCertificateDiff(
       pkiSync,
       diff,
@@ -823,7 +836,7 @@ export const pkiSyncServiceFactory = ({
     }: Omit<TUpdatePkiSyncDTO, "projectId">,
     actor: TActorContext
   ): Promise<TPkiSync> => {
-    const pkiSync = await pkiSyncDAL.findById(id);
+    const pkiSync = await pkiSyncDAL.findById(id, pkiSyncDAL.primaryNode());
     if (!pkiSync) throw new NotFoundError({ message: "PKI sync not found" });
     if (applicationId && pkiSync.applicationId !== applicationId) {
       throw new NotFoundError({
@@ -948,7 +961,13 @@ export const pkiSyncServiceFactory = ({
       }
 
       resolvedSyncOptions = applyHealthCheckCommandUpdate(
-        applyPostSyncCommandUpdate({ ...providerCapabilities, ...syncOptions }, storedSyncOptions?.postSyncCommand),
+        applyPostSyncCommandUpdate(
+          {
+            ...providerCapabilities,
+            ...resolvePkiSyncOptionsUpdate(pkiSync.destination as PkiSync, storedSyncOptions ?? {}, syncOptions)
+          },
+          storedSyncOptions?.postSyncCommand
+        ),
         storedSyncOptions?.healthCheckCommand
       );
       $assertExportOptionsAllowed(resolvedSyncOptions);
@@ -981,12 +1000,14 @@ export const pkiSyncServiceFactory = ({
     });
 
     if (syncOptions || destinationConfig) {
-      const existingCount = (await certificateSyncDAL.findByPkiSyncId(id)).length;
-      assertPkiSyncCertificateCapsAllowCount(
-        pkiSync.destination,
-        effectiveSyncOptions,
-        effectiveDestinationConfig,
-        existingCount
+      await assertPkiSyncLinkedCertificatesFitCaps(
+        {
+          id,
+          destination: pkiSync.destination,
+          syncOptions: effectiveSyncOptions,
+          destinationConfig: effectiveDestinationConfig
+        },
+        { certificateSyncDAL, certificateDAL }
       );
       assertFiltersCannotExceedCertificateCap(
         pkiSync.destination,

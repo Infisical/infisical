@@ -3,10 +3,19 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 
+import { WINDOWS_CERTIFICATE_STORE_LABELS } from "@app/helpers/pkiSyncs";
+import { WindowsCertificateStoreName } from "@app/hooks/api/pkiSyncs/enums";
 import { F5BigIpProfileType } from "@app/hooks/api/pkiSyncs/types/f5-big-ip-sync";
 
 import { PkiSyncConnectionField } from "../connection-field";
-import { SwitchField, TextField, useDraftField, useDraftValue, usePkiSyncDraft } from "../fields";
+import {
+  SelectField,
+  SwitchField,
+  TextField,
+  useDraftField,
+  useDraftValue,
+  usePkiSyncDraft
+} from "../fields";
 
 export function AzureKeyVaultFields() {
   const { setValue } = usePkiSyncDraft();
@@ -70,6 +79,26 @@ export function DestinationPathFields({
         help={help}
         placeholder={placeholder}
         mono
+      />
+    </Stack>
+  );
+}
+
+const CERTIFICATE_STORE_OPTIONS = Object.values(WindowsCertificateStoreName).map((store) => ({
+  value: store,
+  label: WINDOWS_CERTIFICATE_STORE_LABELS[store]
+}));
+
+export function WindowsCertificateStoreFields() {
+  return (
+    <Stack gap={16}>
+      <PkiSyncConnectionField />
+      <SelectField
+        name="destinationConfig.store"
+        label="Certificate store"
+        help="IIS can serve a site's certificate from either store. Web Hosting is the store IIS provides for site certificates, built to hold many of them. Personal is the default because other Windows services also read certificates from it. The sync imports the certificate and its private key into the Local Machine store you select."
+        description="The connection's account must be a local administrator to change IIS bindings and add certificates to the certificate store."
+        options={CERTIFICATE_STORE_OPTIONS}
       />
     </Stack>
   );

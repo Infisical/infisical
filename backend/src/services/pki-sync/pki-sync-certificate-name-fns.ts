@@ -48,7 +48,8 @@ const NAME_VALUE_DISALLOWED_CHARS: Partial<Record<PkiSync, RE2>> = {
   [PkiSync.F5BigIp]: new RE2("[^a-zA-Z0-9._-]", "g"),
   [PkiSync.KempLoadMaster]: new RE2("[^a-zA-Z0-9._-]", "g"),
   [PkiSync.LinuxServer]: new RE2("[^a-zA-Z0-9._-]", "g"),
-  [PkiSync.WindowsServer]: new RE2("[^a-zA-Z0-9._-]", "g")
+  [PkiSync.WindowsServer]: new RE2("[^a-zA-Z0-9._-]", "g"),
+  [PkiSync.WindowsCertificateStore]: new RE2("[^a-zA-Z0-9._-]", "g")
 };
 
 export const sanitizeCertificateNameValue = (value: string, destination?: PkiSync): string => {

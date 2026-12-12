@@ -35,6 +35,8 @@ import { CertStatus } from "@app/hooks/api";
 import { PkiSync, usePkiSyncOption } from "@app/hooks/api/pkiSyncs";
 import { useListWorkspaceCertificates } from "@app/hooks/api/projects";
 
+import { getPkiSyncAllowedKeyAlgorithms } from "./forms/pki-sync-filter-fns";
+
 type Props = {
   isOpen: boolean;
   onClose: () => void;
@@ -83,6 +85,8 @@ export const CertificateManagementModal = ({
     };
   }, [searchTerm]);
 
+  const allowedKeyAlgorithms = getPkiSyncAllowedKeyAlgorithms(destination);
+
   const { data } = useListWorkspaceCertificates({
     projectId: currentProject?.id || "",
     offset: (currentPage - 1) * pageSize,
@@ -90,7 +94,8 @@ export const CertificateManagementModal = ({
     commonName: debouncedSearchTerm || undefined,
     friendlyName: debouncedSearchTerm || undefined,
     forPkiSync: true,
-    applicationId: scopedApplicationId
+    applicationId: scopedApplicationId,
+    keyAlgorithm: allowedKeyAlgorithms
   });
 
   const allCertificates = data?.certificates || [];

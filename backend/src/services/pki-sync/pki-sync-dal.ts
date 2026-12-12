@@ -284,6 +284,87 @@ export const pkiSyncDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findByDestinationAndOrgId = async (destination: PkiSync, orgId: string, tx?: Knex) => {
+    try {
+      const pkiSyncs = await basePkiSyncQuery({ filter: { destination }, db, tx }).where(
+        `${TableName.AppConnection}.orgId`,
+        orgId
+      );
+      return pkiSyncs.map(expandPkiSync);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find By Destination And Org ID - PKI Sync" });
+    }
+  };
+
+  // Windows Server Certificate Store syncs in an organization, other than one, that link one of these certificates, whose linked row
+  // carries one of these thumbprints (a renewal not synced yet), or whose record names one of these thumbprints. Each
+  // comes with the linked rows that matched.
+  const findWindowsCertificateStoreSyncsHoldingCertificates = async (
+    {
+      orgId,
+      excludePkiSyncId,
+      certificateIds,
+      thumbprints
+    }: { orgId: string; excludePkiSyncId: string; certificateIds: string[]; thumbprints: string[] },
+    tx?: Knex
+  ) => {
+    try {
+      if (certificateIds.length === 0 && thumbprints.length === 0) return [];
+      const links = (await (tx || db.replicaNode())(TableName.CertificateSync)
+        .join(TableName.PkiSync, `${TableName.PkiSync}.id`, `${TableName.CertificateSync}.pkiSyncId`)
+        .join(TableName.AppConnection, `${TableName.AppConnection}.id`, `${TableName.PkiSync}.connectionId`)
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .where(`${TableName.PkiSync}.destination`, PkiSync.WindowsCertificateStore)
+        .whereNot(`${TableName.PkiSync}.id`, excludePkiSyncId)
+        .where((qb) => {
+          void qb
+            .whereIn(`${TableName.CertificateSync}.certificateId`, certificateIds)
+            .orWhereIn(`${TableName.CertificateSync}.externalIdentifier`, thumbprints);
+        })
+        .select(
+          `${TableName.CertificateSync}.pkiSyncId`,
+          `${TableName.CertificateSync}.certificateId`,
+          `${TableName.CertificateSync}.externalIdentifier`
+        )) as Array<{ pkiSyncId: string; certificateId: string; externalIdentifier: string | null }>;
+      const linkingSyncIds = [...new Set(links.map((link) => link.pkiSyncId))];
+      const syncs = await basePkiSyncQuery({ filter: { destination: PkiSync.WindowsCertificateStore }, db, tx })
+        .where(`${TableName.AppConnection}.orgId`, orgId)
+        .whereNot(`${TableName.PkiSync}.id`, excludePkiSyncId)
+        .where((qb) => {
+          void qb.whereIn(`${TableName.PkiSync}.id`, linkingSyncIds);
+          if (thumbprints.length > 0) {
+            void qb.orWhereRaw(`??->'imported' @> ANY(?::jsonb[])`, [
+              `${TableName.PkiSync}.destinationState`,
+              thumbprints.map((thumbprint) => JSON.stringify([{ thumbprint }]))
+            ]);
+          }
+        });
+      return syncs.map(expandPkiSync).map((sync) => ({
+        ...sync,
+        links: links.filter((link) => link.pkiSyncId === sync.id)
+      }));
+    } catch (error) {
+      throw new DatabaseError({
+        error,
+        name: "Find Windows Server Certificate Store syncs holding certificates - PKI Sync"
+      });
+    }
+  };
+
+  // Reads the sync's destinationState with its row locked and writes what update returns, in one transaction, so a run
+  // that saves while another is saving reads what the other wrote.
+  const updateDestinationState = async (id: string, update: (stored: unknown) => unknown) =>
+    pkiSyncOrm.transaction(async (tx) => {
+      const row = (await tx(TableName.PkiSync).where({ id }).forUpdate().first("destinationState")) as
+        | { destinationState: unknown }
+        | undefined;
+      const next = update(row?.destinationState);
+      await tx(TableName.PkiSync)
+        .where({ id })
+        .update({ destinationState: JSON.stringify(next) });
+      return next;
+    });
+
   const create = async (data: Parameters<(typeof pkiSyncOrm)["create"]>[0]) => {
     const pkiSync = (await pkiSyncOrm.transaction(async (tx) => {
       const sync = await pkiSyncOrm.create(data, tx);
@@ -457,6 +538,9 @@ export const pkiSyncDALFactory = (db: TDbClient) => {
     findById,
     findOne,
     find,
+    findByDestinationAndOrgId,
+    findWindowsCertificateStoreSyncsHoldingCertificates,
+    updateDestinationState,
     create,
     updateById,
     findFilteredSyncIds,

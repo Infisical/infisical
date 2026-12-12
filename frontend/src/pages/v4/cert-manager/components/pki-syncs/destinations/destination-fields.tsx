@@ -17,7 +17,8 @@ import {
   ChefFields,
   DestinationPathFields,
   F5BigIpFields,
-  NetScalerFields
+  NetScalerFields,
+  WindowsCertificateStoreFields
 } from "./simple";
 
 export function PkiSyncDestinationFields({ isUpdate }: { isUpdate?: boolean }) {
@@ -68,6 +69,8 @@ export function PkiSyncDestinationFields({ isUpdate }: { isUpdate?: boolean }) {
           placeholder="C:\certs"
         />
       );
+    case PkiSync.WindowsCertificateStore:
+      return <WindowsCertificateStoreFields />;
     case PkiSync.NutanixPrismCentral:
       return <NutanixPrismCentralFields />;
     default:

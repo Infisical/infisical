@@ -21,6 +21,7 @@ export type { PkiSyncErrors, PkiSyncFieldName } from "./draft-values";
 
 type PkiSyncDraft = {
   values: TPkiSyncForm;
+  saved: TPkiSyncForm;
   errors: PkiSyncErrors;
   setValue: (name: PkiSyncFieldName, value: unknown) => void;
 };
@@ -28,7 +29,8 @@ type PkiSyncDraft = {
 const PkiSyncDraftContext = createContext<PkiSyncDraft | null>(null);
 
 export const usePkiSyncDraftState = (initial: () => TPkiSyncForm) => {
-  const [values, setValues] = useState(initial);
+  const [saved] = useState(initial);
+  const [values, setValues] = useState(saved);
   const [errors, setErrors] = useState<PkiSyncErrors>({});
   const setValue = useCallback((name: PkiSyncFieldName, value: unknown) => {
     setValues((current) =>
@@ -39,8 +41,8 @@ export const usePkiSyncDraftState = (initial: () => TPkiSyncForm) => {
     setErrors((current) => withoutErrorsAt(current, name));
   }, []);
   const draft = useMemo<PkiSyncDraft>(
-    () => ({ values, errors, setValue }),
-    [values, errors, setValue]
+    () => ({ values, saved, errors, setValue }),
+    [values, saved, errors, setValue]
   );
   return { draft, values, setValues, errors, setErrors };
 };

@@ -1,6 +1,8 @@
 import {
+  IIS_BINDINGS_STEP_HELP,
   isPaloAltoNetworksPkiSync,
-  PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE
+  PALO_ALTO_NETWORKS_PRIVATE_KEY_NOTE,
+  WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP
 } from "@app/helpers/pkiSyncs";
 import { PkiSync } from "@app/hooks/api/pkiSyncs/enums";
 
@@ -8,6 +10,7 @@ export type PkiSyncStepKey =
   | "destination"
   | "targetHost"
   | "options"
+  | "iisBindings"
   | "mappings"
   | "hostCommands"
   | "details"
@@ -35,11 +38,12 @@ const ABOUT: Record<Exclude<PkiSyncStepKey, "certificates">, string[]> = {
   options: [
     "Choose how certificates are written, such as whether stale certificates are removed and whether the root CA is included. With auto-sync on, changes sync as soon as they happen."
   ],
+  iisBindings: IIS_BINDINGS_STEP_HELP.rightDescription.split("\n\n"),
   mappings: ["Map the certificate, private key and chain to the field names the destination uses."],
   details: ["Name the sync so your team can find it later. The description is optional."],
   hostCommands: [
     "The health check runs first. If the host isn't ready, the sync stops and no certificate is delivered.",
-    "The post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It runs only when the sync delivers a file. If either command fails, the sync is marked failed."
+    "The post-sync command runs after the certificates are written, so a service can reload and pick up the new one. It runs only when the sync delivers a certificate. If either command fails, the sync is marked failed."
   ],
   review: [
     "Check the configuration, then create the sync. You can change any setting later from the sync's details."
@@ -50,6 +54,8 @@ export const pkiSyncAbout = (
   key: PkiSyncStepKey,
   { destination, mode }: { destination: PkiSync; mode: "create" | "edit" }
 ): string[] => {
+  if (key === "options" && destination === PkiSync.WindowsCertificateStore)
+    return [WINDOWS_CERTIFICATE_STORE_SYNC_OPTIONS_HELP];
   if (key !== "certificates") return ABOUT[key];
   const lede =
     mode === "create"
@@ -71,6 +77,9 @@ export const pkiSyncEditAbout = (
 export const hasFieldMappings = (destination: PkiSync) =>
   destination === PkiSync.Chef || destination === PkiSync.AwsSecretsManager;
 
+export const hasIisBindings = (destination: PkiSync) =>
+  destination === PkiSync.WindowsCertificateStore;
+
 export const pkiSyncSteps = ({
   destination,
   canRunHostCommands,
@@ -90,12 +99,15 @@ export const pkiSyncSteps = ({
     step("destination", "Destination", ["connection", "destinationConfig"]),
     ...(needsTargetHost ? [step("targetHost", "Target host", ["destinationConfig"])] : []),
     step("options", "Sync options", ["syncOptions", "credentials", "isAutoSyncEnabled"]),
+    ...(hasIisBindings(destination)
+      ? [step("iisBindings", "IIS bindings (optional)", ["syncOptions.iisBindings"])]
+      : []),
     ...(hasFieldMappings(destination) ? [step("mappings", "Field mappings", ["syncOptions"])] : []),
     step("details", "Details", ["name", "description"]),
     step("certificates", "Certificates", ["filters"]),
     ...(canRunHostCommands
       ? [
-          step("hostCommands", "Commands", [
+          step("hostCommands", "Commands (optional)", [
             "syncOptions.healthCheckCommand",
             "syncOptions.postSyncCommand"
           ])

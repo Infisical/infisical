@@ -66,6 +66,10 @@ import {
   PaloAltoNetworksSslTlsProfileDestinationSchemas
 } from "./palo-alto-networks-pki-sync-destination-schema";
 import {
+  UpdateWindowsCertificateStorePkiSyncDestinationSchema,
+  WindowsCertificateStorePkiSyncDestinationSchema
+} from "./windows-certificate-store-pki-sync-destination-schema";
+import {
   UpdateWindowsServerPkiSyncDestinationSchema,
   WindowsServerPkiSyncDestinationSchema
 } from "./windows-server-pki-sync-destination-schema";
@@ -86,6 +90,7 @@ const PkiSyncUnionSchema = z.discriminatedUnion("destination", [
   ImpervaPkiSyncDestinationSchema,
   LinuxServerPkiSyncDestinationSchema,
   WindowsServerPkiSyncDestinationSchema,
+  WindowsCertificateStorePkiSyncDestinationSchema,
   NutanixPrismCentralPkiSyncDestinationSchema
 ]);
 
@@ -105,6 +110,7 @@ const UpdatePkiSyncUnionSchema = z.discriminatedUnion("destination", [
   UpdateImpervaPkiSyncDestinationSchema,
   UpdateLinuxServerPkiSyncDestinationSchema,
   UpdateWindowsServerPkiSyncDestinationSchema,
+  UpdateWindowsCertificateStorePkiSyncDestinationSchema,
   UpdateNutanixPrismCentralPkiSyncDestinationSchema
 ]);
 

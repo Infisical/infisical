@@ -232,18 +232,26 @@ const PKCS12_ITERATION_COUNT = 2048;
 // Remove-Item -DeleteKey with "Keyset does not exist".
 const PKCS12_SALT_BYTES = 8;
 
+export enum Pkcs12KeyEncryption {
+  Aes256 = "aes256",
+  // pbeWithSHAAnd3-KeyTripleDES-CBC: Windows Server 2016 and earlier can't import a key encrypted with AES.
+  TripleDes = "3des"
+}
+
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
   privateKey,
   password,
-  alias
+  alias,
+  keyEncryption = Pkcs12KeyEncryption.Aes256
 }: {
   certificate: string;
   certificateChain: string;
   privateKey: string;
   password: string;
   alias: string;
+  keyEncryption?: Pkcs12KeyEncryption;
 }): Promise<Buffer> => {
   try {
     if (!password || password.trim() === "") {
@@ -305,7 +313,7 @@ export const generatePkcs12FromCertificate = async ({
     const encryptedKeyInfo = forge.pki.encryptPrivateKeyInfo(
       forge.asn1.fromDer(keyObject.export({ format: "der", type: "pkcs8" }).toString("binary")),
       password,
-      { algorithm: "aes256", saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
+      { algorithm: keyEncryption, saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
     );
     const shroudedKey = pkijs.PKCS8ShroudedKeyBag.fromBER(
       toArrayBuffer(Buffer.from(forge.asn1.toDer(encryptedKeyInfo).getBytes(), "binary"))
