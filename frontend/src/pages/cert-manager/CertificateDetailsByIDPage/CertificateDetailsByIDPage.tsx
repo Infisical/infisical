@@ -575,7 +575,8 @@ const Page = () => {
                         onClick={() =>
                           handlePopUpOpen("managePkiSyncs", {
                             certificateId: certificate.id,
-                            commonName: displayName
+                            commonName: displayName,
+                            keyAlgorithm: certificate.keyAlgorithm
                           })
                         }
                       >

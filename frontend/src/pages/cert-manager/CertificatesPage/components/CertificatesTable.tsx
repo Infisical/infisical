@@ -152,6 +152,7 @@ type Props = {
       isRevocationApprovalRequired?: boolean;
       isDeletionApprovalRequired?: boolean;
       applicationId?: string | null;
+      keyAlgorithm?: string | null;
     }
   ) => void;
   externalFilter?: {
@@ -1409,7 +1410,8 @@ export const CertificatesTable = ({
                                         e.stopPropagation();
                                         handlePopUpOpen("managePkiSyncs", {
                                           certificateId: certificate.id,
-                                          commonName: certificate.commonName
+                                          commonName: certificate.commonName,
+                                          keyAlgorithm: certificate.keyAlgorithm
                                         });
                                       }}
                                     >

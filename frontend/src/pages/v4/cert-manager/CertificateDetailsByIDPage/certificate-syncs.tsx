@@ -19,7 +19,8 @@ import { Pagination } from "@infisical/cipher/ui/pagination";
 
 import {
   hasAnyFilter,
-  isCertificateOrderTheOnlyFilter
+  isCertificateOrderTheOnlyFilter,
+  isKeyAlgorithmAllowedForPkiSync
 } from "@app/components/pki-syncs/forms/pki-sync-filter-fns";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
@@ -35,32 +36,19 @@ import styles from "../components/pki-syncs/certificates/dialogs.module.css";
 
 const PER_PAGE = 10;
 
-const syncUnavailableReason = (sync: TPkiSync) => {
+const syncUnavailableReason = (
+  sync: TPkiSync,
+  keyAlgorithm?: string | null,
+  isAttached?: boolean
+) => {
   if (!sync.applicationId) return "Not attached to an application";
   if (!hasAnyFilter(sync.filters)) return "No filters set";
   if (!isCertificateOrderTheOnlyFilter(sync.filters))
     return "Selects certificates by profile or metadata";
+  if (!isAttached && !isKeyAlgorithmAllowedForPkiSync(sync.destination, keyAlgorithm))
+    return "Supports RSA certificates only";
   return undefined;
 };
-
-const columns: DataTableColumn<TPkiSync>[] = [
-  {
-    id: "name",
-    header: "Name",
-    primary: true,
-    grow: true,
-    text: (sync) => sync.name,
-    render: (sync) => sync.name,
-    secondary: (sync) => syncUnavailableReason(sync)
-  },
-  {
-    id: "destination",
-    header: "Destination",
-    width: 200,
-    text: (sync) => destinationNameOf(sync.destination),
-    render: (sync) => <ProviderLabel kind="pki-sync" value={sync.destination} size="sm" />
-  }
-];
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   a.size === b.size && [...a].every((id) => b.has(id));
@@ -94,6 +82,32 @@ const SyncsDialog = ({
   const initial = useMemo(
     () => new Set(pkiSyncs.filter((sync) => sync.hasCertificate).map((sync) => sync.id)),
     [pkiSyncs]
+  );
+
+  const unavailableReasonFor = (sync: TPkiSync) =>
+    syncUnavailableReason(sync, certificate.keyAlgorithm, initial.has(sync.id));
+
+  const columns: DataTableColumn<TPkiSync>[] = useMemo(
+    () => [
+      {
+        id: "name",
+        header: "Name",
+        primary: true,
+        grow: true,
+        text: (sync) => sync.name,
+        render: (sync) => sync.name,
+        secondary: (sync) =>
+          syncUnavailableReason(sync, certificate.keyAlgorithm, initial.has(sync.id))
+      },
+      {
+        id: "destination",
+        header: "Destination",
+        width: 200,
+        text: (sync) => destinationNameOf(sync.destination),
+        render: (sync) => <ProviderLabel kind="pki-sync" value={sync.destination} size="sm" />
+      }
+    ],
+    [certificate.keyAlgorithm, initial]
   );
   const selected = picked ?? initial;
   const isDirty = !sameSet(selected, initial);
@@ -199,8 +213,8 @@ const SyncsDialog = ({
               onSelectionChange={(ids) => {
                 if (!isSubmitting) setPicked(new Set(ids));
               }}
-              selectionDisabledReason={syncUnavailableReason}
-              isRowMuted={(sync) => Boolean(syncUnavailableReason(sync))}
+              selectionDisabledReason={unavailableReasonFor}
+              isRowMuted={(sync) => Boolean(unavailableReasonFor(sync))}
               empty={empty()}
               pagination={
                 filteredSyncs.length > PER_PAGE ? (
