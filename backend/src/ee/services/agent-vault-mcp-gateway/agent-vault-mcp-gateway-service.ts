@@ -192,8 +192,8 @@ export const agentVaultMcpGatewayServiceFactory = ({
     const canonicalUrl = parseMcpPublicUrl(publicUrl);
     $assertCanServe(ctx);
 
-    const existing = await agentVaultProxyDAL.findOne({ projectId, name });
-    if (existing) throw new BadRequestError({ message: proxyNameTakenMessage(existing, name) });
+    const existing = await agentVaultProxyDAL.findOne({ projectId, type: AgentVaultProxyType.McpGateway, name });
+    if (existing) throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name) });
 
     const create = () =>
       agentVaultProxyDAL.transaction(async (tx) => {
@@ -241,7 +241,7 @@ export const agentVaultMcpGatewayServiceFactory = ({
       gateway = await create();
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: `A proxy or MCP gateway named '${name}' already exists in this project` });
+        throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name) });
       }
       throw err;
     }
@@ -268,8 +268,8 @@ export const agentVaultMcpGatewayServiceFactory = ({
     const gateway = await $findMcpGatewayOr404({ projectId, mcpGatewayId });
 
     if (name && name !== gateway.name) {
-      const existing = await agentVaultProxyDAL.findOne({ projectId, name });
-      if (existing) throw new BadRequestError({ message: proxyNameTakenMessage(existing, name) });
+      const existing = await agentVaultProxyDAL.findOne({ projectId, type: AgentVaultProxyType.McpGateway, name });
+      if (existing) throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name) });
     }
 
     const canonicalUrl = publicUrl === undefined ? undefined : parseMcpPublicUrl(publicUrl);
@@ -304,7 +304,7 @@ export const agentVaultMcpGatewayServiceFactory = ({
       return toAdminView(updated);
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw new BadRequestError({ message: `A proxy or MCP gateway named '${name}' already exists in this project` });
+        throw new BadRequestError({ message: proxyNameTakenMessage(AgentVaultProxyType.McpGateway, name) });
       }
       throw err;
     }

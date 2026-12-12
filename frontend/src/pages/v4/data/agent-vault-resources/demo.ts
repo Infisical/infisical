@@ -817,12 +817,10 @@ const refused = (status: 400 | 409, message: string) =>
     data: { message }
   });
 
-const assertProxyNameFree = (state: State, name: string) => {
-  if (
-    state.proxies.some((proxy) => proxy.name === name) ||
-    state.mcpGateways.some((mcpGateway) => mcpGateway.name === name)
-  )
-    throw refused(400, `A proxy or MCP gateway named '${name}' already exists in this project`);
+// Like the server, names are unique per type: an MCP gateway may share a proxy's name.
+const assertMcpGatewayNameFree = (state: State, name: string) => {
+  if (state.mcpGateways.some((mcpGateway) => mcpGateway.name === name))
+    throw refused(400, `An MCP gateway named '${name}' already exists in this project`);
 };
 
 // The server keeps a public URL unique across the org's projects; demo project names are their ids.
@@ -2178,7 +2176,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       state,
       projectId
     ) => {
-      assertProxyNameFree(state, dto.name);
+      assertMcpGatewayNameFree(state, dto.name);
       assertMcpGatewayUrlFree(state, projectId, dto.publicUrl);
       const now = new Date().toISOString();
       const mcpGateway: TAgentVaultMcpGateway = {
@@ -2221,7 +2219,7 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       const mcpGateway =
         state.mcpGateways.find((seed) => seed.id === mcpGatewayId) ?? notFound("MCP gateway");
       if (dto.name !== undefined && dto.name !== mcpGateway.name)
-        assertProxyNameFree(state, dto.name);
+        assertMcpGatewayNameFree(state, dto.name);
       if (dto.publicUrl !== undefined && dto.publicUrl !== mcpGateway.publicUrl)
         assertMcpGatewayUrlFree(state, projectId, dto.publicUrl, mcpGatewayId);
       const merged = {

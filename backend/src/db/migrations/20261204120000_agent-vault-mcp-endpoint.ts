@@ -40,6 +40,11 @@ export async function up(knex: Knex): Promise<void> {
       PROXY_PUBLIC_URL_INDEX,
       TableName.AgentVaultProxy
     ]);
+    // Names are unique per type, so a proxy and an MCP gateway in one project may share a name.
+    await knex.schema.alterTable(TableName.AgentVaultProxy, (t) => {
+      t.dropUnique(["projectId", "name"]);
+      t.unique(["projectId", "type", "name"]);
+    });
   }
 
   if (!(await knex.schema.hasColumn(TableName.AgentVaultSession, "source"))) {
@@ -130,8 +135,10 @@ export async function down(knex: Knex): Promise<void> {
     // The previous release has no MCP gateways and would read one as a proxy without a CA.
     await knex(TableName.AgentVaultProxy).where("type", "mcp-gateway").delete();
     await knex.schema.alterTable(TableName.AgentVaultProxy, (t) => {
+      t.dropUnique(["projectId", "type", "name"]);
       t.dropColumn("type");
       t.dropColumn("publicUrl");
+      t.unique(["projectId", "name"]);
     });
   }
 }

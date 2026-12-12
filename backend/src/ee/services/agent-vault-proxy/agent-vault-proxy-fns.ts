@@ -17,8 +17,9 @@ export const isProxyHealthy = (proxy: Pick<TAgentVaultProxies, "heartbeat" | "po
   return proxy.heartbeat.getTime() > Date.now() - interval * HEARTBEAT_MISSES_BEFORE_UNHEALTHY * 1000;
 };
 
-// Proxies and MCP gateways share one name space per project (one table, one unique name per project).
-export const proxyNameTakenMessage = (existing: Pick<TAgentVaultProxies, "type">, name: string) =>
-  existing.type === AgentVaultProxyType.McpGateway
-    ? `An MCP gateway named '${name}' already exists in this project. Proxies and MCP gateways need different names.`
-    : `A proxy named '${name}' already exists`;
+// Names are unique per project and type (the unique index is on projectId, type, name), so a proxy and an MCP gateway
+// may share one.
+export const proxyNameTakenMessage = (type: AgentVaultProxyType, name: string) =>
+  type === AgentVaultProxyType.McpGateway
+    ? `An MCP gateway named '${name}' already exists in this project`
+    : `A proxy named '${name}' already exists in this project`;
