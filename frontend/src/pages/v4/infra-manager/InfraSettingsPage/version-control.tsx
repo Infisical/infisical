@@ -18,6 +18,7 @@ import {
 import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { ConnectionField } from "../resources/connection-field";
+import { InfraLoadError } from "../resources/load-error";
 
 const EMPTY: TInfraVcsSettings = {
   provider: InfraVcsProvider.GitHub,
@@ -176,6 +177,8 @@ const VersionControlSettingsForm = () => {
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const VersionControlSettings = () => {
   const { projectId } = useProjectScope();
-  const { isPending } = useV4Adapter("infraManager").useWorkspace(projectId);
-  return isPending ? <Skeleton height={240} /> : <VersionControlSettingsForm />;
+  const { isPending, loadError } = useV4Adapter("infraManager").useWorkspace(projectId);
+  if (isPending) return <Skeleton height={240} />;
+  // A form built from settings that failed to load would save defaults over the real ones.
+  return loadError ? <InfraLoadError message={loadError} /> : <VersionControlSettingsForm />;
 };

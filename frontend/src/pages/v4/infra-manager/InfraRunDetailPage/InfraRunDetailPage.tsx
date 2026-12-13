@@ -47,6 +47,7 @@ import {
 
 import { useV4Adapter } from "../../data/adapters";
 import { useGo, v4Path } from "../../links";
+import { InfraLoadError } from "../resources/load-error";
 import {
   attempt,
   BADGE_TONE,
@@ -112,27 +113,44 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 export const InfraRunDetailPage = () => {
   const { orgId, projectId, runId } = useParams({ from: route });
   const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { runs, isPending } = useWorkspace(projectId, runId);
+  const { runs, isPending, loadError } = useWorkspace(projectId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   const [tab, setTab] = useState("changes");
   const [confirming, setConfirming] = useState(false);
   const runsHref = infraHref(orgId, projectId, "/runs");
 
-  if (!run && isPending) return <Skeleton height={320} />;
+  if (!run && isPending)
+    return (
+      <>
+        <PageTitle title="Run" />
+        <Skeleton height={320} />
+      </>
+    );
+
+  if (!run && loadError)
+    return (
+      <>
+        <PageTitle title="Run" />
+        <InfraLoadError message={loadError} />
+      </>
+    );
 
   if (!run)
     return (
-      <EmptyState
-        icon="list-checks"
-        title="Run not found"
-        description="It may belong to another project."
-        actions={
-          <Button variant="outline" asChild>
-            <Link {...go.link(runsHref)}>Back to runs</Link>
-          </Button>
-        }
-      />
+      <>
+        <PageTitle title="Run" />
+        <EmptyState
+          icon="list-checks"
+          title="Run not found"
+          description="It may belong to another project."
+          actions={
+            <Button variant="outline" asChild>
+              <Link {...go.link(runsHref)}>Back to runs</Link>
+            </Button>
+          }
+        />
+      </>
     );
 
   const isDestroy = run.kind === InfraRunKind.Destroy;
@@ -197,6 +215,7 @@ export const InfraRunDetailPage = () => {
             </>
           }
         />
+        <InfraLoadError message={loadError} />
         {run.errorMessage && (
           <Alert tone="bad" title="Run failed">
             {run.errorMessage}

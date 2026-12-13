@@ -20,7 +20,7 @@ type TRawPlan = {
     provider_name?: string;
     change?: TRawChange;
   }[];
-  output_changes?: Record<string, { actions?: string[] }>;
+  output_changes?: Record<string, TRawChange>;
 };
 
 export const IAC_REDACTED_VALUE = "(sensitive value)";
@@ -84,6 +84,7 @@ export class IacPlanDocument {
       const change = resource.change ?? {};
       return {
         address: resource.address ?? "",
+        previous_address: resource.previous_address,
         type: resource.type ?? "",
         provider_name: resource.provider_name,
         change: {
@@ -95,6 +96,24 @@ export class IacPlanDocument {
           after_sensitive: change.after_sensitive
         }
       };
+    });
+  }
+
+  // Outputs an apply would write, with sensitive values replaced. Unchanged outputs are left out.
+  get reviewableOutputChanges() {
+    return Object.entries(this.plan.output_changes ?? {}).flatMap(([name, change]) => {
+      const actions = change?.actions ?? [];
+      if (!actions.some((action) => action !== "no-op")) return [];
+      return [
+        {
+          name,
+          actions,
+          before: redact(change.before ?? null, change.before_sensitive),
+          after: redact(change.after ?? null, change.after_sensitive),
+          after_unknown: change.after_unknown === true,
+          sensitive: change.before_sensitive === true || change.after_sensitive === true
+        }
+      ];
     });
   }
 }

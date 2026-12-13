@@ -7,12 +7,13 @@ import { useInfraWorkspace } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/ProjectGeneralTab";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { ExecutionSection } from "./components/ExecutionSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
   const { projectId } = useProject();
-  const { isPending } = useInfraWorkspace(projectId);
+  const { isPending, loadError } = useInfraWorkspace(projectId);
   // The forms read their initial values once, so they mount only after the settings have loaded.
   const formKey = `${projectId}-${isPending}`;
 
@@ -31,11 +32,16 @@ export const InfraSettingsPage = () => {
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
           <TabsTrigger value="general">General</TabsTrigger>
         </TabsList>
+        {/* A form built from settings that failed to load would save defaults over the real ones. */}
         <TabsContent value="execution">
-          <ExecutionSection key={formKey} />
+          {loadError ? <InfraLoadError message={loadError} /> : <ExecutionSection key={formKey} />}
         </TabsContent>
         <TabsContent value="version-control">
-          <VersionControlSection key={formKey} />
+          {loadError ? (
+            <InfraLoadError message={loadError} />
+          ) : (
+            <VersionControlSection key={formKey} />
+          )}
         </TabsContent>
         <TabsContent value="general">
           <ProjectGeneralTab />

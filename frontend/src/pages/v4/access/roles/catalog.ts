@@ -2902,6 +2902,116 @@ export const AGENT_VAULT_SUBJECTS: PermissionSubject[] = [
   }
 ];
 
+export const IAC_SUBJECTS: PermissionSubject[] = [
+  {
+    subject: "iac-runs",
+    title: "Runs",
+    description: "Plan and apply infrastructure changes",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View runs, their plans and logs"
+      },
+      {
+        value: "plan",
+        label: "Plan",
+        description: "Start runs and speculative plans"
+      },
+      {
+        value: "apply",
+        label: "Apply",
+        description: "Confirm a plan so it is applied, and discard one"
+      },
+      {
+        value: "cancel",
+        label: "Cancel",
+        description: "Cancel a run in progress"
+      }
+    ]
+  },
+  {
+    subject: "iac-variables",
+    title: "Variables",
+    description: "Manage the variables passed to runs",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View variables (sensitive values are never returned)"
+      },
+      {
+        value: "create",
+        label: "Create",
+        description: "Add variables"
+      },
+      {
+        value: "edit",
+        label: "Modify",
+        description: "Change a variable's key, value or settings"
+      },
+      {
+        value: "delete",
+        label: "Remove",
+        description: "Delete variables"
+      }
+    ]
+  },
+  {
+    subject: "iac-state",
+    title: "State",
+    description: "View and protect the project's state",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View resources, outputs and state versions"
+      },
+      {
+        value: "read-raw",
+        label: "Read raw state",
+        description: "Download the raw state file, which can hold secrets"
+      },
+      {
+        value: "lock",
+        label: "Lock",
+        description: "Lock the project and release your own lock"
+      },
+      {
+        value: "force-unlock",
+        label: "Force unlock",
+        description: "Release a lock held by a run or another member, ending that run"
+      },
+      {
+        value: "rollback",
+        label: "Roll back",
+        description: "Restore an earlier state version"
+      }
+    ]
+  },
+  {
+    subject: "iac-settings",
+    title: "Infrastructure settings",
+    description: "Manage the engine, executor and repository",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View the engine, executor and repository settings"
+      },
+      {
+        value: "edit",
+        label: "Modify",
+        description: "Change the engine, executor, auto-apply and repository settings"
+      }
+    ]
+  }
+];
+
 export const APPROVAL_SUBJECTS: PermissionSubject[] = [
   {
     subject: "approval-requests",

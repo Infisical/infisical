@@ -51213,7 +51213,10 @@ type ClaimIacJob200JSONResponseBodyJobSpecType string
 
 // ListIacRunsParams defines parameters for ListIacRuns.
 type ListIacRunsParams struct {
-	Offset *int                       `form:"offset,omitempty" json:"offset,omitempty"`
+	// Offset How many items to skip.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit How many items to return, at most 100.
 	Limit  *int                       `form:"limit,omitempty" json:"limit,omitempty"`
 	Status *[]ListIacRunsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 }
@@ -51316,8 +51319,11 @@ type GetIacRunLogsParams struct {
 
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
+	// Offset How many items to skip.
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Limit How many items to return, at most 100.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListIacVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacVariables.
@@ -51325,12 +51331,23 @@ type ListIacVariables200JSONResponseBodyVariablesCategory string
 
 // CreateIacVariableJSONBody defines parameters for CreateIacVariable.
 type CreateIacVariableJSONBody struct {
-	Category    CreateIacVariableJSONBodyCategory `json:"category"`
-	Description *string                           `json:"description,omitempty"`
-	IsHcl       *bool                             `json:"isHcl,omitempty"`
-	IsSensitive *bool                             `json:"isSensitive,omitempty"`
-	Key         string                            `json:"key"`
-	Value       string                            `json:"value"`
+	// Category Whether runs receive it as an engine input variable or as an environment variable.
+	Category CreateIacVariableJSONBodyCategory `json:"category"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category.
+	Key string `json:"key"`
+
+	// Value The value runs receive.
+	Value string `json:"value"`
 }
 
 // CreateIacVariableJSONBodyCategory defines parameters for CreateIacVariable.
@@ -126714,6 +126731,19 @@ type GetIacRunPlanResponse struct {
 	Response
 	JSON200 *struct {
 		Plan *struct {
+			// OutputChanges Each output the plan would change.
+			OutputChanges []struct {
+				Actions []string    `json:"actions"`
+				After   interface{} `json:"after,omitempty"`
+
+				// AfterUnknown Whether the new value is only known after the apply.
+				AfterUnknown bool        `json:"after_unknown"`
+				Before       interface{} `json:"before,omitempty"`
+				Name         string      `json:"name"`
+				Sensitive    bool        `json:"sensitive"`
+			} `json:"output_changes"`
+
+			// ResourceChanges Each resource the plan would change, including resources that only move to a new address.
 			ResourceChanges []interface{} `json:"resource_changes"`
 		} `json:"plan"`
 	}

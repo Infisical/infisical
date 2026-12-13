@@ -52,6 +52,7 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { InfraLoadError } from "../components/InfraLoadError";
 import { ChangeSummary, RunSource, RunStatusBadge } from "../components/RunBadges";
 import { runInfraAction } from "../components/runInfraAction";
 
@@ -99,7 +100,7 @@ export const InfraRunDetailPage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const { runId } = useParams({ strict: false }) as { runId: string };
-  const { runs, isPending } = useInfraWorkspace(projectId, runId);
+  const { runs, isPending, loadError } = useInfraWorkspace(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const run = runs.find((candidate) => candidate.id === runId);
   const params = { orgId: currentOrg.id, projectId };
@@ -111,18 +112,30 @@ export const InfraRunDetailPage = () => {
     </Link>
   );
 
-  if (!run && isPending) return <Skeleton className="h-80 w-full" />;
+  if (!run && isPending) {
+    return (
+      <>
+        <PageTitle title="Run" />
+        <Skeleton className="h-80 w-full" />
+      </>
+    );
+  }
 
   if (!run) {
     return (
       <div className="mx-auto flex w-full max-w-8xl flex-col">
+        <PageTitle title="Run" />
         <PageHeader scope={ProjectType.InfraManager} title="Run" backLink={backLink} />
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Run not found</EmptyTitle>
-            <EmptyDescription>It may have been removed, or the link is wrong.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        {loadError ? (
+          <InfraLoadError message={loadError} />
+        ) : (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>Run not found</EmptyTitle>
+              <EmptyDescription>It may have been removed, or the link is wrong.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
       </div>
     );
   }
@@ -149,7 +162,8 @@ export const InfraRunDetailPage = () => {
                   onClick={() => {
                     runInfraAction(
                       infraManagerActions.discardRun(projectId, run.id),
-                      "Run discarded"
+                      "Run discarded",
+                      "Couldn't discard the run"
                     );
                   }}
                 >
@@ -163,7 +177,8 @@ export const InfraRunDetailPage = () => {
                       ? setIsConfirmOpen(true)
                       : runInfraAction(
                           infraManagerActions.confirmRun(projectId, run.id),
-                          "Apply started"
+                          "Apply started",
+                          "Couldn't confirm the run"
                         )
                   }
                 >
@@ -172,11 +187,15 @@ export const InfraRunDetailPage = () => {
                 </Button>
               </>
             )}
-            {isInfraRunActive(run) && run.status !== InfraRunStatus.Applying && (
+            {isInfraRunActive(run) && (
               <Button
                 variant="outline"
                 onClick={() =>
-                  runInfraAction(infraManagerActions.cancelRun(projectId, run.id), "Run canceled")
+                  runInfraAction(
+                    infraManagerActions.cancelRun(projectId, run.id),
+                    "Run canceled",
+                    "Couldn't cancel the run"
+                  )
                 }
               >
                 Cancel Run
@@ -186,6 +205,7 @@ export const InfraRunDetailPage = () => {
         </PageHeader>
       </div>
 
+      <InfraLoadError message={loadError} />
       {run.errorMessage && (
         <Alert variant="danger">
           <AlertTitle>Apply failed</AlertTitle>
@@ -318,7 +338,11 @@ export const InfraRunDetailPage = () => {
         confirmKey="destroy"
         confirmLabel="Destroy"
         onConfirm={() => {
-          runInfraAction(infraManagerActions.confirmRun(projectId, run.id), "Destroy started");
+          runInfraAction(
+            infraManagerActions.confirmRun(projectId, run.id),
+            "Destroy started",
+            "Couldn't confirm the run"
+          );
           setIsConfirmOpen(false);
         }}
       />

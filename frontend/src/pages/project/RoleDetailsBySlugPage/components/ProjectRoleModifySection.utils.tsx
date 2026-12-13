@@ -39,6 +39,10 @@ import {
   ProjectPermissionGroupActions,
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionHsmConnectorActions,
+  ProjectPermissionIacRunActions,
+  ProjectPermissionIacSettingsActions,
+  ProjectPermissionIacStateActions,
+  ProjectPermissionIacVariableActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionInsightsActions,
   ProjectPermissionKmipActions,
@@ -335,6 +339,33 @@ const AgentVaultHookPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultHookActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Delete]: z.boolean().optional()
+});
+
+const IacRunsPolicyActionSchema = z.object({
+  [ProjectPermissionIacRunActions.Read]: z.boolean().optional(),
+  [ProjectPermissionIacRunActions.Plan]: z.boolean().optional(),
+  [ProjectPermissionIacRunActions.Apply]: z.boolean().optional(),
+  [ProjectPermissionIacRunActions.Cancel]: z.boolean().optional()
+});
+
+const IacVariablesPolicyActionSchema = z.object({
+  [ProjectPermissionIacVariableActions.Read]: z.boolean().optional(),
+  [ProjectPermissionIacVariableActions.Create]: z.boolean().optional(),
+  [ProjectPermissionIacVariableActions.Edit]: z.boolean().optional(),
+  [ProjectPermissionIacVariableActions.Delete]: z.boolean().optional()
+});
+
+const IacStatePolicyActionSchema = z.object({
+  [ProjectPermissionIacStateActions.Read]: z.boolean().optional(),
+  [ProjectPermissionIacStateActions.ReadRaw]: z.boolean().optional(),
+  [ProjectPermissionIacStateActions.Lock]: z.boolean().optional(),
+  [ProjectPermissionIacStateActions.ForceUnlock]: z.boolean().optional(),
+  [ProjectPermissionIacStateActions.Rollback]: z.boolean().optional()
+});
+
+const IacSettingsPolicyActionSchema = z.object({
+  [ProjectPermissionIacSettingsActions.Read]: z.boolean().optional(),
+  [ProjectPermissionIacSettingsActions.Edit]: z.boolean().optional()
 });
 
 const AgentVaultVariablePolicyActionSchema = z.object({
@@ -896,6 +927,10 @@ export const projectRoleFormSchema = z.object({
       [ProjectPermissionSub.AgentVaultVariables]:
         AgentVaultVariablePolicyActionSchema.array().default([]),
       [ProjectPermissionSub.AgentVaultHooks]: AgentVaultHookPolicyActionSchema.array().default([]),
+      [ProjectPermissionSub.IacRuns]: IacRunsPolicyActionSchema.array().default([]),
+      [ProjectPermissionSub.IacVariables]: IacVariablesPolicyActionSchema.array().default([]),
+      [ProjectPermissionSub.IacState]: IacStatePolicyActionSchema.array().default([]),
+      [ProjectPermissionSub.IacSettings]: IacSettingsPolicyActionSchema.array().default([]),
       [ProjectPermissionSub.ProjectFolderGrant]: ProjectFolderGrantPolicyActionSchema.extend({
         inverted: z.boolean().optional(),
         conditions: ConditionSchema
@@ -1082,13 +1117,18 @@ export const convertCaslConditionToFormOperator = (caslConditions: TPermissionCo
 };
 
 // convert role permission to form compatible data structure
+// Subjects whose rules carry no conditions, so each action maps straight onto a checkbox.
 const AGENT_VAULT_FORM_SUBJECTS = new Set<ProjectPermissionSub>([
   ProjectPermissionSub.AgentVaultAccessBundles,
   ProjectPermissionSub.AgentVaultHooks,
   ProjectPermissionSub.AgentVaultSessions,
   ProjectPermissionSub.AgentVaultProxies,
   ProjectPermissionSub.AgentVaultSkills,
-  ProjectPermissionSub.AgentVaultVariables
+  ProjectPermissionSub.AgentVaultVariables,
+  ProjectPermissionSub.IacRuns,
+  ProjectPermissionSub.IacVariables,
+  ProjectPermissionSub.IacState,
+  ProjectPermissionSub.IacSettings
 ]);
 
 export const rolePermission2Form = (permissions: TProjectPermission[] = []) => {
@@ -2738,6 +2778,105 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
       }
     ]
   },
+  [ProjectPermissionSub.IacRuns]: {
+    title: "Runs",
+    description: "Plan and apply infrastructure changes",
+    actions: [
+      {
+        label: "Read",
+        value: ProjectPermissionIacRunActions.Read,
+        description: "View runs, their plans and logs"
+      },
+      {
+        label: "Plan",
+        value: ProjectPermissionIacRunActions.Plan,
+        description: "Start runs and speculative plans"
+      },
+      {
+        label: "Apply",
+        value: ProjectPermissionIacRunActions.Apply,
+        description: "Confirm a plan so it is applied, and discard one"
+      },
+      {
+        label: "Cancel",
+        value: ProjectPermissionIacRunActions.Cancel,
+        description: "Cancel a run in progress"
+      }
+    ]
+  },
+  [ProjectPermissionSub.IacVariables]: {
+    title: "Variables",
+    description: "Manage the variables passed to runs",
+    actions: [
+      {
+        label: "Read",
+        value: ProjectPermissionIacVariableActions.Read,
+        description: "View variables (sensitive values are never returned)"
+      },
+      {
+        label: "Create",
+        value: ProjectPermissionIacVariableActions.Create,
+        description: "Add variables"
+      },
+      {
+        label: "Modify",
+        value: ProjectPermissionIacVariableActions.Edit,
+        description: "Change a variable's key, value or settings"
+      },
+      {
+        label: "Remove",
+        value: ProjectPermissionIacVariableActions.Delete,
+        description: "Delete variables"
+      }
+    ]
+  },
+  [ProjectPermissionSub.IacState]: {
+    title: "State",
+    description: "View and protect the project's state",
+    actions: [
+      {
+        label: "Read",
+        value: ProjectPermissionIacStateActions.Read,
+        description: "View resources, outputs and state versions"
+      },
+      {
+        label: "Read raw state",
+        value: ProjectPermissionIacStateActions.ReadRaw,
+        description: "Download the raw state file, which can hold secrets"
+      },
+      {
+        label: "Lock",
+        value: ProjectPermissionIacStateActions.Lock,
+        description: "Lock the project and release your own lock"
+      },
+      {
+        label: "Force unlock",
+        value: ProjectPermissionIacStateActions.ForceUnlock,
+        description: "Release a lock held by a run or another member, ending that run"
+      },
+      {
+        label: "Roll back",
+        value: ProjectPermissionIacStateActions.Rollback,
+        description: "Restore an earlier state version"
+      }
+    ]
+  },
+  [ProjectPermissionSub.IacSettings]: {
+    title: "Infrastructure settings",
+    description: "Manage the engine, executor and repository",
+    actions: [
+      {
+        label: "Read",
+        value: ProjectPermissionIacSettingsActions.Read,
+        description: "View the engine, executor and repository settings"
+      },
+      {
+        label: "Modify",
+        value: ProjectPermissionIacSettingsActions.Edit,
+        description: "Change the engine, executor, auto-apply and repository settings"
+      }
+    ]
+  },
   [ProjectPermissionSub.AgentVaultHooks]: {
     title: "Hooks",
     description: "Manage the hooks that check a service's requests before they are sent",
@@ -3694,6 +3833,13 @@ const AgentVaultPermissionSubjects = (enabled = false) => ({
   [ProjectPermissionSub.AgentVaultHooks]: enabled
 });
 
+const IacPermissionSubjects = (enabled = false) => ({
+  [ProjectPermissionSub.IacRuns]: enabled,
+  [ProjectPermissionSub.IacVariables]: enabled,
+  [ProjectPermissionSub.IacState]: enabled,
+  [ProjectPermissionSub.IacSettings]: enabled
+});
+
 // scott: this structure ensures we don't forget to add project permissions to their relevant project type
 export const ProjectTypePermissionSubjects: Record<
   ProjectType,
@@ -3702,6 +3848,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.SecretManager]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(),
     ...SecretsManagerPermissionSubjects(true),
     ...KmsPermissionSubjects(),
     ...CertificateManagerPermissionSubjects(),
@@ -3714,6 +3861,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.KMS]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(),
     ...KmsPermissionSubjects(true),
     ...SecretsManagerPermissionSubjects(),
     ...CertificateManagerPermissionSubjects(),
@@ -3723,6 +3871,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.CertificateManager]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(),
     ...CertificateManagerPermissionSubjects(true),
     ...KmsPermissionSubjects(),
     ...SecretsManagerPermissionSubjects(),
@@ -3732,6 +3881,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.SecretScanning]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(),
     ...SecretScanningSubject(true),
     ...CertificateManagerPermissionSubjects(),
     ...KmsPermissionSubjects(),
@@ -3741,6 +3891,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.PAM]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(),
     ...SecretScanningSubject(),
     ...CertificateManagerPermissionSubjects(),
     ...KmsPermissionSubjects(),
@@ -3750,6 +3901,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.AgentVault]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(true),
+    ...IacPermissionSubjects(),
     ...SecretScanningSubject(),
     ...CertificateManagerPermissionSubjects(),
     ...KmsPermissionSubjects(),
@@ -3759,6 +3911,7 @@ export const ProjectTypePermissionSubjects: Record<
   [ProjectType.InfraManager]: {
     ...SharedPermissionSubjects,
     ...AgentVaultPermissionSubjects(),
+    ...IacPermissionSubjects(true),
     ...SecretScanningSubject(),
     ...CertificateManagerPermissionSubjects(),
     ...KmsPermissionSubjects(),

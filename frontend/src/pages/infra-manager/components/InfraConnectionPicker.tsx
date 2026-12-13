@@ -1,4 +1,5 @@
 import { Combobox, ProviderIcon } from "@app/components/v3";
+import { useProject } from "@app/context";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
@@ -14,7 +15,8 @@ type Props = {
 };
 
 export const InfraConnectionPicker = ({ app, value, onChange, isError }: Props) => {
-  const { data: connections = [], isPending } = useListAvailableAppConnections(app, undefined);
+  const { projectId } = useProject();
+  const { data: connections = [], isPending } = useListAvailableAppConnections(app, projectId);
   const creation = useOrgConnectionCreation<ConnectionOption>(app, (connection) =>
     onChange({ id: connection.id, name: connection.name })
   );

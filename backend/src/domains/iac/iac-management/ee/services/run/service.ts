@@ -53,7 +53,10 @@ export type TIacRunService = {
   cancelRun(input: TRunInput): Promise<IacRun>;
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
   // Each resource's planned change with sensitive values replaced, or null before the plan finishes.
-  getPlanChanges(input: TRunInput): Promise<IacPlanDocument["reviewableChanges"] | null>;
+  getPlanChanges(input: TRunInput): Promise<{
+    resourceChanges: IacPlanDocument["reviewableChanges"];
+    outputChanges: IacPlanDocument["reviewableOutputChanges"];
+  } | null>;
   // Without a permission check, for the caller that reports a run's outcome to the repository.
   findRunForReport(input: { projectId: string; runId: string }): Promise<IacRun | null>;
 };
@@ -243,7 +246,8 @@ export class IacRunService implements TIacRunService {
     const plan = await this.runStore.findPlan(runId);
     if (!plan) return null;
     const planJson = await this.cipher.decrypt(projectId, plan.encryptedPlanJson);
-    return IacPlanDocument.parse(planJson).reviewableChanges;
+    const document = IacPlanDocument.parse(planJson);
+    return { resourceChanges: document.reviewableChanges, outputChanges: document.reviewableOutputChanges };
   }
 
   findRunForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<IacRun | null> {

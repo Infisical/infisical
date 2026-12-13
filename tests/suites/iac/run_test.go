@@ -203,7 +203,10 @@ func TestIacRun_Permissions(t *testing.T) {
 				"address": "null_resource.example",
 				"change":  map[string]any{"actions": []string{"no-op"}},
 			}},
-			"output_changes": map[string]any{"url": map[string]any{"actions": []string{"update"}}},
+			"output_changes": map[string]any{
+				"url":   map[string]any{"actions": []string{"update"}, "before": "http://old", "after": "http://new"},
+				"token": map[string]any{"actions": []string{"create"}, "after": "hunter2", "after_sensitive": true},
+			},
 		})
 		require.NoError(t, err)
 
@@ -213,6 +216,14 @@ func TestIacRun_Permissions(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "needs-confirmation", ws.runStatus(t, runID))
+		res, err := tn.Admin.API.GetIacRunPlanWithResponse(t.Context(), ws.project.ID, runID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "reading the plan: %s", apierr.Body(res.Body))
+		body := string(res.Body)
+		require.Contains(t, body, `"name":"url"`)
+		require.Contains(t, body, "http://new")
+		require.Contains(t, body, `"name":"token"`)
+		require.NotContains(t, body, "hunter2")
 	})
 
 	t.Run("should refuse a member of another project reading this project's runs", func(t *testing.T) {

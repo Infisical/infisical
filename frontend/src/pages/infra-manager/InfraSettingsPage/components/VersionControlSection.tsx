@@ -70,7 +70,8 @@ export const VersionControlSection = () => {
   const onSubmit = async (data: TInfraVcsSettings) => {
     const isSaved = await runInfraAction(
       infraManagerActions.updateSettings(projectId, { vcs: data }),
-      "Version control settings saved"
+      "Version control settings saved",
+      "Couldn't save version control settings"
     );
     if (isSaved) reset(data);
   };
@@ -97,7 +98,8 @@ export const VersionControlSection = () => {
                 onClick={async () => {
                   const isDisconnected = await runInfraAction(
                     infraManagerActions.updateSettings(projectId, { vcs: null }),
-                    "Repository disconnected"
+                    "Repository disconnected",
+                    "Couldn't disconnect the repository"
                   );
                   if (isDisconnected) reset(EMPTY);
                 }}
@@ -222,8 +224,9 @@ export const VersionControlSection = () => {
                         isError={Boolean(fieldState.error)}
                       />
                       <FieldDescription>
-                        Files or directories relative to the repository root. A directory matches everything under it. Press Enter after each one.
-                        The working directory is not watched unless you add it.
+                        Files or directories relative to the repository root. A directory matches
+                        everything under it. Press Enter after each one. The working directory is
+                        not watched unless you add it.
                       </FieldDescription>
                       <FieldError>{fieldState.error?.message}</FieldError>
                     </FieldContent>

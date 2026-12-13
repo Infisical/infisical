@@ -193,13 +193,27 @@ export type TInfraSettings = {
   autoApplyRunTriggers: boolean;
   vcs: TInfraVcsSettings | null;
   stateBackend: TInfraStateBackend;
-  lock: { lockedBy: string; lockedAt: string; reason: string } | null;
+  lock: {
+    lockedBy: string;
+    lockedAt: string;
+    reason: string;
+    /** Absent means the caller's own lock. */
+    heldBy?: "caller" | "member" | "run";
+  } | null;
 };
 
 export type TInfraWorkspace = {
   projectId: string;
   isPending?: boolean;
+  /** Why the project's data could not be read, when it could not. */
+  loadError?: string | null;
   runs: TInfraRun[];
+  hasMoreRuns?: boolean;
+  isLoadingMoreRuns?: boolean;
+  loadMoreRuns?: () => void;
+  hasMoreStateVersions?: boolean;
+  isLoadingMoreStateVersions?: boolean;
+  loadMoreStateVersions?: () => void;
   stateVersions: TInfraStateVersion[];
   resources: TInfraResource[];
   outputs: TInfraOutput[];
@@ -226,7 +240,8 @@ export type TInfraManagerActions = {
   discardRun: (projectId: string, runId: string) => Promise<void>;
   cancelRun: (projectId: string, runId: string) => Promise<void>;
   lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
-  unlock: (projectId: string) => Promise<void>;
+  // `force` releases a lock the caller does not hold; forcing a run's lock ends that run.
+  unlock: (projectId: string, options: { force: boolean }) => Promise<void>;
   rollbackState: (projectId: string, stateVersionId: string, createdBy: string) => Promise<void>;
   upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) => Promise<void>;
   deleteVariable: (projectId: string, variableId: string) => Promise<void>;
