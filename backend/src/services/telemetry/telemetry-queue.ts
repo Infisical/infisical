@@ -20,7 +20,11 @@ import {
 } from "./telemetry-service";
 import { PostHogEventTypes } from "./telemetry-types";
 
+const AGGREGATED_EVENTS_INTERVAL_MINUTES = 10;
+const AGGREGATED_EVENTS_INTERVAL_MS = AGGREGATED_EVENTS_INTERVAL_MINUTES * 60 * 1000;
 const AGGREGATED_EVENTS_HANDLER_TIMEOUT_MS = 8 * 60 * 1000;
+const AGGREGATED_EVENTS_DRAIN_BUDGET_MS = 7 * 60 * 1000;
+const AGGREGATED_EVENTS_NEXT_FIRE_MARGIN_MS = 15 * 1000;
 const PKI_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
 const PAM_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
 const GATEWAY_ORG_USAGE_HANDLER_TIMEOUT_MS = 15 * 60 * 1000;
@@ -177,12 +181,19 @@ export const telemetryQueueServiceFactory = ({
 
     cronJob.register({
       name: CronJobName.TelemetryAggregatedEvents,
-      pattern: "*/10 * * * *",
+      pattern: `*/${AGGREGATED_EVENTS_INTERVAL_MINUTES} * * * *`,
       runHashTtlS: 60 * 60,
       handlerTimeoutMs: AGGREGATED_EVENTS_HANDLER_TIMEOUT_MS,
       leaseDurationMs: AGGREGATED_EVENTS_HANDLER_TIMEOUT_MS,
       handler: async () => {
-        await telemetryService.processAggregatedEvents();
+        const now = Date.now();
+        const nextFireAt = (Math.floor(now / AGGREGATED_EVENTS_INTERVAL_MS) + 1) * AGGREGATED_EVENTS_INTERVAL_MS;
+        await telemetryService.processAggregatedEvents({
+          deadlineAt: Math.min(
+            now + AGGREGATED_EVENTS_DRAIN_BUDGET_MS,
+            nextFireAt - AGGREGATED_EVENTS_NEXT_FIRE_MARGIN_MS
+          )
+        });
       }
     });
   };

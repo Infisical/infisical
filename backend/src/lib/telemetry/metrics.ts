@@ -1218,7 +1218,8 @@ export const recordEventOutboxRejectedMetric = (params: { eventType: string; rea
 
 export enum ProductAnalyticsDropReason {
   Retention = "retention",
-  Unparseable = "unparseable"
+  Unparseable = "unparseable",
+  Rejected = "rejected"
 }
 
 export const productAnalyticsPublishedCounter = infisicalCoreMeter.createCounter(
