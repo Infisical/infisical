@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldGroup } from "@infisical/cipher/ui/field";
+import { Input } from "@infisical/cipher/ui/input";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -50,7 +52,11 @@ const VersionControlSettingsForm = () => {
   const { projectId } = useProjectScope();
   const { useWorkspace, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
   const { settings } = useWorkspace(projectId);
-  const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
+  const initial = {
+    connected: Boolean(settings.vcs),
+    ...(settings.vcs ?? EMPTY),
+    workingDirectory: settings.workingDirectory
+  };
   const created = useSearch({
     from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
@@ -79,6 +85,7 @@ const VersionControlSettingsForm = () => {
   const comparable = ({ connectionName: _name, ...rest }: typeof draft) =>
     JSON.stringify({
       ...rest,
+      workingDirectory: rest.connected ? rest.workingDirectory : "",
       triggerPaths: rest.triggerMode === InfraTriggerMode.Paths ? rest.triggerPaths : []
     });
   const dirty = comparable(draft) !== comparable(initial);
@@ -109,10 +116,16 @@ const VersionControlSettingsForm = () => {
         setSubmitted(true);
         if (Object.values(errors).some(Boolean))
           throw new Error("Fix the highlighted fields, then save again.");
-        const { connected, ...vcs } = draft;
-        await actions.updateSettings(projectId, {
-          vcs: connected ? { ...vcs, tagPattern: vcs.tagPattern.trim() } : null
-        });
+        const { connected, workingDirectory, ...vcs } = draft;
+        await actions.updateSettings(
+          projectId,
+          connected
+            ? {
+                workingDirectory: workingDirectory.trim(),
+                vcs: { ...vcs, tagPattern: vcs.tagPattern.trim() }
+              }
+            : { vcs: null }
+        );
         setSubmitted(false);
       }}
     >
@@ -177,6 +190,18 @@ const VersionControlSettingsForm = () => {
                 onChange={(branch) => set({ branch })}
               />
             </Field>
+            <Field
+              label="Working directory"
+              optional
+              description="The directory in the repository that holds this project's configuration. Leave empty to use the repository root."
+            >
+              <Input
+                mono
+                value={draft.workingDirectory}
+                placeholder="infra/environments/prod"
+                onChange={(event) => set({ workingDirectory: event.target.value })}
+              />
+            </Field>
             <Field label="Start a run on">
               {/* v4-check-ignore select-option-count -- one entry per InfraTriggerMode, which has two */}
               <Select
@@ -229,6 +254,31 @@ const VersionControlSettingsForm = () => {
   );
 };
 
+const RunBehaviorSettingsForm = () => {
+  const { projectId } = useProjectScope();
+  const { useWorkspace, actions } = useV4Adapter("infraManager");
+  const { settings } = useWorkspace(projectId);
+  const [autoApply, setAutoApply] = useState(settings.autoApply);
+
+  return (
+    <SettingsCard
+      title="Run behavior"
+      description="What happens when a run's plan finishes, however the run was started."
+      dirty={autoApply !== settings.autoApply}
+      onDiscard={() => setAutoApply(settings.autoApply)}
+      onSave={() => actions.updateSettings(projectId, { autoApply })}
+    >
+      <Switch
+        layout="row"
+        label="Auto-apply"
+        description="Apply a successful plan without waiting for someone to confirm it. Pull request plans are never applied, and destroy runs always wait."
+        checked={autoApply}
+        onCheckedChange={setAutoApply}
+      />
+    </SettingsCard>
+  );
+};
+
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const VersionControlSettings = () => {
   const { projectId } = useProjectScope();
@@ -236,5 +286,11 @@ export const VersionControlSettings = () => {
     useV4Adapter("infraManager").useWorkspace(projectId);
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
-  return loadError ? <InfraLoadError message={loadError} /> : <VersionControlSettingsForm />;
+  if (loadError) return <InfraLoadError message={loadError} />;
+  return (
+    <Stack gap={24}>
+      <VersionControlSettingsForm />
+      <RunBehaviorSettingsForm />
+    </Stack>
+  );
 };

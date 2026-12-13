@@ -19,6 +19,7 @@ export const IacRunsSchema = z.object({
   branch: z.string().default(""),
   commitSha: z.string().default(""),
   repository: z.string().nullable().optional(),
+  vcsProvider: z.string().nullable().optional(),
   pullRequestNumber: z.number().nullable().optional(),
   createdByUserId: z.string().uuid().nullable().optional(),
   confirmedByUserId: z.string().uuid().nullable().optional(),

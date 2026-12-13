@@ -42,12 +42,17 @@ export const INFRA_ENGINE_DISPLAY: Record<
   }
 };
 
-export const getInfraRunLinks = (run: TInfraRun) => {
-  if (!run.repository) return {};
-  const base = `https://github.com/${run.repository}`;
+export const INFRA_ENGINES_COMING_SOON: InfraEngine[] = [InfraEngine.Custom];
+
+export const demoInfraRunLinks = (
+  repository: string | undefined,
+  run: Pick<TInfraRun, "branch" | "commitSha" | "pullRequestNumber">
+): TInfraRun["links"] => {
+  if (!repository) return undefined;
+  const base = `https://github.com/${repository}`;
   return {
     commit: `${base}/commit/${run.commitSha}`,
-    branch: `${base}/tree/${run.branch.split("/").map(encodeURIComponent).join("/")}`,
+    branch: `${base}/tree/${run.branch}`,
     pullRequest: run.pullRequestNumber ? `${base}/pull/${run.pullRequestNumber}` : undefined
   };
 };
@@ -431,7 +436,11 @@ export const seedInfraWorkspace = (projectId: string, isBlank = false): TInfraWo
       createdBy: seed.createdBy,
       branch: seed.branch ?? "main",
       commitSha: sha(index + 3),
-      repository: settings.vcs?.repository,
+      links: demoInfraRunLinks(settings.vcs?.repository, {
+        branch: seed.branch ?? "main",
+        commitSha: sha(index + 3),
+        pullRequestNumber: seed.pullRequestNumber
+      }),
       pullRequestNumber: seed.pullRequestNumber,
       durationSeconds: 38 + index * 11,
       executorName: settings.executor?.name ?? "",

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import {
   buildApplyLog,
   buildPlanLog,
+  demoInfraRunLinks,
   getInfraEngineLabel,
   SAMPLE_CHANGE_SETS,
   seedInfraWorkspace
@@ -195,6 +196,8 @@ const finishPlan = (projectId: string, runId: string) => {
 export const demoInfraManagerActions = {
   startRun: ({ projectId, message, kind, createdBy }: TStartInfraRunDTO) => {
     const workspace = ensure(projectId);
+    const branch = workspace.settings.vcs?.branch ?? "main";
+    const commitSha = Math.random().toString(16).slice(2, 9);
     const run: TInfraRun = {
       id: id("run"),
       projectId,
@@ -204,9 +207,9 @@ export const demoInfraManagerActions = {
       trigger: InfraRunTrigger.Manual,
       createdAt: new Date().toISOString(),
       createdBy,
-      branch: workspace.settings.vcs?.branch ?? "main",
-      commitSha: Math.random().toString(16).slice(2, 9),
-      repository: workspace.settings.vcs?.repository,
+      branch,
+      commitSha,
+      links: demoInfraRunLinks(workspace.settings.vcs?.repository, { branch, commitSha }),
       durationSeconds: 0,
       executorName: workspace.settings.executor?.name ?? "",
       engineLabel: getInfraEngineLabel(workspace.settings),

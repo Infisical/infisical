@@ -25,7 +25,8 @@ export const InfraSettingsPage = () => {
         {
           key: "tab-version-control",
           name: "Version control",
-          description: "The repository, branch and paths that start runs.",
+          description:
+            "The repository that holds this project's configuration, and what its runs do.",
           Body: VersionControlSettings
         },
         { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings }

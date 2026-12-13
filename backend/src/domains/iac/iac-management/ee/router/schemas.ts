@@ -4,7 +4,7 @@ import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-r
 import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
 import { IacStateVersion } from "../models/iac-state-version";
 import { IacVariableCategory } from "../models/iac-variable";
-import { IacVcsConnection, IacVcsProvider } from "../models/iac-vcs-connection";
+import { IacVcsConnection, IacVcsProvider, vcsSourceLinks } from "../models/iac-vcs-connection";
 import { IacEngine, IacWorkspace } from "../models/iac-workspace";
 import { TIacVariableView } from "../services/variable/service";
 
@@ -78,6 +78,14 @@ export const IacRunSchema = z.object({
   branch: z.string(),
   commitSha: z.string(),
   repository: z.string().nullable(),
+  vcsProvider: z.nativeEnum(IacVcsProvider).nullable(),
+  links: z
+    .object({
+      commit: z.string().nullable(),
+      branch: z.string().nullable(),
+      pullRequest: z.string().nullable()
+    })
+    .nullable(),
   pullRequestNumber: z.number().nullable(),
   createdByUserId: z.string().nullable(),
   confirmedByUserId: z.string().nullable(),
@@ -96,7 +104,7 @@ export const IacRunSchema = z.object({
 
 export const serializeRun = (run: IacRun): z.infer<typeof IacRunSchema> => {
   const { customImage: _image, customCommand: _command, baseStateVersionId: _base, ...record } = run.toJSON();
-  return record;
+  return { ...record, links: vcsSourceLinks({ ...record, provider: record.vcsProvider }) };
 };
 
 export const IacRunJobSchema = z.object({

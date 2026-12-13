@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
+import { IacVcsProvider } from "./iac-vcs-connection";
 import { IacEngine, TIacExecutionSettings } from "./iac-workspace";
 
 export enum IacRunStatus {
@@ -51,6 +52,7 @@ export type TIacRunRecord = {
   commitSha: string;
   // The repository connected when the run was queued, which is where its commit is.
   repository: string | null;
+  vcsProvider: IacVcsProvider | null;
   pullRequestNumber: number | null;
   createdByUserId: string | null;
   confirmedByUserId: string | null;
@@ -90,6 +92,7 @@ export class IacRun {
     branch: string;
     commitSha: string;
     repository: string | null;
+    vcsProvider: IacVcsProvider | null;
     pullRequestNumber?: number | null;
     createdByUserId: string | null;
     settings: TIacExecutionSettings;
@@ -115,6 +118,7 @@ export class IacRun {
       branch: input.branch,
       commitSha: input.commitSha,
       repository: input.repository,
+      vcsProvider: input.vcsProvider,
       pullRequestNumber: input.pullRequestNumber ?? null,
       createdByUserId: input.createdByUserId,
       confirmedByUserId: null,

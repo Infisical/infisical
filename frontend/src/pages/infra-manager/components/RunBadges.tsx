@@ -4,7 +4,6 @@ import { GitBranchIcon, GitPullRequestIcon } from "lucide-react";
 import { Badge, Spinner } from "@app/components/v3";
 import {
   countRunChanges,
-  getInfraRunLinks,
   INFRA_RUN_STATUS_DISPLAY,
   isInfraRunActive,
   TInfraRun
@@ -58,7 +57,7 @@ const SourceLink = ({ href, children }: { href?: string; children: ReactNode }) 
   );
 
 export const RunSourceLinks = ({ run }: { run: TInfraRun }) => {
-  const links = getInfraRunLinks(run);
+  const links = run.links ?? {};
   return (
     <span className="flex items-center gap-1.5 text-sm text-muted">
       {run.pullRequestNumber ? (

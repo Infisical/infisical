@@ -30,6 +30,7 @@ import { GatewayCapability, TGatewayV2 } from "@app/hooks/api/gateways-v2/types"
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
 import {
   INFRA_ENGINE_DISPLAY,
+  INFRA_ENGINES_COMING_SOON,
   InfraEngine,
   infraManagerActions,
   TInfraSettings,
@@ -37,12 +38,11 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
-import { ToggleRow } from "./SettingRow";
 
-type TForm = Pick<
-  TInfraSettings,
-  "engine" | "engineVersion" | "customImage" | "customCommand" | "workingDirectory" | "autoApply"
-> & { gatewayId: string | null; gatewayPoolId: string | null };
+type TForm = Pick<TInfraSettings, "engine" | "engineVersion" | "customImage" | "customCommand"> & {
+  gatewayId: string | null;
+  gatewayPoolId: string | null;
+};
 
 const canRunIac = (gateway: TGatewayV2) =>
   gateway.capabilities?.[GatewayCapability.IacRuns] === true;
@@ -65,8 +65,6 @@ export const ExecutionSection = () => {
       engineVersion: settings.engineVersion,
       customImage: settings.customImage,
       customCommand: settings.customCommand,
-      workingDirectory: settings.workingDirectory,
-      autoApply: settings.autoApply,
       gatewayId: settings.executor?.gatewayId ?? null,
       gatewayPoolId: settings.executor?.gatewayPoolId ?? null
     }
@@ -175,9 +173,13 @@ export const ExecutionSection = () => {
                           <SelectItem
                             key={value}
                             value={value}
+                            disabled={
+                              INFRA_ENGINES_COMING_SOON.includes(value) && value !== field.value
+                            }
                             description={INFRA_ENGINE_DISPLAY[value].description}
                           >
                             {INFRA_ENGINE_DISPLAY[value].label}
+                            {INFRA_ENGINES_COMING_SOON.includes(value) && " (coming soon)"}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -263,43 +265,6 @@ export const ExecutionSection = () => {
                 />
               </div>
             )}
-
-            <Controller
-              control={control}
-              name="workingDirectory"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="infra-working-directory">Working Directory</FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      id="infra-working-directory"
-                      placeholder="infra/environments/prod"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <FieldDescription>
-                      The folder in your repository that holds this project&apos;s configuration.
-                      Leave empty to use the repository root.
-                    </FieldDescription>
-                  </FieldContent>
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="autoApply"
-              render={({ field }) => (
-                <ToggleRow
-                  id="infra-auto-apply"
-                  label="Auto-Apply"
-                  description="Apply a successful plan without waiting for someone to confirm it. Destroy runs always wait."
-                  isChecked={field.value}
-                  onChange={field.onChange}
-                />
-              )}
-            />
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">

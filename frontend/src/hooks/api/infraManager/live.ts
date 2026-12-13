@@ -63,7 +63,7 @@ type TApiRun = {
   message: string;
   branch: string;
   commitSha: string;
-  repository: string | null;
+  links: { commit: string | null; branch: string | null; pullRequest: string | null } | null;
   pullRequestNumber: number | null;
   createdByUserId: string | null;
   engine: InfraEngine;
@@ -568,7 +568,13 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
       createdBy: userName(run.createdByUserId, "GitHub"),
       branch: run.branch,
       commitSha: run.commitSha.slice(0, 7),
-      repository: run.repository ?? undefined,
+      links: run.links
+        ? {
+            commit: run.links.commit ?? undefined,
+            branch: run.links.branch ?? undefined,
+            pullRequest: run.links.pullRequest ?? undefined
+          }
+        : undefined,
       pullRequestNumber: run.pullRequestNumber ?? undefined,
       durationSeconds: durationSeconds(run),
       executorName: executor?.name ?? "",
