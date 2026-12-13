@@ -65,6 +65,8 @@ export type TIacExecutorService = {
   appendLogs(token: string, chunk: Buffer): Promise<{ cancelRequested: boolean }>;
   getSource(token: string): Promise<TIacJobSource>;
   getVariables(token: string): Promise<TIacJobVariable[]>;
+  // Refuses a token that is not a running job's, for a route to call before it reads a large body.
+  assertActiveJob(token: string): Promise<void>;
   uploadPlan(token: string, plan: { planFile: Buffer; planJson: Buffer }): Promise<void>;
   getPlanFile(token: string): Promise<Buffer>;
   reportResult(token: string, result: TIacJobResult): Promise<IacRun>;
@@ -187,6 +189,10 @@ export class IacExecutorService implements TIacExecutorService {
     if (!run) throw new AuthenticationRefusedError({ message: "This job's run no longer exists" });
     const { branch, commitSha } = run.toJSON();
     return { projectId: job.projectId, branch, commitSha };
+  }
+
+  async assertActiveJob(token: string): Promise<void> {
+    await this.authenticate(token);
   }
 
   async getVariables(token: string): Promise<TIacJobVariable[]> {
