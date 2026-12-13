@@ -72,6 +72,9 @@ const normalizeWorkingDirectory = (value: string) => {
   return trimmed;
 };
 
+// Starts with a letter or digit, so the executor can never read it as a container runtime option.
+const IMAGE_REFERENCE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._\-/:@]*$/;
+
 // One per project: how runs execute, and the lock that decides who may change the project's state.
 //
 // The lock has one holder at a time, a run or a user. A run takes it when its plan job is claimed and keeps it until
@@ -165,6 +168,11 @@ export class IacWorkspace {
         throw new RuleViolationError({ message: "A custom engine needs a command to run" });
       }
       next.customImage = next.customImage.trim();
+      if (!IMAGE_REFERENCE_PATTERN.test(next.customImage)) {
+        throw new RuleViolationError({
+          message: `'${next.customImage}' is not a container image reference like registry.example.com/team/image:tag`
+        });
+      }
       next.customCommand = next.customCommand.trim();
       next.engineVersion = "";
     } else {
