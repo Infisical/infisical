@@ -53,7 +53,6 @@ type TIacIntegrationsServiceDeps = {
 };
 
 export type TIacIntegrationsService = TIacIntegrations & {
-  // Ends runs whose executor went silent and tells their repositories.
   expireLeases(): Promise<void>;
 };
 

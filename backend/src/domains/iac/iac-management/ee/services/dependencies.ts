@@ -63,9 +63,7 @@ export type TIacRunLogChunk = { id: string; jobId: string; encryptedChunk: Buffe
 
 export type TIacRunLogStore = {
   append(jobId: string, encryptedChunk: Buffer): Promise<void>;
-  // Bytes stored for the job so far.
   sizeByJobId(jobId: string): Promise<number>;
-  // Chunks of the run's jobs in the order they were written, after the cursor.
   listByRunId(
     input: { runId: string; afterId: string | null; limit: number },
     options?: TReadOptions

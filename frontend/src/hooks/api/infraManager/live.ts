@@ -334,7 +334,6 @@ const DEFAULT_SETTINGS: TInfraSettings = {
   lock: null
 };
 
-// The repositories the connection's GitHub App installation can see, as owner/name.
 export const useInfraRepositories = (connectionId: string) => {
   const { data, isPending, error } = useGitHubIacConnectionListRepositories(connectionId, {
     enabled: Boolean(connectionId)
@@ -694,7 +693,6 @@ const runAction = async (projectId: string, runId: string, action: string) => {
   await refresh(projectId);
 };
 
-// Each call rejects with the API's error, which the caller reports.
 export const infraManagerActions: TInfraManagerActions = {
   startRun: async ({ projectId, message, kind }) => {
     const { data } = await apiRequest.post<{ run: TApiRun }>(`${base(projectId)}/runs`, {

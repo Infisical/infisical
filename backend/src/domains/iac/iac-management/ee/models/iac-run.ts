@@ -74,12 +74,10 @@ export type TIacRunRecord = {
   createdAt: Date;
 };
 
-// What happens after a plan finishes.
 export enum IacPlanOutcome {
   // Nothing to apply, or the run may never apply. The run is over and gives the lock back.
   Finished = "finished",
   AwaitingConfirmation = "awaiting-confirmation",
-  // Auto-apply: the apply job is queued straight away.
   Apply = "apply"
 }
 

@@ -51,7 +51,6 @@ const VariableBody = z.object({
   description: z.string().trim().max(512).default("").describe("A note on what the variable is for.")
 });
 
-// Routes under /api/v1/iac/projects/:projectId.
 export const registerIacRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
   server.route({
     method: "GET",

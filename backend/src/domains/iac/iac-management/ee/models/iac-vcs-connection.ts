@@ -10,7 +10,6 @@ const WEB_URL: Record<IacVcsProvider, string> = {
   [IacVcsProvider.GitHub]: "https://github.com"
 };
 
-// Where a run's source can be opened on the provider's site.
 export const vcsSourceLinks = (source: {
   provider: IacVcsProvider | null;
   repository: string | null;
@@ -163,7 +162,6 @@ export class IacVcsConnection {
   }
 }
 
-// What a provider's webhook says happened, already translated out of the provider's payload.
 export type TIacVcsEvent =
   | {
       kind: "push";

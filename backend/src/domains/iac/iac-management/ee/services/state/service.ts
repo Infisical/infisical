@@ -25,7 +25,6 @@ export type TIacStateService = {
   getCurrent(input: TProjectInput): Promise<TIacStateSummary | null>;
   getVersion(input: TVersionInput): Promise<TIacStateSummary>;
   getRawState(input: TVersionInput): Promise<{ version: IacStateVersion; state: Buffer }>;
-  // Writes the old version's content as a new version, so history is never rewritten.
 };
 
 export class IacStateService implements TIacStateService {

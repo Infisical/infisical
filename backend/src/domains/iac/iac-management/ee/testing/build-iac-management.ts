@@ -10,7 +10,6 @@ import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { iacProjectRoles } from "../models/iac-project-roles";
 import { IacManagementEeModule } from "../module";
 
-// The real module on an integration database, with real project permissions and the real KMS.
 export const buildIacManagement = async (db: TDbClient) => {
   const kmsCore = await buildPostgresKmsCore(db);
   return new IacManagementEeModule({
@@ -20,7 +19,6 @@ export const buildIacManagement = async (db: TDbClient) => {
   });
 };
 
-// An IaC project with one gateway as its executor, and a way to add members holding a given role.
 export const createIacProject = async (
   db: TDbClient,
   factories: TPlatformFactories,

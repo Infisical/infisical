@@ -195,7 +195,6 @@ export type {
   TProjectTemplateService
 } from "./platform/project-management/ee/module";
 
-// IaC Management is EE only too.
 export {
   IAC_JOB_TOKEN_HEADER,
   IacRun,

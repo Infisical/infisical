@@ -52,10 +52,8 @@ export type TIacRunService = {
   confirmRun(input: TRunInput): Promise<IacRun>;
   discardRun(input: TRunInput): Promise<IacRun>;
   cancelRun(input: TRunInput): Promise<IacRun>;
-  // Queues a new run of an ended run's commit, kind and source.
   retryRun(input: TRunInput): Promise<IacRun>;
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
-  // Each resource's planned change with sensitive values replaced, or null before the plan finishes.
   getPlanChanges(input: TRunInput): Promise<{
     resourceChanges: IacPlanDocument["reviewableChanges"];
     outputChanges: IacPlanDocument["reviewableOutputChanges"];

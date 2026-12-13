@@ -225,7 +225,6 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
     }
   });
 
-  // Logs and state arrive as raw bytes.
   await server.register(async (scope: FastifyZodProvider) => {
     scope.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, body, done) => {
       done(null, body);

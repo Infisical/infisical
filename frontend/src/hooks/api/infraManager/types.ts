@@ -56,7 +56,6 @@ export type TInfraRun = {
   createdBy: string;
   branch: string;
   commitSha: string;
-  // Where the run's source opens on the version control provider's site.
   links?: { commit?: string; branch?: string; pullRequest?: string };
   pullRequestNumber?: number;
   durationSeconds: number;
@@ -153,7 +152,6 @@ export enum InfraEngine {
   Custom = "custom"
 }
 
-// Runs execute on a gateway (or a gateway pool) deployed in the customer's network.
 export type TInfraExecutor = {
   gatewayId: string | null;
   gatewayPoolId: string | null;
@@ -243,7 +241,6 @@ export type TInfraManagerActions = {
   confirmRun: (projectId: string, runId: string) => Promise<void>;
   discardRun: (projectId: string, runId: string) => Promise<void>;
   cancelRun: (projectId: string, runId: string) => Promise<void>;
-  // Starts a new run of an ended run's commit and resolves to it.
   retryRun: (projectId: string, runId: string) => Promise<TInfraRun>;
   lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
   // `force` releases a lock the caller does not hold; forcing a run's lock ends that run.

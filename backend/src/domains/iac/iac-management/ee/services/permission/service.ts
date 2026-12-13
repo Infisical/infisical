@@ -4,7 +4,6 @@ import { ProjectPermission, TProjectPermissionService } from "@app/domains/platf
 import { ActorType } from "@app/lib/auth/actor-types";
 
 export type TIacPermissionService = {
-  // Refuses a project of another type.
   getIacPermission(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
 };
 

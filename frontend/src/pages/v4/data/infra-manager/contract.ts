@@ -13,7 +13,6 @@ export type InfraManagerAdapter = {
     app: AppConnection,
     projectId: string
   ) => V4QueryResult<TAvailableAppConnection[]>;
-  /** The repositories the connection's GitHub App installation can see, as owner/name. */
   useRepositories: (connectionId: string) => V4QueryResult<string[]>;
   useBranches: (connectionId: string, repository: string) => V4QueryResult<string[]>;
 };
