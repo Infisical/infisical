@@ -170,13 +170,15 @@ export class GrantStore implements TGrantStore {
   }
 
   async findResourceMembershipsForActor(
-    { actor, projectId, resourceType }: { actor: TPrincipalActor; projectId: string; resourceType: string },
+    { actor, projectId, resourceTypes }: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] },
     options?: TReadOptions
   ): Promise<Membership[]> {
+    if (!resourceTypes.length) return [];
     try {
       const knex = this.connection.reader(options);
       const memberships = await knex(TableName.Membership)
-        .where({ scope: RESOURCE_SCOPE, scopeProjectId: projectId, scopeResourceType: resourceType })
+        .where({ scope: RESOURCE_SCOPE, scopeProjectId: projectId })
+        .whereIn("scopeResourceType", resourceTypes)
         .where((qb) => {
           void GrantStore.whereActorOrItsGroups(knex, qb, actor);
         })

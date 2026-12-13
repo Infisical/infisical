@@ -731,3 +731,6 @@ SOCKS5
 Ashby
 Droplet
 ZeroSSL
+
+# --- Surfaced by the Vercel sandbox guide ---
+nftables

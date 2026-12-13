@@ -22,6 +22,7 @@ import {
 } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-dal";
 import { agentVaultDelegationServiceFactory } from "@app/ee/services/agent-vault-delegation/agent-vault-delegation-service";
 import { agentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
+import { agentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { agentVaultHookDALFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-dal";
 import { agentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
 import { agentVaultLlmUsageDALFactory } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-dal";
@@ -1758,7 +1759,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     agentVaultDelegationDAL,
     userDAL,
-    orgDAL
+    orgDAL,
+    membershipDAL
   });
 
   const agentVaultHookService = agentVaultHookServiceFactory({
@@ -1795,6 +1797,23 @@ export const registerRoutes = async (
     orgDAL
   });
 
+  const agentVaultGrantService = agentVaultGrantServiceFactory({
+    accessBundlePermissionService,
+    agentVaultAccessBundleDAL,
+    agentVaultServiceDAL,
+    agentVaultSkillDAL,
+    agentVaultSkillBundleDAL,
+    agentVaultMemberDAL,
+    agentVaultPersonalValueDAL,
+    membershipDAL,
+    membershipRoleDAL,
+    userGroupMembershipDAL,
+    identityGroupMembershipDAL,
+    userDAL,
+    groupDAL,
+    identityDAL
+  });
+
   const agentVaultSessionService = agentVaultSessionServiceFactory({
     accessBundlePermissionService,
     actorContextService,
@@ -1828,6 +1847,9 @@ export const registerRoutes = async (
     agentVaultDelegationDAL,
     agentVaultDelegationSubjectDAL,
     agentVaultAccessBundleDAL,
+    agentVaultServiceDAL,
+    agentVaultSkillDAL,
+    agentVaultSkillBundleDAL,
     agentVaultMemberDAL,
     membershipDAL,
     membershipRoleDAL,
@@ -5003,6 +5025,7 @@ export const registerRoutes = async (
     pamProjectResolver,
     agentVaultProjectResolver,
     agentVaultAccessBundle: agentVaultAccessBundleService,
+    agentVaultGrant: agentVaultGrantService,
     agentVaultOauth: agentVaultOauthService,
     agentVaultVariable: agentVaultVariableService,
     agentVaultPersonalValue: agentVaultPersonalValueService,

@@ -1042,7 +1042,7 @@ export const AutoApprovalEditor = ({
   const createField = useOrgConnectionCreateAction({
     app: inputLimitReached
       ? undefined
-      : (data?.fieldApps ?? []).find((app) => CONNECTION_PRESETS[app as AppConnection]),
+      : (data?.fieldApps ?? []).filter((app) => CONNECTION_PRESETS[app as AppConnection]),
     onCreated: (connection) => addFieldForConnection(connection.id)
   });
 

@@ -185,8 +185,8 @@ export const AgentVaultMembersTab = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>{`Remove ${removing ? memberDisplayName(removing) : "user"}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              They lose every access bundle granted to them. Any active session they hold stops
-              reaching its hosts at the next proxy poll.
+              They lose every access bundle, service, and skill granted to them. Any active session
+              they hold stops reaching its hosts at the next proxy poll.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
