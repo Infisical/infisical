@@ -15,6 +15,19 @@ describe("IacPlanDocument", () => {
     expect(changes).toEqual({ add: 1, change: 1, destroy: 1 });
   });
 
+  test("should need an apply when only an output changes or a resource moves", () => {
+    const unchanged = { change: { actions: ["no-op"] } };
+
+    expect(plan({ resource_changes: [unchanged], output_changes: { url: { actions: ["no-op"] } } }).needsApply).toBe(
+      false
+    );
+    expect(plan({ resource_changes: [unchanged], output_changes: { url: { actions: ["update"] } } }).needsApply).toBe(
+      true
+    );
+    expect(plan({ resource_changes: [{ ...unchanged, previous_address: "null_resource.old" }] }).needsApply).toBe(true);
+    expect(plan({ resource_changes: [{ change: { actions: ["create"] } }] }).needsApply).toBe(true);
+  });
+
   test("should replace values the engine marked sensitive, at any depth, and keep the rest", () => {
     const [resource] = plan({
       resource_changes: [

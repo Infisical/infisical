@@ -280,8 +280,10 @@ export class IacExecutorService implements TIacExecutorService {
         await endRun(stores, { workspace, run, now, jobOutcome: "fail" });
         return run;
       }
+      const planDocument = IacPlanDocument.parse(planJson);
       const outcome = run.finishPlan({
-        changes: IacPlanDocument.parse(planJson).changes,
+        changes: planDocument.changes,
+        needsApply: planDocument.needsApply,
         baseStateVersionId: workspace.currentStateVersionId,
         now
       });

@@ -13,7 +13,14 @@ type TRawChange = {
   after_sensitive?: unknown;
 };
 type TRawPlan = {
-  resource_changes?: { address?: string; type?: string; provider_name?: string; change?: TRawChange }[];
+  resource_changes?: {
+    address?: string;
+    previous_address?: string;
+    type?: string;
+    provider_name?: string;
+    change?: TRawChange;
+  }[];
+  output_changes?: Record<string, { actions?: string[] }>;
 };
 
 export const IAC_REDACTED_VALUE = "(sensitive value)";
@@ -57,6 +64,18 @@ export class IacPlanDocument {
       if (actions.includes("delete")) changes.destroy += 1;
     }
     return changes;
+  }
+
+  // An apply can be needed with no resource to add, change or destroy: an output changed, or a resource moved to a
+  // new address, both of which only an apply writes to state.
+  get needsApply(): boolean {
+    const { add, change, destroy } = this.changes;
+    if (add + change + destroy > 0) return true;
+    const isChange = (actions: string[] | undefined) => (actions ?? []).some((action) => action !== "no-op");
+    return (
+      Object.values(this.plan.output_changes ?? {}).some((output) => isChange(output?.actions)) ||
+      (this.plan.resource_changes ?? []).some((resource) => Boolean(resource.previous_address))
+    );
   }
 
   // What a reviewer is shown: each resource's change with sensitive values replaced, and nothing else of the plan.
