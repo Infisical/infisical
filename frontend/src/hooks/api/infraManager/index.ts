@@ -8,5 +8,11 @@ export {
   useInfraRepositories,
   useInfraWorkspace
 } from "./live";
-export { countChanges, countRunChanges, getInfraEngineLabel, INFRA_ENGINE_DISPLAY } from "./seed";
+export {
+  countChanges,
+  countRunChanges,
+  getInfraEngineLabel,
+  getInfraRunLinks,
+  INFRA_ENGINE_DISPLAY
+} from "./seed";
 export * from "./types";

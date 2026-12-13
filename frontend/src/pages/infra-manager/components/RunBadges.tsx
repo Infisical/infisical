@@ -1,8 +1,10 @@
+import { ReactNode } from "react";
 import { GitBranchIcon, GitPullRequestIcon } from "lucide-react";
 
 import { Badge, Spinner } from "@app/components/v3";
 import {
   countRunChanges,
+  getInfraRunLinks,
   INFRA_RUN_STATUS_DISPLAY,
   isInfraRunActive,
   TInfraRun
@@ -45,3 +47,34 @@ export const RunSource = ({ run }: { run: TInfraRun }) => (
     <span className="font-mono text-xs">{run.commitSha}</span>
   </span>
 );
+
+const SourceLink = ({ href, children }: { href?: string; children: ReactNode }) =>
+  href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+      {children}
+    </a>
+  ) : (
+    <span>{children}</span>
+  );
+
+export const RunSourceLinks = ({ run }: { run: TInfraRun }) => {
+  const links = getInfraRunLinks(run);
+  return (
+    <span className="flex items-center gap-1.5 text-sm text-muted">
+      {run.pullRequestNumber ? (
+        <>
+          <GitPullRequestIcon className="size-3.5" />
+          <SourceLink href={links.pullRequest}>#{run.pullRequestNumber}</SourceLink>
+        </>
+      ) : (
+        <>
+          <GitBranchIcon className="size-3.5" />
+          <SourceLink href={links.branch}>{run.branch}</SourceLink>
+        </>
+      )}
+      <span className="font-mono text-xs">
+        <SourceLink href={links.commit}>{run.commitSha}</SourceLink>
+      </span>
+    </span>
+  );
+};

@@ -22,6 +22,7 @@ import { Card } from "@infisical/cipher/ui/card";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link as TextLink } from "@infisical/cipher/ui/link";
 import { DataList } from "@infisical/cipher/ui/list";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -35,6 +36,7 @@ import {
   formatInfraDuration,
   countRunChanges,
   formatInfraRelativeTime,
+  getInfraRunLinks,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
   INFRA_RUN_TRIGGER_LABELS,
@@ -159,12 +161,23 @@ export const InfraRunDetailPage = () => {
     attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
   };
 
+  const links = getInfraRunLinks(run);
+  const external = (href: string | undefined, label: string) =>
+    href ? (
+      <TextLink key={label} href={href} target="_blank" rel="noopener noreferrer">
+        {label}
+      </TextLink>
+    ) : (
+      label
+    );
+  const title = run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message;
+
   return (
     <TooltipProvider>
-      <PageTitle title={run.message} />
+      <PageTitle title={title} />
       <Stack gap={24}>
         <PageHeader
-          title={run.message}
+          title={title}
           breadcrumb={[{ label: "Runs", link: go.link(runsHref) }]}
           badges={
             <>
@@ -258,10 +271,12 @@ export const InfraRunDetailPage = () => {
                   ["Started by", run.createdBy],
                   ["Started", formatInfraRelativeTime(run.createdAt)],
                   ["Duration", formatInfraDuration(run.durationSeconds)],
-                  ["Branch", run.branch],
-                  ["Commit", run.commitSha],
+                  ["Branch", external(links.branch, run.branch)],
+                  ["Commit", external(links.commit, run.commitSha)],
                   ...(run.pullRequestNumber
-                    ? ([["Pull request", `#${run.pullRequestNumber}`]] as const)
+                    ? ([
+                        ["Pull request", external(links.pullRequest, `#${run.pullRequestNumber}`)]
+                      ] as const)
                     : []),
                   ["Engine", run.engineLabel],
                   ["Executor gateway", run.executorName]

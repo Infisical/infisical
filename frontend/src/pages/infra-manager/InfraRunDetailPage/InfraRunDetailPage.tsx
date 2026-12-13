@@ -53,7 +53,7 @@ import {
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
-import { ChangeSummary, RunSource, RunStatusBadge } from "../components/RunBadges";
+import { ChangeSummary, RunSourceLinks, RunStatusBadge } from "../components/RunBadges";
 import { runInfraAction } from "../components/runInfraAction";
 
 const TONE_TEXT = {
@@ -152,7 +152,7 @@ export const InfraRunDetailPage = () => {
           backLink={backLink}
           scope={ProjectType.InfraManager}
           icon={ListChecksIcon}
-          title={run.message}
+          title={run.pullRequestNumber ? `${run.message} (#${run.pullRequestNumber})` : run.message}
           description={`${INFRA_RUN_KIND_LABELS[run.kind]} started by ${run.createdBy} ${formatInfraRelativeTime(run.createdAt).toLowerCase()}`}
         >
           <div className="flex items-center gap-2">
@@ -264,7 +264,7 @@ export const InfraRunDetailPage = () => {
             <Detail>
               <DetailLabel>Source</DetailLabel>
               <DetailValue>
-                <RunSource run={run} />
+                <RunSourceLinks run={run} />
               </DetailValue>
             </Detail>
             <Detail>
