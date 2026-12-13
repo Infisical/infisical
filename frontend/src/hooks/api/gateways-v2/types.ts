@@ -163,5 +163,6 @@ export enum GatewayCapability {
   CertificateScan = "certificateScan",
   WindowsCertificateScan = "windowsCertificateScan",
   AdcsKerberos = "adcsKerberos",
-  KubernetesCertificateScan = "kubernetesCertificateScan"
+  KubernetesCertificateScan = "kubernetesCertificateScan",
+  IacRuns = "iacRuns"
 }

@@ -54,7 +54,7 @@ export const RunsTable = ({
       id: "changes",
       header: "Changes",
       width: 160,
-      render: (run) => <ChangeSummary changes={run.resourceChanges} />
+      render: (run) => <ChangeSummary run={run} />
     },
     {
       id: "trigger",

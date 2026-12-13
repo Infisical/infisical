@@ -56,6 +56,7 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
+import { attempt } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/state");
 
@@ -220,8 +221,7 @@ export const InfraStatePage = () => {
                 variant="outline"
                 icon="lock"
                 onClick={() => {
-                  actions.unlock(projectId);
-                  saved("State unlocked");
+                  attempt(actions.unlock(projectId), "State unlocked", "Couldn't unlock state");
                 }}
               >
                 Unlock state
@@ -389,8 +389,7 @@ export const InfraStatePage = () => {
         <LockDialog
           onOpenChange={setLocking}
           onLock={(reason) => {
-            actions.lock(projectId, actor, reason);
-            saved("State locked");
+            attempt(actions.lock(projectId, actor, reason), "State locked", "Couldn't lock state");
             setLocking(false);
           }}
         />
@@ -436,9 +435,10 @@ export const InfraStatePage = () => {
               variant="destructive"
               onClick={() => {
                 if (!rollingBack) return;
-                actions.rollbackState(projectId, rollingBack.id, actor);
-                saved(
-                  `Rolled back to the version from ${formatInfraRelativeTime(rollingBack.createdAt)}`
+                attempt(
+                  actions.rollbackState(projectId, rollingBack.id, actor),
+                  `Rolled back to the version from ${formatInfraRelativeTime(rollingBack.createdAt)}`,
+                  "Couldn't roll back state"
                 );
                 setRollingBack(undefined);
               }}

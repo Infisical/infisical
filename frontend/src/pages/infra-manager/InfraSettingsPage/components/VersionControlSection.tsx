@@ -1,6 +1,5 @@
 import { Controller, useForm, useWatch } from "react-hook-form";
 
-import { createNotification } from "@app/components/notifications";
 import {
   Badge,
   Button,
@@ -29,7 +28,6 @@ import { useProject } from "@app/context";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   INFRA_TRIGGER_MODE_DISPLAY,
-  INFRA_VCS_PROVIDER_LABELS,
   infraManagerActions,
   InfraTriggerMode,
   InfraVcsProvider,
@@ -38,19 +36,8 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { InfraConnectionPicker } from "../../components/InfraConnectionPicker";
+import { runInfraAction } from "../../components/runInfraAction";
 import { ToggleRow } from "./SettingRow";
-
-const VCS_CONNECTION_APP: Record<InfraVcsProvider, AppConnection> = {
-  [InfraVcsProvider.GitHub]: AppConnection.GitHub,
-  [InfraVcsProvider.GitLab]: AppConnection.GitLab,
-  [InfraVcsProvider.Bitbucket]: AppConnection.Bitbucket
-};
-
-const REPOSITORY_PLACEHOLDER: Record<InfraVcsProvider, string> = {
-  [InfraVcsProvider.GitHub]: "acme/infrastructure",
-  [InfraVcsProvider.GitLab]: "acme/platform/infrastructure",
-  [InfraVcsProvider.Bitbucket]: "acme/infrastructure"
-};
 
 const EMPTY: TInfraVcsSettings = {
   provider: InfraVcsProvider.GitHub,
@@ -75,17 +62,17 @@ export const VersionControlSection = () => {
     reset,
     formState: { isDirty }
   } = useForm<TInfraVcsSettings>({ defaultValues: settings.vcs ?? EMPTY });
-  const provider = useWatch({ control, name: "provider" });
   const triggerMode = useWatch({ control, name: "triggerMode" });
   const connectionId = useWatch({ control, name: "connectionId" });
   const connectionName = useWatch({ control, name: "connectionName" });
   const speculativePlansEnabled = useWatch({ control, name: "speculativePlansEnabled" });
-  const providerLabel = INFRA_VCS_PROVIDER_LABELS[provider];
 
-  const onSubmit = (data: TInfraVcsSettings) => {
-    infraManagerActions.updateSettings(projectId, { vcs: data });
-    reset(data);
-    createNotification({ text: "Version control settings saved", type: "success" });
+  const onSubmit = async (data: TInfraVcsSettings) => {
+    const isSaved = await runInfraAction(
+      infraManagerActions.updateSettings(projectId, { vcs: data }),
+      "Version control settings saved"
+    );
+    if (isSaved) reset(data);
   };
 
   return (
@@ -107,10 +94,12 @@ export const VersionControlSection = () => {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  infraManagerActions.updateSettings(projectId, { vcs: null });
-                  reset(EMPTY);
-                  createNotification({ text: "Repository disconnected", type: "info" });
+                onClick={async () => {
+                  const isDisconnected = await runInfraAction(
+                    infraManagerActions.updateSettings(projectId, { vcs: null }),
+                    "Repository disconnected"
+                  );
+                  if (isDisconnected) reset(EMPTY);
                 }}
               >
                 Disconnect
@@ -123,43 +112,14 @@ export const VersionControlSection = () => {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Controller
                 control={control}
-                name="provider"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="infra-vcs-provider">Provider</FieldLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        setValue("connectionId", "", { shouldDirty: true });
-                        setValue("connectionName", "", { shouldDirty: true });
-                      }}
-                    >
-                      <SelectTrigger id="infra-vcs-provider" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {Object.values(InfraVcsProvider).map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {INFRA_VCS_PROVIDER_LABELS[value]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-              />
-              <Controller
-                control={control}
                 name="connectionId"
                 rules={{ required: "Select a connection" }}
                 render={({ fieldState }) => (
                   <Field>
-                    <FieldLabel>{providerLabel} Connection</FieldLabel>
+                    <FieldLabel>GitHub Connection</FieldLabel>
                     <FieldContent>
                       <InfraConnectionPicker
-                        key={provider}
-                        app={VCS_CONNECTION_APP[provider]}
+                        app={AppConnection.GitHub}
                         value={connectionId ? { id: connectionId, name: connectionName } : null}
                         onChange={(connection) => {
                           setValue("connectionId", connection.id, {
@@ -186,7 +146,7 @@ export const VersionControlSection = () => {
                       <Input
                         {...field}
                         id="infra-vcs-repository"
-                        placeholder={REPOSITORY_PLACEHOLDER[provider]}
+                        placeholder="acme/infrastructure"
                         autoComplete="off"
                         spellCheck={false}
                         isError={Boolean(fieldState.error)}
@@ -265,29 +225,6 @@ export const VersionControlSection = () => {
                         Glob patterns relative to the repository root. Press Enter after each one.
                         The working directory is not watched unless you add it.
                       </FieldDescription>
-                      <FieldError>{fieldState.error?.message}</FieldError>
-                    </FieldContent>
-                  </Field>
-                )}
-              />
-            )}
-            {triggerMode === InfraTriggerMode.Tags && (
-              <Controller
-                control={control}
-                name="tagPattern"
-                rules={{ required: "Enter a tag pattern" }}
-                render={({ field, fieldState }) => (
-                  <Field>
-                    <FieldLabel htmlFor="infra-vcs-tag-pattern">Tag Pattern</FieldLabel>
-                    <FieldContent>
-                      <Input
-                        {...field}
-                        id="infra-vcs-tag-pattern"
-                        placeholder="v*"
-                        autoComplete="off"
-                        spellCheck={false}
-                        isError={Boolean(fieldState.error)}
-                      />
                       <FieldError>{fieldState.error?.message}</FieldError>
                     </FieldContent>
                   </Field>

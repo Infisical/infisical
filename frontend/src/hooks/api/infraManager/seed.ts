@@ -205,6 +205,9 @@ export const countChanges = (changes: TInfraResourceChange[]) => ({
   ).length
 });
 
+export const countRunChanges = (run: Pick<TInfraRun, "resourceChanges" | "changeCounts">) =>
+  run.changeCounts ?? countChanges(run.resourceChanges);
+
 const ACTION_VERB: Record<InfraChangeAction, string> = {
   [InfraChangeAction.Create]: "will be created",
   [InfraChangeAction.Update]: "will be updated in-place",

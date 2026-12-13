@@ -34,7 +34,7 @@ export const InfraOverviewPage = () => {
   const workspace = useV4Adapter("infraManager").useWorkspace(projectId);
   const go = useGo();
   const [starting, setStarting] = useState(false);
-  const { runs, resources, variables, credentials, settings } = workspace;
+  const { runs, resources, variables, settings } = workspace;
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
   const lastApplied = applied[0];
   const awaiting = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
@@ -106,7 +106,7 @@ export const InfraOverviewPage = () => {
           <StatCard
             label="Variables"
             value={variables.length}
-            note={`${credentials.length} dynamic ${credentials.length === 1 ? "credential" : "credentials"}`}
+            note={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
             icon="braces"
             link={go.link(infraHref(orgId, projectId, "/variables"))}
           />

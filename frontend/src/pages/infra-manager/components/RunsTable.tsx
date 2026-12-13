@@ -55,7 +55,7 @@ export const RunsTable = ({ runs }: { runs: TInfraRun[] }) => {
             </TableCell>
             <TableCell>{INFRA_RUN_KIND_LABELS[run.kind]}</TableCell>
             <TableCell>
-              <ChangeSummary changes={run.resourceChanges} />
+              <ChangeSummary run={run} />
             </TableCell>
             <TableCell>
               <span className="flex flex-col text-sm">

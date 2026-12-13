@@ -61,6 +61,8 @@ export type TInfraRun = {
   executorName: string;
   engineLabel: string;
   resourceChanges: TInfraResourceChange[];
+  // What the plan reported. The run list carries only these; the changes themselves load with the run.
+  changeCounts?: { add: number; change: number; destroy: number };
   planLog: string;
   applyLog?: string;
   errorMessage?: string;
@@ -130,15 +132,12 @@ export type TInfraDynamicCredential = {
 };
 
 export enum InfraVcsProvider {
-  GitHub = "github",
-  GitLab = "gitlab",
-  Bitbucket = "bitbucket"
+  GitHub = "github"
 }
 
 export enum InfraTriggerMode {
   Always = "always",
-  Paths = "paths",
-  Tags = "tags"
+  Paths = "paths"
 }
 
 export enum InfraStateBackendType {
@@ -199,6 +198,7 @@ export type TInfraSettings = {
 
 export type TInfraWorkspace = {
   projectId: string;
+  isPending?: boolean;
   runs: TInfraRun[];
   stateVersions: TInfraStateVersion[];
   resources: TInfraResource[];
@@ -218,4 +218,17 @@ export type TStartInfraRunDTO = {
 export type TUpsertInfraVariableDTO = Omit<TInfraVariable, "id" | "updatedAt"> & { id?: string };
 export type TUpsertInfraCredentialDTO = Omit<TInfraDynamicCredential, "id" | "lastIssuedAt"> & {
   id?: string;
+};
+
+export type TInfraManagerActions = {
+  startRun: (dto: TStartInfraRunDTO) => Promise<TInfraRun>;
+  confirmRun: (projectId: string, runId: string) => Promise<void>;
+  discardRun: (projectId: string, runId: string) => Promise<void>;
+  cancelRun: (projectId: string, runId: string) => Promise<void>;
+  lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
+  unlock: (projectId: string) => Promise<void>;
+  rollbackState: (projectId: string, stateVersionId: string, createdBy: string) => Promise<void>;
+  upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) => Promise<void>;
+  deleteVariable: (projectId: string, variableId: string) => Promise<void>;
+  updateSettings: (projectId: string, patch: Partial<TInfraSettings>) => Promise<void>;
 };

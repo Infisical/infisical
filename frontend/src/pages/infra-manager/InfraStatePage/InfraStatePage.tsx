@@ -11,7 +11,6 @@ import {
   UnlockIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Alert,
@@ -84,6 +83,8 @@ import {
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { runInfraAction } from "../components/runInfraAction";
+
 const LockDialog = ({
   isOpen,
   onOpenChange
@@ -104,10 +105,12 @@ const LockDialog = ({
       <DialogContent className="max-w-lg">
         <form
           className="flex flex-col gap-6"
-          onSubmit={handleSubmit(({ reason }) => {
-            infraManagerActions.lock(projectId, user.email ?? user.username, reason.trim());
-            createNotification({ text: "State locked", type: "success" });
-            close();
+          onSubmit={handleSubmit(async ({ reason }) => {
+            const isLocked = await runInfraAction(
+              infraManagerActions.lock(projectId, user.email ?? user.username, reason.trim()),
+              "State locked"
+            );
+            if (isLocked) close();
           })}
         >
           <DialogHeader>
@@ -230,8 +233,7 @@ export const InfraStatePage = () => {
           <Button
             variant="outline"
             onClick={() => {
-              infraManagerActions.unlock(projectId);
-              createNotification({ text: "State unlocked", type: "success" });
+              runInfraAction(infraManagerActions.unlock(projectId), "State unlocked");
             }}
           >
             <UnlockIcon />
@@ -257,7 +259,9 @@ export const InfraStatePage = () => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => infraManagerActions.unlock(projectId)}
+                onClick={() =>
+                  runInfraAction(infraManagerActions.unlock(projectId), "State unlocked")
+                }
               >
                 Unlock
               </Button>
@@ -545,11 +549,14 @@ export const InfraStatePage = () => {
         confirmVariant="project"
         onConfirm={() => {
           if (!rollbackTo) return;
-          infraManagerActions.rollbackState(projectId, rollbackTo.id, user.email ?? user.username);
-          createNotification({
-            text: `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`,
-            type: "success"
-          });
+          runInfraAction(
+            infraManagerActions.rollbackState(
+              projectId,
+              rollbackTo.id,
+              user.email ?? user.username
+            ),
+            `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`
+          );
           setRollbackTo(null);
         }}
       />

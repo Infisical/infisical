@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, VariableIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Badge,
@@ -24,7 +23,6 @@ import {
   EmptyTitle,
   IconButton,
   PageHeader,
-  ProviderIcon,
   Table,
   TableBody,
   TableCell,
@@ -36,19 +34,16 @@ import {
   TabsTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
-import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import {
   formatInfraRelativeTime,
-  INFRA_CREDENTIAL_PROVIDER_DISPLAY,
   infraManagerActions,
   InfraVariableCategory,
-  TInfraDynamicCredential,
   TInfraVariable,
   useInfraWorkspace
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { CREDENTIAL_CONNECTION_APP, CredentialSheet } from "./components/CredentialSheet";
+import { runInfraAction } from "../components/runInfraAction";
 import { VariableSheet } from "./components/VariableSheet";
 
 const CATEGORY_TABS: Record<InfraVariableCategory, string> = {
@@ -97,18 +92,12 @@ const RowActions = ({
 
 export const InfraVariablesPage = () => {
   const { projectId } = useProject();
-  const { variables, credentials } = useInfraWorkspace(projectId);
+  const { variables } = useInfraWorkspace(projectId);
   const [category, setCategory] = useState(InfraVariableCategory.Terraform);
   const [variableSheet, setVariableSheet] = useState<{ variable: TInfraVariable | null } | null>(
     null
   );
-  const [credentialSheet, setCredentialSheet] = useState<{
-    credential: TInfraDynamicCredential | null;
-  } | null>(null);
   const [variableToDelete, setVariableToDelete] = useState<TInfraVariable | null>(null);
-  const [credentialToDelete, setCredentialToDelete] = useState<TInfraDynamicCredential | null>(
-    null
-  );
 
   const displayed = variables.filter((variable) => variable.category === category);
 
@@ -119,98 +108,8 @@ export const InfraVariablesPage = () => {
         scope={ProjectType.InfraManager}
         icon={VariableIcon}
         title="Variables"
-        description="Inputs, secrets and cloud credentials that every run in this project receives."
+        description="Inputs and secrets that every run in this project receives."
       />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Dynamic Credentials</CardTitle>
-          <CardDescription>
-            Short-lived cloud credentials issued for each run and revoked when it ends, so providers
-            never need stored access keys.
-          </CardDescription>
-          <CardAction>
-            <Button variant="project" onClick={() => setCredentialSheet({ credential: null })}>
-              <PlusIcon />
-              Add Credential
-            </Button>
-          </CardAction>
-        </CardHeader>
-        {credentials.length === 0 ? (
-          <CardContent>
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No dynamic credentials</EmptyTitle>
-                <EmptyDescription>
-                  Add one so runs can authenticate to AWS, GCP or Azure without long-lived keys.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </CardContent>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Connection</TableHead>
-                <TableHead className="w-1/3">Assumes</TableHead>
-                <TableHead>Lifetime</TableHead>
-                <TableHead>Issued During</TableHead>
-                <TableHead>Last Issued</TableHead>
-                <TableHead variant="action" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {credentials.map((credential) => {
-                const app = APP_CONNECTION_MAP[CREDENTIAL_CONNECTION_APP[credential.provider]];
-                return (
-                  <TableRow key={credential.id}>
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        <ProviderIcon
-                          alt={INFRA_CREDENTIAL_PROVIDER_DISPLAY[credential.provider].label}
-                          icon={app.image}
-                          className="w-4 shrink-0"
-                        />
-                        {credential.name}
-                      </span>
-                    </TableCell>
-                    <TableCell>{credential.connectionName}</TableCell>
-                    <TableCell>
-                      <span
-                        className="block max-w-96 truncate font-mono text-xs"
-                        title={credential.principal}
-                      >
-                        {credential.principal}
-                      </span>
-                    </TableCell>
-                    <TableCell>{credential.ttlMinutes}m</TableCell>
-                    <TableCell>
-                      <span className="flex gap-1">
-                        {credential.phases.map((phase) => (
-                          <Badge key={phase} variant="neutral" className="capitalize">
-                            {phase}
-                          </Badge>
-                        ))}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted">
-                      {formatInfraRelativeTime(credential.lastIssuedAt)}
-                    </TableCell>
-                    <TableCell variant="action">
-                      <RowActions
-                        label="Open credential actions"
-                        onEdit={() => setCredentialSheet({ credential })}
-                        onDelete={() => setCredentialToDelete(credential)}
-                      />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
 
       <Card>
         <CardHeader>
@@ -303,11 +202,6 @@ export const InfraVariablesPage = () => {
         variable={variableSheet?.variable ?? null}
         defaultCategory={category}
       />
-      <CredentialSheet
-        isOpen={Boolean(credentialSheet)}
-        onOpenChange={(isOpen) => !isOpen && setCredentialSheet(null)}
-        credential={credentialSheet?.credential ?? null}
-      />
       <ConfirmationAlertDialog
         isOpen={Boolean(variableToDelete)}
         onOpenChange={(isOpen) => !isOpen && setVariableToDelete(null)}
@@ -316,28 +210,11 @@ export const InfraVariablesPage = () => {
         confirmKey={variableToDelete?.key ?? ""}
         onConfirm={() => {
           if (!variableToDelete) return;
-          infraManagerActions.deleteVariable(projectId, variableToDelete.id);
-          createNotification({
-            text: `Variable "${variableToDelete.key}" deleted`,
-            type: "success"
-          });
+          runInfraAction(
+            infraManagerActions.deleteVariable(projectId, variableToDelete.id),
+            `Variable "${variableToDelete.key}" deleted`
+          );
           setVariableToDelete(null);
-        }}
-      />
-      <ConfirmationAlertDialog
-        isOpen={Boolean(credentialToDelete)}
-        onOpenChange={(isOpen) => !isOpen && setCredentialToDelete(null)}
-        title={`Delete "${credentialToDelete?.name}"`}
-        description="Runs stop receiving this credential, so providers that rely on it fail to authenticate. This cannot be undone."
-        confirmKey={credentialToDelete?.name ?? ""}
-        onConfirm={() => {
-          if (!credentialToDelete) return;
-          infraManagerActions.deleteCredential(projectId, credentialToDelete.id);
-          createNotification({
-            text: `Dynamic credential "${credentialToDelete.name}" deleted`,
-            type: "success"
-          });
-          setCredentialToDelete(null);
         }}
       />
     </div>

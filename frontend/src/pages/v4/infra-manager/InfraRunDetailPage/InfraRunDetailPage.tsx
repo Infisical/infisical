@@ -24,6 +24,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -32,6 +33,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   formatInfraDuration,
+  countRunChanges,
   formatInfraRelativeTime,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
@@ -43,10 +45,10 @@ import {
   type TInfraRun
 } from "@app/hooks/api/infraManager";
 
-import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo, v4Path } from "../../links";
 import {
+  attempt,
   BADGE_TONE,
   ChangeSummary,
   infraHref,
@@ -110,12 +112,14 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 export const InfraRunDetailPage = () => {
   const { orgId, projectId, runId } = useParams({ from: route });
   const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { runs } = useWorkspace(projectId);
+  const { runs, isPending } = useWorkspace(projectId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   const [tab, setTab] = useState("changes");
   const [confirming, setConfirming] = useState(false);
   const runsHref = infraHref(orgId, projectId, "/runs");
+
+  if (!run && isPending) return <Skeleton height={320} />;
 
   if (!run)
     return (
@@ -134,8 +138,7 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
-    actions.confirmRun(projectId, run.id);
-    saved("Apply started");
+    attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
   };
 
   return (
@@ -158,8 +161,11 @@ export const InfraRunDetailPage = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      actions.discardRun(projectId, run.id);
-                      saved("Plan discarded");
+                      attempt(
+                        actions.discardRun(projectId, run.id),
+                        "Plan discarded",
+                        "Couldn't discard the plan"
+                      );
                     }}
                   >
                     Discard
@@ -178,8 +184,11 @@ export const InfraRunDetailPage = () => {
                   variant="outline"
                   icon="x"
                   onClick={() => {
-                    actions.cancelRun(projectId, run.id);
-                    saved("Run canceled");
+                    attempt(
+                      actions.cancelRun(projectId, run.id),
+                      "Run canceled",
+                      "Couldn't cancel the run"
+                    );
                   }}
                 >
                   Cancel run
@@ -206,7 +215,7 @@ export const InfraRunDetailPage = () => {
                 variant="props"
                 density="compact"
                 items={[
-                  ["Changes", <ChangeSummary key="changes" changes={run.resourceChanges} />],
+                  ["Changes", <ChangeSummary key="changes" run={run} />],
                   ["Type", INFRA_RUN_KIND_LABELS[run.kind]],
                   ["Trigger", INFRA_RUN_TRIGGER_LABELS[run.trigger]],
                   ["Started by", run.createdBy],
@@ -246,7 +255,7 @@ export const InfraRunDetailPage = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Destroy every resource in this plan?</AlertDialogTitle>
             <AlertDialogDescription>
-              {`This removes ${run.resourceChanges.length} resources from your cloud account. It can't be undone.`}
+              {`This removes ${countRunChanges(run).destroy} resources from your cloud account. It can't be undone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

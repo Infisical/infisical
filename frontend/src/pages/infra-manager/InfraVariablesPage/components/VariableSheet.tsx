@@ -2,7 +2,6 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
 import {
   Button,
   Field,
@@ -32,6 +31,8 @@ import {
   InfraVariableCategory,
   TInfraVariable
 } from "@app/hooks/api/infraManager";
+
+import { runInfraAction } from "../../components/runInfraAction";
 
 const schema = z.object({
   key: z
@@ -76,21 +77,20 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
   });
   const category = useWatch({ control, name: "category" });
 
-  const onSubmit = (data: TForm) => {
-    infraManagerActions.upsertVariable(projectId, {
-      id: variable?.id,
-      key: data.key,
-      category: data.category,
-      value: data.value,
-      sensitive: data.sensitive,
-      hcl: data.category === InfraVariableCategory.Terraform && data.hcl,
-      description: data.description
-    });
-    createNotification({
-      text: `Variable "${data.key}" ${variable ? "updated" : "added"}`,
-      type: "success"
-    });
-    onOpenChange(false);
+  const onSubmit = async (data: TForm) => {
+    const isSaved = await runInfraAction(
+      infraManagerActions.upsertVariable(projectId, {
+        id: variable?.id,
+        key: data.key,
+        category: data.category,
+        value: data.value,
+        sensitive: data.sensitive,
+        hcl: data.category === InfraVariableCategory.Terraform && data.hcl,
+        description: data.description
+      }),
+      `Variable "${data.key}" ${variable ? "updated" : "added"}`
+    );
+    if (isSaved) onOpenChange(false);
   };
 
   return (

@@ -2,7 +2,6 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { useQuery } from "@tanstack/react-query";
 import { ServerIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
 import {
   Button,
   Card,
@@ -27,6 +26,7 @@ import {
 } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
+import { GatewayCapability, TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
 import {
   INFRA_ENGINE_DISPLAY,
@@ -36,18 +36,16 @@ import {
   useInfraWorkspace
 } from "@app/hooks/api/infraManager";
 
+import { runInfraAction } from "../../components/runInfraAction";
 import { ToggleRow } from "./SettingRow";
 
 type TForm = Pick<
   TInfraSettings,
-  | "engine"
-  | "engineVersion"
-  | "customImage"
-  | "customCommand"
-  | "workingDirectory"
-  | "autoApply"
-  | "autoApplyRunTriggers"
+  "engine" | "engineVersion" | "customImage" | "customCommand" | "workingDirectory" | "autoApply"
 > & { gatewayId: string | null; gatewayPoolId: string | null };
+
+const canRunIac = (gateway: TGatewayV2) =>
+  gateway.capabilities?.[GatewayCapability.IacRuns] === true;
 
 export const ExecutionSection = () => {
   const { projectId } = useProject();
@@ -69,7 +67,6 @@ export const ExecutionSection = () => {
       customCommand: settings.customCommand,
       workingDirectory: settings.workingDirectory,
       autoApply: settings.autoApply,
-      autoApplyRunTriggers: settings.autoApplyRunTriggers,
       gatewayId: settings.executor?.gatewayId ?? null,
       gatewayPoolId: settings.executor?.gatewayPoolId ?? null
     }
@@ -77,9 +74,8 @@ export const ExecutionSection = () => {
   const engine = useWatch({ control, name: "engine" });
   const gatewayId = useWatch({ control, name: "gatewayId" });
   const gatewayPoolId = useWatch({ control, name: "gatewayPoolId" });
-  const autoApply = useWatch({ control, name: "autoApply" });
 
-  const onSubmit = (data: TForm) => {
+  const onSubmit = async (data: TForm) => {
     const { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, ...rest } = data;
     let executorName = settings.executor?.name ?? "";
     if (nextPoolId)
@@ -88,15 +84,17 @@ export const ExecutionSection = () => {
       executorName =
         gateways?.find((gateway) => gateway.id === nextGatewayId)?.name ?? executorName;
     }
-    infraManagerActions.updateSettings(projectId, {
-      ...rest,
-      executor:
-        nextGatewayId || nextPoolId
-          ? { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, name: executorName }
-          : null
-    });
-    reset(data);
-    createNotification({ text: "Execution settings saved", type: "success" });
+    const isSaved = await runInfraAction(
+      infraManagerActions.updateSettings(projectId, {
+        ...rest,
+        executor:
+          nextGatewayId || nextPoolId
+            ? { gatewayId: nextGatewayId, gatewayPoolId: nextPoolId, name: executorName }
+            : null
+      }),
+      "Execution settings saved"
+    );
+    if (isSaved) reset(data);
   };
 
   // The seeded demo gateway is not a real gateway, so the picker can't list it.
@@ -129,6 +127,7 @@ export const ExecutionSection = () => {
                 <GatewayPicker
                   isRequired
                   allowIndividualGateways
+                  filterGateway={canRunIac}
                   placeholder={
                     isSavedExecutorUnlisted ? "Switch to another gateway..." : "Select a gateway..."
                   }
@@ -144,7 +143,8 @@ export const ExecutionSection = () => {
                 <FieldDescription>
                   Runs execute on this gateway inside your network, so your cloud accounts and
                   private modules never need to be reachable from Infisical. Pick a gateway pool to
-                  spread runs across several gateways.
+                  spread runs across several gateways. Only gateways started with{" "}
+                  <code>--iac-runtime</code> are listed.
                 </FieldDescription>
               </FieldContent>
             </Field>
@@ -299,21 +299,6 @@ export const ExecutionSection = () => {
                 />
               )}
             />
-            {autoApply && (
-              <Controller
-                control={control}
-                name="autoApplyRunTriggers"
-                render={({ field }) => (
-                  <ToggleRow
-                    id="infra-auto-apply-triggers"
-                    label="Auto-Apply API Runs"
-                    description="Also apply runs started through the API or CLI without confirmation."
-                    isChecked={field.value}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-            )}
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">

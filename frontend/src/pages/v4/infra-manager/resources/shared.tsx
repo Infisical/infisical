@@ -2,15 +2,15 @@ import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
 import { Inline } from "@infisical/cipher/ui/layout";
 
 import {
-  countChanges,
+  countRunChanges,
   INFRA_RUN_KIND_LABELS,
   INFRA_RUN_STATUS_DISPLAY,
   InfraRunKind,
   type InfraTone,
-  type TInfraResourceChange,
   type TInfraRun
 } from "@app/hooks/api/infraManager";
 
+import { failed, saved } from "../../access/toast";
 import { orgHref } from "../../links";
 
 export const infraHref = (orgId: string, projectId: string, path = "") =>
@@ -40,8 +40,20 @@ export const RunKindBadge = ({ run }: { run: Pick<TInfraRun, "kind"> }) =>
     </Badge>
   );
 
-export const ChangeSummary = ({ changes }: { changes: TInfraResourceChange[] }) => {
-  const { add, change, destroy } = countChanges(changes);
+// Resolves to whether the action succeeded, so a dialog can stay open when it did not.
+export const attempt = async (action: Promise<unknown>, done: string, failure: string) => {
+  try {
+    await action;
+    saved(done);
+    return true;
+  } catch (error) {
+    failed(failure, error);
+    return false;
+  }
+};
+
+export const ChangeSummary = ({ run }: { run: TInfraRun }) => {
+  const { add, change, destroy } = countRunChanges(run);
   return (
     <Inline gap={4}>
       <Badge tone={add ? "ok" : "soft"} mono>{`+${add}`}</Badge>

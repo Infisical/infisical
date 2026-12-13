@@ -54,9 +54,7 @@ export const INFRA_CHANGE_ACTION_DISPLAY: Record<
 };
 
 export const INFRA_VCS_PROVIDER_LABELS: Record<InfraVcsProvider, string> = {
-  [InfraVcsProvider.GitHub]: "GitHub",
-  [InfraVcsProvider.GitLab]: "GitLab",
-  [InfraVcsProvider.Bitbucket]: "Bitbucket"
+  [InfraVcsProvider.GitHub]: "GitHub"
 };
 
 export const INFRA_CREDENTIAL_PROVIDER_DISPLAY: Record<
@@ -91,10 +89,6 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
   [InfraTriggerMode.Paths]: {
     label: "Changes in watched paths",
     description: "A push starts a run only when it changes a file matching one of these patterns."
-  },
-  [InfraTriggerMode.Tags]: {
-    label: "Git tags",
-    description: "A run starts when a tag matching the pattern is pushed."
   }
 };
 

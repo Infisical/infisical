@@ -1,6 +1,10 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
-import { infraManagerActions, useInfraWorkspace } from "@app/hooks/api/infraManager";
+import {
+  demoInfraManagerActions,
+  type TInfraManagerActions,
+  useDemoInfraWorkspace
+} from "@app/hooks/api/infraManager";
 
 import type { InfraManagerAdapter } from "./contract";
 
@@ -14,11 +18,16 @@ const CONNECTIONS: Partial<Record<AppConnection, { id: string; name: string }[]>
   [AppConnection.GCP]: [{ id: "demo-gcp", name: "gcp-platform" }]
 };
 
-// There is no backend yet, so live mode already runs on the browser-local workspace store. Demo shares it; give
-// this its own fixture store once live reads from the API.
+const actions = Object.fromEntries(
+  Object.entries(demoInfraManagerActions).map(([name, action]) => [
+    name,
+    async (...args: unknown[]) => (action as (...input: unknown[]) => unknown)(...args)
+  ])
+) as TInfraManagerActions;
+
 export const infraManagerDemo: InfraManagerAdapter = {
-  useWorkspace: useInfraWorkspace,
-  actions: infraManagerActions,
+  useWorkspace: useDemoInfraWorkspace,
+  actions,
   useAvailableConnections: (app) => ({
     data: (CONNECTIONS[app] ?? []).map(
       (connection) => ({ ...connection, app }) as TAvailableAppConnection
