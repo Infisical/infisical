@@ -171,6 +171,8 @@ const errorMessage = (error: unknown) => {
     ? message
     : "Couldn't load this project's infrastructure data. Try again.";
 };
+// A role may read some subjects and not others: what it cannot read stays empty instead of failing every page.
+const isForbidden = (error: unknown) => isAxiosError(error) && error.response?.status === 403;
 const APPLY_LOG_MARKER = "Fetching source for apply...";
 
 const display = (value: unknown) => {
@@ -491,7 +493,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     stateVersionsQuery,
     vcsQuery,
     detailQuery
-  ].find((query) => query.isError);
+  ].find((query) => query.isError && !isForbidden(query.error));
   const loadError = failed ? errorMessage(failed.error) : null;
   const failedSettings = [workspaceQuery, vcsQuery].find((query) => query.isLoadingError);
   const settingsLoadError = failedSettings ? errorMessage(failedSettings.error) : null;
