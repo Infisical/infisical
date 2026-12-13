@@ -32,7 +32,8 @@ import { useDiscardChangesGuard } from "@app/hooks";
 import {
   infraManagerActions,
   InfraVariableCategory,
-  TInfraVariable
+  TInfraVariable,
+  INFRA_UNMARK_SENSITIVE_ERROR
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
@@ -86,6 +87,7 @@ const VariableForm = ({
   const {
     control,
     handleSubmit,
+    setError,
     formState: { isDirty, isSubmitting }
   } = useForm<TForm>({
     resolver: zodResolver(schema),
@@ -97,6 +99,10 @@ const VariableForm = ({
   const category = useWatch({ control, name: "category" });
 
   const onSubmit = async (data: TForm) => {
+    if (variable?.sensitive && !data.sensitive && data.value === "") {
+      setError("value", { message: INFRA_UNMARK_SENSITIVE_ERROR });
+      return;
+    }
     const isSaved = await runInfraAction(
       infraManagerActions.upsertVariable(projectId, {
         id: variable?.id,
@@ -168,11 +174,12 @@ const VariableForm = ({
         <Controller
           control={control}
           name="value"
-          render={({ field }) => (
+          render={({ field, fieldState }) => (
             <Field>
               <FieldLabel htmlFor="infra-variable-value">Value</FieldLabel>
               <FieldContent>
                 <TextArea {...field} id="infra-variable-value" rows={3} spellCheck={false} />
+                <FieldError>{fieldState.error?.message}</FieldError>
               </FieldContent>
             </Field>
           )}

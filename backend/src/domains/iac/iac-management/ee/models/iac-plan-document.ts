@@ -11,6 +11,7 @@ type TRawChange = {
   after_unknown?: unknown;
   before_sensitive?: unknown;
   after_sensitive?: unknown;
+  importing?: unknown;
 };
 type TRawPlan = {
   resource_changes?: {
@@ -66,15 +67,20 @@ export class IacPlanDocument {
     return changes;
   }
 
-  // An apply can be needed with no resource to add, change or destroy: an output changed, or a resource moved to a
-  // new address, both of which only an apply writes to state.
+  // An apply can be needed with no resource to add, change or destroy: an output changed, or a resource was moved,
+  // imported or forgotten, all of which only an apply writes to state.
   get needsApply(): boolean {
     const { add, change, destroy } = this.changes;
     if (add + change + destroy > 0) return true;
     const isChange = (actions: string[] | undefined) => (actions ?? []).some((action) => action !== "no-op");
     return (
       Object.values(this.plan.output_changes ?? {}).some((output) => isChange(output?.actions)) ||
-      (this.plan.resource_changes ?? []).some((resource) => Boolean(resource.previous_address))
+      (this.plan.resource_changes ?? []).some(
+        (resource) =>
+          Boolean(resource.previous_address) ||
+          Boolean(resource.change?.importing) ||
+          (resource.change?.actions ?? []).includes("forget")
+      )
     );
   }
 

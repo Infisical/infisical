@@ -15,7 +15,8 @@ import {
   INFRA_TRIGGER_MODE_DISPLAY,
   InfraTriggerMode,
   InfraVcsProvider,
-  type TInfraVcsSettings
+  type TInfraVcsSettings,
+  getInfraWorkingDirectoryError
 } from "@app/hooks/api/infraManager";
 
 import { useProjectScope } from "../../access/project/scope";
@@ -94,14 +95,16 @@ const VersionControlSettingsForm = () => {
         connection: draft.connectionId ? undefined : "Select a connection",
         repository: draft.repository ? undefined : "Select a repository",
         branch: draft.branch ? undefined : "Select a branch",
+        workingDirectory: getInfraWorkingDirectoryError(draft.workingDirectory),
         triggerPaths:
           draft.triggerMode === InfraTriggerMode.Paths && draft.triggerPaths.length === 0
             ? "Add at least one path."
             : undefined
       }
     : {};
-  const shown: Partial<Record<"connection" | "repository" | "branch" | "triggerPaths", string>> =
-    submitted ? errors : {};
+  const shown: Partial<
+    Record<"connection" | "repository" | "branch" | "workingDirectory" | "triggerPaths", string>
+  > = submitted ? errors : {};
 
   return (
     <SettingsCard
@@ -194,9 +197,11 @@ const VersionControlSettingsForm = () => {
               label="Working directory"
               optional
               description="The directory in the repository that holds this project's configuration. Leave empty to use the repository root."
+              error={shown.workingDirectory}
             >
               <Input
                 mono
+                invalid={Boolean(shown.workingDirectory)}
                 value={draft.workingDirectory}
                 placeholder="infra/environments/prod"
                 onChange={(event) => set({ workingDirectory: event.target.value })}

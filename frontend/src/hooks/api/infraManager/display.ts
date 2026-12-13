@@ -118,3 +118,15 @@ export const formatInfraDuration = (seconds: number) => {
   if (!seconds) return "-";
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 };
+
+// The server's rules for a working directory, checked before a save that also changes the repository so the two
+// are never half-applied.
+export const getInfraWorkingDirectoryError = (value: string) => {
+  const directory = value.trim().replace(/^\/+|\/+$/g, "");
+  if (directory.length > 512) return "Working directory cannot be longer than 512 characters";
+  if (directory.split("/").includes("..")) return "Working directory cannot contain '..'";
+  return undefined;
+};
+
+export const INFRA_UNMARK_SENSITIVE_ERROR =
+  "Enter a new value to make this variable non-sensitive. The stored value stays hidden.";

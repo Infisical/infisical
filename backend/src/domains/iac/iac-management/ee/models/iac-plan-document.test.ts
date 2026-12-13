@@ -28,6 +28,15 @@ describe("IacPlanDocument", () => {
     expect(plan({ resource_changes: [{ change: { actions: ["create"] } }] }).needsApply).toBe(true);
   });
 
+  test("should need an apply when a resource is only imported into or forgotten from state", () => {
+    const imported = { change: { actions: ["no-op"], importing: { id: "bucket-1" } } };
+    const forgotten = { change: { actions: ["forget"] } };
+
+    expect(plan({ resource_changes: [imported] }).needsApply).toBe(true);
+    expect(plan({ resource_changes: [forgotten] }).needsApply).toBe(true);
+    expect(plan({ resource_changes: [imported] }).changes).toEqual({ add: 0, change: 0, destroy: 0 });
+  });
+
   test("should replace values the engine marked sensitive, at any depth, and keep the rest", () => {
     const [resource] = plan({
       resource_changes: [

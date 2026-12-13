@@ -11,6 +11,20 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const SOURCE_TIMEOUT_MS = 120_000;
 const GITHUB_API_URL = "https://api.github.com";
 
+// Where GitHub sends an archive download. Anything else in a redirect is refused, so a redirect can never point
+// this server at an internal address.
+const isGitHubDownloadUrl = (location: string | undefined): location is string => {
+  if (!location) return false;
+  let url: URL;
+  try {
+    url = new URL(location);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  return url.protocol === "https:" && (host === "codeload.github.com" || host.endsWith(".githubusercontent.com"));
+};
+
 export type TIacCommitState = "pending" | "success" | "failure" | "error";
 
 const describeFailure = (error: unknown, action: string) => {
@@ -88,7 +102,7 @@ export const iacGitHubClient = async (
       if (first.status === 200) return Buffer.from(first.data);
 
       const location = first.headers.location as string | undefined;
-      if (!location?.startsWith("https://")) {
+      if (!isGitHubDownloadUrl(location)) {
         throw new BadRequestError({ message: "GitHub did not say where to download the repository from." });
       }
       try {

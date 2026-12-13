@@ -35,7 +35,8 @@ import {
   TInfraVcsSettings,
   useInfraBranches,
   useInfraRepositories,
-  useInfraWorkspace
+  useInfraWorkspace,
+  getInfraWorkingDirectoryError
 } from "@app/hooks/api/infraManager";
 
 import { InfraConnectionPicker } from "../../components/InfraConnectionPicker";
@@ -256,7 +257,8 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
             <Controller
               control={control}
               name="workingDirectory"
-              render={({ field }) => (
+              rules={{ validate: (value) => getInfraWorkingDirectoryError(value) ?? true }}
+              render={({ field, fieldState }) => (
                 <Field>
                   <FieldLabel htmlFor="infra-working-directory">
                     Working Directory (optional)
@@ -273,6 +275,7 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
                       The folder in your repository that holds this project&apos;s configuration.
                       Leave empty to use the repository root.
                     </FieldDescription>
+                    <FieldError>{fieldState.error?.message}</FieldError>
                   </FieldContent>
                 </Field>
               )}

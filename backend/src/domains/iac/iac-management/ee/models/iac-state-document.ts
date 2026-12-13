@@ -37,6 +37,13 @@ type TRawState = {
   outputs?: Record<string, { value?: unknown; type?: unknown; sensitive?: boolean }>;
 };
 
+// sensitive_attributes holds attribute paths; a path whose first step is the id marks it, or part of it, sensitive.
+const isIdSensitive = (instance: TRawInstance) =>
+  (instance.sensitive_attributes ?? []).some((path) => {
+    const first = Array.isArray(path) ? (path[0] as { type?: unknown; value?: unknown } | undefined) : undefined;
+    return first?.type === "get_attr" && first.value === "id";
+  });
+
 const display = (value: unknown) => (typeof value === "string" ? value : (JSON.stringify(value) ?? ""));
 
 // provider["registry.opentofu.org/hashicorp/random"] -> hashicorp/random
@@ -88,8 +95,8 @@ export class IacStateDocument {
     return this.managedResources().reduce((count, resource) => count + (resource.instances?.length ?? 0), 0);
   }
 
-  // Only the id is shown. Which attributes a provider marked sensitive is not told apart here, and a state file is
-  // full of them.
+  // Only the id is shown, and not when the provider marked it sensitive: a state file is full of secrets, and this
+  // summary is readable without the permission to download it.
   listResources(): TIacStateResource[] {
     return this.managedResources().flatMap((resource) =>
       (resource.instances ?? []).map((instance) => {
@@ -103,7 +110,7 @@ export class IacStateDocument {
           name: resource.name ?? "",
           provider: providerName(resource.provider ?? ""),
           module: module || "root",
-          attributes: (typeof id === "string" ? { id } : {}) as Record<string, string>
+          attributes: (typeof id === "string" && !isIdSensitive(instance) ? { id } : {}) as Record<string, string>
         };
       })
     );

@@ -10,7 +10,11 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
-import { InfraVariableCategory, type TInfraVariable } from "@app/hooks/api/infraManager";
+import {
+  INFRA_UNMARK_SENSITIVE_ERROR,
+  InfraVariableCategory,
+  type TInfraVariable
+} from "@app/hooks/api/infraManager";
 
 import { useV4Adapter } from "../../data/adapters";
 import { attempt } from "./shared";
@@ -64,6 +68,8 @@ export const VariableSheet = ({
       fields.key = "Use letters, numbers and underscores, starting with a letter or underscore.";
     else if (takenKeys.includes(`${draft.category}:${key}`))
       fields.key = `A variable named '${key}' already exists.`;
+    if (variable?.sensitive && !draft.sensitive && draft.value === "")
+      fields.value = INFRA_UNMARK_SENSITIVE_ERROR;
     return Object.keys(fields).length ? { fields } : true;
   };
 
@@ -130,7 +136,7 @@ export const VariableSheet = ({
                     onChange={(event) => set({ key: event.target.value })}
                   />
                 </Field>
-                <Field label="Value">
+                <Field label="Value" name="value">
                   {draft.sensitive ? (
                     <SecretInput
                       aria-label="Value"
