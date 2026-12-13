@@ -4,6 +4,7 @@ import { ActivityIcon, CheckIcon, CopyIcon, MonitorCheckIcon, ShieldCheckIcon } 
 import { AuthPageBackground } from "@app/components/auth/AuthPageBackground";
 import { PageTitle } from "@app/components/PageTitle";
 import { Badge, Button, Card } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset } from "@app/hooks";
 
 const TONES = {
@@ -139,9 +140,9 @@ export const ErrorPageFrame = ({
               variant="outline"
               size="xs"
               onClick={() => {
-                navigator.clipboard.writeText(report).then(() => {
-                  setCopyLabel("Copied");
-                });
+                copyToClipboard(report)
+                  .then(() => setCopyLabel("Copied"))
+                  .catch(() => setCopyLabel("Copy failed"));
               }}
             >
               {isCopied ? <CheckIcon /> : <CopyIcon />}

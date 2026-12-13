@@ -14,6 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   downloadTxtFile,
   formatSecretEnvFile,
@@ -93,7 +94,7 @@ export const DownloadEnvButton = ({ environments, projectId, secretPath }: Props
       }
 
       if (action === "clipboard") {
-        await navigator.clipboard.writeText(file);
+        await copyToClipboard(file);
         attempt.flow({
           ...flow,
           phase: "clipboard-written",

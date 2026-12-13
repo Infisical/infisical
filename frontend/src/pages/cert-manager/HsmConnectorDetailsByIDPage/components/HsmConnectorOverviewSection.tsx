@@ -9,6 +9,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Card,
@@ -86,8 +87,8 @@ export const HsmConnectorOverviewSection = ({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                onClick={() => {
-                  navigator.clipboard.writeText(connector.id);
+                onClick={async () => {
+                  if (!(await copyToClipboardOrNotify(connector.id))) return;
                   setMenuCopyState("Copied");
                 }}
               >
@@ -148,8 +149,8 @@ export const HsmConnectorOverviewSection = ({
                     variant="ghost"
                     size="xs"
                     aria-label="Copy connector ID"
-                    onClick={() => {
-                      navigator.clipboard.writeText(connector.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(connector.id))) return;
                       setCopyText("Copied");
                     }}
                   >

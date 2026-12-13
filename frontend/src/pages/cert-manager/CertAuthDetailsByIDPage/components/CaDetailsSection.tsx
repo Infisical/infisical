@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -288,8 +288,8 @@ export const CaDetailsSection = ({ caId }: Props) => {
                     <IconButton
                       variant="ghost"
                       size="xs"
-                      onClick={() => {
-                        navigator.clipboard.writeText(ca.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(ca.id))) return;
                         setCopyTextId("Copied");
                       }}
                     >
@@ -395,10 +395,9 @@ export const CaDetailsSection = ({ caId }: Props) => {
                               variant="ghost"
                               size="xs"
                               aria-label="Copy key ARN"
-                              onClick={() => {
-                                navigator.clipboard.writeText(
-                                  ca.configuration.externalKeyId as string
-                                );
+                              onClick={async () => {
+                                const keyArn = ca.configuration.externalKeyId as string;
+                                if (!(await copyToClipboardOrNotify(keyArn))) return;
                                 setCopyTextKeyArn("Copied");
                               }}
                             >
