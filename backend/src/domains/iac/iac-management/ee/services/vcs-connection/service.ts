@@ -33,6 +33,8 @@ export type TIacVcsConnectionService = {
   deleteConnection(input: TProjectInput): Promise<IacVcsConnection>;
   // Without a permission check, for the caller that fetches source and reports run outcomes.
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null>;
+  // Refuses an event for no known connection, for a route to call before it reads the event's body.
+  assertWebhookTarget(connectionId: string): Promise<void>;
   // Checks the signature against the connection's secret, then starts the run the event calls for, if any.
   receiveWebhook(input: {
     connectionId: string;
@@ -108,6 +110,11 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     if (!connection) throw new EntityNotFoundError({ message: "This project has no repository connected" });
     await this.vcsConnectionStore.delete(connection);
     return connection;
+  }
+
+  async assertWebhookTarget(connectionId: string): Promise<void> {
+    const connection = await this.vcsConnectionStore.findById(connectionId);
+    if (!connection) throw new AuthenticationRefusedError({ message: "Invalid webhook signature" });
   }
 
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null> {
