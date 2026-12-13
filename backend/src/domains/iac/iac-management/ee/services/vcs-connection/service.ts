@@ -40,6 +40,8 @@ export type TIacVcsConnectionService = {
     rawBody: Buffer;
     // Built from the body only after the signature is checked.
     toEvent: () => TIacVcsEvent | null;
+    // Whether the pushed commit is still the head of its branch, asked of the provider.
+    isBranchHead: (connection: IacVcsConnection, push: { branch: string; commitSha: string }) => Promise<boolean>;
   }): Promise<IacRun | null>;
 };
 
@@ -116,7 +118,8 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     connectionId,
     signature,
     rawBody,
-    toEvent
+    toEvent,
+    isBranchHead
   }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<IacRun | null> {
     const connection = await this.vcsConnectionStore.findById(connectionId);
     // An unknown connection and a bad signature are refused alike, so the endpoint does not reveal which ids exist.
@@ -132,6 +135,9 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
 
     if (event.kind === "push") {
       if (!connection.matchesPush(event)) return null;
+      // Deliveries can arrive out of order or be redelivered. Applying an older commit after a newer one would
+      // roll the infrastructure back, so only the branch's current head runs.
+      if (!(await isBranchHead(connection, event))) return null;
       return this.queueOnce({
         projectId: connection.projectId,
         kind: IacRunKind.PlanAndApply,

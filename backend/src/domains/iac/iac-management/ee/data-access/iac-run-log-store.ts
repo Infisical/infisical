@@ -15,6 +15,19 @@ export class IacRunLogStore implements TIacRunLogStore {
     }
   }
 
+  async sizeByJobId(jobId: string): Promise<number> {
+    try {
+      const row = await this.connection
+        .writer()(TableName.IacRunLog)
+        .where({ jobId })
+        .select(this.connection.writer().raw('COALESCE(SUM(octet_length("encryptedChunk")), 0) AS size'))
+        .first();
+      return Number((row as { size?: string | number } | undefined)?.size ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunLog: sizeByJobId" });
+    }
+  }
+
   async listByRunId(
     { runId, afterId, limit }: { runId: string; afterId: string | null; limit: number },
     options?: TReadOptions

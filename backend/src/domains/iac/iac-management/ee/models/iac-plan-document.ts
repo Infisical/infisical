@@ -4,9 +4,33 @@ import { TIacPlanChanges } from "./iac-run";
 
 export const IAC_PLAN_MAX_BYTES = 64 * 1024 * 1024;
 
-type TRawPlan = { resource_changes?: { change?: { actions?: string[] } }[] };
+type TRawChange = {
+  actions?: string[];
+  before?: unknown;
+  after?: unknown;
+  after_unknown?: unknown;
+  before_sensitive?: unknown;
+  after_sensitive?: unknown;
+};
+type TRawPlan = {
+  resource_changes?: { address?: string; type?: string; provider_name?: string; change?: TRawChange }[];
+};
 
-// The engine's `show -json` of a saved plan, read only for the counts the run shows.
+export const IAC_REDACTED_VALUE = "(sensitive value)";
+
+// `marks` mirrors the shape of `value`, with `true` wherever the engine marked a value sensitive.
+const redact = (value: unknown, marks: unknown): unknown => {
+  if (marks === true) return value === null || value === undefined ? value : IAC_REDACTED_VALUE;
+  if (Array.isArray(value) && Array.isArray(marks)) return value.map((item, index) => redact(item, marks[index]));
+  if (value && marks && typeof value === "object" && typeof marks === "object" && !Array.isArray(value)) {
+    const marked = marks as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redact(item, marked[key])]));
+  }
+  return value;
+};
+
+// The engine's `show -json` of a saved plan. The stored document holds sensitive values, the prior state and the
+// variables in clear text, so nothing outside a run reads it whole.
 export class IacPlanDocument {
   private constructor(private readonly plan: TRawPlan) {}
 
@@ -33,5 +57,25 @@ export class IacPlanDocument {
       if (actions.includes("delete")) changes.destroy += 1;
     }
     return changes;
+  }
+
+  // What a reviewer is shown: each resource's change with sensitive values replaced, and nothing else of the plan.
+  get reviewableChanges() {
+    return (this.plan.resource_changes ?? []).map((resource) => {
+      const change = resource.change ?? {};
+      return {
+        address: resource.address ?? "",
+        type: resource.type ?? "",
+        provider_name: resource.provider_name,
+        change: {
+          actions: change.actions ?? [],
+          before: redact(change.before ?? null, change.before_sensitive),
+          after: redact(change.after ?? null, change.after_sensitive),
+          after_unknown: change.after_unknown,
+          before_sensitive: change.before_sensitive,
+          after_sensitive: change.after_sensitive
+        }
+      };
+    });
   }
 }

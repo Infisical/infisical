@@ -9,6 +9,7 @@ import {
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacRunActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
+import { IacPlanDocument } from "../../models/iac-plan-document";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/iac-run";
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import {
@@ -59,9 +60,9 @@ export type TIacRunService = {
   discardRun(input: TRunInput): Promise<IacRun>;
   cancelRun(input: TRunInput): Promise<IacRun>;
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
-  getPlanJson(input: TRunInput): Promise<string | null>;
+  // Each resource's planned change with sensitive values replaced, or null before the plan finishes.
+  getPlanChanges(input: TRunInput): Promise<IacPlanDocument["reviewableChanges"] | null>;
   // Without a permission check, for the caller that reports a run's outcome to the repository.
-  findPlanJsonForReport(input: { projectId: string; runId: string }): Promise<string | null>;
   findRunForReport(input: { projectId: string; runId: string }): Promise<IacRun | null>;
 };
 
@@ -231,15 +232,12 @@ export class IacRunService implements TIacRunService {
     };
   }
 
-  async getPlanJson({ actor, projectId, runId }: TRunInput): Promise<string | null> {
+  async getPlanChanges({ actor, projectId, runId }: TRunInput) {
     await this.getRun({ actor, projectId, runId });
-    return this.findPlanJsonForReport({ projectId, runId });
-  }
-
-  async findPlanJsonForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<string | null> {
     const plan = await this.runStore.findPlan(runId);
     if (!plan) return null;
-    return (await this.cipher.decrypt(projectId, plan.encryptedPlanJson)).toString("utf8");
+    const planJson = await this.cipher.decrypt(projectId, plan.encryptedPlanJson);
+    return IacPlanDocument.parse(planJson).reviewableChanges;
   }
 
   findRunForReport({ projectId, runId }: { projectId: string; runId: string }): Promise<IacRun | null> {

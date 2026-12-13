@@ -1,0 +1,249 @@
+import { createHmac } from "node:crypto";
+
+import { ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { AuthenticationRefusedError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { setupIntegration } from "@app/domains/lib/testing/integration";
+
+import { IAC_REDACTED_VALUE } from "../../models/iac-plan-document";
+import { IacRunKind, IacRunTrigger } from "../../models/iac-run";
+import { toIacVcsEvent } from "../../router/github-webhook-event";
+import { buildIacManagement, createIacProject } from "../../testing/build-iac-management";
+
+const HEAD = "b".repeat(40);
+const OLDER = "c".repeat(40);
+
+describe("IaC repository events", () => {
+  const h = setupIntegration();
+
+  const setup = async () => {
+    const iac = await buildIacManagement(h.db);
+    const project = await createIacProject(h.db, h.factories, iac);
+    const { projectId, admin, org } = project;
+    const [appConnection] = await h
+      .db(TableName.AppConnection)
+      .insert({
+        name: `github-${projectId}`,
+        app: "github",
+        method: "github-app",
+        orgId: org.id,
+        encryptedCredentials: Buffer.from("unused")
+      })
+      .returning("*");
+    const { connection, webhookSecret } = await iac.iacVcsConnectionService.saveConnection({
+      actor: admin,
+      projectId,
+      appConnectionId: appConnection.id,
+      repository: "acme/infra",
+      branch: "main",
+      triggerPaths: ["envs/dev"],
+      speculativePlansEnabled: true,
+      postPlanComments: true
+    });
+
+    // What GitHub sends: the event name, the raw body, and the body's HMAC under the webhook's secret.
+    const deliver = (
+      event: string,
+      payload: unknown,
+      {
+        secret = webhookSecret,
+        head = HEAD,
+        connectionId = connection.id
+      }: Partial<Record<"secret" | "head" | "connectionId", string>> = {}
+    ) => {
+      const rawBody = Buffer.from(JSON.stringify(payload));
+      return iac.iacVcsConnectionService.receiveWebhook({
+        connectionId,
+        signature: `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`,
+        rawBody,
+        toEvent: () => toIacVcsEvent(event, rawBody),
+        isBranchHead: async (_connection, pushed) => pushed.commitSha === head
+      });
+    };
+    const runs = async () =>
+      (await iac.iacRunService.listRuns({ actor: admin, projectId, limit: 100, offset: 0 })).runs;
+    return { iac, ...project, deliver, runs };
+  };
+
+  const push = (commitSha: string, files = ["envs/dev/main.tf"]) => ({
+    ref: "refs/heads/main",
+    after: commitSha,
+    repository: { full_name: "acme/infra" },
+    head_commit: { message: "change the bucket" },
+    commits: [{ modified: files }]
+  });
+
+  const pullRequest = (headRepository: string) => ({
+    action: "opened",
+    number: 7,
+    repository: { full_name: "acme/infra" },
+    pull_request: {
+      title: "PR 7",
+      base: { ref: "main", repo: { full_name: "acme/infra" } },
+      head: { ref: "feature", sha: HEAD, repo: { full_name: headRepository } }
+    }
+  });
+
+  test("should start a plan-and-apply run for a push to the tracked branch that touches a watched path", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const run = await deliver("push", push(HEAD));
+
+    // Assert
+    expect(run?.toJSON()).toMatchObject({
+      kind: IacRunKind.PlanAndApply,
+      trigger: IacRunTrigger.VcsPush,
+      branch: "main",
+      commitSha: HEAD,
+      message: "change the bucket"
+    });
+    expect((await runs()).map((listed) => listed.id)).toEqual([run?.id]);
+  });
+
+  test("should refuse an event signed with another secret and start nothing", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const delivery = deliver("push", push(HEAD), { secret: "not-the-webhook-secret" });
+
+    // Assert
+    await expect(delivery).rejects.toThrow(AuthenticationRefusedError);
+    expect(await runs()).toHaveLength(0);
+  });
+
+  test("should refuse an event for a connection that does not exist the same way as a bad signature", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const delivery = deliver("push", push(HEAD), { connectionId: "5d6a0a6c-0000-4000-8000-000000000000" });
+
+    // Assert
+    await expect(delivery).rejects.toThrow("Invalid webhook signature");
+    expect(await runs()).toHaveLength(0);
+  });
+
+  test("should not run a pushed commit that is no longer the head of its branch", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+    await deliver("push", push(HEAD));
+
+    // Action: the delivery for the commit before it arrives late.
+    const late = await deliver("push", push(OLDER));
+
+    // Assert
+    expect(late).toBeNull();
+    expect((await runs()).map((run) => run.toJSON().commitSha)).toEqual([HEAD]);
+  });
+
+  test("should start one run when the same push is delivered twice", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const first = await deliver("push", push(HEAD));
+    const second = await deliver("push", push(HEAD));
+
+    // Assert
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(await runs()).toHaveLength(1);
+  });
+
+  test("should ignore a push that touches no watched path, another branch, or another repository", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const unwatched = await deliver("push", push(HEAD, ["docs/readme.md"]));
+    const otherBranch = await deliver("push", { ...push(HEAD), ref: "refs/heads/feature" });
+    const otherRepository = await deliver("push", { ...push(HEAD), repository: { full_name: "acme/other" } });
+
+    // Assert
+    expect([unwatched, otherBranch, otherRepository]).toEqual([null, null, null]);
+    expect(await runs()).toHaveLength(0);
+  });
+
+  test("should plan a pull request from the repository itself without taking the project lock", async () => {
+    // Setup
+    const { iac, admin, projectId, deliver } = await setup();
+
+    // Action
+    const run = await deliver("pull_request", pullRequest("acme/infra"));
+
+    // Assert
+    expect(run?.toJSON()).toMatchObject({
+      kind: IacRunKind.Speculative,
+      trigger: IacRunTrigger.PullRequest,
+      branch: "feature",
+      commitSha: HEAD,
+      pullRequestNumber: 7
+    });
+    const workspace = await iac.iacWorkspaceService.getWorkspace({ actor: admin, projectId });
+    expect(workspace.toJSON().lockedByRunId).toBeNull();
+  });
+
+  test("should not plan a pull request from a fork", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const run = await deliver("pull_request", pullRequest("mallory/infra"));
+
+    // Assert
+    expect(run).toBeNull();
+    expect(await runs()).toHaveLength(0);
+  });
+
+  test("should show a viewer the planned changes with sensitive values replaced", async () => {
+    // Setup
+    const { iac, projectId, scope, member, deliver } = await setup();
+    const viewer = await member(ProjectMembershipRole.Viewer);
+    const run = await deliver("pull_request", pullRequest("acme/infra"));
+    const job = await iac.iacExecutorService.claimJob(scope);
+    await iac.iacExecutorService.uploadPlan(job!.token, {
+      planFile: Buffer.from("plan-file-bytes"),
+      planJson: Buffer.from(
+        JSON.stringify({
+          variables: { db_password: { value: "hunter2-from-variables" } },
+          resource_changes: [
+            {
+              address: "aws_db_instance.main",
+              type: "aws_db_instance",
+              change: {
+                actions: ["create"],
+                before: null,
+                after: { name: "main", password: "hunter2" },
+                after_sensitive: { password: true }
+              }
+            }
+          ]
+        })
+      )
+    });
+
+    // Action
+    const changes = await iac.iacRunService.getPlanChanges({ actor: viewer, projectId, runId: run!.id });
+
+    // Assert
+    expect(changes?.[0].change.after).toEqual({ name: "main", password: IAC_REDACTED_VALUE });
+    expect(JSON.stringify(changes)).not.toContain("hunter2");
+  });
+
+  test("should refuse a viewer who changes the repository connection and keep it as it was", async () => {
+    // Setup
+    const { iac, projectId, admin, member } = await setup();
+    const viewer = await member(ProjectMembershipRole.Viewer);
+    const before = await iac.iacVcsConnectionService.findConnection({ actor: admin, projectId });
+
+    // Action
+    const removal = iac.iacVcsConnectionService.deleteConnection({ actor: viewer, projectId });
+
+    // Assert
+    await expect(removal).rejects.toThrow(PermissionDeniedError);
+    const after = await iac.iacVcsConnectionService.findConnection({ actor: admin, projectId });
+    expect(after?.toJSON()).toEqual(before?.toJSON());
+  });
+});

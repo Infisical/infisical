@@ -1,4 +1,3 @@
-import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import "fastify";
 
 import { Cluster, Redis } from "ioredis";
@@ -52,6 +51,7 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import { TIdentityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
