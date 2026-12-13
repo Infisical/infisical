@@ -8,7 +8,7 @@ import { ExecutionSettings } from "./execution";
 import { VersionControlSettings } from "./version-control";
 
 export const InfraSettingsPage = () => {
-  const { selectedTab } = useSearch({
+  const { selectedTab, connectionId } = useSearch({
     from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
   const { orgId, projectId } = useProjectScope();
@@ -30,7 +30,7 @@ export const InfraSettingsPage = () => {
         },
         { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings }
       ]}
-      selectedTab={selectedTab}
+      selectedTab={selectedTab ?? (connectionId ? "tab-version-control" : "tab-execution")}
       generalHref={infraHref(orgId, projectId, "/settings?selectedTab=tab-project-general")}
     />
   );
