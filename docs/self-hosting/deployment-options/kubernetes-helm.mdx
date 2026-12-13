@@ -127,6 +127,8 @@ For production deployments with many users or secrets, increase these values.
   </Step>
 
   <Step>
+    To create the first admin account from a Kubernetes secret, [configure automatic bootstrapping](/self-hosting/guides/automated-bootstrapping#bootstrap-the-instance) before installing the chart.
+
     Install the Helm chart:
 
     ```bash
@@ -168,7 +170,10 @@ For production deployments with many users or secrets, increase these values.
   </Step>
 
   <Step>
-    Open the ingress hostname you configured, or `http://localhost:8080` through the port forward, and create your admin account.
+    Open the ingress hostname you configured or `http://localhost:8080` through the port forward. The chart has no default admin email or password.
+
+    - With the default Helm values, enter your own email and password on the signup page to create the first admin account
+    - If you enabled automatic bootstrapping, sign in with the `INFISICAL_ADMIN_EMAIL` and `INFISICAL_ADMIN_PASSWORD` values you supplied in the bootstrap credential secret
 
     ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
 
