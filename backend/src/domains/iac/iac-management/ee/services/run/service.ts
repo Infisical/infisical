@@ -51,6 +51,8 @@ export type TIacRunService = {
   confirmRun(input: TRunInput): Promise<IacRun>;
   discardRun(input: TRunInput): Promise<IacRun>;
   cancelRun(input: TRunInput): Promise<IacRun>;
+  // Queues a new run of an ended run's commit, kind and source.
+  retryRun(input: TRunInput): Promise<IacRun>;
   getLogs(input: TRunInput & { cursor: string | null }): Promise<TIacRunLogs>;
   // Each resource's planned change with sensitive values replaced, or null before the plan finishes.
   getPlanChanges(input: TRunInput): Promise<{
@@ -106,9 +108,31 @@ export class IacRunService implements TIacRunService {
     return this.createRun(input);
   }
 
+  async retryRun({ actor, projectId, runId }: TRunInput): Promise<IacRun> {
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacRunActions.Plan, subject: ProjectPermissionSub.IacRuns });
+    const original = await this.runStore.findById(projectId, runId);
+    if (!original) throw new EntityNotFoundError({ message: `Run '${runId}' not found` });
+    if (!original.isTerminal) {
+      throw new StateConflictError({ message: "The run has not ended yet. Cancel it before retrying." });
+    }
+    const { kind, trigger, message, branch, commitSha, repository, pullRequestNumber } = original.toJSON();
+    return this.createRun(
+      { projectId, kind, trigger, message, branch, commitSha, pullRequestNumber, createdByUserId: userIdOf(actor) },
+      (settings) => {
+        if (settings.autoApply && kind === IacRunKind.PlanAndApply) {
+          permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+        }
+      },
+      repository
+    );
+  }
+
   private async createRun(
     input: TQueueRunInput,
-    assertAllowed?: (settings: { autoApply: boolean }) => void
+    assertAllowed?: (settings: { autoApply: boolean }) => void,
+    // A retried commit exists only in the repository its run was queued from.
+    requiredRepository?: string | null
   ): Promise<IacRun> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
@@ -126,6 +150,11 @@ export class IacRunService implements TIacRunService {
       }
       const now = this.clock.now();
       const connection = await stores.vcsConnectionStore.findByProjectId(input.projectId);
+      if (requiredRepository !== undefined && (!requiredRepository || !connection?.tracks(requiredRepository))) {
+        throw new RuleViolationError({
+          message: "The project's repository changed after this run was queued. Start a new run instead."
+        });
+      }
       const run = IacRun.create({
         ...input,
         repository: connection?.repository ?? null,

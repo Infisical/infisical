@@ -197,6 +197,24 @@ export const InfraRunDetailPage = () => {
                   </Button>
                 </>
               )}
+              {!needsConfirmation && !isInfraRunActive(run) && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    let retryId = "";
+                    const isStarted = await attempt(
+                      actions.retryRun(projectId, run.id).then((retry) => {
+                        retryId = retry.id;
+                      }),
+                      "Run started",
+                      "Couldn't retry the run"
+                    );
+                    if (isStarted) go(infraHref(orgId, projectId, `/runs/${retryId}`));
+                  }}
+                >
+                  Retry run
+                </Button>
+              )}
               {isInfraRunActive(run) && (
                 <Button
                   variant="outline"
