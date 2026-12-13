@@ -14,11 +14,13 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TGatewayPoolDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
 import { TGatewayPoolMembershipDALFactory } from "@app/ee/services/gateway-pool/gateway-pool-membership-dal";
+import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -29,6 +31,7 @@ import { AppConnection } from "@app/services/app-connection/app-connection-enums
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TGitHubConnection } from "@app/services/app-connection/github/github-connection-types";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { iacGitHubClient, TIacCommitState, TIacGitHubClientDeps } from "./iac-github-client";
 
@@ -41,6 +44,7 @@ type TIacIntegrationsServiceDeps = {
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById" | "findOne" | "find">;
   gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "find">;
   gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "find">;
+  orgDAL: Pick<TOrgDALFactory, "findById">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -76,6 +80,7 @@ export const iacIntegrationsServiceFactory = ({
   gatewayV2DAL,
   gatewayPoolDAL,
   gatewayPoolMembershipDAL,
+  orgDAL,
   appConnectionDAL,
   appConnectionService,
   kmsDataKeyService,
@@ -104,23 +109,33 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   const updateWorkspace: TIacIntegrations["updateWorkspace"] = async ({ actor, projectId, settings, executor }) => {
-    if (executor?.gatewayId || executor?.gatewayPoolId) {
+    if (executor?.gatewayId) {
       const permission = await orgPermissionService.getOrgPermission({ actor });
       permission.assert({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway });
-      if (executor.gatewayId) {
-        const [gateway] = await gatewayV2DAL.find({ id: executor.gatewayId, orgId: actor.org.id });
-        if (!gateway) throw new NotFoundError({ message: `Gateway '${executor.gatewayId}' not found` });
-        const capabilities = (gateway.capabilities ?? {}) as { iacRuns?: boolean };
-        if (!capabilities.iacRuns) {
-          throw new BadRequestError({
-            message: `Gateway '${gateway.name}' is not set up to run infrastructure. Start it with --iac-runtime=docker on a host that has Docker, then try again.`
-          });
-        }
+      const [gateway] = await gatewayV2DAL.find({ id: executor.gatewayId, orgId: actor.org.id });
+      if (!gateway) throw new NotFoundError({ message: `Gateway '${executor.gatewayId}' not found` });
+      const capabilities = (gateway.capabilities ?? {}) as { iacRuns?: boolean };
+      if (!capabilities.iacRuns) {
+        throw new BadRequestError({
+          message: `Gateway '${gateway.name}' is not set up to run infrastructure. Start it with --iac-runtime=docker on a host that has Docker, then try again.`
+        });
       }
-      if (executor.gatewayPoolId) {
-        const [pool] = await gatewayPoolDAL.find({ id: executor.gatewayPoolId, orgId: actor.org.id });
-        if (!pool) throw new NotFoundError({ message: `Gateway pool '${executor.gatewayPoolId}' not found` });
-      }
+      const workspace = await iacWorkspaceService.getWorkspace({ actor, projectId });
+      await assertIndividualGatewayAllowed({
+        orgDAL,
+        orgId: actor.org.id,
+        gatewayId: executor.gatewayId,
+        previousGatewayId: workspace.executor.gatewayId
+      });
+    }
+    if (executor?.gatewayPoolId) {
+      const permission = await orgPermissionService.getOrgPermission({ actor });
+      permission.assert({
+        action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+        subject: OrgPermissionSubjects.GatewayPool
+      });
+      const [pool] = await gatewayPoolDAL.find({ id: executor.gatewayPoolId, orgId: actor.org.id });
+      if (!pool) throw new NotFoundError({ message: `Gateway pool '${executor.gatewayPoolId}' not found` });
     }
     return iacWorkspaceService.updateWorkspace({ actor, projectId, settings, executor });
   };
