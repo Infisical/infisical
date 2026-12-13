@@ -218,11 +218,11 @@ export const VersionControlSection = () => {
                       <TagsInput
                         value={field.value}
                         onValueChange={field.onChange}
-                        placeholder="infra/modules/**"
+                        placeholder="infra/modules"
                         isError={Boolean(fieldState.error)}
                       />
                       <FieldDescription>
-                        Glob patterns relative to the repository root. Press Enter after each one.
+                        Files or directories relative to the repository root. A directory matches everything under it. Press Enter after each one.
                         The working directory is not watched unless you add it.
                       </FieldDescription>
                       <FieldError>{fieldState.error?.message}</FieldError>

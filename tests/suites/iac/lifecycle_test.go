@@ -387,4 +387,34 @@ func TestIacVcsConnection(t *testing.T) {
 		require.Zero(t, ws.gh.Received(t, "GET", "/repos/"+other+"/tarball/"+ws.head),
 			"the run's commit was fetched from a repository it was not queued for")
 	})
+
+	t.Run("should refuse a trigger path written as a pattern and keep the saved paths", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		save := func(paths []string) *api.SaveIacVcsConnectionResponse {
+			res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+				fixturepam.JSONBody(t, map[string]any{
+					"appConnectionId": ws.appConn, "repository": ws.repo, "branch": branch, "triggerPaths": paths,
+				}))
+			require.NoError(t, err)
+			return res
+		}
+		under := save([]string{"infra/modules/**"})
+
+		// Action
+		pattern := save([]string{"infra/*.tf"})
+
+		// Assert
+		require.NotNilf(t, under.JSON200, "saving a directory returned %d: %s", under.StatusCode(), apierr.Body(under.Body))
+		require.Equal(t, []string{"infra/modules"}, under.JSON200.Connection.TriggerPaths)
+		require.Equal(t, http.StatusBadRequest, pattern.StatusCode())
+		require.Contains(t, apierr.Body(pattern.Body), "'infra/*.tf' is a pattern")
+		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+		require.NoError(t, err)
+		require.NotNil(t, connection.JSON200)
+		require.Equal(t, []string{"infra/modules"}, connection.JSON200.Connection.TriggerPaths)
+	})
 }
