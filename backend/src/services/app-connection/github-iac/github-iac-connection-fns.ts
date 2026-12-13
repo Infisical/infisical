@@ -1,0 +1,212 @@
+import { createAppAuth } from "@octokit/auth-app";
+import { Octokit } from "@octokit/rest";
+import { AxiosResponse } from "axios";
+
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { getConfig } from "@app/lib/config/env";
+import { request } from "@app/lib/config/request";
+import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
+import { getAppConnectionMethodName } from "@app/services/app-connection/app-connection-fns";
+import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
+
+import { AppConnection } from "../app-connection-enums";
+import { GithubTokenRespData, isGithubErrorResponse } from "../github/github-connection-fns";
+import { GitHubIacConnectionMethod } from "./github-iac-connection-enums";
+import { TGitHubIacConnection, TGitHubIacConnectionConfig, TGitHubIacRepository } from "./github-iac-connection-types";
+
+export const getGitHubIacConnectionListItem = ({
+  INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG
+}: {
+  INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG?: string;
+}) => {
+  return {
+    name: "GitHub IaC" as const,
+    app: AppConnection.GitHubIac as const,
+    methods: Object.values(GitHubIacConnectionMethod) as [GitHubIacConnectionMethod.App],
+    appClientSlug: INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG
+  };
+};
+
+export const getGitHubIacClient = async (
+  appConnection: TGitHubIacConnection,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const { INF_APP_CONNECTION_GITHUB_IAC_APP_ID, INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY } =
+    await instanceConfigService.getOverridableEnv();
+
+  const { method, credentials } = appConnection;
+
+  let client: Octokit;
+
+  switch (method) {
+    case GitHubIacConnectionMethod.App:
+      if (!INF_APP_CONNECTION_GITHUB_IAC_APP_ID || !INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY) {
+        throw new InternalServerError({
+          message: `GitHub ${getAppConnectionMethodName(method).replace(
+            "GitHub",
+            ""
+          )} environment variables have not been configured`
+        });
+      }
+
+      client = new Octokit({
+        authStrategy: createAppAuth,
+        auth: {
+          appId: INF_APP_CONNECTION_GITHUB_IAC_APP_ID,
+          privateKey: INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY,
+          installationId: credentials.installationId
+        }
+      });
+      break;
+    default:
+      throw new InternalServerError({
+        message: `Unhandled GitHub IaC connection method: ${method as GitHubIacConnectionMethod}`
+      });
+  }
+
+  return client;
+};
+
+export const getGitHubIacInstallationToken = async (
+  appConnection: TGitHubIacConnection,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const client = await getGitHubIacClient(appConnection, instanceConfigService);
+  const { token } = (await client.auth({ type: "installation" })) as { token: string };
+  return token;
+};
+
+const describeGitHubFailure = (error: unknown, action: string) => {
+  const status = (error as { status?: number })?.status;
+  if (status === 401 || status === 403 || status === 404) {
+    return `GitHub would not ${action} (${status}). Check that the Infisical IaC GitHub App is still installed and has access to the repository.`;
+  }
+  return `Could not ${action} on GitHub${status ? ` (status ${status})` : ""}.`;
+};
+
+export const listGitHubIacRepositories = async (
+  appConnection: TGitHubIacConnection,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const client = await getGitHubIacClient(appConnection, instanceConfigService);
+  try {
+    const repositories: TGitHubIacRepository[] = await client.paginate("GET /installation/repositories", {
+      per_page: 100
+    });
+    return repositories;
+  } catch (error) {
+    throw new BadRequestError({ message: describeGitHubFailure(error, "list the repositories") });
+  }
+};
+
+export const listGitHubIacBranches = async (
+  appConnection: TGitHubIacConnection,
+  repository: string,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const [owner, repo] = repository.split("/");
+  const client = await getGitHubIacClient(appConnection, instanceConfigService);
+  try {
+    const branches: { name: string }[] = await client.paginate("GET /repos/{owner}/{repo}/branches", {
+      owner,
+      repo,
+      per_page: 100
+    });
+    return branches;
+  } catch (error) {
+    throw new BadRequestError({ message: describeGitHubFailure(error, "list the branches") });
+  }
+};
+
+export const validateGitHubIacConnectionCredentials = async (
+  config: TGitHubIacConnectionConfig,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const { credentials, method } = config;
+
+  const { INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID, INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET } =
+    await instanceConfigService.getOverridableEnv();
+  const { SITE_URL } = getConfig();
+
+  if (!INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID || !INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET) {
+    throw new InternalServerError({
+      message: `GitHub ${getAppConnectionMethodName(method).replace(
+        "GitHub",
+        ""
+      )} environment variables have not been configured`
+    });
+  }
+
+  let tokenResp: AxiosResponse<GithubTokenRespData>;
+
+  try {
+    tokenResp = await request.post<GithubTokenRespData>(
+      "https://github.com/login/oauth/access_token",
+      new URLSearchParams({
+        client_id: INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID,
+        client_secret: INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET,
+        code: credentials.code,
+        redirect_uri: `${SITE_URL}/organization/app-connections/github-iac/oauth/callback`
+      }).toString(),
+      { headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" } }
+    );
+
+    if (isGithubErrorResponse(tokenResp?.data)) {
+      throw new BadRequestError({
+        message: `Unable to validate credentials: GitHub responded with an error: ${tokenResp.data.error} - ${tokenResp.data.error_description}`
+      });
+    }
+  } catch (e: unknown) {
+    if (e instanceof BadRequestError) {
+      throw e;
+    }
+
+    throw new BadRequestError({
+      message: "Unable to validate connection: verify credentials"
+    });
+  }
+
+  if (method === GitHubIacConnectionMethod.App) {
+    if (!tokenResp.data.access_token) {
+      throw new InternalServerError({ message: `Missing access token: ${tokenResp.data.error}` });
+    }
+
+    const installationsResp = await request.get<{
+      installations: {
+        id: number;
+        account: {
+          login: string;
+          type: string;
+          id: number;
+        };
+      }[];
+    }>(IntegrationUrls.GITHUB_USER_INSTALLATIONS, {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${tokenResp.data.access_token}`,
+        "Accept-Encoding": "application/json"
+      }
+    });
+
+    const matchingInstallation = installationsResp.data.installations.find(
+      (installation) => installation.id === +credentials.installationId
+    );
+
+    if (!matchingInstallation) {
+      throw new ForbiddenRequestError({
+        message: "User does not have access to the provided installation"
+      });
+    }
+  }
+
+  switch (method) {
+    case GitHubIacConnectionMethod.App:
+      return {
+        installationId: credentials.installationId
+      };
+    default:
+      throw new InternalServerError({
+        message: `Unhandled GitHub connection method: ${method as GitHubIacConnectionMethod}`
+      });
+  }
+};

@@ -10,13 +10,13 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Combobox,
   Field,
   FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -32,6 +32,8 @@ import {
   InfraTriggerMode,
   InfraVcsProvider,
   TInfraVcsSettings,
+  useInfraBranches,
+  useInfraRepositories,
   useInfraWorkspace
 } from "@app/hooks/api/infraManager";
 
@@ -52,6 +54,15 @@ const EMPTY: TInfraVcsSettings = {
   postPlanComments: true
 };
 
+// A saved value stays selectable while the list loads or after the installation lost access to it.
+const withSaved = (names: string[] | undefined, saved: string) =>
+  [...new Set([...(saved ? [saved] : []), ...(names ?? [])])].map((name) => ({ name }));
+
+const loadErrorText = (error: unknown) =>
+  error
+    ? "Couldn't load the list from GitHub. Check that the GitHub App is still installed."
+    : undefined;
+
 export const VersionControlSection = () => {
   const { projectId } = useProject();
   const { settings } = useInfraWorkspace(projectId);
@@ -65,6 +76,9 @@ export const VersionControlSection = () => {
   const triggerMode = useWatch({ control, name: "triggerMode" });
   const connectionId = useWatch({ control, name: "connectionId" });
   const connectionName = useWatch({ control, name: "connectionName" });
+  const repository = useWatch({ control, name: "repository" });
+  const repositories = useInfraRepositories(connectionId);
+  const branches = useInfraBranches(connectionId, repository);
   const speculativePlansEnabled = useWatch({ control, name: "speculativePlansEnabled" });
 
   const onSubmit = async (data: TInfraVcsSettings) => {
@@ -121,9 +135,13 @@ export const VersionControlSection = () => {
                     <FieldLabel>GitHub Connection</FieldLabel>
                     <FieldContent>
                       <InfraConnectionPicker
-                        app={AppConnection.GitHub}
+                        app={AppConnection.GitHubIac}
                         value={connectionId ? { id: connectionId, name: connectionName } : null}
                         onChange={(connection) => {
+                          if (connection.id !== connectionId) {
+                            setValue("repository", "", { shouldDirty: true });
+                            setValue("branch", "", { shouldDirty: true });
+                          }
                           setValue("connectionId", connection.id, {
                             shouldDirty: true,
                             shouldValidate: true
@@ -140,20 +158,36 @@ export const VersionControlSection = () => {
               <Controller
                 control={control}
                 name="repository"
-                rules={{ required: "Enter a repository" }}
+                rules={{ required: "Select a repository" }}
                 render={({ field, fieldState }) => (
                   <Field>
-                    <FieldLabel htmlFor="infra-vcs-repository">Repository</FieldLabel>
+                    <FieldLabel>Repository</FieldLabel>
                     <FieldContent>
-                      <Input
-                        {...field}
-                        id="infra-vcs-repository"
-                        placeholder="acme/infrastructure"
-                        autoComplete="off"
-                        spellCheck={false}
+                      <Combobox
+                        value={field.value ? { name: field.value } : null}
+                        isClearable={false}
+                        isDisabled={!connectionId}
+                        onValueChange={(option) => {
+                          if (option.name === field.value) return;
+                          field.onChange(option.name);
+                          setValue("branch", "", { shouldDirty: true });
+                        }}
+                        options={withSaved(repositories.data, field.value)}
+                        isLoading={repositories.isPending}
                         isError={Boolean(fieldState.error)}
+                        placeholder={
+                          connectionId ? "Select a repository..." : "Select a connection first"
+                        }
+                        getOptionLabel={(option) => option.name}
+                        getOptionValue={(option) => option.name}
+                        modal
                       />
-                      <FieldError>{fieldState.error?.message}</FieldError>
+                      <FieldDescription>
+                        The repositories the GitHub App installation can access.
+                      </FieldDescription>
+                      <FieldError>
+                        {fieldState.error?.message ?? loadErrorText(repositories.error)}
+                      </FieldError>
                     </FieldContent>
                   </Field>
                 )}
@@ -161,20 +195,29 @@ export const VersionControlSection = () => {
               <Controller
                 control={control}
                 name="branch"
-                rules={{ required: "Enter a branch" }}
+                rules={{ required: "Select a branch" }}
                 render={({ field, fieldState }) => (
                   <Field>
-                    <FieldLabel htmlFor="infra-vcs-branch">Branch</FieldLabel>
+                    <FieldLabel>Branch</FieldLabel>
                     <FieldContent>
-                      <Input
-                        {...field}
-                        id="infra-vcs-branch"
-                        placeholder="main"
-                        autoComplete="off"
-                        spellCheck={false}
+                      <Combobox
+                        value={field.value ? { name: field.value } : null}
+                        isClearable={false}
+                        isDisabled={!repository}
+                        onValueChange={(option) => field.onChange(option.name)}
+                        options={withSaved(branches.data, field.value)}
+                        isLoading={branches.isPending}
                         isError={Boolean(fieldState.error)}
+                        placeholder={
+                          repository ? "Select a branch..." : "Select a repository first"
+                        }
+                        getOptionLabel={(option) => option.name}
+                        getOptionValue={(option) => option.name}
+                        modal
                       />
-                      <FieldError>{fieldState.error?.message}</FieldError>
+                      <FieldError>
+                        {fieldState.error?.message ?? loadErrorText(branches.error)}
+                      </FieldError>
                     </FieldContent>
                   </Field>
                 )}

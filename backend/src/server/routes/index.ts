@@ -2121,11 +2121,7 @@ export const registerRoutes = async (
     appConnectionDAL,
     appConnectionService,
     kmsDataKeyService,
-    gitHub: {
-      gatewayV2Service,
-      gatewayPoolService,
-      gitHubAppCredentials: { gitHubAppDAL, kmsDataKeyService, instanceConfigService }
-    }
+    instanceConfigService
   });
   cronJob.register({
     name: CronJobName.IacLeaseExpiry,

@@ -7,6 +7,7 @@ const push = (overrides: Record<string, unknown> = {}) => ({
   ref: "refs/heads/main",
   after: SHA,
   repository: { full_name: "acme/infra" },
+  installation: { id: 4242 },
   head_commit: { message: "add bucket\n\ndetails" },
   commits: [{ added: ["envs/dev/main.tf"], modified: ["README.md"], removed: [] }],
   ...overrides
@@ -16,6 +17,7 @@ const pullRequest = (headRepo: { full_name: string } | null, action = "opened") 
   action,
   number: 7,
   repository: { full_name: "acme/infra" },
+  installation: { id: 4242 },
   pull_request: {
     title: "PR 7",
     base: { ref: "main", repo: { full_name: "acme/infra" } },
@@ -27,6 +29,7 @@ describe("toIacVcsEvent", () => {
   test("should read a branch push with the paths its commits touched", () => {
     expect(toIacVcsEvent("push", body(push()))).toEqual({
       kind: "push",
+      installationId: "4242",
       repository: "acme/infra",
       branch: "main",
       commitSha: SHA,
@@ -66,5 +69,9 @@ describe("toIacVcsEvent", () => {
     expect(toIacVcsEvent("issues", body(push()))).toBeNull();
     expect(toIacVcsEvent(undefined, body(push()))).toBeNull();
     expect(toIacVcsEvent("push", Buffer.from("{not json"))).toBeNull();
+  });
+
+  test("should ignore an event that names no app installation", () => {
+    expect(toIacVcsEvent("push", body(push({ installation: undefined })))).toBeNull();
   });
 });

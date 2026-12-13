@@ -82,6 +82,7 @@ export enum AppConnection {
   AWS = "aws",
   GitHub = "github",
   GitHubRadar = "github-radar",
+  GitHubIac = "github-iac",
   GCP = "gcp",
   AzureKeyVault = "azure-key-vault",
   AzureAppConfiguration = "azure-app-configuration",

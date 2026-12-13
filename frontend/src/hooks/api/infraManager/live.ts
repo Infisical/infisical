@@ -5,6 +5,10 @@ import { isAxiosError } from "axios";
 import { apiRequest } from "@app/config/request";
 import { useUser } from "@app/context";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import {
+  useGitHubIacConnectionListBranches,
+  useGitHubIacConnectionListRepositories
+} from "@app/hooks/api/appConnections/github-iac";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
@@ -329,6 +333,26 @@ const DEFAULT_SETTINGS: TInfraSettings = {
   lock: null
 };
 
+// The repositories the connection's GitHub App installation can see, as owner/name.
+export const useInfraRepositories = (connectionId: string) => {
+  const { data, isPending, error } = useGitHubIacConnectionListRepositories(connectionId, {
+    enabled: Boolean(connectionId)
+  });
+  return {
+    data: data?.map(({ name }) => name),
+    isPending: Boolean(connectionId) && isPending,
+    error
+  };
+};
+
+export const useInfraBranches = (connectionId: string, repository: string) => {
+  const isEnabled = Boolean(connectionId && repository);
+  const { data, isPending, error } = useGitHubIacConnectionListBranches(connectionId, repository, {
+    enabled: isEnabled
+  });
+  return { data: data?.map(({ name }) => name), isPending: isEnabled && isPending, error };
+};
+
 // Listing a project's connections needs a project permission the organization's connections do not, so a member
 // without it still gets the organization's.
 export const useInfraAvailableConnections = (app: AppConnection, projectId: string) => {
@@ -435,7 +459,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   const { data: members, isError: isMembersUnavailable } = useGetWorkspaceUsers(projectId);
   const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
   const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
-  const { data: connections } = useInfraAvailableConnections(AppConnection.GitHub, projectId);
+  const { data: connections } = useInfraAvailableConnections(AppConnection.GitHubIac, projectId);
 
   const failed = [
     workspaceQuery,

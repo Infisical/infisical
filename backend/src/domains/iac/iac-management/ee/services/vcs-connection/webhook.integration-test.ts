@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 
 import { ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { AuthenticationRefusedError, PermissionDeniedError } from "@app/domains/lib/errors";
@@ -11,57 +11,69 @@ import { buildIacManagement, createIacProject } from "../../testing/build-iac-ma
 
 const HEAD = "b".repeat(40);
 const OLDER = "c".repeat(40);
+const WEBHOOK_SECRET = "the-app-webhook-secret";
 
 describe("IaC repository events", () => {
   const h = setupIntegration();
 
-  const setup = async () => {
-    const iac = await buildIacManagement(h.db);
+  const connect = async (iac: Awaited<ReturnType<typeof buildIacManagement>>, installationId: string) => {
     const project = await createIacProject(h.db, h.factories, iac);
     const { projectId, admin, org } = project;
     const [appConnection] = await h
       .db(TableName.AppConnection)
       .insert({
         name: `github-${projectId}`,
-        app: "github",
+        app: "github-iac",
         method: "github-app",
         orgId: org.id,
         encryptedCredentials: Buffer.from("unused")
       })
       .returning("*");
-    const { connection, webhookSecret } = await iac.iacVcsConnectionService.saveConnection({
+    await iac.iacVcsConnectionService.saveConnection({
       actor: admin,
       projectId,
       appConnectionId: appConnection.id,
+      installationId,
       repository: "acme/infra",
       branch: "main",
       triggerPaths: ["envs/dev"],
       speculativePlansEnabled: true,
       postPlanComments: true
     });
+    const runs = async () =>
+      (await iac.iacRunService.listRuns({ actor: admin, projectId, limit: 100, offset: 0 })).runs;
+    return { ...project, runs };
+  };
 
-    // What GitHub sends: the event name, the raw body, and the body's HMAC under the webhook's secret.
-    const deliver = (
+  const setup = async () => {
+    const iac = await buildIacManagement(h.db);
+    // The database is shared by the tests in this file, so each one is its own installation of the app.
+    const installationId = String(randomInt(1, 2 ** 47));
+    const project = await connect(iac, installationId);
+
+    // What GitHub sends: the event name, the raw body, and the body's HMAC under the app's webhook secret.
+    const deliverAll = (
       event: string,
       payload: unknown,
       {
-        secret = webhookSecret,
+        secret = WEBHOOK_SECRET,
         head = HEAD,
-        connectionId = connection.id
-      }: Partial<Record<"secret" | "head" | "connectionId", string>> = {}
+        configuredSecret = WEBHOOK_SECRET
+      }: Partial<Record<"secret" | "head" | "configuredSecret", string>> = {}
     ) => {
-      const rawBody = Buffer.from(JSON.stringify(payload));
+      const rawBody = Buffer.from(
+        JSON.stringify({ installation: { id: Number(installationId) }, ...(payload as object) })
+      );
       return iac.iacVcsConnectionService.receiveWebhook({
-        connectionId,
+        webhookSecret: configuredSecret,
         signature: `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`,
         rawBody,
         toEvent: () => toIacVcsEvent(event, rawBody),
         isBranchHead: async (_connection, pushed) => pushed.commitSha === head
       });
     };
-    const runs = async () =>
-      (await iac.iacRunService.listRuns({ actor: admin, projectId, limit: 100, offset: 0 })).runs;
-    return { iac, ...project, deliver, runs };
+    const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args))[0] ?? null;
+    return { iac, ...project, installationId, deliver, deliverAll };
   };
 
   const push = (commitSha: string, files = ["envs/dev/main.tf"]) => ({
@@ -113,16 +125,42 @@ describe("IaC repository events", () => {
     expect(await runs()).toHaveLength(0);
   });
 
-  test("should refuse an event for a connection that does not exist the same way as a bad signature", async () => {
+  test("should refuse every event while the instance has no webhook secret, even one signed with an empty secret", async () => {
     // Setup
     const { deliver, runs } = await setup();
 
     // Action
-    const delivery = deliver("push", push(HEAD), { connectionId: "5d6a0a6c-0000-4000-8000-000000000000" });
+    const delivery = deliver("push", push(HEAD), { secret: "", configuredSecret: "" });
 
     // Assert
     await expect(delivery).rejects.toThrow("Invalid webhook signature");
     expect(await runs()).toHaveLength(0);
+  });
+
+  test("should start nothing for an event from another installation of the app", async () => {
+    // Setup
+    const { deliver, runs } = await setup();
+
+    // Action
+    const run = await deliver("push", { ...push(HEAD), installation: { id: 1 } });
+
+    // Assert
+    expect(run).toBeNull();
+    expect(await runs()).toHaveLength(0);
+  });
+
+  test("should start a run in every project that tracks the repository through the installation", async () => {
+    // Setup
+    const { iac, projectId, installationId, deliverAll, runs } = await setup();
+    const other = await connect(iac, installationId);
+
+    // Action: GitHub writes the repository name in another case.
+    const started = await deliverAll("push", { ...push(HEAD), repository: { full_name: "Acme/Infra" } });
+
+    // Assert
+    expect(started.map((run) => run.toJSON().projectId).sort()).toEqual([projectId, other.projectId].sort());
+    expect(await runs()).toHaveLength(1);
+    expect(await other.runs()).toHaveLength(1);
   });
 
   test("should not run a pushed commit that is no longer the head of its branch", async () => {

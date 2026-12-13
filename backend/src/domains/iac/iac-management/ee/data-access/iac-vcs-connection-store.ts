@@ -17,9 +17,11 @@ const toModel = (row: TIacVcsConnections) =>
     triggerPaths: row.triggerPaths,
     speculativePlansEnabled: row.speculativePlansEnabled,
     postPlanComments: row.postPlanComments,
-    webhookId: row.webhookId ?? null,
-    encryptedWebhookSecret: row.encryptedWebhookSecret
+    installationId: row.installationId
   });
+
+// One event starts at most this many runs, however many projects track the repository.
+const MAX_PROJECTS_PER_REPOSITORY = 100;
 
 export class IacVcsConnectionStore implements TIacVcsConnectionStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -33,12 +35,21 @@ export class IacVcsConnectionStore implements TIacVcsConnectionStore {
     }
   }
 
-  async findById(id: string, options?: TReadOptions): Promise<IacVcsConnection | null> {
+  async findByInstallationAndRepository(
+    installationId: string,
+    repository: string,
+    options?: TReadOptions
+  ): Promise<IacVcsConnection[]> {
     try {
-      const row = await this.connection.reader(options)(TableName.IacVcsConnection).where({ id }).first();
-      return row ? toModel(row) : null;
+      const rows = await this.connection
+        .reader(options)(TableName.IacVcsConnection)
+        .where({ installationId })
+        .whereRaw(`lower("repository") = ?`, [repository.toLowerCase()])
+        .orderBy("createdAt", "asc")
+        .limit(MAX_PROJECTS_PER_REPOSITORY);
+      return rows.map(toModel);
     } catch (error) {
-      throw new DatabaseError({ error, name: "IacVcsConnection: findById" });
+      throw new DatabaseError({ error, name: "IacVcsConnection: findByInstallationAndRepository" });
     }
   }
 

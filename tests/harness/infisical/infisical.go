@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Infisical/infisical/tests/fakes/github"
 	"github.com/Infisical/infisical/tests/fakes/license"
 	"github.com/Infisical/infisical/tests/fakes/oauth"
 	"github.com/Infisical/infisical/tests/fakes/smtp"
@@ -177,6 +178,15 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 	for k, v := range OAuthClients {
 		env[k] = v
 	}
+
+	// The IaC GitHub App the instance acts as. The github fake checks the app's JWTs against this
+	// key, and the oauth fake redeems install callbacks for the same client as GitHub login.
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID"] = oauth.GitHubClientID
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET"] = oauth.GitHubClientSecret
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG"] = github.IacAppSlug
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_ID"] = github.IacAppID
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY"] = github.IacAppPrivateKeyPEM
+	env["INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET"] = github.IacAppWebhookSecret
 
 	// The service account the instance impersonates GCP App Connections' accounts with,
 	// for the GCP Certificate Manager sync. Instance-wide, so it also enables GCP dynamic

@@ -59,13 +59,12 @@ export async function up(knex: Knex): Promise<void> {
       t.foreign("appConnectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
       t.index("appConnectionId");
       t.string("repository", 512).notNullable();
-      t.index("repository");
       t.string("branch", 255).notNullable();
       t.specificType("triggerPaths", "text[]").notNullable();
       t.boolean("speculativePlansEnabled").notNullable().defaultTo(true);
       t.boolean("postPlanComments").notNullable().defaultTo(true);
-      t.string("webhookId", 64);
-      t.binary("encryptedWebhookSecret").notNullable();
+      t.string("installationId", 64).notNullable();
+      t.index(["installationId", "repository"]);
       t.timestamps(true, true, true);
     });
     await createOnUpdateTrigger(knex, TableName.IacVcsConnection);

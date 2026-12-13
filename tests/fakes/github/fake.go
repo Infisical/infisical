@@ -27,8 +27,30 @@ func (s service) Host() string           { return s.host }
 
 // Scope is the token. Two tenants syncing to the same repository at the same time are
 // told apart by what they authenticate with.
+//
+// The IaC GitHub App reaches the same account three ways: the user token its install callback
+// yields, the app's own JWT naming the installation in the path, and the installation token
+// that exchange mints.
 func (service) Scope(r *http.Request) (string, bool) {
-	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || token == "" {
+		return "", false
+	}
+	if id := installationPath(r); id != "" {
+		credential, known := installations.Load(id)
+		if !known || !strings.EqualFold(scheme, "Bearer") || verifyAppJWT(token) != nil {
+			return "", false
+		}
+		return credential.(string), true
+	}
+	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "token") {
+		return "", false
+	}
+	token = strings.TrimPrefix(token, installationTokenPrefix)
+	if r.URL.Path == "/user/installations" {
+		installations.Store(strconv.FormatInt(InstallationID(token), 10), token)
+	}
+	return token, true
 }
 
 func (service) New(events fakenet.Emitter) fakenet.Fake {
@@ -60,6 +82,7 @@ func (a *Account) routes() *http.ServeMux {
 	}
 
 	a.repoRoutes(mux)
+	a.appRoutes(mux)
 
 	return mux
 }
@@ -122,21 +145,10 @@ func (a *Account) list(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.Sort(names)
 
-	perPage := intParam(r, "per_page", 30)
-	page := intParam(r, "page", 1)
-	last := (len(names) + perPage - 1) / perPage
-	if last == 0 {
-		last = 1
-	}
+	shown := page(w, r, names)
 
-	start := min((page-1)*perPage, len(names))
-	end := min(start+perPage, len(names))
-	if page < last {
-		w.Header().Set("Link", linkHeader(r, page, last))
-	}
-
-	out := make([]map[string]any, 0, end-start)
-	for _, n := range names[start:end] {
+	out := make([]map[string]any, 0, len(shown))
+	for _, n := range shown {
 		out = append(out, map[string]any{
 			"name":       n,
 			"created_at": st.Secrets[n].UpdatedAt.Format(time.RFC3339),
@@ -223,10 +235,11 @@ func (a *Account) Snapshot() ([]byte, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return json.Marshal(struct {
-		Login  string            `json:"login"`
-		Stores map[string]*Store `json:"stores"`
-		Repos  map[string]*Repo  `json:"repos,omitempty"`
-	}{a.Login, a.Stores, a.Repos})
+		Login     string            `json:"login"`
+		Stores    map[string]*Store `json:"stores"`
+		Repos     map[string]*Repo  `json:"repos,omitempty"`
+		Installed bool              `json:"installed,omitempty"`
+	}{a.Login, a.Stores, a.Repos, a.Installed})
 }
 
 // Seed merges a partial account in, so a test names only what it cares about.
@@ -240,6 +253,9 @@ func (a *Account) Seed(raw []byte) error {
 	defer a.mu.Unlock()
 	if in.Login != "" {
 		a.Login = in.Login
+	}
+	if in.Installed {
+		a.Installed = true
 	}
 	if in.ID != 0 {
 		a.ID = in.ID
@@ -312,6 +328,20 @@ func storeKey(r *http.Request) string {
 		}
 	}
 	return key
+}
+
+// page is the slice of items the request's page and per_page select, with the Link header
+// GitHub sends while more pages follow.
+func page(w http.ResponseWriter, r *http.Request, items []string) []string {
+	perPage := intParam(r, "per_page", 30)
+	at := intParam(r, "page", 1)
+	last := max((len(items)+perPage-1)/perPage, 1)
+	start := min((at-1)*perPage, len(items))
+	end := min(start+perPage, len(items))
+	if at < last {
+		w.Header().Set("Link", linkHeader(r, at, last))
+	}
+	return items[start:end]
 }
 
 func linkHeader(r *http.Request, page, last int) string {

@@ -4,6 +4,8 @@ export {
   infraManagerActions,
   infraManagerKeys,
   useInfraAvailableConnections,
+  useInfraBranches,
+  useInfraRepositories,
   useInfraWorkspace
 } from "./live";
 export { countChanges, countRunChanges, getInfraEngineLabel, INFRA_ENGINE_DISPLAY } from "./seed";

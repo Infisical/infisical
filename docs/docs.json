@@ -1249,6 +1249,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",
@@ -2331,6 +2332,18 @@
                           "api-reference/endpoints/app-connections/github-radar/create",
                           "api-reference/endpoints/app-connections/github-radar/update",
                           "api-reference/endpoints/app-connections/github-radar/delete"
+                        ]
+                      },
+                      {
+                        "group": "GitHub IaC",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/github-iac/list",
+                          "api-reference/endpoints/app-connections/github-iac/available",
+                          "api-reference/endpoints/app-connections/github-iac/get-by-id",
+                          "api-reference/endpoints/app-connections/github-iac/get-by-name",
+                          "api-reference/endpoints/app-connections/github-iac/create",
+                          "api-reference/endpoints/app-connections/github-iac/update",
+                          "api-reference/endpoints/app-connections/github-iac/delete"
                         ]
                       },
                       {

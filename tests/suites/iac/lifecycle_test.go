@@ -335,25 +335,23 @@ func TestIacVcsConnection(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should remove its webhook from GitHub and refuse later events once disconnected", func(t *testing.T) {
+	t.Run("should start nothing for later events once disconnected", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t)
 		ws := newWorkspace(t, tn)
-		secret := ws.hookSecret(t)
 		body := ws.pushPayload(ws.head)
 
 		// Action
 		deleted, err := tn.Admin.API.DeleteIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
 		require.NoError(t, err)
-		late := ws.deliver(t, "push", sign(secret, mustJSON(t, body)), body)
+		late := ws.deliver(t, "push", "", body)
 
 		// Assert
 		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "disconnecting: %s", apierr.Body(deleted.Body))
-		ws.gh.ExpectEvent[github.HookDeleted](t, nil)
-		require.Empty(t, ws.gh.Repository(t, ws.repo).Hooks)
-		require.NotEqual(t, http.StatusOK, late.StatusCode(), "an event was accepted for a disconnected repository")
+		require.NotNilf(t, late.JSON200, "the webhook returned %d: %s", late.StatusCode(), apierr.Body(late.Body))
+		require.Empty(t, late.JSON200.RunIds, "an event started a run for a disconnected repository")
 		require.Zero(t, ws.runCount(t))
 		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
 		require.NoError(t, err)

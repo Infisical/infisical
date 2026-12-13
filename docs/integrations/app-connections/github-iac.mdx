@@ -1,0 +1,101 @@
+---
+title: "GitHub IaC connection"
+sidebarTitle: "GitHub IaC"
+description: "Learn how to configure a GitHub IaC connection for Infisical."
+---
+
+A GitHub IaC connection authenticates Infisical to GitHub with a [GitHub App](https://docs.github.com/en/apps/overview) installation, so an Infrastructure Management project can run Terraform or OpenTofu from a repository.
+
+The repositories you grant the installation are the repositories you can connect to a project. Pushes and pull requests in those repositories start runs.
+
+<Note>
+    Infrastructure Management projects accept only GitHub IaC connections. Use a [GitHub connection](/integrations/app-connections/github) for secret syncs, and a [GitHub Radar connection](/integrations/app-connections/github-radar) for secret scanning.
+</Note>
+
+## Prerequisites
+
+- A GitHub account that can install a GitHub App on the user or organization that owns the repositories
+- If you self-host Infisical, a GitHub App registered for your instance
+
+<Accordion title="Register a GitHub App for a self-hosted instance">
+    <Steps>
+        <Step>
+            In GitHub, go to **Settings** > **Developer settings** > **GitHub Apps** and select **New GitHub App**. To own the app with an organization, start from the organization's settings instead.
+        </Step>
+        <Step>
+            Fill out the app's details:
+
+            - **GitHub App name**: A name for the app
+            - **Homepage URL**: Your instance's URL, such as `https://your-domain.com`
+            - **Callback URL**: `https://your-domain.com/organization/app-connections/github-iac/oauth/callback`
+            - **Request user authorization (OAuth) during installation**: Enabled
+        </Step>
+        <Step>
+            Under **Webhook**, select **Active** and fill out the fields:
+
+            - **Webhook URL**: `https://your-domain.com/api/v1/iac/webhooks/github`
+            - **Secret**: A random string of at least 32 characters
+        </Step>
+        <Step>
+            Set the repository permissions:
+
+            - **Commit statuses**: Read and write
+            - **Contents**: Read-only
+            - **Metadata**: Read-only
+            - **Pull requests**: Read and write
+        </Step>
+        <Step>
+            Under **Subscribe to events**, select **Pull request** and **Push**, then select **Create GitHub App**.
+        </Step>
+        <Step>
+            On the app's page, generate a client secret and a private key.
+        </Step>
+        <Step>
+            Set the app's credentials as [environment variables](/self-hosting/configuration/envars) on your instance, then restart it:
+
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG`: The last segment of the app's public URL
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_ID`: The app ID
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID`: The client ID
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET`: The client secret
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY`: The contents of the private key's `.pem` file
+            - `INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET`: The webhook secret
+        </Step>
+    </Steps>
+</Accordion>
+
+## Create the app connection
+
+<Steps>
+    <Step>
+        In the sidebar, select **Integrations**, then open the **App Connections** tab.
+    </Step>
+    <Step>
+        Select **Add Connection** and choose **GitHub IaC**.
+    </Step>
+    <Step>
+        Enter a **Name**, then select **Connect to GitHub**.
+    </Step>
+    <Step>
+        In GitHub, choose the account and the repositories to grant, then select **Install & Authorize**. GitHub sends you back to Infisical.
+    </Step>
+</Steps>
+
+<Check>
+    Your GitHub IaC connection is ready to use.
+</Check>
+
+## Connect a repository
+
+<Steps>
+    <Step>
+        In your Infrastructure Management project, select **Settings**, then open the **Version Control** tab.
+    </Step>
+    <Step>
+        Select the connection, then pick a **Repository** and a **Branch** from the lists.
+    </Step>
+    <Step>
+        Select **Connect Repository**.
+    </Step>
+</Steps>
+
+If a repository is missing from the list, add it to the installation in GitHub under **Settings** > **Applications** > **Configure**.

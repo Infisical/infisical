@@ -28,9 +28,9 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		require.NotNil(t, res.JSON200.RunId, "the push queued no run")
+		require.Len(t, res.JSON200.RunIds, 1, "the push queued no run")
 		plan := ws.claim(t)
-		require.Equal(t, *res.JSON200.RunId, plan.runID)
+		require.Equal(t, res.JSON200.RunIds[0], plan.runID)
 		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, source.StatusCode(), "downloading the source: %s", apierr.Body(source.Body))
@@ -68,7 +68,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		require.Nil(t, res.JSON200.RunId)
+		require.Empty(t, res.JSON200.RunIds)
 		require.Zero(t, ws.runCount(t), "a run was queued for a superseded commit")
 	})
 
@@ -101,7 +101,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		require.Nil(t, res.JSON200.RunId)
+		require.Empty(t, res.JSON200.RunIds)
 		require.Zero(t, ws.runCount(t), "a fork's code was queued to run")
 	})
 
@@ -114,7 +114,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		sha := commitSHA(t)
 		res := ws.deliver(t, "pull_request", "", ws.pullRequestPayload(7, sha, ws.repo))
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		require.NotNil(t, res.JSON200.RunId, "the pull request queued no plan")
+		require.Len(t, res.JSON200.RunIds, 1, "the pull request queued no plan")
 		plan := ws.claim(t)
 
 		// Action
@@ -122,7 +122,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		plan.finish(t, 0)
 
 		// Assert
-		require.Equal(t, "planned-and-finished", ws.runStatus(t, uuid.MustParse(*res.JSON200.RunId)))
+		require.Equal(t, "planned-and-finished", ws.runStatus(t, uuid.MustParse(res.JSON200.RunIds[0])))
 		status := ws.gh.ExpectEvent[github.CommitStatusSet](t, func(e github.CommitStatusSet) bool {
 			return e.State == "success"
 		})

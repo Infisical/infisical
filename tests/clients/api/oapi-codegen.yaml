@@ -575,6 +575,9 @@ output-options:
     - appendIacJobLogs
     - writeIacJobState
     - receiveIacGitHubWebhook
+    - createGitHubIacAppConnection
+    - listGitHubIacRepositories
+    - listGitHubIacBranches
     - getIacWorkspace
     - updateIacWorkspace
     - lockIacWorkspace

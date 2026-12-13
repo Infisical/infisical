@@ -13,10 +13,13 @@ const CONNECTIONS: Partial<Record<AppConnection, { id: string; name: string }[]>
     { id: "demo-aws-prod", name: "aws-production" },
     { id: "demo-aws-staging", name: "aws-staging" }
   ],
-  [AppConnection.GitHub]: [{ id: "demo-github", name: "acme-github" }],
+  [AppConnection.GitHubIac]: [{ id: "demo-github", name: "acme-github" }],
   [AppConnection.GitLab]: [{ id: "demo-gitlab", name: "acme-gitlab" }],
   [AppConnection.GCP]: [{ id: "demo-gcp", name: "gcp-platform" }]
 };
+
+const REPOSITORIES = ["acme/infrastructure", "acme/platform-modules", "acme/network"];
+const BRANCHES = ["main", "staging", "release"];
 
 const actions = Object.fromEntries(
   Object.entries(demoInfraManagerActions).map(([name, action]) => [
@@ -32,6 +35,16 @@ export const infraManagerDemo: InfraManagerAdapter = {
     data: (CONNECTIONS[app] ?? []).map(
       (connection) => ({ ...connection, app }) as TAvailableAppConnection
     ),
+    isPending: false,
+    error: null
+  }),
+  useRepositories: (connectionId) => ({
+    data: connectionId ? REPOSITORIES : undefined,
+    isPending: false,
+    error: null
+  }),
+  useBranches: (connectionId, repository) => ({
+    data: connectionId && repository ? BRANCHES : undefined,
     isPending: false,
     error: null
   })

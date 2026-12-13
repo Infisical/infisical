@@ -41,7 +41,9 @@ type workspace struct {
 	head       string
 	gateway    *api.ClientWithResponses
 	connection uuid.UUID
-	appConn    string
+	// The IaC GitHub App installation the workspace's connection stands for.
+	installation int64
+	appConn      string
 }
 
 func commitSHA(t *testing.T) string {
@@ -71,8 +73,9 @@ func newWorkspace(t *testing.T, tn *harness.Tenant) *workspace {
 		head:    commitSHA(t),
 	}
 
-	conn := fixture.NewAppConnection(t, tn, fixture.GitHubPATAppConnection)
+	conn := fixture.NewAppConnection(t, tn, fixture.GitHubIacAppConnection)
 	ws.appConn = conn.ID.String()
+	ws.installation = github.InstallationID(conn.Nonce())
 	ws.gh = github.Open(t, conn.FakenetAdmin(t), conn.Nonce())
 	ws.gh.Seed(t, github.RepoAt(ws.repo, branch, ws.head, map[string]string{
 		"main.tf": "resource \"null_resource\" \"example\" {}\n",
@@ -257,14 +260,6 @@ func (ws *workspace) planned(t *testing.T, kind string) uuid.UUID {
 	return runID
 }
 
-func (ws *workspace) hookSecret(t *testing.T) string {
-	t.Helper()
-	repo := ws.gh.Repository(t, ws.repo)
-	require.NotNil(t, repo)
-	require.Len(t, repo.Hooks, 1, "Infisical did not register exactly one webhook on the repository")
-	return repo.Hooks[0].Secret
-}
-
 func sign(secret string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
@@ -278,9 +273,9 @@ func (ws *workspace) deliver(t *testing.T, event, signature string, payload any)
 	body, err := json.Marshal(payload)
 	require.NoError(t, err)
 	if signature == "" {
-		signature = sign(ws.hookSecret(t), body)
+		signature = sign(github.IacAppWebhookSecret, body)
 	}
-	res, err := ws.tn.Anonymous(t).ReceiveIacGitHubWebhookWithBodyWithResponse(t.Context(), ws.connection,
+	res, err := ws.tn.Anonymous(t).ReceiveIacGitHubWebhookWithBodyWithResponse(t.Context(),
 		"application/json", bytes.NewReader(body), func(_ context.Context, req *http.Request) error {
 			req.Header.Set("X-GitHub-Event", event)
 			req.Header.Set("X-Hub-Signature-256", signature)
@@ -292,30 +287,25 @@ func (ws *workspace) deliver(t *testing.T, event, signature string, payload any)
 
 func (ws *workspace) pushPayload(sha string) map[string]any {
 	return map[string]any{
-		"ref":         "refs/heads/" + branch,
-		"after":       sha,
-		"repository":  map[string]any{"full_name": ws.repo},
-		"head_commit": map[string]any{"message": "Add a queue"},
-		"commits":     []any{map[string]any{"modified": []string{"main.tf"}}},
+		"ref":          "refs/heads/" + branch,
+		"after":        sha,
+		"repository":   map[string]any{"full_name": ws.repo},
+		"installation": map[string]any{"id": ws.installation},
+		"head_commit":  map[string]any{"message": "Add a queue"},
+		"commits":      []any{map[string]any{"modified": []string{"main.tf"}}},
 	}
 }
 
 func (ws *workspace) pullRequestPayload(number int, sha, headRepo string) map[string]any {
 	return map[string]any{
-		"action":     "opened",
-		"number":     number,
-		"repository": map[string]any{"full_name": ws.repo},
+		"action":       "opened",
+		"number":       number,
+		"repository":   map[string]any{"full_name": ws.repo},
+		"installation": map[string]any{"id": ws.installation},
 		"pull_request": map[string]any{
 			"title": "Add a queue",
 			"base":  map[string]any{"ref": branch, "repo": map[string]any{"full_name": ws.repo}},
 			"head":  map[string]any{"ref": "feature", "sha": sha, "repo": map[string]any{"full_name": headRepo}},
 		},
 	}
-}
-
-func mustJSON(t *testing.T, value any) []byte {
-	t.Helper()
-	raw, err := json.Marshal(value)
-	require.NoError(t, err)
-	return raw
 }
