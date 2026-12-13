@@ -46,7 +46,7 @@ type TIacIntegrationsServiceDeps = {
   gatewayPoolDAL: Pick<TGatewayPoolDALFactory, "find">;
   gatewayPoolMembershipDAL: Pick<TGatewayPoolMembershipDALFactory, "find">;
   orgDAL: Pick<TOrgDALFactory, "findById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "transaction">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
@@ -218,10 +218,20 @@ export const iacIntegrationsServiceFactory = ({
       rawBody,
       toEvent,
       usesInstallation: async (connection, installationId) => {
-        const appConnection = await appConnectionDAL.findById(connection.appConnectionId);
-        if (!appConnection || appConnection.app !== AppConnection.GitHubIac) return false;
-        const { credentials } = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubIacConnection;
-        return credentials.installationId === installationId;
+        const isInstallationOf = async (appConnection?: Awaited<ReturnType<typeof appConnectionDAL.findById>>) => {
+          if (!appConnection || appConnection.app !== AppConnection.GitHubIac) return false;
+          const { credentials } = (await decryptAppConnection(
+            appConnection,
+            kmsDataKeyService
+          )) as TGitHubIacConnection;
+          return credentials.installationId === installationId;
+        };
+        if (await isInstallationOf(await appConnectionDAL.findById(connection.appConnectionId))) return true;
+        // A replica can still hold the installation from before a reauthorization, and a delivery refused for it is
+        // never sent again, so the primary has the last word.
+        return isInstallationOf(
+          await appConnectionDAL.transaction((tx) => appConnectionDAL.findById(connection.appConnectionId, tx))
+        );
       },
       isBranchHead: async (connection, push) => {
         const { client } = await loadGitHubClient(connection);
