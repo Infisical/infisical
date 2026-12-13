@@ -263,8 +263,14 @@ output-options:
     - deleteGitHubAppConnection
     - createVercelAppConnection
     - createVercelSecretSync
+    - listVercelSecretSyncs
     - getVercelSecretSync
     - syncVercelSecretSync
+    - updateVercelSecretSync
+    - importVercelSecretSyncSecrets
+    - removeVercelSecretSyncSecrets
+    - deleteVercelSecretSync
+    - listVercelProjects
     - createBuildkiteAppConnection
     - createBuildkiteSecretSync
     - getBuildkiteSecretSync

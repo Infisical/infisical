@@ -274,3 +274,28 @@ host by the username of each login. Seed and read it through the admin API.
 Secret sync is tested end to end through GitHub. A new sync provider gets tests only for
 its own logic, such as limits, key formatting, or pagination. A copy of the sync suite
 re-tests the plumbing and the fake, not the provider.
+
+## Vercel
+
+The `vercel` fake answers `api.vercel.com`, scoped by the bearer API token. It holds a
+project's environment variables and a team's shared variables, with the rules the sync
+depends on:
+
+- A project variable's scope is its targets, custom environment ids, and Git branch. A
+  create whose scope overlaps a record with the same key is refused; with `upsert=true`
+  it updates a record covering exactly its scope, or takes its scope out of one covering
+  more and writes a record of its own. An upsert never writes over a record that has a
+  `configurationId` (one created through a Vercel integration) and answers "already
+  exists" instead, so only an update by id changes those.
+- A list shows an encrypted value as ciphertext and a sensitive one as empty; a read by
+  id returns the plaintext, except for a sensitive value, which is never returned.
+- No update moves a variable between sensitive and another type, except that a shared
+  variable can become sensitive. A sensitive variable can't target development.
+- Shared variables page newest first by `createdAt`, and every variable of one create
+  shares a millisecond, so a test can seed more than a page of ties (`CreatedAt` on
+  `SeedSharedEnv`) to check the listing resumes with `until` and `exclude_ids`.
+- Batch writes accept what they can and list the rest under `failed`, answering 400 only
+  when nothing was accepted.
+
+Seed state with `SeedEnv`, `SeedSharedEnv`, `SeedProject` (name, team, custom
+environments, branches) and `SeedTeam`, and read it back with `Envs` and `SharedEnvs`.
