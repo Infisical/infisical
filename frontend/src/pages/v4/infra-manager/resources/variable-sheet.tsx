@@ -10,8 +10,8 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { InfraVariableCategory, type TInfraVariable } from "@app/hooks/api/infraManager";
 
-import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { attempt } from "./shared";
 
 type Draft = {
   key: string;
@@ -66,19 +66,22 @@ export const VariableSheet = ({
       onOpenChange={onOpenChange}
       title={variable ? `Edit ${variable.key}` : "Add variable"}
       completeLabel={variable ? "Save" : "Add variable"}
-      onComplete={() => {
+      onComplete={async () => {
         const key = draft.key.trim();
-        actions.upsertVariable(projectId, {
-          id: variable?.id,
-          key,
-          category: draft.category,
-          value: draft.value,
-          sensitive: draft.sensitive,
-          hcl: isTerraform && draft.hcl,
-          description: draft.description.trim()
-        });
-        saved(`Variable ${key} ${variable ? "updated" : "added"}`);
-        onOpenChange(false);
+        const isSaved = await attempt(
+          actions.upsertVariable(projectId, {
+            id: variable?.id,
+            key,
+            category: draft.category,
+            value: draft.value,
+            sensitive: draft.sensitive,
+            hcl: isTerraform && draft.hcl,
+            description: draft.description.trim()
+          }),
+          `Variable ${key} ${variable ? "updated" : "added"}`,
+          "Couldn't save the variable"
+        );
+        if (isSaved) onOpenChange(false);
       }}
       steps={[
         {

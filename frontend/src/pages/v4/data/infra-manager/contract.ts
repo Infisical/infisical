@@ -5,8 +5,8 @@ import type { TInfraManagerActions, TInfraWorkspace } from "@app/hooks/api/infra
 import type { V4QueryResult } from "../contract";
 
 export type InfraManagerAdapter = {
-  useWorkspace: (projectId: string) => TInfraWorkspace;
+  /** Pass `detailRunId` to load that run's plan and logs into `runs`. */
+  useWorkspace: (projectId: string, detailRunId?: string) => TInfraWorkspace;
   actions: TInfraManagerActions;
-  /** Organization connections: Infrastructure Management projects have no backend to own project connections yet. */
   useAvailableConnections: (app: AppConnection) => V4QueryResult<TAvailableAppConnection[]>;
 };

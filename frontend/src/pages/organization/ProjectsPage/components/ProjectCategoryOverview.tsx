@@ -37,7 +37,6 @@ import {
 import { setSecretScanningActiveProjectCookie } from "@app/helpers/secretScanningActiveProject";
 import { useGetOrgProductStats, useGetUserProjects } from "@app/hooks/api";
 import { useCertManagerInstanceState } from "@app/hooks/api/certManagerInstance";
-import { getInfraWorkspace } from "@app/hooks/api/infraManager";
 import { useOrgAdminAccessProject } from "@app/hooks/api/orgAdmin/mutation";
 import { resolvePamProjectId } from "@app/hooks/api/pam/queries";
 import { Project, ProjectType } from "@app/hooks/api/projects/types";
@@ -256,19 +255,13 @@ export const ProjectCategoryOverview = () => {
           { label: "skills", value: productStats.agentVault.skillsCount },
           { label: "projects", value: productStats.agentVault.projectsCount }
         ];
-      case ProjectType.InfraManager: {
-        const workspaces = projects
-          .filter((project) => project.type === ProjectType.InfraManager)
-          .map((project) => getInfraWorkspace(project.id));
+      case ProjectType.InfraManager:
         return [
           {
-            label: "resources",
-            value: workspaces.reduce((sum, workspace) => sum + workspace.resources.length, 0)
-          },
-          { label: "runs", value: workspaces.reduce((sum, w) => sum + w.runs.length, 0) },
-          { label: "projects", value: workspaces.length }
+            label: "projects",
+            value: projects.filter((project) => project.type === ProjectType.InfraManager).length
+          }
         ];
-      }
       default:
         return [];
     }

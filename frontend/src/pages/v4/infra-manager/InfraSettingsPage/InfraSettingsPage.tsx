@@ -5,7 +5,6 @@ import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
 import { infraHref } from "../resources/shared";
 import { ExecutionSettings } from "./execution";
-import { StateStorageSettings } from "./state-storage";
 import { VersionControlSettings } from "./version-control";
 
 export const InfraSettingsPage = () => {
@@ -28,12 +27,6 @@ export const InfraSettingsPage = () => {
           name: "Version control",
           description: "The repository, branch and paths that start runs.",
           Body: VersionControlSettings
-        },
-        {
-          key: "tab-state-storage",
-          name: "State storage",
-          description: "Keep state in Infisical or bring your own S3 bucket.",
-          Body: StateStorageSettings
         },
         { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings }
       ]}

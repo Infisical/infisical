@@ -24,8 +24,7 @@ import {
   TUpsertInfraVariableDTO
 } from "./types";
 
-// Infrastructure Management has no backend yet: this module stands in for it with browser-local data.
-// Replace it with React Query hooks over the real API when one exists.
+// Browser-local fixture data behind the v4 demo adapter. Live pages read the API through ./live.
 
 const STORAGE_KEY = "infisical.infra-management.workspaces.v3";
 const PHASE_MS = 2500;
@@ -42,7 +41,6 @@ const load = (): Workspaces => {
 
 let workspaces: Workspaces = load();
 const listeners = new Set<() => void>();
-const blankProjectIds = new Set<string>();
 
 const commit = (next: Workspaces) => {
   workspaces = next;
@@ -65,7 +63,7 @@ const ensure = (projectId: string) => {
   if (!workspaces[projectId]) {
     workspaces = {
       ...workspaces,
-      [projectId]: seedInfraWorkspace(projectId, blankProjectIds.has(projectId))
+      [projectId]: seedInfraWorkspace(projectId)
     };
   }
   return workspaces[projectId];
@@ -194,7 +192,7 @@ const finishPlan = (projectId: string, runId: string) => {
   }
 };
 
-export const infraManagerActions = {
+export const demoInfraManagerActions = {
   startRun: ({ projectId, message, kind, createdBy }: TStartInfraRunDTO) => {
     const workspace = ensure(projectId);
     const run: TInfraRun = {
@@ -300,20 +298,8 @@ export const infraManagerActions = {
     update(projectId, (workspace) => ({
       ...workspace,
       settings: { ...workspace.settings, ...patch }
-    })),
-  // A project created in the UI starts empty; seeded demo projects start with history.
-  markBlank: (projectId: string) => {
-    blankProjectIds.add(projectId);
-  },
-  remove: (projectId: string) => {
-    const { [projectId]: removed, ...rest } = workspaces;
-    if (removed) commit(rest);
-  }
+    }))
 };
 
-export type TInfraManagerActions = typeof infraManagerActions;
-
-export const useInfraWorkspace = (projectId: string): TInfraWorkspace =>
+export const useDemoInfraWorkspace = (projectId: string): TInfraWorkspace =>
   useSyncExternalStore(subscribe, () => ensure(projectId));
-
-export const getInfraWorkspace = (projectId: string) => ensure(projectId);

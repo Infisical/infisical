@@ -1,0 +1,587 @@
+import { useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { apiRequest } from "@app/config/request";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
+import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
+import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
+import { useGetWorkspaceUsers } from "@app/hooks/api/projects/queries";
+import { queryClient } from "@app/hooks/api/reactQuery";
+
+import { isInfraRunActive } from "./display";
+import { getInfraEngineLabel } from "./seed";
+import {
+  InfraChangeAction,
+  InfraEngine,
+  InfraRunKind,
+  InfraRunStatus,
+  InfraRunTrigger,
+  InfraStateBackendType,
+  InfraTriggerMode,
+  InfraVariableCategory,
+  InfraVcsProvider,
+  TInfraAttributeChange,
+  TInfraManagerActions,
+  TInfraOutput,
+  TInfraResource,
+  TInfraResourceChange,
+  TInfraRun,
+  TInfraSettings,
+  TInfraWorkspace
+} from "./types";
+
+type TApiLock =
+  | { kind: "run"; runId: string; lockedAt: string }
+  | { kind: "user"; userId: string; reason: string; lockedAt: string };
+
+type TApiWorkspace = {
+  projectId: string;
+  engine: InfraEngine;
+  engineVersion: string;
+  customImage: string | null;
+  customCommand: string | null;
+  workingDirectory: string;
+  autoApply: boolean;
+  gatewayId: string | null;
+  gatewayPoolId: string | null;
+  lock: TApiLock | null;
+};
+
+type TApiRun = {
+  id: string;
+  projectId: string;
+  status: InfraRunStatus;
+  kind: InfraRunKind;
+  trigger: InfraRunTrigger;
+  message: string;
+  branch: string;
+  commitSha: string;
+  pullRequestNumber: number | null;
+  createdByUserId: string | null;
+  engine: InfraEngine;
+  engineVersion: string;
+  resourcesToAdd: number | null;
+  resourcesToChange: number | null;
+  resourcesToDestroy: number | null;
+  errorMessage: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+};
+
+type TApiVariable = {
+  id: string;
+  key: string;
+  category: InfraVariableCategory;
+  value: string | null;
+  isSensitive: boolean;
+  isHcl: boolean;
+  description: string;
+  updatedAt: string;
+};
+
+type TApiStateVersion = {
+  id: string;
+  runId: string | null;
+  createdByUserId: string | null;
+  resourceCount: number;
+  sizeBytes: number;
+  createdAt: string;
+};
+
+type TApiState = {
+  version: TApiStateVersion;
+  resources: Omit<TInfraResource, "updatedAt">[];
+  outputs: TInfraOutput[];
+};
+
+type TApiVcsConnection = {
+  appConnectionId: string;
+  repository: string;
+  branch: string;
+  triggerPaths: string[];
+  speculativePlansEnabled: boolean;
+  postPlanComments: boolean;
+};
+
+type TPlanJson = {
+  resource_changes?: {
+    address: string;
+    type: string;
+    provider_name?: string;
+    change: {
+      actions: string[];
+      before: Record<string, unknown> | null;
+      after: Record<string, unknown> | null;
+      after_unknown?: Record<string, unknown>;
+      before_sensitive?: Record<string, unknown> | boolean;
+      after_sensitive?: Record<string, unknown> | boolean;
+    };
+  }[];
+};
+
+const base = (projectId: string) => `/api/v1/iac/projects/${projectId}`;
+
+export const infraManagerKeys = {
+  project: (projectId: string) => ["infra-manager", projectId] as const,
+  workspace: (projectId: string) => [...infraManagerKeys.project(projectId), "workspace"] as const,
+  runs: (projectId: string) => [...infraManagerKeys.project(projectId), "runs"] as const,
+  run: (projectId: string, runId: string) => [...infraManagerKeys.runs(projectId), runId] as const,
+  variables: (projectId: string) => [...infraManagerKeys.project(projectId), "variables"] as const,
+  state: (projectId: string) => [...infraManagerKeys.project(projectId), "state"] as const,
+  stateVersions: (projectId: string) =>
+    [...infraManagerKeys.project(projectId), "state-versions"] as const,
+  vcs: (projectId: string) => [...infraManagerKeys.project(projectId), "vcs"] as const
+};
+
+const ACTIVE_POLL_MS = 3000;
+const IDLE_POLL_MS = 15000;
+const RUN_PAGE_SIZE = 100;
+const APPLY_LOG_MARKER = "Fetching source for apply...";
+
+const display = (value: unknown) => {
+  if (value === null || value === undefined) return null;
+  return typeof value === "string" ? value : JSON.stringify(value);
+};
+
+const isMarked = (marks: Record<string, unknown> | boolean | undefined, key: string) => {
+  if (typeof marks === "boolean") return marks;
+  const mark = marks?.[key];
+  return (
+    mark === true || (typeof mark === "object" && mark !== null && Object.keys(mark).length > 0)
+  );
+};
+
+const PLAN_ACTIONS: Record<string, InfraChangeAction> = {
+  create: InfraChangeAction.Create,
+  update: InfraChangeAction.Update,
+  delete: InfraChangeAction.Delete,
+  "delete,create": InfraChangeAction.Replace,
+  "create,delete": InfraChangeAction.Replace
+};
+
+export const toInfraResourceChanges = (plan: TPlanJson | null): TInfraResourceChange[] =>
+  (plan?.resource_changes ?? []).flatMap((resource) => {
+    const action = PLAN_ACTIONS[resource.change.actions.join(",")];
+    if (!action) return [];
+    const { before, after, after_unknown: unknown } = resource.change;
+    const keys = [
+      ...new Set([
+        ...Object.keys(before ?? {}),
+        ...Object.keys(after ?? {}),
+        ...Object.keys(unknown ?? {})
+      ])
+    ];
+    const attributes = keys.flatMap((key): TInfraAttributeChange[] => {
+      const sensitive =
+        isMarked(resource.change.before_sensitive, key) ||
+        isMarked(resource.change.after_sensitive, key);
+      const beforeValue = display(before?.[key]);
+      const afterValue = unknown?.[key] ? "(known after apply)" : display(after?.[key]);
+      if (beforeValue === afterValue && !sensitive) return [];
+      if (beforeValue === null && afterValue === null) return [];
+      return [{ key, before: beforeValue, after: afterValue, sensitive }];
+    });
+    return [
+      {
+        address: resource.address,
+        type: resource.type,
+        provider: (resource.provider_name ?? "").split("/").slice(-2).join("/"),
+        action,
+        attributes
+      }
+    ];
+  });
+
+const fetchRunDetail = async (projectId: string, runId: string) => {
+  const url = `${base(projectId)}/runs/${runId}`;
+  const [{ data: detail }, { data: plan }] = await Promise.all([
+    apiRequest.get<{ run: TApiRun }>(url),
+    apiRequest.get<{ plan: TPlanJson | null }>(`${url}/plan`)
+  ]);
+  let text = "";
+  let cursor: string | null = null;
+  // Each page is one chunk the executor uploaded; an absent next cursor means the end was reached.
+  for (let page = 0; page < 500; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data }: { data: { text: string; nextCursor: string | null } } = await apiRequest.get(
+      `${url}/logs`,
+      { params: cursor ? { cursor } : undefined }
+    );
+    text += data.text;
+    if (!data.nextCursor || data.nextCursor === cursor || !data.text) break;
+    cursor = data.nextCursor;
+  }
+  return { run: detail.run, changes: toInfraResourceChanges(plan.plan), log: text };
+};
+
+const durationSeconds = (run: TApiRun) => {
+  if (!run.startedAt) return 0;
+  const end = run.finishedAt ? new Date(run.finishedAt).getTime() : Date.now();
+  return Math.max(0, Math.round((end - new Date(run.startedAt).getTime()) / 1000));
+};
+
+const DEFAULT_SETTINGS: TInfraSettings = {
+  engine: InfraEngine.OpenTofu,
+  engineVersion: "",
+  customImage: "",
+  customCommand: "",
+  executor: null,
+  workingDirectory: "",
+  autoApply: false,
+  autoApplyRunTriggers: false,
+  vcs: null,
+  stateBackend: {
+    type: InfraStateBackendType.Managed,
+    connectionId: "",
+    connectionName: "",
+    bucket: "",
+    region: "",
+    keyPrefix: "",
+    retainVersions: 0
+  },
+  lock: null
+};
+
+export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInfraWorkspace => {
+  const runsQuery = useQuery({
+    queryKey: infraManagerKeys.runs(projectId),
+    queryFn: async () =>
+      (
+        await apiRequest.get<{ runs: TApiRun[] }>(`${base(projectId)}/runs`, {
+          params: { limit: RUN_PAGE_SIZE }
+        })
+      ).data.runs,
+    refetchInterval: (query) =>
+      query.state.data?.some(isInfraRunActive) ? ACTIVE_POLL_MS : IDLE_POLL_MS
+  });
+  const hasActiveRun = Boolean(runsQuery.data?.some(isInfraRunActive));
+  const activePoll = hasActiveRun ? ACTIVE_POLL_MS : false;
+
+  const workspaceQuery = useQuery({
+    queryKey: infraManagerKeys.workspace(projectId),
+    queryFn: async () =>
+      (await apiRequest.get<{ workspace: TApiWorkspace }>(`${base(projectId)}/workspace`)).data
+        .workspace,
+    refetchInterval: activePoll
+  });
+  const variablesQuery = useQuery({
+    queryKey: infraManagerKeys.variables(projectId),
+    queryFn: async () =>
+      (await apiRequest.get<{ variables: TApiVariable[] }>(`${base(projectId)}/variables`)).data
+        .variables
+  });
+  const stateQuery = useQuery({
+    queryKey: infraManagerKeys.state(projectId),
+    queryFn: async () =>
+      (await apiRequest.get<{ state: TApiState | null }>(`${base(projectId)}/state`)).data.state
+  });
+  const stateVersionsQuery = useQuery({
+    queryKey: infraManagerKeys.stateVersions(projectId),
+    queryFn: async () =>
+      (
+        await apiRequest.get<{ versions: TApiStateVersion[] }>(
+          `${base(projectId)}/state-versions`,
+          { params: { limit: 100 } }
+        )
+      ).data.versions
+  });
+  const vcsQuery = useQuery({
+    queryKey: infraManagerKeys.vcs(projectId),
+    queryFn: async () =>
+      (
+        await apiRequest.get<{ connection: TApiVcsConnection | null }>(
+          `${base(projectId)}/vcs-connection`
+        )
+      ).data.connection
+  });
+  const detailQuery = useQuery({
+    queryKey: infraManagerKeys.run(projectId, detailRunId ?? ""),
+    queryFn: () => fetchRunDetail(projectId, detailRunId as string),
+    enabled: Boolean(detailRunId),
+    refetchInterval: (query) =>
+      query.state.data && !isInfraRunActive(query.state.data.run) ? false : ACTIVE_POLL_MS
+  });
+
+  // A run that just finished may have written state and released the lock.
+  useEffect(() => {
+    if (hasActiveRun) return undefined;
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.state(projectId) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.stateVersions(projectId) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.workspace(projectId) });
+    return undefined;
+  }, [hasActiveRun, projectId]);
+
+  const { data: members } = useGetWorkspaceUsers(projectId);
+  const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
+  const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
+  const { data: connections } = useListAvailableAppConnections(AppConnection.GitHub, undefined);
+
+  return useMemo(() => {
+    const workspace = workspaceQuery.data;
+    const userName = (userId: string | null, fallback: string) => {
+      if (!userId) return fallback;
+      const member = members?.find(({ user }) => user.id === userId)?.user;
+      if (!member) return "A former member";
+      return member.email || member.username;
+    };
+
+    let executor: TInfraSettings["executor"] = null;
+    if (workspace?.gatewayPoolId) {
+      executor = {
+        gatewayId: null,
+        gatewayPoolId: workspace.gatewayPoolId,
+        name: pools?.find((pool) => pool.id === workspace.gatewayPoolId)?.name ?? "Gateway pool"
+      };
+    } else if (workspace?.gatewayId) {
+      executor = {
+        gatewayId: workspace.gatewayId,
+        gatewayPoolId: null,
+        name: gateways?.find((gateway) => gateway.id === workspace.gatewayId)?.name ?? "Gateway"
+      };
+    }
+
+    let lock: TInfraSettings["lock"] = null;
+    if (workspace?.lock?.kind === "run") {
+      lock = {
+        lockedBy: `Run ${workspace.lock.runId.slice(0, 8)}`,
+        lockedAt: workspace.lock.lockedAt,
+        reason: "Held while the run is in progress"
+      };
+    } else if (workspace?.lock?.kind === "user") {
+      lock = {
+        lockedBy: userName(workspace.lock.userId, "A member"),
+        lockedAt: workspace.lock.lockedAt,
+        reason: workspace.lock.reason
+      };
+    }
+
+    const vcs = vcsQuery.data;
+    const settings: TInfraSettings = workspace
+      ? {
+          ...DEFAULT_SETTINGS,
+          engine: workspace.engine,
+          engineVersion: workspace.engineVersion,
+          customImage: workspace.customImage ?? "",
+          customCommand: workspace.customCommand ?? "",
+          workingDirectory: workspace.workingDirectory,
+          autoApply: workspace.autoApply,
+          executor,
+          lock,
+          vcs: vcs
+            ? {
+                provider: InfraVcsProvider.GitHub,
+                connectionId: vcs.appConnectionId,
+                connectionName:
+                  connections?.find((connection) => connection.id === vcs.appConnectionId)?.name ??
+                  "GitHub connection",
+                repository: vcs.repository,
+                branch: vcs.branch,
+                triggerMode: vcs.triggerPaths.length
+                  ? InfraTriggerMode.Paths
+                  : InfraTriggerMode.Always,
+                triggerPaths: vcs.triggerPaths,
+                tagPattern: "",
+                speculativePlansEnabled: vcs.speculativePlansEnabled,
+                postPlanComments: vcs.postPlanComments
+              }
+            : null
+        }
+      : DEFAULT_SETTINGS;
+
+    const toRun = (run: TApiRun): TInfraRun => ({
+      id: run.id,
+      projectId: run.projectId,
+      message: run.message,
+      status: run.status,
+      kind: run.kind,
+      trigger: run.trigger,
+      createdAt: run.createdAt,
+      createdBy: userName(run.createdByUserId, "GitHub"),
+      branch: run.branch,
+      commitSha: run.commitSha.slice(0, 7),
+      pullRequestNumber: run.pullRequestNumber ?? undefined,
+      durationSeconds: durationSeconds(run),
+      executorName: executor?.name ?? "",
+      engineLabel: getInfraEngineLabel({ ...DEFAULT_SETTINGS, ...run, customImage: "" }),
+      resourceChanges: [],
+      changeCounts:
+        run.resourcesToAdd === null
+          ? undefined
+          : {
+              add: run.resourcesToAdd,
+              change: run.resourcesToChange ?? 0,
+              destroy: run.resourcesToDestroy ?? 0
+            },
+      planLog: "",
+      errorMessage: run.errorMessage ?? undefined
+    });
+
+    let runs = (runsQuery.data ?? []).map(toRun);
+    const detail = detailQuery.data;
+    if (detail) {
+      const [planLog, applyLog] = detail.log.split(APPLY_LOG_MARKER);
+      const detailed: TInfraRun = {
+        ...toRun(detail.run),
+        resourceChanges: detail.changes,
+        planLog,
+        applyLog: applyLog === undefined ? undefined : APPLY_LOG_MARKER + applyLog
+      };
+      runs = runs.some((run) => run.id === detailed.id)
+        ? runs.map((run) => (run.id === detailed.id ? detailed : run))
+        : [detailed, ...runs];
+    }
+
+    const state = stateQuery.data;
+    return {
+      projectId,
+      isPending:
+        workspaceQuery.isPending ||
+        vcsQuery.isPending ||
+        runsQuery.isPending ||
+        (Boolean(detailRunId) && detailQuery.isPending),
+      runs,
+      stateVersions: (stateVersionsQuery.data ?? []).map((version) => ({
+        id: version.id,
+        createdAt: version.createdAt,
+        createdBy: userName(version.createdByUserId, "Run"),
+        runId: version.runId ?? undefined,
+        resourceCount: version.resourceCount,
+        sizeBytes: version.sizeBytes,
+        engineLabel: getInfraEngineLabel(settings)
+      })),
+      resources: (state?.resources ?? []).map((resource) => ({
+        ...resource,
+        updatedAt: state?.version.createdAt ?? ""
+      })),
+      outputs: state?.outputs ?? [],
+      variables: (variablesQuery.data ?? []).map((variable) => ({
+        id: variable.id,
+        key: variable.key,
+        category: variable.category,
+        value: variable.value ?? "",
+        sensitive: variable.isSensitive,
+        hcl: variable.isHcl,
+        description: variable.description,
+        updatedAt: variable.updatedAt
+      })),
+      credentials: [],
+      settings
+    };
+  }, [
+    projectId,
+    detailRunId,
+    workspaceQuery.data,
+    workspaceQuery.isPending,
+    runsQuery.data,
+    runsQuery.isPending,
+    detailQuery.data,
+    detailQuery.isPending,
+    variablesQuery.data,
+    stateQuery.data,
+    stateVersionsQuery.data,
+    vcsQuery.data,
+    vcsQuery.isPending,
+    members,
+    gateways,
+    pools,
+    connections
+  ]);
+};
+
+const refresh = (projectId: string) =>
+  queryClient.invalidateQueries({ queryKey: infraManagerKeys.project(projectId) });
+
+const runAction = async (projectId: string, runId: string, action: string) => {
+  await apiRequest.post(`${base(projectId)}/runs/${runId}/${action}`, {});
+  await refresh(projectId);
+};
+
+// Each call rejects with the API's error, which the caller reports.
+export const infraManagerActions: TInfraManagerActions = {
+  startRun: async ({ projectId, message, kind }) => {
+    const { data } = await apiRequest.post<{ run: TApiRun }>(`${base(projectId)}/runs`, {
+      kind,
+      message: message || undefined
+    });
+    await refresh(projectId);
+    return { id: data.run.id } as TInfraRun;
+  },
+  confirmRun: (projectId, runId) => runAction(projectId, runId, "confirm"),
+  discardRun: (projectId, runId) => runAction(projectId, runId, "discard"),
+  cancelRun: (projectId, runId) => runAction(projectId, runId, "cancel"),
+  lock: async (projectId, _lockedBy, reason) => {
+    await apiRequest.post(`${base(projectId)}/workspace/lock`, { reason });
+    await refresh(projectId);
+  },
+  unlock: async (projectId) => {
+    const workspace = queryClient.getQueryData<TApiWorkspace>(
+      infraManagerKeys.workspace(projectId)
+    );
+    const unlock = (force: boolean) =>
+      apiRequest.post(`${base(projectId)}/workspace/unlock`, { force });
+    if (workspace?.lock?.kind === "run") await unlock(true);
+    // Another member's lock is refused without force; the server decides whether the caller may force it.
+    else await unlock(false).catch(() => unlock(true));
+    await refresh(projectId);
+  },
+  rollbackState: async (projectId, stateVersionId) => {
+    await apiRequest.post(`${base(projectId)}/state-versions/${stateVersionId}/rollback`, {});
+    await refresh(projectId);
+  },
+  upsertVariable: async (projectId, variable) => {
+    const body = {
+      key: variable.key,
+      category: variable.category,
+      isSensitive: variable.sensitive,
+      isHcl: variable.hcl,
+      description: variable.description
+    };
+    if (variable.id) {
+      // A sensitive value is never sent back to the browser, so an empty one means "keep what is stored".
+      const keepsValue = variable.sensitive && variable.value === "";
+      await apiRequest.patch(`${base(projectId)}/variables/${variable.id}`, {
+        ...body,
+        ...(keepsValue ? {} : { value: variable.value })
+      });
+    } else {
+      await apiRequest.post(`${base(projectId)}/variables`, { ...body, value: variable.value });
+    }
+    await refresh(projectId);
+  },
+  deleteVariable: async (projectId, variableId) => {
+    await apiRequest.delete(`${base(projectId)}/variables/${variableId}`);
+    await refresh(projectId);
+  },
+  updateSettings: async (projectId, patch) => {
+    const { vcs, executor, lock: _lock, stateBackend: _backend, ...rest } = patch;
+    const workspacePatch: Record<string, unknown> = {};
+    if (rest.engine !== undefined) workspacePatch.engine = rest.engine;
+    if (rest.engineVersion !== undefined) workspacePatch.engineVersion = rest.engineVersion;
+    if (rest.customImage !== undefined) workspacePatch.customImage = rest.customImage || null;
+    if (rest.customCommand !== undefined) workspacePatch.customCommand = rest.customCommand || null;
+    if (rest.workingDirectory !== undefined)
+      workspacePatch.workingDirectory = rest.workingDirectory;
+    if (rest.autoApply !== undefined) workspacePatch.autoApply = rest.autoApply;
+    if (executor !== undefined) {
+      workspacePatch.gatewayId = executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null);
+      workspacePatch.gatewayPoolId = executor?.gatewayPoolId ?? null;
+    }
+    if (Object.keys(workspacePatch).length) {
+      await apiRequest.patch(`${base(projectId)}/workspace`, workspacePatch);
+    }
+    if (vcs === null) await apiRequest.delete(`${base(projectId)}/vcs-connection`);
+    if (vcs) {
+      await apiRequest.put(`${base(projectId)}/vcs-connection`, {
+        appConnectionId: vcs.connectionId,
+        repository: vcs.repository,
+        branch: vcs.branch,
+        triggerPaths: vcs.triggerMode === InfraTriggerMode.Paths ? vcs.triggerPaths : [],
+        speculativePlansEnabled: vcs.speculativePlansEnabled,
+        postPlanComments: vcs.postPlanComments
+      });
+    }
+    await refresh(projectId);
+  }
+};

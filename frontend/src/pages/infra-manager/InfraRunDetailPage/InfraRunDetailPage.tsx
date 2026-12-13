@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, ListChecksIcon, XIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Accordion,
@@ -30,6 +29,7 @@ import {
   EmptyHeader,
   EmptyTitle,
   PageHeader,
+  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
@@ -38,6 +38,7 @@ import {
 import { useOrganization, useProject } from "@app/context";
 import {
   formatInfraDuration,
+  countRunChanges,
   formatInfraRelativeTime,
   INFRA_CHANGE_ACTION_DISPLAY,
   INFRA_RUN_KIND_LABELS,
@@ -52,6 +53,7 @@ import {
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { ChangeSummary, RunSource, RunStatusBadge } from "../components/RunBadges";
+import { runInfraAction } from "../components/runInfraAction";
 
 const TONE_TEXT = {
   success: "text-success",
@@ -97,7 +99,7 @@ export const InfraRunDetailPage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const { runId } = useParams({ strict: false }) as { runId: string };
-  const { runs } = useInfraWorkspace(projectId);
+  const { runs, isPending } = useInfraWorkspace(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const run = runs.find((candidate) => candidate.id === runId);
   const params = { orgId: currentOrg.id, projectId };
@@ -108,6 +110,8 @@ export const InfraRunDetailPage = () => {
       Runs
     </Link>
   );
+
+  if (!run && isPending) return <Skeleton className="h-80 w-full" />;
 
   if (!run) {
     return (
@@ -143,8 +147,10 @@ export const InfraRunDetailPage = () => {
                 <Button
                   variant="outline"
                   onClick={() => {
-                    infraManagerActions.discardRun(projectId, run.id);
-                    createNotification({ text: "Run discarded", type: "info" });
+                    runInfraAction(
+                      infraManagerActions.discardRun(projectId, run.id),
+                      "Run discarded"
+                    );
                   }}
                 >
                   <XIcon />
@@ -155,7 +161,10 @@ export const InfraRunDetailPage = () => {
                   onClick={() =>
                     isDestroy
                       ? setIsConfirmOpen(true)
-                      : infraManagerActions.confirmRun(projectId, run.id)
+                      : runInfraAction(
+                          infraManagerActions.confirmRun(projectId, run.id),
+                          "Apply started"
+                        )
                   }
                 >
                   <CheckIcon />
@@ -166,7 +175,9 @@ export const InfraRunDetailPage = () => {
             {isInfraRunActive(run) && run.status !== InfraRunStatus.Applying && (
               <Button
                 variant="outline"
-                onClick={() => infraManagerActions.cancelRun(projectId, run.id)}
+                onClick={() =>
+                  runInfraAction(infraManagerActions.cancelRun(projectId, run.id), "Run canceled")
+                }
               >
                 Cancel Run
               </Button>
@@ -204,7 +215,7 @@ export const InfraRunDetailPage = () => {
             <Detail>
               <DetailLabel>Changes</DetailLabel>
               <DetailValue>
-                <ChangeSummary changes={run.resourceChanges} />
+                <ChangeSummary run={run} />
               </DetailValue>
             </Detail>
             <Detail>
@@ -303,11 +314,11 @@ export const InfraRunDetailPage = () => {
         isOpen={isConfirmOpen}
         onOpenChange={setIsConfirmOpen}
         title="Destroy all resources"
-        description={`This destroys ${run.resourceChanges.length} resources managed by this project. This cannot be undone.`}
+        description={`This destroys ${countRunChanges(run).destroy} resources managed by this project. This cannot be undone.`}
         confirmKey="destroy"
         confirmLabel="Destroy"
         onConfirm={() => {
-          infraManagerActions.confirmRun(projectId, run.id);
+          runInfraAction(infraManagerActions.confirmRun(projectId, run.id), "Destroy started");
           setIsConfirmOpen(false);
         }}
       />

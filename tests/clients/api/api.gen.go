@@ -193,6 +193,10 @@ const (
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectGroups                      CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "groups"
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHoneyTokens                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "honey-tokens"
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectHsmConnectors               CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "hsm-connectors"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIacRuns                     CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "iac-runs"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIacSettings                 CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "iac-settings"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIacState                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "iac-state"
+	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIacVariables                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "iac-variables"
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIdentity                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "identity"
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectInsights                    CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "insights"
 	CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubjectIntegrations                CreateIdentityProjectPermanentPrivilegeV1JSONBodyPermissionsSubject = "integrations"
@@ -277,6 +281,7 @@ const (
 	TriggerAdminCronJobParamsJobNameGodaddyOrderPolling                           TriggerAdminCronJobParamsJobName = "godaddy-order-polling"
 	TriggerAdminCronJobParamsJobNameGroupExitCleanupSweep                         TriggerAdminCronJobParamsJobName = "group-exit-cleanup-sweep"
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
+	TriggerAdminCronJobParamsJobNameIacLeaseExpiry                                TriggerAdminCronJobParamsJobName = "iac-lease-expiry"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
 	TriggerAdminCronJobParamsJobNameLicenseUsageFlush                             TriggerAdminCronJobParamsJobName = "license-usage-flush"
@@ -18236,22 +18241,24 @@ const (
 
 // Defines values for ListProjectTemplatesParamsType.
 const (
-	ListProjectTemplatesParamsTypeAgentVault     ListProjectTemplatesParamsType = "agent-vault"
-	ListProjectTemplatesParamsTypeCertManager    ListProjectTemplatesParamsType = "cert-manager"
-	ListProjectTemplatesParamsTypeKms            ListProjectTemplatesParamsType = "kms"
-	ListProjectTemplatesParamsTypePam            ListProjectTemplatesParamsType = "pam"
-	ListProjectTemplatesParamsTypeSecretManager  ListProjectTemplatesParamsType = "secret-manager"
-	ListProjectTemplatesParamsTypeSecretScanning ListProjectTemplatesParamsType = "secret-scanning"
+	ListProjectTemplatesParamsTypeAgentVault      ListProjectTemplatesParamsType = "agent-vault"
+	ListProjectTemplatesParamsTypeCertManager     ListProjectTemplatesParamsType = "cert-manager"
+	ListProjectTemplatesParamsTypeInfraManagement ListProjectTemplatesParamsType = "infra-management"
+	ListProjectTemplatesParamsTypeKms             ListProjectTemplatesParamsType = "kms"
+	ListProjectTemplatesParamsTypePam             ListProjectTemplatesParamsType = "pam"
+	ListProjectTemplatesParamsTypeSecretManager   ListProjectTemplatesParamsType = "secret-manager"
+	ListProjectTemplatesParamsTypeSecretScanning  ListProjectTemplatesParamsType = "secret-scanning"
 )
 
 // Defines values for CreateProjectTemplateJSONBodyType.
 const (
-	CreateProjectTemplateJSONBodyTypeAgentVault     CreateProjectTemplateJSONBodyType = "agent-vault"
-	CreateProjectTemplateJSONBodyTypeCertManager    CreateProjectTemplateJSONBodyType = "cert-manager"
-	CreateProjectTemplateJSONBodyTypeKms            CreateProjectTemplateJSONBodyType = "kms"
-	CreateProjectTemplateJSONBodyTypePam            CreateProjectTemplateJSONBodyType = "pam"
-	CreateProjectTemplateJSONBodyTypeSecretManager  CreateProjectTemplateJSONBodyType = "secret-manager"
-	CreateProjectTemplateJSONBodyTypeSecretScanning CreateProjectTemplateJSONBodyType = "secret-scanning"
+	CreateProjectTemplateJSONBodyTypeAgentVault      CreateProjectTemplateJSONBodyType = "agent-vault"
+	CreateProjectTemplateJSONBodyTypeCertManager     CreateProjectTemplateJSONBodyType = "cert-manager"
+	CreateProjectTemplateJSONBodyTypeInfraManagement CreateProjectTemplateJSONBodyType = "infra-management"
+	CreateProjectTemplateJSONBodyTypeKms             CreateProjectTemplateJSONBodyType = "kms"
+	CreateProjectTemplateJSONBodyTypePam             CreateProjectTemplateJSONBodyType = "pam"
+	CreateProjectTemplateJSONBodyTypeSecretManager   CreateProjectTemplateJSONBodyType = "secret-manager"
+	CreateProjectTemplateJSONBodyTypeSecretScanning  CreateProjectTemplateJSONBodyType = "secret-scanning"
 )
 
 // Defines values for ListProjectsParamsIncludeRoles.
@@ -18262,12 +18269,13 @@ const (
 
 // Defines values for ListProjectsParamsType.
 const (
-	ListProjectsParamsTypeAgentVault     ListProjectsParamsType = "agent-vault"
-	ListProjectsParamsTypeCertManager    ListProjectsParamsType = "cert-manager"
-	ListProjectsParamsTypeKms            ListProjectsParamsType = "kms"
-	ListProjectsParamsTypePam            ListProjectsParamsType = "pam"
-	ListProjectsParamsTypeSecretManager  ListProjectsParamsType = "secret-manager"
-	ListProjectsParamsTypeSecretScanning ListProjectsParamsType = "secret-scanning"
+	ListProjectsParamsTypeAgentVault      ListProjectsParamsType = "agent-vault"
+	ListProjectsParamsTypeCertManager     ListProjectsParamsType = "cert-manager"
+	ListProjectsParamsTypeInfraManagement ListProjectsParamsType = "infra-management"
+	ListProjectsParamsTypeKms             ListProjectsParamsType = "kms"
+	ListProjectsParamsTypePam             ListProjectsParamsType = "pam"
+	ListProjectsParamsTypeSecretManager   ListProjectsParamsType = "secret-manager"
+	ListProjectsParamsTypeSecretScanning  ListProjectsParamsType = "secret-scanning"
 )
 
 // Defines values for ListProjects200JSONResponseBodyProjectsDeletedEnvironmentsDeletedBy0Type.
@@ -18282,12 +18290,13 @@ const (
 
 // Defines values for CreateProjectJSONBodyType.
 const (
-	CreateProjectJSONBodyTypeAgentVault     CreateProjectJSONBodyType = "agent-vault"
-	CreateProjectJSONBodyTypeCertManager    CreateProjectJSONBodyType = "cert-manager"
-	CreateProjectJSONBodyTypeKms            CreateProjectJSONBodyType = "kms"
-	CreateProjectJSONBodyTypePam            CreateProjectJSONBodyType = "pam"
-	CreateProjectJSONBodyTypeSecretManager  CreateProjectJSONBodyType = "secret-manager"
-	CreateProjectJSONBodyTypeSecretScanning CreateProjectJSONBodyType = "secret-scanning"
+	CreateProjectJSONBodyTypeAgentVault      CreateProjectJSONBodyType = "agent-vault"
+	CreateProjectJSONBodyTypeCertManager     CreateProjectJSONBodyType = "cert-manager"
+	CreateProjectJSONBodyTypeInfraManagement CreateProjectJSONBodyType = "infra-management"
+	CreateProjectJSONBodyTypeKms             CreateProjectJSONBodyType = "kms"
+	CreateProjectJSONBodyTypePam             CreateProjectJSONBodyType = "pam"
+	CreateProjectJSONBodyTypeSecretManager   CreateProjectJSONBodyType = "secret-manager"
+	CreateProjectJSONBodyTypeSecretScanning  CreateProjectJSONBodyType = "secret-scanning"
 )
 
 // Defines values for CreateProject200JSONResponseBodyProjectDeletedEnvironmentsDeletedBy0Type.
@@ -63438,6 +63447,7 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		IacRuns                           *bool     `json:"iacRuns,omitempty"`
 		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`

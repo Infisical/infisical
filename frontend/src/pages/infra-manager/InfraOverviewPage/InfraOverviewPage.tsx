@@ -53,7 +53,7 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 export const InfraOverviewPage = () => {
   const { projectId, currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const { runs, resources, settings, credentials, variables } = useInfraWorkspace(projectId);
+  const { runs, resources, settings, variables } = useInfraWorkspace(projectId);
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
@@ -152,7 +152,7 @@ export const InfraOverviewPage = () => {
         <Stat
           label="Variables"
           value={variables.length}
-          hint={`${credentials.length} dynamic credential${credentials.length === 1 ? "" : "s"}`}
+          hint={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
         />
       </div>
 

@@ -2,10 +2,9 @@ import { GitBranchIcon, GitPullRequestIcon } from "lucide-react";
 
 import { Badge, Spinner } from "@app/components/v3";
 import {
-  countChanges,
+  countRunChanges,
   INFRA_RUN_STATUS_DISPLAY,
   isInfraRunActive,
-  TInfraResourceChange,
   TInfraRun
 } from "@app/hooks/api/infraManager";
 
@@ -19,9 +18,9 @@ export const RunStatusBadge = ({ run }: { run: Pick<TInfraRun, "status"> }) => {
   );
 };
 
-export const ChangeSummary = ({ changes }: { changes: TInfraResourceChange[] }) => {
-  const { add, change, destroy } = countChanges(changes);
-  if (!changes.length) return <span className="text-sm text-muted">No changes</span>;
+export const ChangeSummary = ({ run }: { run: TInfraRun }) => {
+  const { add, change, destroy } = countRunChanges(run);
+  if (add + change + destroy === 0) return <span className="text-sm text-muted">No changes</span>;
   return (
     <span className="flex items-center gap-2 font-mono text-sm" data-row-interactive>
       <span className="text-success">+{add}</span>

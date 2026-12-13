@@ -4,15 +4,20 @@ import { Field, FieldGroup } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
 
+import { GatewayCapability, type TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { INFRA_ENGINE_DISPLAY, InfraEngine } from "@app/hooks/api/infraManager";
 
 import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
 
-export const ExecutionSettings = () => {
+const canRunIac = (gateway: TGatewayV2) =>
+  gateway.capabilities?.[GatewayCapability.IacRuns] === true;
+
+const ExecutionSettingsForm = () => {
   const { projectId } = useProjectScope();
   const { useWorkspace, actions } = useV4Adapter("infraManager");
   const networking = useV4Adapter("networking");
@@ -27,8 +32,7 @@ export const ExecutionSettings = () => {
     gatewayId: settings.executor?.gatewayId ?? null,
     gatewayPoolId: settings.executor?.gatewayPoolId ?? null,
     workingDirectory: settings.workingDirectory,
-    autoApply: settings.autoApply,
-    autoApplyRunTriggers: settings.autoApplyRunTriggers
+    autoApply: settings.autoApply
   };
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
@@ -56,7 +60,7 @@ export const ExecutionSettings = () => {
         setDraft(initial);
         setSubmitted(false);
       }}
-      onSave={() => {
+      onSave={async () => {
         setSubmitted(true);
         if (Object.values(errors).some(Boolean))
           throw new Error("Fix the highlighted fields, then save again.");
@@ -66,7 +70,7 @@ export const ExecutionSettings = () => {
           gateways?.find((gateway) => gateway.id === gatewayId)?.name ??
           settings.executor?.name ??
           "";
-        actions.updateSettings(projectId, {
+        await actions.updateSettings(projectId, {
           ...rest,
           customImage: rest.customImage.trim(),
           customCommand: rest.customCommand.trim(),
@@ -82,7 +86,7 @@ export const ExecutionSettings = () => {
           description={
             isSavedExecutorUnlisted
               ? `Runs execute on ${settings.executor?.name ?? "the saved gateway"}. Pick another gateway or pool to change it.`
-              : "Runs execute on this gateway or gateway pool, inside your network."
+              : "Runs execute on this gateway or gateway pool, inside your network. Only gateways started with --iac-runtime are listed."
           }
           error={shown.executor}
         >
@@ -90,6 +94,7 @@ export const ExecutionSettings = () => {
             label="Executor gateway"
             required
             allowIndividualGateways
+            filterGateway={canRunIac}
             invalid={Boolean(shown.executor)}
             value={{
               gatewayId: isSavedExecutorUnlisted ? null : draft.gatewayId,
@@ -174,16 +179,14 @@ export const ExecutionSettings = () => {
           checked={draft.autoApply}
           onCheckedChange={(autoApply) => set({ autoApply })}
         />
-        {draft.autoApply && (
-          <Switch
-            layout="row"
-            label="Auto-apply API runs"
-            description="Also apply runs started through the API or CLI without confirmation."
-            checked={draft.autoApplyRunTriggers}
-            onCheckedChange={(autoApplyRunTriggers) => set({ autoApplyRunTriggers })}
-          />
-        )}
       </FieldGroup>
     </SettingsCard>
   );
+};
+
+// The form reads its initial values once, so it mounts only after the settings have loaded.
+export const ExecutionSettings = () => {
+  const { projectId } = useProjectScope();
+  const { isPending } = useV4Adapter("infraManager").useWorkspace(projectId);
+  return isPending ? <Skeleton height={240} /> : <ExecutionSettingsForm />;
 };

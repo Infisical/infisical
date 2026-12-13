@@ -387,7 +387,6 @@ export const infraSections = (base: string): readonly ShellNavSection[] => [
       settings(base, (tab) => [
         tab("execution", "Execution", "server", "tab-execution"),
         tab("version-control", "Version control", "git", "tab-version-control"),
-        tab("state-storage", "State storage", "cloud", "tab-state-storage"),
         tab("general", "General", "settings", "tab-project-general")
       ])
     ]

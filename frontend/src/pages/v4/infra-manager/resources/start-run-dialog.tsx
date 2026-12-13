@@ -18,11 +18,10 @@ import {
   InfraRunKind
 } from "@app/hooks/api/infraManager";
 
-import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useGo } from "../../links";
-import { infraHref } from "./shared";
+import { attempt, infraHref } from "./shared";
 
 export const StartRunDialog = ({
   orgId,
@@ -47,17 +46,26 @@ export const StartRunDialog = ({
         </DialogHeader>
         <form
           id="infra-start-run"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            const run = actions.startRun({
-              projectId,
-              kind,
-              message: message.trim() || `${INFRA_RUN_KIND_LABELS[kind]} from the dashboard`,
-              createdBy: user.name || user.email
-            });
-            saved("Run started");
+            let runId = "";
+            const isStarted = await attempt(
+              actions
+                .startRun({
+                  projectId,
+                  kind,
+                  message: message.trim() || `${INFRA_RUN_KIND_LABELS[kind]} from the dashboard`,
+                  createdBy: user.name || user.email
+                })
+                .then((run) => {
+                  runId = run.id;
+                }),
+              "Run started",
+              "Couldn't start the run"
+            );
+            if (!isStarted) return;
             onOpenChange(false);
-            go(infraHref(orgId, projectId, `/runs/${run.id}`));
+            go(infraHref(orgId, projectId, `/runs/${runId}`));
           }}
         >
           <Stack gap={16}>

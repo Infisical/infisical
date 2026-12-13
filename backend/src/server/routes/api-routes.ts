@@ -183,7 +183,13 @@ export const registerApiRoutes = async (
         );
         await v1Server.register(
           async (iacServer: FastifyZodProvider) => {
-            const iacServices = { ...domains.iacManagement, iacIntegrations: server.services.iacIntegrations };
+            const iacServices = {
+              ...domains.iacManagement,
+              // Legacy services exist only on a running server, so this resolves per request, not at registration.
+              get iacIntegrations() {
+                return server.services.iacIntegrations;
+              }
+            };
             await iacServer.register(async (scope: FastifyZodProvider) => registerIacRouter(scope, iacServices), {
               prefix: "/projects"
             });

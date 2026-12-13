@@ -3,7 +3,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
 import {
   Button,
   Dialog,
@@ -31,6 +30,8 @@ import {
   InfraRunKind
 } from "@app/hooks/api/infraManager";
 
+import { runInfraAction } from "./runInfraAction";
+
 const schema = z.object({
   message: z.string().trim().min(1, "Enter a reason for this run").max(120),
   kind: z.nativeEnum(InfraRunKind)
@@ -54,14 +55,17 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
     onOpenChange(false);
   };
 
-  const onSubmit = ({ message, kind }: TForm) => {
-    const run = infraManagerActions.startRun({
-      projectId,
-      message,
-      kind,
-      createdBy: user.email ?? user.username
-    });
-    createNotification({ text: "Run started", type: "success" });
+  const onSubmit = async ({ message, kind }: TForm) => {
+    let run: { id: string } | undefined;
+    const isStarted = await runInfraAction(
+      infraManagerActions
+        .startRun({ projectId, message, kind, createdBy: user.email ?? user.username })
+        .then((started) => {
+          run = started;
+        }),
+      "Run started"
+    );
+    if (!isStarted || !run) return;
     close();
     navigate({
       to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
