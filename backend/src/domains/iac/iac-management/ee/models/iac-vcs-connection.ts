@@ -49,7 +49,7 @@ const validate = (settings: TIacVcsSettings): TIacVcsSettings => {
         .filter(Boolean)
     )
   ];
-  const pattern = triggerPaths.find((path) => /[*?[\]{}]/.test(path));
+  const pattern = triggerPaths.find((path) => /[*?]/.test(path));
   if (pattern) {
     throw new RuleViolationError({
       message: `'${pattern}' is a pattern. A trigger path is a file or a directory, such as modules/network, and matches everything under it.`
