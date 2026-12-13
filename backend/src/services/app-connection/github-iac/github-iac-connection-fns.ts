@@ -88,15 +88,17 @@ const describeGitHubFailure = (error: unknown, action: string) => {
 const GITHUB_PAGE_SIZE = 100;
 const GITHUB_MAX_PAGES = 50;
 
+type TGitHubPage<T> = { entries: T[]; link?: string };
+
 // Reads a GitHub list page by page, up to 5,000 entries. A list cut short there is logged, since the picker then
 // misses entries.
-const listPages = async <T>(readPage: (page: number) => Promise<T[]>, what: string) => {
+const listPages = async <T>(readPage: (page: number) => Promise<TGitHubPage<T>>, what: string) => {
   const entries: T[] = [];
   for (let page = 1; page <= GITHUB_MAX_PAGES; page += 1) {
-    // eslint-disable-next-line no-await-in-loop -- pages are read in order and reading stops at a short page
+    // eslint-disable-next-line no-await-in-loop -- pages are read in order and reading stops at the last one
     const batch = await readPage(page);
-    entries.push(...batch);
-    if (batch.length < GITHUB_PAGE_SIZE) return entries;
+    entries.push(...batch.entries);
+    if (!batch.link?.includes('rel="next"')) return entries;
   }
   logger.warn(`github-iac: stopped listing ${what} at ${entries.length} entries`);
   return entries;
@@ -108,12 +110,13 @@ export const listGitHubIacRepositories = async (
 ) => {
   const client = await getGitHubIacClient(appConnection, instanceConfigService);
   try {
-    return await listPages<TGitHubIacRepository>(
-      async (page) =>
-        (await client.request("GET /installation/repositories", { per_page: GITHUB_PAGE_SIZE, page })).data
-          .repositories,
-      `repositories [connectionId=${appConnection.id}]`
-    );
+    return await listPages<TGitHubIacRepository>(async (page) => {
+      const { data, headers } = await client.request("GET /installation/repositories", {
+        per_page: GITHUB_PAGE_SIZE,
+        page
+      });
+      return { entries: data.repositories, link: headers.link };
+    }, `repositories [connectionId=${appConnection.id}]`);
   } catch (error) {
     throw new BadRequestError({ message: describeGitHubFailure(error, "list the repositories") });
   }
@@ -127,12 +130,15 @@ export const listGitHubIacBranches = async (
   const [owner, repo] = repository.split("/");
   const client = await getGitHubIacClient(appConnection, instanceConfigService);
   try {
-    return await listPages<{ name: string }>(
-      async (page) =>
-        (await client.request("GET /repos/{owner}/{repo}/branches", { owner, repo, per_page: GITHUB_PAGE_SIZE, page }))
-          .data,
-      `branches [connectionId=${appConnection.id}] [repository=${repository}]`
-    );
+    return await listPages<{ name: string }>(async (page) => {
+      const { data, headers } = await client.request("GET /repos/{owner}/{repo}/branches", {
+        owner,
+        repo,
+        per_page: GITHUB_PAGE_SIZE,
+        page
+      });
+      return { entries: data, link: headers.link };
+    }, `branches [connectionId=${appConnection.id}] [repository=${repository}]`);
   } catch (error) {
     throw new BadRequestError({ message: describeGitHubFailure(error, "list the branches") });
   }

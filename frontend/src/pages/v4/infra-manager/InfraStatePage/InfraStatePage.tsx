@@ -40,7 +40,7 @@ import { StatCard, StatGroup } from "@infisical/cipher/ui/stat-card";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { EmptyValue } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -55,9 +55,9 @@ import {
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
-import { v4Path } from "../../links";
+import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt } from "../resources/shared";
+import { attempt, infraHref } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/state");
 
@@ -115,7 +115,8 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
   version.id === currentId ? <Badge tone="ok">Current</Badge> : null;
 
 export const InfraStatePage = () => {
-  const { projectId } = useParams({ from: route });
+  const { orgId, projectId } = useParams({ from: route });
+  const go = useGo();
   const { useWorkspace, actions } = useV4Adapter("infraManager");
   const workspace = useWorkspace(projectId);
   const { resources, outputs, stateVersions, settings } = workspace;
@@ -195,6 +196,21 @@ export const InfraStatePage = () => {
       badges: versionBadges(current?.id)
     },
     { id: "by", header: "Created by", grow: true, text: (version) => version.createdBy },
+    {
+      id: "run",
+      header: "Run",
+      mono: true,
+      width: 200,
+      text: (version) => version.runId ?? "Rollback",
+      render: (version) =>
+        version.runId ? (
+          <Link {...go.link(infraHref(orgId, projectId, `/runs/${version.runId}`))}>
+            {version.runId}
+          </Link>
+        ) : (
+          "Rollback"
+        )
+    },
     {
       id: "resources",
       header: "Resources",
