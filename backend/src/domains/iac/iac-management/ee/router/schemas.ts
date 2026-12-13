@@ -171,6 +171,5 @@ export const IacVcsConnectionSchema = z.object({
 });
 
 export const serializeVcsConnection = (connection: IacVcsConnection): z.infer<typeof IacVcsConnectionSchema> => {
-  const { installationId: _installationId, ...record } = connection.toJSON();
-  return record;
+  return connection.toJSON();
 };

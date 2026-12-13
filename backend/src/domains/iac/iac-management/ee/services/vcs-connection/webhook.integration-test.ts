@@ -15,6 +15,8 @@ const WEBHOOK_SECRET = "the-app-webhook-secret";
 
 describe("IaC repository events", () => {
   const h = setupIntegration();
+  // Stands in for the app connections' credentials: which installation each one holds now.
+  const installations = new Map<string, string>();
 
   const connect = async (iac: Awaited<ReturnType<typeof buildIacManagement>>, installationId: string) => {
     const project = await createIacProject(h.db, h.factories, iac);
@@ -33,13 +35,13 @@ describe("IaC repository events", () => {
       actor: admin,
       projectId,
       appConnectionId: appConnection.id,
-      installationId,
       repository: "acme/infra",
       branch: "main",
       triggerPaths: ["envs/dev"],
       speculativePlansEnabled: true,
       postPlanComments: true
     });
+    installations.set(appConnection.id, installationId);
     const runs = async () =>
       (await iac.iacRunService.listRuns({ actor: admin, projectId, limit: 100, offset: 0 })).runs;
     return { ...project, runs };
@@ -69,6 +71,7 @@ describe("IaC repository events", () => {
         signature: `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`,
         rawBody,
         toEvent: () => toIacVcsEvent(event, rawBody),
+        usesInstallation: async (connection, id) => installations.get(connection.appConnectionId) === id,
         isBranchHead: async (_connection, pushed) => pushed.commitSha === head
       });
     };
@@ -147,6 +150,20 @@ describe("IaC repository events", () => {
     // Assert
     expect(run).toBeNull();
     expect(await runs()).toHaveLength(0);
+  });
+
+  test("should keep starting runs after the app is reinstalled and the connection reauthorized", async () => {
+    // Setup: the app connection now holds a new installation.
+    const { deliver, runs } = await setup();
+    const reinstalled = String(randomInt(1, 2 ** 47));
+    installations.set([...installations.keys()].at(-1) as string, reinstalled);
+
+    // Action
+    const run = await deliver("push", { ...push(HEAD), installation: { id: Number(reinstalled) } });
+
+    // Assert
+    expect(run).not.toBeNull();
+    expect(await runs()).toHaveLength(1);
   });
 
   test("should start a run in every project that tracks the repository through the installation", async () => {

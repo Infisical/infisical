@@ -1,13 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { AuthenticationRefusedError, EntityNotFoundError } from "@app/domains/lib/errors";
+import { AuthenticationRefusedError, EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacSettingsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacRun, IacRunKind, IacRunTrigger } from "../../models/iac-run";
 import { IacVcsConnection, TIacVcsEvent } from "../../models/iac-vcs-connection";
-import { iacProjectLock, TIacRunStore, TIacStores, TIacVcsConnectionStore } from "../dependencies";
+import {
+  IAC_MAX_PROJECTS_PER_REPOSITORY,
+  iacProjectLock,
+  TIacRunStore,
+  TIacStores,
+  TIacVcsConnectionStore
+} from "../dependencies";
 import { TIacPermissionService } from "../permission/service";
 import { TIacRunService } from "../run/service";
 
@@ -15,7 +21,6 @@ type TProjectInput = { actor: TActorContext; projectId: string };
 
 type TVcsSettings = {
   appConnectionId: string;
-  installationId: string;
   repository: string;
   branch: string;
   triggerPaths: string[];
@@ -31,13 +36,16 @@ export type TIacVcsConnectionService = {
   // Without a permission check, for the caller that fetches source and reports run outcomes.
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null>;
   // Checks the signature against the GitHub App's webhook secret, then starts the run the event calls for in every
-  // project that tracks the repository through the event's installation.
+  // project that tracks the repository through the installation the event came from.
   receiveWebhook(input: {
     webhookSecret: string;
     signature: string | undefined;
     rawBody: Buffer;
     // Built from the body only after the signature is checked.
     toEvent: () => TIacVcsEvent | null;
+    // Whether the connection's app connection stands for this installation now. An app that was reinstalled has a new
+    // installation, so this is asked at delivery instead of remembered from when the repository was connected.
+    usesInstallation: (connection: IacVcsConnection, installationId: string) => Promise<boolean>;
     // Whether the pushed commit is still the head of its branch, asked of the provider.
     isBranchHead: (connection: IacVcsConnection, push: { branch: string; commitSha: string }) => Promise<boolean>;
   }): Promise<IacRun[]>;
@@ -65,6 +73,14 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     return this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.acquire(iacProjectLock(projectId));
       const current = await stores.vcsConnectionStore.findByProjectId(projectId);
+      if (!current?.tracks(settings.repository)) {
+        const tracking = await stores.vcsConnectionStore.countByRepository(settings.repository);
+        if (tracking >= IAC_MAX_PROJECTS_PER_REPOSITORY) {
+          throw new RuleViolationError({
+            message: `${IAC_MAX_PROJECTS_PER_REPOSITORY} projects already track this repository, which is the most one repository can start runs in. Disconnect it from a project that no longer needs it, then connect it here.`
+          });
+        }
+      }
       if (!current) {
         const connection = IacVcsConnection.create({ projectId, ...settings });
         await stores.vcsConnectionStore.insert(connection);
@@ -94,6 +110,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     signature,
     rawBody,
     toEvent,
+    usesInstallation,
     isBranchHead
   }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<IacRun[]> {
     const refusal = new AuthenticationRefusedError({ message: "Invalid webhook signature" });
@@ -104,16 +121,16 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
 
     const event = toEvent();
     if (!event) return [];
-    const connections = await this.vcsConnectionStore.findByInstallationAndRepository(
-      event.installationId,
-      event.repository
-    );
+    const connections = await this.vcsConnectionStore.findByRepository(event.repository);
     const runs: IacRun[] = [];
     const failures: unknown[] = [];
     for (const connection of connections) {
       try {
         // eslint-disable-next-line no-await-in-loop -- each project asks the provider and takes its own project lock
-        const run = await this.startRunFor(connection, event, isBranchHead);
+        const run = (await usesInstallation(connection, event.installationId))
+          ? // eslint-disable-next-line no-await-in-loop -- as above
+            await this.startRunFor(connection, event, isBranchHead)
+          : null;
         if (run) runs.push(run);
       } catch (error) {
         // One project's failure must not keep the event from the others that track the repository.

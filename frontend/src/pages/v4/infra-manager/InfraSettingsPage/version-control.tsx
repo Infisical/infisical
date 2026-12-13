@@ -171,6 +171,7 @@ const VersionControlSettingsForm = () => {
               />
             </Field>
             <Field label="Start a run on">
+              {/* v4-check-ignore select-option-count -- one entry per InfraTriggerMode, which has two */}
               <Select
                 aria-label="Start a run on"
                 value={draft.triggerMode}

@@ -20,19 +20,11 @@ export type TIacVcsConnectionRecord = {
   triggerPaths: string[];
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
-  // The GitHub App installation the app connection stood for when the repository was connected. Events are routed by it.
-  installationId: string;
 };
 
 type TIacVcsSettings = Pick<
   TIacVcsConnectionRecord,
-  | "appConnectionId"
-  | "installationId"
-  | "repository"
-  | "branch"
-  | "triggerPaths"
-  | "speculativePlansEnabled"
-  | "postPlanComments"
+  "appConnectionId" | "repository" | "branch" | "triggerPaths" | "speculativePlansEnabled" | "postPlanComments"
 >;
 
 const validate = (settings: TIacVcsSettings): TIacVcsSettings => {

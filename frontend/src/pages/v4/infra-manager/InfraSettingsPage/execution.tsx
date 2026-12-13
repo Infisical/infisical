@@ -105,6 +105,7 @@ const ExecutionSettingsForm = () => {
           />
         </Field>
         <Field label="Engine">
+          {/* v4-check-ignore select-option-count -- one entry per InfraEngine, which has three */}
           <Select
             aria-label="Engine"
             value={draft.engine}

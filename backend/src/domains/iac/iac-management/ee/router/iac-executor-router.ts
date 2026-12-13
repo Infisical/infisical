@@ -47,7 +47,10 @@ const JobSpecSchema = z.object({
   leaseSeconds: z.number()
 });
 
-const Base64 = z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, "Must be base64");
+const Base64 = z
+  .string()
+  .max(PLAN_BODY_LIMIT_BYTES)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/, "Must be base64");
 
 // Routes under /api/v1/iac/executor. `/jobs/claim` is called by a gateway with its own credentials; everything under
 // `/job` is called from inside a run with that job's token and reaches nothing but that job.

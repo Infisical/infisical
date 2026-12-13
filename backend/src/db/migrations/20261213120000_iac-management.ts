@@ -63,10 +63,11 @@ export async function up(knex: Knex): Promise<void> {
       t.specificType("triggerPaths", "text[]").notNullable();
       t.boolean("speculativePlansEnabled").notNullable().defaultTo(true);
       t.boolean("postPlanComments").notNullable().defaultTo(true);
-      t.string("installationId", 64).notNullable();
-      t.index(["installationId", "repository"]);
       t.timestamps(true, true, true);
     });
+    await knex.raw(`CREATE INDEX "iac_vcs_connections_repository_lower_index" ON ?? (lower("repository"))`, [
+      TableName.IacVcsConnection
+    ]);
     await createOnUpdateTrigger(knex, TableName.IacVcsConnection);
   }
 

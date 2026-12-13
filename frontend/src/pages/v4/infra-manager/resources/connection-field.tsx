@@ -30,6 +30,8 @@ export const ConnectionField = ({
   );
   const create = useOrgConnectionCreateAction({
     app,
+    // The GitHub app is installed on GitHub, which comes back to this page with the new connection selected.
+    redirect: {},
     onCreated: (connection) => onChange({ id: connection.id, name: connection.name })
   });
   const label = `${providerOf("app-connection", app)?.name ?? "App"} connection`;
