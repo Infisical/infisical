@@ -145,11 +145,7 @@ export class GatewayEeModule {
       tunnelClient,
       new GatewayAgentClient()
     );
-    this.gatewayRoutingService = new GatewayRoutingService(
-      gatewayPoolStore,
-      this.loadCache,
-      attemptContext
-    );
+    this.gatewayRoutingService = new GatewayRoutingService(gatewayPoolStore, this.loadCache, attemptContext);
     const kubernetesGatewayReview = new KubernetesGatewayReviewService(
       gatewayStore,
       gatewayPoolStore,
