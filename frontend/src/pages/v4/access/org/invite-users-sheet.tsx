@@ -158,8 +158,13 @@ export const InviteUsersSheet = ({
     ? session.projects.filter((project) => project.type === selectedProduct.type)
     : [];
   const projectRoleOptions = (() => {
+    if (
+      singleProject &&
+      singleProjectRoles &&
+      (!selectedProduct?.roles || selectedProduct.hasCustomRoles)
+    )
+      return roleOptions(singleProjectRoles);
     if (selectedProduct?.roles) return selectedProduct.roles;
-    if (singleProject && singleProjectRoles) return roleOptions(singleProjectRoles);
     return builtInProjectRoles(selectedProduct?.type);
   })();
 
