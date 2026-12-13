@@ -96,6 +96,11 @@ const MAIN_FLOWS: Partial<Record<AppConnection, MainFlow>> = {
     method: () => GitHubConnectionMethod.App,
     credentials: (_form, { code, installationId }) => ({ code, installationId })
   },
+  [AppConnection.GitHubIac]: {
+    storageKey: "githubIacConnectionFormData",
+    method: () => GitHubConnectionMethod.App,
+    credentials: (_form, { code, installationId }) => ({ code, installationId })
+  },
   [AppConnection.GitLab]: {
     storageKey: "gitlabConnectionFormData",
     method: () => "oauth",

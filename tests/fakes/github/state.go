@@ -25,7 +25,9 @@ type Account struct {
 	Name   string  `json:"name,omitempty"`
 	Emails []Email `json:"emails,omitempty"`
 
-	lastHookID int64
+	// Installed is whether the IaC GitHub App is installed on the account. The installation's id is
+	// InstallationID of the account's credential.
+	Installed bool `json:"installed,omitempty"`
 
 	mu     sync.Mutex
 	mux    *http.ServeMux
@@ -84,7 +86,6 @@ type Repo struct {
 	Branches map[string]Commit `json:"branches,omitempty"`
 	// The files every commit's archive holds, by path.
 	Files    map[string]string `json:"files,omitempty"`
-	Hooks    []Hook            `json:"hooks,omitempty"`
 	Statuses []CommitStatus    `json:"statuses,omitempty"`
 	Comments []Comment         `json:"comments,omitempty"`
 }
@@ -92,14 +93,6 @@ type Repo struct {
 type Commit struct {
 	SHA     string `json:"sha"`
 	Message string `json:"message,omitempty"`
-}
-
-// Hook is a webhook a caller registered. Secret is what GitHub would sign deliveries with.
-type Hook struct {
-	ID     int64    `json:"id"`
-	URL    string   `json:"url"`
-	Secret string   `json:"secret"`
-	Events []string `json:"events"`
 }
 
 type CommitStatus struct {

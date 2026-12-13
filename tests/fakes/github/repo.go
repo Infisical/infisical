@@ -15,8 +15,7 @@ func (a *Account) repoRoutes(mux *http.ServeMux) {
 	const repo = "/repos/{owner}/{repo}"
 	mux.HandleFunc("GET "+repo+"/branches/{branch}", a.branch)
 	mux.HandleFunc("GET "+repo+"/tarball/{ref}", a.tarball)
-	mux.HandleFunc("POST "+repo+"/hooks", a.createHook)
-	mux.HandleFunc("DELETE "+repo+"/hooks/{id}", a.deleteHook)
+	mux.HandleFunc("GET "+repo+"/branches", a.branches)
 	mux.HandleFunc("POST "+repo+"/statuses/{sha}", a.setStatus)
 	mux.HandleFunc("POST "+repo+"/issues/{number}/comments", a.comment)
 }
@@ -94,47 +93,24 @@ func (a *Account) tarball(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(archive.Bytes())
 }
 
-func (a *Account) createHook(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Events []string `json:"events"`
-		Config struct {
-			URL    string `json:"url"`
-			Secret string `json:"secret"`
-		} `json:"config"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Config.URL == "" {
-		writeErr(w, http.StatusUnprocessableEntity, "Validation Failed")
-		return
-	}
+// branches lists a repository's branches by name, a page at a time.
+func (a *Account) branches(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	repo := a.existing(w, r)
 	if repo == nil {
 		return
 	}
-	a.lastHookID++
-	hook := Hook{ID: a.lastHookID, URL: in.Config.URL, Secret: in.Config.Secret, Events: in.Events}
-	repo.Hooks = append(repo.Hooks, hook)
-	a.events.Publish(HookCreated{Repo: repoName(r), Hook: hook})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": hook.ID, "active": true})
-}
-
-func (a *Account) deleteHook(w http.ResponseWriter, r *http.Request) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	repo := a.existing(w, r)
-	if repo == nil {
-		return
+	names := make([]string, 0, len(repo.Branches))
+	for name := range repo.Branches {
+		names = append(names, name)
 	}
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	at := slices.IndexFunc(repo.Hooks, func(hook Hook) bool { return hook.ID == id })
-	if at < 0 {
-		writeErr(w, http.StatusNotFound, "Not Found")
-		return
+	slices.Sort(names)
+	out := []map[string]any{}
+	for _, name := range page(w, r, names) {
+		out = append(out, map[string]any{"name": name, "commit": map[string]any{"sha": repo.Branches[name].SHA}})
 	}
-	repo.Hooks = slices.Delete(repo.Hooks, at, at+1)
-	a.events.Publish(HookDeleted{Repo: repoName(r), ID: id})
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *Account) setStatus(w http.ResponseWriter, r *http.Request) {

@@ -167,11 +167,10 @@ export const IacVcsConnectionSchema = z.object({
   branch: z.string(),
   triggerPaths: z.string().array(),
   speculativePlansEnabled: z.boolean(),
-  postPlanComments: z.boolean(),
-  isWebhookRegistered: z.boolean()
+  postPlanComments: z.boolean()
 });
 
 export const serializeVcsConnection = (connection: IacVcsConnection): z.infer<typeof IacVcsConnectionSchema> => {
-  const { encryptedWebhookSecret: _secret, webhookId, ...record } = connection.toJSON();
-  return { ...record, isWebhookRegistered: Boolean(webhookId) };
+  const { installationId: _installationId, ...record } = connection.toJSON();
+  return record;
 };

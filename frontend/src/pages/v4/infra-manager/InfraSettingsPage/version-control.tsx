@@ -1,6 +1,6 @@
 import { useState } from "react";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldGroup } from "@infisical/cipher/ui/field";
-import { Input } from "@infisical/cipher/ui/input";
 import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -33,22 +33,37 @@ const EMPTY: TInfraVcsSettings = {
   postPlanComments: true
 };
 
+// A saved value stays selectable while the list loads or after the installation lost access to it.
+const withSaved = (names: string[] | undefined, saved: string) =>
+  [...new Set([...(saved ? [saved] : []), ...(names ?? [])])].map((name) => ({
+    value: name,
+    label: name
+  }));
+
+const loadErrorText = (error: unknown) =>
+  error
+    ? "Couldn't load the list from GitHub. Check that the GitHub App is still installed."
+    : undefined;
+
 const VersionControlSettingsForm = () => {
   const { projectId } = useProjectScope();
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
+  const { useWorkspace, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
   const { settings } = useWorkspace(projectId);
   const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
   const [draft, setDraft] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const repositories = useRepositories(draft.connected ? draft.connectionId : "");
+  const branches = useBranches(
+    draft.connected ? draft.connectionId : "",
+    draft.connected ? draft.repository : ""
+  );
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const errors = draft.connected
     ? {
         connection: draft.connectionId ? undefined : "Select a connection",
-        repository: /^[\w.-]+(\/[\w.-]+)+$/.test(draft.repository.trim())
-          ? undefined
-          : "Enter the repository as owner/name.",
-        branch: draft.branch.trim() ? undefined : "Required",
+        repository: draft.repository ? undefined : "Select a repository",
+        branch: draft.branch ? undefined : "Select a branch",
         triggerPaths:
           draft.triggerMode === InfraTriggerMode.Paths && draft.triggerPaths.length === 0
             ? "Add at least one path."
@@ -73,14 +88,7 @@ const VersionControlSettingsForm = () => {
           throw new Error("Fix the highlighted fields, then save again.");
         const { connected, ...vcs } = draft;
         await actions.updateSettings(projectId, {
-          vcs: connected
-            ? {
-                ...vcs,
-                repository: vcs.repository.trim(),
-                branch: vcs.branch.trim(),
-                tagPattern: vcs.tagPattern.trim()
-              }
-            : null
+          vcs: connected ? { ...vcs, tagPattern: vcs.tagPattern.trim() } : null
         });
         setSubmitted(false);
       }}
@@ -96,31 +104,54 @@ const VersionControlSettingsForm = () => {
         {draft.connected && (
           <>
             <ConnectionField
-              app={AppConnection.GitHub}
+              app={AppConnection.GitHubIac}
               value={{ id: draft.connectionId, name: draft.connectionName }}
               error={shown.connection}
-              onChange={({ id, name }) => set({ connectionId: id, connectionName: name })}
+              onChange={({ id, name }) =>
+                set(
+                  id === draft.connectionId
+                    ? { connectionName: name }
+                    : { connectionId: id, connectionName: name, repository: "", branch: "" }
+                )
+              }
             />
-            <Field label="Repository" error={shown.repository}>
-              <Input
+            <Field
+              label="Repository"
+              description="The repositories the GitHub App installation can access."
+              error={shown.repository ?? loadErrorText(repositories.error)}
+            >
+              <Combobox
+                label="Repository"
                 mono
+                placeholder="Select a repository"
+                searchPlaceholder="Search repositories"
+                emptyText="The installation has no access to any repository."
+                options={withSaved(repositories.data, draft.repository)}
                 value={draft.repository}
-                placeholder="acme/infrastructure"
+                loading={repositories.isPending}
                 invalid={Boolean(shown.repository)}
-                onChange={(event) => set({ repository: event.target.value })}
+                disabledReason={draft.connectionId ? undefined : "Select a connection first"}
+                onChange={(repository) => {
+                  if (repository !== draft.repository) set({ repository, branch: "" });
+                }}
               />
             </Field>
             <Field
               label="Branch"
               description="Pushes to this branch start plan and apply runs."
-              error={shown.branch}
+              error={shown.branch ?? loadErrorText(branches.error)}
             >
-              <Input
+              <Combobox
+                label="Branch"
                 mono
+                placeholder="Select a branch"
+                searchPlaceholder="Search branches"
+                options={withSaved(branches.data, draft.branch)}
                 value={draft.branch}
-                placeholder="main"
+                loading={branches.isPending}
                 invalid={Boolean(shown.branch)}
-                onChange={(event) => set({ branch: event.target.value })}
+                disabledReason={draft.repository ? undefined : "Select a repository first"}
+                onChange={(branch) => set({ branch })}
               />
             </Field>
             <Field label="Start a run on">

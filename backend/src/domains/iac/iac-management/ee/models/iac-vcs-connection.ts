@@ -20,13 +20,19 @@ export type TIacVcsConnectionRecord = {
   triggerPaths: string[];
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
-  webhookId: string | null;
-  encryptedWebhookSecret: Buffer;
+  // The GitHub App installation the app connection stood for when the repository was connected. Events are routed by it.
+  installationId: string;
 };
 
 type TIacVcsSettings = Pick<
   TIacVcsConnectionRecord,
-  "appConnectionId" | "repository" | "branch" | "triggerPaths" | "speculativePlansEnabled" | "postPlanComments"
+  | "appConnectionId"
+  | "installationId"
+  | "repository"
+  | "branch"
+  | "triggerPaths"
+  | "speculativePlansEnabled"
+  | "postPlanComments"
 >;
 
 const validate = (settings: TIacVcsSettings): TIacVcsSettings => {
@@ -76,14 +82,12 @@ const isUnder = (file: string, triggerPath: string) => {
 export class IacVcsConnection {
   private constructor(private record: TIacVcsConnectionRecord) {}
 
-  static create(input: TIacVcsSettings & { projectId: string; encryptedWebhookSecret: Buffer }): IacVcsConnection {
-    const { projectId, encryptedWebhookSecret, ...settings } = input;
+  static create(input: TIacVcsSettings & { projectId: string }): IacVcsConnection {
+    const { projectId, ...settings } = input;
     return new IacVcsConnection({
       id: randomUUID(),
       projectId,
       provider: IacVcsProvider.GitHub,
-      webhookId: null,
-      encryptedWebhookSecret,
       ...validate(settings)
     });
   }
@@ -112,14 +116,6 @@ export class IacVcsConnection {
     return this.record.branch;
   }
 
-  get webhookId() {
-    return this.record.webhookId;
-  }
-
-  get encryptedWebhookSecret() {
-    return this.record.encryptedWebhookSecret;
-  }
-
   get postsPlanComments() {
     return this.record.postPlanComments;
   }
@@ -142,14 +138,7 @@ export class IacVcsConnection {
   }
 
   update(settings: TIacVcsSettings): void {
-    const next = validate(settings);
-    // The saved webhook belongs to the old repository. Forgetting it here makes a failed registration retryable.
-    const moved = !this.tracks(next.repository) || next.appConnectionId !== this.record.appConnectionId;
-    this.record = { ...this.record, ...next, webhookId: moved ? null : this.record.webhookId };
-  }
-
-  recordWebhook(webhookId: string): void {
-    this.record.webhookId = webhookId;
+    this.record = { ...this.record, ...validate(settings) };
   }
 
   toJSON(): TIacVcsConnectionRecord {
@@ -161,6 +150,7 @@ export class IacVcsConnection {
 export type TIacVcsEvent =
   | {
       kind: "push";
+      installationId: string;
       repository: string;
       branch: string;
       commitSha: string;
@@ -169,6 +159,7 @@ export type TIacVcsEvent =
     }
   | {
       kind: "pull-request";
+      installationId: string;
       repository: string;
       number: number;
       title: string;

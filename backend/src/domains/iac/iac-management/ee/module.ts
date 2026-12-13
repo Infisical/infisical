@@ -138,8 +138,7 @@ export class IacManagementEeModule {
       runStore,
       transactionRunner,
       this.iacPermissionService,
-      this.iacRunService,
-      cipher
+      this.iacRunService
     );
   }
 }

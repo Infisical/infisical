@@ -185,7 +185,7 @@ export const InfraOverviewPage = () => {
                   <span className="flex items-center gap-1.5">
                     <ProviderIcon
                       alt=""
-                      icon={APP_CONNECTION_MAP[AppConnection.GitHub].image}
+                      icon={APP_CONNECTION_MAP[AppConnection.GitHubIac].image}
                       className="w-4 shrink-0"
                     />
                     {`${INFRA_VCS_PROVIDER_LABELS[vcs.provider]} · ${vcs.repository}`}

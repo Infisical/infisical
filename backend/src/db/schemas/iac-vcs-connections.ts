@@ -5,8 +5,6 @@
 
 import { z } from "zod";
 
-import { zodBuffer } from "@app/lib/zod";
-
 import { TImmutableDBKeys } from "./models";
 
 export const IacVcsConnectionsSchema = z.object({
@@ -19,8 +17,7 @@ export const IacVcsConnectionsSchema = z.object({
   triggerPaths: z.string().array(),
   speculativePlansEnabled: z.boolean().default(true),
   postPlanComments: z.boolean().default(true),
-  webhookId: z.string().nullable().optional(),
-  encryptedWebhookSecret: zodBuffer,
+  installationId: z.string(),
   createdAt: z.date(),
   updatedAt: z.date()
 });

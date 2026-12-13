@@ -139,7 +139,7 @@ export const InfraOverviewPage = () => {
                     <ProviderLabel
                       key="provider"
                       kind="app-connection"
-                      value={AppConnection.GitHub}
+                      value={AppConnection.GitHubIac}
                       size="sm"
                     />
                   ],

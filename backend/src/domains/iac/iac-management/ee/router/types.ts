@@ -41,12 +41,10 @@ export type TIacIntegrations = {
   }): Promise<IacVcsConnection>;
   disconnectRepository(input: { actor: TActorContext; projectId: string }): Promise<IacVcsConnection>;
   receiveGitHubWebhook(input: {
-    connectionId: string;
-    event: string | undefined;
     signature: string | undefined;
     rawBody: Buffer;
     toEvent: () => TIacVcsEvent | null;
-  }): Promise<IacRun | null>;
+  }): Promise<IacRun[]>;
   // The gateway behind the request and the pools it belongs to.
   resolveExecutorScope(actor: TActorContext): Promise<TIacExecutorScope>;
   claimJob(scope: TIacExecutorScope): Promise<{ token: string; spec: TIacJobSpec } | null>;

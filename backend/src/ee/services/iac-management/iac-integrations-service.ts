@@ -11,6 +11,7 @@ import {
   TIacWorkspaceService
 } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionGatewayActions,
@@ -30,10 +31,10 @@ import { TAppConnectionDALFactory } from "@app/services/app-connection/app-conne
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TGitHubConnection } from "@app/services/app-connection/github/github-connection-types";
+import { TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { iacGitHubClient, TIacCommitState, TIacGitHubClientDeps } from "./iac-github-client";
+import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
 
 type TIacIntegrationsServiceDeps = {
   iacWorkspaceService: TIacWorkspaceService;
@@ -48,7 +49,7 @@ type TIacIntegrationsServiceDeps = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   kmsDataKeyService: TKmsDataKeyService;
-  gitHub: TIacGitHubClientDeps;
+  instanceConfigService: TInstanceConfigService;
 };
 
 export type TIacIntegrationsService = TIacIntegrations & {
@@ -84,28 +85,18 @@ export const iacIntegrationsServiceFactory = ({
   appConnectionDAL,
   appConnectionService,
   kmsDataKeyService,
-  gitHub
+  instanceConfigService
 }: TIacIntegrationsServiceDeps): TIacIntegrationsService => {
-  const webhookUrl = (connectionId: string) => {
-    const { SITE_URL: siteUrl } = getConfig();
-    if (!siteUrl) {
-      throw new BadRequestError({
-        message: "SITE_URL is not set on this instance, so GitHub has no address to send repository events to."
-      });
-    }
-    return `${siteUrl}/api/v1/iac/webhooks/github/${connectionId}`;
-  };
-
   // The permission to use the app connection was checked when the repository was connected.
   const loadGitHubClient = async (connection: IacVcsConnection) => {
     const appConnection = await appConnectionDAL.findById(connection.appConnectionId);
-    if (!appConnection || appConnection.app !== AppConnection.GitHub) {
+    if (!appConnection || appConnection.app !== AppConnection.GitHubIac) {
       throw new BadRequestError({
         message: "The GitHub connection this project used was removed. Connect the repository again in Settings."
       });
     }
-    const decrypted = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubConnection;
-    return { client: await iacGitHubClient(decrypted, gitHub), orgId: appConnection.orgId };
+    const decrypted = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubIacConnection;
+    return { client: await iacGitHubClient(decrypted, instanceConfigService), orgId: appConnection.orgId };
   };
 
   const updateWorkspace: TIacIntegrations["updateWorkspace"] = async ({ actor, projectId, settings, executor }) => {
@@ -163,55 +154,24 @@ export const iacIntegrationsServiceFactory = ({
 
   const connectRepository: TIacIntegrations["connectRepository"] = async ({ actor, projectId, ...settings }) => {
     const appConnection = (await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.GitHub,
+      AppConnection.GitHubIac,
       { connectionId: settings.appConnectionId, projectId },
       actor
-    )) as TGitHubConnection;
-    const client = await iacGitHubClient(appConnection, gitHub);
-    // Fails here, before anything is saved, when the connection cannot see the repository or the branch.
+    )) as TGitHubIacConnection;
+    const client = await iacGitHubClient(appConnection, instanceConfigService);
+    // Fails here, before anything is saved, when the installation cannot see the repository or the branch.
     await client.getBranchHead(settings.repository, settings.branch);
 
-    const { connection, webhookSecret, previous } = await iacVcsConnectionService.saveConnection({
+    return iacVcsConnectionService.saveConnection({
       actor,
       projectId,
+      installationId: appConnection.credentials.installationId,
       ...settings
     });
-
-    const movedRepository =
-      previous &&
-      (previous.repository.toLowerCase() !== connection.repository.toLowerCase() ||
-        previous.appConnectionId !== connection.appConnectionId);
-    if (previous?.webhookId && !movedRepository) return connection;
-
-    if (previous?.webhookId) {
-      const old = await loadGitHubClient(previous).catch(() => null);
-      await old?.client.deleteWebhook(previous.repository, previous.webhookId).catch((error) => {
-        logger.warn(error, `iac: could not remove the webhook from ${previous.repository} [projectId=${projectId}]`);
-      });
-    }
-    const webhookId = await client.createWebhook(connection.repository, {
-      url: webhookUrl(connection.id),
-      secret: webhookSecret
-    });
-    await iacVcsConnectionService.recordWebhook({ projectId, webhookId });
-    connection.recordWebhook(webhookId);
-    return connection;
   };
 
-  const disconnectRepository: TIacIntegrations["disconnectRepository"] = async ({ actor, projectId }) => {
-    const connection = await iacVcsConnectionService.deleteConnection({ actor, projectId });
-    const { webhookId } = connection;
-    if (webhookId) {
-      // The connection is already gone, so events from a webhook left behind are refused. Removing it is tidying up.
-      try {
-        const { client } = await loadGitHubClient(connection);
-        await client.deleteWebhook(connection.repository, webhookId);
-      } catch (error) {
-        logger.warn(error, `iac: could not remove the webhook from ${connection.repository} [projectId=${projectId}]`);
-      }
-    }
-    return connection;
-  };
+  const disconnectRepository: TIacIntegrations["disconnectRepository"] = ({ actor, projectId }) =>
+    iacVcsConnectionService.deleteConnection({ actor, projectId });
 
   const reportRun: TIacIntegrations["reportRun"] = async (run) => {
     const record = run.toJSON();
@@ -249,14 +209,12 @@ export const iacIntegrationsServiceFactory = ({
     }
   };
 
-  const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({
-    connectionId,
-    signature,
-    rawBody,
-    toEvent
-  }) => {
-    const run = await iacVcsConnectionService.receiveWebhook({
-      connectionId,
+  const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({ signature, rawBody, toEvent }) => {
+    const { INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: webhookSecret } =
+      await instanceConfigService.getOverridableEnv();
+    const runs = await iacVcsConnectionService.receiveWebhook({
+      // Without a configured secret nothing can be verified, so every event is refused.
+      webhookSecret: webhookSecret ?? "",
       signature,
       rawBody,
       toEvent,
@@ -266,8 +224,8 @@ export const iacIntegrationsServiceFactory = ({
         return head.commitSha === push.commitSha;
       }
     });
-    if (run) await reportRun(run);
-    return run;
+    await Promise.all(runs.map((run) => reportRun(run)));
+    return runs;
   };
 
   const resolveExecutorScope: TIacIntegrations["resolveExecutorScope"] = async (actor: TActorContext) => {

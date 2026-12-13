@@ -273,35 +273,29 @@ export const registerIacWebhookRouter = async (server: FastifyZodProvider, servi
 
   server.route({
     method: "POST",
-    url: "/github/:connectionId",
+    url: "/github",
     bodyLimit: WEBHOOK_BODY_LIMIT_BYTES,
     config: { rateLimit: writeLimit },
-    // The body is read before the signature can be checked, so only an event addressed to a real connection is read.
+    // Refused before the body is read when nothing signed it.
     onRequest: async (req) => {
-      const { connectionId } = req.params as { connectionId?: string };
-      if (!req.headers["x-hub-signature-256"] || !connectionId || !z.string().uuid().safeParse(connectionId).success) {
+      if (typeof req.headers["x-hub-signature-256"] !== "string") {
         throw new AuthenticationRefusedError({ message: "Invalid webhook signature" });
       }
-      await services.iacVcsConnectionService.assertWebhookTarget(connectionId);
     },
     schema: {
       operationId: "receiveIacGitHubWebhook",
-      params: z.object({ connectionId: z.string().uuid() }),
       body: z.instanceof(Buffer),
-      response: { 200: z.object({ runId: z.string().nullable() }) }
+      response: { 200: z.object({ runIds: z.string().array() }) }
     },
     handler: async (req) => {
       const eventName = req.headers["x-github-event"];
       const signature = req.headers["x-hub-signature-256"];
-      const event = typeof eventName === "string" ? eventName : undefined;
-      const run = await services.iacIntegrations.receiveGitHubWebhook({
-        connectionId: req.params.connectionId,
-        event,
+      const runs = await services.iacIntegrations.receiveGitHubWebhook({
         signature: typeof signature === "string" ? signature : undefined,
         rawBody: req.body,
-        toEvent: () => toIacVcsEvent(event, req.body)
+        toEvent: () => toIacVcsEvent(typeof eventName === "string" ? eventName : undefined, req.body)
       });
-      return { runId: run?.id ?? null };
+      return { runIds: runs.map((run) => run.id) };
     }
   });
 };

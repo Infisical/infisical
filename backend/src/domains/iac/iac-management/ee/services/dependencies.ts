@@ -85,7 +85,12 @@ export type TIacStateVersionStore = {
 
 export type TIacVcsConnectionStore = {
   findByProjectId(projectId: string, options?: TReadOptions): Promise<IacVcsConnection | null>;
-  findById(id: string, options?: TReadOptions): Promise<IacVcsConnection | null>;
+  // Every project tracking the repository through the installation. GitHub compares repository names without case.
+  findByInstallationAndRepository(
+    installationId: string,
+    repository: string,
+    options?: TReadOptions
+  ): Promise<IacVcsConnection[]>;
   insert(connection: IacVcsConnection): Promise<void>;
   save(connection: IacVcsConnection): Promise<void>;
   delete(connection: IacVcsConnection): Promise<void>;
