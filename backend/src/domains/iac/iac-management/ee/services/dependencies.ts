@@ -1,0 +1,109 @@
+import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
+
+import { IacRun, IacRunStatus, IacRunTrigger } from "../models/iac-run";
+import { IacRunJob } from "../models/iac-run-job";
+import { IacStateVersion } from "../models/iac-state-version";
+import { IacVariable } from "../models/iac-variable";
+import { IacVcsConnection } from "../models/iac-vcs-connection";
+import { IacWorkspace } from "../models/iac-workspace";
+
+// Every transaction that reads the workspace lock or the state pointer in order to change either takes this first,
+// before reading. It is the one lock of the domain, so there is no lock order to get wrong.
+export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
+
+export type TIacWorkspaceStore = {
+  findByProjectId(projectId: string, options?: TReadOptions): Promise<IacWorkspace | null>;
+  insert(workspace: IacWorkspace): Promise<void>;
+  save(workspace: IacWorkspace): Promise<void>;
+};
+
+export type TIacVariableStore = {
+  listByProjectId(projectId: string, options?: TReadOptions): Promise<IacVariable[]>;
+  findById(projectId: string, id: string, options?: TReadOptions): Promise<IacVariable | null>;
+  countByProjectId(projectId: string): Promise<number>;
+  // Throws StateConflictError when the project already has a variable with that key and category.
+  insert(variable: IacVariable): Promise<void>;
+  save(variable: IacVariable): Promise<void>;
+  delete(variable: IacVariable): Promise<void>;
+};
+
+export type TIacRunPlan = { encryptedPlanFile: Buffer; encryptedPlanJson: Buffer };
+
+export type TIacRunStore = {
+  findById(projectId: string, id: string, options?: TReadOptions): Promise<IacRun | null>;
+  list(
+    input: { projectId: string; statuses?: IacRunStatus[]; limit: number; offset: number },
+    options?: TReadOptions
+  ): Promise<{ runs: IacRun[]; totalCount: number }>;
+  findLastApplied(projectId: string, options?: TReadOptions): Promise<IacRun | null>;
+  countActive(projectId: string): Promise<number>;
+  // An unfinished run a webhook already started for this commit, so a redelivered event starts nothing new.
+  findActiveForCommit(input: { projectId: string; trigger: IacRunTrigger; commitSha: string }): Promise<IacRun | null>;
+  insert(run: IacRun): Promise<void>;
+  save(run: IacRun): Promise<void>;
+  savePlan(runId: string, plan: TIacRunPlan): Promise<void>;
+  findPlan(runId: string, options?: TReadOptions): Promise<TIacRunPlan | null>;
+};
+
+export type TIacExecutorScope = { gatewayId: string; gatewayPoolIds: string[] };
+
+export type TIacRunJobStore = {
+  findById(id: string, options?: TReadOptions): Promise<IacRunJob | null>;
+  listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]>;
+  // Queued jobs this executor may run and that the project lock does not hold back, oldest first. A plain read:
+  // the caller re-reads each under the project lock before claiming it.
+  findClaimable(scope: TIacExecutorScope, limit: number): Promise<IacRunJob[]>;
+  findWithExpiredLease(now: Date, limit: number): Promise<IacRunJob[]>;
+  insert(job: IacRunJob): Promise<void>;
+  save(job: IacRunJob): Promise<void>;
+};
+
+export type TIacRunLogChunk = { id: string; jobId: string; encryptedChunk: Buffer };
+
+export type TIacRunLogStore = {
+  append(jobId: string, encryptedChunk: Buffer): Promise<void>;
+  // Chunks of the run's jobs in the order they were written, after the cursor.
+  listByRunId(
+    input: { runId: string; afterId: string | null; limit: number },
+    options?: TReadOptions
+  ): Promise<TIacRunLogChunk[]>;
+};
+
+export type TIacStateVersionStore = {
+  findById(projectId: string, id: string, options?: TReadOptions): Promise<IacStateVersion | null>;
+  findLatestVersionNumber(projectId: string): Promise<number>;
+  list(
+    input: { projectId: string; limit: number; offset: number },
+    options?: TReadOptions
+  ): Promise<{ versions: IacStateVersion[]; totalCount: number }>;
+  findEncryptedState(id: string, options?: TReadOptions): Promise<Buffer | null>;
+  insert(version: IacStateVersion, encryptedState: Buffer): Promise<void>;
+};
+
+export type TIacVcsConnectionStore = {
+  findByProjectId(projectId: string, options?: TReadOptions): Promise<IacVcsConnection | null>;
+  findById(id: string, options?: TReadOptions): Promise<IacVcsConnection | null>;
+  insert(connection: IacVcsConnection): Promise<void>;
+  save(connection: IacVcsConnection): Promise<void>;
+  delete(connection: IacVcsConnection): Promise<void>;
+};
+
+export type TIacStores = {
+  workspaceStore: TIacWorkspaceStore;
+  variableStore: TIacVariableStore;
+  runStore: TIacRunStore;
+  runJobStore: TIacRunJobStore;
+  runLogStore: TIacRunLogStore;
+  stateVersionStore: TIacStateVersionStore;
+  vcsConnectionStore: TIacVcsConnectionStore;
+  locks: TStoreLocks;
+};
+
+// Encrypts with the project's key. Never called inside a transaction.
+export type TIacCipher = {
+  encrypt(projectId: string, plainText: Buffer): Promise<Buffer>;
+  decrypt(projectId: string, cipherText: Buffer): Promise<Buffer>;
+};
+
+export type TIacClock = { now(): Date };

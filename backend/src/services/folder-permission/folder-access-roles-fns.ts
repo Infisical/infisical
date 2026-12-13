@@ -42,7 +42,9 @@ export const BUILT_IN_PROJECT_ROLE_NAMES: Record<string, string> = {
   [ProjectMembershipRole.Member]: "Member",
   [ProjectMembershipRole.Viewer]: "Viewer",
   [ProjectMembershipRole.NoAccess]: "No Access",
-  [ProjectMembershipRole.KmsCryptographicOperator]: "Cryptographic Operator"
+  [ProjectMembershipRole.KmsCryptographicOperator]: "Cryptographic Operator",
+  [ProjectMembershipRole.IacOperator]: "Operator",
+  [ProjectMembershipRole.IacPlanner]: "Planner"
 };
 
 // A built-in role has no row of its own, so it is keyed by slug while a custom role is keyed by id.

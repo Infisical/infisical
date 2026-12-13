@@ -1,0 +1,111 @@
+import { TableName } from "@app/db/schemas";
+import { TIacRunJobs } from "@app/db/schemas/iac-run-jobs";
+import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { DatabaseError } from "@app/lib/errors";
+
+import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
+import { TIacExecutorScope, TIacRunJobStore } from "../services/dependencies";
+
+const toModel = (row: TIacRunJobs) =>
+  IacRunJob.restore({
+    id: row.id,
+    runId: row.runId,
+    projectId: row.projectId,
+    type: row.type as IacRunJobType,
+    status: row.status as IacRunJobStatus,
+    isSpeculative: row.isSpeculative,
+    gatewayId: row.gatewayId ?? null,
+    tokenHash: row.tokenHash ?? null,
+    claimedAt: row.claimedAt ?? null,
+    leaseExpiresAt: row.leaseExpiresAt ?? null,
+    cancelRequestedAt: row.cancelRequestedAt ?? null,
+    finishedAt: row.finishedAt ?? null,
+    exitCode: row.exitCode ?? null,
+    errorMessage: row.errorMessage ?? null,
+    createdAt: row.createdAt
+  });
+
+export class IacRunJobStore implements TIacRunJobStore {
+  constructor(private readonly connection: TStoreConnection) {}
+
+  async findById(id: string, options?: TReadOptions): Promise<IacRunJob | null> {
+    try {
+      const row = await this.connection.reader(options)(TableName.IacRunJob).where({ id }).first();
+      return row ? toModel(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: findById" });
+    }
+  }
+
+  async listByRunId(runId: string, options?: TReadOptions): Promise<IacRunJob[]> {
+    try {
+      const rows = await this.connection.reader(options)(TableName.IacRunJob).where({ runId }).orderBy("createdAt");
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: listByRunId" });
+    }
+  }
+
+  async findClaimable({ gatewayId, gatewayPoolIds }: TIacExecutorScope, limit: number): Promise<IacRunJob[]> {
+    try {
+      const job = TableName.IacRunJob;
+      const workspace = TableName.IacWorkspace;
+      // Read from the primary: a job queued a moment ago must be claimable now, and a stale lock would hide it.
+      const rows = await this.connection
+        .writer()(job)
+        .join(workspace, `${workspace}.projectId`, `${job}.projectId`)
+        .where(`${job}.status`, IacRunJobStatus.Queued)
+        .andWhere((qb) => {
+          void qb.where(`${workspace}.gatewayId`, gatewayId);
+          if (gatewayPoolIds.length) void qb.orWhereIn(`${workspace}.gatewayPoolId`, gatewayPoolIds);
+        })
+        // Speculative plans ignore the project lock. Everything else waits until the lock is free or is its run's.
+        .andWhere((qb) => {
+          void qb
+            .where(`${job}.isSpeculative`, true)
+            .orWhereNull(`${workspace}.lockId`)
+            .orWhereRaw(`??.?? = ??.??`, [workspace, "lockedByRunId", job, "runId"]);
+        })
+        .orderBy([
+          { column: `${job}.createdAt`, order: "asc" },
+          { column: `${job}.id`, order: "asc" }
+        ])
+        .limit(limit)
+        .select<TIacRunJobs[]>(`${job}.*`);
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: findClaimable" });
+    }
+  }
+
+  async findWithExpiredLease(now: Date, limit: number): Promise<IacRunJob[]> {
+    try {
+      const rows = await this.connection
+        .writer()(TableName.IacRunJob)
+        .where({ status: IacRunJobStatus.Running })
+        .andWhere("leaseExpiresAt", "<=", now)
+        .orderBy("leaseExpiresAt")
+        .limit(limit);
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: findWithExpiredLease" });
+    }
+  }
+
+  async insert(job: IacRunJob): Promise<void> {
+    try {
+      await this.connection.writer()(TableName.IacRunJob).insert(job.toJSON());
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: insert" });
+    }
+  }
+
+  async save(job: IacRunJob): Promise<void> {
+    try {
+      const { id, runId, projectId, createdAt, ...changes } = job.toJSON();
+      await this.connection.writer()(TableName.IacRunJob).where({ id }).update(changes);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: save" });
+    }
+  }
+}

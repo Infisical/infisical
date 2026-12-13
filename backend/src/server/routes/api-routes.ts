@@ -1,7 +1,14 @@
 import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
-import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
+import {
+  registerBillingRouter,
+  registerIacExecutorRouter,
+  registerIacRouter,
+  registerIacWebhookRouter,
+  registerOrgPlanRouter,
+  TDomains
+} from "@app/domains/domains";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
@@ -143,6 +150,23 @@ export const registerApiRoutes = async (
             });
           },
           { prefix: "/notifications" }
+        );
+        await v1Server.register(
+          async (iacServer: FastifyZodProvider) => {
+            const iacServices = { ...domains.iacManagement, iacIntegrations: server.services.iacIntegrations };
+            await iacServer.register(async (scope: FastifyZodProvider) => registerIacRouter(scope, iacServices), {
+              prefix: "/projects"
+            });
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacExecutorRouter(scope, iacServices),
+              { prefix: "/executor" }
+            );
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacWebhookRouter(scope, iacServices),
+              { prefix: "/webhooks" }
+            );
+          },
+          { prefix: "/iac" }
         );
         await v1Server.register(registerV1EERoutes, { domains });
         await v1Server.register(registerV1Routes, { domains });

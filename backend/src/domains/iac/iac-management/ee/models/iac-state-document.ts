@@ -1,0 +1,127 @@
+import { createHash } from "node:crypto";
+
+import { RuleViolationError } from "@app/domains/lib/errors";
+
+export const IAC_STATE_MAX_BYTES = 64 * 1024 * 1024;
+const SENSITIVE_PLACEHOLDER = "(sensitive)";
+
+export type TIacStateResource = {
+  address: string;
+  type: string;
+  name: string;
+  provider: string;
+  module: string;
+  attributes: Record<string, string>;
+};
+
+export type TIacStateOutput = { name: string; type: string; value: string; sensitive: boolean };
+
+type TRawInstance = {
+  index_key?: string | number;
+  attributes?: Record<string, unknown>;
+  sensitive_attributes?: unknown[];
+};
+type TRawResource = {
+  mode?: string;
+  type?: string;
+  name?: string;
+  provider?: string;
+  module?: string;
+  instances?: TRawInstance[];
+};
+type TRawState = {
+  version?: number;
+  serial?: number;
+  lineage?: string;
+  resources?: TRawResource[];
+  outputs?: Record<string, { value?: unknown; type?: unknown; sensitive?: boolean }>;
+};
+
+const display = (value: unknown) => (typeof value === "string" ? value : (JSON.stringify(value) ?? ""));
+
+// provider["registry.opentofu.org/hashicorp/random"] -> hashicorp/random
+const providerName = (provider: string) => {
+  const quoted = /"([^"]+)"/.exec(provider)?.[1] ?? provider;
+  return quoted.split("/").slice(-2).join("/");
+};
+
+// A Terraform/OpenTofu state file (format version 4), read only as far as the product shows it. The bytes are stored
+// and returned to the engine untouched.
+export class IacStateDocument {
+  private constructor(
+    readonly raw: Buffer,
+    private readonly state: TRawState
+  ) {}
+
+  static parse(raw: Buffer): IacStateDocument {
+    if (raw.length === 0) throw new RuleViolationError({ message: "The state is empty" });
+    if (raw.length > IAC_STATE_MAX_BYTES) {
+      throw new RuleViolationError({
+        message: `The state is larger than the ${IAC_STATE_MAX_BYTES / (1024 * 1024)} MB limit`
+      });
+    }
+    let state: unknown;
+    try {
+      state = JSON.parse(raw.toString("utf8"));
+    } catch {
+      throw new RuleViolationError({ message: "The state is not valid JSON" });
+    }
+    if (typeof state !== "object" || state === null || Array.isArray(state)) {
+      throw new RuleViolationError({ message: "The state is not a state file" });
+    }
+    return new IacStateDocument(raw, state as TRawState);
+  }
+
+  get lineage() {
+    return typeof this.state.lineage === "string" ? this.state.lineage : "";
+  }
+
+  get sizeBytes() {
+    return this.raw.length;
+  }
+
+  get checksum() {
+    return createHash("sha256").update(this.raw).digest("hex");
+  }
+
+  get resourceCount() {
+    return this.managedResources().reduce((count, resource) => count + (resource.instances?.length ?? 0), 0);
+  }
+
+  // Only the id is shown. Which attributes a provider marked sensitive is not told apart here, and a state file is
+  // full of them.
+  listResources(): TIacStateResource[] {
+    return this.managedResources().flatMap((resource) =>
+      (resource.instances ?? []).map((instance) => {
+        const module = resource.module ?? "";
+        const index = instance.index_key === undefined ? "" : `[${JSON.stringify(instance.index_key)}]`;
+        const address = `${module ? `${module}.` : ""}${resource.type}.${resource.name}${index}`;
+        const id = instance.attributes?.id;
+        return {
+          address,
+          type: resource.type ?? "",
+          name: resource.name ?? "",
+          provider: providerName(resource.provider ?? ""),
+          module: module || "root",
+          attributes: (typeof id === "string" ? { id } : {}) as Record<string, string>
+        };
+      })
+    );
+  }
+
+  listOutputs(): TIacStateOutput[] {
+    return Object.entries(this.state.outputs ?? {}).map(([name, output]) => {
+      const sensitive = output.sensitive === true;
+      return {
+        name,
+        type: display(output.type ?? "string"),
+        value: sensitive ? SENSITIVE_PLACEHOLDER : display(output.value),
+        sensitive
+      };
+    });
+  }
+
+  private managedResources(): TRawResource[] {
+    return (this.state.resources ?? []).filter((resource) => resource.mode === "managed");
+  }
+}

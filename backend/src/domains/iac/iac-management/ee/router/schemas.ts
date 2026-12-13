@@ -1,0 +1,177 @@
+import { z } from "zod";
+
+import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
+import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
+import { IacStateVersion } from "../models/iac-state-version";
+import { IacVariableCategory } from "../models/iac-variable";
+import { IacVcsConnection, IacVcsProvider } from "../models/iac-vcs-connection";
+import { IacEngine, IacWorkspace } from "../models/iac-workspace";
+import { TIacVariableView } from "../services/variable/service";
+
+export const IacWorkspaceSchema = z.object({
+  projectId: z.string(),
+  engine: z.nativeEnum(IacEngine),
+  engineVersion: z.string(),
+  customImage: z.string().nullable(),
+  customCommand: z.string().nullable(),
+  workingDirectory: z.string(),
+  autoApply: z.boolean(),
+  gatewayId: z.string().nullable(),
+  gatewayPoolId: z.string().nullable(),
+  currentStateVersionId: z.string().nullable(),
+  lock: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("run"), runId: z.string(), lockedAt: z.date() }),
+      z.object({ kind: z.literal("user"), userId: z.string(), reason: z.string(), lockedAt: z.date() })
+    ])
+    .nullable()
+});
+
+export const serializeWorkspace = (workspace: IacWorkspace): z.infer<typeof IacWorkspaceSchema> => {
+  const record = workspace.toJSON();
+  const { lock } = workspace;
+  let lockView: z.infer<typeof IacWorkspaceSchema>["lock"] = null;
+  if (lock?.kind === "run") lockView = { kind: "run", runId: lock.runId, lockedAt: lock.lockedAt };
+  if (lock?.kind === "user") {
+    lockView = { kind: "user", userId: lock.userId, reason: lock.reason, lockedAt: lock.lockedAt };
+  }
+  return {
+    projectId: record.projectId,
+    engine: record.engine,
+    engineVersion: record.engineVersion,
+    customImage: record.customImage,
+    customCommand: record.customCommand,
+    workingDirectory: record.workingDirectory,
+    autoApply: record.autoApply,
+    gatewayId: record.gatewayId,
+    gatewayPoolId: record.gatewayPoolId,
+    currentStateVersionId: record.currentStateVersionId,
+    lock: lockView
+  };
+};
+
+export const IacVariableSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  key: z.string(),
+  category: z.nativeEnum(IacVariableCategory),
+  // Null for a sensitive variable, whose value is never returned.
+  value: z.string().nullable(),
+  isSensitive: z.boolean(),
+  isHcl: z.boolean(),
+  description: z.string(),
+  updatedAt: z.date()
+});
+
+export const serializeVariable = ({ variable, value }: TIacVariableView): z.infer<typeof IacVariableSchema> => {
+  const { encryptedValue: _encryptedValue, ...record } = variable.toJSON();
+  return { ...record, value };
+};
+
+export const IacRunSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  status: z.nativeEnum(IacRunStatus),
+  kind: z.nativeEnum(IacRunKind),
+  trigger: z.nativeEnum(IacRunTrigger),
+  message: z.string(),
+  branch: z.string(),
+  commitSha: z.string(),
+  pullRequestNumber: z.number().nullable(),
+  createdByUserId: z.string().nullable(),
+  confirmedByUserId: z.string().nullable(),
+  autoApply: z.boolean(),
+  engine: z.nativeEnum(IacEngine),
+  engineVersion: z.string(),
+  workingDirectory: z.string(),
+  resourcesToAdd: z.number().nullable(),
+  resourcesToChange: z.number().nullable(),
+  resourcesToDestroy: z.number().nullable(),
+  errorMessage: z.string().nullable(),
+  startedAt: z.date().nullable(),
+  finishedAt: z.date().nullable(),
+  createdAt: z.date()
+});
+
+export const serializeRun = (run: IacRun): z.infer<typeof IacRunSchema> => {
+  const { customImage: _image, customCommand: _command, baseStateVersionId: _base, ...record } = run.toJSON();
+  return record;
+};
+
+export const IacRunJobSchema = z.object({
+  id: z.string(),
+  type: z.nativeEnum(IacRunJobType),
+  status: z.nativeEnum(IacRunJobStatus),
+  gatewayId: z.string().nullable(),
+  claimedAt: z.date().nullable(),
+  cancelRequestedAt: z.date().nullable(),
+  finishedAt: z.date().nullable(),
+  exitCode: z.number().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.date()
+});
+
+export const serializeRunJob = (job: IacRunJob): z.infer<typeof IacRunJobSchema> => {
+  const record = job.toJSON();
+  return {
+    id: record.id,
+    type: record.type,
+    status: record.status,
+    gatewayId: record.gatewayId,
+    claimedAt: record.claimedAt,
+    cancelRequestedAt: record.cancelRequestedAt,
+    finishedAt: record.finishedAt,
+    exitCode: record.exitCode,
+    errorMessage: record.errorMessage,
+    createdAt: record.createdAt
+  };
+};
+
+export const IacStateVersionSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  version: z.number(),
+  runId: z.string().nullable(),
+  createdByUserId: z.string().nullable(),
+  checksum: z.string(),
+  lineage: z.string(),
+  resourceCount: z.number(),
+  sizeBytes: z.number(),
+  createdAt: z.date()
+});
+
+export const serializeStateVersion = (version: IacStateVersion): z.infer<typeof IacStateVersionSchema> =>
+  version.toJSON();
+
+export const IacStateSummarySchema = z.object({
+  version: IacStateVersionSchema,
+  resources: z
+    .object({
+      address: z.string(),
+      type: z.string(),
+      name: z.string(),
+      provider: z.string(),
+      module: z.string(),
+      attributes: z.record(z.string())
+    })
+    .array(),
+  outputs: z.object({ name: z.string(), type: z.string(), value: z.string(), sensitive: z.boolean() }).array()
+});
+
+export const IacVcsConnectionSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  provider: z.nativeEnum(IacVcsProvider),
+  appConnectionId: z.string(),
+  repository: z.string(),
+  branch: z.string(),
+  triggerPaths: z.string().array(),
+  speculativePlansEnabled: z.boolean(),
+  postPlanComments: z.boolean(),
+  isWebhookRegistered: z.boolean()
+});
+
+export const serializeVcsConnection = (connection: IacVcsConnection): z.infer<typeof IacVcsConnectionSchema> => {
+  const { encryptedWebhookSecret: _secret, webhookId, ...record } = connection.toJSON();
+  return { ...record, isWebhookRegistered: Boolean(webhookId) };
+};
