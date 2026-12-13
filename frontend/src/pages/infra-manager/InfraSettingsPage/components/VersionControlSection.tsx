@@ -63,16 +63,34 @@ const loadErrorText = (error: unknown) =>
     ? "Couldn't load the list from GitHub. Check that the GitHub App is still installed."
     : undefined;
 
-export const VersionControlSection = () => {
+type Props = {
+  // The connection the GitHub authorization flow just created, selected when the page reopens.
+  createdConnection: { id: string; name: string } | null;
+};
+
+export const VersionControlSection = ({ createdConnection }: Props) => {
   const { projectId } = useProject();
   const { settings } = useInfraWorkspace(projectId);
+  const saved = settings.vcs ?? EMPTY;
+  const isPreselected = Boolean(createdConnection && createdConnection.id !== saved.connectionId);
   const {
     control,
     handleSubmit,
     setValue,
     reset,
     formState: { isDirty }
-  } = useForm<TInfraVcsSettings>({ defaultValues: settings.vcs ?? EMPTY });
+  } = useForm<TInfraVcsSettings>({
+    defaultValues:
+      isPreselected && createdConnection
+        ? {
+            ...saved,
+            connectionId: createdConnection.id,
+            connectionName: createdConnection.name,
+            repository: "",
+            branch: ""
+          }
+        : saved
+  });
   const triggerMode = useWatch({ control, name: "triggerMode" });
   const connectionId = useWatch({ control, name: "connectionId" });
   const connectionName = useWatch({ control, name: "connectionName" });
@@ -309,7 +327,7 @@ export const VersionControlSection = () => {
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-end">
-          <Button type="submit" variant="project" isDisabled={!isDirty}>
+          <Button type="submit" variant="project" isDisabled={!isDirty && !isPreselected}>
             {settings.vcs ? "Save" : "Connect Repository"}
           </Button>
         </CardFooter>

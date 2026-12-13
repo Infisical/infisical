@@ -1,3 +1,4 @@
+import { useSearch } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -13,6 +14,10 @@ import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
   const { projectId } = useProject();
+  const { connectionId, connectionName } = useSearch({
+    from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
+  });
+  const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
   const { isPending, settingsLoadError: loadError } = useInfraWorkspace(projectId);
   // The forms read their initial values once, so they mount only after the settings have loaded.
   const formKey = `${projectId}-${isPending}`;
@@ -26,7 +31,7 @@ export const InfraSettingsPage = () => {
         title="Settings"
         description="How this project runs and where its configuration comes from."
       />
-      <Tabs defaultValue="execution">
+      <Tabs defaultValue={createdConnection ? "version-control" : "execution"}>
         <TabsList>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
@@ -40,7 +45,7 @@ export const InfraSettingsPage = () => {
           {loadError ? (
             <InfraLoadError message={loadError} />
           ) : (
-            <VersionControlSection key={formKey} />
+            <VersionControlSection key={formKey} createdConnection={createdConnection} />
           )}
         </TabsContent>
         <TabsContent value="general">

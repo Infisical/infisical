@@ -9,6 +9,13 @@ export const Route = createFileRoute(
 )({
   staticData: { readiness: "full" },
   component: InfraSettingsPage,
-  validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("tab-execution") })),
+  validateSearch: zodValidator(
+    z.object({
+      selectedTab: z.string().optional(),
+      // Set when the GitHub authorization flow returns with the connection it just created.
+      connectionId: z.string().optional(),
+      connectionName: z.string().optional()
+    })
+  ),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

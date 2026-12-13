@@ -6,6 +6,7 @@ import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
+import { useSearch } from "@tanstack/react-router";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
@@ -50,7 +51,22 @@ const VersionControlSettingsForm = () => {
   const { useWorkspace, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
   const { settings } = useWorkspace(projectId);
   const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
-  const [draft, setDraft] = useState(initial);
+  const created = useSearch({
+    from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+  });
+  // Returning from the GitHub authorization flow selects the connection it just created.
+  const [draft, setDraft] = useState(
+    created.connectionId && created.connectionId !== initial.connectionId
+      ? {
+          ...initial,
+          connected: true,
+          connectionId: created.connectionId,
+          connectionName: created.connectionName ?? "",
+          repository: "",
+          branch: ""
+        }
+      : initial
+  );
   const [submitted, setSubmitted] = useState(false);
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
   const repositories = useRepositories(draft.connected ? draft.connectionId : "");
