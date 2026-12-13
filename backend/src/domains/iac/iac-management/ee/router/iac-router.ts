@@ -248,10 +248,11 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       operationId: "listIacRuns",
       params: ProjectParams,
       querystring: Pagination.extend({
-        status: z
-          .union([z.nativeEnum(IacRunStatus), z.nativeEnum(IacRunStatus).array().max(16)])
-          .optional()
-          .transform((value) => (value === undefined || Array.isArray(value) ? value : [value]))
+        // A single ?status=x arrives as a string.
+        status: z.preprocess(
+          (value) => (value === undefined || Array.isArray(value) ? value : [value]),
+          z.nativeEnum(IacRunStatus).array().max(16).optional()
+        )
       }),
       response: { 200: z.object({ runs: IacRunSchema.array(), totalCount: z.number() }) }
     },

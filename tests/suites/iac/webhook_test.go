@@ -1,0 +1,135 @@
+package iac_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/Infisical/infisical/tests/fakes/github"
+	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+func TestIacGitHubWebhook(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should queue a run for a signed push to the tracked branch", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+
+		// Action
+		res := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.RunId, "the push queued no run")
+		plan := ws.claim(t)
+		require.Equal(t, *res.JSON200.RunId, plan.runID)
+		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, source.StatusCode(), "downloading the source: %s", apierr.Body(source.Body))
+		require.Equal(t, 1, ws.gh.Received(t, "GET", "/repos/"+ws.repo+"/tarball/"+ws.head),
+			"the source was not fetched at the pushed commit")
+	})
+
+	t.Run("should refuse a push whose signature does not match", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		payload := ws.pushPayload(ws.head)
+
+		// Action
+		wrongKey := ws.deliver(t, "push", sign("not-the-secret", []byte(`{}`)), payload)
+		unsigned := ws.deliver(t, "push", "sha256=", payload)
+
+		// Assert
+		require.Equal(t, http.StatusUnauthorized, wrongKey.StatusCode())
+		require.Equal(t, http.StatusUnauthorized, unsigned.StatusCode())
+		require.Zero(t, ws.runCount(t), "a run was queued for a webhook that was refused")
+	})
+
+	t.Run("should queue nothing for a push that is no longer the head of the branch", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+
+		// Action
+		res := ws.deliver(t, "push", "", ws.pushPayload(commitSHA(t)))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Nil(t, res.JSON200.RunId)
+		require.Zero(t, ws.runCount(t), "a run was queued for a superseded commit")
+	})
+
+	t.Run("should queue one run when GitHub delivers the same push twice", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		first := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+		require.NotNilf(t, first.JSON200, "the webhook returned %d: %s", first.StatusCode(), apierr.Body(first.Body))
+
+		// Action
+		second := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+
+		// Assert
+		require.NotNilf(t, second.JSON200, "the webhook returned %d: %s", second.StatusCode(), apierr.Body(second.Body))
+		require.Equal(t, 1, ws.runCount(t))
+	})
+
+	t.Run("should queue nothing for a pull request from a fork", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+
+		// Action
+		res := ws.deliver(t, "pull_request", "", ws.pullRequestPayload(7, commitSHA(t), "mallory/infra"))
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Nil(t, res.JSON200.RunId)
+		require.Zero(t, ws.runCount(t), "a fork's code was queued to run")
+	})
+
+	t.Run("should report a pull request's speculative plan on the commit and the pull request", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		sha := commitSHA(t)
+		res := ws.deliver(t, "pull_request", "", ws.pullRequestPayload(7, sha, ws.repo))
+		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.RunId, "the pull request queued no plan")
+		plan := ws.claim(t)
+
+		// Action
+		plan.uploadPlan(t)
+		plan.finish(t, 0)
+
+		// Assert
+		require.Equal(t, "planned-and-finished", ws.runStatus(t, uuid.MustParse(*res.JSON200.RunId)))
+		status := ws.gh.ExpectEvent[github.CommitStatusSet](t, func(e github.CommitStatusSet) bool {
+			return e.State == "success"
+		})
+		require.Equal(t, sha, status.SHA)
+		comment := ws.gh.ExpectEvent[github.CommentPosted](t, nil)
+		require.Equal(t, 7, comment.Number)
+		require.True(t, strings.Contains(comment.Body, "1 to add"), "the comment does not summarise the plan: %s", comment.Body)
+		require.NotContains(t, comment.Body, "hunter2")
+	})
+}

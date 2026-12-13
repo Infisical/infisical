@@ -17,11 +17,15 @@ import (
 type Account struct {
 	Login  string            `json:"login"`
 	Stores map[string]*Store `json:"stores"`
+	// Repositories by full name, such as acme/infra.
+	Repos map[string]*Repo `json:"repos,omitempty"`
 
 	// The user's profile and emails, read by GitHub login.
 	ID     int64   `json:"id,omitempty"`
 	Name   string  `json:"name,omitempty"`
 	Emails []Email `json:"emails,omitempty"`
+
+	lastHookID int64
 
 	mu     sync.Mutex
 	mux    *http.ServeMux
@@ -72,4 +76,42 @@ type Email struct {
 	Primary    bool    `json:"primary"`
 	Verified   bool    `json:"verified"`
 	Visibility *string `json:"visibility"`
+}
+
+// Repo is what Infisical reads from and writes to a repository beyond its secrets.
+type Repo struct {
+	// Branch name to the commit at its head.
+	Branches map[string]Commit `json:"branches,omitempty"`
+	// The files every commit's archive holds, by path.
+	Files    map[string]string `json:"files,omitempty"`
+	Hooks    []Hook            `json:"hooks,omitempty"`
+	Statuses []CommitStatus    `json:"statuses,omitempty"`
+	Comments []Comment         `json:"comments,omitempty"`
+}
+
+type Commit struct {
+	SHA     string `json:"sha"`
+	Message string `json:"message,omitempty"`
+}
+
+// Hook is a webhook a caller registered. Secret is what GitHub would sign deliveries with.
+type Hook struct {
+	ID     int64    `json:"id"`
+	URL    string   `json:"url"`
+	Secret string   `json:"secret"`
+	Events []string `json:"events"`
+}
+
+type CommitStatus struct {
+	SHA         string `json:"sha"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+	Context     string `json:"context"`
+	TargetURL   string `json:"targetUrl,omitempty"`
+}
+
+// Comment is a comment on an issue or pull request.
+type Comment struct {
+	Number int    `json:"number"`
+	Body   string `json:"body"`
 }
