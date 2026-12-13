@@ -30,34 +30,21 @@ import { useProject } from "@app/context";
 import {
   infraManagerActions,
   InfraVariableCategory,
-  InfraVariableSource,
   TInfraVariable
 } from "@app/hooks/api/infraManager";
 
-const schema = z
-  .object({
-    key: z
-      .string()
-      .trim()
-      .min(1, "Enter a key")
-      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Use letters, numbers and underscores only"),
-    category: z.nativeEnum(InfraVariableCategory),
-    source: z.nativeEnum(InfraVariableSource),
-    value: z.string(),
-    sensitive: z.boolean(),
-    hcl: z.boolean(),
-    description: z.string().trim().max(200),
-    projectName: z.string().trim(),
-    environment: z.string().trim(),
-    secretPath: z.string().trim(),
-    secretKey: z.string().trim()
-  })
-  .superRefine((data, ctx) => {
-    if (data.source !== InfraVariableSource.InfisicalSecret) return;
-    (["projectName", "environment", "secretPath", "secretKey"] as const).forEach((name) => {
-      if (!data[name]) ctx.addIssue({ code: "custom", path: [name], message: "Required" });
-    });
-  });
+const schema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "Enter a key")
+    .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Use letters, numbers and underscores only"),
+  category: z.nativeEnum(InfraVariableCategory),
+  value: z.string(),
+  sensitive: z.boolean(),
+  hcl: z.boolean(),
+  description: z.string().trim().max(200)
+});
 type TForm = z.infer<typeof schema>;
 
 const CATEGORY_LABELS: Record<InfraVariableCategory, string> = {
@@ -68,15 +55,10 @@ const CATEGORY_LABELS: Record<InfraVariableCategory, string> = {
 const formOf = (variable: TInfraVariable | null, category: InfraVariableCategory): TForm => ({
   key: variable?.key ?? "",
   category: variable?.category ?? category,
-  source: variable?.source ?? InfraVariableSource.Static,
   value: variable?.value ?? "",
   sensitive: variable?.sensitive ?? false,
   hcl: variable?.hcl ?? false,
-  description: variable?.description ?? "",
-  projectName: variable?.secretRef?.projectName ?? "",
-  environment: variable?.secretRef?.environment ?? "",
-  secretPath: variable?.secretRef?.secretPath ?? "/",
-  secretKey: variable?.secretRef?.secretKey ?? ""
+  description: variable?.description ?? ""
 });
 
 type Props = {
@@ -92,28 +74,17 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
     resolver: zodResolver(schema),
     defaultValues: formOf(variable, defaultCategory)
   });
-  const source = useWatch({ control, name: "source" });
   const category = useWatch({ control, name: "category" });
-  const isSecret = source === InfraVariableSource.InfisicalSecret;
 
   const onSubmit = (data: TForm) => {
     infraManagerActions.upsertVariable(projectId, {
       id: variable?.id,
       key: data.key,
       category: data.category,
-      source: data.source,
-      value: isSecret ? "" : data.value,
-      sensitive: isSecret || data.sensitive,
-      hcl: data.category === InfraVariableCategory.Terraform && !isSecret && data.hcl,
-      description: data.description,
-      secretRef: isSecret
-        ? {
-            projectName: data.projectName,
-            environment: data.environment,
-            secretPath: data.secretPath,
-            secretKey: data.secretKey
-          }
-        : undefined
+      value: data.value,
+      sensitive: data.sensitive,
+      hcl: data.category === InfraVariableCategory.Terraform && data.hcl,
+      description: data.description
     });
     createNotification({
       text: `Variable "${data.key}" ${variable ? "updated" : "added"}`,
@@ -121,32 +92,6 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
     });
     onOpenChange(false);
   };
-
-  const textField = (
-    name: "projectName" | "environment" | "secretPath" | "secretKey",
-    label: string,
-    placeholder: string
-  ) => (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field, fieldState }) => (
-        <Field>
-          <FieldLabel htmlFor={`infra-variable-${name}`}>{label}</FieldLabel>
-          <FieldContent>
-            <Input
-              {...field}
-              id={`infra-variable-${name}`}
-              placeholder={placeholder}
-              autoComplete="off"
-              isError={Boolean(fieldState.error)}
-            />
-            <FieldError>{fieldState.error?.message}</FieldError>
-          </FieldContent>
-        </Field>
-      )}
-    />
-  );
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
@@ -202,98 +147,57 @@ const VariableForm = ({ onOpenChange, variable, defaultCategory }: Omit<Props, "
         />
         <Controller
           control={control}
-          name="source"
+          name="value"
           render={({ field }) => (
             <Field>
-              <FieldLabel htmlFor="infra-variable-source">Value Source</FieldLabel>
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="infra-variable-source" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectItem
-                    value={InfraVariableSource.Static}
-                    description="A value stored with this project."
-                  >
-                    Static value
-                  </SelectItem>
-                  <SelectItem
-                    value={InfraVariableSource.InfisicalSecret}
-                    description="Read from Secrets Management at the start of each run."
-                  >
-                    Infisical secret
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <FieldLabel htmlFor="infra-variable-value">Value</FieldLabel>
+              <FieldContent>
+                <TextArea {...field} id="infra-variable-value" rows={3} spellCheck={false} />
+              </FieldContent>
             </Field>
           )}
         />
-        {isSecret ? (
-          <>
-            {textField("projectName", "Secrets Project", "backend-services")}
-            <div className="grid grid-cols-2 gap-4">
-              {textField("environment", "Environment", "prod")}
-              {textField("secretPath", "Secret Path", "/database")}
-            </div>
-            {textField("secretKey", "Secret Key", "DB_PASSWORD")}
-          </>
-        ) : (
-          <>
-            <Controller
-              control={control}
-              name="value"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="infra-variable-value">Value</FieldLabel>
-                  <FieldContent>
-                    <TextArea {...field} id="infra-variable-value" rows={3} spellCheck={false} />
-                  </FieldContent>
-                </Field>
-              )}
-            />
-            <Controller
-              control={control}
-              name="sensitive"
-              render={({ field }) => (
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <Label htmlFor="infra-variable-sensitive">Sensitive</Label>
-                    <FieldDescription>
-                      Hidden in the dashboard and redacted from run logs.
-                    </FieldDescription>
-                  </FieldContent>
-                  <Toggle
-                    id="infra-variable-sensitive"
-                    variant="project"
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </Field>
-              )}
-            />
-            {category === InfraVariableCategory.Terraform && (
-              <Controller
-                control={control}
-                name="hcl"
-                render={({ field }) => (
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <Label htmlFor="infra-variable-hcl">HCL</Label>
-                      <FieldDescription>
-                        Parse the value as HCL, for numbers, lists and maps.
-                      </FieldDescription>
-                    </FieldContent>
-                    <Toggle
-                      id="infra-variable-hcl"
-                      variant="project"
-                      checked={field.value}
-                      onCheckedChange={field.onChange}
-                    />
-                  </Field>
-                )}
+        <Controller
+          control={control}
+          name="sensitive"
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <Label htmlFor="infra-variable-sensitive">Sensitive</Label>
+                <FieldDescription>
+                  Hidden in the dashboard and redacted from run logs.
+                </FieldDescription>
+              </FieldContent>
+              <Toggle
+                id="infra-variable-sensitive"
+                variant="project"
+                checked={field.value}
+                onCheckedChange={field.onChange}
               />
+            </Field>
+          )}
+        />
+        {category === InfraVariableCategory.Terraform && (
+          <Controller
+            control={control}
+            name="hcl"
+            render={({ field }) => (
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <Label htmlFor="infra-variable-hcl">HCL</Label>
+                  <FieldDescription>
+                    Parse the value as HCL, for numbers, lists and maps.
+                  </FieldDescription>
+                </FieldContent>
+                <Toggle
+                  id="infra-variable-hcl"
+                  variant="project"
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </Field>
             )}
-          </>
+          />
         )}
         <Controller
           control={control}

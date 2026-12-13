@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  KeyRoundIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  PlusIcon,
-  TrashIcon,
-  VariableIcon
-} from "lucide-react";
+import { MoreHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, VariableIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
@@ -49,7 +42,6 @@ import {
   INFRA_CREDENTIAL_PROVIDER_DISPLAY,
   infraManagerActions,
   InfraVariableCategory,
-  InfraVariableSource,
   TInfraDynamicCredential,
   TInfraVariable,
   useInfraWorkspace
@@ -65,17 +57,6 @@ const CATEGORY_TABS: Record<InfraVariableCategory, string> = {
 };
 
 const VariableValue = ({ variable }: { variable: TInfraVariable }) => {
-  if (variable.source === InfraVariableSource.InfisicalSecret && variable.secretRef) {
-    const { projectName, environment, secretPath, secretKey } = variable.secretRef;
-    return (
-      <span className="flex items-center gap-2 text-sm">
-        <KeyRoundIcon className="size-3.5 shrink-0 text-muted" />
-        <span className="truncate font-mono text-xs">
-          {projectName} / {environment} {secretPath.replace(/\/$/, "")}/{secretKey}
-        </span>
-      </span>
-    );
-  }
   return (
     <span className="block max-w-96 truncate font-mono text-xs">
       {variable.sensitive
@@ -236,8 +217,7 @@ export const InfraVariablesPage = () => {
           <CardTitle>Variables</CardTitle>
           <CardDescription>
             Terraform variables set inputs your configuration declares. Environment variables are
-            set in the shell that runs each plan and apply. Either can read from an Infisical
-            secret.
+            set in the shell that runs each plan and apply.
           </CardDescription>
           <CardAction>
             <Button variant="project" onClick={() => setVariableSheet({ variable: null })}>
@@ -278,7 +258,6 @@ export const InfraVariablesPage = () => {
               <TableRow>
                 <TableHead className="w-1/4">Key</TableHead>
                 <TableHead className="w-2/5">Value</TableHead>
-                <TableHead>Source</TableHead>
                 <TableHead>Updated</TableHead>
                 <TableHead variant="action" />
               </TableRow>
@@ -300,19 +279,6 @@ export const InfraVariablesPage = () => {
                   </TableCell>
                   <TableCell>
                     <VariableValue variable={variable} />
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        variable.source === InfraVariableSource.InfisicalSecret
-                          ? "project"
-                          : "neutral"
-                      }
-                    >
-                      {variable.source === InfraVariableSource.InfisicalSecret
-                        ? "Infisical secret"
-                        : "Static"}
-                    </Badge>
                   </TableCell>
                   <TableCell className="text-sm text-muted">
                     {formatInfraRelativeTime(variable.updatedAt)}

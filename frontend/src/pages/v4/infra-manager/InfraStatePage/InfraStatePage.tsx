@@ -184,12 +184,11 @@ export const InfraStatePage = () => {
 
   const versionColumns: DataTableColumn<TInfraStateVersion>[] = [
     {
-      id: "serial",
-      header: "Serial",
+      id: "created",
+      header: "Created",
       primary: true,
-      mono: true,
       width: 160,
-      text: (version) => `#${version.serial}`,
+      text: (version) => formatInfraRelativeTime(version.createdAt),
       badges: versionBadges(current?.id)
     },
     { id: "by", header: "Created by", grow: true, text: (version) => version.createdBy },
@@ -205,13 +204,7 @@ export const InfraStatePage = () => {
       width: 120,
       text: (version) => formatInfraBytes(version.sizeBytes)
     },
-    { id: "engine", header: "Engine", width: 200, text: (version) => version.engineLabel },
-    {
-      id: "created",
-      header: "Created",
-      width: 120,
-      text: (version) => formatInfraRelativeTime(version.createdAt)
-    }
+    { id: "engine", header: "Engine", width: 200, text: (version) => version.engineLabel }
   ];
 
   return (
@@ -259,9 +252,9 @@ export const InfraStatePage = () => {
         )}
         <StatGroup>
           <StatCard
-            label="Serial"
-            value={current ? `#${current.serial}` : <EmptyValue />}
-            note={current ? `Updated ${formatInfraRelativeTime(current.createdAt)}` : undefined}
+            label="Last updated"
+            value={current ? formatInfraRelativeTime(current.createdAt) : <EmptyValue />}
+            note={current ? `By ${current.createdBy}` : undefined}
           />
           <StatCard label="Resources" value={resources.length} />
           <StatCard
@@ -369,7 +362,7 @@ export const InfraStatePage = () => {
             rows={stateVersions}
             columns={versionColumns}
             getRowId={(version) => version.id}
-            rowLabel={(version) => `Serial ${version.serial}`}
+            rowLabel={(version) => `Version from ${formatInfraRelativeTime(version.createdAt)}`}
             stackBelow={720}
             rowActions={{
               inline: [
@@ -431,7 +424,7 @@ export const InfraStatePage = () => {
       >
         <AlertDialogContent tone="danger">
           <AlertDialogHeader>
-            <AlertDialogTitle>{`Roll back to serial #${rollingBack?.serial ?? ""}?`}</AlertDialogTitle>
+            <AlertDialogTitle>{`Roll back to the version from ${rollingBack ? formatInfraRelativeTime(rollingBack.createdAt) : ""}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               This stores a copy of that version as the new current state. Your cloud resources
               don&apos;t change until the next run.
@@ -444,7 +437,9 @@ export const InfraStatePage = () => {
               onClick={() => {
                 if (!rollingBack) return;
                 actions.rollbackState(projectId, rollingBack.id, actor);
-                saved(`Rolled back to serial #${rollingBack.serial}`);
+                saved(
+                  `Rolled back to the version from ${formatInfraRelativeTime(rollingBack.createdAt)}`
+                );
                 setRollingBack(undefined);
               }}
             >

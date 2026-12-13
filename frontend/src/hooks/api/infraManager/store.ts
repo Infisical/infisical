@@ -27,7 +27,7 @@ import {
 // Infrastructure Management has no backend yet: this module stands in for it with browser-local data.
 // Replace it with React Query hooks over the real API when one exists.
 
-const STORAGE_KEY = "infisical.infra-management.workspaces.v2";
+const STORAGE_KEY = "infisical.infra-management.workspaces.v3";
 const PHASE_MS = 2500;
 
 type Workspaces = Record<string, TInfraWorkspace>;
@@ -127,7 +127,6 @@ const finishApply = (projectId: string, runId: string) =>
     const run = workspace.runs.find((r) => r.id === runId);
     if (!run || run.status !== InfraRunStatus.Applying) return workspace;
     const resources = applyChangesToResources(workspace.resources, run.resourceChanges);
-    const serial = (workspace.stateVersions[0]?.serial ?? 0) + 1;
     return {
       ...workspace,
       resources,
@@ -145,7 +144,6 @@ const finishApply = (projectId: string, runId: string) =>
       stateVersions: [
         {
           id: id("sv"),
-          serial,
           createdAt: new Date().toISOString(),
           createdBy: run.createdBy,
           runId,
@@ -251,7 +249,6 @@ export const infraManagerActions = {
           {
             ...target,
             id: id("sv"),
-            serial: (workspace.stateVersions[0]?.serial ?? 0) + 1,
             createdAt: new Date().toISOString(),
             createdBy,
             runId: undefined

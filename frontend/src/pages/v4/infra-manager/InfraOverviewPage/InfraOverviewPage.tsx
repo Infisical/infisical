@@ -15,7 +15,6 @@ import { PageTitle } from "@app/components/PageTitle";
 import {
   formatInfraRelativeTime,
   getInfraEngineLabel,
-  INFRA_RUN_STATUS_DISPLAY,
   INFRA_TRIGGER_MODE_DISPLAY,
   INFRA_VCS_PROVIDER_LABELS,
   InfraRunStatus,
@@ -35,10 +34,10 @@ export const InfraOverviewPage = () => {
   const workspace = useV4Adapter("infraManager").useWorkspace(projectId);
   const go = useGo();
   const [starting, setStarting] = useState(false);
-  const { runs, stateVersions, resources, variables, credentials, settings } = workspace;
-  const latestRun = runs[0];
-  const latestState = stateVersions[0];
-  const awaiting = runs.find((run) => run.status === InfraRunStatus.NeedsConfirmation);
+  const { runs, resources, variables, credentials, settings } = workspace;
+  const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
+  const lastApplied = applied[0];
+  const awaiting = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const { vcs, stateBackend } = settings;
 
   return (
@@ -49,25 +48,30 @@ export const InfraOverviewPage = () => {
           title="Overview"
           description="The current state of this project's infrastructure and its most recent runs."
           actions={
-            <Button variant="accent" icon="plus" onClick={() => setStarting(true)}>
+            <Button
+              variant={awaiting.length ? "outline" : "accent"}
+              icon="plus"
+              onClick={() => setStarting(true)}
+            >
               Start run
             </Button>
           }
         />
-        {awaiting && (
-          <Alert
-            tone="warn"
-            title="A plan is waiting for confirmation"
-            actions={
-              <Button variant="outline" size="sm" asChild>
-                <Link {...go.link(infraHref(orgId, projectId, `/runs/${awaiting.id}`))}>
+        {awaiting.length > 0 && (
+          <Card
+            title="Awaiting confirmation"
+            description="Review the plan, then confirm to apply it or discard it."
+            flush
+            action={
+              <Button variant="accent" size="sm" asChild>
+                <Link {...go.link(infraHref(orgId, projectId, `/runs/${awaiting[0].id}`))}>
                   Review plan
                 </Link>
               </Button>
             }
           >
-            {awaiting.message}
-          </Alert>
+            <RunsTable orgId={orgId} projectId={projectId} runs={awaiting} />
+          </Card>
         )}
         {settings.lock && (
           <Alert tone="info" title={`State locked by ${settings.lock.lockedBy}`}>
@@ -82,17 +86,20 @@ export const InfraOverviewPage = () => {
             link={go.link(infraHref(orgId, projectId, "/state"))}
           />
           <StatCard
-            label="State serial"
-            value={latestState ? `#${latestState.serial}` : <EmptyValue />}
-            note={
-              latestState ? `Updated ${formatInfraRelativeTime(latestState.createdAt)}` : undefined
-            }
+            label="Last applied"
+            value={lastApplied ? formatInfraRelativeTime(lastApplied.createdAt) : <EmptyValue />}
+            note={lastApplied?.message}
             icon="history"
+            link={
+              lastApplied
+                ? go.link(infraHref(orgId, projectId, `/runs/${lastApplied.id}`))
+                : undefined
+            }
           />
           <StatCard
-            label="Latest run"
-            value={latestRun ? INFRA_RUN_STATUS_DISPLAY[latestRun.status].label : <EmptyValue />}
-            note={latestRun ? formatInfraRelativeTime(latestRun.createdAt) : undefined}
+            label="Runs"
+            value={runs.length}
+            note={`${applied.length} applied`}
             icon="list-checks"
             link={go.link(infraHref(orgId, projectId, "/runs"))}
           />

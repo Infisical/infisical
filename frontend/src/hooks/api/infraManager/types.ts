@@ -68,7 +68,6 @@ export type TInfraRun = {
 
 export type TInfraStateVersion = {
   id: string;
-  serial: number;
   createdAt: string;
   createdBy: string;
   runId?: string;
@@ -99,26 +98,14 @@ export enum InfraVariableCategory {
   Environment = "env"
 }
 
-export enum InfraVariableSource {
-  Static = "static",
-  InfisicalSecret = "infisical-secret"
-}
-
 export type TInfraVariable = {
   id: string;
   key: string;
   category: InfraVariableCategory;
-  source: InfraVariableSource;
   value: string;
   sensitive: boolean;
   hcl: boolean;
   description: string;
-  secretRef?: {
-    projectName: string;
-    environment: string;
-    secretPath: string;
-    secretKey: string;
-  };
   updatedAt: string;
 };
 

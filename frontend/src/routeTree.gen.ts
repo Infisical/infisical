@@ -232,6 +232,7 @@ import { Route as v4InfraManagerInfraVariablesPageRouteImport } from './pages/v4
 import { Route as v4InfraManagerInfraStatePageRouteImport } from './pages/v4/infra-manager/InfraStatePage/route'
 import { Route as v4InfraManagerInfraSettingsPageRouteImport } from './pages/v4/infra-manager/InfraSettingsPage/route'
 import { Route as v4InfraManagerInfraOverviewPageRouteImport } from './pages/v4/infra-manager/InfraOverviewPage/route'
+import { Route as v4ProjectAccessControlPageInfraManagementRouteImport } from './pages/v4/project/AccessControlPage/infra-management/route'
 import { Route as v4AgentVaultAgentVaultVariablesPageRouteImport } from './pages/v4/agent-vault/AgentVaultVariablesPage/route'
 import { Route as v4AgentVaultAgentVaultSkillsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSkillsPage/route'
 import { Route as v4AgentVaultAgentVaultSettingsPageRouteImport } from './pages/v4/agent-vault/AgentVaultSettingsPage/route'
@@ -286,6 +287,9 @@ import { Route as v4ProjectMemberDetailsByIDPageKmsRouteImport } from './pages/v
 import { Route as v4ProjectIdentityDetailsByIDPageKmsRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/kms/route'
 import { Route as v4ProjectGroupDetailsByIDPageKmsRouteImport } from './pages/v4/project/GroupDetailsByIDPage/kms/route'
 import { Route as v4InfraManagerInfraRunDetailPageRouteImport } from './pages/v4/infra-manager/InfraRunDetailPage/route'
+import { Route as v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/infra-management/route'
+import { Route as v4ProjectMemberDetailsByIDPageInfraManagementRouteImport } from './pages/v4/project/MemberDetailsByIDPage/infra-management/route'
+import { Route as v4ProjectGroupDetailsByIDPageInfraManagementRouteImport } from './pages/v4/project/GroupDetailsByIDPage/infra-management/route'
 import { Route as v4ProjectRoleDetailsBySlugPageAgentVaultRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/agent-vault/route'
 import { Route as v4ProjectMemberDetailsByIDPageAgentVaultRouteImport } from './pages/v4/project/MemberDetailsByIDPage/agent-vault/route'
 import { Route as v4ProjectIdentityDetailsByIDPageAgentVaultRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/agent-vault/route'
@@ -2289,6 +2293,13 @@ const v4InfraManagerInfraOverviewPageRouteRoute =
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
+const v4ProjectAccessControlPageInfraManagementRouteRoute =
+  v4ProjectAccessControlPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/access-management',
+    path: '/infra-management/$projectId/access-management',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4AgentVaultAgentVaultVariablesPageRouteRoute =
   v4AgentVaultAgentVaultVariablesPageRouteImport.update({
     id: '/agent-vault/$projectId/variables',
@@ -2855,6 +2866,27 @@ const v4InfraManagerInfraRunDetailPageRouteRoute =
   v4InfraManagerInfraRunDetailPageRouteImport.update({
     id: '/infra-management/$projectId/runs/$runId',
     path: '/infra-management/$projectId/runs/$runId',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute =
+  v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/roles/$roleSlug',
+    path: '/infra-management/$projectId/roles/$roleSlug',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute =
+  v4ProjectMemberDetailsByIDPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/members/$membershipId',
+    path: '/infra-management/$projectId/members/$membershipId',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute =
+  v4ProjectGroupDetailsByIDPageInfraManagementRouteImport.update({
+    id: '/infra-management/$projectId/groups/$groupId',
+    path: '/infra-management/$projectId/groups/$groupId',
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
@@ -6169,6 +6201,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4AgentVaultAgentVaultVariablesPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+      path: '/infra-management/$projectId/access-management'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
+      preLoaderRoute: typeof v4ProjectAccessControlPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': {
       id: '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
       path: '/infra-management/$projectId/overview'
@@ -6608,6 +6647,27 @@ declare module '@tanstack/react-router' {
       path: '/agent-vault/$projectId/roles/$roleSlug'
       fullPath: '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
       preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+      path: '/infra-management/$projectId/groups/$groupId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+      preLoaderRoute: typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+      path: '/infra-management/$projectId/members/$membershipId'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+      preLoaderRoute: typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': {
+      id: '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+      path: '/infra-management/$projectId/roles/$roleSlug'
+      fullPath: '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
+      preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
     '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': {
@@ -8468,6 +8528,7 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4AgentVaultAgentVaultSettingsPageRouteRoute: typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   v4AgentVaultAgentVaultSkillsPageRouteRoute: typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   v4AgentVaultAgentVaultVariablesPageRouteRoute: typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  v4ProjectAccessControlPageInfraManagementRouteRoute: typeof v4ProjectAccessControlPageInfraManagementRouteRoute
   v4InfraManagerInfraOverviewPageRouteRoute: typeof v4InfraManagerInfraOverviewPageRouteRoute
   v4InfraManagerInfraSettingsPageRouteRoute: typeof v4InfraManagerInfraSettingsPageRouteRoute
   v4InfraManagerInfraStatePageRouteRoute: typeof v4InfraManagerInfraStatePageRouteRoute
@@ -8493,6 +8554,9 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute: typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute: typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute: typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute: typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute: typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute: typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
   v4InfraManagerInfraRunDetailPageRouteRoute: typeof v4InfraManagerInfraRunDetailPageRouteRoute
   v4ProjectGroupDetailsByIDPageKmsRouteRoute: typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   v4ProjectIdentityDetailsByIDPageKmsRouteRoute: typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
@@ -8560,6 +8624,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4AgentVaultAgentVaultSkillsPageRouteRoute,
     v4AgentVaultAgentVaultVariablesPageRouteRoute:
       v4AgentVaultAgentVaultVariablesPageRouteRoute,
+    v4ProjectAccessControlPageInfraManagementRouteRoute:
+      v4ProjectAccessControlPageInfraManagementRouteRoute,
     v4InfraManagerInfraOverviewPageRouteRoute:
       v4InfraManagerInfraOverviewPageRouteRoute,
     v4InfraManagerInfraSettingsPageRouteRoute:
@@ -8604,6 +8670,12 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute,
     v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute:
       v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute,
+    v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute:
+      v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute,
+    v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute:
+      v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute,
+    v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute:
+      v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute,
     v4InfraManagerInfraRunDetailPageRouteRoute:
       v4InfraManagerInfraRunDetailPageRouteRoute,
     v4ProjectGroupDetailsByIDPageKmsRouteRoute:
@@ -10631,6 +10703,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
@@ -10691,6 +10764,9 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
@@ -11139,6 +11215,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
@@ -11199,6 +11276,9 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
@@ -11645,6 +11725,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings': typeof v4AgentVaultAgentVaultSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills': typeof v4AgentVaultAgentVaultSkillsPageRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables': typeof v4AgentVaultAgentVaultVariablesPageRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management': typeof v4ProjectAccessControlPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/overview': typeof v4InfraManagerInfraOverviewPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/settings': typeof v4InfraManagerInfraSettingsPageRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/state': typeof v4InfraManagerInfraStatePageRouteRoute
@@ -11708,6 +11789,9 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageAgentVaultRouteRoute
   '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageAgentVaultRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageInfraManagementRouteRoute
+  '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageInfraManagementRouteRoute
   '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId': typeof v4InfraManagerInfraRunDetailPageRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
@@ -12174,6 +12258,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
@@ -12234,6 +12319,9 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
@@ -12681,6 +12769,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
@@ -12741,6 +12830,9 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
@@ -13185,6 +13277,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/settings'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/skills'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/variables'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/access-management'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/overview'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/settings'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/state'
@@ -13248,6 +13341,9 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId'
+    | '/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
@@ -14171,6 +14267,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/settings",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/skills",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/variables",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/access-management",
         "/v4/organizations/$orgId/projects/infra-management/$projectId/overview",
         "/v4/organizations/$orgId/projects/infra-management/$projectId/settings",
         "/v4/organizations/$orgId/projects/infra-management/$projectId/state",
@@ -14196,6 +14293,9 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/identities/$identityId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/members/$membershipId",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId",
+        "/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug",
         "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
         "/v4/organizations/$orgId/projects/kms/$projectId/groups/$groupId",
         "/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId",
@@ -14817,6 +14917,10 @@ export const routeTree = rootRoute
       "filePath": "v4/agent-vault/AgentVaultVariablesPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/access-management": {
+      "filePath": "v4/project/AccessControlPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/infra-management/$projectId/overview": {
       "filePath": "v4/infra-manager/InfraOverviewPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
@@ -15127,6 +15231,18 @@ export const routeTree = rootRoute
     },
     "/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug": {
       "filePath": "v4/project/RoleDetailsBySlugPage/agent-vault/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/groups/$groupId": {
+      "filePath": "v4/project/GroupDetailsByIDPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/members/$membershipId": {
+      "filePath": "v4/project/MemberDetailsByIDPage/infra-management/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/infra-management/$projectId/roles/$roleSlug": {
+      "filePath": "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/infra-management/$projectId/runs/$runId": {

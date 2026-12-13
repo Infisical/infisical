@@ -31,7 +31,6 @@ import {
   formatInfraRelativeTime,
   INFRA_CREDENTIAL_PROVIDER_DISPLAY,
   InfraVariableCategory,
-  InfraVariableSource,
   type TInfraDynamicCredential,
   type TInfraVariable
 } from "@app/hooks/api/infraManager";
@@ -49,13 +48,8 @@ type Deleting =
   | { kind: "variable"; item: TInfraVariable }
   | { kind: "credential"; item: TInfraDynamicCredential };
 
-const variableValue = (variable: TInfraVariable) => {
-  if (variable.source === InfraVariableSource.InfisicalSecret && variable.secretRef) {
-    const { projectName, environment, secretPath, secretKey } = variable.secretRef;
-    return `${projectName} / ${environment} ${secretPath.replace(/\/$/, "")}/${secretKey}`;
-  }
-  return variable.sensitive ? "••••••••••••" : variable.value;
-};
+const variableValue = (variable: TInfraVariable) =>
+  variable.sensitive ? "••••••••••••" : variable.value;
 
 const variableBadges = (variable: TInfraVariable) => (
   <>
@@ -101,21 +95,11 @@ export const InfraVariablesPage = () => {
       header: "Value",
       grow: true,
       minWidth: 280,
-      render: (variable) =>
-        variable.source === InfraVariableSource.InfisicalSecret ? (
-          <Inline gap={8}>
-            <Badge tone="accent" icon="link">
-              Infisical secret
-            </Badge>
-            <Meta mono truncate>
-              {variableValue(variable)}
-            </Meta>
-          </Inline>
-        ) : (
-          <Meta mono truncate>
-            {variableValue(variable)}
-          </Meta>
-        )
+      render: (variable) => (
+        <Meta mono truncate>
+          {variableValue(variable)}
+        </Meta>
+      )
     },
     {
       id: "updated",
@@ -262,7 +246,7 @@ export const InfraVariablesPage = () => {
               <EmptyState
                 icon="braces"
                 title="No variables yet"
-                description="Add Terraform or environment variables, or link a secret from Secret Manager."
+                description="Add the Terraform and environment variables your runs need."
                 actions={
                   <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
                     Add variable
