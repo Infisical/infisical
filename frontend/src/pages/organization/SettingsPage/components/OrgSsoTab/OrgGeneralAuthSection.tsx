@@ -148,6 +148,20 @@ export const OrgGeneralAuthSection = ({
         await logout.mutateAsync();
         window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
         window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.OIDC) {
+        await mutateAsync({ authEnforced: true });
+
+        createNotification({
+          text: "Successfully enabled org-level OIDC SSO enforcement",
+          type: "success"
+        });
+
+        handlePopUpToggle("enforceSamlSsoConfirmation", false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+
+        await logout.mutateAsync();
+        window.close();
       }
     } catch (err) {
       console.error(err);
@@ -207,17 +221,19 @@ export const OrgGeneralAuthSection = ({
         return;
       }
 
+      if (value) {
+        setBypassEnabledInModal(true);
+        setEnforcementTypeInModal(EnforceAuthType.OIDC);
+        handlePopUpOpen("enforceSamlSsoConfirmation");
+        return;
+      }
+
       await mutateAsync({ authEnforced: value });
 
       createNotification({
-        text: `Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`,
+        text: "Successfully disabled org-level OIDC SSO enforcement",
         type: "success"
       });
-
-      if (value) {
-        await logout.mutateAsync();
-        window.close();
-      }
     } else if (type === EnforceAuthType.LDAP) {
       if (value && !subscription?.ldap) {
         handlePopUpOpen("upgradePlan", { featureName: "enforce LDAP", planName: "Enterprise" });

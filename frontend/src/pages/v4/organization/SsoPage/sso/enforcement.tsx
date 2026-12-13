@@ -202,6 +202,14 @@ export const EnforcementSection = ({
         await logout.mutateAsync();
         window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
         window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.OIDC) {
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        saved("Successfully enabled org-level OIDC SSO enforcement");
+        setConfirmPending(false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+        await logout.mutateAsync();
+        window.close();
       }
     } catch (error) {
       failed("Failed to enable SSO enforcement", error);
@@ -268,13 +276,14 @@ export const EnforcementSection = ({
       openUpgrade("OIDC SSO", "Enterprise");
       return;
     }
+    if (value) {
+      setBypassEnabledInModal(true);
+      setEnforcementTypeInModal(EnforceAuthType.OIDC);
+      return;
+    }
     await runSetting(type, async () => {
       await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
-      saved(`Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`);
-      if (value) {
-        await logout.mutateAsync();
-        window.close();
-      }
+      saved("Successfully disabled org-level OIDC SSO enforcement");
     });
   };
 
