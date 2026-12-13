@@ -1,0 +1,262 @@
+import { useState } from "react";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger
+} from "@infisical/cipher/ui/accordion";
+import { Alert } from "@infisical/cipher/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
+import { CodeBlock } from "@infisical/cipher/ui/code-block";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
+import { DataList } from "@infisical/cipher/ui/list";
+import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Tabs } from "@infisical/cipher/ui/tabs";
+import { Meta } from "@infisical/cipher/ui/text";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { Link, useParams } from "@tanstack/react-router";
+
+import { PageTitle } from "@app/components/PageTitle";
+import {
+  formatInfraDuration,
+  formatInfraRelativeTime,
+  INFRA_CHANGE_ACTION_DISPLAY,
+  INFRA_RUN_KIND_LABELS,
+  INFRA_RUN_TRIGGER_LABELS,
+  InfraRunKind,
+  InfraRunStatus,
+  isInfraRunActive,
+  type TInfraResourceChange,
+  type TInfraRun
+} from "@app/hooks/api/infraManager";
+
+import { saved } from "../../access/toast";
+import { useV4Adapter } from "../../data/adapters";
+import { useGo, v4Path } from "../../links";
+import {
+  BADGE_TONE,
+  ChangeSummary,
+  infraHref,
+  RunKindBadge,
+  RunStatusBadge
+} from "../resources/shared";
+
+const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/runs/$runId");
+
+const attributeLine = ({
+  key,
+  before,
+  after,
+  sensitive
+}: TInfraResourceChange["attributes"][number]) => {
+  const show = (value: string | null) => (sensitive ? "(sensitive value)" : (value ?? "null"));
+  if (before === null) return `+ ${key} = ${show(after)}`;
+  if (after === null) return `- ${key} = ${show(before)}`;
+  return `~ ${key} = ${show(before)} -> ${show(after)}`;
+};
+
+const PlanChanges = ({ run }: { run: TInfraRun }) => {
+  if (run.resourceChanges.length === 0)
+    return (
+      <EmptyState
+        size="sm"
+        icon="check-c"
+        title={isInfraRunActive(run) ? "Planning" : "No changes"}
+        description={
+          isInfraRunActive(run)
+            ? "Resource changes show here once the plan finishes."
+            : "Your infrastructure matches the configuration."
+        }
+      />
+    );
+  return (
+    <Accordion type="multiple" defaultValue={run.resourceChanges.map((change) => change.address)}>
+      {run.resourceChanges.map((change) => {
+        const display = INFRA_CHANGE_ACTION_DISPLAY[change.action];
+        return (
+          <AccordionItem key={change.address} value={change.address}>
+            <AccordionTrigger>
+              <Inline gap={8}>
+                <Badge tone={BADGE_TONE[display.tone]}>{display.label}</Badge>
+                <Meta mono>{change.address}</Meta>
+              </Inline>
+            </AccordionTrigger>
+            <AccordionContent>
+              <CodeBlock
+                label={change.provider}
+                code={change.attributes.map(attributeLine).join("\n")}
+              />
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
+  );
+};
+
+export const InfraRunDetailPage = () => {
+  const { orgId, projectId, runId } = useParams({ from: route });
+  const { useWorkspace, actions } = useV4Adapter("infraManager");
+  const { runs } = useWorkspace(projectId);
+  const go = useGo();
+  const run = runs.find((entry) => entry.id === runId);
+  const [tab, setTab] = useState("changes");
+  const [confirming, setConfirming] = useState(false);
+  const runsHref = infraHref(orgId, projectId, "/runs");
+
+  if (!run)
+    return (
+      <EmptyState
+        icon="list-checks"
+        title="Run not found"
+        description="It may belong to another project."
+        actions={
+          <Button variant="outline" asChild>
+            <Link {...go.link(runsHref)}>Back to runs</Link>
+          </Button>
+        }
+      />
+    );
+
+  const isDestroy = run.kind === InfraRunKind.Destroy;
+  const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
+  const confirm = () => {
+    actions.confirmRun(projectId, run.id);
+    saved("Apply started");
+  };
+
+  return (
+    <TooltipProvider>
+      <PageTitle title={run.message} />
+      <Stack gap={24}>
+        <PageHeader
+          title={run.message}
+          breadcrumb={[{ label: "Runs", link: go.link(runsHref) }]}
+          badges={
+            <>
+              <RunStatusBadge run={run} />
+              <RunKindBadge run={run} />
+            </>
+          }
+          actions={
+            <>
+              {needsConfirmation && (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      actions.discardRun(projectId, run.id);
+                      saved("Plan discarded");
+                    }}
+                  >
+                    Discard
+                  </Button>
+                  <Button
+                    variant={isDestroy ? "destructive" : "accent"}
+                    icon="check"
+                    onClick={() => (isDestroy ? setConfirming(true) : confirm())}
+                  >
+                    {isDestroy ? "Confirm and destroy" : "Confirm and apply"}
+                  </Button>
+                </>
+              )}
+              {isInfraRunActive(run) && (
+                <Button
+                  variant="outline"
+                  icon="x"
+                  onClick={() => {
+                    actions.cancelRun(projectId, run.id);
+                    saved("Run canceled");
+                  }}
+                >
+                  Cancel run
+                </Button>
+              )}
+            </>
+          }
+        />
+        {run.errorMessage && (
+          <Alert tone="bad" title="Run failed">
+            {run.errorMessage}
+          </Alert>
+        )}
+        {needsConfirmation && (
+          <Alert tone="warn" title="This plan needs confirmation">
+            Review the changes below, then confirm to apply them or discard the plan.
+          </Alert>
+        )}
+        <DetailLayout
+          asideLabel="Details"
+          aside={
+            <Card variant="framed" title="Details">
+              <DataList
+                variant="props"
+                density="compact"
+                items={[
+                  ["Changes", <ChangeSummary key="changes" changes={run.resourceChanges} />],
+                  ["Type", INFRA_RUN_KIND_LABELS[run.kind]],
+                  ["Trigger", INFRA_RUN_TRIGGER_LABELS[run.trigger]],
+                  ["Started by", run.createdBy],
+                  ["Started", formatInfraRelativeTime(run.createdAt)],
+                  ["Duration", formatInfraDuration(run.durationSeconds)],
+                  ["Branch", run.branch],
+                  ["Commit", run.commitSha],
+                  ...(run.pullRequestNumber
+                    ? ([["Pull request", `#${run.pullRequestNumber}`]] as const)
+                    : []),
+                  ["Engine", run.engineLabel],
+                  ["Executor gateway", run.executorName]
+                ]}
+              />
+            </Card>
+          }
+        >
+          <Stack gap={16}>
+            <Tabs
+              label="Run output"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { value: "changes", label: "Plan", count: run.resourceChanges.length },
+                { value: "plan-log", label: "Plan log" },
+                { value: "apply-log", label: "Apply log", disabled: !run.applyLog }
+              ]}
+            />
+            {tab === "changes" && <PlanChanges run={run} />}
+            {tab === "plan-log" && <CodeBlock label="Plan log" code={run.planLog} />}
+            {tab === "apply-log" && <CodeBlock label="Apply log" code={run.applyLog ?? ""} />}
+          </Stack>
+        </DetailLayout>
+      </Stack>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent tone="danger">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Destroy every resource in this plan?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`This removes ${run.resourceChanges.length} resources from your cloud account. It can't be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirm}>
+              Destroy resources
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </TooltipProvider>
+  );
+};

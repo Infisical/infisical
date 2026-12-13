@@ -1,0 +1,458 @@
+import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
+import { Alert } from "@infisical/cipher/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@infisical/cipher/ui/dialog";
+import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Field } from "@infisical/cipher/ui/field";
+import { Input } from "@infisical/cipher/ui/input";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { DataList } from "@infisical/cipher/ui/list";
+import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { PageHeader } from "@infisical/cipher/ui/page-header";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "@infisical/cipher/ui/sheet";
+import { StatCard, StatGroup } from "@infisical/cipher/ui/stat-card";
+import { Tabs } from "@infisical/cipher/ui/tabs";
+import { EmptyValue } from "@infisical/cipher/ui/text";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { useParams } from "@tanstack/react-router";
+
+import { PageTitle } from "@app/components/PageTitle";
+import {
+  formatInfraBytes,
+  formatInfraRelativeTime,
+  InfraStateBackendType,
+  type TInfraOutput,
+  type TInfraResource,
+  type TInfraStateVersion
+} from "@app/hooks/api/infraManager";
+
+import { failed, saved } from "../../access/toast";
+import { useV4Adapter } from "../../data/adapters";
+import { useV4Session } from "../../data/session/contract";
+import { v4Path } from "../../links";
+
+const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/state");
+
+const LockDialog = ({
+  onLock,
+  onOpenChange
+}: {
+  onLock: (reason: string) => void;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Lock state</DialogTitle>
+        </DialogHeader>
+        <form
+          id="infra-lock-state"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onLock(reason.trim());
+          }}
+        >
+          <Field
+            label="Reason"
+            optional
+            description="Runs that change state are blocked until you unlock it."
+          >
+            <Input
+              value={reason}
+              maxLength={255}
+              placeholder="Manual state surgery"
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </Field>
+        </form>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="accent" type="submit" form="infra-lock-state" icon="lock">
+            Lock state
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const outputBadges = (output: TInfraOutput) =>
+  output.sensitive ? <Badge tone="warn">Sensitive</Badge> : null;
+
+const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
+  version.id === currentId ? <Badge tone="ok">Current</Badge> : null;
+
+export const InfraStatePage = () => {
+  const { projectId } = useParams({ from: route });
+  const { useWorkspace, actions } = useV4Adapter("infraManager");
+  const { resources, outputs, stateVersions, settings } = useWorkspace(projectId);
+  const { user } = useV4Session();
+  const actor = user.name || user.email;
+  const [tab, setTab] = useState("resources");
+  const [search, setSearch] = useState("");
+  const [locking, setLocking] = useState(false);
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const [viewing, setViewing] = useState<TInfraResource>();
+  const [rollingBack, setRollingBack] = useState<TInfraStateVersion>();
+  const current = stateVersions[0];
+  const term = search.trim().toLowerCase();
+  const visibleResources = resources.filter(
+    (resource) =>
+      !term ||
+      [resource.address, resource.type, resource.module].join(" ").toLowerCase().includes(term)
+  );
+
+  const resourceColumns: DataTableColumn<TInfraResource>[] = [
+    {
+      id: "address",
+      header: "Address",
+      primary: true,
+      grow: true,
+      mono: true,
+      minWidth: 280,
+      text: (resource) => resource.address,
+      render: (resource) => (
+        <Button variant="link" underline="hover" onClick={() => setViewing(resource)}>
+          {resource.address}
+        </Button>
+      )
+    },
+    { id: "type", header: "Type", mono: true, width: 240, text: (resource) => resource.type },
+    { id: "module", header: "Module", mono: true, width: 200, text: (resource) => resource.module },
+    { id: "provider", header: "Provider", width: 120, text: (resource) => resource.provider },
+    {
+      id: "updated",
+      header: "Updated",
+      width: 120,
+      text: (resource) => formatInfraRelativeTime(resource.updatedAt)
+    }
+  ];
+
+  const outputColumns: DataTableColumn<TInfraOutput>[] = [
+    {
+      id: "name",
+      header: "Name",
+      primary: true,
+      // v4-check-ignore mono-named-entity -- a Terraform output name is an identifier referenced in code
+      mono: true,
+      width: 280,
+      text: (output) => output.name,
+      badges: outputBadges
+    },
+    { id: "type", header: "Type", mono: true, width: 120, text: (output) => output.type },
+    {
+      id: "value",
+      header: "Value",
+      grow: true,
+      minWidth: 320,
+      // v4-check-ignore mono-named-entity -- a Terraform output value, copied verbatim into other configuration
+      mono: true,
+      text: (output) =>
+        output.sensitive && !revealed.includes(output.name) ? "••••••••••••" : output.value
+    }
+  ];
+
+  const versionColumns: DataTableColumn<TInfraStateVersion>[] = [
+    {
+      id: "serial",
+      header: "Serial",
+      primary: true,
+      mono: true,
+      width: 160,
+      text: (version) => `#${version.serial}`,
+      badges: versionBadges(current?.id)
+    },
+    { id: "by", header: "Created by", grow: true, text: (version) => version.createdBy },
+    {
+      id: "resources",
+      header: "Resources",
+      width: 120,
+      text: (version) => String(version.resourceCount)
+    },
+    {
+      id: "size",
+      header: "Size",
+      width: 120,
+      text: (version) => formatInfraBytes(version.sizeBytes)
+    },
+    { id: "engine", header: "Engine", width: 200, text: (version) => version.engineLabel },
+    {
+      id: "created",
+      header: "Created",
+      width: 120,
+      text: (version) => formatInfraRelativeTime(version.createdAt)
+    }
+  ];
+
+  return (
+    <TooltipProvider>
+      <PageTitle title="State" />
+      <Stack gap={24}>
+        <PageHeader
+          title="State"
+          description="The resources this project manages, its outputs, and every stored state version."
+          actions={
+            settings.lock ? (
+              <Button
+                variant="outline"
+                icon="lock"
+                onClick={() => {
+                  actions.unlock(projectId);
+                  saved("State unlocked");
+                }}
+              >
+                Unlock state
+              </Button>
+            ) : (
+              <Button variant="outline" icon="lock" onClick={() => setLocking(true)}>
+                Lock state
+              </Button>
+            )
+          }
+          tabs={
+            <Tabs
+              label="State views"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { value: "resources", label: "Resources", count: resources.length },
+                { value: "outputs", label: "Outputs", count: outputs.length },
+                { value: "versions", label: "Versions", count: stateVersions.length }
+              ]}
+            />
+          }
+        />
+        {settings.lock && (
+          <Alert tone="warn" title={`Locked by ${settings.lock.lockedBy}`}>
+            {`${settings.lock.reason || "No reason given."} Locked ${formatInfraRelativeTime(settings.lock.lockedAt)}.`}
+          </Alert>
+        )}
+        <StatGroup>
+          <StatCard
+            label="Serial"
+            value={current ? `#${current.serial}` : <EmptyValue />}
+            note={current ? `Updated ${formatInfraRelativeTime(current.createdAt)}` : undefined}
+          />
+          <StatCard label="Resources" value={resources.length} />
+          <StatCard
+            label="Size"
+            value={current ? formatInfraBytes(current.sizeBytes) : <EmptyValue />}
+          />
+          <StatCard
+            label="Stored in"
+            value={
+              settings.stateBackend.type === InfraStateBackendType.Managed ? "Infisical" : "Your S3"
+            }
+            note={
+              settings.stateBackend.type === InfraStateBackendType.S3
+                ? settings.stateBackend.bucket
+                : "Encrypted at rest"
+            }
+          />
+        </StatGroup>
+        {tab === "resources" && (
+          <>
+            <FilterBar
+              label="Resource filters"
+              searchValue={search}
+              search={
+                <Input
+                  icon="search"
+                  aria-label="Search resources"
+                  placeholder="Search by address, type or module..."
+                  slashShortcut
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              }
+            />
+            <DataTable
+              label="Resources"
+              rows={visibleResources}
+              columns={resourceColumns}
+              getRowId={(resource) => resource.address}
+              rowLabel={(resource) => resource.address}
+              // v4-check-ignore row-activate-navigates -- opens the resource sheet in place
+              onRowActivate={setViewing}
+              stackBelow={720}
+              empty={
+                term ? (
+                  <NoResultsState onClear={() => setSearch("")} />
+                ) : (
+                  <EmptyState
+                    icon="layers"
+                    title="No resources yet"
+                    description="Resources show here after the first apply."
+                  />
+                )
+              }
+            />
+          </>
+        )}
+        {tab === "outputs" && (
+          <DataTable
+            label="Outputs"
+            rows={outputs}
+            columns={outputColumns}
+            getRowId={(output) => output.name}
+            rowLabel={(output) => output.name}
+            stackBelow={720}
+            rowActions={{
+              inline: [
+                {
+                  label: (output) =>
+                    revealed.includes(output.name) ? "Hide value" : "Reveal value",
+                  icon: "eye",
+                  disabledReason: (output) =>
+                    output.sensitive ? undefined : "This output isn't sensitive",
+                  onSelect: (output) =>
+                    setRevealed((names) =>
+                      names.includes(output.name)
+                        ? names.filter((name) => name !== output.name)
+                        : [...names, output.name]
+                    )
+                },
+                {
+                  label: "Copy value",
+                  icon: "copy",
+                  onSelect: (output) => {
+                    navigator.clipboard
+                      .writeText(output.value)
+                      .then(() => saved(`Copied ${output.name}`))
+                      .catch(() => failed("Couldn't copy the value"));
+                  }
+                }
+              ]
+            }}
+            empty={
+              <EmptyState
+                icon="braces"
+                title="No outputs"
+                description="Output values declared in your configuration show here."
+              />
+            }
+          />
+        )}
+        {tab === "versions" && (
+          <DataTable
+            label="State versions"
+            rows={stateVersions}
+            columns={versionColumns}
+            getRowId={(version) => version.id}
+            rowLabel={(version) => `Serial ${version.serial}`}
+            stackBelow={720}
+            rowActions={{
+              inline: [
+                {
+                  label: "Roll back to this version",
+                  icon: "undo",
+                  disabledReason: (version) =>
+                    version.id === current?.id ? "This is the current version" : undefined,
+                  onSelect: setRollingBack
+                }
+              ]
+            }}
+            empty={
+              <EmptyState
+                icon="history"
+                title="No state versions"
+                description="Each apply stores a new version you can roll back to."
+              />
+            }
+          />
+        )}
+      </Stack>
+      {locking && (
+        <LockDialog
+          onOpenChange={setLocking}
+          onLock={(reason) => {
+            actions.lock(projectId, actor, reason);
+            saved("State locked");
+            setLocking(false);
+          }}
+        />
+      )}
+      <Sheet open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(undefined)}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>{viewing?.name}</SheetTitle>
+            <SheetDescription>{viewing?.address}</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            {viewing && (
+              <DataList
+                variant="props"
+                density="compact"
+                items={[
+                  ["Type", viewing.type],
+                  ["Provider", viewing.provider],
+                  ["Module", viewing.module],
+                  ["Updated", formatInfraRelativeTime(viewing.updatedAt)],
+                  ...Object.entries(viewing.attributes).map(([key, value]) => [key, value] as const)
+                ]}
+              />
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+      <AlertDialog
+        open={Boolean(rollingBack)}
+        onOpenChange={(open) => !open && setRollingBack(undefined)}
+      >
+        <AlertDialogContent tone="danger">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{`Roll back to serial #${rollingBack?.serial ?? ""}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              This stores a copy of that version as the new current state. Your cloud resources
+              don&apos;t change until the next run.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!rollingBack) return;
+                actions.rollbackState(projectId, rollingBack.id, actor);
+                saved(`Rolled back to serial #${rollingBack.serial}`);
+                setRollingBack(undefined);
+              }}
+            >
+              Roll back
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </TooltipProvider>
+  );
+};

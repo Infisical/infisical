@@ -1,0 +1,123 @@
+import {
+  InfraChangeAction,
+  InfraCredentialProvider,
+  InfraRunKind,
+  InfraRunStatus,
+  InfraRunTrigger,
+  InfraTriggerMode,
+  InfraVcsProvider,
+  TInfraRun
+} from "./types";
+
+export type InfraTone = "success" | "info" | "warning" | "danger" | "neutral";
+
+export const INFRA_RUN_STATUS_DISPLAY: Record<InfraRunStatus, { label: string; tone: InfraTone }> =
+  {
+    [InfraRunStatus.Pending]: { label: "Pending", tone: "neutral" },
+    [InfraRunStatus.Planning]: { label: "Planning", tone: "info" },
+    [InfraRunStatus.NeedsConfirmation]: { label: "Needs Confirmation", tone: "warning" },
+    [InfraRunStatus.Applying]: { label: "Applying", tone: "info" },
+    [InfraRunStatus.Applied]: { label: "Applied", tone: "success" },
+    [InfraRunStatus.PlannedAndFinished]: { label: "Planned", tone: "success" },
+    [InfraRunStatus.Errored]: { label: "Errored", tone: "danger" },
+    [InfraRunStatus.Discarded]: { label: "Discarded", tone: "neutral" },
+    [InfraRunStatus.Canceled]: { label: "Canceled", tone: "neutral" }
+  };
+
+export const INFRA_RUN_KIND_LABELS: Record<InfraRunKind, string> = {
+  [InfraRunKind.PlanAndApply]: "Plan and apply",
+  [InfraRunKind.Speculative]: "Speculative plan",
+  [InfraRunKind.Destroy]: "Destroy"
+};
+
+export const INFRA_RUN_KIND_DESCRIPTIONS: Record<InfraRunKind, string> = {
+  [InfraRunKind.PlanAndApply]: "Plans the changes, then applies them once confirmed.",
+  [InfraRunKind.Speculative]: "Plans the changes without applying them or locking state.",
+  [InfraRunKind.Destroy]: "Plans the removal of every resource this project manages."
+};
+
+export const INFRA_RUN_TRIGGER_LABELS: Record<InfraRunTrigger, string> = {
+  [InfraRunTrigger.VcsPush]: "Push",
+  [InfraRunTrigger.PullRequest]: "Pull request",
+  [InfraRunTrigger.Manual]: "Manual",
+  [InfraRunTrigger.Api]: "API"
+};
+
+export const INFRA_CHANGE_ACTION_DISPLAY: Record<
+  InfraChangeAction,
+  { label: string; symbol: string; tone: InfraTone }
+> = {
+  [InfraChangeAction.Create]: { label: "Create", symbol: "+", tone: "success" },
+  [InfraChangeAction.Update]: { label: "Update", symbol: "~", tone: "warning" },
+  [InfraChangeAction.Delete]: { label: "Destroy", symbol: "-", tone: "danger" },
+  [InfraChangeAction.Replace]: { label: "Replace", symbol: "-/+", tone: "danger" }
+};
+
+export const INFRA_VCS_PROVIDER_LABELS: Record<InfraVcsProvider, string> = {
+  [InfraVcsProvider.GitHub]: "GitHub",
+  [InfraVcsProvider.GitLab]: "GitLab",
+  [InfraVcsProvider.Bitbucket]: "Bitbucket"
+};
+
+export const INFRA_CREDENTIAL_PROVIDER_DISPLAY: Record<
+  InfraCredentialProvider,
+  { label: string; principalLabel: string; principalPlaceholder: string }
+> = {
+  [InfraCredentialProvider.Aws]: {
+    label: "AWS",
+    principalLabel: "Role ARN",
+    principalPlaceholder: "arn:aws:iam::123456789012:role/terraform-deployer"
+  },
+  [InfraCredentialProvider.Gcp]: {
+    label: "GCP",
+    principalLabel: "Service Account Email",
+    principalPlaceholder: "terraform@my-project.iam.gserviceaccount.com"
+  },
+  [InfraCredentialProvider.Azure]: {
+    label: "Azure",
+    principalLabel: "Client ID",
+    principalPlaceholder: "00000000-0000-0000-0000-000000000000"
+  }
+};
+
+export const INFRA_TRIGGER_MODE_DISPLAY: Record<
+  InfraTriggerMode,
+  { label: string; description: string }
+> = {
+  [InfraTriggerMode.Always]: {
+    label: "Any change",
+    description: "Every push to the branch starts a run."
+  },
+  [InfraTriggerMode.Paths]: {
+    label: "Changes in watched paths",
+    description: "A push starts a run only when it changes a file matching one of these patterns."
+  },
+  [InfraTriggerMode.Tags]: {
+    label: "Git tags",
+    description: "A run starts when a tag matching the pattern is pushed."
+  }
+};
+
+export const isInfraRunActive = (run: Pick<TInfraRun, "status">) =>
+  [InfraRunStatus.Pending, InfraRunStatus.Planning, InfraRunStatus.Applying].includes(run.status);
+
+export const formatInfraRelativeTime = (iso: string | null) => {
+  if (!iso) return "Never";
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+};
+
+export const formatInfraBytes = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export const formatInfraDuration = (seconds: number) => {
+  if (!seconds) return "-";
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};

@@ -11,6 +11,7 @@ import {
 } from "@app/helpers/blocklist";
 import { getTabCertManagerProjectIdForRequest } from "@app/helpers/certManagerActiveProject";
 import { fetchAuthToken } from "@app/hooks/api/auth/refresh";
+import { installInfraManagerMockApi } from "@app/hooks/api/infraManager/mockProjectApi";
 import {
   getAuthToken,
   getMfaTempToken,
@@ -24,6 +25,8 @@ export const apiRequest = axios.create({
     "Content-Type": "application/json"
   }
 });
+
+installInfraManagerMockApi(apiRequest);
 
 apiRequest.interceptors.request.use((config) => {
   const tabProjectId = getTabCertManagerProjectIdForRequest(config.url);

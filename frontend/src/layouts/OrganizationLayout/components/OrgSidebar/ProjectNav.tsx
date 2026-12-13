@@ -31,6 +31,7 @@ import { useGetSecretScanningInstanceState } from "@app/hooks/api/secretScanning
 
 import { AgentVaultNav } from "./AgentVaultNav";
 import { CertManagerNav } from "./CertManagerNav";
+import { InfraManagerNav } from "./InfraManagerNav";
 import { KmsNav } from "./KmsNav";
 import { PamNav } from "./PamNav";
 import { SecretManagerNav } from "./SecretManagerNav";
@@ -57,7 +58,8 @@ const PROJECT_NAV_COMPONENT: Record<
   [ProjectType.CertificateManager]: CertManagerNav,
   [ProjectType.PAM]: PamNav,
   [ProjectType.SecretScanning]: SecretScanningNav,
-  [ProjectType.AgentVault]: AgentVaultNav
+  [ProjectType.AgentVault]: AgentVaultNav,
+  [ProjectType.InfraManager]: InfraManagerNav
 };
 
 // --- Project nav wrapper ---

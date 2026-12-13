@@ -1,0 +1,138 @@
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { createNotification } from "@app/components/notifications";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@app/components/v3";
+import { useOrganization, useProject, useUser } from "@app/context";
+import {
+  INFRA_RUN_KIND_DESCRIPTIONS,
+  INFRA_RUN_KIND_LABELS,
+  infraManagerActions,
+  InfraRunKind
+} from "@app/hooks/api/infraManager";
+
+const schema = z.object({
+  message: z.string().trim().min(1, "Enter a reason for this run").max(120),
+  kind: z.nativeEnum(InfraRunKind)
+});
+type TForm = z.infer<typeof schema>;
+
+type Props = { isOpen: boolean; onOpenChange: (isOpen: boolean) => void };
+
+export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
+  const { projectId } = useProject();
+  const { currentOrg } = useOrganization();
+  const { user } = useUser();
+  const navigate = useNavigate();
+  const { control, handleSubmit, reset } = useForm<TForm>({
+    resolver: zodResolver(schema),
+    defaultValues: { message: "", kind: InfraRunKind.PlanAndApply }
+  });
+
+  const close = () => {
+    reset();
+    onOpenChange(false);
+  };
+
+  const onSubmit = ({ message, kind }: TForm) => {
+    const run = infraManagerActions.startRun({
+      projectId,
+      message,
+      kind,
+      createdBy: user.email ?? user.username
+    });
+    createNotification({ text: "Run started", type: "success" });
+    close();
+    navigate({
+      to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
+      params: { orgId: currentOrg.id, projectId, runId: run.id }
+    });
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : close())}>
+      <DialogContent className="max-w-lg">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+          <DialogHeader>
+            <DialogTitle>Start Run</DialogTitle>
+            <DialogDescription>
+              Runs the latest commit on the tracked branch with this project&apos;s variables.
+            </DialogDescription>
+          </DialogHeader>
+          <Controller
+            control={control}
+            name="kind"
+            render={({ field }) => (
+              <Field>
+                <FieldLabel htmlFor="infra-run-kind">Run Type</FieldLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="infra-run-kind" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {Object.values(InfraRunKind).map((kind) => (
+                      <SelectItem
+                        key={kind}
+                        value={kind}
+                        description={INFRA_RUN_KIND_DESCRIPTIONS[kind]}
+                      >
+                        {INFRA_RUN_KIND_LABELS[kind]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+          />
+          <Controller
+            control={control}
+            name="message"
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel htmlFor="infra-run-message">Reason</FieldLabel>
+                <FieldContent>
+                  <Input
+                    {...field}
+                    id="infra-run-message"
+                    placeholder="Roll out new task definition"
+                    autoComplete="off"
+                    isError={Boolean(fieldState.error)}
+                  />
+                  <FieldError>{fieldState.error?.message}</FieldError>
+                </FieldContent>
+              </Field>
+            )}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="project">
+              Start Run
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
