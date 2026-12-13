@@ -25,11 +25,11 @@ export type TIacEngineLock = {
   info: Record<string, unknown>;
 };
 
-export type TIacWorkspaceLock =
+export type TIacProjectSettingsLock =
   | { kind: "run"; lockId: string; runId: string; lockedAt: Date }
   | { kind: "user"; lockId: string; userId: string; reason: string; lockedAt: Date };
 
-export type TIacWorkspaceRecord = {
+export type TIacProjectSettingsRecord = {
   id: string;
   projectId: string;
   orgId: string;
@@ -81,11 +81,11 @@ const IMAGE_REFERENCE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._\-/:@]*$/;
 // the run ends, through the wait for confirmation, so the plan that gets applied is the plan that was reviewed.
 // Every method here assumes the caller holds the project's advisory lock (`iacProjectLock`), which is what makes
 // "check the holder, then write" atomic.
-export class IacWorkspace {
-  private constructor(private record: TIacWorkspaceRecord) {}
+export class IacProjectSettings {
+  private constructor(private record: TIacProjectSettingsRecord) {}
 
-  static create(input: { projectId: string; orgId: string }): IacWorkspace {
-    return new IacWorkspace({
+  static create(input: { projectId: string; orgId: string }): IacProjectSettings {
+    return new IacProjectSettings({
       id: randomUUID(),
       projectId: input.projectId,
       orgId: input.orgId,
@@ -107,8 +107,8 @@ export class IacWorkspace {
     });
   }
 
-  static restore(record: TIacWorkspaceRecord): IacWorkspace {
-    return new IacWorkspace({ ...record });
+  static restore(record: TIacProjectSettingsRecord): IacProjectSettings {
+    return new IacProjectSettings({ ...record });
   }
 
   get id() {
@@ -140,7 +140,7 @@ export class IacWorkspace {
     return { engine, engineVersion, customImage, customCommand, workingDirectory, autoApply };
   }
 
-  get lock(): TIacWorkspaceLock | null {
+  get lock(): TIacProjectSettingsLock | null {
     const { lockId, lockedByRunId, lockedByUserId, lockedAt, lockReason } = this.record;
     if (!lockId || !lockedAt) return null;
     if (lockedByRunId) return { kind: "run", lockId, runId: lockedByRunId, lockedAt };
@@ -291,7 +291,7 @@ export class IacWorkspace {
     this.record.currentStateVersionId = input.stateVersionId;
   }
 
-  toJSON(): TIacWorkspaceRecord {
+  toJSON(): TIacProjectSettingsRecord {
     return { ...this.record };
   }
 
@@ -307,7 +307,7 @@ export class IacWorkspace {
   }
 
   private setLock(
-    holder: Pick<TIacWorkspaceRecord, "lockedByRunId" | "lockedByUserId" | "lockReason">,
+    holder: Pick<TIacProjectSettingsRecord, "lockedByRunId" | "lockedByUserId" | "lockReason">,
     now: Date
   ): void {
     this.record = { ...this.record, ...holder, lockId: randomUUID(), lockedAt: now, engineLock: null };

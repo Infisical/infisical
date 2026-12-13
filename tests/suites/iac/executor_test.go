@@ -20,9 +20,9 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		ws.mustStartRun(t, tn.Admin, "plan-and-apply")
-		plan := ws.claim(t)
+		proj := newIacProject(t, tn)
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		plan := proj.claim(t)
 
 		// Action
 		res := plan.writeState(t, stateDocument(t, 1))
@@ -30,7 +30,7 @@ func TestIacExecutor_JobToken(t *testing.T) {
 		// Assert
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "Only an apply can write the project's state", apierr.Message(res.Body))
-		require.Zero(t, ws.stateVersions(t), "a plan job's state was stored")
+		require.Zero(t, proj.stateVersions(t), "a plan job's state was stored")
 	})
 
 	t.Run("should refuse a job's token once the job has finished", func(t *testing.T) {
@@ -38,13 +38,13 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		created, err := tn.Admin.API.CreateIacVariableWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		proj := newIacProject(t, tn)
+		created, err := tn.Admin.API.CreateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"key": "db_password", "category": "terraform", "value": "s3cret", "isSensitive": true}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, created.StatusCode(), "creating a variable: %s", apierr.Body(created.Body))
-		ws.mustStartRun(t, tn.Admin, "plan-and-apply")
-		plan := ws.claim(t)
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		plan := proj.claim(t)
 		before, err := plan.api.ListIacJobVariablesWithResponse(t.Context())
 		require.NoError(t, err)
 		plan.uploadPlan(t)
@@ -67,13 +67,13 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		runID := ws.planned(t, "plan-and-apply")
-		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		proj := newIacProject(t, tn)
+		runID := proj.planned(t, "plan-and-apply")
+		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, confirmed.StatusCode(), "confirming: %s", apierr.Body(confirmed.Body))
-		apply := ws.claim(t)
-		unlocked, err := tn.Admin.API.UnlockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		apply := proj.claim(t)
+		unlocked, err := tn.Admin.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"force": true}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, unlocked.StatusCode(), "force-unlocking: %s", apierr.Body(unlocked.Body))
@@ -83,8 +83,8 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Assert
 		require.Equal(t, http.StatusUnauthorized, res.StatusCode())
-		require.Zero(t, ws.stateVersions(t), "state was stored for a run that lost the lock")
-		require.Equal(t, "errored", ws.runStatus(t, runID))
+		require.Zero(t, proj.stateVersions(t), "state was stored for a run that lost the lock")
+		require.Equal(t, "errored", proj.runStatus(t, runID))
 	})
 
 	t.Run("should refuse the job routes without a job token", func(t *testing.T) {
@@ -92,14 +92,14 @@ func TestIacExecutor_JobToken(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		ws.mustStartRun(t, tn.Admin, "plan-and-apply")
-		ws.claim(t)
+		proj := newIacProject(t, tn)
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		proj.claim(t)
 
 		// Action
 		asUser, err := tn.Admin.API.ListIacJobVariablesWithResponse(t.Context())
 		require.NoError(t, err)
-		asGateway, err := ws.gateway.ListIacJobVariablesWithResponse(t.Context())
+		asGateway, err := proj.gateway.ListIacJobVariablesWithResponse(t.Context())
 
 		// Assert
 		require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestIacExecutor_JobToken(t *testing.T) {
 	})
 }
 
-func TestIacWorkspace_Lock(t *testing.T) {
+func TestIacState_Lock(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
@@ -117,26 +117,28 @@ func TestIacWorkspace_Lock(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		locked, err := operator.API.LockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		locked, err := operator.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"reason": "migrating state"}))
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, locked.StatusCode(), "locking: %s", apierr.Body(locked.Body))
-		runID := ws.mustStartRun(t, tn.Admin, "plan-and-apply")
+		require.NotNilf(t, locked.JSON200, "locking returned %d: %s", locked.StatusCode(), apierr.Body(locked.Body))
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
 
 		// Action
-		held, err := ws.gateway.ClaimIacJobWithResponse(t.Context())
+		held, err := proj.gateway.ClaimIacJobWithResponse(t.Context())
 		require.NoError(t, err)
-		unlocked, err := operator.API.UnlockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		unlocked, err := operator.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{}))
 		require.NoError(t, err)
-		released := ws.claim(t)
+		released := proj.claim(t)
 
 		// Assert
 		require.NotNilf(t, held.JSON200, "claiming returned %d: %s", held.StatusCode(), apierr.Body(held.Body))
 		require.Nil(t, held.JSON200.Job, "a job was handed out while the project was locked")
-		require.Equalf(t, http.StatusOK, unlocked.StatusCode(), "unlocking: %s", apierr.Body(unlocked.Body))
+		require.NotNil(t, locked.JSON200.Lock, "locking did not return the lock it took")
+		require.NotNilf(t, unlocked.JSON200, "unlocking returned %d: %s", unlocked.StatusCode(), apierr.Body(unlocked.Body))
+		require.Nil(t, unlocked.JSON200.Lock, "unlocking returned a lock that is still held")
 		require.Equal(t, runID.String(), released.runID)
 	})
 
@@ -145,28 +147,28 @@ func TestIacWorkspace_Lock(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		holder := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		other := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		locked, err := holder.API.LockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		proj := newIacProject(t, tn)
+		holder := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		other := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		locked, err := holder.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"reason": "migrating state"}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, locked.StatusCode(), "locking: %s", apierr.Body(locked.Body))
 
 		// Action
-		plain, err := other.API.UnlockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		plain, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{}))
 		require.NoError(t, err)
-		forced, err := other.API.UnlockIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		forced, err := other.API.UnlockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"force": true}))
 
 		// Assert
 		require.NoError(t, err)
 		require.Equal(t, http.StatusConflict, plain.StatusCode())
 		require.Equal(t, http.StatusForbidden, forced.StatusCode())
-		workspace, err := tn.Admin.API.GetIacWorkspaceWithResponse(t.Context(), ws.project.ID)
+		settings, err := tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
-		require.NotNil(t, workspace.JSON200)
-		require.NotNil(t, workspace.JSON200.Workspace.Lock, "the lock was released by someone who did not hold it")
+		require.NotNil(t, settings.JSON200)
+		require.NotNil(t, settings.JSON200.Settings.Lock, "the lock was released by someone who did not hold it")
 	})
 }

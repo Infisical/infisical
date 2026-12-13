@@ -5,7 +5,7 @@ import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/dom
 
 import { IacStateDocument, TIacStateOutput, TIacStateResource } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
-import { TIacCipher, TIacClock, TIacStateVersionStore, TIacStores, TIacWorkspaceStore } from "../dependencies";
+import { TIacCipher, TIacClock, TIacStateVersionStore, TIacStores, TIacProjectSettingsStore } from "../dependencies";
 import { TIacPermissionService } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
@@ -29,7 +29,7 @@ export type TIacStateService = {
 
 export class IacStateService implements TIacStateService {
   constructor(
-    private readonly workspaceStore: TIacWorkspaceStore,
+    private readonly projectSettingsStore: TIacProjectSettingsStore,
     private readonly stateVersionStore: TIacStateVersionStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
@@ -39,18 +39,18 @@ export class IacStateService implements TIacStateService {
 
   async listVersions({ actor, projectId, limit, offset }: TProjectInput & { limit: number; offset: number }) {
     await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.Read);
-    const [page, workspace] = await Promise.all([
+    const [page, projectSettings] = await Promise.all([
       this.stateVersionStore.list({ projectId, limit, offset }),
-      this.workspaceStore.findByProjectId(projectId)
+      this.projectSettingsStore.findByProjectId(projectId)
     ]);
-    return { ...page, currentStateVersionId: workspace?.currentStateVersionId ?? null };
+    return { ...page, currentStateVersionId: projectSettings?.currentStateVersionId ?? null };
   }
 
   async getCurrent({ actor, projectId }: TProjectInput): Promise<TIacStateSummary | null> {
     await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.Read);
-    const workspace = await this.workspaceStore.findByProjectId(projectId);
-    if (!workspace?.currentStateVersionId) return null;
-    return this.summarize(projectId, workspace.currentStateVersionId);
+    const projectSettings = await this.projectSettingsStore.findByProjectId(projectId);
+    if (!projectSettings?.currentStateVersionId) return null;
+    return this.summarize(projectId, projectSettings.currentStateVersionId);
   }
 
   async getVersion({ actor, projectId, stateVersionId }: TVersionInput): Promise<TIacStateSummary> {

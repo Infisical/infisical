@@ -14,7 +14,7 @@ import {
   TInfraResourceChange,
   TInfraRun,
   TInfraSettings,
-  TInfraWorkspace
+  TInfraProject
 } from "./types";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -390,8 +390,8 @@ const SEED_RUNS: SeedRun[] = [
 const sha = (seed: number) =>
   Array.from({ length: 7 }, (_, i) => ((seed * 31 + i * 17) % 16).toString(16)).join("");
 
-export const seedInfraWorkspace = (projectId: string, isBlank = false): TInfraWorkspace => {
-  const settings: TInfraWorkspace["settings"] = {
+export const seedInfraProject = (projectId: string, isBlank = false): TInfraProject => {
+  const settings: TInfraProject["settings"] = {
     engine: InfraEngine.OpenTofu,
     engineVersion: INFRA_ENGINE_DISPLAY[InfraEngine.OpenTofu].versions[0],
     customImage: "",

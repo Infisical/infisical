@@ -1,21 +1,21 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
+import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJob } from "../models/iac-run-job";
 import { IacStateVersion } from "../models/iac-state-version";
 import { IacVariable } from "../models/iac-variable";
 import { IacVcsConnection } from "../models/iac-vcs-connection";
-import { IacWorkspace } from "../models/iac-workspace";
 
-// Every transaction that reads the workspace lock or the state pointer in order to change either takes this first,
+// Every transaction that reads the settings lock or the state pointer in order to change either takes this first,
 // before reading. It is the one lock of the domain, so there is no lock order to get wrong.
 export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
 
-export type TIacWorkspaceStore = {
-  findByProjectId(projectId: string, options?: TReadOptions): Promise<IacWorkspace | null>;
-  insert(workspace: IacWorkspace): Promise<void>;
-  save(workspace: IacWorkspace): Promise<void>;
+export type TIacProjectSettingsStore = {
+  findByProjectId(projectId: string, options?: TReadOptions): Promise<IacProjectSettings | null>;
+  insert(projectSettings: IacProjectSettings): Promise<void>;
+  save(projectSettings: IacProjectSettings): Promise<void>;
 };
 
 export type TIacVariableStore = {
@@ -95,7 +95,7 @@ export type TIacVcsConnectionStore = {
 };
 
 export type TIacStores = {
-  workspaceStore: TIacWorkspaceStore;
+  projectSettingsStore: TIacProjectSettingsStore;
   variableStore: TIacVariableStore;
   runStore: TIacRunStore;
   runJobStore: TIacRunJobStore;

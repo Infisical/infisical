@@ -1,12 +1,12 @@
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
-import type { TInfraManagerActions, TInfraWorkspace } from "@app/hooks/api/infraManager";
+import type { TInfraManagerActions, TInfraProject } from "@app/hooks/api/infraManager";
 
 import type { V4QueryResult } from "../contract";
 
 export type InfraManagerAdapter = {
   /** Pass `detailRunId` to load that run's plan and logs into `runs`. */
-  useWorkspace: (projectId: string, detailRunId?: string) => TInfraWorkspace;
+  useInfraProject: (projectId: string, detailRunId?: string) => TInfraProject;
   actions: TInfraManagerActions;
   /** Includes the connections the project owns along with the organization's. */
   useAvailableConnections: (

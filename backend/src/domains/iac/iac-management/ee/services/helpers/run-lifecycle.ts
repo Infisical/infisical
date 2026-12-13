@@ -1,16 +1,16 @@
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
+import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun } from "../../models/iac-run";
-import { IacWorkspace } from "../../models/iac-workspace";
 import { iacProjectLock, TIacStores } from "../dependencies";
 
-// Takes the project lock, then reads the workspace. Reading first would let another transaction change the lock
+// Takes the project lock, then reads the settings. Reading first would let another transaction change the lock
 // holder between the read and the write.
-export const lockWorkspace = async (stores: TIacStores, projectId: string): Promise<IacWorkspace> => {
+export const lockProjectSettings = async (stores: TIacStores, projectId: string): Promise<IacProjectSettings> => {
   await stores.locks.acquire(iacProjectLock(projectId));
-  const workspace = await stores.workspaceStore.findByProjectId(projectId);
-  if (!workspace) throw new EntityNotFoundError({ message: `Project '${projectId}' has no IaC workspace` });
-  return workspace;
+  const projectSettings = await stores.projectSettingsStore.findByProjectId(projectId);
+  if (!projectSettings) throw new EntityNotFoundError({ message: `Project '${projectId}' has no IaC settings` });
+  return projectSettings;
 };
 
 export const findRunOrThrow = async (stores: TIacStores, projectId: string, runId: string): Promise<IacRun> => {
@@ -24,11 +24,11 @@ export const findRunOrThrow = async (stores: TIacStores, projectId: string, runI
 export const endRun = async (
   stores: TIacStores,
   {
-    workspace,
+    projectSettings,
     run,
     now,
     jobOutcome
-  }: { workspace: IacWorkspace; run: IacRun; now: Date; jobOutcome: "cancel" | "fail" }
+  }: { projectSettings: IacProjectSettings; run: IacRun; now: Date; jobOutcome: "cancel" | "fail" }
 ): Promise<void> => {
   const jobs = await stores.runJobStore.listByRunId(run.id);
   for (const job of jobs) {
@@ -40,5 +40,5 @@ export const endRun = async (
     }
   }
   await stores.runStore.save(run);
-  if (workspace.releaseRun(run.id)) await stores.workspaceStore.save(workspace);
+  if (projectSettings.releaseRun(run.id)) await stores.projectSettingsStore.save(projectSettings);
 };

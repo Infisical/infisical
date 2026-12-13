@@ -111,7 +111,7 @@ export * from "./honey-token-secret-mappings";
 export * from "./honey-tokens";
 export * from "./hsm-connectors";
 export * from "./identities";
-export * from "./iac-workspaces";
+export * from "./iac-project-settings";
 export * from "./iac-vcs-connections";
 export * from "./iac-variables";
 export * from "./iac-runs";

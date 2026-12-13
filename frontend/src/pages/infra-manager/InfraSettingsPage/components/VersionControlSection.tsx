@@ -35,7 +35,7 @@ import {
   TInfraVcsSettings,
   useInfraBranches,
   useInfraRepositories,
-  useInfraWorkspace,
+  useInfraProject,
   getInfraWorkingDirectoryError
 } from "@app/hooks/api/infraManager";
 
@@ -74,7 +74,7 @@ type Props = {
 
 export const VersionControlSection = ({ createdConnection }: Props) => {
   const { projectId } = useProject();
-  const { settings } = useInfraWorkspace(projectId);
+  const { settings } = useInfraProject(projectId);
   const saved: TForm = {
     ...(settings.vcs ?? EMPTY),
     workingDirectory: settings.workingDirectory

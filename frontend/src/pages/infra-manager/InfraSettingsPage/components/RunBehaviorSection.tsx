@@ -10,14 +10,14 @@ import {
   CardTitle
 } from "@app/components/v3";
 import { useProject } from "@app/context";
-import { infraManagerActions, useInfraWorkspace } from "@app/hooks/api/infraManager";
+import { infraManagerActions, useInfraProject } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
 import { ToggleRow } from "./SettingRow";
 
 export const RunBehaviorSection = () => {
   const { projectId } = useProject();
-  const { settings } = useInfraWorkspace(projectId);
+  const { settings } = useInfraProject(projectId);
   const [autoApply, setAutoApply] = useState(settings.autoApply);
 
   return (

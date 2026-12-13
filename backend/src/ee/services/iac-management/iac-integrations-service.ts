@@ -8,7 +8,7 @@ import {
   TIacIntegrations,
   TIacRunService,
   TIacVcsConnectionService,
-  TIacWorkspaceService
+  TIacProjectSettingsService
 } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -38,7 +38,7 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
 
 type TIacIntegrationsServiceDeps = {
-  iacWorkspaceService: TIacWorkspaceService;
+  iacProjectSettingsService: TIacProjectSettingsService;
   iacRunService: TIacRunService;
   iacVcsConnectionService: TIacVcsConnectionService;
   iacExecutorService: TIacExecutorService;
@@ -74,7 +74,7 @@ const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
   `${run.resourcesToAdd ?? 0} to add, ${run.resourcesToChange ?? 0} to change, ${run.resourcesToDestroy ?? 0} to destroy`;
 
 export const iacIntegrationsServiceFactory = ({
-  iacWorkspaceService,
+  iacProjectSettingsService,
   iacRunService,
   iacVcsConnectionService,
   iacExecutorService,
@@ -101,7 +101,12 @@ export const iacIntegrationsServiceFactory = ({
     return { client: await iacGitHubClient(decrypted, instanceConfigService), orgId: appConnection.orgId };
   };
 
-  const updateWorkspace: TIacIntegrations["updateWorkspace"] = async ({ actor, projectId, settings, executor }) => {
+  const updateProjectSettings: TIacIntegrations["updateProjectSettings"] = async ({
+    actor,
+    projectId,
+    settings,
+    executor
+  }) => {
     if (executor?.gatewayId) {
       const permission = await orgPermissionService.getOrgPermission({ actor });
       permission.assert({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway });
@@ -113,12 +118,12 @@ export const iacIntegrationsServiceFactory = ({
           message: `Gateway '${gateway.name}' is not set up to run infrastructure. Start it with --iac-runtime=docker on a host that has Docker, then try again.`
         });
       }
-      const workspace = await iacWorkspaceService.getWorkspace({ actor, projectId });
+      const projectSettings = await iacProjectSettingsService.getProjectSettings({ actor, projectId });
       await assertIndividualGatewayAllowed({
         orgDAL,
         orgId: actor.org.id,
         gatewayId: executor.gatewayId,
-        previousGatewayId: workspace.executor.gatewayId
+        previousGatewayId: projectSettings.executor.gatewayId
       });
     }
     if (executor?.gatewayPoolId) {
@@ -130,7 +135,7 @@ export const iacIntegrationsServiceFactory = ({
       const [pool] = await gatewayPoolDAL.find({ id: executor.gatewayPoolId, orgId: actor.org.id });
       if (!pool) throw new NotFoundError({ message: `Gateway pool '${executor.gatewayPoolId}' not found` });
     }
-    return iacWorkspaceService.updateWorkspace({ actor, projectId, settings, executor });
+    return iacProjectSettingsService.updateProjectSettings({ actor, projectId, settings, executor });
   };
 
   const startRun: TIacIntegrations["startRun"] = async ({ actor, projectId, kind, message, branch }) => {
@@ -291,7 +296,7 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   return {
-    updateWorkspace,
+    updateProjectSettings,
     startRun,
     connectRepository,
     disconnectRepository,

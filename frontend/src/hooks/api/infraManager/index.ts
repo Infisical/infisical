@@ -1,4 +1,4 @@
-export { demoInfraManagerActions, useDemoInfraWorkspace } from "./demoStore";
+export { demoInfraManagerActions, useDemoInfraProject } from "./demoStore";
 export * from "./display";
 export {
   infraManagerActions,
@@ -6,7 +6,7 @@ export {
   useInfraAvailableConnections,
   useInfraBranches,
   useInfraRepositories,
-  useInfraWorkspace
+  useInfraProject
 } from "./live";
 export {
   countChanges,

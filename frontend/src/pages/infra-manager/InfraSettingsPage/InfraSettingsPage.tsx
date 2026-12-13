@@ -4,7 +4,7 @@ import { SettingsIcon } from "lucide-react";
 import { PageTitle } from "@app/components/PageTitle";
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
 import { useProject } from "@app/context";
-import { useInfraWorkspace } from "@app/hooks/api/infraManager";
+import { useInfraProject } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/ProjectGeneralTab";
 
@@ -19,7 +19,7 @@ export const InfraSettingsPage = () => {
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
   });
   const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
-  const { isPending, settingsLoadError: loadError } = useInfraWorkspace(projectId);
+  const { isPending, settingsLoadError: loadError } = useInfraProject(projectId);
   // The forms read their initial values once, so they mount only after the settings have loaded.
   const formKey = `${projectId}-${isPending}`;
 

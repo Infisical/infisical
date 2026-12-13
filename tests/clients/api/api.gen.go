@@ -14740,6 +14740,67 @@ const (
 	RetryIacRun200JSONResponseBodyRunVcsProviderGithub RetryIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
+// Defines values for GetIacSettings200JSONResponseBodySettingsEngine.
+const (
+	GetIacSettings200JSONResponseBodySettingsEngineCustom    GetIacSettings200JSONResponseBodySettingsEngine = "custom"
+	GetIacSettings200JSONResponseBodySettingsEngineOpentofu  GetIacSettings200JSONResponseBodySettingsEngine = "opentofu"
+	GetIacSettings200JSONResponseBodySettingsEngineTerraform GetIacSettings200JSONResponseBodySettingsEngine = "terraform"
+)
+
+// Defines values for GetIacSettings200JSONResponseBodySettingsLock0Kind.
+const (
+	GetIacSettings200JSONResponseBodySettingsLock0KindRun GetIacSettings200JSONResponseBodySettingsLock0Kind = "run"
+)
+
+// Defines values for GetIacSettings200JSONResponseBodySettingsLock1Kind.
+const (
+	GetIacSettings200JSONResponseBodySettingsLock1KindUser GetIacSettings200JSONResponseBodySettingsLock1Kind = "user"
+)
+
+// Defines values for UpdateIacSettingsJSONBodyEngine.
+const (
+	UpdateIacSettingsJSONBodyEngineCustom    UpdateIacSettingsJSONBodyEngine = "custom"
+	UpdateIacSettingsJSONBodyEngineOpentofu  UpdateIacSettingsJSONBodyEngine = "opentofu"
+	UpdateIacSettingsJSONBodyEngineTerraform UpdateIacSettingsJSONBodyEngine = "terraform"
+)
+
+// Defines values for UpdateIacSettings200JSONResponseBodySettingsEngine.
+const (
+	UpdateIacSettings200JSONResponseBodySettingsEngineCustom    UpdateIacSettings200JSONResponseBodySettingsEngine = "custom"
+	UpdateIacSettings200JSONResponseBodySettingsEngineOpentofu  UpdateIacSettings200JSONResponseBodySettingsEngine = "opentofu"
+	UpdateIacSettings200JSONResponseBodySettingsEngineTerraform UpdateIacSettings200JSONResponseBodySettingsEngine = "terraform"
+)
+
+// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock0Kind.
+const (
+	UpdateIacSettings200JSONResponseBodySettingsLock0KindRun UpdateIacSettings200JSONResponseBodySettingsLock0Kind = "run"
+)
+
+// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock1Kind.
+const (
+	UpdateIacSettings200JSONResponseBodySettingsLock1KindUser UpdateIacSettings200JSONResponseBodySettingsLock1Kind = "user"
+)
+
+// Defines values for LockIacState200JSONResponseBodyLock0Kind.
+const (
+	LockIacState200JSONResponseBodyLock0KindRun LockIacState200JSONResponseBodyLock0Kind = "run"
+)
+
+// Defines values for LockIacState200JSONResponseBodyLock1Kind.
+const (
+	LockIacState200JSONResponseBodyLock1KindUser LockIacState200JSONResponseBodyLock1Kind = "user"
+)
+
+// Defines values for UnlockIacState200JSONResponseBodyLock0Kind.
+const (
+	UnlockIacState200JSONResponseBodyLock0KindRun UnlockIacState200JSONResponseBodyLock0Kind = "run"
+)
+
+// Defines values for UnlockIacState200JSONResponseBodyLock1Kind.
+const (
+	UnlockIacState200JSONResponseBodyLock1KindUser UnlockIacState200JSONResponseBodyLock1Kind = "user"
+)
+
 // Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
 const (
 	ListIacVariables200JSONResponseBodyVariablesCategoryEnv       ListIacVariables200JSONResponseBodyVariablesCategory = "env"
@@ -14789,81 +14850,6 @@ const (
 // Defines values for SaveIacVcsConnection200JSONResponseBodyConnectionProvider.
 const (
 	SaveIacVcsConnection200JSONResponseBodyConnectionProviderGithub SaveIacVcsConnection200JSONResponseBodyConnectionProvider = "github"
-)
-
-// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceEngine.
-const (
-	GetIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
-	GetIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
-	GetIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform GetIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
-)
-
-// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
-const (
-	GetIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
-)
-
-// Defines values for GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
-const (
-	GetIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
-)
-
-// Defines values for UpdateIacWorkspaceJSONBodyEngine.
-const (
-	UpdateIacWorkspaceJSONBodyEngineCustom    UpdateIacWorkspaceJSONBodyEngine = "custom"
-	UpdateIacWorkspaceJSONBodyEngineOpentofu  UpdateIacWorkspaceJSONBodyEngine = "opentofu"
-	UpdateIacWorkspaceJSONBodyEngineTerraform UpdateIacWorkspaceJSONBodyEngine = "terraform"
-)
-
-// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine.
-const (
-	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
-	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
-	UpdateIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
-)
-
-// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
-const (
-	UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
-)
-
-// Defines values for UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
-const (
-	UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
-)
-
-// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceEngine.
-const (
-	LockIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
-	LockIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
-	LockIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform LockIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
-)
-
-// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
-const (
-	LockIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
-)
-
-// Defines values for LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
-const (
-	LockIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
-)
-
-// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine.
-const (
-	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineCustom    UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "custom"
-	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineOpentofu  UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "opentofu"
-	UnlockIacWorkspace200JSONResponseBodyWorkspaceEngineTerraform UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine = "terraform"
-)
-
-// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind.
-const (
-	UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0KindRun UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind = "run"
-)
-
-// Defines values for UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind.
-const (
-	UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1KindUser UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind = "user"
 )
 
 // Defines values for ListIdentityAuthTemplatesParamsAuthMethod.
@@ -52072,6 +52058,79 @@ type RetryIacRun200JSONResponseBodyRunTrigger string
 // RetryIacRun200JSONResponseBodyRunVcsProvider defines parameters for RetryIacRun.
 type RetryIacRun200JSONResponseBodyRunVcsProvider string
 
+// GetIacSettings200JSONResponseBodySettingsEngine defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBodySettingsEngine string
+
+// GetIacSettings200JSONResponseBodySettingsLock0 defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBodySettingsLock0 struct {
+	Kind     GetIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
+	LockedAt time.Time                                          `json:"lockedAt"`
+	RunId    string                                             `json:"runId"`
+}
+
+// GetIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBodySettingsLock0Kind string
+
+// GetIacSettings200JSONResponseBodySettingsLock1 defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBodySettingsLock1 struct {
+	Kind     GetIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
+	LockedAt time.Time                                          `json:"lockedAt"`
+	Reason   string                                             `json:"reason"`
+	UserId   string                                             `json:"userId"`
+}
+
+// GetIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBodySettingsLock1Kind string
+
+// GetIacSettings200JSONResponseBody_Settings_Lock defines parameters for GetIacSettings.
+type GetIacSettings200JSONResponseBody_Settings_Lock struct {
+	union json.RawMessage
+}
+
+// UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
+type UpdateIacSettingsJSONBody struct {
+	AutoApply        *bool                            `json:"autoApply,omitempty"`
+	CustomCommand    *string                          `json:"customCommand,omitempty"`
+	CustomImage      *string                          `json:"customImage,omitempty"`
+	Engine           *UpdateIacSettingsJSONBodyEngine `json:"engine,omitempty"`
+	EngineVersion    *string                          `json:"engineVersion,omitempty"`
+	GatewayId        *openapi_types.UUID              `json:"gatewayId,omitempty"`
+	GatewayPoolId    *openapi_types.UUID              `json:"gatewayPoolId,omitempty"`
+	WorkingDirectory *string                          `json:"workingDirectory,omitempty"`
+}
+
+// UpdateIacSettingsJSONBodyEngine defines parameters for UpdateIacSettings.
+type UpdateIacSettingsJSONBodyEngine string
+
+// UpdateIacSettings200JSONResponseBodySettingsEngine defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBodySettingsEngine string
+
+// UpdateIacSettings200JSONResponseBodySettingsLock0 defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBodySettingsLock0 struct {
+	Kind     UpdateIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
+	LockedAt time.Time                                             `json:"lockedAt"`
+	RunId    string                                                `json:"runId"`
+}
+
+// UpdateIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBodySettingsLock0Kind string
+
+// UpdateIacSettings200JSONResponseBodySettingsLock1 defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBodySettingsLock1 struct {
+	Kind     UpdateIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
+	LockedAt time.Time                                             `json:"lockedAt"`
+	Reason   string                                                `json:"reason"`
+	UserId   string                                                `json:"userId"`
+}
+
+// UpdateIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBodySettingsLock1Kind string
+
+// UpdateIacSettings200JSONResponseBody_Settings_Lock defines parameters for UpdateIacSettings.
+type UpdateIacSettings200JSONResponseBody_Settings_Lock struct {
+	union json.RawMessage
+}
+
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
 	// Offset How many items to skip.
@@ -52079,6 +52138,68 @@ type ListIacStateVersionsParams struct {
 
 	// Limit How many items to return, at most 100.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// LockIacStateJSONBody defines parameters for LockIacState.
+type LockIacStateJSONBody struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// LockIacState200JSONResponseBodyLock0 defines parameters for LockIacState.
+type LockIacState200JSONResponseBodyLock0 struct {
+	Kind     LockIacState200JSONResponseBodyLock0Kind `json:"kind"`
+	LockedAt time.Time                                `json:"lockedAt"`
+	RunId    string                                   `json:"runId"`
+}
+
+// LockIacState200JSONResponseBodyLock0Kind defines parameters for LockIacState.
+type LockIacState200JSONResponseBodyLock0Kind string
+
+// LockIacState200JSONResponseBodyLock1 defines parameters for LockIacState.
+type LockIacState200JSONResponseBodyLock1 struct {
+	Kind     LockIacState200JSONResponseBodyLock1Kind `json:"kind"`
+	LockedAt time.Time                                `json:"lockedAt"`
+	Reason   string                                   `json:"reason"`
+	UserId   string                                   `json:"userId"`
+}
+
+// LockIacState200JSONResponseBodyLock1Kind defines parameters for LockIacState.
+type LockIacState200JSONResponseBodyLock1Kind string
+
+// LockIacState200JSONResponseBody_Lock defines parameters for LockIacState.
+type LockIacState200JSONResponseBody_Lock struct {
+	union json.RawMessage
+}
+
+// UnlockIacStateJSONBody defines parameters for UnlockIacState.
+type UnlockIacStateJSONBody struct {
+	Force *bool `json:"force,omitempty"`
+}
+
+// UnlockIacState200JSONResponseBodyLock0 defines parameters for UnlockIacState.
+type UnlockIacState200JSONResponseBodyLock0 struct {
+	Kind     UnlockIacState200JSONResponseBodyLock0Kind `json:"kind"`
+	LockedAt time.Time                                  `json:"lockedAt"`
+	RunId    string                                     `json:"runId"`
+}
+
+// UnlockIacState200JSONResponseBodyLock0Kind defines parameters for UnlockIacState.
+type UnlockIacState200JSONResponseBodyLock0Kind string
+
+// UnlockIacState200JSONResponseBodyLock1 defines parameters for UnlockIacState.
+type UnlockIacState200JSONResponseBodyLock1 struct {
+	Kind     UnlockIacState200JSONResponseBodyLock1Kind `json:"kind"`
+	LockedAt time.Time                                  `json:"lockedAt"`
+	Reason   string                                     `json:"reason"`
+	UserId   string                                     `json:"userId"`
+}
+
+// UnlockIacState200JSONResponseBodyLock1Kind defines parameters for UnlockIacState.
+type UnlockIacState200JSONResponseBodyLock1Kind string
+
+// UnlockIacState200JSONResponseBody_Lock defines parameters for UnlockIacState.
+type UnlockIacState200JSONResponseBody_Lock struct {
+	union json.RawMessage
 }
 
 // ListIacVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacVariables.
@@ -52148,147 +52269,6 @@ type SaveIacVcsConnectionJSONBody struct {
 
 // SaveIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for SaveIacVcsConnection.
 type SaveIacVcsConnection200JSONResponseBodyConnectionProvider string
-
-// GetIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBodyWorkspaceEngine string
-
-// GetIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
-	Kind     GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
-	LockedAt time.Time                                            `json:"lockedAt"`
-	RunId    string                                               `json:"runId"`
-}
-
-// GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
-
-// GetIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
-	Kind     GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
-	LockedAt time.Time                                            `json:"lockedAt"`
-	Reason   string                                               `json:"reason"`
-	UserId   string                                               `json:"userId"`
-}
-
-// GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
-
-// GetIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for GetIacWorkspace.
-type GetIacWorkspace200JSONResponseBody_Workspace_Lock struct {
-	union json.RawMessage
-}
-
-// UpdateIacWorkspaceJSONBody defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspaceJSONBody struct {
-	AutoApply        *bool                             `json:"autoApply,omitempty"`
-	CustomCommand    *string                           `json:"customCommand,omitempty"`
-	CustomImage      *string                           `json:"customImage,omitempty"`
-	Engine           *UpdateIacWorkspaceJSONBodyEngine `json:"engine,omitempty"`
-	EngineVersion    *string                           `json:"engineVersion,omitempty"`
-	GatewayId        *openapi_types.UUID               `json:"gatewayId,omitempty"`
-	GatewayPoolId    *openapi_types.UUID               `json:"gatewayPoolId,omitempty"`
-	WorkingDirectory *string                           `json:"workingDirectory,omitempty"`
-}
-
-// UpdateIacWorkspaceJSONBodyEngine defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspaceJSONBodyEngine string
-
-// UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine string
-
-// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
-	Kind     UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
-	LockedAt time.Time                                               `json:"lockedAt"`
-	RunId    string                                                  `json:"runId"`
-}
-
-// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
-
-// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
-	Kind     UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
-	LockedAt time.Time                                               `json:"lockedAt"`
-	Reason   string                                                  `json:"reason"`
-	UserId   string                                                  `json:"userId"`
-}
-
-// UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
-
-// UpdateIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for UpdateIacWorkspace.
-type UpdateIacWorkspace200JSONResponseBody_Workspace_Lock struct {
-	union json.RawMessage
-}
-
-// LockIacWorkspaceJSONBody defines parameters for LockIacWorkspace.
-type LockIacWorkspaceJSONBody struct {
-	Reason *string `json:"reason,omitempty"`
-}
-
-// LockIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBodyWorkspaceEngine string
-
-// LockIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
-	Kind     LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
-	LockedAt time.Time                                             `json:"lockedAt"`
-	RunId    string                                                `json:"runId"`
-}
-
-// LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
-
-// LockIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
-	Kind     LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
-	LockedAt time.Time                                             `json:"lockedAt"`
-	Reason   string                                                `json:"reason"`
-	UserId   string                                                `json:"userId"`
-}
-
-// LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
-
-// LockIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for LockIacWorkspace.
-type LockIacWorkspace200JSONResponseBody_Workspace_Lock struct {
-	union json.RawMessage
-}
-
-// UnlockIacWorkspaceJSONBody defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspaceJSONBody struct {
-	Force *bool `json:"force,omitempty"`
-}
-
-// UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine string
-
-// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 struct {
-	Kind     UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind `json:"kind"`
-	LockedAt time.Time                                               `json:"lockedAt"`
-	RunId    string                                                  `json:"runId"`
-}
-
-// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0Kind string
-
-// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 struct {
-	Kind     UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind `json:"kind"`
-	LockedAt time.Time                                               `json:"lockedAt"`
-	Reason   string                                                  `json:"reason"`
-	UserId   string                                                  `json:"userId"`
-}
-
-// UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1Kind string
-
-// UnlockIacWorkspace200JSONResponseBody_Workspace_Lock defines parameters for UnlockIacWorkspace.
-type UnlockIacWorkspace200JSONResponseBody_Workspace_Lock struct {
-	union json.RawMessage
-}
 
 // ReceiveIacGitHubWebhookJSONBody defines parameters for ReceiveIacGitHubWebhook.
 type ReceiveIacGitHubWebhookJSONBody = interface{}
@@ -67860,6 +67840,15 @@ type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
 // CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
 type CreateIacRunJSONRequestBody CreateIacRunJSONBody
 
+// UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
+type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+
+// LockIacStateJSONRequestBody defines body for LockIacState for application/json ContentType.
+type LockIacStateJSONRequestBody LockIacStateJSONBody
+
+// UnlockIacStateJSONRequestBody defines body for UnlockIacState for application/json ContentType.
+type UnlockIacStateJSONRequestBody UnlockIacStateJSONBody
+
 // CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
 type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
 
@@ -67868,15 +67857,6 @@ type UpdateIacVariableJSONRequestBody UpdateIacVariableJSONBody
 
 // SaveIacVcsConnectionJSONRequestBody defines body for SaveIacVcsConnection for application/json ContentType.
 type SaveIacVcsConnectionJSONRequestBody SaveIacVcsConnectionJSONBody
-
-// UpdateIacWorkspaceJSONRequestBody defines body for UpdateIacWorkspace for application/json ContentType.
-type UpdateIacWorkspaceJSONRequestBody UpdateIacWorkspaceJSONBody
-
-// LockIacWorkspaceJSONRequestBody defines body for LockIacWorkspace for application/json ContentType.
-type LockIacWorkspaceJSONRequestBody LockIacWorkspaceJSONBody
-
-// UnlockIacWorkspaceJSONRequestBody defines body for UnlockIacWorkspace for application/json ContentType.
-type UnlockIacWorkspaceJSONRequestBody UnlockIacWorkspaceJSONBody
 
 // ReceiveIacGitHubWebhookJSONRequestBody defines body for ReceiveIacGitHubWebhook for application/json ContentType.
 type ReceiveIacGitHubWebhookJSONRequestBody = ReceiveIacGitHubWebhookJSONBody
@@ -94389,22 +94369,22 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Unma
 	return err
 }
 
-// AsGetIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as a GetIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) AsGetIacWorkspace200JSONResponseBodyWorkspaceLock0() (GetIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
-	var body GetIacWorkspace200JSONResponseBodyWorkspaceLock0
+// AsGetIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock0
+func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock0() (GetIacSettings200JSONResponseBodySettingsLock0, error) {
+	var body GetIacSettings200JSONResponseBodySettingsLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) FromGetIacWorkspace200JSONResponseBodyWorkspaceLock0(v GetIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// FromGetIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock0
+func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock0(v GetIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// MergeGetIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock0
+func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94415,22 +94395,22 @@ func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace
 	return err
 }
 
-// AsGetIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as a GetIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) AsGetIacWorkspace200JSONResponseBodyWorkspaceLock1() (GetIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
-	var body GetIacWorkspace200JSONResponseBodyWorkspaceLock1
+// AsGetIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock1
+func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock1() (GetIacSettings200JSONResponseBodySettingsLock1, error) {
+	var body GetIacSettings200JSONResponseBodySettingsLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock as the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) FromGetIacWorkspace200JSONResponseBodyWorkspaceLock1(v GetIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// FromGetIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock1
+func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the GetIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided GetIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace200JSONResponseBodyWorkspaceLock1(v GetIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// MergeGetIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock1
+func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94441,32 +94421,32 @@ func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) MergeGetIacWorkspace
 	return err
 }
 
-func (t GetIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+func (t GetIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *GetIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+func (t *GetIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as a UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0() (UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
-	var body UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
+// AsUpdateIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock0
+func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock0() (UpdateIacSettings200JSONResponseBodySettingsLock0, error) {
+	var body UpdateIacSettings200JSONResponseBodySettingsLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// FromUpdateIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock0
+func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock0(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// MergeUpdateIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock0
+func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94477,22 +94457,22 @@ func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWor
 	return err
 }
 
-// AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as a UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) AsUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1() (UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
-	var body UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
+// AsUpdateIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock1
+func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock1() (UpdateIacSettings200JSONResponseBodySettingsLock1, error) {
+	var body UpdateIacSettings200JSONResponseBodySettingsLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) FromUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// FromUpdateIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock1
+func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the UpdateIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWorkspace200JSONResponseBodyWorkspaceLock1(v UpdateIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// MergeUpdateIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock1
+func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94503,32 +94483,32 @@ func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUpdateIacWor
 	return err
 }
 
-func (t UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsLockIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as a LockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) AsLockIacWorkspace200JSONResponseBodyWorkspaceLock0() (LockIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
-	var body LockIacWorkspace200JSONResponseBodyWorkspaceLock0
+// AsLockIacState200JSONResponseBodyLock0 returns the union data inside the LockIacState200JSONResponseBody_Lock as a LockIacState200JSONResponseBodyLock0
+func (t LockIacState200JSONResponseBody_Lock) AsLockIacState200JSONResponseBodyLock0() (LockIacState200JSONResponseBodyLock0, error) {
+	var body LockIacState200JSONResponseBodyLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromLockIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) FromLockIacWorkspace200JSONResponseBodyWorkspaceLock0(v LockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// FromLockIacState200JSONResponseBodyLock0 overwrites any union data inside the LockIacState200JSONResponseBody_Lock as the provided LockIacState200JSONResponseBodyLock0
+func (t *LockIacState200JSONResponseBody_Lock) FromLockIacState200JSONResponseBodyLock0(v LockIacState200JSONResponseBodyLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock0(v LockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// MergeLockIacState200JSONResponseBodyLock0 performs a merge with any union data inside the LockIacState200JSONResponseBody_Lock, using the provided LockIacState200JSONResponseBodyLock0
+func (t *LockIacState200JSONResponseBody_Lock) MergeLockIacState200JSONResponseBodyLock0(v LockIacState200JSONResponseBodyLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94539,22 +94519,22 @@ func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspa
 	return err
 }
 
-// AsLockIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as a LockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) AsLockIacWorkspace200JSONResponseBodyWorkspaceLock1() (LockIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
-	var body LockIacWorkspace200JSONResponseBodyWorkspaceLock1
+// AsLockIacState200JSONResponseBodyLock1 returns the union data inside the LockIacState200JSONResponseBody_Lock as a LockIacState200JSONResponseBodyLock1
+func (t LockIacState200JSONResponseBody_Lock) AsLockIacState200JSONResponseBodyLock1() (LockIacState200JSONResponseBodyLock1, error) {
+	var body LockIacState200JSONResponseBodyLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromLockIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) FromLockIacWorkspace200JSONResponseBodyWorkspaceLock1(v LockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// FromLockIacState200JSONResponseBodyLock1 overwrites any union data inside the LockIacState200JSONResponseBody_Lock as the provided LockIacState200JSONResponseBodyLock1
+func (t *LockIacState200JSONResponseBody_Lock) FromLockIacState200JSONResponseBodyLock1(v LockIacState200JSONResponseBodyLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the LockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided LockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspace200JSONResponseBodyWorkspaceLock1(v LockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// MergeLockIacState200JSONResponseBodyLock1 performs a merge with any union data inside the LockIacState200JSONResponseBody_Lock, using the provided LockIacState200JSONResponseBodyLock1
+func (t *LockIacState200JSONResponseBody_Lock) MergeLockIacState200JSONResponseBodyLock1(v LockIacState200JSONResponseBodyLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94565,32 +94545,32 @@ func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeLockIacWorkspa
 	return err
 }
 
-func (t LockIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+func (t LockIacState200JSONResponseBody_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *LockIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+func (t *LockIacState200JSONResponseBody_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 returns the union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as a UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0() (UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0, error) {
-	var body UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
+// AsUnlockIacState200JSONResponseBodyLock0 returns the union data inside the UnlockIacState200JSONResponseBody_Lock as a UnlockIacState200JSONResponseBodyLock0
+func (t UnlockIacState200JSONResponseBody_Lock) AsUnlockIacState200JSONResponseBodyLock0() (UnlockIacState200JSONResponseBodyLock0, error) {
+	var body UnlockIacState200JSONResponseBodyLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 overwrites any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// FromUnlockIacState200JSONResponseBodyLock0 overwrites any union data inside the UnlockIacState200JSONResponseBody_Lock as the provided UnlockIacState200JSONResponseBodyLock0
+func (t *UnlockIacState200JSONResponseBody_Lock) FromUnlockIacState200JSONResponseBodyLock0(v UnlockIacState200JSONResponseBodyLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0 performs a merge with any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0
-func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock0(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock0) error {
+// MergeUnlockIacState200JSONResponseBodyLock0 performs a merge with any union data inside the UnlockIacState200JSONResponseBody_Lock, using the provided UnlockIacState200JSONResponseBodyLock0
+func (t *UnlockIacState200JSONResponseBody_Lock) MergeUnlockIacState200JSONResponseBodyLock0(v UnlockIacState200JSONResponseBodyLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94601,22 +94581,22 @@ func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWor
 	return err
 }
 
-// AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 returns the union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as a UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) AsUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1() (UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1, error) {
-	var body UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
+// AsUnlockIacState200JSONResponseBodyLock1 returns the union data inside the UnlockIacState200JSONResponseBody_Lock as a UnlockIacState200JSONResponseBodyLock1
+func (t UnlockIacState200JSONResponseBody_Lock) AsUnlockIacState200JSONResponseBodyLock1() (UnlockIacState200JSONResponseBodyLock1, error) {
+	var body UnlockIacState200JSONResponseBodyLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 overwrites any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock as the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) FromUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// FromUnlockIacState200JSONResponseBodyLock1 overwrites any union data inside the UnlockIacState200JSONResponseBody_Lock as the provided UnlockIacState200JSONResponseBodyLock1
+func (t *UnlockIacState200JSONResponseBody_Lock) FromUnlockIacState200JSONResponseBodyLock1(v UnlockIacState200JSONResponseBodyLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1 performs a merge with any union data inside the UnlockIacWorkspace200JSONResponseBody_Workspace_Lock, using the provided UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1
-func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWorkspace200JSONResponseBodyWorkspaceLock1(v UnlockIacWorkspace200JSONResponseBodyWorkspaceLock1) error {
+// MergeUnlockIacState200JSONResponseBodyLock1 performs a merge with any union data inside the UnlockIacState200JSONResponseBody_Lock, using the provided UnlockIacState200JSONResponseBodyLock1
+func (t *UnlockIacState200JSONResponseBody_Lock) MergeUnlockIacState200JSONResponseBodyLock1(v UnlockIacState200JSONResponseBodyLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94627,12 +94607,12 @@ func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MergeUnlockIacWor
 	return err
 }
 
-func (t UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) MarshalJSON() ([]byte, error) {
+func (t UnlockIacState200JSONResponseBody_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock) UnmarshalJSON(b []byte) error {
+func (t *UnlockIacState200JSONResponseBody_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -128630,6 +128610,68 @@ func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, proje
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// GetIacSettingsResponse is the answer to GetIacSettings.
+type GetIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		Settings struct {
+			AutoApply             bool                                             `json:"autoApply"`
+			CurrentStateVersionId *string                                          `json:"currentStateVersionId"`
+			CustomCommand         *string                                          `json:"customCommand"`
+			CustomImage           *string                                          `json:"customImage"`
+			Engine                GetIacSettings200JSONResponseBodySettingsEngine  `json:"engine"`
+			EngineVersion         string                                           `json:"engineVersion"`
+			GatewayId             *string                                          `json:"gatewayId"`
+			GatewayPoolId         *string                                          `json:"gatewayPoolId"`
+			Lock                  *GetIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
+			ProjectId             string                                           `json:"projectId"`
+			WorkingDirectory      string                                           `json:"workingDirectory"`
+		} `json:"settings"`
+	}
+}
+
+// GetIacSettingsWithResponse calls GET /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacSettingsResponse is the answer to UpdateIacSettings.
+type UpdateIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		Settings struct {
+			AutoApply             bool                                                `json:"autoApply"`
+			CurrentStateVersionId *string                                             `json:"currentStateVersionId"`
+			CustomCommand         *string                                             `json:"customCommand"`
+			CustomImage           *string                                             `json:"customImage"`
+			Engine                UpdateIacSettings200JSONResponseBodySettingsEngine  `json:"engine"`
+			EngineVersion         string                                              `json:"engineVersion"`
+			GatewayId             *string                                             `json:"gatewayId"`
+			GatewayPoolId         *string                                             `json:"gatewayPoolId"`
+			Lock                  *UpdateIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
+			ProjectId             string                                              `json:"projectId"`
+			WorkingDirectory      string                                              `json:"workingDirectory"`
+		} `json:"settings"`
+	}
+}
+
+// UpdateIacSettingsWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings with a typed body.
+func (c *ClientWithResponses) UpdateIacSettingsWithResponse(ctx context.Context, projectId string, body UpdateIacSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	return c.UpdateIacSettingsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacSettingsWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // GetIacStateResponse is the answer to GetIacState.
 type GetIacStateResponse struct {
 	Response
@@ -128762,6 +128804,50 @@ func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Co
 	req.pathParam("stateVersionId", stateVersionId)
 	res := new(DownloadIacStateVersionResponse)
 	return send(ctx, req, reqEditors, res)
+}
+
+// LockIacStateResponse is the answer to LockIacState.
+type LockIacStateResponse struct {
+	Response
+	JSON200 *struct {
+		Lock *LockIacState200JSONResponseBody_Lock `json:"lock"`
+	}
+}
+
+// LockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock with a typed body.
+func (c *ClientWithResponses) LockIacStateWithResponse(ctx context.Context, projectId string, body LockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	return c.LockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// LockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock.
+func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/lock")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(LockIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UnlockIacStateResponse is the answer to UnlockIacState.
+type UnlockIacStateResponse struct {
+	Response
+	JSON200 *struct {
+		Lock *UnlockIacState200JSONResponseBody_Lock `json:"lock"`
+	}
+}
+
+// UnlockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock with a typed body.
+func (c *ClientWithResponses) UnlockIacStateWithResponse(ctx context.Context, projectId string, body UnlockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	return c.UnlockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UnlockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock.
+func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/unlock")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UnlockIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
 // ListIacVariablesResponse is the answer to ListIacVariables.
@@ -128963,136 +129049,6 @@ func (c *ClientWithResponses) SaveIacVcsConnectionWithBodyWithResponse(ctx conte
 	req.pathParam("projectId", projectId)
 	req.setBody(contentType, body)
 	res := new(SaveIacVcsConnectionResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GetIacWorkspaceResponse is the answer to GetIacWorkspace.
-type GetIacWorkspaceResponse struct {
-	Response
-	JSON200 *struct {
-		Workspace struct {
-			AutoApply             bool                                               `json:"autoApply"`
-			CurrentStateVersionId *string                                            `json:"currentStateVersionId"`
-			CustomCommand         *string                                            `json:"customCommand"`
-			CustomImage           *string                                            `json:"customImage"`
-			Engine                GetIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
-			EngineVersion         string                                             `json:"engineVersion"`
-			GatewayId             *string                                            `json:"gatewayId"`
-			GatewayPoolId         *string                                            `json:"gatewayPoolId"`
-			Lock                  *GetIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
-			ProjectId             string                                             `json:"projectId"`
-			WorkingDirectory      string                                             `json:"workingDirectory"`
-		} `json:"workspace"`
-	}
-}
-
-// GetIacWorkspaceWithResponse calls GET /api/v1/iac/projects/{projectId}/workspace.
-func (c *ClientWithResponses) GetIacWorkspaceWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacWorkspaceResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/workspace")
-	req.pathParam("projectId", projectId)
-	res := new(GetIacWorkspaceResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// UpdateIacWorkspaceResponse is the answer to UpdateIacWorkspace.
-type UpdateIacWorkspaceResponse struct {
-	Response
-	JSON200 *struct {
-		Workspace struct {
-			AutoApply             bool                                                  `json:"autoApply"`
-			CurrentStateVersionId *string                                               `json:"currentStateVersionId"`
-			CustomCommand         *string                                               `json:"customCommand"`
-			CustomImage           *string                                               `json:"customImage"`
-			Engine                UpdateIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
-			EngineVersion         string                                                `json:"engineVersion"`
-			GatewayId             *string                                               `json:"gatewayId"`
-			GatewayPoolId         *string                                               `json:"gatewayPoolId"`
-			Lock                  *UpdateIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
-			ProjectId             string                                                `json:"projectId"`
-			WorkingDirectory      string                                                `json:"workingDirectory"`
-		} `json:"workspace"`
-	}
-}
-
-// UpdateIacWorkspaceWithResponse calls PATCH /api/v1/iac/projects/{projectId}/workspace with a typed body.
-func (c *ClientWithResponses) UpdateIacWorkspaceWithResponse(ctx context.Context, projectId string, body UpdateIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacWorkspaceResponse, error) {
-	return c.UpdateIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UpdateIacWorkspaceWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/workspace.
-func (c *ClientWithResponses) UpdateIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacWorkspaceResponse, error) {
-	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/workspace")
-	req.pathParam("projectId", projectId)
-	req.setBody(contentType, body)
-	res := new(UpdateIacWorkspaceResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// LockIacWorkspaceResponse is the answer to LockIacWorkspace.
-type LockIacWorkspaceResponse struct {
-	Response
-	JSON200 *struct {
-		Workspace struct {
-			AutoApply             bool                                                `json:"autoApply"`
-			CurrentStateVersionId *string                                             `json:"currentStateVersionId"`
-			CustomCommand         *string                                             `json:"customCommand"`
-			CustomImage           *string                                             `json:"customImage"`
-			Engine                LockIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
-			EngineVersion         string                                              `json:"engineVersion"`
-			GatewayId             *string                                             `json:"gatewayId"`
-			GatewayPoolId         *string                                             `json:"gatewayPoolId"`
-			Lock                  *LockIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
-			ProjectId             string                                              `json:"projectId"`
-			WorkingDirectory      string                                              `json:"workingDirectory"`
-		} `json:"workspace"`
-	}
-}
-
-// LockIacWorkspaceWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/lock with a typed body.
-func (c *ClientWithResponses) LockIacWorkspaceWithResponse(ctx context.Context, projectId string, body LockIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacWorkspaceResponse, error) {
-	return c.LockIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
-}
-
-// LockIacWorkspaceWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/lock.
-func (c *ClientWithResponses) LockIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacWorkspaceResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/workspace/lock")
-	req.pathParam("projectId", projectId)
-	req.setBody(contentType, body)
-	res := new(LockIacWorkspaceResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// UnlockIacWorkspaceResponse is the answer to UnlockIacWorkspace.
-type UnlockIacWorkspaceResponse struct {
-	Response
-	JSON200 *struct {
-		Workspace struct {
-			AutoApply             bool                                                  `json:"autoApply"`
-			CurrentStateVersionId *string                                               `json:"currentStateVersionId"`
-			CustomCommand         *string                                               `json:"customCommand"`
-			CustomImage           *string                                               `json:"customImage"`
-			Engine                UnlockIacWorkspace200JSONResponseBodyWorkspaceEngine  `json:"engine"`
-			EngineVersion         string                                                `json:"engineVersion"`
-			GatewayId             *string                                               `json:"gatewayId"`
-			GatewayPoolId         *string                                               `json:"gatewayPoolId"`
-			Lock                  *UnlockIacWorkspace200JSONResponseBody_Workspace_Lock `json:"lock"`
-			ProjectId             string                                                `json:"projectId"`
-			WorkingDirectory      string                                                `json:"workingDirectory"`
-		} `json:"workspace"`
-	}
-}
-
-// UnlockIacWorkspaceWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/unlock with a typed body.
-func (c *ClientWithResponses) UnlockIacWorkspaceWithResponse(ctx context.Context, projectId string, body UnlockIacWorkspaceJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacWorkspaceResponse, error) {
-	return c.UnlockIacWorkspaceWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UnlockIacWorkspaceWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/workspace/unlock.
-func (c *ClientWithResponses) UnlockIacWorkspaceWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacWorkspaceResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/workspace/unlock")
-	req.pathParam("projectId", projectId)
-	req.setBody(contentType, body)
-	res := new(UnlockIacWorkspaceResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

@@ -3,7 +3,7 @@ import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/type
 import {
   demoInfraManagerActions,
   type TInfraManagerActions,
-  useDemoInfraWorkspace
+  useDemoInfraProject
 } from "@app/hooks/api/infraManager";
 
 import type { InfraManagerAdapter } from "./contract";
@@ -29,7 +29,7 @@ const actions = Object.fromEntries(
 ) as TInfraManagerActions;
 
 export const infraManagerDemo: InfraManagerAdapter = {
-  useWorkspace: useDemoInfraWorkspace,
+  useInfraProject: useDemoInfraProject,
   actions,
   useAvailableConnections: (app) => ({
     data: (CONNECTIONS[app] ?? []).map(

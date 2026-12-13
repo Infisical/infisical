@@ -292,7 +292,7 @@ export enum TableName {
   AgentVaultPersonalValue = "agent_vault_personal_values",
   AgentVaultPersonalValueReference = "agent_vault_personal_value_references",
   AgentVaultSession = "agent_vault_sessions",
-  IacWorkspace = "iac_workspaces",
+  IacProjectSettings = "iac_project_settings",
   IacVcsConnection = "iac_vcs_connections",
   IacVariable = "iac_variables",
   IacRun = "iac_runs",

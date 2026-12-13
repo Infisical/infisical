@@ -33,10 +33,10 @@ const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId
 
 export const InfraOverviewPage = () => {
   const { orgId, projectId } = useParams({ from: route });
-  const workspace = useV4Adapter("infraManager").useWorkspace(projectId);
+  const infraProject = useV4Adapter("infraManager").useInfraProject(projectId);
   const go = useGo();
   const [starting, setStarting] = useState(false);
-  const { runs, resources, variables, settings } = workspace;
+  const { runs, resources, variables, settings } = infraProject;
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
   const lastApplied = applied[0];
   const awaiting = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
@@ -59,7 +59,7 @@ export const InfraOverviewPage = () => {
             </Button>
           }
         />
-        <InfraLoadError message={workspace.loadError} />
+        <InfraLoadError message={infraProject.loadError} />
         {awaiting.length > 0 && (
           <Card
             title="Awaiting confirmation"

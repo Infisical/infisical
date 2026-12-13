@@ -23,9 +23,9 @@ const canRunIac = (gateway: TGatewayV2) =>
 
 const ExecutionSettingsForm = () => {
   const { projectId } = useProjectScope();
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
+  const { useInfraProject, actions } = useV4Adapter("infraManager");
   const networking = useV4Adapter("networking");
-  const { settings } = useWorkspace(projectId);
+  const { settings } = useInfraProject(projectId);
   const { data: gateways } = networking.useGateways();
   const { data: pools } = networking.usePools();
   const initial = {
@@ -174,7 +174,7 @@ const ExecutionSettingsForm = () => {
 export const ExecutionSettings = () => {
   const { projectId } = useProjectScope();
   const { isPending, settingsLoadError: loadError } =
-    useV4Adapter("infraManager").useWorkspace(projectId);
+    useV4Adapter("infraManager").useInfraProject(projectId);
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
   return loadError ? <InfraLoadError message={loadError} /> : <ExecutionSettingsForm />;

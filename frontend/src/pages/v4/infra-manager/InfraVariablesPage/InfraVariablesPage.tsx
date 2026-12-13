@@ -52,8 +52,8 @@ const variableBadges = (variable: TInfraVariable) => (
 
 export const InfraVariablesPage = () => {
   const { projectId } = useParams({ from: route });
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { variables, loadError } = useWorkspace(projectId);
+  const { useInfraProject, actions } = useV4Adapter("infraManager");
+  const { variables, loadError } = useInfraProject(projectId);
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 

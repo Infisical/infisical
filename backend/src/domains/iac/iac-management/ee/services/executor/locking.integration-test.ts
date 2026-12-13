@@ -36,7 +36,7 @@ describe("IaC project locking", () => {
     };
     const status = async (runId: string) =>
       (await iac.iacRunService.getRun({ actor: admin, projectId, runId })).run.status;
-    const workspace = () => iac.iacWorkspaceService.getWorkspace({ actor: admin, projectId });
+    const projectSettings = () => iac.iacProjectSettingsService.getProjectSettings({ actor: admin, projectId });
     const versions = async () =>
       (await iac.iacStateService.listVersions({ actor: admin, projectId, limit: 100, offset: 0 })).versions;
     // Plans, and confirms when the project does not auto-apply, leaving a claimed apply job.
@@ -55,7 +55,7 @@ describe("IaC project locking", () => {
         .db(TableName.IacRunJob)
         .where({ id: jobId })
         .update({ leaseExpiresAt: new Date(Date.now() - 1000) });
-    return { iac, ...project, start, claim, status, workspace, versions, reachApply, expireLease };
+    return { iac, ...project, start, claim, status, projectSettings, versions, reachApply, expireLease };
   };
 
   const lockAndWrite = async (iac: IacManagementEeModule, token: string, serial: number, resources: string[] = []) => {
@@ -79,7 +79,7 @@ describe("IaC project locking", () => {
 
   test("should keep a second run queued until the run holding the lock ends", async () => {
     // Setup
-    const { iac, start, claim, status, scope, workspace } = await setup();
+    const { iac, start, claim, status, scope, projectSettings } = await setup();
     const first = await start();
     const second = await start();
     const plan = await claim();
@@ -96,7 +96,7 @@ describe("IaC project locking", () => {
     expect(whileAwaitingConfirmation).toBeNull();
     expect(await status(first.id)).toBe(IacRunStatus.NeedsConfirmation);
     expect(await status(second.id)).toBe(IacRunStatus.Pending);
-    expect((await workspace()).toJSON().lockedByRunId).toBe(first.id);
+    expect((await projectSettings()).toJSON().lockedByRunId).toBe(first.id);
   });
 
   test("should start the next run once the holder is discarded", async () => {
@@ -118,7 +118,7 @@ describe("IaC project locking", () => {
 
   test("should let a speculative plan run while another run holds the lock, without letting it write state", async () => {
     // Setup
-    const { iac, start, claim, workspace } = await setup();
+    const { iac, start, claim, projectSettings } = await setup();
     const holder = await start();
     await claim();
     const speculative = await start(IacRunKind.Speculative);
@@ -134,8 +134,8 @@ describe("IaC project locking", () => {
     expect(plan.spec.runId).toBe(speculative.id);
     expect(lockConflict).toBeNull();
     await expect(write).rejects.toBeInstanceOf(RuleViolationError);
-    expect((await workspace()).toJSON().lockedByRunId).toBe(holder.id);
-    expect((await workspace()).currentStateVersionId).toBeNull();
+    expect((await projectSettings()).toJSON().lockedByRunId).toBe(holder.id);
+    expect((await projectSettings()).currentStateVersionId).toBeNull();
   });
 
   test("should refuse a state write from a plan job", async () => {
@@ -154,7 +154,7 @@ describe("IaC project locking", () => {
 
   test("should record one version per distinct state an apply writes and release the lock when it finishes", async () => {
     // Setup
-    const { iac, reachApply, status, workspace, versions } = await setup();
+    const { iac, reachApply, status, projectSettings, versions } = await setup();
     const { run, apply } = await reachApply();
 
     // Action
@@ -166,7 +166,7 @@ describe("IaC project locking", () => {
     // Assert
     expect(await status(run.id)).toBe(IacRunStatus.Applied);
     expect((await versions()).map((v) => v.version)).toEqual([2, 1]);
-    expect((await workspace()).lock).toBeNull();
+    expect((await projectSettings()).lock).toBeNull();
   });
 
   test("should refuse a state write that does not carry the engine lock it took", async () => {
@@ -189,7 +189,7 @@ describe("IaC project locking", () => {
 
   test("should give concurrent state writes distinct, gapless versions", async () => {
     // Setup
-    const { iac, reachApply, versions, workspace } = await setup();
+    const { iac, reachApply, versions, projectSettings } = await setup();
     const { apply } = await reachApply();
     await iac.iacExecutorService.lockState(apply.token, { id: "engine", info: {} });
 
@@ -206,12 +206,12 @@ describe("IaC project locking", () => {
     // Assert
     const written = await versions();
     expect(written.map((v) => v.version)).toEqual([5, 4, 3, 2, 1]);
-    expect((await workspace()).currentStateVersionId).toBe(written[0].id);
+    expect((await projectSettings()).currentStateVersionId).toBe(written[0].id);
   });
 
   test("should end the run and free the lock when the executor stops renewing its lease mid-apply", async () => {
     // Setup
-    const { iac, reachApply, expireLease, status, workspace, versions } = await setup();
+    const { iac, reachApply, expireLease, status, projectSettings, versions } = await setup();
     const { run, apply } = await reachApply();
     await lockAndWrite(iac, apply.token, 1, ["a"]);
     await expireLease(apply.spec.jobId);
@@ -226,7 +226,7 @@ describe("IaC project locking", () => {
     // Assert
     expect(ended.map((r) => r.id)).toContain(run.id);
     expect(await status(run.id)).toBe(IacRunStatus.Errored);
-    expect((await workspace()).lock).toBeNull();
+    expect((await projectSettings()).lock).toBeNull();
     await expect(lateWrite).rejects.toBeInstanceOf(AuthenticationRefusedError);
     await expect(lateResult).rejects.toBeInstanceOf(AuthenticationRefusedError);
     expect(await versions()).toHaveLength(1);
@@ -266,13 +266,13 @@ describe("IaC project locking", () => {
 
   test("should end the holder on force-unlock so its later writes cannot land on a successor's lock", async () => {
     // Setup
-    const { iac, admin, projectId, start, claim, reachApply, status, workspace, versions } = await setup({
+    const { iac, admin, projectId, start, claim, reachApply, status, projectSettings, versions } = await setup({
       autoApply: true
     });
     const { run: first, apply: firstApply } = await reachApply();
 
     // Action
-    const { endedRun } = await iac.iacWorkspaceService.forceUnlock({ actor: admin, projectId });
+    const { endedRun } = await iac.iacProjectSettingsService.forceUnlock({ actor: admin, projectId });
     const second = await start();
     const secondPlan = await claim();
     const lateWrite = settled(
@@ -286,7 +286,7 @@ describe("IaC project locking", () => {
     expect(secondPlan.spec.runId).toBe(second.id);
     await expect(lateWrite).rejects.toBeInstanceOf(AuthenticationRefusedError);
     await expect(lateResult).rejects.toBeInstanceOf(AuthenticationRefusedError);
-    expect((await workspace()).toJSON().lockedByRunId).toBe(second.id);
+    expect((await projectSettings()).toJSON().lockedByRunId).toBe(second.id);
     expect(await versions()).toHaveLength(0);
   });
 
@@ -294,15 +294,15 @@ describe("IaC project locking", () => {
     // Setup
     const { iac, admin, projectId, member, scope, start, claim } = await setup();
     const operator = await member(ProjectMembershipRole.IacOperator);
-    await iac.iacWorkspaceService.lock({ actor: admin, projectId, reason: "maintenance" });
+    await iac.iacProjectSettingsService.lock({ actor: admin, projectId, reason: "maintenance" });
     const run = await start();
 
     // Action
     const whileLocked = await iac.iacExecutorService.claimJob(scope);
-    const otherUnlock = settled(iac.iacWorkspaceService.unlock({ actor: operator, projectId }));
+    const otherUnlock = settled(iac.iacProjectSettingsService.unlock({ actor: operator, projectId }));
     await otherUnlock.catch(() => undefined);
     const stillLocked = await iac.iacExecutorService.claimJob(scope);
-    await iac.iacWorkspaceService.unlock({ actor: admin, projectId });
+    await iac.iacProjectSettingsService.unlock({ actor: admin, projectId });
     const afterUnlock = await claim();
 
     // Assert
@@ -314,13 +314,13 @@ describe("IaC project locking", () => {
 
   test("should keep the lock on a running job until the executor answers a cancel request", async () => {
     // Setup
-    const { iac, admin, projectId, start, claim, status, workspace } = await setup();
+    const { iac, admin, projectId, start, claim, status, projectSettings } = await setup();
     const run = await start();
     const plan = await claim();
 
     // Action
     await iac.iacRunService.cancelRun({ actor: admin, projectId, runId: run.id });
-    const heldAfterRequest = (await workspace()).toJSON().lockedByRunId;
+    const heldAfterRequest = (await projectSettings()).toJSON().lockedByRunId;
     const { cancelRequested } = await iac.iacExecutorService.heartbeat(plan.token);
     await iac.iacExecutorService.reportResult(plan.token, { exitCode: 1 });
 
@@ -328,7 +328,7 @@ describe("IaC project locking", () => {
     expect(heldAfterRequest).toBe(run.id);
     expect(cancelRequested).toBe(true);
     expect(await status(run.id)).toBe(IacRunStatus.Canceled);
-    expect((await workspace()).lock).toBeNull();
+    expect((await projectSettings()).lock).toBeNull();
   });
 
   test("should not let a gateway that is not the project's executor claim its jobs", async () => {

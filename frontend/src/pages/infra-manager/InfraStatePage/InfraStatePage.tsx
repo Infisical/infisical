@@ -63,7 +63,7 @@ import {
   infraManagerActions,
   InfraStateBackendType,
   TInfraResource,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -201,8 +201,8 @@ const ResourceSheet = ({
 export const InfraStatePage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
-  const workspace = useInfraWorkspace(projectId);
-  const { resources, outputs, stateVersions, settings } = workspace;
+  const infraProject = useInfraProject(projectId);
+  const { resources, outputs, stateVersions, settings } = infraProject;
   const [search, setSearch] = useState("");
   const [isLockOpen, setIsLockOpen] = useState(false);
   const [resource, setResource] = useState<TInfraResource | null>(null);
@@ -246,7 +246,7 @@ export const InfraStatePage = () => {
         )}
       </PageHeader>
 
-      <InfraLoadError message={workspace.loadError} />
+      <InfraLoadError message={infraProject.loadError} />
 
       {lock && (
         <Alert variant="warning">
@@ -485,12 +485,12 @@ export const InfraStatePage = () => {
                 </TableBody>
               </Table>
             )}
-            {workspace.hasMoreStateVersions && (
+            {infraProject.hasMoreStateVersions && (
               <CardContent>
                 <Button
                   variant="outline"
-                  isPending={workspace.isLoadingMoreStateVersions}
-                  onClick={workspace.loadMoreStateVersions}
+                  isPending={infraProject.isLoadingMoreStateVersions}
+                  onClick={infraProject.loadMoreStateVersions}
                 >
                   Load Older Versions
                 </Button>

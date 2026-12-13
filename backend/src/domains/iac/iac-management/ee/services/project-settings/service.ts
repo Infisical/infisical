@@ -7,123 +7,123 @@ import {
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 
+import { IacProjectSettings, TIacExecutionSettings } from "../../models/iac-project-settings";
 import { IacRun } from "../../models/iac-run";
-import { IacWorkspace, TIacExecutionSettings } from "../../models/iac-workspace";
-import { iacProjectLock, TIacClock, TIacStores, TIacWorkspaceStore } from "../dependencies";
-import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle";
+import { iacProjectLock, TIacClock, TIacStores, TIacProjectSettingsStore } from "../dependencies";
+import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
 
-export type TIacWorkspaceService = {
-  getWorkspace(input: TProjectInput): Promise<IacWorkspace>;
-  updateWorkspace(
+export type TIacProjectSettingsService = {
+  getProjectSettings(input: TProjectInput): Promise<IacProjectSettings>;
+  updateProjectSettings(
     input: TProjectInput & {
       settings?: Partial<TIacExecutionSettings>;
       executor?: { gatewayId: string | null; gatewayPoolId: string | null };
     }
-  ): Promise<IacWorkspace>;
-  lock(input: TProjectInput & { reason: string }): Promise<IacWorkspace>;
-  unlock(input: TProjectInput): Promise<IacWorkspace>;
+  ): Promise<IacProjectSettings>;
+  lock(input: TProjectInput & { reason: string }): Promise<IacProjectSettings>;
+  unlock(input: TProjectInput): Promise<IacProjectSettings>;
   // `endedRun` is the run that held the lock and was ended with it.
-  forceUnlock(input: TProjectInput): Promise<{ workspace: IacWorkspace; endedRun: IacRun | null }>;
+  forceUnlock(input: TProjectInput): Promise<{ projectSettings: IacProjectSettings; endedRun: IacRun | null }>;
 };
 
-export class IacWorkspaceService implements TIacWorkspaceService {
+export class IacProjectSettingsService implements TIacProjectSettingsService {
   constructor(
-    private readonly workspaceStore: TIacWorkspaceStore,
+    private readonly projectSettingsStore: TIacProjectSettingsStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
     private readonly clock: TIacClock
   ) {}
 
-  // A project gets its workspace the first time anyone opens it, so creating a project needs no IaC step.
-  async getWorkspace({ actor, projectId }: TProjectInput): Promise<IacWorkspace> {
+  // A project gets its settings the first time anyone opens it, so creating a project needs no IaC step.
+  async getProjectSettings({ actor, projectId }: TProjectInput): Promise<IacProjectSettings> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
 
-    const existing = await this.workspaceStore.findByProjectId(projectId);
+    const existing = await this.projectSettingsStore.findByProjectId(projectId);
     if (existing) return existing;
     return this.transactionRunner.run(async ({ stores }) => {
       await stores.locks.acquire(iacProjectLock(projectId));
-      const raced = await stores.workspaceStore.findByProjectId(projectId);
+      const raced = await stores.projectSettingsStore.findByProjectId(projectId);
       if (raced) return raced;
-      const workspace = IacWorkspace.create({ projectId, orgId: permission.project.orgId });
-      await stores.workspaceStore.insert(workspace);
-      return workspace;
+      const projectSettings = IacProjectSettings.create({ projectId, orgId: permission.project.orgId });
+      await stores.projectSettingsStore.insert(projectSettings);
+      return projectSettings;
     });
   }
 
-  async updateWorkspace({
+  async updateProjectSettings({
     actor,
     projectId,
     settings,
     executor
-  }: Parameters<TIacWorkspaceService["updateWorkspace"]>[0]): Promise<IacWorkspace> {
+  }: Parameters<TIacProjectSettingsService["updateProjectSettings"]>[0]): Promise<IacProjectSettings> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacSettingsActions.Edit, subject: ProjectPermissionSub.IacSettings });
     if (!settings && !executor) throw new RuleViolationError({ message: "Nothing to update" });
-    await this.getWorkspace({ actor, projectId });
+    await this.getProjectSettings({ actor, projectId });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
-      if (settings) workspace.configure(settings);
-      if (executor) workspace.setExecutor(executor);
-      await stores.workspaceStore.save(workspace);
-      return workspace;
+      const projectSettings = await lockProjectSettings(stores, projectId);
+      if (settings) projectSettings.configure(settings);
+      if (executor) projectSettings.setExecutor(executor);
+      await stores.projectSettingsStore.save(projectSettings);
+      return projectSettings;
     });
   }
 
-  async lock({ actor, projectId, reason }: TProjectInput & { reason: string }): Promise<IacWorkspace> {
+  async lock({ actor, projectId, reason }: TProjectInput & { reason: string }): Promise<IacProjectSettings> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.Lock, subject: ProjectPermissionSub.IacState });
     const userId = userIdOf(actor);
     if (!userId) throw new RuleViolationError({ message: "Only a user can lock a project" });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
-      workspace.lockByUser(userId, reason, this.clock.now());
-      await stores.workspaceStore.save(workspace);
-      return workspace;
+      const projectSettings = await lockProjectSettings(stores, projectId);
+      projectSettings.lockByUser(userId, reason, this.clock.now());
+      await stores.projectSettingsStore.save(projectSettings);
+      return projectSettings;
     });
   }
 
-  async unlock({ actor, projectId }: TProjectInput): Promise<IacWorkspace> {
+  async unlock({ actor, projectId }: TProjectInput): Promise<IacProjectSettings> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.Lock, subject: ProjectPermissionSub.IacState });
     const userId = userIdOf(actor);
     if (!userId) throw new RuleViolationError({ message: "Only a user can unlock a project" });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
-      workspace.unlockByUser(userId);
-      await stores.workspaceStore.save(workspace);
-      return workspace;
+      const projectSettings = await lockProjectSettings(stores, projectId);
+      projectSettings.unlockByUser(userId);
+      await stores.projectSettingsStore.save(projectSettings);
+      return projectSettings;
     });
   }
 
   async forceUnlock({
     actor,
     projectId
-  }: TProjectInput): Promise<{ workspace: IacWorkspace; endedRun: IacRun | null }> {
+  }: TProjectInput): Promise<{ projectSettings: IacProjectSettings; endedRun: IacRun | null }> {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({ action: ProjectPermissionIacStateActions.ForceUnlock, subject: ProjectPermissionSub.IacState });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
+      const projectSettings = await lockProjectSettings(stores, projectId);
       const now = this.clock.now();
-      const { runId } = workspace.forceUnlock();
-      await stores.workspaceStore.save(workspace);
-      if (!runId) return { workspace, endedRun: null };
+      const { runId } = projectSettings.forceUnlock();
+      await stores.projectSettingsStore.save(projectSettings);
+      if (!runId) return { projectSettings, endedRun: null };
 
       const run = await findRunOrThrow(stores, projectId, runId).catch((error) => {
         if (error instanceof EntityNotFoundError) return null;
         throw error;
       });
-      if (!run) return { workspace, endedRun: null };
+      if (!run) return { projectSettings, endedRun: null };
       run.fail("The project was force-unlocked while this run held the lock", now);
-      await endRun(stores, { workspace, run, now, jobOutcome: "fail" });
-      return { workspace, endedRun: run };
+      await endRun(stores, { projectSettings, run, now, jobOutcome: "fail" });
+      return { projectSettings, endedRun: run };
     });
   }
 }

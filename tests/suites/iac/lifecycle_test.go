@@ -17,29 +17,29 @@ import (
 )
 
 // applying confirms a planned run and claims its apply job.
-func (ws *workspace) applying(t *testing.T) (uuid.UUID, job) {
+func (proj *iacProject) applying(t *testing.T) (uuid.UUID, job) {
 	t.Helper()
-	runID := ws.planned(t, "plan-and-apply")
-	confirmed, err := ws.tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), ws.project.ID, runID)
+	runID := proj.planned(t, "plan-and-apply")
+	confirmed, err := proj.tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, confirmed.StatusCode(), "confirming: %s", apierr.Body(confirmed.Body))
-	return runID, ws.claim(t)
+	return runID, proj.claim(t)
 }
 
 // applied runs a whole plan and apply that leaves the state at serial.
-func (ws *workspace) applied(t *testing.T, serial int) {
+func (proj *iacProject) applied(t *testing.T, serial int) {
 	t.Helper()
-	_, apply := ws.applying(t)
+	_, apply := proj.applying(t)
 	written := apply.writeState(t, stateDocument(t, serial))
 	require.Equalf(t, http.StatusOK, written.StatusCode(), "writing state: %s", apierr.Body(written.Body))
 	apply.finish(t, 0)
 }
 
-func (ws *workspace) lock(t *testing.T) *api.GetIacWorkspaceResponse {
+func (proj *iacProject) lock(t *testing.T) *api.GetIacSettingsResponse {
 	t.Helper()
-	res, err := ws.tn.Admin.API.GetIacWorkspaceWithResponse(t.Context(), ws.project.ID)
+	res, err := proj.tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
 	require.NoError(t, err)
-	require.NotNilf(t, res.JSON200, "reading the workspace returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	require.NotNilf(t, res.JSON200, "reading the settings returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res
 }
 
@@ -52,15 +52,15 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		runID := ws.mustStartRun(t, operator, "plan-and-apply")
-		plan := ws.claim(t)
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := proj.mustStartRun(t, operator, "plan-and-apply")
+		plan := proj.claim(t)
 		before, err := plan.api.HeartbeatIacJobWithResponse(t.Context())
 		require.NoError(t, err)
 
 		// Action
-		canceled, err := operator.API.CancelIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		canceled, err := operator.API.CancelIacRunWithResponse(t.Context(), proj.project.ID, runID)
 		require.NoError(t, err)
 		after, err := plan.api.HeartbeatIacJobWithResponse(t.Context())
 		require.NoError(t, err)
@@ -72,8 +72,8 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.False(t, before.JSON200.CancelRequested)
 		require.NotNilf(t, after.JSON200, "the heartbeat returned %d: %s", after.StatusCode(), apierr.Body(after.Body))
 		require.True(t, after.JSON200.CancelRequested, "the executor was not told the run was canceled")
-		require.Equal(t, "canceled", ws.runStatus(t, runID))
-		require.Nil(t, ws.lock(t).JSON200.Workspace.Lock, "a canceled run kept the project lock")
+		require.Equal(t, "canceled", proj.runStatus(t, runID))
+		require.Nil(t, proj.lock(t).JSON200.Settings.Lock, "a canceled run kept the project lock")
 	})
 
 	t.Run("should release the project and queue no apply when an operator discards the plan", func(t *testing.T) {
@@ -81,21 +81,21 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		runID := ws.planned(t, "plan-and-apply")
-		require.NotNil(t, ws.lock(t).JSON200.Workspace.Lock, "a plan awaiting confirmation does not hold the project lock")
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := proj.planned(t, "plan-and-apply")
+		require.NotNil(t, proj.lock(t).JSON200.Settings.Lock, "a plan awaiting confirmation does not hold the project lock")
 
 		// Action
-		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, runID)
 		require.NoError(t, err)
-		claimed, err := ws.gateway.ClaimIacJobWithResponse(t.Context())
+		claimed, err := proj.gateway.ClaimIacJobWithResponse(t.Context())
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, discarded.StatusCode(), "discarding: %s", apierr.Body(discarded.Body))
-		require.Equal(t, "discarded", ws.runStatus(t, runID))
-		require.Nil(t, ws.lock(t).JSON200.Workspace.Lock, "a discarded run kept the project lock")
+		require.Equal(t, "discarded", proj.runStatus(t, runID))
+		require.Nil(t, proj.lock(t).JSON200.Settings.Lock, "a discarded run kept the project lock")
 		require.NotNil(t, claimed.JSON200)
 		require.Nil(t, claimed.JSON200.Job, "an apply was queued for a discarded plan")
 	})
@@ -105,15 +105,15 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		runID := ws.planned(t, "plan-and-apply")
-		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := proj.planned(t, "plan-and-apply")
+		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, discarded.StatusCode(), "discarding: %s", apierr.Body(discarded.Body))
 
 		// Action
-		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -124,11 +124,11 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.Equal(t, "github", string(*retried.JSON200.Run.VcsProvider))
 		require.NotNil(t, retried.JSON200.Run.Links)
 		require.NotNil(t, retried.JSON200.Run.Links.Commit)
-		require.Equal(t, "https://github.com/"+ws.repo+"/commit/"+retried.JSON200.Run.CommitSha, *retried.JSON200.Run.Links.Commit)
+		require.Equal(t, "https://github.com/"+proj.repo+"/commit/"+retried.JSON200.Run.CommitSha, *retried.JSON200.Run.Links.Commit)
 		require.Equal(t, "plan-and-apply", string(retried.JSON200.Run.Kind))
 		require.Equal(t, "pending", string(retried.JSON200.Run.Status))
-		require.Equal(t, "discarded", ws.runStatus(t, runID))
-		require.Equal(t, 2, ws.runCount(t))
+		require.Equal(t, "discarded", proj.runStatus(t, runID))
+		require.Equal(t, 2, proj.runCount(t))
 	})
 
 	t.Run("should refuse to retry a run that has not ended", func(t *testing.T) {
@@ -136,18 +136,18 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		runID := ws.mustStartRun(t, operator, "plan-and-apply")
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := proj.mustStartRun(t, operator, "plan-and-apply")
 
 		// Action
-		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusConflict, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
 		require.Contains(t, apierr.Body(retried.Body), "The run has not ended yet")
-		require.Equal(t, 1, ws.runCount(t))
+		require.Equal(t, 1, proj.runCount(t))
 	})
 
 	t.Run("should refuse to retry a run that finished successfully", func(t *testing.T) {
@@ -155,19 +155,19 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		runID := ws.planned(t, "speculative")
-		require.Equal(t, "planned-and-finished", ws.runStatus(t, runID))
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		runID := proj.planned(t, "speculative")
+		require.Equal(t, "planned-and-finished", proj.runStatus(t, runID))
 
 		// Action
-		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusConflict, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
 		require.Contains(t, apierr.Body(retried.Body), "The run finished successfully")
-		require.Equal(t, 1, ws.runCount(t))
+		require.Equal(t, 1, proj.runCount(t))
 	})
 
 	t.Run("should refuse a retry from someone who cannot start runs", func(t *testing.T) {
@@ -175,17 +175,17 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		viewer := ws.project.NewUser(t, fixture.WithRoles(roleViewer))
-		runID := ws.planned(t, "speculative")
+		proj := newIacProject(t, tn)
+		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
+		runID := proj.planned(t, "speculative")
 
 		// Action
-		retried, err := viewer.API.RetryIacRunWithResponse(t.Context(), ws.project.ID, runID)
+		retried, err := viewer.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusForbidden, retried.StatusCode(), "retrying: %s", apierr.Body(retried.Body))
-		require.Equal(t, 1, ws.runCount(t))
+		require.Equal(t, 1, proj.runCount(t))
 	})
 
 	t.Run("should show a run's output to the people who can read the run", func(t *testing.T) {
@@ -193,16 +193,16 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		viewer := ws.project.NewUser(t, fixture.WithRoles(roleViewer))
-		runID := ws.mustStartRun(t, tn.Admin, "plan-and-apply")
-		plan := ws.claim(t)
+		proj := newIacProject(t, tn)
+		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		plan := proj.claim(t)
 
 		// Action
 		appended, err := plan.api.AppendIacJobLogsWithBodyWithResponse(t.Context(), "application/octet-stream",
 			bytes.NewReader([]byte("Plan: 1 to add, 0 to change, 0 to destroy.\n")))
 		require.NoError(t, err)
-		logs, err := viewer.API.GetIacRunLogsWithResponse(t.Context(), ws.project.ID, runID, nil)
+		logs, err := viewer.API.GetIacRunLogsWithResponse(t.Context(), proj.project.ID, runID, nil)
 
 		// Assert
 		require.NoError(t, err)
@@ -222,8 +222,8 @@ func TestIacExecutor_Apply(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		runID, apply := ws.applying(t)
+		proj := newIacProject(t, tn)
+		runID, apply := proj.applying(t)
 
 		// Action
 		plan, err := apply.api.DownloadIacJobPlanWithResponse(t.Context())
@@ -242,8 +242,8 @@ func TestIacExecutor_Apply(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		_, apply := ws.applying(t)
+		proj := newIacProject(t, tn)
+		_, apply := proj.applying(t)
 		locked, err := apply.api.LockIacJobStateWithBodyWithResponse(t.Context(), "application/json",
 			fixturepam.JSONBody(t, map[string]any{"ID": "engine-lock-1", "Operation": "OperationTypeApply"}))
 		require.NoError(t, err)
@@ -254,7 +254,7 @@ func TestIacExecutor_Apply(t *testing.T) {
 		refused, err := apply.api.WriteIacJobStateWithBodyWithResponse(t.Context(), &api.WriteIacJobStateParams{ID: &wrong},
 			"application/octet-stream", bytes.NewReader(stateDocument(t, 1)))
 		require.NoError(t, err)
-		versionsAfterRefusal := ws.stateVersions(t)
+		versionsAfterRefusal := proj.stateVersions(t)
 		accepted, err := apply.api.WriteIacJobStateWithBodyWithResponse(t.Context(), &api.WriteIacJobStateParams{ID: &right},
 			"application/octet-stream", bytes.NewReader(stateDocument(t, 1)))
 		require.NoError(t, err)
@@ -266,7 +266,7 @@ func TestIacExecutor_Apply(t *testing.T) {
 		require.Zero(t, versionsAfterRefusal, "state was stored for a write without the engine lock")
 		require.Equalf(t, http.StatusOK, accepted.StatusCode(), "writing state: %s", apierr.Body(accepted.Body))
 		require.Equalf(t, http.StatusOK, unlocked.StatusCode(), "unlocking state: %s", apierr.Body(unlocked.Body))
-		require.Equal(t, 1, ws.stateVersions(t))
+		require.Equal(t, 1, proj.stateVersions(t))
 	})
 }
 
@@ -279,20 +279,20 @@ func TestIacState(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		viewer := ws.project.NewUser(t, fixture.WithRoles(roleViewer))
-		ws.applied(t, 1)
-		versions, err := tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), ws.project.ID, nil)
+		proj := newIacProject(t, tn)
+		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
+		proj.applied(t, 1)
+		versions, err := tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, nil)
 		require.NoError(t, err)
 		require.NotNil(t, versions.JSON200)
 		versionID := uuid.MustParse(versions.JSON200.Versions[0].Id)
 
 		// Action
-		summary, err := viewer.API.GetIacStateVersionWithResponse(t.Context(), ws.project.ID, versionID)
+		summary, err := viewer.API.GetIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
 		require.NoError(t, err)
-		raw, err := viewer.API.DownloadIacStateVersionWithResponse(t.Context(), ws.project.ID, versionID)
+		raw, err := viewer.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
 		require.NoError(t, err)
-		asAdmin, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), ws.project.ID, versionID)
+		asAdmin, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
 
 		// Assert
 		require.NoError(t, err)
@@ -314,22 +314,22 @@ func TestIacVariables(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		created, err := operator.API.CreateIacVariableWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		proj := newIacProject(t, tn)
+		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
+		created, err := operator.API.CreateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"key": "db_password", "category": "terraform", "value": "s3cret", "isSensitive": true}))
 		require.NoError(t, err)
 		require.NotNilf(t, created.JSON200, "creating a variable returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
 		variableID := uuid.MustParse(created.JSON200.Variable.Id)
 
 		// Action
-		updated, err := operator.API.UpdateIacVariableWithBodyWithResponse(t.Context(), ws.project.ID, variableID,
+		updated, err := operator.API.UpdateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, variableID,
 			"application/json", fixturepam.JSONBody(t, map[string]any{"description": "the database password"}))
 		require.NoError(t, err)
-		listed, err := operator.API.ListIacVariablesWithResponse(t.Context(), ws.project.ID)
+		listed, err := operator.API.ListIacVariablesWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
-		ws.mustStartRun(t, tn.Admin, "plan-and-apply")
-		delivered, err := ws.claim(t).api.ListIacJobVariablesWithResponse(t.Context())
+		proj.mustStartRun(t, tn.Admin, "plan-and-apply")
+		delivered, err := proj.claim(t).api.ListIacJobVariablesWithResponse(t.Context())
 
 		// Assert
 		require.NoError(t, err)
@@ -350,22 +350,22 @@ func TestIacVariables(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		viewer := ws.project.NewUser(t, fixture.WithRoles(roleViewer))
-		created, err := tn.Admin.API.CreateIacVariableWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+		proj := newIacProject(t, tn)
+		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
+		created, err := tn.Admin.API.CreateIacVariableWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"key": "region", "category": "terraform", "value": "us-east-1"}))
 		require.NoError(t, err)
 		require.NotNilf(t, created.JSON200, "creating a variable returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
 		variableID := uuid.MustParse(created.JSON200.Variable.Id)
 
 		// Action
-		refused, err := viewer.API.DeleteIacVariableWithResponse(t.Context(), ws.project.ID, variableID)
+		refused, err := viewer.API.DeleteIacVariableWithResponse(t.Context(), proj.project.ID, variableID)
 		require.NoError(t, err)
-		afterRefusal, err := tn.Admin.API.ListIacVariablesWithResponse(t.Context(), ws.project.ID)
+		afterRefusal, err := tn.Admin.API.ListIacVariablesWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
-		deleted, err := tn.Admin.API.DeleteIacVariableWithResponse(t.Context(), ws.project.ID, variableID)
+		deleted, err := tn.Admin.API.DeleteIacVariableWithResponse(t.Context(), proj.project.ID, variableID)
 		require.NoError(t, err)
-		afterDelete, err := tn.Admin.API.ListIacVariablesWithResponse(t.Context(), ws.project.ID)
+		afterDelete, err := tn.Admin.API.ListIacVariablesWithResponse(t.Context(), proj.project.ID)
 
 		// Assert
 		require.NoError(t, err)
@@ -387,20 +387,20 @@ func TestIacVcsConnection(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		body := ws.pushPayload(ws.head)
+		proj := newIacProject(t, tn)
+		body := proj.pushPayload(proj.head)
 
 		// Action
-		deleted, err := tn.Admin.API.DeleteIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+		deleted, err := tn.Admin.API.DeleteIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
-		late := ws.deliver(t, "push", "", body)
+		late := proj.deliver(t, "push", "", body)
 
 		// Assert
 		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "disconnecting: %s", apierr.Body(deleted.Body))
 		require.NotNilf(t, late.JSON200, "the webhook returned %d: %s", late.StatusCode(), apierr.Body(late.Body))
 		require.Empty(t, late.JSON200.RunIds, "an event started a run for a disconnected repository")
-		require.Zero(t, ws.runCount(t))
-		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+		require.Zero(t, proj.runCount(t))
+		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
 		require.NotNil(t, connection.JSON200)
 		require.Nil(t, connection.JSON200.Connection)
@@ -411,15 +411,15 @@ func TestIacVcsConnection(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		runID := ws.mustStartRun(t, tn.Admin, "plan-and-apply")
+		proj := newIacProject(t, tn)
+		runID := proj.mustStartRun(t, tn.Admin, "plan-and-apply")
 		other := "acme/other-" + id.Short()
-		ws.gh.Seed(t, github.RepoAt(other, branch, commitSHA(t), map[string]string{"main.tf": "# another repository\n"}))
-		moved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
-			fixturepam.JSONBody(t, map[string]any{"appConnectionId": ws.appConn, "repository": other, "branch": branch}))
+		proj.gh.Seed(t, github.RepoAt(other, branch, commitSHA(t), map[string]string{"main.tf": "# another repository\n"}))
+		moved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"appConnectionId": proj.appConn, "repository": other, "branch": branch}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, moved.StatusCode(), "tracking another repository: %s", apierr.Body(moved.Body))
-		plan := ws.claim(t)
+		plan := proj.claim(t)
 
 		// Action
 		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
@@ -429,7 +429,7 @@ func TestIacVcsConnection(t *testing.T) {
 		require.Equal(t, runID.String(), plan.runID)
 		require.Equal(t, http.StatusBadRequest, source.StatusCode())
 		require.Contains(t, apierr.Body(source.Body), "repository was changed after the run was queued")
-		require.Zero(t, ws.gh.Received(t, "GET", "/repos/"+other+"/tarball/"+ws.head),
+		require.Zero(t, proj.gh.Received(t, "GET", "/repos/"+other+"/tarball/"+proj.head),
 			"the run's commit was fetched from a repository it was not queued for")
 	})
 
@@ -438,11 +438,11 @@ func TestIacVcsConnection(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 		save := func(paths []string) *api.SaveIacVcsConnectionResponse {
-			res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+			res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 				fixturepam.JSONBody(t, map[string]any{
-					"appConnectionId": ws.appConn, "repository": ws.repo, "branch": branch, "triggerPaths": paths,
+					"appConnectionId": proj.appConn, "repository": proj.repo, "branch": branch, "triggerPaths": paths,
 				}))
 			require.NoError(t, err)
 			return res
@@ -457,7 +457,7 @@ func TestIacVcsConnection(t *testing.T) {
 		require.Equal(t, []string{"infra/modules", "app/[locale]"}, under.JSON200.Connection.TriggerPaths)
 		require.Equal(t, http.StatusBadRequest, pattern.StatusCode())
 		require.Contains(t, apierr.Body(pattern.Body), "'infra/*.tf' is a pattern")
-		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
 		require.NotNil(t, connection.JSON200)
 		require.Equal(t, []string{"infra/modules", "app/[locale]"}, connection.JSON200.Connection.TriggerPaths)

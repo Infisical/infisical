@@ -27,10 +27,10 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 		other := "acme/other-" + id.Short()
-		ws.gh.Seed(t, github.RepoAt(other, "release", commitSHA(t), nil))
-		connectionID := uuid.MustParse(ws.appConn)
+		proj.gh.Seed(t, github.RepoAt(other, "release", commitSHA(t), nil))
+		connectionID := uuid.MustParse(proj.appConn)
 
 		// Action
 		repositories, err := tn.Admin.API.ListGitHubIacRepositoriesWithResponse(t.Context(), connectionID)
@@ -45,7 +45,7 @@ func TestIacGitHubApp(t *testing.T) {
 		for _, repository := range repositories.JSON200.Repositories {
 			names = append(names, repository.Name)
 		}
-		require.ElementsMatch(t, []string{ws.repo, other}, names)
+		require.ElementsMatch(t, []string{proj.repo, other}, names)
 		require.NotNilf(t, branches.JSON200, "listing branches returned %d: %s", branches.StatusCode(), apierr.Body(branches.Body))
 		require.Len(t, branches.JSON200.Branches, 1)
 		require.Equal(t, "release", branches.JSON200.Branches[0].Name)
@@ -56,16 +56,16 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 
 		// Action
-		res, err := tn.Admin.API.ListGitHubIacBranchesWithResponse(t.Context(), uuid.MustParse(ws.appConn),
+		res, err := tn.Admin.API.ListGitHubIacBranchesWithResponse(t.Context(), uuid.MustParse(proj.appConn),
 			&api.ListGitHubIacBranchesParams{Repository: "acme/infra/../../user"})
 		require.NoError(t, err)
 
 		// Assert
 		require.Equal(t, http.StatusUnprocessableEntity, res.StatusCode(), apierr.Body(res.Body))
-		require.Zero(t, ws.gh.Received(t, "GET", "/user"), "GitHub was called with the invalid name")
+		require.Zero(t, proj.gh.Received(t, "GET", "/user"), "GitHub was called with the invalid name")
 	})
 
 	t.Run("should refuse an installation the authorizing user cannot reach", func(t *testing.T) {
@@ -98,16 +98,16 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 
 		// Action
-		res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
-			fixturepam.JSONBody(t, map[string]any{"appConnectionId": ws.appConn, "repository": "acme/private-" + id.Short(), "branch": branch}))
+		res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"appConnectionId": proj.appConn, "repository": "acme/private-" + id.Short(), "branch": branch}))
 		require.NoError(t, err)
 
 		// Assert
 		require.Equal(t, http.StatusBadRequest, res.StatusCode(), apierr.Body(res.Body))
-		require.Equal(t, ws.repo, ws.trackedRepository(t))
+		require.Equal(t, proj.repo, proj.trackedRepository(t))
 	})
 
 	t.Run("should refuse a personal access token connection and keep the connection as it was", func(t *testing.T) {
@@ -115,22 +115,22 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 		pat := fixture.NewAppConnection(t, tn, fixture.GitHubPATAppConnection)
-		github.Open(t, pat.FakenetAdmin(t), pat.Nonce()).Seed(t, github.RepoAt(ws.repo, branch, ws.head, nil))
+		github.Open(t, pat.FakenetAdmin(t), pat.Nonce()).Seed(t, github.RepoAt(proj.repo, branch, proj.head, nil))
 
 		// Action
-		res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
-			fixturepam.JSONBody(t, map[string]any{"appConnectionId": pat.ID, "repository": ws.repo, "branch": branch}))
+		res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"appConnectionId": pat.ID, "repository": proj.repo, "branch": branch}))
 		require.NoError(t, err)
 
 		// Assert
 		require.GreaterOrEqual(t, res.StatusCode(), 400, apierr.Body(res.Body))
 		require.Less(t, res.StatusCode(), 500, apierr.Body(res.Body))
-		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
 		require.NoError(t, err)
 		require.NotNil(t, connection.JSON200)
-		require.Equal(t, ws.appConn, connection.JSON200.Connection.AppConnectionId)
+		require.Equal(t, proj.appConn, connection.JSON200.Connection.AppConnectionId)
 	})
 
 	t.Run("should start nothing for a signed event from another installation of the app", func(t *testing.T) {
@@ -138,23 +138,23 @@ func TestIacGitHubApp(t *testing.T) {
 
 		// Setup: another customer's installation has a repository of the same name.
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		payload := ws.pushPayload(ws.head)
+		proj := newIacProject(t, tn)
+		payload := proj.pushPayload(proj.head)
 		payload["installation"] = map[string]any{"id": github.InstallationID(id.Nonce())}
 
 		// Action
-		res := ws.deliver(t, "push", "", payload)
+		res := proj.deliver(t, "push", "", payload)
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Empty(t, res.JSON200.RunIds)
-		require.Zero(t, ws.runCount(t), "another installation's push queued a run")
+		require.Zero(t, proj.runCount(t), "another installation's push queued a run")
 	})
 }
 
-func (ws *workspace) trackedRepository(t *testing.T) string {
+func (proj *iacProject) trackedRepository(t *testing.T) string {
 	t.Helper()
-	connection, err := ws.tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), ws.project.ID)
+	connection, err := proj.tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
 	require.NoError(t, err)
 	require.NotNil(t, connection.JSON200)
 	require.NotNil(t, connection.JSON200.Connection)

@@ -34,14 +34,14 @@ import {
   TInfraResourceChange,
   TInfraRun,
   TInfraSettings,
-  TInfraWorkspace
+  TInfraProject
 } from "./types";
 
 type TApiLock =
   | { kind: "run"; runId: string; lockedAt: string }
   | { kind: "user"; userId: string; reason: string; lockedAt: string };
 
-type TApiWorkspace = {
+type TApiSettings = {
   projectId: string;
   engine: InfraEngine;
   engineVersion: string;
@@ -142,7 +142,7 @@ const base = (projectId: string) => `/api/v1/iac/projects/${projectId}`;
 
 export const infraManagerKeys = {
   project: (projectId: string) => ["infra-manager", projectId] as const,
-  workspace: (projectId: string) => [...infraManagerKeys.project(projectId), "workspace"] as const,
+  settings: (projectId: string) => [...infraManagerKeys.project(projectId), "settings"] as const,
   runs: (projectId: string) => [...infraManagerKeys.project(projectId), "runs"] as const,
   run: (projectId: string, runId: string) => [...infraManagerKeys.runs(projectId), runId] as const,
   variables: (projectId: string) => [...infraManagerKeys.project(projectId), "variables"] as const,
@@ -383,7 +383,7 @@ export const useInfraAvailableConnections = (app: AppConnection, projectId: stri
   return isProjectUnreadable ? orgOnly : withProject;
 };
 
-export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInfraWorkspace => {
+export const useInfraProject = (projectId: string, detailRunId?: string): TInfraProject => {
   const runsQuery = useInfiniteQuery({
     queryKey: infraManagerKeys.runs(projectId),
     initialPageParam: 0,
@@ -408,11 +408,11 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   const latestRunMark = apiRuns[0] ? `${apiRuns[0].id}:${apiRuns[0].status}` : "";
   const activePoll = hasActiveRun ? ACTIVE_POLL_MS : false;
 
-  const workspaceQuery = useQuery({
-    queryKey: infraManagerKeys.workspace(projectId),
+  const settingsQuery = useQuery({
+    queryKey: infraManagerKeys.settings(projectId),
     queryFn: async () =>
-      (await apiRequest.get<{ workspace: TApiWorkspace }>(`${base(projectId)}/workspace`)).data
-        .workspace,
+      (await apiRequest.get<{ settings: TApiSettings }>(`${base(projectId)}/settings`)).data
+        .settings,
     refetchInterval: activePoll
   });
   const variablesQuery = useQuery({
@@ -475,7 +475,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     // `latestRunMark` reruns this for a run that started and finished between two polls.
     queryClient.invalidateQueries({ queryKey: infraManagerKeys.state(projectId) });
     queryClient.invalidateQueries({ queryKey: infraManagerKeys.stateVersions(projectId) });
-    queryClient.invalidateQueries({ queryKey: infraManagerKeys.workspace(projectId) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.settings(projectId) });
     return undefined;
   }, [hasActiveRun, latestRunMark, projectId]);
 
@@ -486,7 +486,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   const { data: connections } = useInfraAvailableConnections(AppConnection.GitHubIac, projectId);
 
   const failed = [
-    workspaceQuery,
+    settingsQuery,
     runsQuery,
     variablesQuery,
     stateQuery,
@@ -495,7 +495,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     detailQuery
   ].find((query) => query.isError && !isForbidden(query.error));
   const loadError = failed ? errorMessage(failed.error) : null;
-  const failedSettings = [workspaceQuery, vcsQuery].find((query) => query.isLoadingError);
+  const failedSettings = [settingsQuery, vcsQuery].find((query) => query.isLoadingError);
   const settingsLoadError = failedSettings ? errorMessage(failedSettings.error) : null;
   const { fetchNextPage: fetchMoreRuns, isFetchingNextPage: isLoadingMoreRuns } = runsQuery;
   const hasMoreRuns = runsQuery.hasNextPage;
@@ -504,7 +504,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   const hasMoreStateVersions = stateVersionsQuery.hasNextPage;
 
   return useMemo(() => {
-    const workspace = workspaceQuery.data;
+    const apiSettings = settingsQuery.data;
     const userName = (userId: string | null, fallback: string) => {
       if (!userId) return fallback;
       const member = members?.find(({ user }) => user.id === userId)?.user;
@@ -514,47 +514,47 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     };
 
     let executor: TInfraSettings["executor"] = null;
-    if (workspace?.gatewayPoolId) {
+    if (apiSettings?.gatewayPoolId) {
       executor = {
         gatewayId: null,
-        gatewayPoolId: workspace.gatewayPoolId,
-        name: pools?.find((pool) => pool.id === workspace.gatewayPoolId)?.name ?? "Gateway pool"
+        gatewayPoolId: apiSettings.gatewayPoolId,
+        name: pools?.find((pool) => pool.id === apiSettings.gatewayPoolId)?.name ?? "Gateway pool"
       };
-    } else if (workspace?.gatewayId) {
+    } else if (apiSettings?.gatewayId) {
       executor = {
-        gatewayId: workspace.gatewayId,
+        gatewayId: apiSettings.gatewayId,
         gatewayPoolId: null,
-        name: gateways?.find((gateway) => gateway.id === workspace.gatewayId)?.name ?? "Gateway"
+        name: gateways?.find((gateway) => gateway.id === apiSettings.gatewayId)?.name ?? "Gateway"
       };
     }
 
     let lock: TInfraSettings["lock"] = null;
-    if (workspace?.lock?.kind === "run") {
+    if (apiSettings?.lock?.kind === "run") {
       lock = {
         heldBy: "run",
-        lockedBy: `Run ${workspace.lock.runId.slice(0, 8)}`,
-        lockedAt: workspace.lock.lockedAt,
+        lockedBy: `Run ${apiSettings.lock.runId.slice(0, 8)}`,
+        lockedAt: apiSettings.lock.lockedAt,
         reason: "Held while the run is in progress"
       };
-    } else if (workspace?.lock?.kind === "user") {
+    } else if (apiSettings?.lock?.kind === "user") {
       lock = {
-        heldBy: workspace.lock.userId === caller?.id ? "caller" : "member",
-        lockedBy: userName(workspace.lock.userId, "A member"),
-        lockedAt: workspace.lock.lockedAt,
-        reason: workspace.lock.reason
+        heldBy: apiSettings.lock.userId === caller?.id ? "caller" : "member",
+        lockedBy: userName(apiSettings.lock.userId, "A member"),
+        lockedAt: apiSettings.lock.lockedAt,
+        reason: apiSettings.lock.reason
       };
     }
 
     const vcs = vcsQuery.data;
-    const settings: TInfraSettings = workspace
+    const settings: TInfraSettings = apiSettings
       ? {
           ...DEFAULT_SETTINGS,
-          engine: workspace.engine,
-          engineVersion: workspace.engineVersion,
-          customImage: workspace.customImage ?? "",
-          customCommand: workspace.customCommand ?? "",
-          workingDirectory: workspace.workingDirectory,
-          autoApply: workspace.autoApply,
+          engine: apiSettings.engine,
+          engineVersion: apiSettings.engineVersion,
+          customImage: apiSettings.customImage ?? "",
+          customCommand: apiSettings.customCommand ?? "",
+          workingDirectory: apiSettings.workingDirectory,
+          autoApply: apiSettings.autoApply,
           executor,
           lock,
           vcs: vcs
@@ -632,7 +632,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     return {
       projectId,
       isPending:
-        workspaceQuery.isPending ||
+        settingsQuery.isPending ||
         vcsQuery.isPending ||
         runsQuery.isPending ||
         (Boolean(detailRunId) && detailQuery.isPending),
@@ -678,8 +678,8 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   }, [
     projectId,
     detailRunId,
-    workspaceQuery.data,
-    workspaceQuery.isPending,
+    settingsQuery.data,
+    settingsQuery.isPending,
     apiRuns,
     runsQuery.isPending,
     loadError,
@@ -735,11 +735,11 @@ export const infraManagerActions: TInfraManagerActions = {
     return { id: data.run.id } as TInfraRun;
   },
   lock: async (projectId, _lockedBy, reason) => {
-    await apiRequest.post(`${base(projectId)}/workspace/lock`, { reason });
+    await apiRequest.post(`${base(projectId)}/state/lock`, { reason });
     await refresh(projectId);
   },
   unlock: async (projectId, { force }) => {
-    await apiRequest.post(`${base(projectId)}/workspace/unlock`, { force });
+    await apiRequest.post(`${base(projectId)}/state/unlock`, { force });
     await refresh(projectId);
   },
   upsertVariable: async (projectId, variable) => {
@@ -768,17 +768,16 @@ export const infraManagerActions: TInfraManagerActions = {
   },
   updateSettings: async (projectId, patch) => {
     const { vcs, executor, lock: _lock, stateBackend: _backend, ...rest } = patch;
-    const workspacePatch: Record<string, unknown> = {};
-    if (rest.engine !== undefined) workspacePatch.engine = rest.engine;
-    if (rest.engineVersion !== undefined) workspacePatch.engineVersion = rest.engineVersion;
-    if (rest.customImage !== undefined) workspacePatch.customImage = rest.customImage || null;
-    if (rest.customCommand !== undefined) workspacePatch.customCommand = rest.customCommand || null;
-    if (rest.workingDirectory !== undefined)
-      workspacePatch.workingDirectory = rest.workingDirectory;
-    if (rest.autoApply !== undefined) workspacePatch.autoApply = rest.autoApply;
+    const settingsPatch: Record<string, unknown> = {};
+    if (rest.engine !== undefined) settingsPatch.engine = rest.engine;
+    if (rest.engineVersion !== undefined) settingsPatch.engineVersion = rest.engineVersion;
+    if (rest.customImage !== undefined) settingsPatch.customImage = rest.customImage || null;
+    if (rest.customCommand !== undefined) settingsPatch.customCommand = rest.customCommand || null;
+    if (rest.workingDirectory !== undefined) settingsPatch.workingDirectory = rest.workingDirectory;
+    if (rest.autoApply !== undefined) settingsPatch.autoApply = rest.autoApply;
     if (executor !== undefined) {
-      workspacePatch.gatewayId = executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null);
-      workspacePatch.gatewayPoolId = executor?.gatewayPoolId ?? null;
+      settingsPatch.gatewayId = executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null);
+      settingsPatch.gatewayPoolId = executor?.gatewayPoolId ?? null;
     }
     if (vcs === null) await apiRequest.delete(`${base(projectId)}/vcs-connection`);
     if (vcs) {
@@ -793,8 +792,8 @@ export const infraManagerActions: TInfraManagerActions = {
     }
     // The repository is saved first: it is the call a provider can refuse, and a refused save must not leave a new
     // working directory behind with the old repository.
-    if (Object.keys(workspacePatch).length) {
-      await apiRequest.patch(`${base(projectId)}/workspace`, workspacePatch);
+    if (Object.keys(settingsPatch).length) {
+      await apiRequest.patch(`${base(projectId)}/settings`, settingsPatch);
     }
     await refresh(projectId);
   }

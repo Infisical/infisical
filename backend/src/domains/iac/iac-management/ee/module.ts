@@ -4,22 +4,22 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
+import { IacProjectSettingsStore } from "./data-access/iac-project-settings-store";
 import { IacRunJobStore } from "./data-access/iac-run-job-store";
 import { IacRunLogStore } from "./data-access/iac-run-log-store";
 import { IacRunStore } from "./data-access/iac-run-store";
 import { IacStateVersionStore } from "./data-access/iac-state-version-store";
 import { IacVariableStore } from "./data-access/iac-variable-store";
 import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
-import { IacWorkspaceStore } from "./data-access/iac-workspace-store";
 import { KmsIacCipher } from "./data-access/kms-iac-cipher";
 import { TIacStores } from "./services/dependencies";
 import { IacExecutorService, TIacExecutorService } from "./services/executor/service";
 import { IacPermissionService, TIacPermissionService } from "./services/permission/service";
+import { IacProjectSettingsService, TIacProjectSettingsService } from "./services/project-settings/service";
 import { IacRunService, TIacRunService } from "./services/run/service";
 import { IacStateService, TIacStateService } from "./services/state/service";
 import { IacVariableService, TIacVariableService } from "./services/variable/service";
 import { IacVcsConnectionService, TIacVcsConnectionService } from "./services/vcs-connection/service";
-import { IacWorkspaceService, TIacWorkspaceService } from "./services/workspace/service";
 
 export { iacBuiltInRoles, iacProjectRoles } from "./models/iac-project-roles";
 export { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "./models/iac-run";
@@ -30,7 +30,7 @@ export { IacStateVersion } from "./models/iac-state-version";
 export { IacVariable, IacVariableCategory } from "./models/iac-variable";
 export { IacVcsConnection, IacVcsProvider } from "./models/iac-vcs-connection";
 export type { TIacVcsEvent } from "./models/iac-vcs-connection";
-export { IacEngine, IacWorkspace } from "./models/iac-workspace";
+export { IacEngine, IacProjectSettings } from "./models/iac-project-settings";
 export {
   IAC_JOB_TOKEN_HEADER,
   registerIacExecutorRouter,
@@ -44,7 +44,7 @@ export type { TIacRunService } from "./services/run/service";
 export type { TIacStateService } from "./services/state/service";
 export type { TIacVariableService, TIacVariableView } from "./services/variable/service";
 export type { TIacVcsConnectionService } from "./services/vcs-connection/service";
-export type { TIacWorkspaceService } from "./services/workspace/service";
+export type { TIacProjectSettingsService } from "./services/project-settings/service";
 
 export type TIacManagementDeps = {
   db: TDbClient;
@@ -55,7 +55,7 @@ export type TIacManagementDeps = {
 export class IacManagementEeModule {
   readonly iacPermissionService: TIacPermissionService;
 
-  readonly iacWorkspaceService: TIacWorkspaceService;
+  readonly iacProjectSettingsService: TIacProjectSettingsService;
 
   readonly iacVariableService: TIacVariableService;
 
@@ -69,7 +69,7 @@ export class IacManagementEeModule {
 
   constructor({ db, projectPermissionService, kmsDataKeyService }: TIacManagementDeps) {
     const pool = poolStoreConnection(db);
-    const workspaceStore = new IacWorkspaceStore(pool);
+    const projectSettingsStore = new IacProjectSettingsStore(pool);
     const variableStore = new IacVariableStore(pool);
     const runStore = new IacRunStore(pool);
     const runJobStore = new IacRunJobStore(pool);
@@ -79,7 +79,7 @@ export class IacManagementEeModule {
     const transactionRunner = new TransactionRunner<TIacStores>(db, (trx, locks) => {
       const connection = singleStoreConnection(trx);
       return {
-        workspaceStore: new IacWorkspaceStore(connection),
+        projectSettingsStore: new IacProjectSettingsStore(connection),
         variableStore: new IacVariableStore(connection),
         runStore: new IacRunStore(connection),
         runJobStore: new IacRunJobStore(connection),
@@ -93,8 +93,8 @@ export class IacManagementEeModule {
     const clock = { now: () => new Date() };
 
     this.iacPermissionService = new IacPermissionService(projectPermissionService);
-    this.iacWorkspaceService = new IacWorkspaceService(
-      workspaceStore,
+    this.iacProjectSettingsService = new IacProjectSettingsService(
+      projectSettingsStore,
       transactionRunner,
       this.iacPermissionService,
       clock
@@ -116,7 +116,7 @@ export class IacManagementEeModule {
       clock
     );
     this.iacStateService = new IacStateService(
-      workspaceStore,
+      projectSettingsStore,
       stateVersionStore,
       transactionRunner,
       this.iacPermissionService,
@@ -124,7 +124,7 @@ export class IacManagementEeModule {
       clock
     );
     this.iacExecutorService = new IacExecutorService(
-      workspaceStore,
+      projectSettingsStore,
       runStore,
       runJobStore,
       variableStore,

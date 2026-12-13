@@ -115,8 +115,8 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 
 export const InfraRunDetailPage = () => {
   const { orgId, projectId, runId } = useParams({ from: route });
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { runs, isPending, loadError } = useWorkspace(projectId, runId);
+  const { useInfraProject, actions } = useV4Adapter("infraManager");
+  const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   const [tab, setTab] = useState("changes");

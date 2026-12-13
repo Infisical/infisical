@@ -14,7 +14,7 @@ import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../../models/ia
 import { IacRunJob, IacRunJobType } from "../../models/iac-run-job";
 import { IacVcsProvider } from "../../models/iac-vcs-connection";
 import { TIacCipher, TIacClock, TIacRunJobStore, TIacRunLogStore, TIacRunStore, TIacStores } from "../dependencies";
-import { endRun, findRunOrThrow, lockWorkspace } from "../helpers/run-lifecycle";
+import { endRun, findRunOrThrow, lockProjectSettings } from "../helpers/run-lifecycle";
 import { TIacPermissionService, userIdOf } from "../permission/service";
 
 // Runs that have not ended. Bounds the queue a misfiring webhook or script can build up behind the project lock.
@@ -153,10 +153,10 @@ export class IacRunService implements TIacRunService {
   ): Promise<IacRun | null> {
     return this.transactionRunner.run(async ({ stores }) => {
       // The lock makes the count and the insert one step, and reads the settings the run is created with.
-      const workspace = await lockWorkspace(stores, input.projectId);
+      const projectSettings = await lockProjectSettings(stores, input.projectId);
       if (skipWhenActiveForCommit && (await stores.runStore.findActiveForCommit(input))) return null;
-      assertAllowed?.(workspace.executionSettings);
-      if (!workspace.hasExecutor) {
+      assertAllowed?.(projectSettings.executionSettings);
+      if (!projectSettings.hasExecutor) {
         throw new RuleViolationError({
           message: "Choose a gateway or gateway pool in the project's execution settings before starting a run"
         });
@@ -182,7 +182,7 @@ export class IacRunService implements TIacRunService {
         ...input,
         repository: connection?.repository ?? null,
         vcsProvider: connection?.provider ?? null,
-        settings: workspace.executionSettings,
+        settings: projectSettings.executionSettings,
         now
       });
       await stores.runStore.insert(run);
@@ -223,14 +223,14 @@ export class IacRunService implements TIacRunService {
     if (!userId) throw new RuleViolationError({ message: "Only a user can confirm a run" });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
+      const projectSettings = await lockProjectSettings(stores, projectId);
       const run = await findRunOrThrow(stores, projectId, runId);
       const now = this.clock.now();
       run.confirm(userId);
-      workspace.assertHeldByRun(run.id);
+      projectSettings.assertHeldByRun(run.id);
       // The run has held the lock since its plan, so this can only differ after a force-unlock. Checked
       // anyway: applying a plan over state it never saw is the failure the whole lock exists to prevent.
-      if (run.isStale(workspace.currentStateVersionId)) {
+      if (run.isStale(projectSettings.currentStateVersionId)) {
         throw new StateConflictError({
           message: "The project's state changed after this plan was made. Discard the run and start a new one."
         });
@@ -248,11 +248,11 @@ export class IacRunService implements TIacRunService {
     permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
+      const projectSettings = await lockProjectSettings(stores, projectId);
       const run = await findRunOrThrow(stores, projectId, runId);
       const now = this.clock.now();
       run.discard(now);
-      await endRun(stores, { workspace, run, now, jobOutcome: "cancel" });
+      await endRun(stores, { projectSettings, run, now, jobOutcome: "cancel" });
       return run;
     });
   }
@@ -262,7 +262,7 @@ export class IacRunService implements TIacRunService {
     permission.assert({ action: ProjectPermissionIacRunActions.Cancel, subject: ProjectPermissionSub.IacRuns });
 
     return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
+      const projectSettings = await lockProjectSettings(stores, projectId);
       const run = await findRunOrThrow(stores, projectId, runId);
       if (run.isTerminal) throw new StateConflictError({ message: `The run has already ended (${run.status})` });
       const now = this.clock.now();
@@ -277,7 +277,7 @@ export class IacRunService implements TIacRunService {
         return run;
       }
       run.cancel(now);
-      await endRun(stores, { workspace, run, now, jobOutcome: "cancel" });
+      await endRun(stores, { projectSettings, run, now, jobOutcome: "cancel" });
       return run;
     });
   }

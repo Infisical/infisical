@@ -31,9 +31,9 @@ const (
 	branch         = "main"
 )
 
-// workspace is an Infrastructure Management project that tracks a repository on the
+// iacProject is an Infrastructure Management project that tracks a repository on the
 // fake GitHub and runs on a gateway the test plays over the API.
-type workspace struct {
+type iacProject struct {
 	tn         *harness.Tenant
 	project    *fixture.Project
 	gh         *github.ControlPlane
@@ -41,7 +41,7 @@ type workspace struct {
 	head       string
 	gateway    *api.ClientWithResponses
 	connection uuid.UUID
-	// The IaC GitHub App installation the workspace's connection stands for.
+	// The IaC GitHub App installation the project's connection stands for.
 	installation int64
 	appConn      string
 }
@@ -64,9 +64,9 @@ func iacGateway(t *testing.T, tn *harness.Tenant, capabilities map[string]any) f
 	return gw
 }
 
-func newWorkspace(t *testing.T, tn *harness.Tenant) *workspace {
+func newIacProject(t *testing.T, tn *harness.Tenant) *iacProject {
 	t.Helper()
-	ws := &workspace{
+	proj := &iacProject{
 		tn:      tn,
 		project: fixture.NewProject(t, tn, fixture.WithProjectType("infra-management")),
 		repo:    "acme/infra-" + id.Short(),
@@ -74,32 +74,32 @@ func newWorkspace(t *testing.T, tn *harness.Tenant) *workspace {
 	}
 
 	conn := fixture.NewAppConnection(t, tn, fixture.GitHubIacAppConnection)
-	ws.appConn = conn.ID.String()
-	ws.installation = github.InstallationID(conn.Nonce())
-	ws.gh = github.Open(t, conn.FakenetAdmin(t), conn.Nonce())
-	ws.gh.Seed(t, github.RepoAt(ws.repo, branch, ws.head, map[string]string{
+	proj.appConn = conn.ID.String()
+	proj.installation = github.InstallationID(conn.Nonce())
+	proj.gh = github.Open(t, conn.FakenetAdmin(t), conn.Nonce())
+	proj.gh.Seed(t, github.RepoAt(proj.repo, branch, proj.head, map[string]string{
 		"main.tf": "resource \"null_resource\" \"example\" {}\n",
 	}))
 
 	gw := iacGateway(t, tn, map[string]any{"iacRuns": true})
-	ws.gateway = gw.API
+	proj.gateway = gw.API
 	gatewayID := gw.ID.String()
-	updated, err := tn.Admin.API.UpdateIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+	updated, err := tn.Admin.API.UpdateIacSettingsWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 		fixturepam.JSONBody(t, map[string]any{"gatewayId": gatewayID}))
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, updated.StatusCode(), "choosing the executor: %s", apierr.Body(updated.Body))
 
-	saved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
-		fixturepam.JSONBody(t, map[string]any{"appConnectionId": conn.ID, "repository": ws.repo, "branch": branch}))
+	saved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		fixturepam.JSONBody(t, map[string]any{"appConnectionId": conn.ID, "repository": proj.repo, "branch": branch}))
 	require.NoError(t, err)
 	require.NotNilf(t, saved.JSON200, "connecting the repository returned %d: %s", saved.StatusCode(), apierr.Body(saved.Body))
-	ws.connection = uuid.MustParse(saved.JSON200.Connection.Id)
-	return ws
+	proj.connection = uuid.MustParse(saved.JSON200.Connection.Id)
+	return proj
 }
 
-func (ws *workspace) startRun(t *testing.T, as *harness.Principal, kind string) (int, []byte, string) {
+func (proj *iacProject) startRun(t *testing.T, as *harness.Principal, kind string) (int, []byte, string) {
 	t.Helper()
-	res, err := as.API.CreateIacRunWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+	res, err := as.API.CreateIacRunWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
 		fixturepam.JSONBody(t, map[string]any{"kind": kind}))
 	require.NoError(t, err)
 	if res.JSON200 == nil {
@@ -108,32 +108,32 @@ func (ws *workspace) startRun(t *testing.T, as *harness.Principal, kind string) 
 	return res.StatusCode(), res.Body, res.JSON200.Run.Id
 }
 
-func (ws *workspace) mustStartRun(t *testing.T, as *harness.Principal, kind string) uuid.UUID {
+func (proj *iacProject) mustStartRun(t *testing.T, as *harness.Principal, kind string) uuid.UUID {
 	t.Helper()
-	status, body, runID := ws.startRun(t, as, kind)
+	status, body, runID := proj.startRun(t, as, kind)
 	require.Equalf(t, http.StatusOK, status, "starting a run: %s", apierr.Body(body))
 	return uuid.MustParse(runID)
 }
 
-func (ws *workspace) runStatus(t *testing.T, runID uuid.UUID) string {
+func (proj *iacProject) runStatus(t *testing.T, runID uuid.UUID) string {
 	t.Helper()
-	res, err := ws.tn.Admin.API.GetIacRunWithResponse(t.Context(), ws.project.ID, runID)
+	res, err := proj.tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, runID)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the run returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return string(res.JSON200.Run.Status)
 }
 
-func (ws *workspace) runCount(t *testing.T) int {
+func (proj *iacProject) runCount(t *testing.T) int {
 	t.Helper()
-	res, err := ws.tn.Admin.API.ListIacRunsWithResponse(t.Context(), ws.project.ID, nil)
+	res, err := proj.tn.Admin.API.ListIacRunsWithResponse(t.Context(), proj.project.ID, nil)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "listing runs returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return int(res.JSON200.TotalCount)
 }
 
-func (ws *workspace) stateVersions(t *testing.T) int {
+func (proj *iacProject) stateVersions(t *testing.T) int {
 	t.Helper()
-	res, err := ws.tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), ws.project.ID, nil)
+	res, err := proj.tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, nil)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "listing state versions returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return int(res.JSON200.TotalCount)
@@ -157,9 +157,9 @@ func withJobToken(token string) api.ClientOption {
 
 // claim takes the next job as the gateway. The claim is a long poll, so a job that is
 // queued is returned by the first call.
-func (ws *workspace) claim(t *testing.T) job {
+func (proj *iacProject) claim(t *testing.T) job {
 	t.Helper()
-	return claimAs(t, ws.tn, ws.gateway)
+	return claimAs(t, proj.tn, proj.gateway)
 }
 
 func claimAs(t *testing.T, tn *harness.Tenant, gateway *api.ClientWithResponses) job {
@@ -250,10 +250,10 @@ func (j job) writeState(t *testing.T, state []byte) *api.WriteIacJobStateRespons
 }
 
 // planned starts a run as the tenant's admin and plays its plan job to the end.
-func (ws *workspace) planned(t *testing.T, kind string) uuid.UUID {
+func (proj *iacProject) planned(t *testing.T, kind string) uuid.UUID {
 	t.Helper()
-	runID := ws.mustStartRun(t, ws.tn.Admin, kind)
-	plan := ws.claim(t)
+	runID := proj.mustStartRun(t, proj.tn.Admin, kind)
+	plan := proj.claim(t)
 	require.Equal(t, runID.String(), plan.runID)
 	plan.uploadPlan(t)
 	plan.finish(t, 0)
@@ -268,14 +268,14 @@ func sign(secret string, body []byte) string {
 
 // deliver sends a webhook the way GitHub does: the raw body, the event name and a
 // signature over the body.
-func (ws *workspace) deliver(t *testing.T, event, signature string, payload any) *api.ReceiveIacGitHubWebhookResponse {
+func (proj *iacProject) deliver(t *testing.T, event, signature string, payload any) *api.ReceiveIacGitHubWebhookResponse {
 	t.Helper()
 	body, err := json.Marshal(payload)
 	require.NoError(t, err)
 	if signature == "" {
 		signature = sign(github.IacAppWebhookSecret, body)
 	}
-	res, err := ws.tn.Anonymous(t).ReceiveIacGitHubWebhookWithBodyWithResponse(t.Context(),
+	res, err := proj.tn.Anonymous(t).ReceiveIacGitHubWebhookWithBodyWithResponse(t.Context(),
 		"application/json", bytes.NewReader(body), func(_ context.Context, req *http.Request) error {
 			req.Header.Set("X-GitHub-Event", event)
 			req.Header.Set("X-Hub-Signature-256", signature)
@@ -285,26 +285,26 @@ func (ws *workspace) deliver(t *testing.T, event, signature string, payload any)
 	return res
 }
 
-func (ws *workspace) pushPayload(sha string) map[string]any {
+func (proj *iacProject) pushPayload(sha string) map[string]any {
 	return map[string]any{
 		"ref":          "refs/heads/" + branch,
 		"after":        sha,
-		"repository":   map[string]any{"full_name": ws.repo},
-		"installation": map[string]any{"id": ws.installation},
+		"repository":   map[string]any{"full_name": proj.repo},
+		"installation": map[string]any{"id": proj.installation},
 		"head_commit":  map[string]any{"message": "Add a queue"},
 		"commits":      []any{map[string]any{"modified": []string{"main.tf"}}},
 	}
 }
 
-func (ws *workspace) pullRequestPayload(number int, sha, headRepo string) map[string]any {
+func (proj *iacProject) pullRequestPayload(number int, sha, headRepo string) map[string]any {
 	return map[string]any{
 		"action":       "opened",
 		"number":       number,
-		"repository":   map[string]any{"full_name": ws.repo},
-		"installation": map[string]any{"id": ws.installation},
+		"repository":   map[string]any{"full_name": proj.repo},
+		"installation": map[string]any{"id": proj.installation},
 		"pull_request": map[string]any{
 			"title": "Add a queue",
-			"base":  map[string]any{"ref": branch, "repo": map[string]any{"full_name": ws.repo}},
+			"base":  map[string]any{"ref": branch, "repo": map[string]any{"full_name": proj.repo}},
 			"head":  map[string]any{"ref": "feature", "sha": sha, "repo": map[string]any{"full_name": headRepo}},
 		},
 	}

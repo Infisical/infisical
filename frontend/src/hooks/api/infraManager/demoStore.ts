@@ -6,7 +6,7 @@ import {
   demoInfraRunLinks,
   getInfraEngineLabel,
   SAMPLE_CHANGE_SETS,
-  seedInfraWorkspace
+  seedInfraProject
 } from "./seed";
 import {
   InfraChangeAction,
@@ -19,7 +19,7 @@ import {
   TInfraRun,
   TInfraSettings,
   TInfraVariable,
-  TInfraWorkspace,
+  TInfraProject,
   TStartInfraRunDTO,
   TUpsertInfraCredentialDTO,
   TUpsertInfraVariableDTO
@@ -27,24 +27,24 @@ import {
 
 // Browser-local fixture data behind the v4 demo adapter. Live pages read the API through ./live.
 
-const STORAGE_KEY = "infisical.infra-management.workspaces.v3";
+const STORAGE_KEY = "infisical.infra-management.projects.v3";
 const PHASE_MS = 2500;
 
-type Workspaces = Record<string, TInfraWorkspace>;
+type InfraProjects = Record<string, TInfraProject>;
 
-const load = (): Workspaces => {
+const load = (): InfraProjects => {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Workspaces;
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as InfraProjects;
   } catch {
     return {};
   }
 };
 
-let workspaces: Workspaces = load();
+let infraProjects: InfraProjects = load();
 const listeners = new Set<() => void>();
 
-const commit = (next: Workspaces) => {
-  workspaces = next;
+const commit = (next: InfraProjects) => {
+  infraProjects = next;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -61,22 +61,22 @@ const subscribe = (listener: () => void) => {
 };
 
 const ensure = (projectId: string) => {
-  if (!workspaces[projectId]) {
-    workspaces = {
-      ...workspaces,
-      [projectId]: seedInfraWorkspace(projectId)
+  if (!infraProjects[projectId]) {
+    infraProjects = {
+      ...infraProjects,
+      [projectId]: seedInfraProject(projectId)
     };
   }
-  return workspaces[projectId];
+  return infraProjects[projectId];
 };
 
-const update = (projectId: string, change: (workspace: TInfraWorkspace) => TInfraWorkspace) =>
-  commit({ ...workspaces, [projectId]: change(ensure(projectId)) });
+const update = (projectId: string, change: (infraProject: TInfraProject) => TInfraProject) =>
+  commit({ ...infraProjects, [projectId]: change(ensure(projectId)) });
 
 const updateRun = (projectId: string, runId: string, patch: Partial<TInfraRun>) =>
-  update(projectId, (workspace) => ({
-    ...workspace,
-    runs: workspace.runs.map((run) => (run.id === runId ? { ...run, ...patch } : run))
+  update(projectId, (infraProject) => ({
+    ...infraProject,
+    runs: infraProject.runs.map((run) => (run.id === runId ? { ...run, ...patch } : run))
   }));
 
 const id = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -122,15 +122,15 @@ const applyChangesToResources = (
 };
 
 const finishApply = (projectId: string, runId: string) =>
-  update(projectId, (workspace) => {
-    const run = workspace.runs.find((r) => r.id === runId);
-    if (!run || run.status !== InfraRunStatus.Applying) return workspace;
-    const resources = applyChangesToResources(workspace.resources, run.resourceChanges);
+  update(projectId, (infraProject) => {
+    const run = infraProject.runs.find((r) => r.id === runId);
+    if (!run || run.status !== InfraRunStatus.Applying) return infraProject;
+    const resources = applyChangesToResources(infraProject.resources, run.resourceChanges);
     return {
-      ...workspace,
+      ...infraProject,
       resources,
-      outputs: resources.length ? workspace.outputs : [],
-      runs: workspace.runs.map((r) =>
+      outputs: resources.length ? infraProject.outputs : [],
+      runs: infraProject.runs.map((r) =>
         r.id === runId
           ? {
               ...r,
@@ -148,9 +148,9 @@ const finishApply = (projectId: string, runId: string) =>
           runId,
           resourceCount: resources.length,
           sizeBytes: 4_100 * Math.max(resources.length, 1),
-          engineLabel: getInfraEngineLabel(workspace.settings)
+          engineLabel: getInfraEngineLabel(infraProject.settings)
         },
-        ...workspace.stateVersions
+        ...infraProject.stateVersions
       ]
     };
   });
@@ -161,13 +161,13 @@ const beginApply = (projectId: string, runId: string) => {
 };
 
 const finishPlan = (projectId: string, runId: string) => {
-  const workspace = ensure(projectId);
-  const run = workspace.runs.find((r) => r.id === runId);
+  const infraProject = ensure(projectId);
+  const run = infraProject.runs.find((r) => r.id === runId);
   if (!run || run.status !== InfraRunStatus.Planning) return;
 
   const changes: TInfraResourceChange[] =
     run.kind === InfraRunKind.Destroy
-      ? workspace.resources.map((resource) => ({
+      ? infraProject.resources.map((resource) => ({
           address: resource.address,
           type: resource.type,
           provider: resource.provider,
@@ -178,25 +178,25 @@ const finishPlan = (projectId: string, runId: string) => {
             after: null
           }))
         }))
-      : SAMPLE_CHANGE_SETS[workspace.runs.length % SAMPLE_CHANGE_SETS.length];
+      : SAMPLE_CHANGE_SETS[infraProject.runs.length % SAMPLE_CHANGE_SETS.length];
 
   const isFinished = run.kind === InfraRunKind.Speculative || changes.length === 0;
   updateRun(projectId, runId, {
     resourceChanges: changes,
-    planLog: buildPlanLog(changes, workspace.settings, run.kind === InfraRunKind.Destroy),
+    planLog: buildPlanLog(changes, infraProject.settings, run.kind === InfraRunKind.Destroy),
     durationSeconds: 34,
     status: isFinished ? InfraRunStatus.PlannedAndFinished : InfraRunStatus.NeedsConfirmation
   });
 
-  if (!isFinished && workspace.settings.autoApply && run.kind !== InfraRunKind.Destroy) {
+  if (!isFinished && infraProject.settings.autoApply && run.kind !== InfraRunKind.Destroy) {
     beginApply(projectId, runId);
   }
 };
 
 export const demoInfraManagerActions = {
   startRun: ({ projectId, message, kind, createdBy }: TStartInfraRunDTO) => {
-    const workspace = ensure(projectId);
-    const branch = workspace.settings.vcs?.branch ?? "main";
+    const infraProject = ensure(projectId);
+    const branch = infraProject.settings.vcs?.branch ?? "main";
     const commitSha = Math.random().toString(16).slice(2, 9);
     const run: TInfraRun = {
       id: id("run"),
@@ -209,12 +209,12 @@ export const demoInfraManagerActions = {
       createdBy,
       branch,
       commitSha,
-      links: demoInfraRunLinks(workspace.settings.vcs?.repository, { branch, commitSha }),
+      links: demoInfraRunLinks(infraProject.settings.vcs?.repository, { branch, commitSha }),
       durationSeconds: 0,
-      executorName: workspace.settings.executor?.name ?? "",
-      engineLabel: getInfraEngineLabel(workspace.settings),
+      executorName: infraProject.settings.executor?.name ?? "",
+      engineLabel: getInfraEngineLabel(infraProject.settings),
       resourceChanges: [],
-      planLog: `Waiting for gateway ${workspace.settings.executor?.name ?? ""} to pick up the run...`
+      planLog: `Waiting for gateway ${infraProject.settings.executor?.name ?? ""} to pick up the run...`
     };
     update(projectId, (current) => ({ ...current, runs: [run, ...current.runs] }));
     setTimeout(() => {
@@ -248,63 +248,63 @@ export const demoInfraManagerActions = {
   cancelRun: (projectId: string, runId: string) =>
     updateRun(projectId, runId, { status: InfraRunStatus.Canceled }),
   lock: (projectId: string, lockedBy: string, reason: string) =>
-    update(projectId, (workspace) => ({
-      ...workspace,
+    update(projectId, (infraProject) => ({
+      ...infraProject,
       settings: {
-        ...workspace.settings,
+        ...infraProject.settings,
         lock: { lockedBy, reason, lockedAt: new Date().toISOString() }
       }
     })),
   unlock: (projectId: string) =>
-    update(projectId, (workspace) => ({
-      ...workspace,
-      settings: { ...workspace.settings, lock: null }
+    update(projectId, (infraProject) => ({
+      ...infraProject,
+      settings: { ...infraProject.settings, lock: null }
     })),
   upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) =>
-    update(projectId, (workspace) => {
+    update(projectId, (infraProject) => {
       const next: TInfraVariable = {
         ...variable,
         id: variable.id ?? id("var"),
         updatedAt: new Date().toISOString()
       };
       return {
-        ...workspace,
+        ...infraProject,
         variables: variable.id
-          ? workspace.variables.map((v) => (v.id === variable.id ? next : v))
-          : [...workspace.variables, next]
+          ? infraProject.variables.map((v) => (v.id === variable.id ? next : v))
+          : [...infraProject.variables, next]
       };
     }),
   deleteVariable: (projectId: string, variableId: string) =>
-    update(projectId, (workspace) => ({
-      ...workspace,
-      variables: workspace.variables.filter((v) => v.id !== variableId)
+    update(projectId, (infraProject) => ({
+      ...infraProject,
+      variables: infraProject.variables.filter((v) => v.id !== variableId)
     })),
   upsertCredential: (projectId: string, credential: TUpsertInfraCredentialDTO) =>
-    update(projectId, (workspace) => {
-      const existing = workspace.credentials.find((c) => c.id === credential.id);
+    update(projectId, (infraProject) => {
+      const existing = infraProject.credentials.find((c) => c.id === credential.id);
       const next: TInfraDynamicCredential = {
         ...credential,
         id: credential.id ?? id("cred"),
         lastIssuedAt: existing?.lastIssuedAt ?? null
       };
       return {
-        ...workspace,
+        ...infraProject,
         credentials: existing
-          ? workspace.credentials.map((c) => (c.id === existing.id ? next : c))
-          : [...workspace.credentials, next]
+          ? infraProject.credentials.map((c) => (c.id === existing.id ? next : c))
+          : [...infraProject.credentials, next]
       };
     }),
   deleteCredential: (projectId: string, credentialId: string) =>
-    update(projectId, (workspace) => ({
-      ...workspace,
-      credentials: workspace.credentials.filter((c) => c.id !== credentialId)
+    update(projectId, (infraProject) => ({
+      ...infraProject,
+      credentials: infraProject.credentials.filter((c) => c.id !== credentialId)
     })),
   updateSettings: (projectId: string, patch: Partial<TInfraSettings>) =>
-    update(projectId, (workspace) => ({
-      ...workspace,
-      settings: { ...workspace.settings, ...patch }
+    update(projectId, (infraProject) => ({
+      ...infraProject,
+      settings: { ...infraProject.settings, ...patch }
     }))
 };
 
-export const useDemoInfraWorkspace = (projectId: string): TInfraWorkspace =>
+export const useDemoInfraProject = (projectId: string): TInfraProject =>
   useSyncExternalStore(subscribe, () => ensure(projectId));

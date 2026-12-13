@@ -50,7 +50,7 @@ import {
   isInfraRunRetryable,
   isInfraRunWithoutChanges,
   TInfraResourceChange,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -103,7 +103,7 @@ export const InfraRunDetailPage = () => {
   const { currentOrg } = useOrganization();
   const navigate = useNavigate();
   const { runId } = useParams({ strict: false }) as { runId: string };
-  const { runs, isPending, loadError } = useInfraWorkspace(projectId, runId);
+  const { runs, isPending, loadError } = useInfraProject(projectId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const run = runs.find((candidate) => candidate.id === runId);
   const params = { orgId: currentOrg.id, projectId };

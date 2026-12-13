@@ -36,7 +36,7 @@ import {
   INFRA_VCS_PROVIDER_LABELS,
   InfraRunStatus,
   InfraStateBackendType,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -57,7 +57,7 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 export const InfraOverviewPage = () => {
   const { projectId, currentProject } = useProject();
   const { currentOrg } = useOrganization();
-  const { runs, resources, settings, variables, loadError } = useInfraWorkspace(projectId);
+  const { runs, resources, settings, variables, loadError } = useInfraProject(projectId);
   const params = { orgId: currentOrg.id, projectId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);

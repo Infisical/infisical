@@ -4,9 +4,9 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { IacEngine } from "../models/iac-project-settings";
 import { IacRunKind, IacRunStatus } from "../models/iac-run";
 import { IacVariableCategory } from "../models/iac-variable";
-import { IacEngine } from "../models/iac-workspace";
 import {
   IacRunJobSchema,
   IacRunSchema,
@@ -14,13 +14,15 @@ import {
   IacStateVersionSchema,
   IacVariableSchema,
   IacVcsConnectionSchema,
-  IacWorkspaceSchema,
+  IacSettingsSchema,
+  IacStateLockSchema,
+  serializeLock,
   serializeRun,
   serializeRunJob,
   serializeStateVersion,
   serializeVariable,
   serializeVcsConnection,
-  serializeWorkspace
+  serializeSettings
 } from "./schemas";
 import { TIacRouterServices } from "./types";
 
@@ -54,29 +56,29 @@ const VariableBody = z.object({
 export const registerIacRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
   server.route({
     method: "GET",
-    url: "/:projectId/workspace",
+    url: "/:projectId/settings",
     config: { rateLimit: readLimit },
     schema: {
-      operationId: "getIacWorkspace",
+      operationId: "getIacSettings",
       params: ProjectParams,
-      response: { 200: z.object({ workspace: IacWorkspaceSchema }) }
+      response: { 200: z.object({ settings: IacSettingsSchema }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const workspace = await services.iacWorkspaceService.getWorkspace({
+      const projectSettings = await services.iacProjectSettingsService.getProjectSettings({
         actor: req.actor,
         projectId: req.params.projectId
       });
-      return { workspace: serializeWorkspace(workspace) };
+      return { settings: serializeSettings(projectSettings) };
     }
   });
 
   server.route({
     method: "PATCH",
-    url: "/:projectId/workspace",
+    url: "/:projectId/settings",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "updateIacWorkspace",
+      operationId: "updateIacSettings",
       params: ProjectParams,
       body: z
         .object({
@@ -93,62 +95,62 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
         .refine((body) => !(body.gatewayId && body.gatewayPoolId), {
           message: "Choose either a gateway or a gateway pool, not both"
         }),
-      response: { 200: z.object({ workspace: IacWorkspaceSchema }) }
+      response: { 200: z.object({ settings: IacSettingsSchema }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
       const { gatewayId, gatewayPoolId, ...settings } = req.body;
       const hasExecutor = gatewayId !== undefined || gatewayPoolId !== undefined;
-      const workspace = await services.iacIntegrations.updateWorkspace({
+      const projectSettings = await services.iacIntegrations.updateProjectSettings({
         actor: req.actor,
         projectId: req.params.projectId,
         settings: Object.values(settings).some((value) => value !== undefined) ? settings : undefined,
         executor: hasExecutor ? { gatewayId: gatewayId ?? null, gatewayPoolId: gatewayPoolId ?? null } : undefined
       });
-      return { workspace: serializeWorkspace(workspace) };
+      return { settings: serializeSettings(projectSettings) };
     }
   });
 
   server.route({
     method: "POST",
-    url: "/:projectId/workspace/lock",
+    url: "/:projectId/state/lock",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "lockIacWorkspace",
+      operationId: "lockIacState",
       params: ProjectParams,
       body: z.object({ reason: z.string().trim().max(512).default("") }),
-      response: { 200: z.object({ workspace: IacWorkspaceSchema }) }
+      response: { 200: z.object({ lock: IacStateLockSchema }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const workspace = await services.iacWorkspaceService.lock({
+      const projectSettings = await services.iacProjectSettingsService.lock({
         actor: req.actor,
         projectId: req.params.projectId,
         reason: req.body.reason
       });
-      return { workspace: serializeWorkspace(workspace) };
+      return { lock: serializeLock(projectSettings) };
     }
   });
 
   server.route({
     method: "POST",
-    url: "/:projectId/workspace/unlock",
+    url: "/:projectId/state/unlock",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "unlockIacWorkspace",
+      operationId: "unlockIacState",
       params: ProjectParams,
       body: z.object({ force: z.boolean().default(false) }),
-      response: { 200: z.object({ workspace: IacWorkspaceSchema }) }
+      response: { 200: z.object({ lock: IacStateLockSchema }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
       const input = { actor: req.actor, projectId: req.params.projectId };
       if (!req.body.force) {
-        return { workspace: serializeWorkspace(await services.iacWorkspaceService.unlock(input)) };
+        return { lock: serializeLock(await services.iacProjectSettingsService.unlock(input)) };
       }
-      const { workspace, endedRun } = await services.iacWorkspaceService.forceUnlock(input);
+      const { projectSettings, endedRun } = await services.iacProjectSettingsService.forceUnlock(input);
       if (endedRun) await services.iacIntegrations.reportRun(endedRun);
-      return { workspace: serializeWorkspace(workspace) };
+      return { lock: serializeLock(projectSettings) };
     }
   });
 

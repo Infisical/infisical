@@ -28,7 +28,7 @@ import {
   InfraRunStatus,
   isInfraRunActive,
   TInfraRun,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -64,7 +64,7 @@ const FILTERS: Record<RunFilter, { label: string; matches: (run: TInfraRun) => b
 export const InfraRunsPage = () => {
   const { projectId } = useProject();
   const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
-    useInfraWorkspace(projectId);
+    useInfraProject(projectId);
   const [filter, setFilter] = useState(RunFilter.All);
   const [search, setSearch] = useState("");
 

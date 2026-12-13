@@ -10,12 +10,12 @@ const TABLES = [
   TableName.IacRun,
   TableName.IacVariable,
   TableName.IacVcsConnection,
-  TableName.IacWorkspace
+  TableName.IacProjectSettings
 ];
 
 export async function up(knex: Knex): Promise<void> {
-  if (!(await knex.schema.hasTable(TableName.IacWorkspace))) {
-    await knex.schema.createTable(TableName.IacWorkspace, (t) => {
+  if (!(await knex.schema.hasTable(TableName.IacProjectSettings))) {
+    await knex.schema.createTable(TableName.IacProjectSettings, (t) => {
       t.uuid("id", { primaryKey: true }).defaultTo(knex.fn.uuid());
       t.string("projectId").notNullable().unique();
       t.foreign("projectId").references("id").inTable(TableName.Project).onDelete("CASCADE");
@@ -46,7 +46,7 @@ export async function up(knex: Knex): Promise<void> {
       t.jsonb("engineLock");
       t.timestamps(true, true, true);
     });
-    await createOnUpdateTrigger(knex, TableName.IacWorkspace);
+    await createOnUpdateTrigger(knex, TableName.IacProjectSettings);
   }
 
   if (!(await knex.schema.hasTable(TableName.IacVcsConnection))) {
@@ -136,7 +136,7 @@ export async function up(knex: Knex): Promise<void> {
       t.uuid("id", { primaryKey: true }).defaultTo(knex.fn.uuid());
       t.string("projectId").notNullable();
       t.foreign("projectId").references("id").inTable(TableName.Project).onDelete("CASCADE");
-      // Per project, gapless, assigned under the workspace row lock.
+      // Per project, gapless, assigned under the settings row lock.
       t.integer("version").notNullable();
       t.unique(["projectId", "version"]);
       t.uuid("runId");

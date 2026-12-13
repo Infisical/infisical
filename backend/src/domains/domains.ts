@@ -212,7 +212,7 @@ export type {
   TIacRouterServices,
   TIacRunService,
   TIacVcsConnectionService,
-  TIacWorkspaceService
+  TIacProjectSettingsService
 } from "./iac/iac-management/ee/module";
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";

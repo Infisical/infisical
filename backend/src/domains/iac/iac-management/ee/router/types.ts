@@ -1,25 +1,25 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
+import { IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind } from "../models/iac-run";
 import { IacVcsConnection, TIacVcsEvent } from "../models/iac-vcs-connection";
-import { IacWorkspace } from "../models/iac-workspace";
 import { TIacExecutorScope } from "../services/dependencies";
 import { TIacExecutorService, TIacJobSpec } from "../services/executor/service";
+import { TIacProjectSettingsService } from "../services/project-settings/service";
 import { TIacRunService } from "../services/run/service";
 import { TIacStateService } from "../services/state/service";
 import { TIacVariableService } from "../services/variable/service";
 import { TIacVcsConnectionService } from "../services/vcs-connection/service";
-import { TIacWorkspaceService } from "../services/workspace/service";
 
 // What the routes need from gateways and the repository host, which no domain owns yet. Implemented outside the
 // domain; each method does its own outside call and then calls the domain's services.
 export type TIacIntegrations = {
-  updateWorkspace(input: {
+  updateProjectSettings(input: {
     actor: TActorContext;
     projectId: string;
-    settings?: Parameters<TIacWorkspaceService["updateWorkspace"]>[0]["settings"];
+    settings?: Parameters<TIacProjectSettingsService["updateProjectSettings"]>[0]["settings"];
     executor?: { gatewayId: string | null; gatewayPoolId: string | null };
-  }): Promise<IacWorkspace>;
+  }): Promise<IacProjectSettings>;
   startRun(input: {
     actor: TActorContext;
     projectId: string;
@@ -51,7 +51,7 @@ export type TIacIntegrations = {
 };
 
 export type TIacRouterServices = {
-  iacWorkspaceService: TIacWorkspaceService;
+  iacProjectSettingsService: TIacProjectSettingsService;
   iacVariableService: TIacVariableService;
   iacRunService: TIacRunService;
   iacStateService: TIacStateService;

@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { TImmutableDBKeys } from "./models";
 
-export const IacWorkspacesSchema = z.object({
+export const IacProjectSettingsSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string(),
   orgId: z.string().uuid(),
@@ -30,6 +30,6 @@ export const IacWorkspacesSchema = z.object({
   updatedAt: z.date()
 });
 
-export type TIacWorkspaces = z.infer<typeof IacWorkspacesSchema>;
-export type TIacWorkspacesInsert = Omit<z.input<typeof IacWorkspacesSchema>, TImmutableDBKeys>;
-export type TIacWorkspacesUpdate = Partial<Omit<z.input<typeof IacWorkspacesSchema>, TImmutableDBKeys>>;
+export type TIacProjectSettings = z.infer<typeof IacProjectSettingsSchema>;
+export type TIacProjectSettingsInsert = Omit<z.input<typeof IacProjectSettingsSchema>, TImmutableDBKeys>;
+export type TIacProjectSettingsUpdate = Partial<Omit<z.input<typeof IacProjectSettingsSchema>, TImmutableDBKeys>>;

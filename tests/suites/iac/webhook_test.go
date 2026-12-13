@@ -21,20 +21,20 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 
 		// Action
-		res := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+		res := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Len(t, res.JSON200.RunIds, 1, "the push queued no run")
-		plan := ws.claim(t)
+		plan := proj.claim(t)
 		require.Equal(t, res.JSON200.RunIds[0], plan.runID)
 		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, source.StatusCode(), "downloading the source: %s", apierr.Body(source.Body))
-		require.Equal(t, 1, ws.gh.Received(t, "GET", "/repos/"+ws.repo+"/tarball/"+ws.head),
+		require.Equal(t, 1, proj.gh.Received(t, "GET", "/repos/"+proj.repo+"/tarball/"+proj.head),
 			"the source was not fetched at the pushed commit")
 	})
 
@@ -43,17 +43,17 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		payload := ws.pushPayload(ws.head)
+		proj := newIacProject(t, tn)
+		payload := proj.pushPayload(proj.head)
 
 		// Action
-		wrongKey := ws.deliver(t, "push", sign("not-the-secret", []byte(`{}`)), payload)
-		unsigned := ws.deliver(t, "push", "sha256=", payload)
+		wrongKey := proj.deliver(t, "push", sign("not-the-secret", []byte(`{}`)), payload)
+		unsigned := proj.deliver(t, "push", "sha256=", payload)
 
 		// Assert
 		require.Equal(t, http.StatusUnauthorized, wrongKey.StatusCode())
 		require.Equal(t, http.StatusUnauthorized, unsigned.StatusCode())
-		require.Zero(t, ws.runCount(t), "a run was queued for a webhook that was refused")
+		require.Zero(t, proj.runCount(t), "a run was queued for a webhook that was refused")
 	})
 
 	t.Run("should run the head of the branch for a push that a later commit has replaced", func(t *testing.T) {
@@ -61,18 +61,18 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 
 		// Action
-		res := ws.deliver(t, "push", "", ws.pushPayload(commitSHA(t)))
+		res := proj.deliver(t, "push", "", proj.pushPayload(commitSHA(t)))
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Len(t, res.JSON200.RunIds, 1, "the watched change was left unplanned")
-		run, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), ws.project.ID, uuid.MustParse(res.JSON200.RunIds[0]))
+		run, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, uuid.MustParse(res.JSON200.RunIds[0]))
 		require.NoError(t, err)
 		require.NotNilf(t, run.JSON200, "reading the run returned %d: %s", run.StatusCode(), apierr.Body(run.Body))
-		require.Equal(t, ws.head, run.JSON200.Run.CommitSha, "a superseded commit was queued instead of the head")
+		require.Equal(t, proj.head, run.JSON200.Run.CommitSha, "a superseded commit was queued instead of the head")
 	})
 
 	t.Run("should queue one run when GitHub delivers the same push twice", func(t *testing.T) {
@@ -80,16 +80,16 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		first := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+		proj := newIacProject(t, tn)
+		first := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
 		require.NotNilf(t, first.JSON200, "the webhook returned %d: %s", first.StatusCode(), apierr.Body(first.Body))
 
 		// Action
-		second := ws.deliver(t, "push", "", ws.pushPayload(ws.head))
+		second := proj.deliver(t, "push", "", proj.pushPayload(proj.head))
 
 		// Assert
 		require.NotNilf(t, second.JSON200, "the webhook returned %d: %s", second.StatusCode(), apierr.Body(second.Body))
-		require.Equal(t, 1, ws.runCount(t))
+		require.Equal(t, 1, proj.runCount(t))
 	})
 
 	t.Run("should queue nothing for a pull request from a fork", func(t *testing.T) {
@@ -97,15 +97,15 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 
 		// Action
-		res := ws.deliver(t, "pull_request", "", ws.pullRequestPayload(7, commitSHA(t), "mallory/infra"))
+		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, commitSHA(t), "mallory/infra"))
 
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Empty(t, res.JSON200.RunIds)
-		require.Zero(t, ws.runCount(t), "a fork's code was queued to run")
+		require.Zero(t, proj.runCount(t), "a fork's code was queued to run")
 	})
 
 	t.Run("should report a pull request's speculative plan on the commit and the pull request", func(t *testing.T) {
@@ -113,26 +113,26 @@ func TestIacGitHubWebhook(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
+		proj := newIacProject(t, tn)
 		sha := commitSHA(t)
-		res := ws.deliver(t, "pull_request", "", ws.pullRequestPayload(7, sha, ws.repo))
+		res := proj.deliver(t, "pull_request", "", proj.pullRequestPayload(7, sha, proj.repo))
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Len(t, res.JSON200.RunIds, 1, "the pull request queued no plan")
-		plan := ws.claim(t)
+		plan := proj.claim(t)
 
 		// Action
 		plan.uploadPlan(t)
 		plan.finish(t, 0)
 
 		// Assert
-		require.Equal(t, "planned-and-finished", ws.runStatus(t, uuid.MustParse(res.JSON200.RunIds[0])))
-		status := ws.gh.ExpectEvent[github.CommitStatusSet](t, func(e github.CommitStatusSet) bool {
+		require.Equal(t, "planned-and-finished", proj.runStatus(t, uuid.MustParse(res.JSON200.RunIds[0])))
+		status := proj.gh.ExpectEvent[github.CommitStatusSet](t, func(e github.CommitStatusSet) bool {
 			return e.State == "success"
 		})
 		require.Equal(t, sha, status.SHA)
-		require.Equal(t, "infisical/iac/"+ws.project.Slug, status.Context,
+		require.Equal(t, "infisical/iac/"+proj.project.Slug, status.Context,
 			"projects tracking one repository would overwrite each other's status")
-		comment := ws.gh.ExpectEvent[github.CommentPosted](t, nil)
+		comment := proj.gh.ExpectEvent[github.CommentPosted](t, nil)
 		require.Equal(t, 7, comment.Number)
 		require.True(t, strings.Contains(comment.Body, "1 to add"), "the comment does not summarise the plan: %s", comment.Body)
 		require.NotContains(t, comment.Body, "hunter2")

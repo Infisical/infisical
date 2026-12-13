@@ -57,7 +57,7 @@ export const createIacProject = async (
   };
 
   const admin = await member(ProjectMembershipRole.Admin);
-  await iac.iacWorkspaceService.updateWorkspace({
+  await iac.iacProjectSettingsService.updateProjectSettings({
     actor: admin,
     projectId: project.id,
     settings: { autoApply },

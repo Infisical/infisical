@@ -117,9 +117,9 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
 export const InfraStatePage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const go = useGo();
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const workspace = useWorkspace(projectId);
-  const { resources, outputs, stateVersions, settings } = workspace;
+  const { useInfraProject, actions } = useV4Adapter("infraManager");
+  const infraProject = useInfraProject(projectId);
+  const { resources, outputs, stateVersions, settings } = infraProject;
   const { user } = useV4Session();
   const actor = user.name || user.email;
   const [tab, setTab] = useState("resources");
@@ -269,7 +269,7 @@ export const InfraStatePage = () => {
             />
           }
         />
-        <InfraLoadError message={workspace.loadError} />
+        <InfraLoadError message={infraProject.loadError} />
         {settings.lock && (
           <Alert tone="warn" title={`Locked by ${settings.lock.lockedBy}`}>
             {`${settings.lock.reason || "No reason given."} Locked ${formatInfraRelativeTime(settings.lock.lockedAt)}.`}
@@ -389,11 +389,11 @@ export const InfraStatePage = () => {
             }
           />
         )}
-        {tab === "versions" && workspace.hasMoreStateVersions && (
+        {tab === "versions" && infraProject.hasMoreStateVersions && (
           <Button
             variant="outline"
-            loading={workspace.isLoadingMoreStateVersions}
-            onClick={workspace.loadMoreStateVersions}
+            loading={infraProject.isLoadingMoreStateVersions}
+            onClick={infraProject.loadMoreStateVersions}
           >
             Load older versions
           </Button>

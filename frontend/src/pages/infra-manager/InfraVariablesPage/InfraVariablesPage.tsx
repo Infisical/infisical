@@ -39,7 +39,7 @@ import {
   infraManagerActions,
   InfraVariableCategory,
   TInfraVariable,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -93,7 +93,7 @@ const RowActions = ({
 
 export const InfraVariablesPage = () => {
   const { projectId } = useProject();
-  const { variables, loadError } = useInfraWorkspace(projectId);
+  const { variables, loadError } = useInfraProject(projectId);
   const [category, setCategory] = useState(InfraVariableCategory.Terraform);
   const [variableSheet, setVariableSheet] = useState<{ variable: TInfraVariable | null } | null>(
     null

@@ -582,10 +582,10 @@ output-options:
     - createGitHubIacAppConnection
     - listGitHubIacRepositories
     - listGitHubIacBranches
-    - getIacWorkspace
-    - updateIacWorkspace
-    - lockIacWorkspace
-    - unlockIacWorkspace
+    - getIacSettings
+    - updateIacSettings
+    - lockIacState
+    - unlockIacState
     - listIacVariables
     - createIacVariable
     - updateIacVariable

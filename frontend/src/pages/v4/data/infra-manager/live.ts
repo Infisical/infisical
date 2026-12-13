@@ -3,13 +3,13 @@ import {
   useInfraAvailableConnections,
   useInfraBranches,
   useInfraRepositories,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 
 import type { InfraManagerAdapter } from "./contract";
 
 export const infraManagerLive: InfraManagerAdapter = {
-  useWorkspace: useInfraWorkspace,
+  useInfraProject,
   actions: infraManagerActions,
   useAvailableConnections: useInfraAvailableConnections,
   useRepositories: useInfraRepositories,

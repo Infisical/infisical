@@ -201,7 +201,7 @@ export type TInfraSettings = {
   } | null;
 };
 
-export type TInfraWorkspace = {
+export type TInfraProject = {
   projectId: string;
   isPending?: boolean;
   /** Why the project's data could not be read, when it could not. */

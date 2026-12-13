@@ -815,6 +815,11 @@ import {
   TCertificateRequestsUpdate
 } from "@app/db/schemas/certificate-requests";
 import { TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate } from "@app/db/schemas/email-domains";
+import {
+  TIacProjectSettings,
+  TIacProjectSettingsInsert,
+  TIacProjectSettingsUpdate
+} from "@app/db/schemas/iac-project-settings";
 import { TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate } from "@app/db/schemas/iac-run-jobs";
 import { TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate } from "@app/db/schemas/iac-run-logs";
 import { TIacRuns, TIacRunsInsert, TIacRunsUpdate } from "@app/db/schemas/iac-runs";
@@ -829,7 +834,6 @@ import {
   TIacVcsConnectionsInsert,
   TIacVcsConnectionsUpdate
 } from "@app/db/schemas/iac-vcs-connections";
-import { TIacWorkspaces, TIacWorkspacesInsert, TIacWorkspacesUpdate } from "@app/db/schemas/iac-workspaces";
 import {
   TIdentityAuthTemplates,
   TIdentityAuthTemplatesInsert,
@@ -2245,10 +2249,10 @@ declare module "knex/types/tables" {
       TSecretValidationRulesInsert,
       TSecretValidationRulesUpdate
     >;
-    [TableName.IacWorkspace]: KnexOriginal.CompositeTableType<
-      TIacWorkspaces,
-      TIacWorkspacesInsert,
-      TIacWorkspacesUpdate
+    [TableName.IacProjectSettings]: KnexOriginal.CompositeTableType<
+      TIacProjectSettings,
+      TIacProjectSettingsInsert,
+      TIacProjectSettingsUpdate
     >;
     [TableName.IacVcsConnection]: KnexOriginal.CompositeTableType<
       TIacVcsConnections,

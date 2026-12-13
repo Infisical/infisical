@@ -3,9 +3,9 @@ import { TIacRuns } from "@app/db/schemas/iac-runs";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
+import { IacEngine } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacVcsProvider } from "../models/iac-vcs-connection";
-import { IacEngine } from "../models/iac-workspace";
 import { TIacRunPlan, TIacRunStore } from "../services/dependencies";
 
 const ACTIVE_STATUSES = [

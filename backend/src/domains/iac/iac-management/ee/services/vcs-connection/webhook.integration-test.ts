@@ -249,8 +249,8 @@ describe("IaC repository events", () => {
       commitSha: HEAD,
       pullRequestNumber: 7
     });
-    const workspace = await iac.iacWorkspaceService.getWorkspace({ actor: admin, projectId });
-    expect(workspace.toJSON().lockedByRunId).toBeNull();
+    const projectSettings = await iac.iacProjectSettingsService.getProjectSettings({ actor: admin, projectId });
+    expect(projectSettings.toJSON().lockedByRunId).toBeNull();
   });
 
   test("should not plan a pull request from a fork", async () => {

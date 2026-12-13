@@ -1,14 +1,14 @@
-import { IacEngine, IacWorkspace } from "./iac-workspace";
+import { IacEngine, IacProjectSettings } from "./iac-project-settings";
 
-const workspace = () =>
-  IacWorkspace.create({
+const projectSettings = () =>
+  IacProjectSettings.create({
     projectId: "9f1c1a52-0000-4000-8000-000000000001",
     orgId: "9f1c1a52-0000-4000-8000-000000000002"
   });
 
-describe("IacWorkspace.configure", () => {
+describe("IacProjectSettings.configure", () => {
   test("should accept a custom image reference with a registry, tag or digest", () => {
-    const configured = workspace();
+    const configured = projectSettings();
 
     configured.configure({
       engine: IacEngine.Custom,
@@ -26,7 +26,7 @@ describe("IacWorkspace.configure", () => {
   test.each(["--privileged", "-v=/:/host", "alpine --privileged", "alpine;id", "$(id)"])(
     "should refuse the custom image '%s' and keep the settings it had",
     (customImage) => {
-      const configured = workspace();
+      const configured = projectSettings();
       const before = configured.executionSettings;
 
       const attempt = () => configured.configure({ engine: IacEngine.Custom, customImage, customCommand: "make plan" });
@@ -37,7 +37,7 @@ describe("IacWorkspace.configure", () => {
   );
 
   test("should take the new engine's default version when switching engine without naming one", () => {
-    const configured = workspace();
+    const configured = projectSettings();
     const openTofuVersion = configured.executionSettings.engineVersion;
 
     configured.configure({ engine: IacEngine.Terraform });
@@ -50,11 +50,11 @@ describe("IacWorkspace.configure", () => {
   test.each(["latest", "1.10", "1.10.6; rm -rf /", "../1.0.0"])(
     "should refuse the engine version '%s'",
     (engineVersion) => {
-      expect(() => workspace().configure({ engineVersion })).toThrow("is not a version number");
+      expect(() => projectSettings().configure({ engineVersion })).toThrow("is not a version number");
     }
   );
 
   test("should refuse a working directory that climbs out of the repository", () => {
-    expect(() => workspace().configure({ workingDirectory: "envs/../../etc" })).toThrow("cannot contain '..'");
+    expect(() => projectSettings().configure({ workingDirectory: "envs/../../etc" })).toThrow("cannot contain '..'");
   });
 });

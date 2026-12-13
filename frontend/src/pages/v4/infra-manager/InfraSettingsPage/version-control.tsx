@@ -51,8 +51,8 @@ const loadErrorText = (error: unknown) =>
 
 const VersionControlSettingsForm = () => {
   const { projectId } = useProjectScope();
-  const { useWorkspace, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
-  const { settings } = useWorkspace(projectId);
+  const { useInfraProject, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
+  const { settings } = useInfraProject(projectId);
   const initial = {
     connected: Boolean(settings.vcs),
     ...(settings.vcs ?? EMPTY),
@@ -261,8 +261,8 @@ const VersionControlSettingsForm = () => {
 
 const RunBehaviorSettingsForm = () => {
   const { projectId } = useProjectScope();
-  const { useWorkspace, actions } = useV4Adapter("infraManager");
-  const { settings } = useWorkspace(projectId);
+  const { useInfraProject, actions } = useV4Adapter("infraManager");
+  const { settings } = useInfraProject(projectId);
   const [autoApply, setAutoApply] = useState(settings.autoApply);
 
   return (
@@ -288,7 +288,7 @@ const RunBehaviorSettingsForm = () => {
 export const VersionControlSettings = () => {
   const { projectId } = useProjectScope();
   const { isPending, settingsLoadError: loadError } =
-    useV4Adapter("infraManager").useWorkspace(projectId);
+    useV4Adapter("infraManager").useInfraProject(projectId);
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
   if (loadError) return <InfraLoadError message={loadError} />;

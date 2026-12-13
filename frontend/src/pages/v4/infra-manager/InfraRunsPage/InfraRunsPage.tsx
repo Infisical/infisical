@@ -47,7 +47,7 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 export const InfraRunsPage = () => {
   const { orgId, projectId } = useParams({ from: route });
   const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
-    useV4Adapter("infraManager").useWorkspace(projectId);
+    useV4Adapter("infraManager").useInfraProject(projectId);
   const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
   const [starting, setStarting] = useState(false);

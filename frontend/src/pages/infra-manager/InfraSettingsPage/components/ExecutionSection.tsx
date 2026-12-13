@@ -34,7 +34,7 @@ import {
   InfraEngine,
   infraManagerActions,
   TInfraSettings,
-  useInfraWorkspace
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
@@ -49,7 +49,7 @@ const canRunIac = (gateway: TGatewayV2) =>
 
 export const ExecutionSection = () => {
   const { projectId } = useProject();
-  const { settings } = useInfraWorkspace(projectId);
+  const { settings } = useInfraProject(projectId);
   const { data: gateways } = useQuery(gatewaysQueryKeys.listAll());
   const { data: pools } = useQuery(gatewayPoolsQueryKeys.list());
 

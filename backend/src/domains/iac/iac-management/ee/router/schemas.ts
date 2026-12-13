@@ -1,14 +1,29 @@
 import { z } from "zod";
 
+import { IacEngine, IacProjectSettings } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJob, IacRunJobStatus, IacRunJobType } from "../models/iac-run-job";
 import { IacStateVersion } from "../models/iac-state-version";
 import { IacVariableCategory } from "../models/iac-variable";
 import { IacVcsConnection, IacVcsProvider, vcsSourceLinks } from "../models/iac-vcs-connection";
-import { IacEngine, IacWorkspace } from "../models/iac-workspace";
 import { TIacVariableView } from "../services/variable/service";
 
-export const IacWorkspaceSchema = z.object({
+export const IacStateLockSchema = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("run"), runId: z.string(), lockedAt: z.date() }),
+    z.object({ kind: z.literal("user"), userId: z.string(), reason: z.string(), lockedAt: z.date() })
+  ])
+  .nullable();
+
+export const serializeLock = ({ lock }: IacProjectSettings): z.infer<typeof IacStateLockSchema> => {
+  if (lock?.kind === "run") return { kind: "run", runId: lock.runId, lockedAt: lock.lockedAt };
+  if (lock?.kind === "user") {
+    return { kind: "user", userId: lock.userId, reason: lock.reason, lockedAt: lock.lockedAt };
+  }
+  return null;
+};
+
+export const IacSettingsSchema = z.object({
   projectId: z.string(),
   engine: z.nativeEnum(IacEngine),
   engineVersion: z.string(),
@@ -19,22 +34,11 @@ export const IacWorkspaceSchema = z.object({
   gatewayId: z.string().nullable(),
   gatewayPoolId: z.string().nullable(),
   currentStateVersionId: z.string().nullable(),
-  lock: z
-    .discriminatedUnion("kind", [
-      z.object({ kind: z.literal("run"), runId: z.string(), lockedAt: z.date() }),
-      z.object({ kind: z.literal("user"), userId: z.string(), reason: z.string(), lockedAt: z.date() })
-    ])
-    .nullable()
+  lock: IacStateLockSchema
 });
 
-export const serializeWorkspace = (workspace: IacWorkspace): z.infer<typeof IacWorkspaceSchema> => {
-  const record = workspace.toJSON();
-  const { lock } = workspace;
-  let lockView: z.infer<typeof IacWorkspaceSchema>["lock"] = null;
-  if (lock?.kind === "run") lockView = { kind: "run", runId: lock.runId, lockedAt: lock.lockedAt };
-  if (lock?.kind === "user") {
-    lockView = { kind: "user", userId: lock.userId, reason: lock.reason, lockedAt: lock.lockedAt };
-  }
+export const serializeSettings = (projectSettings: IacProjectSettings): z.infer<typeof IacSettingsSchema> => {
+  const record = projectSettings.toJSON();
   return {
     projectId: record.projectId,
     engine: record.engine,
@@ -46,7 +50,7 @@ export const serializeWorkspace = (workspace: IacWorkspace): z.infer<typeof IacW
     gatewayId: record.gatewayId,
     gatewayPoolId: record.gatewayPoolId,
     currentStateVersionId: record.currentStateVersionId,
-    lock: lockView
+    lock: serializeLock(projectSettings)
   };
 };
 

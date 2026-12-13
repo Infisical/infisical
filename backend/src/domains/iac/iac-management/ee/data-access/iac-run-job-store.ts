@@ -49,25 +49,25 @@ export class IacRunJobStore implements TIacRunJobStore {
   async findClaimable({ gatewayId, gatewayPoolIds }: TIacExecutorScope, limit: number): Promise<IacRunJob[]> {
     try {
       const job = TableName.IacRunJob;
-      const workspace = TableName.IacWorkspace;
+      const projectSettings = TableName.IacProjectSettings;
       // Read from the primary: a job queued a moment ago must be claimable now, and a stale lock would hide it.
       const rows = await this.connection
         .writer()(job)
-        .join(workspace, `${workspace}.projectId`, `${job}.projectId`)
+        .join(projectSettings, `${projectSettings}.projectId`, `${job}.projectId`)
         .join(TableName.Project, `${TableName.Project}.id`, `${job}.projectId`)
         .where(`${job}.status`, IacRunJobStatus.Queued)
         // A deleted project keeps its rows until cleanup, and nobody can open it to stop a run.
         .whereNull(`${TableName.Project}.deleteAfter`)
         .andWhere((qb) => {
-          void qb.where(`${workspace}.gatewayId`, gatewayId);
-          if (gatewayPoolIds.length) void qb.orWhereIn(`${workspace}.gatewayPoolId`, gatewayPoolIds);
+          void qb.where(`${projectSettings}.gatewayId`, gatewayId);
+          if (gatewayPoolIds.length) void qb.orWhereIn(`${projectSettings}.gatewayPoolId`, gatewayPoolIds);
         })
         // Speculative plans ignore the project lock. Everything else waits until the lock is free or is its run's.
         .andWhere((qb) => {
           void qb
             .where(`${job}.isSpeculative`, true)
-            .orWhereNull(`${workspace}.lockId`)
-            .orWhereRaw(`??.?? = ??.??`, [workspace, "lockedByRunId", job, "runId"]);
+            .orWhereNull(`${projectSettings}.lockId`)
+            .orWhereRaw(`??.?? = ??.??`, [projectSettings, "lockedByRunId", job, "runId"]);
         })
         .orderBy([
           { column: `${job}.createdAt`, order: "asc" },
