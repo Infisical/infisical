@@ -127,7 +127,6 @@ export const InfraStatePage = () => {
   const [locking, setLocking] = useState(false);
   const [forcing, setForcing] = useState(false);
   const [viewing, setViewing] = useState<TInfraResource>();
-  const [rollingBack, setRollingBack] = useState<TInfraStateVersion>();
   const current = stateVersions[0];
   const term = search.trim().toLowerCase();
   const visibleResources = resources.filter(
@@ -201,14 +200,14 @@ export const InfraStatePage = () => {
       header: "Run",
       mono: true,
       width: 200,
-      text: (version) => version.runId ?? "Rollback",
+      text: (version) => version.runId ?? "-",
       render: (version) =>
         version.runId ? (
           <Link {...go.link(infraHref(orgId, projectId, `/runs/${version.runId}`))}>
             {version.runId}
           </Link>
         ) : (
-          "Rollback"
+          "-"
         )
     },
     {
@@ -382,22 +381,11 @@ export const InfraStatePage = () => {
             getRowId={(version) => version.id}
             rowLabel={(version) => `Version from ${formatInfraRelativeTime(version.createdAt)}`}
             stackBelow={720}
-            rowActions={{
-              inline: [
-                {
-                  label: "Roll back to this version",
-                  icon: "undo",
-                  disabledReason: (version) =>
-                    version.id === current?.id ? "This is the current version" : undefined,
-                  onSelect: setRollingBack
-                }
-              ]
-            }}
             empty={
               <EmptyState
                 icon="history"
                 title="No state versions"
-                description="Each apply stores a new version you can roll back to."
+                description="Each apply stores a new version."
               />
             }
           />
@@ -472,37 +460,6 @@ export const InfraStatePage = () => {
           </SheetBody>
         </SheetContent>
       </Sheet>
-      <AlertDialog
-        open={Boolean(rollingBack)}
-        onOpenChange={(open) => !open && setRollingBack(undefined)}
-      >
-        <AlertDialogContent tone="danger">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{`Roll back to the version from ${rollingBack ? formatInfraRelativeTime(rollingBack.createdAt) : ""}?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              This stores a copy of that version as the new current state. Your cloud resources
-              don&apos;t change until the next run.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (!rollingBack) return;
-                attempt(
-                  actions.rollbackState(projectId, rollingBack.id, actor),
-                  `Rolled back to the version from ${formatInfraRelativeTime(rollingBack.createdAt)}`,
-                  "Couldn't roll back state"
-                );
-                setRollingBack(undefined);
-              }}
-            >
-              Roll back
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </TooltipProvider>
   );
 };

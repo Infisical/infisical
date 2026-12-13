@@ -303,47 +303,6 @@ func TestIacState(t *testing.T) {
 		require.JSONEq(t, string(stateDocument(t, 1)), string(asAdmin.Body))
 	})
 
-	t.Run("should make an earlier version current again when an admin rolls back", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		ws := newWorkspace(t, tn)
-		operator := ws.project.NewUser(t, fixture.WithRoles(roleOperator))
-		ws.applied(t, 1)
-		ws.applied(t, 2)
-		versions, err := tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), ws.project.ID, nil)
-		require.NoError(t, err)
-		require.NotNil(t, versions.JSON200)
-		require.Len(t, versions.JSON200.Versions, 2)
-		var first uuid.UUID
-		for _, version := range versions.JSON200.Versions {
-			if version.Version == 1 {
-				first = uuid.MustParse(version.Id)
-			}
-		}
-
-		// Action
-		refused, err := operator.API.RollbackIacStateWithResponse(t.Context(), ws.project.ID, first)
-		require.NoError(t, err)
-		versionsAfterRefusal := ws.stateVersions(t)
-		rolledBack, err := tn.Admin.API.RollbackIacStateWithResponse(t.Context(), ws.project.ID, first)
-
-		// Assert
-		require.NoError(t, err)
-		require.Equal(t, http.StatusForbidden, refused.StatusCode())
-		require.Equal(t, 2, versionsAfterRefusal)
-		require.Equalf(t, http.StatusOK, rolledBack.StatusCode(), "rolling back: %s", apierr.Body(rolledBack.Body))
-		current, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), ws.project.ID)
-		require.NoError(t, err)
-		require.NotNil(t, current.JSON200)
-		require.NotNil(t, current.JSON200.State)
-		require.EqualValues(t, 3, current.JSON200.State.Version.Version)
-		raw, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), ws.project.ID,
-			uuid.MustParse(current.JSON200.State.Version.Id))
-		require.NoError(t, err)
-		require.JSONEq(t, string(stateDocument(t, 1)), string(raw.Body))
-	})
 }
 
 func TestIacVariables(t *testing.T) {

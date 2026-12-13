@@ -6,8 +6,7 @@ import { ProjectPermissionIacStateActions, ProjectPermissionSub } from "@app/dom
 import { IacStateDocument, TIacStateOutput, TIacStateResource } from "../../models/iac-state-document";
 import { IacStateVersion } from "../../models/iac-state-version";
 import { TIacCipher, TIacClock, TIacStateVersionStore, TIacStores, TIacWorkspaceStore } from "../dependencies";
-import { lockWorkspace } from "../helpers/run-lifecycle";
-import { TIacPermissionService, userIdOf } from "../permission/service";
+import { TIacPermissionService } from "../permission/service";
 
 type TProjectInput = { actor: TActorContext; projectId: string };
 type TVersionInput = TProjectInput & { stateVersionId: string };
@@ -27,7 +26,6 @@ export type TIacStateService = {
   getVersion(input: TVersionInput): Promise<TIacStateSummary>;
   getRawState(input: TVersionInput): Promise<{ version: IacStateVersion; state: Buffer }>;
   // Writes the old version's content as a new version, so history is never rewritten.
-  rollback(input: TVersionInput): Promise<IacStateVersion>;
 };
 
 export class IacStateService implements TIacStateService {
@@ -64,33 +62,6 @@ export class IacStateService implements TIacStateService {
   async getRawState({ actor, projectId, stateVersionId }: TVersionInput) {
     await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.ReadRaw);
     return this.load(projectId, stateVersionId);
-  }
-
-  async rollback({ actor, projectId, stateVersionId }: TVersionInput): Promise<IacStateVersion> {
-    await this.assertCan(actor, projectId, ProjectPermissionIacStateActions.Rollback);
-    const userId = userIdOf(actor);
-    const { state } = await this.load(projectId, stateVersionId);
-    const document = IacStateDocument.parse(state);
-    const encryptedState = await this.cipher.encrypt(projectId, state);
-
-    return this.transactionRunner.run(async ({ stores }) => {
-      const workspace = await lockWorkspace(stores, projectId);
-      const version = IacStateVersion.create({
-        projectId,
-        previousVersion: await stores.stateVersionStore.findLatestVersionNumber(projectId),
-        runId: null,
-        createdByUserId: userId,
-        checksum: document.checksum,
-        lineage: document.lineage,
-        resourceCount: document.resourceCount,
-        sizeBytes: document.sizeBytes,
-        now: this.clock.now()
-      });
-      workspace.recordStateFromUser({ userId: userId ?? "", stateVersionId: version.id });
-      await stores.stateVersionStore.insert(version, encryptedState);
-      await stores.workspaceStore.save(workspace);
-      return version;
-    });
   }
 
   private async assertCan(actor: TActorContext, projectId: string, action: ProjectPermissionIacStateActions) {

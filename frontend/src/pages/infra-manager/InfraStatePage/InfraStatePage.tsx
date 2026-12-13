@@ -1,13 +1,6 @@
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  DatabaseIcon,
-  LockIcon,
-  MoreHorizontalIcon,
-  RotateCcwIcon,
-  SearchIcon,
-  UnlockIcon
-} from "lucide-react";
+import { DatabaseIcon, LockIcon, SearchIcon, UnlockIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -34,10 +27,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -45,7 +34,6 @@ import {
   Field,
   FieldContent,
   FieldLabel,
-  IconButton,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -75,7 +63,6 @@ import {
   infraManagerActions,
   InfraStateBackendType,
   TInfraResource,
-  TInfraStateVersion,
   useInfraWorkspace
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -214,13 +201,11 @@ const ResourceSheet = ({
 export const InfraStatePage = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
-  const { user } = useUser();
   const workspace = useInfraWorkspace(projectId);
   const { resources, outputs, stateVersions, settings } = workspace;
   const [search, setSearch] = useState("");
   const [isLockOpen, setIsLockOpen] = useState(false);
   const [resource, setResource] = useState<TInfraResource | null>(null);
-  const [rollbackTo, setRollbackTo] = useState<TInfraStateVersion | null>(null);
   const [isForceUnlockOpen, setIsForceUnlockOpen] = useState(false);
 
   const { lock, stateBackend } = settings;
@@ -469,7 +454,6 @@ export const InfraStatePage = () => {
                     <TableHead>Resources</TableHead>
                     <TableHead>Size</TableHead>
                     <TableHead>Engine</TableHead>
-                    <TableHead variant="action" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -492,33 +476,12 @@ export const InfraStatePage = () => {
                             {version.runId}
                           </RowLink>
                         ) : (
-                          <span className="text-sm text-muted">Rollback</span>
+                          <span className="text-sm text-muted">-</span>
                         )}
                       </TableCell>
                       <TableCell>{version.resourceCount}</TableCell>
                       <TableCell>{formatInfraBytes(version.sizeBytes)}</TableCell>
                       <TableCell className="text-sm text-muted">{version.engineLabel}</TableCell>
-                      <TableCell variant="action">
-                        {index > 0 && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <IconButton
-                                variant="ghost"
-                                size="xs"
-                                aria-label="Open state version actions"
-                              >
-                                <MoreHorizontalIcon />
-                              </IconButton>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent sideOffset={2} align="end">
-                              <DropdownMenuItem onClick={() => setRollbackTo(version)}>
-                                <RotateCcwIcon />
-                                Roll Back to This Version
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -560,28 +523,6 @@ export const InfraStatePage = () => {
             "Couldn't force unlock state"
           );
           setIsForceUnlockOpen(false);
-        }}
-      />
-      <ConfirmationAlertDialog
-        isOpen={Boolean(rollbackTo)}
-        onOpenChange={(isOpen) => !isOpen && setRollbackTo(null)}
-        title={`Roll back to the version from ${formatInfraRelativeTime(rollbackTo?.createdAt ?? null)}`}
-        description="This writes that version as the newest state. Real infrastructure isn't changed, so the next plan shows the difference."
-        confirmKey="rollback"
-        confirmLabel="Roll Back"
-        confirmVariant="project"
-        onConfirm={() => {
-          if (!rollbackTo) return;
-          runInfraAction(
-            infraManagerActions.rollbackState(
-              projectId,
-              rollbackTo.id,
-              user.email ?? user.username
-            ),
-            `State rolled back to the version from ${formatInfraRelativeTime(rollbackTo.createdAt)}`,
-            "Couldn't roll back state"
-          );
-          setRollbackTo(null);
         }}
       />
     </div>

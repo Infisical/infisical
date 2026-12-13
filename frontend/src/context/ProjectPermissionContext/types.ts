@@ -284,8 +284,7 @@ export enum ProjectPermissionIacStateActions {
   Read = "read",
   ReadRaw = "read-raw",
   Lock = "lock",
-  ForceUnlock = "force-unlock",
-  Rollback = "rollback"
+  ForceUnlock = "force-unlock"
 }
 
 export enum ProjectPermissionIacSettingsActions {

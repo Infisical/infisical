@@ -216,7 +216,7 @@ export class IacRunService implements TIacRunService {
       const now = this.clock.now();
       run.confirm(userId);
       workspace.assertHeldByRun(run.id);
-      // The run has held the lock since its plan, so this can only differ after a rollback or a force-unlock. Checked
+      // The run has held the lock since its plan, so this can only differ after a force-unlock. Checked
       // anyway: applying a plan over state it never saw is the failure the whole lock exists to prevent.
       if (run.isStale(workspace.currentStateVersionId)) {
         throw new StateConflictError({
