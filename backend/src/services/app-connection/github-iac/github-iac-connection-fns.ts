@@ -7,7 +7,6 @@ import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { getAppConnectionMethodName } from "@app/services/app-connection/app-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import { AppConnection } from "../app-connection-enums";
@@ -42,11 +41,9 @@ export const getGitHubIacClient = async (
   switch (method) {
     case GitHubIacConnectionMethod.App:
       if (!INF_APP_CONNECTION_GITHUB_IAC_APP_ID || !INF_APP_CONNECTION_GITHUB_IAC_APP_PRIVATE_KEY) {
-        throw new InternalServerError({
-          message: `GitHub ${getAppConnectionMethodName(method).replace(
-            "GitHub",
-            ""
-          )} environment variables have not been configured`
+        throw new BadRequestError({
+          message:
+            "The GitHub IaC App is not configured on this instance. An instance admin sets the INF_APP_CONNECTION_GITHUB_IAC_APP_* environment variables, then restarts Infisical."
         });
       }
 
@@ -155,11 +152,9 @@ export const validateGitHubIacConnectionCredentials = async (
   const { SITE_URL } = getConfig();
 
   if (!INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_ID || !INF_APP_CONNECTION_GITHUB_IAC_APP_CLIENT_SECRET) {
-    throw new InternalServerError({
-      message: `GitHub ${getAppConnectionMethodName(method).replace(
-        "GitHub",
-        ""
-      )} environment variables have not been configured`
+    throw new BadRequestError({
+      message:
+        "The GitHub IaC App is not configured on this instance. An instance admin sets the INF_APP_CONNECTION_GITHUB_IAC_APP_* environment variables, then restarts Infisical."
     });
   }
 
