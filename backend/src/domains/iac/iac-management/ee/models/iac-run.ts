@@ -49,6 +49,8 @@ export type TIacRunRecord = {
   message: string;
   branch: string;
   commitSha: string;
+  // The repository connected when the run was queued, which is where its commit is.
+  repository: string | null;
   pullRequestNumber: number | null;
   createdByUserId: string | null;
   confirmedByUserId: string | null;
@@ -87,6 +89,7 @@ export class IacRun {
     message: string;
     branch: string;
     commitSha: string;
+    repository: string | null;
     pullRequestNumber?: number | null;
     createdByUserId: string | null;
     settings: TIacExecutionSettings;
@@ -111,6 +114,7 @@ export class IacRun {
       message,
       branch: input.branch,
       commitSha: input.commitSha,
+      repository: input.repository,
       pullRequestNumber: input.pullRequestNumber ?? null,
       createdByUserId: input.createdByUserId,
       confirmedByUserId: null,

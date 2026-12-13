@@ -283,6 +283,10 @@ export const iacIntegrationsServiceFactory = ({
     if (!connection) {
       throw new BadRequestError({ message: "This project's repository was disconnected after the run started." });
     }
+    // The commit belongs to the repository connected when the run was queued, not to one connected since.
+    if (!source.repository || !connection.tracks(source.repository)) {
+      throw new BadRequestError({ message: "This project's repository was changed after the run was queued." });
+    }
     const { client } = await loadGitHubClient(connection);
     return client.downloadArchive(connection.repository, source.commitSha);
   };

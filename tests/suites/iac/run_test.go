@@ -1,6 +1,7 @@
 package iac_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -162,6 +163,54 @@ func TestIacRun_Permissions(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equal(t, http.StatusForbidden, res.StatusCode())
+		require.Equal(t, "needs-confirmation", ws.runStatus(t, runID))
+	})
+
+	t.Run("should refuse a planner starting a run that applies by itself", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		planner := ws.project.NewUser(t, fixture.WithRoles("iac-planner"))
+		updated, err := tn.Admin.API.UpdateIacWorkspaceWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"autoApply": true}))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, updated.StatusCode(), "turning on auto-apply: %s", apierr.Body(updated.Body))
+
+		// Action
+		applying, _, _ := ws.startRun(t, planner, "plan-and-apply")
+		speculative, body, _ := ws.startRun(t, planner, "speculative")
+
+		// Assert
+		require.Equal(t, http.StatusForbidden, applying)
+		require.Equalf(t, http.StatusOK, speculative, "a planner's speculative plan: %s", apierr.Body(body))
+		require.Equal(t, 1, ws.runCount(t), "a run that applies by itself was queued for a planner")
+	})
+
+	t.Run("should wait for confirmation on a plan that only changes an output", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		runID := ws.mustStartRun(t, tn.Admin, "plan-and-apply")
+		plan := ws.claim(t)
+		outputOnly, err := json.Marshal(map[string]any{
+			"format_version": "1.2",
+			"resource_changes": []any{map[string]any{
+				"address": "null_resource.example",
+				"change":  map[string]any{"actions": []string{"no-op"}},
+			}},
+			"output_changes": map[string]any{"url": map[string]any{"actions": []string{"update"}}},
+		})
+		require.NoError(t, err)
+
+		// Action
+		plan.uploadPlanJSON(t, outputOnly)
+		plan.finish(t, 0)
+
+		// Assert
 		require.Equal(t, "needs-confirmation", ws.runStatus(t, runID))
 	})
 

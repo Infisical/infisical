@@ -41,6 +41,7 @@ type workspace struct {
 	head       string
 	gateway    *api.ClientWithResponses
 	connection uuid.UUID
+	appConn    string
 }
 
 func commitSHA(t *testing.T) string {
@@ -71,6 +72,7 @@ func newWorkspace(t *testing.T, tn *harness.Tenant) *workspace {
 	}
 
 	conn := fixture.NewAppConnection(t, tn, fixture.GitHubPATAppConnection)
+	ws.appConn = conn.ID.String()
 	ws.gh = github.Open(t, conn.FakenetAdmin(t), conn.Nonce())
 	ws.gh.Seed(t, github.RepoAt(ws.repo, branch, ws.head, map[string]string{
 		"main.tf": "resource \"null_resource\" \"example\" {}\n",
@@ -197,10 +199,15 @@ func planJSON(t *testing.T) []byte {
 
 func (j job) uploadPlan(t *testing.T) {
 	t.Helper()
+	j.uploadPlanJSON(t, planJSON(t))
+}
+
+func (j job) uploadPlanJSON(t *testing.T, plan []byte) {
+	t.Helper()
 	res, err := j.api.UploadIacJobPlanWithBodyWithResponse(t.Context(), "application/json",
 		fixturepam.JSONBody(t, map[string]any{
 			"planFile": base64.StdEncoding.EncodeToString([]byte("binary plan of " + j.runID)),
-			"planJson": base64.StdEncoding.EncodeToString(planJSON(t)),
+			"planJson": base64.StdEncoding.EncodeToString(plan),
 		}))
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "uploading the plan: %s", apierr.Body(res.Body))
