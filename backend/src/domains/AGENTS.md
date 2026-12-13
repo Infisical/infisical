@@ -422,9 +422,12 @@ Writing them:
   sends it in the response.
 - `name`: only when clients or logs key on a specific error name (`RefreshPlan`); otherwise the HTTP class's
   name is sent.
-- A new kind needs an arm in `toHttpError` and in `classifyError` (`src/lib/errors/classify.ts`) and a row here.
-- Legacy code catching `instanceof BadRequestError` or `NotFoundError` won't catch these. When a throw moves into a
-  domain, find those catches and switch them to the domain kind.
+- A new kind needs an arm in `toHttpError`, in `legacyClassOf` (`src/lib/errors/index.ts`) and in `classifyError`
+  (`src/lib/errors/classify.ts`), and a row here.
+- Legacy code that catches by an HTTP class (`instanceof BadRequestError`, `NotFoundError`, ...) also catches the
+  domain kind `toHttpError` answers as that class, because those classes match through `legacyClassOf`. So moving a
+  throw into a domain needs no hunt for catches, and `legacyClassOf` must keep agreeing with `toHttpError`
+  (`src/lib/errors/index.test.ts` checks every kind).
 
 ## Dependency direction
 
