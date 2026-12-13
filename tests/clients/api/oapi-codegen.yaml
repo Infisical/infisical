@@ -599,7 +599,6 @@ output-options:
     - listIacStateVersions
     - getIacStateVersion
     - downloadIacStateVersion
-    - rollbackIacState
     - getIacVcsConnection
     - saveIacVcsConnection
     - deleteIacVcsConnection

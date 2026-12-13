@@ -127836,34 +127836,6 @@ func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Co
 	return send(ctx, req, reqEditors, res)
 }
 
-// RollbackIacStateResponse is the answer to RollbackIacState.
-type RollbackIacStateResponse struct {
-	Response
-	JSON200 *struct {
-		Version struct {
-			Checksum        string    `json:"checksum"`
-			CreatedAt       time.Time `json:"createdAt"`
-			CreatedByUserId *string   `json:"createdByUserId"`
-			Id              string    `json:"id"`
-			Lineage         string    `json:"lineage"`
-			ProjectId       string    `json:"projectId"`
-			ResourceCount   float32   `json:"resourceCount"`
-			RunId           *string   `json:"runId"`
-			SizeBytes       float32   `json:"sizeBytes"`
-			Version         float32   `json:"version"`
-		} `json:"version"`
-	}
-}
-
-// RollbackIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/rollback.
-func (c *ClientWithResponses) RollbackIacStateWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RollbackIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/rollback")
-	req.pathParam("projectId", projectId)
-	req.pathParam("stateVersionId", stateVersionId)
-	res := new(RollbackIacStateResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // ListIacVariablesResponse is the answer to ListIacVariables.
 type ListIacVariablesResponse struct {
 	Response

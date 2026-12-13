@@ -291,17 +291,6 @@ export class IacWorkspace {
     this.record.currentStateVersionId = input.stateVersionId;
   }
 
-  // A rollback is a user writing state, so nobody else may hold the lock while it happens.
-  recordStateFromUser(input: { userId: string; stateVersionId: string }): void {
-    const { lock } = this;
-    if (lock && !(lock.kind === "user" && lock.userId === input.userId)) {
-      throw new StateConflictError({
-        message: "The project is locked. Wait for the run to finish, or unlock the project, before changing its state."
-      });
-    }
-    this.record.currentStateVersionId = input.stateVersionId;
-  }
-
   toJSON(): TIacWorkspaceRecord {
     return { ...this.record };
   }

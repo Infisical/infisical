@@ -481,22 +481,6 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
   });
 
   server.route({
-    method: "POST",
-    url: "/:projectId/state-versions/:stateVersionId/rollback",
-    config: { rateLimit: writeLimit },
-    schema: {
-      operationId: "rollbackIacState",
-      params: StateVersionParams,
-      response: { 200: z.object({ version: IacStateVersionSchema }) }
-    },
-    onRequest: AUTH,
-    handler: async (req) => {
-      const version = await services.iacStateService.rollback({ actor: req.actor, ...req.params });
-      return { version: serializeStateVersion(version) };
-    }
-  });
-
-  server.route({
     method: "GET",
     url: "/:projectId/vcs-connection",
     config: { rateLimit: readLimit },

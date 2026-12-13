@@ -260,24 +260,6 @@ export const demoInfraManagerActions = {
       ...workspace,
       settings: { ...workspace.settings, lock: null }
     })),
-  rollbackState: (projectId: string, stateVersionId: string, createdBy: string) =>
-    update(projectId, (workspace) => {
-      const target = workspace.stateVersions.find((version) => version.id === stateVersionId);
-      if (!target) return workspace;
-      return {
-        ...workspace,
-        stateVersions: [
-          {
-            ...target,
-            id: id("sv"),
-            createdAt: new Date().toISOString(),
-            createdBy,
-            runId: undefined
-          },
-          ...workspace.stateVersions
-        ]
-      };
-    }),
   upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) =>
     update(projectId, (workspace) => {
       const next: TInfraVariable = {

@@ -290,31 +290,6 @@ describe("IaC project locking", () => {
     expect(await versions()).toHaveLength(0);
   });
 
-  test("should refuse to confirm a plan made against state that has since been rolled back", async () => {
-    // Setup
-    const { iac, admin, projectId, start, claim, reachApply, status, workspace } = await setup();
-    const { apply } = await reachApply();
-    await lockAndWrite(iac, apply.token, 1, ["a"]);
-    await lockAndWrite(iac, apply.token, 2, ["a", "b"]);
-    await iac.iacExecutorService.reportResult(apply.token, { exitCode: 0 });
-    const run = await start();
-    const plan = await claim();
-    await iac.iacExecutorService.uploadPlan(plan.token, iacPlan());
-    await iac.iacExecutorService.reportResult(plan.token, { exitCode: 0 });
-    const [, firstVersion] = (await iac.iacStateService.listVersions({ actor: admin, projectId, limit: 10, offset: 0 }))
-      .versions;
-
-    // Action
-    const rollbackWhileHeld = settled(
-      iac.iacStateService.rollback({ actor: admin, projectId, stateVersionId: firstVersion.id })
-    );
-
-    // Assert: the run holds the lock, so state cannot move under its plan
-    await expect(rollbackWhileHeld).rejects.toBeInstanceOf(StateConflictError);
-    expect(await status(run.id)).toBe(IacRunStatus.NeedsConfirmation);
-    expect((await workspace()).toJSON().lockedByRunId).toBe(run.id);
-  });
-
   test("should keep runs queued while a user holds the lock and refuse another user's unlock", async () => {
     // Setup
     const { iac, admin, projectId, member, scope, start, claim } = await setup();

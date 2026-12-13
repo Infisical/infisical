@@ -372,8 +372,7 @@ export enum ProjectPermissionIacStateActions {
   // The raw state file, which holds whatever secrets the providers wrote into it.
   ReadRaw = "read-raw",
   Lock = "lock",
-  ForceUnlock = "force-unlock",
-  Rollback = "rollback"
+  ForceUnlock = "force-unlock"
 }
 
 export enum ProjectPermissionIacSettingsActions {

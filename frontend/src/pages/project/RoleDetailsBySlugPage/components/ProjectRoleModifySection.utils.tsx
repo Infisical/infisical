@@ -359,8 +359,7 @@ const IacStatePolicyActionSchema = z.object({
   [ProjectPermissionIacStateActions.Read]: z.boolean().optional(),
   [ProjectPermissionIacStateActions.ReadRaw]: z.boolean().optional(),
   [ProjectPermissionIacStateActions.Lock]: z.boolean().optional(),
-  [ProjectPermissionIacStateActions.ForceUnlock]: z.boolean().optional(),
-  [ProjectPermissionIacStateActions.Rollback]: z.boolean().optional()
+  [ProjectPermissionIacStateActions.ForceUnlock]: z.boolean().optional()
 });
 
 const IacSettingsPolicyActionSchema = z.object({
@@ -2854,11 +2853,6 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
         label: "Force unlock",
         value: ProjectPermissionIacStateActions.ForceUnlock,
         description: "Release a lock held by a run or another member, ending that run"
-      },
-      {
-        label: "Roll back",
-        value: ProjectPermissionIacStateActions.Rollback,
-        description: "Restore an earlier state version"
       }
     ]
   },

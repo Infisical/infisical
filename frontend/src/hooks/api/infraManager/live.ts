@@ -723,10 +723,6 @@ export const infraManagerActions: TInfraManagerActions = {
     await apiRequest.post(`${base(projectId)}/workspace/unlock`, { force });
     await refresh(projectId);
   },
-  rollbackState: async (projectId, stateVersionId) => {
-    await apiRequest.post(`${base(projectId)}/state-versions/${stateVersionId}/rollback`, {});
-    await refresh(projectId);
-  },
   upsertVariable: async (projectId, variable) => {
     const body = {
       key: variable.key,
