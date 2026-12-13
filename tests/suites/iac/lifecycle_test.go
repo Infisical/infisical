@@ -11,6 +11,7 @@ import (
 	fixturepam "github.com/Infisical/infisical/tests/fixture/pam"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -358,5 +359,32 @@ func TestIacVcsConnection(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, connection.JSON200)
 		require.Nil(t, connection.JSON200.Connection)
+	})
+
+	t.Run("should refuse a queued run its source once the project tracks another repository", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		runID := ws.mustStartRun(t, tn.Admin, "plan-and-apply")
+		other := "acme/other-" + id.Short()
+		ws.gh.Seed(t, github.RepoAt(other, branch, commitSHA(t), map[string]string{"main.tf": "# another repository\n"}))
+		moved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), ws.project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"appConnectionId": ws.appConn, "repository": other, "branch": branch}))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, moved.StatusCode(), "tracking another repository: %s", apierr.Body(moved.Body))
+		plan := ws.claim(t)
+
+		// Action
+		source, err := plan.api.DownloadIacJobSourceWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, runID.String(), plan.runID)
+		require.Equal(t, http.StatusBadRequest, source.StatusCode())
+		require.Contains(t, apierr.Body(source.Body), "repository was changed after the run was queued")
+		require.Zero(t, ws.gh.Received(t, "GET", "/repos/"+other+"/tarball/"+ws.head),
+			"the run's commit was fetched from a repository it was not queued for")
 	})
 }

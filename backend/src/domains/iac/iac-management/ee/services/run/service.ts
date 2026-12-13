@@ -122,7 +122,13 @@ export class IacRunService implements TIacRunService {
         });
       }
       const now = this.clock.now();
-      const run = IacRun.create({ ...input, settings: workspace.executionSettings, now });
+      const connection = await stores.vcsConnectionStore.findByProjectId(input.projectId);
+      const run = IacRun.create({
+        ...input,
+        repository: connection?.repository ?? null,
+        settings: workspace.executionSettings,
+        now
+      });
       await stores.runStore.insert(run);
       await stores.runJobStore.insert(
         IacRunJob.create({

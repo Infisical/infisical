@@ -53,7 +53,7 @@ export type TIacJobVariable = {
   isHcl: boolean;
 };
 
-export type TIacJobSource = { projectId: string; branch: string; commitSha: string };
+export type TIacJobSource = { projectId: string; repository: string | null; branch: string; commitSha: string };
 
 export type TIacJobResult = { exitCode: number; errorMessage?: string };
 
@@ -187,8 +187,8 @@ export class IacExecutorService implements TIacExecutorService {
     const job = await this.authenticate(token);
     const run = await this.runStore.findById(job.projectId, job.runId, FRESH);
     if (!run) throw new AuthenticationRefusedError({ message: "This job's run no longer exists" });
-    const { branch, commitSha } = run.toJSON();
-    return { projectId: job.projectId, branch, commitSha };
+    const { repository, branch, commitSha } = run.toJSON();
+    return { projectId: job.projectId, repository, branch, commitSha };
   }
 
   async assertActiveJob(token: string): Promise<void> {

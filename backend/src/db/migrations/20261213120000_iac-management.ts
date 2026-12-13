@@ -100,6 +100,7 @@ export async function up(knex: Knex): Promise<void> {
       t.string("message", 512).notNullable().defaultTo("");
       t.string("branch", 255).notNullable().defaultTo("");
       t.string("commitSha", 64).notNullable().defaultTo("");
+      t.string("repository", 255);
       t.integer("pullRequestNumber");
       t.uuid("createdByUserId");
       t.foreign("createdByUserId").references("id").inTable(TableName.Users).onDelete("SET NULL");
