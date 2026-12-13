@@ -5,6 +5,7 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, AWS_AUTH } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import {
+  awsSignedRequestFields,
   validateAccountIds,
   validateAccountIdsForUpdate,
   validatePrincipalArns,
@@ -34,9 +35,9 @@ export const registerIdentityAwsAuthRouter = async (server: FastifyZodProvider) 
       description: "Login with AWS Auth for machine identity",
       body: z.object({
         identityId: z.string().trim().describe(AWS_AUTH.LOGIN.identityId),
-        iamHttpRequestMethod: z.string().default("POST").describe(AWS_AUTH.LOGIN.iamHttpRequestMethod),
-        iamRequestBody: z.string().describe(AWS_AUTH.LOGIN.iamRequestBody),
-        iamRequestHeaders: z.string().describe(AWS_AUTH.LOGIN.iamRequestHeaders),
+        iamHttpRequestMethod: awsSignedRequestFields.iamHttpRequestMethod.describe(AWS_AUTH.LOGIN.iamHttpRequestMethod),
+        iamRequestBody: awsSignedRequestFields.iamRequestBody.describe(AWS_AUTH.LOGIN.iamRequestBody),
+        iamRequestHeaders: awsSignedRequestFields.iamRequestHeaders.describe(AWS_AUTH.LOGIN.iamRequestHeaders),
         organizationSlug: slugSchema().optional().describe(AWS_AUTH.LOGIN.organizationSlug)
       }),
       response: {

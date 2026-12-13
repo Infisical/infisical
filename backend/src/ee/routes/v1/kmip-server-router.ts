@@ -14,6 +14,7 @@ import { kmipServerHostnamesOrIpsField } from "@app/ee/services/kmip/kmip-fns";
 import { MIN_SERVER_CERT_TTL } from "@app/ee/services/kmip/kmip-service";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { awsSignedRequestFields } from "@app/lib/credential-checks/aws";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -428,9 +429,7 @@ export const registerKmipServerRouter = async (server: FastifyZodProvider) => {
         z.object({
           method: z.literal(ResourceAuthMethodType.Aws),
           kmipServerId: z.string().uuid(),
-          iamHttpRequestMethod: z.string().default("POST"),
-          iamRequestBody: z.string(),
-          iamRequestHeaders: z.string()
+          ...awsSignedRequestFields
         }),
         z.object({
           method: z.literal(ResourceAuthMethodType.Token),

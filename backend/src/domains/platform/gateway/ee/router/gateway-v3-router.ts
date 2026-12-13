@@ -23,6 +23,7 @@ import {
 } from "@app/domains/platform/resource-auth/ce/module";
 import { ApiDocsTags, GATEWAYS } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { awsSignedRequestFields } from "@app/lib/credential-checks/aws";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -515,9 +516,11 @@ export const registerGatewayV3Router = async (
         z.object({
           method: z.literal(ResourceAuthMethodType.Aws),
           gatewayId: z.string().trim().uuid().describe(GATEWAYS.LOGIN.gatewayId),
-          iamHttpRequestMethod: z.string().default("POST").describe(GATEWAYS.LOGIN.iamHttpRequestMethod),
-          iamRequestBody: z.string().describe(GATEWAYS.LOGIN.iamRequestBody),
-          iamRequestHeaders: z.string().describe(GATEWAYS.LOGIN.iamRequestHeaders)
+          iamHttpRequestMethod: awsSignedRequestFields.iamHttpRequestMethod.describe(
+            GATEWAYS.LOGIN.iamHttpRequestMethod
+          ),
+          iamRequestBody: awsSignedRequestFields.iamRequestBody.describe(GATEWAYS.LOGIN.iamRequestBody),
+          iamRequestHeaders: awsSignedRequestFields.iamRequestHeaders.describe(GATEWAYS.LOGIN.iamRequestHeaders)
         }),
         z.object({
           method: z.literal(ResourceAuthMethodType.Gcp),

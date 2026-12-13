@@ -12,6 +12,7 @@ import {
   validatePrincipalArns
 } from "@app/domains/platform/resource-auth/ce/module";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { awsSignedRequestFields } from "@app/lib/credential-checks/aws";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
@@ -94,7 +95,7 @@ export const registerRelayV2Router = async (
       description: "Create a new relay with an initial auth method.",
       body: z.object({
         name: slugSchema({ min: 1, max: 32, field: "name" }),
-        host: z.string().trim().min(1),
+        host: z.string().trim().min(1).max(255),
         authMethod: SettableAuthMethodInputSchema
       }),
       response: {
@@ -205,7 +206,7 @@ export const registerRelayV2Router = async (
       operationId: "updateRelay",
       params: z.object({ relayId: z.string().uuid() }),
       body: z.object({
-        host: z.string().trim().min(1).optional(),
+        host: z.string().trim().min(1).max(255).optional(),
         authMethod: SettableAuthMethodInputSchema.optional()
       }),
       response: {
@@ -359,9 +360,7 @@ export const registerRelayV2Router = async (
         z.object({
           method: z.literal(ResourceAuthMethodType.Aws),
           relayId: z.string().uuid(),
-          iamHttpRequestMethod: z.string().default("POST"),
-          iamRequestBody: z.string(),
-          iamRequestHeaders: z.string()
+          ...awsSignedRequestFields
         }),
         z.object({
           method: z.literal(ResourceAuthMethodType.Token),
