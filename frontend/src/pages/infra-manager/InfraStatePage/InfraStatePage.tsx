@@ -453,7 +453,6 @@ export const InfraStatePage = () => {
                     <TableHead>Run</TableHead>
                     <TableHead>Resources</TableHead>
                     <TableHead>Size</TableHead>
-                    <TableHead>Engine</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -481,7 +480,6 @@ export const InfraStatePage = () => {
                       </TableCell>
                       <TableCell>{version.resourceCount}</TableCell>
                       <TableCell>{formatInfraBytes(version.sizeBytes)}</TableCell>
-                      <TableCell className="text-sm text-muted">{version.engineLabel}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

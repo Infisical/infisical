@@ -403,6 +403,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
     [runsQuery.data]
   );
   const hasActiveRun = apiRuns.some(isInfraRunActive);
+  const latestRunMark = apiRuns[0] ? `${apiRuns[0].id}:${apiRuns[0].status}` : "";
   const activePoll = hasActiveRun ? ACTIVE_POLL_MS : false;
 
   const workspaceQuery = useQuery({
@@ -469,11 +470,12 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
   // A run that just finished may have written state and released the lock.
   useEffect(() => {
     if (hasActiveRun) return undefined;
+    // `latestRunMark` reruns this for a run that started and finished between two polls.
     queryClient.invalidateQueries({ queryKey: infraManagerKeys.state(projectId) });
     queryClient.invalidateQueries({ queryKey: infraManagerKeys.stateVersions(projectId) });
     queryClient.invalidateQueries({ queryKey: infraManagerKeys.workspace(projectId) });
     return undefined;
-  }, [hasActiveRun, projectId]);
+  }, [hasActiveRun, latestRunMark, projectId]);
 
   const { user: caller } = useUser();
   const { data: members, isError: isMembersUnavailable } = useGetWorkspaceUsers(projectId);
@@ -651,8 +653,7 @@ export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInf
         createdBy: userName(version.createdByUserId, "Run"),
         runId: version.runId ?? undefined,
         resourceCount: version.resourceCount,
-        sizeBytes: version.sizeBytes,
-        engineLabel: getInfraEngineLabel(settings)
+        sizeBytes: version.sizeBytes
       })),
       resources: (state?.resources ?? []).map((resource) => ({
         ...resource,

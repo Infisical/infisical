@@ -489,8 +489,7 @@ export const seedInfraWorkspace = (projectId: string, isBlank = false): TInfraWo
       createdBy: run.createdBy,
       runId: run.id,
       resourceCount: resources.length - index,
-      sizeBytes: 48_213 - index * 1_927,
-      engineLabel
+      sizeBytes: 48_213 - index * 1_927
     })),
     resources,
     outputs: [

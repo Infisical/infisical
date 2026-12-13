@@ -221,8 +221,7 @@ export const InfraStatePage = () => {
       header: "Size",
       width: 120,
       text: (version) => formatInfraBytes(version.sizeBytes)
-    },
-    { id: "engine", header: "Engine", width: 200, text: (version) => version.engineLabel }
+    }
   ];
 
   return (

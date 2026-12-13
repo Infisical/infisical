@@ -76,7 +76,6 @@ export type TInfraStateVersion = {
   runId?: string;
   resourceCount: number;
   sizeBytes: number;
-  engineLabel: string;
 };
 
 export type TInfraResource = {
