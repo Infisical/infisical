@@ -33,7 +33,7 @@ import {
 import { runInfraAction } from "./runInfraAction";
 
 const schema = z.object({
-  message: z.string().trim().min(1, "Enter a reason for this run").max(120),
+  message: z.string().trim().max(255),
   kind: z.nativeEnum(InfraRunKind)
 });
 type TForm = z.infer<typeof schema>;
@@ -65,7 +65,12 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
     let run: { id: string } | undefined;
     const isStarted = await runInfraAction(
       infraManagerActions
-        .startRun({ projectId, message, kind, createdBy: user.email ?? user.username })
+        .startRun({
+          projectId,
+          message: message || `${INFRA_RUN_KIND_LABELS[kind]} from the dashboard`,
+          kind,
+          createdBy: user.email ?? user.username
+        })
         .then((started) => {
           run = started;
         }),
@@ -121,12 +126,12 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
             name="message"
             render={({ field, fieldState }) => (
               <Field>
-                <FieldLabel htmlFor="infra-run-message">Reason</FieldLabel>
+                <FieldLabel htmlFor="infra-run-message">Message (optional)</FieldLabel>
                 <FieldContent>
                   <Input
                     {...field}
                     id="infra-run-message"
-                    placeholder="Roll out new task definition"
+                    placeholder="Why this run is needed"
                     autoComplete="off"
                     isError={Boolean(fieldState.error)}
                   />
