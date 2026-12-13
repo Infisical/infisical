@@ -62,7 +62,7 @@ export const ErrorPageFrame = ({
   // full-screen at the root or nested inside the app layout chrome (sidebar, header), where
   // the full-screen vault backdrop doesn't fit
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const [copyLabel, isCopied, setCopyLabel] = useTimedReset<string>({
+  const [copyLabel, , setCopyLabel] = useTimedReset<string>({
     initialState: "Copy Report"
   });
 
@@ -145,7 +145,7 @@ export const ErrorPageFrame = ({
                   .catch(() => setCopyLabel("Copy failed"));
               }}
             >
-              {isCopied ? <CheckIcon /> : <CopyIcon />}
+              {copyLabel === "Copied" ? <CheckIcon /> : <CopyIcon />}
               {copyLabel}
             </Button>
           </div>

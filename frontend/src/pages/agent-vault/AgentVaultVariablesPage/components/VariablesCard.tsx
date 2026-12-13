@@ -325,10 +325,9 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
   const copyValue = async (variable: TAgentVaultVariable) => {
     let request: Promise<string> | undefined;
     try {
-      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       request = revealValue.mutateAsync(variable.id);
       if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
-        await copyToClipboard(await request, trigger);
+        await copyToClipboard(await request);
       } else {
         const fetched = request.then((value) => new Blob([value], { type: "text/plain" }));
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": fetched })]);

@@ -59,6 +59,18 @@ describe("copyToClipboard", () => {
     expect(dialog.querySelector("textarea")).toBeNull();
   });
 
+  it("copies next to the focused element when the trigger has left the page", async () => {
+    const closedMenu = document.createElement("div");
+    const trigger = addButton(closedMenu);
+    const page = document.body.appendChild(document.createElement("div"));
+    addButton(page).focus();
+    const { parents } = stubExecCommand();
+
+    await copyToClipboard("value", trigger);
+
+    expect(parents).toEqual([page]);
+  });
+
   it("copies next to the focused element when no trigger is given", async () => {
     const dialog = document.body.appendChild(document.createElement("div"));
     const focused = addButton(dialog);

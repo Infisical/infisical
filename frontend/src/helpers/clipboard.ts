@@ -32,9 +32,11 @@ export const copyToClipboard = async (text: string, trigger?: HTMLElement | null
   // Inside a modal dialog the focus trap pulls focus back from anything outside it, so the textarea
   // has to live next to the trigger for focus() and select() to give execCommand the right selection.
   // Without a trigger, the focused element stands in for it: a focus trap keeps focus inside itself.
-  const anchor = trigger ?? previousFocus;
-  const container = anchor && anchor !== document.body ? anchor.parentElement : null;
-  (container ?? document.body).appendChild(textArea);
+  // A trigger that left the page while the caller awaited (a menu item whose menu closed) is skipped.
+  const anchor = [trigger, previousFocus].find(
+    (element) => element?.isConnected && element !== document.body
+  );
+  (anchor?.parentElement ?? document.body).appendChild(textArea);
 
   let copied = false;
   try {

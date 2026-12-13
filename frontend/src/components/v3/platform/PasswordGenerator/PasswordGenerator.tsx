@@ -167,7 +167,7 @@ export const PasswordGenerator = ({
 }: PasswordGeneratorProps) => {
   const ruleSelectId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [, isCopying, setCopyText] = useTimedReset<string>({
+  const [copyText, , setCopyText] = useTimedReset<string>({
     initialState: "Copy"
   });
   const [refresh, setRefresh] = useState(false);
@@ -362,7 +362,7 @@ export const PasswordGenerator = ({
                   size="xs"
                   onClick={copyPassword}
                 >
-                  {isCopying ? <CheckIcon /> : <CopyIcon />}
+                  {copyText === "Copied" ? <CheckIcon /> : <CopyIcon />}
                 </IconButton>
               </div>
             </div>
