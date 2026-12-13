@@ -54,7 +54,10 @@ export class IacRunJobStore implements TIacRunJobStore {
       const rows = await this.connection
         .writer()(job)
         .join(workspace, `${workspace}.projectId`, `${job}.projectId`)
+        .join(TableName.Project, `${TableName.Project}.id`, `${job}.projectId`)
         .where(`${job}.status`, IacRunJobStatus.Queued)
+        // A deleted project keeps its rows until cleanup, and nobody can open it to stop a run.
+        .whereNull(`${TableName.Project}.deleteAfter`)
         .andWhere((qb) => {
           void qb.where(`${workspace}.gatewayId`, gatewayId);
           if (gatewayPoolIds.length) void qb.orWhereIn(`${workspace}.gatewayPoolId`, gatewayPoolIds);
