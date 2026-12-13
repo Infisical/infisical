@@ -280,7 +280,7 @@ export const getProjectDescription = (type: ProjectType) => {
     [ProjectType.AgentVault]:
       "Run AI agents with the access, context, and capabilities they need to do work, wherever they operate.",
     [ProjectType.InfraManager]:
-      "Plan and apply Terraform from version control with managed state, short-lived cloud credentials, and secrets from Infisical."
+      "Plan and apply infrastructure as code from version control with managed state and your own runners."
   };
   return descriptions[type] ?? "";
 };

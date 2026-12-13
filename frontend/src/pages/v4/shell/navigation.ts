@@ -118,7 +118,7 @@ export const products = [
     sidebarLabel: "Infrastructure (IaC)",
     icon: "layers",
     folder: "folder",
-    blurb: "Plan and apply Terraform with managed state and short-lived credentials.",
+    blurb: "Plan and apply infrastructure as code with managed state and your own runners.",
     hue: 295
   }
 ] as const satisfies readonly {
