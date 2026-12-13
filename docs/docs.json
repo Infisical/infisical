@@ -2331,18 +2331,6 @@
                         ]
                       },
                       {
-                        "group": "GitHub IaC",
-                        "pages": [
-                          "api-reference/endpoints/app-connections/github-iac/list",
-                          "api-reference/endpoints/app-connections/github-iac/available",
-                          "api-reference/endpoints/app-connections/github-iac/get-by-id",
-                          "api-reference/endpoints/app-connections/github-iac/get-by-name",
-                          "api-reference/endpoints/app-connections/github-iac/create",
-                          "api-reference/endpoints/app-connections/github-iac/update",
-                          "api-reference/endpoints/app-connections/github-iac/delete"
-                        ]
-                      },
-                      {
                         "group": "GoDaddy",
                         "pages": [
                           "api-reference/endpoints/app-connections/godaddy/create"
