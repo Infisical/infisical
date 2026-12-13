@@ -107,7 +107,6 @@ export class IacManagementEeModule {
       clock
     );
     this.iacRunService = new IacRunService(
-      workspaceStore,
       runStore,
       runJobStore,
       runLogStore,
