@@ -377,7 +377,7 @@ export const seedInfraWorkspace = (projectId: string, isBlank = false): TInfraWo
           repository: "acme/infrastructure",
           branch: "main",
           triggerMode: InfraTriggerMode.Paths,
-          triggerPaths: ["infra/environments/prod/**", "infra/modules/**"],
+          triggerPaths: ["infra/environments/prod", "infra/modules"],
           tagPattern: "v*",
           speculativePlansEnabled: true,
           postPlanComments: true

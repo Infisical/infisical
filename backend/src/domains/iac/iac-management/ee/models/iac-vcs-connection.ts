@@ -37,8 +37,24 @@ const validate = (settings: TIacVcsSettings): TIacVcsSettings => {
   const branch = settings.branch.trim();
   if (!branch) throw new RuleViolationError({ message: "A branch to track is required" });
   const triggerPaths = [
-    ...new Set(settings.triggerPaths.map((path) => path.trim().replace(/^\/+/, "")).filter(Boolean))
+    ...new Set(
+      settings.triggerPaths
+        .map((path) =>
+          path
+            .trim()
+            .replace(/^\/+/, "")
+            // `modules/**` is how other tools spell "everything under modules", so it is read as that prefix.
+            .replace(/\/\*{1,2}$/, "")
+        )
+        .filter(Boolean)
+    )
   ];
+  const pattern = triggerPaths.find((path) => /[*?[\]{}]/.test(path));
+  if (pattern) {
+    throw new RuleViolationError({
+      message: `'${pattern}' is a pattern. A trigger path is a file or a directory, such as modules/network, and matches everything under it.`
+    });
+  }
   if (triggerPaths.length > MAX_TRIGGER_PATHS) {
     throw new RuleViolationError({ message: `At most ${MAX_TRIGGER_PATHS} trigger paths are allowed` });
   }
@@ -126,7 +142,10 @@ export class IacVcsConnection {
   }
 
   update(settings: TIacVcsSettings): void {
-    this.record = { ...this.record, ...validate(settings) };
+    const next = validate(settings);
+    // The saved webhook belongs to the old repository. Forgetting it here makes a failed registration retryable.
+    const moved = !this.tracks(next.repository) || next.appConnectionId !== this.record.appConnectionId;
+    this.record = { ...this.record, ...next, webhookId: moved ? null : this.record.webhookId };
   }
 
   recordWebhook(webhookId: string): void {

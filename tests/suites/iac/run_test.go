@@ -2,6 +2,7 @@ package iac_test
 
 import (
 	"encoding/json"
+	"github.com/Infisical/infisical/tests/clients/api"
 	"net/http"
 	"testing"
 
@@ -278,5 +279,51 @@ func TestIacWorkspace_Executor(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "claiming returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Nil(t, res.JSON200.Job, "another gateway was handed the job")
 		require.Equal(t, "pending", ws.runStatus(t, runID))
+	})
+
+	t.Run("should not hand out a queued job once its project is deleted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		ws := newWorkspace(t, tn)
+		ws.mustStartRun(t, tn.Admin, "plan-and-apply")
+		deleted, err := tn.Admin.API.DeleteProjectWithResponse(t.Context(), ws.project.ID, nil)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "deleting the project: %s", apierr.Body(deleted.Body))
+
+		// Action
+		res, err := ws.gateway.ClaimIacJobWithResponse(t.Context())
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, res.JSON200, "claiming returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.Nil(t, res.JSON200.Job, "a deleted project's job was handed out")
+	})
+
+	t.Run("should refuse an individual gateway when the organization requires gateway pools", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		project := fixture.NewProject(t, tn, fixture.WithProjectType("infra-management"))
+		gw := iacGateway(t, tn, map[string]any{"iacRuns": true})
+		required, err := tn.Admin.API.UpdateOrganizationWithResponse(t.Context(), tn.OrgID.String(),
+			api.UpdateOrganizationJSONRequestBody{RequireGatewayPools: new(true)})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, required.StatusCode(), "requiring gateway pools: %s", apierr.Body(required.Body))
+
+		// Action
+		res, err := tn.Admin.API.UpdateIacWorkspaceWithBodyWithResponse(t.Context(), project.ID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{"gatewayId": gw.ID.String()}))
+
+		// Assert
+		require.NoError(t, err)
+		require.Equal(t, http.StatusBadRequest, res.StatusCode())
+		require.Contains(t, apierr.Body(res.Body), "requires resources to connect through a gateway pool")
+		workspace, err := tn.Admin.API.GetIacWorkspaceWithResponse(t.Context(), project.ID)
+		require.NoError(t, err)
+		require.NotNil(t, workspace.JSON200)
+		require.Nil(t, workspace.JSON200.Workspace.GatewayId, "the gateway was saved as the executor")
 	})
 }

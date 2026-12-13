@@ -137,13 +137,13 @@ const VersionControlSettingsForm = () => {
             {draft.triggerMode === InfraTriggerMode.Paths && (
               <Field
                 label="Watched paths"
-                description="Glob patterns relative to the repository root. Press Enter to add one."
+                description="Files or directories relative to the repository root. A directory matches everything under it. Press Enter to add one."
                 error={shown.triggerPaths}
               >
                 <TagsInput
                   label="Watched paths"
                   mono
-                  placeholder="infra/modules/**"
+                  placeholder="infra/modules"
                   invalid={Boolean(shown.triggerPaths)}
                   value={draft.triggerPaths}
                   onChange={(triggerPaths) => set({ triggerPaths })}
