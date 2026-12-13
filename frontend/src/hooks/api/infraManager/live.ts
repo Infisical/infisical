@@ -357,8 +357,10 @@ export const useInfraBranches = (connectionId: string, repository: string) => {
 // without it still gets the organization's.
 export const useInfraAvailableConnections = (app: AppConnection, projectId: string) => {
   const withProject = useListAvailableAppConnections(app, projectId);
-  const orgOnly = useListAvailableAppConnections(app, undefined, { enabled: withProject.isError });
-  return withProject.isError ? orgOnly : withProject;
+  // A failed refresh keeps the project's list it already has.
+  const isProjectUnreadable = withProject.isError && !withProject.data;
+  const orgOnly = useListAvailableAppConnections(app, undefined, { enabled: isProjectUnreadable });
+  return isProjectUnreadable ? orgOnly : withProject;
 };
 
 export const useInfraWorkspace = (projectId: string, detailRunId?: string): TInfraWorkspace => {

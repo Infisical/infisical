@@ -4,7 +4,7 @@ import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { IacVcsConnection, IacVcsProvider } from "../models/iac-vcs-connection";
-import { TIacVcsConnectionStore } from "../services/dependencies";
+import { IAC_MAX_PROJECTS_PER_REPOSITORY, TIacVcsConnectionStore } from "../services/dependencies";
 
 const toModel = (row: TIacVcsConnections) =>
   IacVcsConnection.restore({
@@ -16,12 +16,8 @@ const toModel = (row: TIacVcsConnections) =>
     branch: row.branch,
     triggerPaths: row.triggerPaths,
     speculativePlansEnabled: row.speculativePlansEnabled,
-    postPlanComments: row.postPlanComments,
-    installationId: row.installationId
+    postPlanComments: row.postPlanComments
   });
-
-// One event starts at most this many runs, however many projects track the repository.
-const MAX_PROJECTS_PER_REPOSITORY = 100;
 
 export class IacVcsConnectionStore implements TIacVcsConnectionStore {
   constructor(private readonly connection: TStoreConnection) {}
@@ -35,21 +31,28 @@ export class IacVcsConnectionStore implements TIacVcsConnectionStore {
     }
   }
 
-  async findByInstallationAndRepository(
-    installationId: string,
-    repository: string,
-    options?: TReadOptions
-  ): Promise<IacVcsConnection[]> {
+  async findByRepository(repository: string, options?: TReadOptions): Promise<IacVcsConnection[]> {
     try {
       const rows = await this.connection
         .reader(options)(TableName.IacVcsConnection)
-        .where({ installationId })
         .whereRaw(`lower("repository") = ?`, [repository.toLowerCase()])
         .orderBy("createdAt", "asc")
-        .limit(MAX_PROJECTS_PER_REPOSITORY);
+        .limit(IAC_MAX_PROJECTS_PER_REPOSITORY);
       return rows.map(toModel);
     } catch (error) {
-      throw new DatabaseError({ error, name: "IacVcsConnection: findByInstallationAndRepository" });
+      throw new DatabaseError({ error, name: "IacVcsConnection: findByRepository" });
+    }
+  }
+
+  async countByRepository(repository: string, options?: TReadOptions): Promise<number> {
+    try {
+      const [row] = await this.connection
+        .reader(options)(TableName.IacVcsConnection)
+        .whereRaw(`lower("repository") = ?`, [repository.toLowerCase()])
+        .count("id", { as: "count" });
+      return Number(row?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacVcsConnection: countByRepository" });
     }
   }
 

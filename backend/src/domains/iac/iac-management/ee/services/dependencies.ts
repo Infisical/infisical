@@ -83,14 +83,14 @@ export type TIacStateVersionStore = {
   insert(version: IacStateVersion, encryptedState: Buffer): Promise<void>;
 };
 
+// One event starts at most this many runs, so no more projects than this can track one repository.
+export const IAC_MAX_PROJECTS_PER_REPOSITORY = 100;
+
 export type TIacVcsConnectionStore = {
   findByProjectId(projectId: string, options?: TReadOptions): Promise<IacVcsConnection | null>;
-  // Every project tracking the repository through the installation. GitHub compares repository names without case.
-  findByInstallationAndRepository(
-    installationId: string,
-    repository: string,
-    options?: TReadOptions
-  ): Promise<IacVcsConnection[]>;
+  // Every project tracking the repository. GitHub compares repository names without case.
+  findByRepository(repository: string, options?: TReadOptions): Promise<IacVcsConnection[]>;
+  countByRepository(repository: string, options?: TReadOptions): Promise<number>;
   insert(connection: IacVcsConnection): Promise<void>;
   save(connection: IacVcsConnection): Promise<void>;
   delete(connection: IacVcsConnection): Promise<void>;

@@ -12,8 +12,11 @@ import { APP_CONNECTION_NAME_MAP } from "../app-connection-maps";
 import { GitHubIacConnectionMethod } from "./github-iac-connection-enums";
 
 export const GitHubIacConnectionInputCredentialsSchema = z.object({
-  code: z.string().trim().min(1, "GitHub IaC App code required"),
-  installationId: z.string().min(1, "GitHub IaC App Installation ID required")
+  code: z.string().trim().min(1, "GitHub IaC App code required").max(512),
+  installationId: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{0,19}$/, "GitHub IaC App Installation ID must be a number")
 });
 
 export const GitHubIacConnectionOutputCredentialsSchema = z.object({

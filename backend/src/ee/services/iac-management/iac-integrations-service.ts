@@ -165,7 +165,6 @@ export const iacIntegrationsServiceFactory = ({
     return iacVcsConnectionService.saveConnection({
       actor,
       projectId,
-      installationId: appConnection.credentials.installationId,
       ...settings
     });
   };
@@ -218,6 +217,12 @@ export const iacIntegrationsServiceFactory = ({
       signature,
       rawBody,
       toEvent,
+      usesInstallation: async (connection, installationId) => {
+        const appConnection = await appConnectionDAL.findById(connection.appConnectionId);
+        if (!appConnection || appConnection.app !== AppConnection.GitHubIac) return false;
+        const { credentials } = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubIacConnection;
+        return credentials.installationId === installationId;
+      },
       isBranchHead: async (connection, push) => {
         const { client } = await loadGitHubClient(connection);
         const head = await client.getBranchHead(connection.repository, push.branch);
